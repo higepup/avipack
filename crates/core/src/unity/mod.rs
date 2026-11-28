@@ -4,6 +4,7 @@
 //! into a package that the user imports; reimports overwrite in place because every asset keeps its GUID.
 
 pub mod guid;
+pub mod meta;
 pub mod package;
 pub mod project;
 
