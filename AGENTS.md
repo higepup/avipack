@@ -14,6 +14,8 @@
 @doc/ui.md
 # distribution (naming, updates, signing, license)
 @doc/distribution.md
+# release builds
+@doc/release.md
 # development plan
 @plan/README.md
 work on one task from plan/ at a time; the commit that finishes it sets its status to done in the task file (status is kept only in the task files, not in plan/README.md).

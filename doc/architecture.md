@@ -21,6 +21,7 @@ Other folders:
 - `scripts/painter/`: Python scripts run in Substance Painter, MIT
 - scripts are embedded with `include_str!` and written to the run's work folder; both folders hold an `avipack_bootstrap.py` wrapper (doc/app_control.md, running scripts)
 - `references/`: example code only, not shipped
+- `.github/workflows/`: CI (`ci.yml`) and release builds (`release.yml`); `.github/release/`: the packaging script, cargo-about config and helper scripts they run (doc/release.md)
 - `doc/`, `plan/`: specification and tasks
 
 ## identity
