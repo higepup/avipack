@@ -1,5 +1,5 @@
 # 008 UV discard layer
-status: todo
+status: done
 depends: 006
 
 ## goal

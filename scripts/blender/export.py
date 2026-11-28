@@ -7,6 +7,7 @@ args: {
   "meshes": [<mesh object name>, ...],          # derive.py's pick without the excluded meshes
   "unity": <FBX path> | null,                   # FBX for Unity
   "resonite": <GLB path> | null,                # GLB with the mesh data the Resonite package is built from
+  "uvDiscard": [{"mesh", "tiles": [{"key", "row", "column"}]}],  # avipack_core::model::uv_discard::plan
 }
 
 Everything happens in memory on the loaded scene; nothing is ever saved (a .blend is opened by the runner, the
@@ -18,10 +19,11 @@ other kinds are imported on an empty scene). Steps:
   3. normalise: rest pose; every transform (parents, empties, bone parents, scene unit scale) baked into the mesh
      and armature data, so every object sits at the origin with an identity transform, in metres; meshes are
      children of the armature; a mesh held by a bone (bone parent) is skinned to that bone instead
-  4. decimation (task 007) and the UV discard layer (task 008) go here, on the prepared meshes
+  4. decimation (task 007), then the UV discard layer (task 008, avipack_uv_discard.py), on the prepared meshes
   5. write the FBX (Unity, Y up) and the GLB (Resonite), then re-import each on an empty scene and report what
      came back; avipack_core::model::export compares that with derived.json
-Returns {"exported": Contents, "files": [{"target", "path", "size", "reimport": Contents}], "warnings": [...]}.
+Returns {"exported": Contents, "files": [{"target", "path", "size", "reimport": Contents}], "warnings": [...],
+"uvDiscard": [statistics per mesh]}.
 """
 import os
 
@@ -29,6 +31,7 @@ import bpy
 from mathutils import Matrix
 
 from avipack_scene import import_file, load, ordered_bones, triangles
+from avipack_uv_discard import build as build_uv_discard, strip as strip_uv_discard, tile_counts
 
 EPS = 1e-5
 
@@ -272,7 +275,9 @@ def decimate(arm, meshes, args, warnings):
 
 
 def uv_discard(arm, meshes, args, warnings):
-    """Task 008: the UVDiscard layer for Poiyomi UV tile discard (Unity FBX only). Not done yet."""
+    """Task 008: the UVDiscard layer for Poiyomi UV tile discard (Unity FBX only), see avipack_uv_discard.py.
+    After decimation, so the faces are the final ones. Returns the statistics per mesh."""
+    return build_uv_discard(meshes, args.get("uvDiscard") or [])
 
 
 # ---------------------------------------------------------------- 5. write and check
@@ -330,6 +335,7 @@ def contents(objects=None):
             "triangles": triangles(me),
             "bounds": [[round(c, 6) for c in lo], [round(c, 6) for c in hi]],
             "skinned": any(m.type == "ARMATURE" for m in o.modifiers),
+            "discardTiles": tile_counts(me),
         })
     return {"meshes": meshes, "armature": arm, "transformsApplied": identity}
 
@@ -385,7 +391,7 @@ def main(args):
         apply_modifiers(o, arm, warnings)
     normalise(arm, meshes, warnings)
     decimate(arm, meshes, args, warnings)
-    uv_discard(arm, meshes, args, warnings)
+    discard = uv_discard(arm, meshes, args, warnings)
     exported = contents(([arm] if arm else []) + meshes)
 
     files = []
@@ -394,9 +400,11 @@ def main(args):
         path = args.get(target)
         if path:
             os.makedirs(os.path.dirname(path), exist_ok=True)
+            if target == "resonite":
+                strip_uv_discard(meshes, discard)
             select(arm, meshes)
             write(path)
             files.append({"target": target, "path": path, "size": os.path.getsize(path)})
     for f, (_, _, kind) in zip(files, [w for w in writers if args.get(w[0])]):
         f["reimport"] = reimport(f["path"], kind)
-    return {"exported": exported, "files": files, "warnings": warnings}
+    return {"exported": exported, "files": files, "warnings": warnings, "uvDiscard": discard}
