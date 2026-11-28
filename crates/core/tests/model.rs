@@ -253,6 +253,13 @@ fn full_derived() -> DerivedData {
                 path: "C:/tex/mystery.png".into(),
             }),
         }],
+        decimation: vec![MeshDecimation {
+            mesh: "Body_LOD1".into(),
+            source: Some("Body".into()),
+            ratio: 0.5,
+            triangles_before: 1000,
+            triangles_after: 500,
+        }],
         ..Default::default()
     }
 }

@@ -6,6 +6,9 @@
 //! - the Unity FBX (Y up, -Z forward, scale applied so Unity imports at scale 1)
 //! - the Resonite GLB: the same prepared meshes, the mesh data the `.resonitepackage` is built from (task 022)
 //!
+//! Before writing, the meshes are decimated and the clones made ([`super::decimate`]); the clones are exported as
+//! separate meshes and checked against their source mesh's derived data.
+//!
 //! Each file is re-imported on an empty scene and [`check`] compares what came back with the derived data:
 //! meshes, shape keys (names and order), UV layers, material slots and bones, plus the geometry against the
 //! prepared scene (bounds, triangles) and identity transforms. Any difference is an error warning (`warn-export-*`).
@@ -18,6 +21,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::decimate::{self, DECIMATE_MODULE, MeshDecimation};
 use super::{ModelError, SCENE_MODULE, kind_name, kind_of};
 use crate::config::AvatarConfig;
 use crate::derived::{Bone, ModelData, ModelKind, Severity, Subject, Warning};
@@ -60,6 +64,10 @@ pub const WARNING_CODES: &[&str] = &[
     WARN_BONES,
     WARN_GEOMETRY,
     WARN_TRANSFORMS,
+    decimate::WARN_DECIMATION_RATIO,
+    decimate::WARN_DECIMATION_MESH,
+    decimate::WARN_CLONE_SOURCE,
+    decimate::WARN_CLONE_NAME,
 ];
 
 /// Bounds may differ by this much (metres) after a round trip (FBX stores floats in cm-scaled doubles, glTF in
@@ -104,7 +112,7 @@ pub struct Request<'a> {
     pub model: &'a Path,
     /// What derive read from it (its picked armature and meshes are exported).
     pub derived: &'a ModelData,
-    /// The user's config (excluded meshes; decimation and clones from task 007).
+    /// The user's config (excluded meshes, decimation, clones).
     pub config: &'a AvatarConfig,
     /// The folder the files are written to ([`export_dir`] of the project cache).
     pub out_dir: &'a Path,
@@ -186,9 +194,12 @@ pub struct Outcome {
     /// The prepared scene (modifiers applied, normalised) the files were written from.
     pub exported: Contents,
     pub files: Vec<ExportedFile>,
-    /// The script's warnings, then the re-import check's.
+    /// The decimation plan's warnings, the script's, then the re-import check's.
     #[serde(default)]
     pub warnings: Vec<Warning>,
+    /// Triangle counts of every decimated mesh and every clone (for `derived.json`'s `decimation`).
+    #[serde(default)]
+    pub decimation: Vec<MeshDecimation>,
 }
 
 impl Outcome {
@@ -237,16 +248,19 @@ pub fn export(
     for t in req.targets {
         args[t.name()] = serde_json::json!(file_path(&out_dir, req.config, *t));
     }
+    let (plan, plan_warnings) = decimate::plan(req.derived, req.config);
+    args["decimation"] = serde_json::json!(plan);
     let blend = (kind == ModelKind::Blend).then_some(model.as_path());
     let out = blender.run_with_modules::<_, Outcome>(
         &EXPORT_SCRIPT,
-        &[SCENE_MODULE],
+        &[SCENE_MODULE, DECIMATE_MODULE],
         blend,
         &args,
         work_dir,
         options,
     )?;
     let mut outcome = out.result;
+    outcome.warnings.splice(0..0, plan_warnings);
     let checked = check(req.derived, req.config, &outcome);
     outcome.warnings.extend(checked);
     Ok(outcome)
@@ -274,7 +288,8 @@ fn list<S: AsRef<str>>(items: &[S]) -> String {
 
 /// Compares every re-imported file with the derived data and the prepared scene; one error warning per difference.
 ///
-/// - meshes: the same names (derive's pick minus the excluded meshes)
+/// - meshes: the same names (derive's pick minus the excluded meshes, then the clones); a clone is compared with
+///   its source's derived data
 /// - shape keys: the same names in the same order, each moving as many vertices as in the prepared scene (glTF:
 ///   whether it moves any, since vertices are split at seams)
 /// - UV layers: the same names for FBX; the same count for glTF, which stores no names
@@ -283,7 +298,8 @@ fn list<S: AsRef<str>>(items: &[S]) -> String {
 /// - geometry: the same triangle count and bounds as the prepared scene, and identity transforms
 pub fn check(derived: &ModelData, config: &AvatarConfig, outcome: &Outcome) -> Vec<Warning> {
     let mut out = Vec::new();
-    let wanted = meshes_to_export(derived, config);
+    let exported = decimate::plan(derived, config).0.exported(derived, config);
+    let wanted: Vec<&str> = exported.iter().map(|(n, _)| n.as_str()).collect();
     for file in &outcome.files {
         let target = file.target.name().to_owned();
         let got = &file.reimport;
@@ -302,21 +318,15 @@ pub fn check(derived: &ModelData, config: &AvatarConfig, outcome: &Outcome) -> V
                 ],
             ));
         }
-        for mesh in derived
-            .meshes
-            .iter()
-            .filter(|m| wanted.contains(&m.name.as_str()))
-        {
-            let Some(back) = got.mesh(&mesh.name) else {
+        for (name, mesh) in &exported {
+            let Some(back) = got.mesh(name) else {
                 continue;
             };
-            let subject = Some(Subject::Mesh {
-                name: mesh.name.clone(),
-            });
+            let subject = Some(Subject::Mesh { name: name.clone() });
             let mesh_args = |expected: String, found: String| {
                 vec![
                     ("target", target.clone()),
-                    ("mesh", mesh.name.clone()),
+                    ("mesh", name.clone()),
                     ("expected", expected),
                     ("found", found),
                 ]
@@ -351,7 +361,7 @@ pub fn check(derived: &ModelData, config: &AvatarConfig, outcome: &Outcome) -> V
                 ));
             }
             // The keys still move the same vertices (glTF splits vertices: only whether a key moves any).
-            if let Some(prepared) = outcome.exported.mesh(&mesh.name)
+            if let Some(prepared) = outcome.exported.mesh(name)
                 && back.shape_keys == keys
             {
                 let moves = |m: &ExportedMesh| -> Vec<u32> {
@@ -379,7 +389,7 @@ pub fn check(derived: &ModelData, config: &AvatarConfig, outcome: &Outcome) -> V
                     ));
                 }
             }
-            if let Some(prepared) = outcome.exported.mesh(&mesh.name)
+            if let Some(prepared) = outcome.exported.mesh(name)
                 && (prepared.triangles != back.triangles
                     || !bounds_match(&prepared.bounds, &back.bounds))
             {
@@ -533,6 +543,7 @@ mod tests {
                 reimport,
             }],
             warnings: vec![],
+            decimation: vec![],
         }
     }
 
@@ -595,6 +606,34 @@ mod tests {
         assert_eq!(w[1].args["expected"], "a, b");
         assert_eq!(w[1].args["found"], "b, a");
         assert_eq!(w[1].args["target"], "unity");
+    }
+
+    #[test]
+    fn clones_are_expected_and_compared_with_their_source() {
+        let d = derived();
+        let mut c = config();
+        c.clones = vec![crate::config::MeshClone {
+            name: "Body_LOD".into(),
+            source: "Body".into(),
+            decimation: Some(crate::config::Decimation { ratio: 0.5 }),
+            enabled: false,
+        }];
+        let mut back = contents(&d, &["Body"]);
+        let mut lod = back.meshes[0].clone();
+        lod.name = "Body_LOD".into();
+        back.meshes.push(lod.clone());
+        let mut o = outcome(&d, back.clone());
+        o.exported.meshes.push(lod);
+        assert!(check(&d, &c, &o).is_empty());
+        // without the clone in the file
+        o.files[0].reimport.meshes.pop();
+        assert_eq!(codes(&check(&d, &c, &o)), [WARN_MESHES]);
+        // the clone lost a shape key
+        o.files[0].reimport = back;
+        o.files[0].reimport.meshes[1].shape_keys.pop();
+        let w = check(&d, &c, &o);
+        assert_eq!(codes(&w), [WARN_SHAPE_KEYS]);
+        assert_eq!(w[0].args["mesh"], "Body_LOD");
     }
 
     #[test]
