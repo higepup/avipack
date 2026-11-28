@@ -227,7 +227,7 @@ const SUFFIX_WORDS: &[&str] = &[
 ];
 
 /// The words of a name for comparing: split at anything not a letter or digit, at lower-to-upper case and at
-/// letter/digit changes, lowercased; then the [`PREFIX_WORDS`] / [`SUFFIX_WORDS`] dropped (numbers at the end are
+/// letter/digit changes, lowercased; then words that only say "material" or "texture" dropped (`M_`, `Mat_`, `T_`, `_mat`, `_tex`, `_set`, ...) (numbers at the end are
 /// set aside for that, `Body_mat.001` -> `body 001`). With `numbers` false the numbers at the end are left out
 /// too (`body`). When dropping leaves nothing, the words before dropping are kept.
 pub fn name_key(name: &str, numbers: bool) -> Vec<String> {
