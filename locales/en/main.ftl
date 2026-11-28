@@ -62,6 +62,7 @@ derive-step-finding-painter = Looking for Substance 3D Painter
 derive-step-painter = Exporting the textures of { $file } in Substance 3D Painter
 derive-step-textures = Reading textures
 derive-step-unity = Reading the Unity project { $file }
+derive-step-unity-unchanged = The Unity project { $file } is unchanged, keeping what was read before
 derive-step-assigning = Matching textures to materials
 derive-error-no-blender = Blender was not found. Install Blender 5, or choose blender in the settings.
 derive-error-blender-unsupported = Blender { $version } is not supported; { $app } needs Blender 5. ({ $file })

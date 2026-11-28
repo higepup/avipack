@@ -97,6 +97,9 @@ fn step_message(step: &Step) -> Message {
         Step::Painter(p) => Message::new("derive-step-painter").arg("file", file_name(p)),
         Step::Textures => Message::new("derive-step-textures"),
         Step::UnityProject(p) => Message::new("derive-step-unity").arg("file", file_name(p)),
+        Step::UnityProjectUnchanged(p) => {
+            Message::new("derive-step-unity-unchanged").arg("file", file_name(p))
+        }
         Step::Assigning => Message::new("derive-step-assigning"),
     }
 }
@@ -320,6 +323,7 @@ mod tests {
             Step::Painter(p.clone()),
             Step::Textures,
             Step::UnityProject(p.clone()),
+            Step::UnityProjectUnchanged(p.clone()),
             Step::Assigning,
         ];
         for s in &steps {

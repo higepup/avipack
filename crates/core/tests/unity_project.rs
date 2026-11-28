@@ -401,3 +401,53 @@ fn derived_round_trip() {
     };
     assert_eq!(DerivedData::from_json(&derived.to_json()).unwrap(), derived);
 }
+
+#[test]
+fn fingerprint_covers_only_what_the_reader_reads() {
+    use avipack_core::unity::project::fingerprint;
+    let tmp = tempfile::tempdir().unwrap();
+    let project = tmp.path().join("project");
+    copy_read_only(&fixture(), &project);
+    make_writable(&project);
+    let base = fingerprint(&project, "Example").unwrap();
+    assert!(base.starts_with("blake3:"));
+    assert_eq!(fingerprint(&project, "Example").unwrap(), base);
+
+    // What the editor writes while open, and binary assets (their `.meta` is what the reader sees).
+    for dir in [
+        "Temp",
+        "Logs",
+        "Library/Artifacts",
+        "Library/PackageCache/x@1/Runtime",
+    ] {
+        fs::create_dir_all(project.join(dir)).unwrap();
+    }
+    fs::write(project.join("Temp/UnityLockfile"), b"lock").unwrap();
+    fs::write(project.join("Logs/AssetImportWorker0.log"), b"log").unwrap();
+    fs::write(project.join("Library/ArtifactDB"), b"db").unwrap();
+    fs::write(
+        project.join("Library/PackageCache/x@1/Runtime/x.dll"),
+        b"dll",
+    )
+    .unwrap();
+    fs::write(
+        project.join("Assets/Avipack/Example/Example.fbx"),
+        b"new model bytes",
+    )
+    .unwrap();
+    fs::write(project.join("Assets/Ignored~/x.txt.meta"), b"guid: 0").unwrap();
+    assert_eq!(fingerprint(&project, "Example").unwrap(), base);
+
+    // The avatar searched for, a `.meta`, a prefab and a cached package's manifest change it.
+    assert_ne!(fingerprint(&project, "Other").unwrap(), base);
+    let meta = project.join("Assets/Avipack/Example/Example.fbx.meta");
+    let original = fs::read(&meta).unwrap();
+    fs::write(&meta, [original.as_slice(), b"\n"].concat()).unwrap();
+    assert_ne!(fingerprint(&project, "Example").unwrap(), base);
+    fs::write(&meta, &original).unwrap();
+    assert_eq!(fingerprint(&project, "Example").unwrap(), base);
+    fs::write(project.join("Library/PackageCache/x@1/package.json"), b"{}").unwrap();
+    assert_ne!(fingerprint(&project, "Example").unwrap(), base);
+
+    assert!(fingerprint(&tmp.path().join("missing"), "Example").is_err());
+}

@@ -9,8 +9,12 @@
 //!   cache, in which case the earlier texture sets and their warnings are kept. Painter problems (not installed,
 //!   port taken by the user's Painter, a failed export) become error warnings on that `.spp`, so the rest is
 //!   still derived
-//! - texture files and folders: [`crate::textures::ingest`]
-//! - Unity project folder (optional): [`crate::unity::project::read`]
+//! - texture files and folders: [`crate::textures::ingest`]; skipped when the same files and folders are given
+//!   and none changed, in which case the earlier loose texture sets, files and `warn-texture-*` warnings are kept
+//! - Unity project folder (optional): [`crate::unity::project::read`]; its `inputs.json` hash is
+//!   [`crate::unity::project::fingerprint`] (only what the reader reads, not `Library/`, `Temp/` or binary
+//!   assets); skipped when that is unchanged, keeping the earlier data and `warn-unity-*` warnings
+//! - earlier results are only reused from a `derived.json` written by this app version
 //! - then texture assignment ([`crate::textures::assign`]): roles of raw Painter channels, and which textures feed
 //!   each material (automatic, without the user's overrides); recomputed on every run
 //!
@@ -30,6 +34,11 @@ use crate::storage::{self, InputRecord, Inputs, StorageError};
 use crate::tools::blender::Blender;
 use crate::tools::painter_session::{self, PainterLaunch, PainterSession};
 use crate::tools::{RunOptions, SearchEnv, Support, Tool, ToolError, discover};
+
+/// The app version written into `derived.json` (see [`DerivedData::app_version`]).
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Warnings of the Unity project reader start with this.
+const UNITY_WARNING_PREFIX: &str = "warn-unity-";
 
 /// Notice when no Unity project is given.
 pub const WARN_NO_UNITY_PROJECT: &str = "warn-no-unity-project";
@@ -80,6 +89,8 @@ pub enum Step {
     Textures,
     /// Reading the Unity project.
     UnityProject(PathBuf),
+    /// The Unity project is unchanged; its earlier data is kept.
+    UnityProjectUnchanged(PathBuf),
     /// Matching textures to materials.
     Assigning,
 }
@@ -132,13 +143,18 @@ pub fn run(
         .chain(&req.unity_project)
         .collect();
 
-    // Hash first: the model's hash decides whether Blender runs.
+    // Hash first: the hashes decide which inputs are read again.
     let mut inputs = Inputs::default();
     let hash_share = 0.1 / paths.len() as f32;
     for (i, path) in paths.iter().enumerate() {
         check()?;
         progress(i as f32 * hash_share, Step::Hashing((*path).clone()));
-        let record = InputRecord::from_path(path).map_err(|source| DeriveError::Input {
+        let record = if req.unity_project.as_ref() == Some(*path) {
+            unity_record(path, &req.avatar_name)
+        } else {
+            InputRecord::from_path(path)
+        };
+        let record = record.map_err(|source| DeriveError::Input {
             path: (*path).clone(),
             source,
         })?;
@@ -146,9 +162,17 @@ pub fn run(
     }
     check()?;
 
-    let mut derived = DerivedData::default();
+    let mut derived = DerivedData {
+        app_version: APP_VERSION.to_owned(),
+        ..DerivedData::default()
+    };
+    // Earlier results, if this app version made them.
+    let previous = req
+        .previous
+        .as_ref()
+        .filter(|prev| prev.app_version == APP_VERSION);
     let model_kind = model::kind_of(&model_path);
-    let reuse = req.previous.as_ref().and_then(|prev| {
+    let reuse = previous.and_then(|prev| {
         let unchanged = match (
             inputs.get(&model_path),
             req.previous_inputs.get(&model_path),
@@ -225,15 +249,51 @@ pub fn run(
 
     progress(0.88, Step::Textures);
     if !files.is_empty() {
-        let ingest = crate::textures::ingest(&files);
-        derived.texture_sets.extend(ingest.texture_sets);
-        derived.texture_files.extend(ingest.texture_files);
-        derived.warnings.extend(ingest.warnings);
+        match previous.filter(|_| files_unchanged(req, &inputs, &files)) {
+            Some(prev) => {
+                derived.texture_sets.extend(
+                    prev.texture_sets
+                        .iter()
+                        .filter(|s| matches!(s.source, TextureSetSource::Files))
+                        .cloned(),
+                );
+                derived
+                    .texture_files
+                    .extend(prev.texture_files.iter().cloned());
+                derived.warnings.extend(
+                    prev.warnings
+                        .iter()
+                        .filter(|w| is_ingest_warning(w))
+                        .cloned(),
+                );
+            }
+            None => {
+                let ingest = crate::textures::ingest(&files);
+                derived.texture_sets.extend(ingest.texture_sets);
+                derived.texture_files.extend(ingest.texture_files);
+                derived.warnings.extend(ingest.warnings);
+            }
+        }
     }
     check()?;
 
-    match &req.unity_project {
-        Some(root) => {
+    let unity_reuse = req.unity_project.as_ref().and_then(|root| {
+        let prev = previous?;
+        let data = prev.unity_project.as_ref()?;
+        same_hash(&inputs, &req.previous_inputs, root).then_some((data, prev))
+    });
+    match (&req.unity_project, unity_reuse) {
+        (Some(root), Some((data, prev))) => {
+            progress(0.9, Step::UnityProjectUnchanged(root.clone()));
+            derived.unity_project = Some(data.clone());
+            derived.warnings.extend(
+                prev.warnings
+                    .iter()
+                    .filter(|w| w.code.starts_with(UNITY_WARNING_PREFIX))
+                    .cloned(),
+            );
+        }
+        (Some(root), None) => {
             progress(0.9, Step::UnityProject(root.clone()));
             match crate::unity::project::read(root, &req.avatar_name) {
                 Ok((data, warnings)) => {
@@ -247,7 +307,7 @@ pub fn run(
                 }
             }
         }
-        None => derived.warnings.push(Warning {
+        (None, _) => derived.warnings.push(Warning {
             severity: Severity::Info,
             code: WARN_NO_UNITY_PROJECT.into(),
             args: Default::default(),
@@ -401,7 +461,10 @@ fn reusable_export(
     inputs: &Inputs,
     spp: &Path,
 ) -> Option<(Vec<TextureSet>, Vec<Warning>)> {
-    let prev = req.previous.as_ref()?;
+    let prev = req
+        .previous
+        .as_ref()
+        .filter(|prev| prev.app_version == APP_VERSION)?;
     let (now, before) = (inputs.get(spp)?, req.previous_inputs.get(spp)?);
     if now.hash != before.hash {
         return None;
@@ -422,6 +485,67 @@ fn reusable_export(
         let warnings = painter::warnings_of(&prev.warnings, spp).cloned().collect();
         (sets, warnings)
     })
+}
+
+/// The `inputs.json` record of the Unity project folder: its [`crate::unity::project::fingerprint`].
+fn unity_record(root: &Path, avatar_name: &str) -> Result<InputRecord, StorageError> {
+    let path = std::path::absolute(root).map_err(|e| StorageError::io(root, e))?;
+    let hash = crate::unity::project::fingerprint(&path, avatar_name)
+        .map_err(|e| StorageError::io(&path, e))?;
+    Ok(InputRecord {
+        path,
+        kind: storage::InputKind::Directory,
+        hash,
+    })
+}
+
+/// Whether `path` has the same recorded hash now as in the last derive.
+fn same_hash(now: &Inputs, before: &Inputs, path: &Path) -> bool {
+    match (now.get(path), before.get(path)) {
+        (Some(n), Some(b)) => n.hash == b.hash && n.kind == b.kind,
+        _ => false,
+    }
+}
+
+/// Whether the texture files and folders are the same ones as last time and none changed. Ingest groups files
+/// across inputs, so its results are only reused as a whole. Earlier inputs that are neither the model, the Unity
+/// project nor a `.spp` count as earlier texture inputs; when the model was swapped, the old one counts too,
+/// which only means ingest runs again.
+fn files_unchanged(req: &Request, inputs: &Inputs, files: &[&PathBuf]) -> bool {
+    let skip: Vec<PathBuf> = req
+        .model
+        .iter()
+        .chain(&req.unity_project)
+        .filter_map(|p| std::path::absolute(p).ok())
+        .collect();
+    let mut before: Vec<&PathBuf> = req
+        .previous_inputs
+        .inputs
+        .iter()
+        .map(|r| &r.path)
+        .filter(|p| !skip.contains(p) && !is_spp(p))
+        .collect();
+    let mut now: Vec<PathBuf> = files
+        .iter()
+        .filter_map(|p| std::path::absolute(p).ok())
+        .collect();
+    before.sort();
+    now.sort();
+    before.len() == now.len()
+        && before.iter().zip(&now).all(|(b, n)| *b == n)
+        && files
+            .iter()
+            .all(|f| same_hash(inputs, &req.previous_inputs, f))
+}
+
+fn is_spp(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("spp"))
+}
+
+/// A warning made by texture ingest (not one about a Painter export, which carries an `spp` argument).
+fn is_ingest_warning(w: &Warning) -> bool {
+    crate::textures::ingest::codes::ALL.contains(&w.code.as_str()) && !w.args.contains_key("spp")
 }
 
 /// The export folder name for a `.spp`: from its path, so two projects with the same name don't share one.

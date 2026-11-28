@@ -131,6 +131,29 @@ pub fn match_avatar<'a>(found: &'a [UnityAvatarRef], name: &str) -> Option<&'a U
         .or_else(|| found.iter().find(matches))
 }
 
+/// A content hash of what [`read`] looks at, for `inputs.json`: the avatar name it searches for,
+/// `ProjectSettings/ProjectVersion.txt`, and the path and content of every text file the reader may open under
+/// `Assets/`, `Packages/` and `Library/PackageCache/` (`.meta`, prefabs, scenes, materials, shaders, package
+/// manifests). Binary assets, the rest of `Library/`, `Temp/` and `Logs/` are left out, so the hash stays cheap
+/// on a large project and does not change while the editor has it open. `blake3:<hex>`, like
+/// [`crate::storage::hash_path`].
+pub fn fingerprint(root: &Path, avatar_name: &str) -> io::Result<String> {
+    // A missing folder is an error like any missing input; a folder that isn't a project still gets a hash, and
+    // `read` reports it.
+    fs::metadata(root)?;
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"avatar\0");
+    hasher.update(avatar_name.as_bytes());
+    hasher.update(&[0]);
+    let version = root.join("ProjectSettings").join("ProjectVersion.txt");
+    if let Ok(bytes) = fs::read(&version) {
+        hasher.update(b"ProjectSettings/ProjectVersion.txt\0");
+        hasher.update(blake3::hash(&bytes).as_bytes());
+    }
+    index::fingerprint(root, &mut hasher)?;
+    Ok(format!("blake3:{}", hasher.finalize().to_hex()))
+}
+
 /// Reads everything for `derived.json`: GUIDs under `Assets/<display name>`, dependencies (with warnings against
 /// [`BUILT_AGAINST`]), the avatars, and the one matching `avatar_name` in full.
 pub fn read(
