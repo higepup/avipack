@@ -11,3 +11,5 @@ MCP is only used here, in dev testing. The app itself never uses MCP.
 - unity 6: an MCP package, to import packages and inspect the result
 - unity 2022.3: script based instead of MCP, through unity's command line (`-batchmode -projectPath <project> -importPackage <package> -executeMethod <check method> -quit -logFile <log>`), with a small editor check script in the test project that writes a JSON report (hierarchy, components, materials, missing scripts)
 - resonite with ResoniteLink (port 51823) for the resonite MCP
+# unity import checks
+Workflow files, the report shape and how to run them: [unity.md](unity.md).

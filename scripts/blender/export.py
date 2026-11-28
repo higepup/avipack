@@ -310,10 +310,16 @@ def contents(objects=None):
         if any(abs(mw[i][j] - (1.0 if i == j else 0.0)) > EPS for i in range(4) for j in range(4)):
             identity = False
         if o.type == "ARMATURE":
+            bones = ordered_bones(o)
             arm = {"name": o.name, "bones": [
                 {"name": b.name, "parent": b.parent.name if b.parent else None,
                  "head": [round(float(c), 6) for c in (mw @ b.head_local)]}
-                for b in ordered_bones(o)]}
+                for b in bones],
+                # rest pose for Unity's humanoid skeleton (unity::meta::rest_pose): the object's world matrix and
+                # each bone's armature-space rest matrix, rows of 4
+                "object": [[float(c) for c in row] for row in mw],
+                "rest": [{"name": b.name, "matrix": [[float(c) for c in row] for row in b.matrix_local]}
+                         for b in bones]}
             continue
         me = o.data
         lo, hi = [float("inf")] * 3, [float("-inf")] * 3

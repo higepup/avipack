@@ -19,3 +19,4 @@ Write valid `.unitypackage` files with stable GUIDs.
 ## progress
 - done: `avipack_core::unity` writes the package (format, GUIDs, folders, project GUID reuse) and reads it back; unit tests cover the tar layout, read-back, stable GUIDs (pinned values) and path checks. Decisions in doc/app_control.md (unitypackage format and GUIDs)
 - open: the Unity import check (2022.3 and 6, import + reimport overwrites in place) needs the test projects (tasks 027 / 028); set `done` after it passes
+- **2022.3 checked** (task 028, test/unity2022): FBX, textures and a text file import with the package's GUIDs and paths; reimporting a package with other contents overwrites in place (same GUIDs, no duplicates). Found and fixed: with the fixed tar mtime (0) Unity didn't reimport changed files (it keeps the tar's times and compares them), so each file's mtime now comes from its bytes. Unity 6 (027) still open, so `in progress`

@@ -161,6 +161,21 @@ pub struct ExportedMesh {
 pub struct ExportedArmature {
     pub name: String,
     pub bones: Vec<Bone>,
+    /// The armature object's world matrix (rows; identity after normalising), Blender axes.
+    #[serde(default)]
+    pub object: Option<[[f32; 4]; 4]>,
+    /// Every bone's rest matrix in armature space (Blender's `matrix_local`), in `bones` order; for Unity's
+    /// humanoid skeleton ([`crate::unity::meta::rest_pose`]).
+    #[serde(default)]
+    pub rest: Vec<BoneRest>,
+}
+
+/// A bone's rest matrix (rows), armature space, Blender axes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoneRest {
+    pub name: String,
+    pub matrix: [[f32; 4]; 4],
 }
 
 /// What a scene (the prepared one or a re-imported file) holds.
@@ -569,6 +584,8 @@ mod tests {
             armature: d.armature.as_ref().map(|a| ExportedArmature {
                 name: a.name.clone(),
                 bones: a.bones.clone(),
+                object: None,
+                rest: vec![],
             }),
             transforms_applied: true,
         }
