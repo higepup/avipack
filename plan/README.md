@@ -40,7 +40,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 024 | [UI shell and inputs](024-ui-shell.md) | ui | 002, 003 |
 | 025 | [UI config editors](025-ui-config.md) | ui | 024, 014 |
 | 026 | [UI results and warnings](026-ui-results.md) | ui | 025, 019, 023 |
-| 027 | [unity 6 MCP test workflow](027-test-unity6.md) | testing | 016 |
+| 027 | [unity 6 command-line test workflow](027-test-unity6.md) | testing | 016, 028 |
 | 028 | [unity 2022.3 batchmode test workflow](028-test-unity2022.md) | testing | 016 |
 | 029 | [resonite MCP test workflow](029-test-resonite.md) | testing | 022 |
 | 030 | [updater](030-updater.md) | distribution | 001 |
