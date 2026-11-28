@@ -1,21 +1,24 @@
 //! Import settings in the assets' `.meta` files (doc/app_control.md, Unity row).
 //!
 //! No script runs in Unity, so everything an asset needs to import correctly is in its `.meta`: the FBX's
-//! ModelImporter (humanoid rig with the bone mapping, blendshapes, scale, no material import) and each texture's
+//! ModelImporter (humanoid rig with the bone mapping and rest pose, blendshapes, scale, no material import) and each texture's
 //! TextureImporter (colour space, normal map, max size, compression).
 //!
 //! One `.unitypackage` serves Unity 2022.3 and Unity 6, so the `.meta` files use the 2022.3 serialization
 //! (ModelImporter `serializedVersion: 22200`, TextureImporter `serializedVersion: 12`). Unity upgrades older
 //! serialized versions on import and fills keys that are missing with their defaults; Unity 6 writes
 //! TextureImporter version 13 and a few extra keys back into the project's copy, without changing a setting.
-//! Whether both versions import the result as expected is checked by the test workflows (tasks 027, 028).
+//! Checked in Unity 2022.3 (task 028: the `.meta` files stay as written, the FBX imports as a humanoid with the
+//! rest pose in its skeleton); Unity 6 is checked by task 027.
 
 mod humanoid;
 mod model;
+mod skeleton;
 mod texture;
 
 pub use humanoid::{Finger, HumanBone, HumanoidMap, Limb, Side, map_humanoid};
 pub use model::{MODEL_AVATAR_FILE_ID, MODEL_PREFAB_FILE_ID, ModelImport, Rig, model_meta};
+pub use skeleton::{SkeletonBone, rest_pose};
 pub use texture::{TextureImport, TextureKind, texture_meta, unity_max_size};
 
 /// A YAML scalar for a name the user controls (bone names): plain when that reads back as the same string,
