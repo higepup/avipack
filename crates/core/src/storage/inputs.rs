@@ -1,0 +1,134 @@
+//! `inputs.json`: the user's input paths and their content hashes. Inputs are only read here.
+
+use std::fs::{self, File};
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::{Result, StorageError};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InputKind {
+    File,
+    /// A folder (e.g. a texture folder); its hash covers every file in it.
+    Directory,
+}
+
+/// One input path and the hash of its content when it was last derived.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputRecord {
+    /// Absolute path.
+    pub path: PathBuf,
+    pub kind: InputKind,
+    /// `blake3:<hex>`.
+    pub hash: String,
+}
+
+impl InputRecord {
+    /// Hashes an input file or folder. The path is made absolute; nothing is written.
+    pub fn from_path(path: &Path) -> Result<Self> {
+        let path = std::path::absolute(path).map_err(|e| StorageError::io(path, e))?;
+        let (kind, hash) = hash_path(&path)?;
+        Ok(Self { path, kind, hash })
+    }
+
+    /// Whether the input still has the recorded content. A missing input or a changed kind counts as changed.
+    pub fn is_unchanged(&self) -> Result<bool> {
+        match hash_path(&self.path) {
+            Ok((kind, hash)) => Ok(kind == self.kind && hash == self.hash),
+            Err(StorageError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+                Ok(false)
+            }
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// Contents of `inputs.json`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Inputs {
+    pub inputs: Vec<InputRecord>,
+}
+
+impl Inputs {
+    pub fn get(&self, path: &Path) -> Option<&InputRecord> {
+        let path = std::path::absolute(path).ok()?;
+        self.inputs.iter().find(|r| r.path == path)
+    }
+
+    /// Adds the record, replacing one with the same path.
+    pub fn upsert(&mut self, record: InputRecord) {
+        match self.inputs.iter_mut().find(|r| r.path == record.path) {
+            Some(r) => *r = record,
+            None => self.inputs.push(record),
+        }
+    }
+
+    pub fn remove(&mut self, path: &Path) -> Option<InputRecord> {
+        let path = std::path::absolute(path).ok()?;
+        let i = self.inputs.iter().position(|r| r.path == path)?;
+        Some(self.inputs.remove(i))
+    }
+
+    /// Whether `path` is recorded and its content is unchanged, so deriving it again can be skipped.
+    pub fn is_unchanged(&self, path: &Path) -> Result<bool> {
+        match self.get(path) {
+            Some(r) => r.is_unchanged(),
+            None => Ok(false),
+        }
+    }
+}
+
+/// Hashes a file (its bytes) or a folder (every file's relative path and hash, in sorted order).
+pub fn hash_path(path: &Path) -> Result<(InputKind, String)> {
+    let meta = fs::metadata(path).map_err(|e| StorageError::io(path, e))?;
+    if meta.is_dir() {
+        let mut hasher = blake3::Hasher::new();
+        hash_dir(path, "", &mut hasher)?;
+        Ok((
+            InputKind::Directory,
+            format!("blake3:{}", hasher.finalize().to_hex()),
+        ))
+    } else {
+        Ok((
+            InputKind::File,
+            format!("blake3:{}", hash_file(path)?.to_hex()),
+        ))
+    }
+}
+
+fn hash_file(path: &Path) -> Result<blake3::Hash> {
+    let mut file = File::open(path).map_err(|e| StorageError::io(path, e))?;
+    let mut hasher = blake3::Hasher::new();
+    io::copy(&mut file, &mut hasher).map_err(|e| StorageError::io(path, e))?;
+    Ok(hasher.finalize())
+}
+
+fn hash_dir(dir: &Path, rel: &str, hasher: &mut blake3::Hasher) -> Result<()> {
+    let mut entries: Vec<_> = fs::read_dir(dir)
+        .map_err(|e| StorageError::io(dir, e))?
+        .collect::<io::Result<_>>()
+        .map_err(|e| StorageError::io(dir, e))?;
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let rel = if rel.is_empty() {
+            name
+        } else {
+            format!("{rel}/{name}")
+        };
+        let meta = fs::metadata(&path).map_err(|e| StorageError::io(&path, e))?;
+        if meta.is_dir() {
+            hash_dir(&path, &rel, hasher)?;
+        } else {
+            hasher.update(rel.as_bytes());
+            hasher.update(&[0]);
+            hasher.update(hash_file(&path)?.as_bytes());
+        }
+    }
+    Ok(())
+}
