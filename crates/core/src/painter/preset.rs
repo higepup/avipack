@@ -127,6 +127,9 @@ pub struct PlannedMap {
     pub channel: String,
     /// A raw export of a channel no standard map covers.
     pub raw: bool,
+    /// Fed only by baked mesh maps here (no channel behind it): Painter writes no file at all when they are not
+    /// baked, so a missing file is expected and not reported.
+    pub optional: bool,
     pub color_space: ColorSpace,
     /// Painter's output map definition (`fileName`, `channels`, `parameters`).
     pub definition: Value,
@@ -193,6 +196,7 @@ pub fn plan(set: &SetInfo) -> Vec<PlannedMap> {
             role: Some(role),
             channel: channel.into(),
             raw: false,
+            optional: false,
             color_space,
             definition: definition(file, channels, bit_depth),
         });
@@ -250,6 +254,7 @@ pub fn plan(set: &SetInfo) -> Vec<PlannedMap> {
         role: Some(TextureRole::Normal),
         channel: "normal".into(),
         raw: false,
+        optional: false,
         color_space: ColorSpace::Linear,
         definition: normal,
     });
@@ -336,8 +341,17 @@ pub fn plan(set: &SetInfo) -> Vec<PlannedMap> {
             role: None,
             channel: name,
             raw: true,
+            optional: false,
             color_space,
         });
+    }
+    let has = |name: &str| find(name).is_some();
+    for m in &mut maps {
+        m.optional = match m.file.as_str() {
+            "Normal" => !has("normal") && !has("height"),
+            "Occlusion" => !has("ambientOcclusion"),
+            _ => false,
+        };
     }
     maps
 }

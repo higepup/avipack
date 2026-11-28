@@ -246,6 +246,8 @@ def _export(config):
             dests = {c["destChannel"] for c in m["channels"]}
             mode = "RGBA" if "A" in dests else ("RGB" if dests & {"R", "G", "B"} else "L")
             content = any(_has_content(s, c) for c in m["channels"])
+            if not content and all(c["srcMapName"] == "AO_Mixed" for c in m["channels"]):
+                continue  # like Painter: nothing baked and no AO channel, so no file at all
             path = config["exportPath"] + "/" + m["fileName"].replace("$textureSet", s["name"]) + ".png"
             _png(path, mode, content)
             files.append(path)
