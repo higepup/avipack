@@ -1,0 +1,166 @@
+# resonitepackage format
+What a `.resonitepackage` holds, learned from a package exported from Resonite (task 021) and from the
+serializers in Resonite's own assemblies (`Elements.Core.DataTreeConverter`, `Elements.Assets.MeshX`, read
+with .NET reflection, nothing decompiled into the repo). The writer (task 022) follows this; the reader in
+`crates/core/tests/resonite/mod.rs` decodes every part and `crates/core/tests/resonite_reference.rs` checks the
+reference package against it.
+
+## reference package
+`crates/core/tests/fixtures/resonite/`:
+
+| File | What |
+| --- | --- |
+| `avipack-references.resonitepackage` | exported by hand from **Resonite 2026.11.25.1420** (ResoniteLink 0.13.1.0) on 2026-11-28, 21.8 KB |
+| `avipack-references.dump.txt` | the decoded main record as JSON (key order kept) and a summary of both meshes; regenerate with `UPDATE_RESONITE_DUMP=1 cargo test -p avipack-core --test resonite_reference` |
+| `source/avipack-references.ts` | the ResoniteLink script that built the item (run from the resolink-mcp project: copy it to `src/scripts/`, `npx tsx src/scripts/avipack-references.ts ws://localhost:<port> <texture folder>`; `--remove` deletes the slot) |
+| `source/make_textures.py` | writes the 64 px PNGs the script imports (byte-identical to the packed ones) |
+
+The item is one root slot `Avipack References`:
+- `Model/Body`: `StaticMesh` + `SkinnedMeshRenderer` (5 submeshes, 5 materials, 6 bones, 3 blendshapes:
+  `Chest_Shrink_toggle`, `Belly_Bulge`, `Unused_Zero` that moves nothing) + `DynamicBlendShapeDriver`;
+  `Model/Accessory`: second skinned mesh, 1 bone
+- `Model/Armature`: `Hips > Spine > Chest`, `Hips > Tail1 > Tail2 > Tail3`; `DynamicBoneChain` on `Tail1`
+  (bones `Tail2`, `Tail3`, two static colliders), `DynamicBoneSphereCollider` on `Hips` and `Spine`
+- `Assets/Textures`: 14 `StaticTexture2D` (sRGB colour maps, linear data maps, `IsNormalMap` on the normal map);
+  `Assets/Materials`: `XiexeToonMaterial` cutout with every map, `PBS_Metallic` opaque, `PBS_Specular` alpha,
+  `PBS_DualSidedMetallic` alpha clip, `PBS_DualSidedSpecular` opaque, `XiexeToonMaterial` double-sided
+- `Context menu`: `RootContextMenuItem` > `ContextMenuItemSource` + `ContextMenuSubmenu`; items `Accessory`,
+  `Chest shrink` (`ValueField<bool>` + `ButtonToggle`), `Belly bulge` (`ValueField<float>` +
+  `ButtonValueShift<float>`, delta 0.1, 0-1, wrap around)
+- `Toggle logic`: `ValueCopy<bool>` -> `BooleanValueDriver<bool>` (Accessory slot `Active`), `ValueCopy<bool>`
+  -> `BooleanValueDriver<float>` (blendshape driver value), `ValueCopy<float>` (slider -> blendshape driver value)
+
+The meshes came in through ResoniteLink's `importMeshRawData` (its `importMeshJSON` refuses any UV channel
+in this version: "UV channel 0 is already configured with 0 dimensions"), not through Resonite's model
+importer. A mesh made that way keeps a blendshape that moves nothing (`Unused_Zero` is in the MeshX and in
+`BlendShapeWeights`); dropping such keys is what the model importer does, so the writer may keep or drop them,
+as long as it matches by name (mapping.md).
+
+## ZIP layout
+A plain ZIP (the reference is written by .NET):
+
+| Entry | Compression | Content |
+| --- | --- | --- |
+| `Assets/<sha256>` | stored | every asset, named by the lowercase hex SHA-256 of its bytes; identical files are stored once (two of the 14 textures had the same PNG) |
+| `Metadata/<sha256>.bitmap` | deflate | JSON image metadata (`width`, `height`, `mipMapCount`, `baseFormat`, `bitsPerPixel`, `channelCount`, `colorData`, `alphaData`, average colours, `metadataVersion` 5); only present for the one texture that came from Resonite itself (Xiexe's default shadow ramp), so it is optional |
+| `R-Main.record` | deflate | the record, JSON, last entry |
+
+Order: assets, then the main asset, then `R-Main.record`. Imported PNGs are packed **byte for byte as given**
+(not re-encoded), so the writer puts its PNG files in unchanged.
+
+### `R-Main.record`
+```json
+{"id": "R-Main", "ownerId": "U-…", "assetUri": "packdb:///<main asset sha256>",
+ "version": {"globalVersion": 0, "localVersion": 0, "lastModifyingUserId": null, "lastModifyingMachineId": null},
+ "name": "Avipack References", "description": null, "recordType": "object", "ownerName": null, "tags": null,
+ "path": null, "thumbnailUri": null, "lastModificationTime": "2026-11-28T15:25:45.8211206Z",
+ "creationTime": "…", "firstPublishTime": null, "isDeleted": false, "isPublic": false, "isForPatrons": false,
+ "isListed": false, "isReadOnly": false, "visits": 0, "rating": 0, "randomOrder": 0, "submissions": null,
+ "assetManifest": [{"hash": "<sha256>", "bytes": 275}, …], "migrationMetadata": null}
+```
+- `assetManifest` lists every `Assets/` entry except the main asset, with its size
+- `ownerId` is the exporting user; what Resonite does with another user's id on import is to check (task 029);
+  the writer needs a value there (e.g. a fixed placeholder)
+- no thumbnail in the reference (`thumbnailUri` null)
+
+## main asset: data tree
+`FrDT` (4 ASCII bytes), `int32` version (0; a higher version is refused as "too new"), one byte compression,
+then the BSON document compressed with it. Compression: 0 none, 1 LZ4, 2 LZMA (7z), **3 Brotli** (what the
+export uses). Resonite's `LoadAuto` only accepts 1, 2 and 3, so the writer must compress (Brotli: the `brotli`
+crate, already a dev-dependency).
+
+BSON types used: document, array, string, `int32` (int fields, list `Type` indices), `int64` (`OrderOffset`
+only), double (every `float` / `double` field and vector component; floats are widened, `0.1f` reads
+`0.10000000149011612`), bool, null. Top level, in this order:
+
+| Key | Content |
+| --- | --- |
+| `VersionNumber` | the Resonite version that wrote it (`"2026.11.25.1420"`) |
+| `FeatureFlags` | `{"ColorManagement": 0, "ResetGUID": 0, "ProtoFlux": 0, "TEXTURE_QUALITY": 0, "TypeManagement": 0, "ALIGNER_FILTERING": 0, "PhotonDust": 0, "Awwdio": 0, "NetCore": 0, "RESONITE_LINK": 0}` (int32 each); presumably which data upgrades are already applied, so they must be written as in the reference |
+| `Types` | array of the full type names used (`[FrooxEngine]FrooxEngine.SkinnedMeshRenderer`, `[FrooxEngine]FrooxEngine.ValueField<bool>`, …); components refer to them by index |
+| `TypeVersions` | type name -> int32 version for types above version 0 (here `XiexeToonMaterial: 2`) |
+| `Object` | the root slot |
+| `Assets` | components outside the slot tree that something in it references (here the default shadow-ramp `StaticTexture2D` of the Xiexe materials), each `{"Type": <index>, "Data": {…}}` |
+
+### IDs
+Every slot, component and synced member has an `ID`, a GUID string. The export renumbers them as
+`%08x-0000-0000-0000-000000000000` counting up from 0 (root slot `00000000-…`); the order follows Resonite's
+reference resolution, not the tree order, and an ID only has to be unique inside the record. References are
+the target's ID as a string (`null` for none); an ID that is not in the record (the root's `ParentReference`)
+is left unresolved. The writer can number its own IDs the same way.
+
+### slots
+```json
+{"ID": "…", "Components": {"ID": "…", "Data": [<component>, …]},
+ "Name": {"ID": "…", "Data": "Body"}, "Tag": {"ID": "…", "Data": null}, "Active": {"ID": "…", "Data": true},
+ "Persistent-ID": "…", "Position": {"ID": "…", "Data": [x, y, z]}, "Rotation": {"ID": "…", "Data": [x, y, z, w]},
+ "Scale": {"ID": "…", "Data": [1.0, 1.0, 1.0]}, "OrderOffset": {"ID": "…", "Data": 0 (int64)},
+ "ParentReference": "<ID of this slot's own parent field>", "Children": [<slot>, …]}
+```
+The hierarchy is the `Children` nesting; `ParentReference` is the ID of the slot's parent sync member, not the
+parent slot. The exported root keeps the world position it had; the writer can write zero.
+
+### components
+`{"Type": <index into Types>, "Data": {"ID": "…", "persistent-ID": "…", "UpdateOrder": {"ID", "Data": 0},
+"Enabled": {"ID", "Data": true}, <members>}}`. Note `persistent-ID` (lowercase) here and `Persistent-ID` on
+slots; components in the top-level `Assets` list have `"persistent": {"ID", "Data": true}` instead.
+
+Every member is written, with its default when unset, in the type's member order (see the dump). Member
+encodings:
+
+| Member kind | Encoding |
+| --- | --- |
+| value field | `{"ID", "Data": v}`: numbers, bools, strings; `float2/3/4` and `floatQ` as arrays; `colorX` as `[r, g, b, a, "sRGB" \| "Linear"]`; enums as their name (`"Cutout"`, `"Off"`); nullable as the value or `null`; `Uri` as `"@packdb:///<sha256>"` for packed assets (`@` prefix); `BoundingBox` as `{"Min": [..], "Max": [..]}` |
+| reference / asset ref / field drive | `{"ID", "Data": "<target ID>"}` (`SkinnedMeshRenderer.Mesh` -> the `StaticMesh` component, `Materials[i]` -> material component, `Bones[i]` -> bone slot, `BooleanValueDriver.TargetField` / `ValueCopy.Target` -> the driven member, `ValueCopy.Source` / `ButtonToggle.TargetValue` -> the source member) |
+| list | `{"ID", "Data": [<element>, …]}`, each element itself `{"ID", "Data": v}` |
+| list of sync objects | `{"ID", "Data": [{"ID", "<member>": {"ID", "Data"}, …}]}` (`DynamicBlendShapeDriver.BlendShapes`, `DynamicBoneChain.Bones`) |
+| nested sync object | `{"ID", "<member>": {"ID", "Data"}, …}` (`DynamicBoneChain.GravitySpace`, `SimulationSpace`) |
+| delegate / sync delegate | `{"ID", "Data": {"Target": null}}` (`ContextMenuItemSource.Pressed`) |
+| non-persistent member | only `"<Name>-ID": "…"` (`XiexeToonMaterial._regular-ID`, `DynamicBoneChain.VisualizeColliders-ID`) |
+
+Drives are stored on the driver: `DynamicBlendShapeDriver.BlendShapes[i]._drive` holds the ID of the driven
+`SkinnedMeshRenderer.BlendShapeWeights[j]` element (matched by name when loaded). The driven fields keep their
+plain values. Whether Resonite needs every member and the `-ID` entries, or fills missing ones with
+defaults, is not known yet: task 022 checks a reduced record against Resonite (task 029).
+
+### assets
+- textures: `StaticTexture2D.URL` = `@packdb:///<sha256>` of the PNG; colour space in `PreferredProfile`
+  (`sRGB` / `Linear`), `IsNormalMap`, wrap modes, `Uncompressed`, `CrunchCompressed`, mip settings as members
+- meshes: `StaticMesh.URL` = `@packdb:///<sha256>` of a MeshX file (below)
+- the materials point to the texture components (`MainTexture`, `NormalMap`, …) and the shaders (`_regular`,
+  `_outline`, `_shader`) are non-persistent, so a material is just its component
+
+## MeshX
+Little-endian, .NET `BinaryWriter` conventions (strings: 7-bit varint length + UTF-8; varints: 7-bit
+groups, a negative int written as its 64-bit two's complement, 10 bytes). From `MeshX.Encode`:
+
+| Part | Encoding |
+| --- | --- |
+| magic | string `"MeshX"` |
+| version | int32 `7` |
+| flags | uint32: bit 0 normals, 1 tangents, 2 colours, 3 bone bindings (reference: `0b1011`) |
+| counts | varints: vertices, submeshes, bones, blendshapes, UV channels |
+| UV dimensions | one byte per channel (2, 3 or 4) |
+| colour profile | enum as string (`"Linear"`) |
+| encoding | one byte: 0 plain, 1 LZ4 (reference), 2 LZMA |
+| body | the rest, encoded as above |
+
+LZ4 body: lz4net `LZ4Stream` chunks, each varint flags (bit 0 compressed; the reference has 3), varint
+original length, varint compressed length when compressed, then an LZ4 block (or the raw bytes). Plain
+(encoding 0) is the simplest for the writer; whether Resonite loads a plain MeshX is to check (task 029).
+
+Body, in order (per vertex unless noted):
+1. positions `float3`, normals `float3`, tangents `float4` (w = handedness), colours `color` (4 floats), each
+   only when flagged
+2. bone bindings: 4 bone indices as varints (unused -1) then 4 weights `float`
+3. UVs: per channel, `dimension` floats per vertex
+4. submeshes: topology name (`"Triangles"` / `"Points"`), varint count (triangles / points), then the int32
+   indices (3 per triangle). Front faces as in Unity: `(p1 - p0) x (p2 - p0)` points along the normal
+5. bones: name string, bind pose `float4x4` as 16 floats `m00 m01 … m33` (row-major, translation in
+   `m03 m13 m23`; the inverse of the bone's transform in mesh space)
+6. blendshapes: name string, varint flags (bit 0 normal deltas, 1 tangent deltas), varint frame count, per
+   frame: weight `float` (1.0) and position deltas `float3` per vertex, then normal / tangent deltas (`float3`)
+   when flagged
+
+The renderer's `Bones` list maps the MeshX bone indices to slots (same order); `BlendShapeWeights` has one
+float per MeshX blendshape, in MeshX order.
