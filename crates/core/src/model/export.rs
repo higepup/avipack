@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::decimate::{self, DECIMATE_MODULE, MeshDecimation};
+use super::uv_discard::{self, MeshStats, TileCount};
 use super::{ModelError, SCENE_MODULE, kind_name, kind_of};
 use crate::config::AvatarConfig;
 use crate::derived::{Bone, ModelData, ModelKind, Severity, Subject, Warning};
@@ -50,6 +51,7 @@ pub const WARN_MATERIALS: &str = "warn-export-materials";
 pub const WARN_BONES: &str = "warn-export-bones";
 pub const WARN_GEOMETRY: &str = "warn-export-geometry";
 pub const WARN_TRANSFORMS: &str = "warn-export-transforms";
+pub const WARN_UV_DISCARD: &str = "warn-export-uv-discard";
 
 /// Every warning code the export produces (keys in `locales/en/model.ftl`).
 pub const WARNING_CODES: &[&str] = &[
@@ -68,6 +70,7 @@ pub const WARNING_CODES: &[&str] = &[
     decimate::WARN_DECIMATION_MESH,
     decimate::WARN_CLONE_SOURCE,
     decimate::WARN_CLONE_NAME,
+    WARN_UV_DISCARD,
 ];
 
 /// Bounds may differ by this much (metres) after a round trip (FBX stores floats in cm-scaled doubles, glTF in
@@ -147,6 +150,9 @@ pub struct ExportedMesh {
     /// Has an armature modifier (skinned to the armature).
     #[serde(default)]
     pub skinned: bool,
+    /// Faces per tile of the `UVDiscard` layer (task 008), sorted by column, then row; empty without the layer.
+    #[serde(default)]
+    pub discard_tiles: Vec<TileCount>,
 }
 
 /// The armature as exported or re-imported.
@@ -194,12 +200,16 @@ pub struct Outcome {
     /// The prepared scene (modifiers applied, normalised) the files were written from.
     pub exported: Contents,
     pub files: Vec<ExportedFile>,
-    /// The decimation plan's warnings, the script's, then the re-import check's.
+    /// The decimation plan's warnings, the script's, the UV discard layer's ([`uv_discard`]), then the re-import
+    /// check's.
     #[serde(default)]
     pub warnings: Vec<Warning>,
     /// Triangle counts of every decimated mesh and every clone (for `derived.json`'s `decimation`).
     #[serde(default)]
     pub decimation: Vec<MeshDecimation>,
+    /// The UV discard layer per mesh (Unity FBX only); the tiles are [`uv_discard::plan`]'s.
+    #[serde(default)]
+    pub uv_discard: Vec<MeshStats>,
 }
 
 impl Outcome {
@@ -248,19 +258,29 @@ pub fn export(
     for t in req.targets {
         args[t.name()] = serde_json::json!(file_path(&out_dir, req.config, *t));
     }
-    let (plan, plan_warnings) = decimate::plan(req.derived, req.config);
+    let (plan, decimation_warnings) = decimate::plan(req.derived, req.config);
     args["decimation"] = serde_json::json!(plan);
+    // The discard layer is only for the Unity FBX (Resonite has no tile discard).
+    let (plans, discard_warnings) = if req.targets.contains(&Target::Unity) {
+        uv_discard::plan(req.derived, req.config)
+    } else {
+        Default::default()
+    };
+    args["uvDiscard"] = serde_json::json!(plans);
     let blend = (kind == ModelKind::Blend).then_some(model.as_path());
     let out = blender.run_with_modules::<_, Outcome>(
         &EXPORT_SCRIPT,
-        &[SCENE_MODULE, DECIMATE_MODULE],
+        &[SCENE_MODULE, DECIMATE_MODULE, uv_discard::MODULE],
         blend,
         &args,
         work_dir,
         options,
     )?;
     let mut outcome = out.result;
-    outcome.warnings.splice(0..0, plan_warnings);
+    outcome.warnings.splice(0..0, decimation_warnings);
+    outcome.warnings.extend(discard_warnings);
+    let stats = uv_discard::warnings(&plans, &outcome.uv_discard);
+    outcome.warnings.extend(stats);
     let checked = check(req.derived, req.config, &outcome);
     outcome.warnings.extend(checked);
     Ok(outcome)
@@ -292,7 +312,9 @@ fn list<S: AsRef<str>>(items: &[S]) -> String {
 ///   its source's derived data
 /// - shape keys: the same names in the same order, each moving as many vertices as in the prepared scene (glTF:
 ///   whether it moves any, since vertices are split at seams)
-/// - UV layers: the same names for FBX; the same count for glTF, which stores no names
+/// - UV layers: the same names for FBX (plus `UVDiscard` where the export added it); the same count for glTF,
+///   which stores no names and never gets the discard layer
+/// - UV discard: the FBX has the prepared scene's faces per tile
 /// - material slots: the same materials in order, empty slots left out (neither format keeps an empty slot)
 /// - bones: the same names and parents
 /// - geometry: the same triangle count and bounds as the prepared scene, and identity transforms
@@ -339,15 +361,41 @@ pub fn check(derived: &ModelData, config: &AvatarConfig, outcome: &Outcome) -> V
                     &mesh_args(list(&keys), list(&back.shape_keys)),
                 ));
             }
+            let mut want_uv = mesh.uv_layers.clone();
+            if file.target == Target::Unity
+                && outcome
+                    .uv_discard
+                    .iter()
+                    .any(|s| s.mesh == *name && s.created)
+            {
+                want_uv.push(uv_discard::LAYER.to_owned());
+            }
             let uv_ok = match file.target {
-                Target::Unity => back.uv_layers == mesh.uv_layers,
+                Target::Unity => back.uv_layers == want_uv,
                 Target::Resonite => back.uv_layers.len() == mesh.uv_layers.len(),
             };
             if !uv_ok {
                 out.push(warning(
                     WARN_UV_LAYERS,
                     subject.clone(),
-                    &mesh_args(list(&mesh.uv_layers), list(&back.uv_layers)),
+                    &mesh_args(list(&want_uv), list(&back.uv_layers)),
+                ));
+            }
+            if file.target == Target::Unity
+                && let Some(prepared) = outcome.exported.mesh(name)
+                && prepared.discard_tiles != back.discard_tiles
+            {
+                let show = |t: &[TileCount]| {
+                    list(
+                        &t.iter()
+                            .map(|t| format!("({}, {}): {}", t.row, t.column, t.faces))
+                            .collect::<Vec<_>>(),
+                    )
+                };
+                out.push(warning(
+                    WARN_UV_DISCARD,
+                    subject.clone(),
+                    &mesh_args(show(&prepared.discard_tiles), show(&back.discard_tiles)),
                 ));
             }
             let slots =
@@ -515,6 +563,7 @@ mod tests {
                     triangles: 24,
                     bounds: [[0.0; 3], [1.0; 3]],
                     skinned: true,
+                    discard_tiles: vec![],
                 })
                 .collect(),
             armature: d.armature.as_ref().map(|a| ExportedArmature {
@@ -544,6 +593,7 @@ mod tests {
             }],
             warnings: vec![],
             decimation: vec![],
+            uv_discard: vec![],
         }
     }
 
@@ -646,6 +696,42 @@ mod tests {
         assert!(check(&d, &config(), &o).is_empty());
         o.files[0].target = Target::Unity;
         assert_eq!(codes(&check(&d, &config(), &o)), [WARN_UV_LAYERS]);
+    }
+
+    #[test]
+    fn the_discard_layer_is_expected_in_the_fbx_only() {
+        let d = derived();
+        let tiles = vec![
+            TileCount {
+                row: 0,
+                column: 0,
+                faces: 20,
+            },
+            TileCount {
+                row: 0,
+                column: 1,
+                faces: 4,
+            },
+        ];
+        let mut back = contents(&d, &["Body"]);
+        back.meshes[0].uv_layers.push(uv_discard::LAYER.into());
+        back.meshes[0].discard_tiles = tiles.clone();
+        let mut o = outcome(&d, back);
+        o.exported.meshes[0].discard_tiles = tiles;
+        o.uv_discard = vec![MeshStats {
+            mesh: "Body".into(),
+            created: true,
+            ..MeshStats::default()
+        }];
+        assert!(check(&d, &config(), &o).is_empty());
+        // Tiles lost on the way: an error.
+        o.files[0].reimport.meshes[0].discard_tiles[1].faces = 3;
+        let w = check(&d, &config(), &o);
+        assert_eq!(codes(&w), [WARN_UV_DISCARD]);
+        assert_eq!(w[0].args["expected"], "(0, 0): 20, (0, 1): 4");
+        // A layer the source already had is not expected twice.
+        o.uv_discard[0].created = false;
+        assert!(codes(&check(&d, &config(), &o)).contains(&WARN_UV_LAYERS));
     }
 
     #[test]
