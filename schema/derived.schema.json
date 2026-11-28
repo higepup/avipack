@@ -1651,7 +1651,7 @@
           "default": {}
         },
         "code": {
-          "description": "Fluent message key, e.g. `warn-texture-unassigned`.",
+          "description": "Fluent message key, e.g. `warn-assign-file-unused`.",
           "type": "string"
         },
         "severity": {

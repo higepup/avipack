@@ -470,7 +470,7 @@ pub enum Severity {
 pub struct Warning {
     /// How serious it is.
     pub severity: Severity,
-    /// Fluent message key, e.g. `warn-texture-unassigned`.
+    /// Fluent message key, e.g. `warn-assign-file-unused`.
     pub code: String,
     /// Fluent variables.
     #[serde(default)]

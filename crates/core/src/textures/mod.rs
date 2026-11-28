@@ -5,6 +5,7 @@
 //!
 //! Input files are only read, never written.
 
+pub mod assign;
 pub mod ingest;
 mod names;
 mod pixels;

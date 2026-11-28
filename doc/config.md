@@ -26,7 +26,7 @@ Choices made where the docs left things open (change freely, the schema follows 
 - texture overrides per material: a texture set, single maps by role, or no textures. Output: Unity max size for all (2048) and per output file, and whether to write the loose files
 - Resonite shader: one for all materials plus per-material overrides
 - derived warnings hold a Fluent key, its arguments and the thing they are about, never display text
-- derived texture assignments record how they were matched and a confidence (0-1) for the UI
+- derived texture assignments record how they were matched and a confidence (0-1) for the UI; `derived.json` holds the automatic ones, the user's overrides are applied on top when needed (`textures::assign::apply`, rules in generation.md, image gathering). An override names a texture set by name and single maps by image path; `none` gives the material no textures
 
 # default rules
 what the app guesses before the user edits anything. everything it guesses is shown in the UI and can be changed.
