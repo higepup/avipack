@@ -320,6 +320,7 @@ mod tests {
             .iter()
             .chain(avipack_core::derive::WARNING_CODES)
             .chain(avipack_core::model::export::WARNING_CODES)
+            .chain(avipack_core::model::uv_discard::WARNING_CODES)
             .chain(avipack_core::painter::codes::ALL)
             .chain(&["warn-texture-unassigned"]);
         for k in codes {

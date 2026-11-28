@@ -8,6 +8,7 @@
 //! changes there are not read.
 
 pub mod export;
+pub mod uv_discard;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
