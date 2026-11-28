@@ -48,6 +48,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 032 | [quest variants (low priority)](032-quest-variants.md) | later | 019 |
 | 034 | [platform targets and toggle exclusion](034-targets-toggle-exclusion.md) | rules | 025, 033 |
 | 035 | [live toggle setup through ResoniteLink (later)](035-resonitelink-setup.md) | later | 023 |
+| 036 | [unity reference files](036-unity-references.md) | testing | 015, 017, 028 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
