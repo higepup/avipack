@@ -62,6 +62,7 @@ derive-step-finding-painter = Looking for Substance 3D Painter
 derive-step-painter = Exporting the textures of { $file } in Substance 3D Painter
 derive-step-textures = Reading textures
 derive-step-unity = Reading the Unity project { $file }
+derive-step-assigning = Matching textures to materials
 derive-error-no-blender = Blender was not found. Install Blender 5, or choose blender in the settings.
 derive-error-blender-unsupported = Blender { $version } is not supported; { $app } needs Blender 5. ({ $file })
 derive-error-model = Blender could not read { $file }: { $detail }
@@ -93,7 +94,6 @@ subject-texture-set = Texture set: { $name }
 subject-texture = Texture: { $name }
 
 # Derive step notices (avipack_core::derive).
-warn-texture-unassigned = { $file } could not be assigned to a material.
 warn-no-unity-project = No Unity project given: default asset IDs are used.
 warn-unity-project-unreadable = The Unity project { $file } could not be read: { $detail }
 

@@ -12,6 +12,14 @@
         "$ref": "#/$defs/MaterialAssignment"
       }
     },
+    "decimation": {
+      "description": "Triangle counts of the decimated meshes and the clones, from the last export\n(`avipack_core::model::export::Outcome::decimation`); empty until a model was exported.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/MeshDecimation"
+      }
+    },
     "formatVersion": {
       "description": "File format version, for migrations.",
       "type": "integer",
@@ -474,6 +482,47 @@
       },
       "required": [
         "name"
+      ]
+    },
+    "MeshDecimation": {
+      "description": "A mesh the export decimated, or a clone (doc/generation.md, decimation).",
+      "type": "object",
+      "properties": {
+        "mesh": {
+          "description": "The exported mesh (the clone's name for a clone).",
+          "type": "string"
+        },
+        "ratio": {
+          "description": "Share of triangles asked to keep (1 for an exact clone).",
+          "type": "number",
+          "format": "float"
+        },
+        "source": {
+          "description": "For a clone: the mesh it was copied from; none for a decimated mesh.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "trianglesAfter": {
+          "description": "Triangles in the exported mesh.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "trianglesBefore": {
+          "description": "Triangles before decimating (after the modifiers).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "mesh",
+        "ratio",
+        "trianglesBefore",
+        "trianglesAfter"
       ]
     },
     "ModelData": {
@@ -1651,7 +1700,7 @@
           "default": {}
         },
         "code": {
-          "description": "Fluent message key, e.g. `warn-texture-unassigned`.",
+          "description": "Fluent message key, e.g. `warn-assign-file-unused`.",
           "type": "string"
         },
         "severity": {
