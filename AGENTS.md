@@ -14,6 +14,9 @@
 @doc/ui.md
 # distribution (naming, updates, signing, license)
 @doc/distribution.md
+# development plan
+@plan/README.md
+work on one task from plan/ at a time; the commit that finishes it sets its status to done in the task file and in the overview table.
 # testing
 @doc/testing/testing.md
 # code references
