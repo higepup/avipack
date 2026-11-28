@@ -1,0 +1,31 @@
+fileFormatVersion: 2
+guid: f0000000000000000000000000000001
+ModelImporter:
+  serializedVersion: 21300
+  internalIDToNameTable:
+  - first:
+      1: 100000
+    second: Example
+  - first:
+      1: 100002
+    second: Hair
+  - first:
+      4: 400002
+    second: Hair
+  - first:
+      4: 400004
+    second: Chest
+  - first:
+      137: 13700000
+    second: Body
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Body
+    second: {fileID: 2100000, guid: a0000000000000000000000000000001, type: 2}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: Body_tex
+    second: {fileID: 2800000, guid: b0000000000000000000000000000001, type: 3}

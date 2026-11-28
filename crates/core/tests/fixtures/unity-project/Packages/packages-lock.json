@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "com.vrcfury.vrcfury": {"version": "https://git.vrcfury.com/vrcfury.git", "depth": 0, "source": "git"}
+  }
+}

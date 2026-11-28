@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "com.unity.timeline": "1.7.6",
+    "com.vrcfury.vrcfury": "https://git.vrcfury.com/vrcfury.git"
+  }
+}
