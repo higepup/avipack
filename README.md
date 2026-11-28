@@ -1,0 +1,1 @@
+This is an application to generate a VRChat and Resonite avatar.
