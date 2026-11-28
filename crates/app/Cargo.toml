@@ -1,0 +1,15 @@
+[package]
+name = "avipack"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+avipack-core = { version = "0.1.0", path = "../core" }
+avipack-i18n = { version = "0.1.0", path = "../i18n" }
+eframe = "0.37.0"
