@@ -6,16 +6,22 @@ use eframe::egui;
 use crate::state::AppState;
 use crate::views::{ViewId, Views};
 
-/// A screen region. Bars lay their views out in a row, side panels and the centre in a column.
+/// A screen region. Bars lay their views out in a row, side panels and the centre in a column. Side panels and
+/// the centre scroll on their own; the bottom panel gives its views a fixed, resizable height and they scroll
+/// their own lists (so a long list never grows the page).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Region {
     TopBar,
     BottomBar,
     Left,
     Right,
+    /// A resizable panel under the centre, between the side panels.
+    Bottom,
     Center,
     /// Floating windows, one per view, shown while the view is in [`AppState::open_windows`].
     Window,
+    /// Drawn last, over everything (modal dialogs that show themselves when needed).
+    Overlay,
 }
 
 #[derive(Clone, Debug)]
@@ -30,12 +36,11 @@ impl Default for Layout {
             regions: vec![
                 (Region::TopBar, vec![ViewId::Toolbar]),
                 (Region::Left, vec![ViewId::ProjectList]),
-                (
-                    Region::Center,
-                    vec![ViewId::Inputs, ViewId::Config, ViewId::Warnings],
-                ),
+                (Region::Center, vec![ViewId::Inputs, ViewId::Config]),
+                (Region::Bottom, vec![ViewId::Warnings]),
                 (Region::BottomBar, vec![ViewId::JobStatus]),
                 (Region::Window, vec![ViewId::Settings]),
+                (Region::Overlay, vec![ViewId::JobQuestion]),
             ],
         }
     }
@@ -52,12 +57,14 @@ impl Layout {
 
     pub fn show(&self, ui: &mut egui::Ui, views: &mut Views, state: &mut AppState) {
         let width = state.theme.metrics.side_panel_width;
-        // egui needs the outer panels before the central one.
+        let height = state.theme.metrics.bottom_panel_height;
+        // egui needs the outer panels before the central one; the bottom panel sits between the side panels.
         for region in [
             Region::TopBar,
             Region::BottomBar,
             Region::Left,
             Region::Right,
+            Region::Bottom,
         ] {
             let ids = self.views_in(region);
             if ids.is_empty() {
@@ -69,14 +76,26 @@ impl Layout {
                 Region::BottomBar => egui::Panel::bottom(salt),
                 Region::Left => egui::Panel::left(salt).default_size(width).resizable(true),
                 Region::Right => egui::Panel::right(salt).default_size(width).resizable(true),
-                Region::Center | Region::Window => unreachable!(),
+                Region::Bottom => egui::Panel::bottom(salt)
+                    .default_size(height)
+                    .resizable(true),
+                Region::Center | Region::Window | Region::Overlay => unreachable!(),
             };
-            let row = matches!(region, Region::TopBar | Region::BottomBar);
-            panel.show(ui, |ui| draw(ui, row, &ids, views, state));
+            panel.show(ui, |ui| match region {
+                Region::TopBar | Region::BottomBar => draw(ui, true, &ids, views, state),
+                Region::Bottom => draw(ui, false, &ids, views, state),
+                _ => {
+                    egui::ScrollArea::vertical()
+                        .id_salt(region_salt(region))
+                        .show(ui, |ui| draw(ui, false, &ids, views, state));
+                }
+            });
         }
         let ids = self.views_in(Region::Center);
         egui::CentralPanel::default().show(ui, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| draw(ui, false, &ids, views, state));
+            egui::ScrollArea::vertical()
+                .id_salt(region_salt(Region::Center))
+                .show(ui, |ui| draw(ui, false, &ids, views, state));
         });
         for id in self.views_in(Region::Window) {
             let mut open = state.open_windows.contains(&id);
@@ -93,7 +112,14 @@ impl Layout {
                 state.open_windows.remove(&id);
             }
         }
+        for id in self.views_in(Region::Overlay) {
+            views.get_mut(id).ui(ui, state);
+        }
     }
+}
+
+fn region_salt(region: Region) -> String {
+    format!("{region:?}-scroll")
 }
 
 fn draw(ui: &mut egui::Ui, row: bool, ids: &[ViewId], views: &mut Views, state: &mut AppState) {

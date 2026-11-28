@@ -60,6 +60,11 @@ pub struct AppState {
     pub status: Option<Status>,
     /// Views placed in floating windows that are open.
     pub open_windows: HashSet<ViewId>,
+    /// Goes up whenever the open project, its derived data or the rule warnings change, so views can cache what
+    /// they draw from them (translated warning rows, texture lists) instead of rebuilding it every frame.
+    pub revision: u64,
+    /// Texture previews, shared by every view that lists textures.
+    pub thumbnails: crate::thumbnails::Thumbnails,
     deriver: Arc<dyn Deriver>,
 }
 
@@ -87,6 +92,8 @@ impl AppState {
             job: None,
             status: None,
             open_windows: HashSet::new(),
+            revision: 0,
+            thumbnails: Default::default(),
             deriver: default_deriver(),
         };
         if let Some(s) = storage {
@@ -238,6 +245,7 @@ impl AppState {
                     config_error,
                     rule_warnings: Vec::new(),
                 });
+                self.revision += 1;
                 if let Some(e) = self.project.as_ref().and_then(|p| p.config_error.clone()) {
                     self.report(
                         Severity::Error,
@@ -258,6 +266,7 @@ impl AppState {
             return;
         }
         self.project = None;
+        self.revision += 1;
         self.settings.last_project = None;
         self.save_settings();
     }
@@ -343,6 +352,8 @@ impl AppState {
             avatar_name: open.project.info().name.clone(),
             blender: self.settings.blender_path.clone(),
             painter: self.settings.painter_path.clone(),
+            never_launch_painter: self.settings.never_launch_painter,
+            ask_before_painter: self.settings.ask_before_painter,
             cache_dir: storage.project_cache_dir(open.project.id()),
         };
         let deriver = self.deriver.clone();
@@ -355,8 +366,15 @@ impl AppState {
     }
 
     pub fn cancel_job(&mut self) {
-        if let Some(job) = &self.job {
+        if let Some(job) = &mut self.job {
             job.cancel();
+        }
+    }
+
+    /// Answers the question the running job waits on (see [`crate::jobs::Asker`]).
+    pub fn answer_job(&mut self, yes: bool) {
+        if let Some(job) = &mut self.job {
+            job.answer(yes);
         }
     }
 
@@ -392,6 +410,9 @@ impl AppState {
         open.records = r.inputs;
         open.derived = Some(r.derived);
         open.needs_derive = false;
+        self.revision += 1;
+        // The inputs were just read again: a changed texture file gets a new thumbnail.
+        self.thumbnails.invalidate();
         match saved {
             Ok(()) => self.report(
                 Severity::Info,
@@ -440,6 +461,7 @@ impl AppState {
         let defaults = avipack_core::rules::defaults(&name, derived);
         open.rule_warnings = defaults.warnings;
         open.config_error = None;
+        self.revision += 1;
         self.set_config(defaults.config);
     }
 }

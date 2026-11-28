@@ -4,6 +4,7 @@
 //! the job's progress and cancel); tests use a fake ([`StubDeriver`]) that needs no Blender.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use avipack_core::derive::{self, DeriveError, Step};
 use avipack_core::derived::DerivedData;
@@ -12,7 +13,7 @@ use avipack_core::storage::Inputs;
 use avipack_core::tools::ToolError;
 
 use crate::inputs::InputSet;
-use crate::jobs::{JobContext, JobError, Message};
+use crate::jobs::{JobContext, JobError, Message, Question};
 
 /// Everything the derive step needs, copied so it can run on its own thread.
 #[derive(Clone, Debug)]
@@ -27,6 +28,9 @@ pub struct DeriveRequest {
     /// Tool paths from the settings; `None` = auto-detect.
     pub blender: Option<PathBuf>,
     pub painter: Option<PathBuf>,
+    /// Settings: never start Painter / ask before it opens.
+    pub never_launch_painter: bool,
+    pub ask_before_painter: bool,
     /// This project's cache folder (doc/storage.md), for intermediate files.
     pub cache_dir: PathBuf,
 }
@@ -63,6 +67,13 @@ impl Deriver for CoreDeriver {
             blender: req.blender.clone(),
             painter: req.painter.clone(),
             painter_launch: None,
+            never_launch_painter: req.never_launch_painter,
+            confirm_painter: req.ask_before_painter.then(|| {
+                let asker = ctx.asker();
+                derive::PainterConfirm(Arc::new(move |files: &[PathBuf]| {
+                    asker.ask(painter_question(files)).unwrap_or(false)
+                }))
+            }),
             cache_dir: req.cache_dir.clone(),
         };
         ctx.check_cancel()?;
@@ -75,6 +86,19 @@ impl Deriver for CoreDeriver {
             derived: outcome.derived,
             inputs: outcome.inputs,
         })
+    }
+}
+
+/// The notice before Painter opens (doc/ui.md, Painter): in its own window, on a copy, closes by itself.
+pub fn painter_question(files: &[PathBuf]) -> Question {
+    let names: Vec<String> = files.iter().map(|p| file_name(p)).collect();
+    Question {
+        title: Message::new("painter-notice-title"),
+        text: Message::new("painter-notice")
+            .arg("files", names.join(", "))
+            .arg("count", files.len().to_string()),
+        yes: Message::new("painter-notice-continue"),
+        no: Message::new("painter-notice-skip"),
     }
 }
 
@@ -214,6 +238,31 @@ impl Deriver for StubDeriver {
                 name: "Body".to_owned(),
             }),
         ));
+        // `.spp` inputs: the same notice / setting as the real derive step (no Painter is started).
+        let spps: Vec<PathBuf> = req
+            .inputs
+            .textures
+            .iter()
+            .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("spp")))
+            .cloned()
+            .collect();
+        if !spps.is_empty() {
+            use avipack_core::painter::codes;
+            let skipped = if req.never_launch_painter {
+                Some(codes::DISABLED)
+            } else if req.ask_before_painter {
+                let go = ctx.asker().ask(painter_question(&spps));
+                ctx.check_cancel()?;
+                (!go.unwrap_or(false)).then_some(codes::SKIPPED)
+            } else {
+                None
+            };
+            if let Some(code) = skipped {
+                for p in &spps {
+                    warnings.push(w(Severity::Info, code, &[("file", file_name(p))], None));
+                }
+            }
+        }
         Ok(DeriveResult {
             derived: DerivedData {
                 warnings,
@@ -283,6 +332,8 @@ mod tests {
             avatar_name: "Avatar".into(),
             blender: None,
             painter: None,
+            never_launch_painter: false,
+            ask_before_painter: true,
             cache_dir,
         }
     }

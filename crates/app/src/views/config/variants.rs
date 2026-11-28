@@ -1,9 +1,10 @@
-//! Variants: overrides on the base avatar (meshes shown / hidden, toggle start states) and the targets each one
-//! is built for (doc/config.md; doc/specification.md: Unity prefab variants, one Resonite package each).
+//! Variants: the base avatar minus what each one removes (meshes, mesh copies), its toggle start states and the
+//! targets it is built for (doc/config.md; doc/specification.md: Unity prefab variants, one Resonite package
+//! each).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use avipack_core::config::{AvatarConfig, ShapeKeyPurpose, Variant};
+use avipack_core::config::{AvatarConfig, MeshClone, ShapeKeyPurpose, Variant};
 use eframe::egui;
 
 use super::{Ctx, choice_combo, remove_button, unique_name};
@@ -15,12 +16,6 @@ enum Override {
     On,
     Off,
 }
-
-const MESH_CHOICES: [(Override, &str); 3] = [
-    (Override::Base, "override-base"),
-    (Override::On, "override-shown"),
-    (Override::Off, "override-hidden"),
-];
 
 const TOGGLE_CHOICES: [(Override, &str); 3] = [
     (Override::Base, "override-base"),
@@ -68,8 +63,8 @@ fn toggle_ids(config: &AvatarConfig) -> Vec<String> {
 pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
     c.heading(ui, "config-variants-heading");
     ui.weak(c.tr("config-variants-hint"));
-    let mut meshes = c.mesh_names();
-    meshes.extend(config.clones.iter().map(|k| k.name.clone()));
+    let meshes = c.mesh_names();
+    let clones = config.clones.clone();
     let toggles = toggle_ids(config);
     let names: Vec<String> = config.variants.iter().map(|v| v.name.clone()).collect();
 
@@ -95,7 +90,8 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
                 if !variant.unity && !variant.resonite {
                     ui.colored_label(c.palette.warning, c.tr("config-variant-no-target"));
                 }
-                variant_overrides(ui, c, variant, &meshes, &toggles);
+                removed_ui(ui, c, variant, &meshes, &clones);
+                toggle_overrides(ui, c, variant, &toggles);
             });
         });
     }
@@ -108,7 +104,7 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         });
         config.variants.push(Variant {
             name,
-            meshes: BTreeMap::new(),
+            removed: BTreeSet::new(),
             toggle_defaults: BTreeMap::new(),
             unity: true,
             resonite: true,
@@ -116,34 +112,74 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
     }
 }
 
-fn variant_overrides(
+/// One "remove" checkbox per mesh and copy; a kept copy whose source is removed shows in its place.
+fn removed_ui(
     ui: &mut egui::Ui,
     c: &Ctx,
     variant: &mut Variant,
     meshes: &[String],
-    toggles: &[String],
+    clones: &[MeshClone],
 ) {
-    egui::CollapsingHeader::new(c.tr("config-variant-meshes"))
-        .id_salt("meshes")
-        .default_open(true)
-        .show(ui, |ui| {
-            egui::Grid::new("meshes")
-                .spacing(c.metrics.grid_spacing)
-                .show(ui, |ui| {
-                    let stale: Vec<String> = variant
-                        .meshes
-                        .keys()
-                        .filter(|m| !meshes.contains(m))
-                        .cloned()
-                        .collect();
-                    for m in meshes.iter().chain(&stale) {
-                        override_row(ui, c, &mut variant.meshes, m, &MESH_CHOICES);
-                    }
-                });
-        });
+    egui::CollapsingHeader::new(c.tr_args(
+        "config-variant-removed",
+        &[("count", variant.removed.len().to_string())],
+    ))
+    .id_salt("removed")
+    .default_open(false)
+    .show(ui, |ui| {
+        ui.weak(c.tr("config-variant-removed-hint"));
+        let stale: Vec<String> = variant
+            .removed
+            .iter()
+            .filter(|m| !meshes.contains(m) && !clones.iter().any(|k| &k.name == *m))
+            .cloned()
+            .collect();
+        egui::Grid::new("removed")
+            .spacing(c.metrics.grid_spacing)
+            .show(ui, |ui| {
+                for m in meshes {
+                    remove_row(ui, c, variant, m, None);
+                }
+                for k in clones {
+                    let note = (variant.keeps(&k.name) && !variant.keeps(&k.source)).then(|| {
+                        c.tr_args("config-variant-stands-in", &[("mesh", k.source.clone())])
+                    });
+                    remove_row(ui, c, variant, &k.name, note);
+                }
+            });
+        for m in stale {
+            ui.horizontal(|ui| {
+                ui.label(c.tr_args("config-name-missing", &[("name", m.clone())]));
+                if remove_button(ui, c) {
+                    variant.removed.remove(&m);
+                }
+            });
+        }
+    });
+}
+
+fn remove_row(ui: &mut egui::Ui, c: &Ctx, variant: &mut Variant, name: &str, note: Option<String>) {
+    let mut removed = !variant.keeps(name);
+    ui.label(name);
+    let r = ui.checkbox(&mut removed, c.tr("config-variant-remove"));
+    if r.changed() {
+        if removed {
+            variant.removed.insert(name.to_owned());
+        } else {
+            variant.removed.remove(name);
+        }
+    }
+    match note {
+        Some(n) => ui.weak(n),
+        None => ui.label(String::new()),
+    };
+    ui.end_row();
+}
+
+fn toggle_overrides(ui: &mut egui::Ui, c: &Ctx, variant: &mut Variant, toggles: &[String]) {
     egui::CollapsingHeader::new(c.tr("config-variant-toggles"))
         .id_salt("toggles")
-        .default_open(true)
+        .default_open(false)
         .show(ui, |ui| {
             if toggles.is_empty() && variant.toggle_defaults.is_empty() {
                 ui.weak(c.tr("config-variant-no-toggles"));

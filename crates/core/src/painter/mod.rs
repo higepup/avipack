@@ -59,6 +59,10 @@ pub mod codes {
     pub const NOT_FOUND: &str = "warn-painter-not-found";
     /// The Painter found is too old (derive step). Args: `version`.
     pub const UNSUPPORTED: &str = "warn-painter-unsupported";
+    /// The user chose not to open Painter for this run (derive step).
+    pub const SKIPPED: &str = "warn-painter-skipped";
+    /// The setting "never launch Painter" is on (derive step).
+    pub const DISABLED: &str = "warn-painter-disabled";
 
     /// Every key, for the translation test.
     pub const ALL: &[&str] = &[
@@ -72,6 +76,8 @@ pub mod codes {
         NO_TEXTURE_SETS,
         NOT_FOUND,
         UNSUPPORTED,
+        SKIPPED,
+        DISABLED,
     ];
 }
 
