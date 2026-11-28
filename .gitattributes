@@ -1,0 +1,28 @@
+# Text files are stored with LF in the repository and checked out with LF on every OS.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files: never touch line endings, no text diffs.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.tga binary
+*.tif binary
+*.tiff binary
+*.exr binary
+*.psd binary
+*.ico binary
+*.icns binary
+*.ttf binary
+*.otf binary
+*.blend binary
+*.fbx binary
+*.glb binary
+*.spp binary
+*.unitypackage binary
+*.resonitepackage binary
+*.zip binary

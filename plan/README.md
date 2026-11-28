@@ -14,7 +14,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 
 | # | task | group | depends | status |
 | --- | --- | --- | --- | --- |
-| 001 | [workspace, identity, i18n scaffold](001-workspace-identity-i18n.md) | foundation | - | todo |
+| 001 | [workspace, identity, i18n scaffold](001-workspace-identity-i18n.md) | foundation | - | done |
 | 002 | [storage folders and projects](002-storage.md) | foundation | 001 | todo |
 | 003 | [config and derived data model](003-data-model.md) | foundation | 001 | todo |
 | 004 | [tool discovery and script runner](004-tool-runner.md) | foundation | 001 | todo |
