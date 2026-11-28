@@ -3,6 +3,7 @@ pub mod derive;
 pub mod derived;
 pub mod identity;
 pub mod model;
+pub mod rules;
 pub mod storage;
 pub mod textures;
 pub mod tools;
