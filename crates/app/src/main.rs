@@ -1,7 +1,17 @@
 //! The Avipack desktop app: the eframe window.
+//!
+//! UI structure (see doc/architecture.md, UI):
+//! - [`theme`]: every colour, spacing and size, applied to egui's style in one place
+//! - [`layout`]: which view sits in which screen region, in what order
+//! - [`views`]: self-contained pieces of UI, each drawing itself from [`state::AppState`]
+//! - [`state`]: what the views share (translations, theme, later the project)
+
+mod layout;
+mod state;
+mod theme;
+mod views;
 
 use avipack_core::identity;
-use avipack_i18n::{FALLBACK_LANGUAGE, Language, Localizer, available_languages};
 use eframe::egui;
 
 fn main() -> eframe::Result {
@@ -15,51 +25,33 @@ fn main() -> eframe::Result {
     eframe::run_native(
         identity::IDENTIFIER,
         options,
-        Box::new(|_cc| Ok(Box::new(AvipackApp::new()))),
+        Box::new(|cc| Ok(Box::new(AvipackApp::new(&cc.egui_ctx)))),
     )
 }
 
 struct AvipackApp {
-    i18n: Localizer,
-    languages: Vec<Language>,
+    state: state::AppState,
+    layout: layout::Layout,
+    views: views::Views,
 }
 
 impl AvipackApp {
-    fn new() -> Self {
-        // The chosen language is stored with the app settings once storage exists (task 002).
+    fn new(ctx: &egui::Context) -> Self {
+        let state = state::AppState::new();
+        state.theme.apply(ctx);
         Self {
-            i18n: Localizer::new(FALLBACK_LANGUAGE),
-            languages: available_languages(),
+            state,
+            layout: layout::Layout::default(),
+            views: views::Views::default(),
         }
     }
 }
 
 impl eframe::App for AvipackApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::Panel::top("top").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(self.i18n.tr("settings-language"));
-                let current = self
-                    .languages
-                    .iter()
-                    .find(|l| l.id == self.i18n.language())
-                    .map_or_else(|| self.i18n.language().to_owned(), |l| l.name.clone());
-                let mut selected = self.i18n.language().to_owned();
-                egui::ComboBox::from_id_salt("language")
-                    .selected_text(current)
-                    .show_ui(ui, |ui| {
-                        for lang in &self.languages {
-                            ui.selectable_value(&mut selected, lang.id.clone(), &lang.name);
-                        }
-                    });
-                if selected != self.i18n.language() {
-                    self.i18n.set_language(&selected);
-                }
-            });
-        });
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.heading(self.i18n.tr("welcome-heading"));
-            ui.label(self.i18n.tr("welcome-body"));
-        });
+        if self.state.take_theme_changed() {
+            self.state.theme.apply(ui.ctx());
+        }
+        self.layout.show(ui, &mut self.views, &mut self.state);
     }
 }
