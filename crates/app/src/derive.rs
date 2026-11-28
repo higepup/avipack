@@ -16,7 +16,6 @@ use crate::jobs::{JobContext, JobError, Message};
 
 /// Everything the derive step needs, copied so it can run on its own thread.
 #[derive(Clone, Debug)]
-#[allow(dead_code)] // `painter` is read once Painter projects are derived (task 010)
 pub struct DeriveRequest {
     pub inputs: InputSet,
     /// `inputs.json` from the last derive: unchanged inputs can be skipped.
@@ -62,6 +61,8 @@ impl Deriver for CoreDeriver {
             previous_inputs: req.previous.clone(),
             previous: req.previous_derived.clone(),
             blender: req.blender.clone(),
+            painter: req.painter.clone(),
+            painter_launch: None,
             cache_dir: req.cache_dir.clone(),
         };
         ctx.check_cancel()?;
@@ -92,6 +93,8 @@ fn step_message(step: &Step) -> Message {
         Step::ModelUnchanged(p) => {
             Message::new("derive-step-model-unchanged").arg("file", file_name(p))
         }
+        Step::FindingPainter => Message::new("derive-step-finding-painter"),
+        Step::Painter(p) => Message::new("derive-step-painter").arg("file", file_name(p)),
         Step::Textures => Message::new("derive-step-textures"),
         Step::UnityProject(p) => Message::new("derive-step-unity").arg("file", file_name(p)),
     }
@@ -279,6 +282,8 @@ mod tests {
             Step::FindingBlender,
             Step::Model(p.clone()),
             Step::ModelUnchanged(p.clone()),
+            Step::FindingPainter,
+            Step::Painter(p.clone()),
             Step::Textures,
             Step::UnityProject(p.clone()),
         ];
@@ -315,6 +320,7 @@ mod tests {
             .iter()
             .chain(avipack_core::derive::WARNING_CODES)
             .chain(avipack_core::model::export::WARNING_CODES)
+            .chain(avipack_core::painter::codes::ALL)
             .chain(&["warn-texture-unassigned"]);
         for k in codes {
             assert!(i18n.has(k), "{k} missing from locales/en");

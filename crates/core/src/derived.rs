@@ -327,6 +327,13 @@ pub enum TextureSetSource {
     Painter {
         /// The user's `.spp` (the copy in the cache is what Painter opened).
         spp: String,
+        /// The project's export preset as Painter names it (`alg.mapexport.getProjectExportPreset()`); none when
+        /// the project has none or it could not be read.
+        #[serde(default)]
+        export_preset: Option<String>,
+        /// The export preset is still installed, so its map rules ([`PainterChannel::preset_maps`]) are known.
+        #[serde(default)]
+        export_preset_installed: bool,
     },
     /// Loose files grouped by a shared name.
     Files,
@@ -363,6 +370,20 @@ pub struct PainterChannel {
     /// Painter's channel format (e.g. `sRGB8`, `L16F`).
     #[serde(default)]
     pub format: String,
+    /// Output maps of the project's export preset that read this channel; empty when the preset is unknown or
+    /// does not use it. Hints at what a `userN` channel means (e.g. `$textureSet_PoiyomiMasks`, channel `R`).
+    #[serde(default)]
+    pub preset_maps: Vec<PresetMapUse>,
+}
+
+/// One output map of a Painter export preset that reads a channel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PresetMapUse {
+    /// The preset's file name pattern, e.g. `$textureSet_PoiyomiMasks`.
+    pub file_name: String,
+    /// The output channels the channel is written to (`R`, `G`, `B`, `A`, `L`, or several, e.g. `RGB`).
+    pub dest_channels: String,
 }
 
 /// One map of a texture set.

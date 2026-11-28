@@ -1,0 +1,551 @@
+//! Exporting a Painter project's textures (`avipack_core::painter`, and the `.spp` part of `avipack_core::derive`).
+//!
+//! The tests launch `fake_painter.py --project <json>` as the "Painter" executable: a local Python that serves
+//! `run.json` like Painter and has texture sets, the project's export preset and an export that writes small PNGs.
+//! Like the real one, it writes an all-black map and still reports success for a source name it can't resolve.
+//! Skipped without Python.
+//!
+//! Live test with the real Painter: `live_export`, only with `AVIPACK_LIVE_PAINTER=1`, Painter installed and port
+//! 60041 free (else skipped). It makes its own throwaway project from a cube in a temp folder (never a project of
+//! the user's) and exports a copy of it.
+
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+
+use avipack_core::derive::{self, Request};
+use avipack_core::derived::{
+    DerivedData, ModelData, ModelKind, Severity, TextureRole, TextureSetSource,
+};
+use avipack_core::painter::{self, codes};
+use avipack_core::storage::{InputRecord, Inputs};
+use avipack_core::tools::painter::PainterRemote;
+use avipack_core::tools::painter_session::{PainterLaunch, PainterSession};
+use avipack_core::tools::{RunOptions, Script, SearchEnv, Tool, discover};
+use serde_json::{Value, json};
+
+fn python() -> Option<PathBuf> {
+    ["python3", "python"].into_iter().find_map(|exe| {
+        let out = Command::new(exe)
+            .args(["-c", "import sys; print(sys.executable)"])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())?;
+        let path = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+        path.is_file().then_some(path)
+    })
+}
+
+fn free_port() -> Option<u16> {
+    let listener = TcpListener::bind("[::1]:0").ok()?;
+    Some(listener.local_addr().ok()?.port())
+}
+
+struct Fake {
+    launch: PainterLaunch,
+    log: PathBuf,
+    dir: tempfile::TempDir,
+}
+
+impl Fake {
+    fn log(&self) -> String {
+        std::fs::read_to_string(&self.log).unwrap_or_default()
+    }
+}
+
+fn fake(project: &Value) -> Option<Fake> {
+    let Some(py) = python() else {
+        eprintln!("skipped: no python on PATH to stand in for Painter");
+        return None;
+    };
+    let Some(port) = free_port() else {
+        eprintln!("skipped: no IPv6 loopback");
+        return None;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("fake.log");
+    let project_file = dir.path().join("project.json");
+    std::fs::write(&project_file, project.to_string()).unwrap();
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fake_painter.py");
+    let mut launch = PainterLaunch::new(py);
+    launch.args = vec![
+        "-I".into(),
+        script.into(),
+        "--enable-remote-scripting".into(),
+        "--port".into(),
+        port.to_string().into(),
+        "--log".into(),
+        log.clone().into(),
+        "--project".into(),
+        project_file.into(),
+    ];
+    launch.remote = PainterRemote::with_address("localhost", port);
+    launch.startup_timeout = Duration::from_secs(30);
+    launch.probe_timeout = Duration::from_secs(10);
+    launch.poll_interval = Duration::from_millis(50);
+    launch.quit_timeout = Duration::from_secs(5);
+    Some(Fake { launch, log, dir })
+}
+
+fn project() -> Value {
+    json!({
+        "textureSets": [
+            {"name": "Body", "width": 2048, "height": 2048, "bakedAO": true, "channels": [
+                {"type": "BaseColor", "format": "sRGB8"},
+                {"type": "Opacity", "format": "L8"},
+                {"type": "Metallic", "format": "L8", "flat": true},
+                {"type": "Roughness", "format": "L8"},
+                {"type": "Normal", "format": "RGB16F"},
+                {"type": "Emissive", "format": "sRGB8"},
+                {"type": "User0", "format": "L8", "label": "Outline"},
+                {"type": "User1", "format": "L8", "label": "Glitter"},
+                {"type": "User4", "format": "L16", "label": "Shadow Ramp"},
+                {"type": "User2", "format": "L8", "label": "Unused", "flat": true},
+            ]},
+            {"name": "Hair", "width": 1024, "height": 1024, "channels": [
+                {"type": "BaseColor", "format": "sRGB8"},
+                {"type": "User0", "format": "L8", "label": "Outline"},
+            ]},
+        ],
+        "exportPreset": "resource://your_assets/avipack_poiyomi_xiexe",
+        "resourcePresets": [
+            {"url": "resource://starter_assets/Unity", "name": "Unity", "maps": []},
+            {"url": "resource://your_assets/avipack_poiyomi_xiexe", "name": "avipack_poiyomi_xiexe", "maps": [
+                {"fileName": "$textureSet_PoiyomiMasks", "channels": [
+                    {"destChannel": "R", "srcChannel": "L", "srcMapType": "documentMap", "srcMapName": "user0"},
+                    {"destChannel": "G", "srcChannel": "L", "srcMapType": "documentMap", "srcMapName": "user1"},
+                ]},
+                {"fileName": "Resonite/$textureSet_ShadowRampMask", "channels": [
+                    {"destChannel": "L", "srcChannel": "L", "srcMapType": "documentMap", "srcMapName": "user4"},
+                ]},
+            ]},
+        ],
+    })
+}
+
+/// A stand-in `.spp` in a "user" folder, with the folder's listing and the file's hash to check nothing changed.
+fn user_spp(dir: &Path) -> (PathBuf, blake3::Hash) {
+    let spp = dir.join("My Avatar.spp");
+    let bytes: Vec<u8> = (0..50_000u32).map(|i| (i * 13 % 251) as u8).collect();
+    std::fs::write(&spp, &bytes).unwrap();
+    (spp, blake3::hash(&bytes))
+}
+
+fn listing(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+fn export_configs(log: &str) -> Vec<Value> {
+    log.lines()
+        .filter_map(|l| l.strip_prefix("export "))
+        .map(|j| serde_json::from_str(j).unwrap())
+        .collect()
+}
+
+#[test]
+fn exports_every_set_on_a_copy() {
+    let Some(fake) = fake(&project()) else {
+        return;
+    };
+    let user = tempfile::tempdir().unwrap();
+    let (spp, hash) = user_spp(user.path());
+    let before = listing(user.path());
+    let work = fake.dir.path().join("cache").join("painter");
+    let out = fake.dir.path().join("cache").join("export");
+    let options = RunOptions::with_timeout(Duration::from_secs(30));
+
+    let mut session = PainterSession::start(&fake.launch, &work, None).unwrap();
+    let r = painter::export(&mut session, &spp, &out, &options).unwrap();
+    session.close().unwrap();
+
+    // The user's file is untouched and only the copy was opened; nothing was saved.
+    assert_eq!(blake3::hash(&std::fs::read(&spp).unwrap()), hash);
+    assert_eq!(listing(user.path()), before);
+    let log = fake.log();
+    let opened: Vec<_> = log
+        .lines()
+        .filter_map(|l| l.strip_prefix("open "))
+        .collect();
+    assert_eq!(opened.len(), 1);
+    assert!(Path::new(opened[0]).starts_with(&work), "{opened:?}");
+    assert!(!log.contains("SAVE"), "{log}");
+
+    // Sources are export map names, never labels.
+    let configs = export_configs(&log);
+    assert_eq!(configs.len(), 1);
+    let names: Vec<&str> = configs[0]["exportPresets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|p| p["maps"].as_array().unwrap())
+        .flat_map(|m| m["channels"].as_array().unwrap())
+        .map(|c| c["srcMapName"].as_str().unwrap())
+        .collect();
+    for label in ["Outline", "Glitter", "Shadow Ramp", "Unused"] {
+        assert!(!names.contains(&label), "{label} used as a source");
+    }
+
+    assert_eq!(r.texture_sets.len(), 2);
+    let body = &r.texture_sets[0];
+    assert_eq!(body.name, "Body");
+    assert_eq!(body.resolution, 2048);
+    assert_eq!(
+        body.source,
+        TextureSetSource::Painter {
+            spp: spp.to_string_lossy().into_owned(),
+            export_preset: Some("resource://your_assets/avipack_poiyomi_xiexe".into()),
+            export_preset_installed: true,
+        }
+    );
+    let maps: Vec<(Option<TextureRole>, &str, bool)> = body
+        .maps
+        .iter()
+        .map(|m| (m.role, m.channel.as_str(), m.image.has_content))
+        .collect();
+    assert_eq!(
+        maps,
+        [
+            (Some(TextureRole::BaseColor), "basecolor", true),
+            (Some(TextureRole::Normal), "normal", true),
+            (Some(TextureRole::Metallic), "metallic", false),
+            (Some(TextureRole::Smoothness), "roughness", true),
+            (Some(TextureRole::Emission), "emissive", true),
+            (Some(TextureRole::Occlusion), "ambientOcclusion", true),
+            (None, "user0", true),
+            (None, "user1", true),
+            (None, "user4", true),
+            (None, "user2", false),
+        ]
+    );
+    for m in &body.maps {
+        assert!(
+            Path::new(&m.image.path).starts_with(&out),
+            "{}",
+            m.image.path
+        );
+    }
+    let base = &body.maps[0].image;
+    assert_eq!((base.width, base.height, base.bit_depth), (4, 4, 8));
+
+    let channel = |name: &str| body.channels.iter().find(|c| c.name == name).unwrap();
+    assert_eq!(channel("user0").label, "Outline");
+    assert_eq!(channel("user4").format, "L16");
+    assert_eq!(
+        channel("user0").preset_maps[0].file_name,
+        "$textureSet_PoiyomiMasks"
+    );
+    assert_eq!(channel("user1").preset_maps[0].dest_channels, "G");
+    assert_eq!(
+        channel("user4").preset_maps[0].file_name,
+        "Resonite/$textureSet_ShadowRampMask"
+    );
+    assert!(channel("user2").preset_maps.is_empty());
+
+    let hair = &r.texture_sets[1];
+    // No baked AO and no AO channel: the occlusion map is flat.
+    assert!(
+        hair.maps
+            .iter()
+            .any(|m| m.channel == "ambientOcclusion" && !m.image.has_content)
+    );
+
+    let found: Vec<(&str, &str)> = r
+        .warnings
+        .iter()
+        .map(|w| {
+            (
+                w.code.as_str(),
+                w.args
+                    .get("map")
+                    .or(w.args.get("channel"))
+                    .map_or("", String::as_str),
+            )
+        })
+        .collect();
+    assert!(found.contains(&(codes::MAP_EMPTY, "Metallic")), "{found:?}");
+    assert!(
+        found.contains(&(codes::CHANNEL_EMPTY, "user2")),
+        "{found:?}"
+    );
+    assert!(
+        !found.iter().any(|w| w.0 == codes::MAP_MISSING),
+        "{found:?}"
+    );
+    let empty = r
+        .warnings
+        .iter()
+        .find(|w| w.code == codes::CHANNEL_EMPTY)
+        .unwrap();
+    assert_eq!(empty.args["label"], "Unused");
+    assert_eq!(empty.args["file"], "My Avatar.spp");
+}
+
+#[test]
+fn an_unknown_source_name_is_caught_by_the_empty_check() {
+    // The fake behaves like Painter: an unknown source map exports black and reports success. A channel type
+    // whose export name the app guessed wrong shows up as an empty channel, not as a silent success.
+    let mut p = project();
+    // Painter knows this channel as "sheenColor", the app asks for "sheencolor".
+    p["textureSets"][1]["channels"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"type": "SheenColor", "format": "RGB8", "exportName": "sheenColor"}));
+    let Some(fake) = fake(&p) else {
+        return;
+    };
+    let user = tempfile::tempdir().unwrap();
+    let (spp, _) = user_spp(user.path());
+    let mut session =
+        PainterSession::start(&fake.launch, &fake.dir.path().join("work"), None).unwrap();
+    let r = painter::export(
+        &mut session,
+        &spp,
+        &fake.dir.path().join("out"),
+        &RunOptions::with_timeout(Duration::from_secs(30)),
+    )
+    .unwrap();
+    session.close().unwrap();
+    let w = r
+        .warnings
+        .iter()
+        .find(|w| w.code == codes::CHANNEL_EMPTY && w.args["set"] == "Hair")
+        .expect("empty channel warning");
+    assert_eq!(w.args["channel"], "sheencolor");
+    assert_eq!(w.severity, Severity::Warning);
+}
+
+/// A previous derive whose model is reused, so these tests need no Blender.
+fn derive_request(fake: &Fake, spp: &Path) -> Request {
+    let model = fake.dir.path().join("user").join("avatar.blend");
+    std::fs::create_dir_all(model.parent().unwrap()).unwrap();
+    std::fs::write(&model, b"not really a blend").unwrap();
+    let mut previous_inputs = Inputs::default();
+    previous_inputs.upsert(InputRecord::from_path(&model).unwrap());
+    let previous = DerivedData {
+        model: Some(ModelData {
+            kind: ModelKind::Blend,
+            armature: None,
+            meshes: vec![],
+            materials: vec![],
+            skipped_objects: vec![],
+        }),
+        ..DerivedData::default()
+    };
+    Request {
+        model: Some(model),
+        textures: vec![spp.to_owned()],
+        avatar_name: "Avatar".into(),
+        previous_inputs,
+        previous: Some(previous),
+        painter_launch: Some(fake.launch.clone()),
+        cache_dir: fake.dir.path().join("cache"),
+        ..Request::default()
+    }
+}
+
+fn codes_of(d: &DerivedData) -> Vec<&str> {
+    d.warnings.iter().map(|w| w.code.as_str()).collect()
+}
+
+#[test]
+fn derive_exports_and_keeps_an_unchanged_project() {
+    let Some(fake) = fake(&project()) else {
+        return;
+    };
+    let user = tempfile::tempdir().unwrap();
+    let (spp, hash) = user_spp(user.path());
+    let cancel = Arc::new(AtomicBool::new(false));
+    let mut req = derive_request(&fake, &spp);
+    let mut steps = Vec::new();
+    let first = derive::run(&req, &cancel, &mut |_, s| steps.push(s)).unwrap();
+    assert!(steps.contains(&derive::Step::Painter(spp.clone())));
+    assert_eq!(first.derived.texture_sets.len(), 2);
+    assert!(codes_of(&first.derived).contains(&codes::CHANNEL_EMPTY));
+    let cache = fake.dir.path().join("cache").join("painter");
+    assert!(!cache.join("session").exists(), "session folder removed");
+    assert_eq!(listing(&cache.join("export")).len(), 1);
+    assert_eq!(fake.log().matches("listening").count(), 1);
+
+    // Unchanged: Painter is not started again, the sets and warnings are kept.
+    req.previous_inputs = first.inputs.clone();
+    req.previous = Some(first.derived.clone());
+    let second = derive::run(&req, &cancel, &mut |_, _| {}).unwrap();
+    assert_eq!(fake.log().matches("listening").count(), 1);
+    assert_eq!(second.derived.texture_sets, first.derived.texture_sets);
+    assert_eq!(
+        codes_of(&second.derived)
+            .iter()
+            .filter(|c| c.starts_with("warn-painter-"))
+            .count(),
+        codes_of(&first.derived)
+            .iter()
+            .filter(|c| c.starts_with("warn-painter-"))
+            .count()
+    );
+
+    // The cache was cleared: exported again.
+    std::fs::remove_dir_all(&cache).unwrap();
+    let third = derive::run(&req, &cancel, &mut |_, _| {}).unwrap();
+    assert_eq!(fake.log().matches("listening").count(), 2);
+    assert_eq!(third.derived.texture_sets.len(), 2);
+    assert!(!fake.log().contains("SAVE"));
+    assert_eq!(blake3::hash(&std::fs::read(&spp).unwrap()), hash);
+}
+
+#[test]
+fn derive_leaves_a_taken_port_alone() {
+    let Some(mut fake) = fake(&project()) else {
+        return;
+    };
+    // Something (the user's Painter) already listens on the port: nothing is launched or sent.
+    let squatter = TcpListener::bind("[::1]:0").unwrap();
+    let port = squatter.local_addr().unwrap().port();
+    fake.launch.remote = PainterRemote::with_address("localhost", port);
+    let user = tempfile::tempdir().unwrap();
+    let (spp, _) = user_spp(user.path());
+    let req = derive_request(&fake, &spp);
+    let out = derive::run(&req, &Arc::new(AtomicBool::new(false)), &mut |_, _| {}).unwrap();
+    assert!(out.derived.texture_sets.is_empty());
+    let w = out
+        .derived
+        .warnings
+        .iter()
+        .find(|w| w.code == "error-painter-port-in-use")
+        .expect("port warning");
+    assert_eq!(w.severity, Severity::Error);
+    assert_eq!(w.args["port"], port.to_string());
+    assert_eq!(w.args["file"], "My Avatar.spp");
+    assert_eq!(fake.log(), "", "nothing launched");
+    drop(squatter);
+}
+
+/// The real Painter on a throwaway project it makes itself (see the module docs).
+#[test]
+fn live_export() {
+    if std::env::var("AVIPACK_LIVE_PAINTER").as_deref() != Ok("1") {
+        eprintln!("skipped: set AVIPACK_LIVE_PAINTER=1 to run with the real Painter");
+        return;
+    }
+    let found = discover::discover(Tool::Painter, &SearchEnv::current(), None);
+    let Some(exe) = found.chosen().map(|i| i.exe.clone()) else {
+        eprintln!("skipped: Substance 3D Painter not found");
+        return;
+    };
+    let mut launch = PainterLaunch::new(exe);
+    launch.startup_timeout = Duration::from_secs(5 * 60);
+    if launch.remote.is_listening(Duration::from_millis(500)) {
+        eprintln!("skipped: port 60041 is taken (a Painter with remote scripting is open)");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mesh = dir.path().join("cube.obj");
+    std::fs::write(&mesh, CUBE_OBJ).unwrap();
+    let spp = dir.path().join("throwaway.spp");
+    let options = RunOptions::with_timeout(Duration::from_secs(10 * 60));
+    let fwd = |p: &Path| p.to_string_lossy().replace('\\', "/");
+
+    // Our own instance makes the throwaway project: a cube with an opacity and a labelled user channel.
+    let mut session = PainterSession::start(&launch, &dir.path().join("make"), None).unwrap();
+    let make = Script {
+        name: "make_throwaway.py",
+        code: MAKE_THROWAWAY,
+    };
+    session
+        .run::<_, Value>(
+            &make,
+            &json!({"mesh": fwd(&mesh), "step": "create"}),
+            &options,
+        )
+        .unwrap();
+    session.wait_until_idle(&options).unwrap();
+    session
+        .run::<_, Value>(&make, &json!({"spp": fwd(&spp), "step": "save"}), &options)
+        .unwrap();
+    session.close().unwrap();
+    let original = std::fs::read(&spp).unwrap();
+
+    let mut session = PainterSession::start(&launch, &dir.path().join("work"), None).unwrap();
+    let out = dir.path().join("out");
+    let r = painter::export(&mut session, &spp, &out, &options).unwrap();
+    session.close().unwrap();
+    eprintln!("{r:#?}");
+    assert_eq!(
+        std::fs::read(&spp).unwrap(),
+        original,
+        "the project is unchanged"
+    );
+    assert_eq!(r.texture_sets.len(), 1);
+    let set = &r.texture_sets[0];
+    let user0 = set
+        .channels
+        .iter()
+        .find(|c| c.name == "user0")
+        .expect("user0 listed");
+    assert_eq!(user0.label, "Outline");
+    let roles: Vec<_> = set.maps.iter().filter_map(|m| m.role).collect();
+    assert!(roles.contains(&TextureRole::BaseColor), "{roles:?}");
+    assert!(
+        set.maps.iter().any(|m| m.channel == "user0"),
+        "user0 exported"
+    );
+    assert!(
+        !r.warnings.iter().any(|w| w.code == codes::MAP_MISSING),
+        "{:?}",
+        r.warnings
+    );
+}
+
+const MAKE_THROWAWAY: &str = "import substance_painter.project as p
+import substance_painter.textureset as ts
+
+def main(args):
+    if args['step'] == 'create':
+        p.create(args['mesh'])
+        return None
+    stack = ts.all_texture_sets()[0].get_stack()
+    have = stack.all_channels()
+    if ts.ChannelType.Opacity not in have:
+        stack.add_channel(ts.ChannelType.Opacity, ts.ChannelFormat.L8)
+    try:
+        stack.add_channel(ts.ChannelType.User0, ts.ChannelFormat.L8, 'Outline')
+    except TypeError:
+        stack.add_channel(ts.ChannelType.User0, ts.ChannelFormat.L8)
+    p.save_as(args['spp'])
+    return None
+";
+
+const CUBE_OBJ: &str = "o Cube
+v -1 -1 1
+v 1 -1 1
+v -1 1 1
+v 1 1 1
+v -1 1 -1
+v 1 1 -1
+v -1 -1 -1
+v 1 -1 -1
+vt 0 0
+vt 1 0
+vt 0 1
+vt 1 1
+vn 0 0 1
+vn 0 1 0
+vn 0 0 -1
+vn 0 -1 0
+vn 1 0 0
+vn -1 0 0
+usemtl Body
+f 1/1/1 2/2/1 4/4/1 3/3/1
+f 3/1/2 4/2/2 6/4/2 5/3/2
+f 5/1/3 6/2/3 8/4/3 7/3/3
+f 7/1/4 8/2/4 2/4/4 1/3/4
+f 2/1/5 8/2/5 6/4/5 4/3/5
+f 7/1/6 1/2/6 3/4/6 5/3/6
+";

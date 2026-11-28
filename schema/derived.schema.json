@@ -567,6 +567,14 @@
         "name": {
           "description": "Channel type (`basecolor`, `normal`, `user0`, ...).",
           "type": "string"
+        },
+        "presetMaps": {
+          "description": "Output maps of the project's export preset that read this channel; empty when the preset is unknown or\ndoes not use it. Hints at what a `userN` channel means (e.g. `$textureSet_PoiyomiMasks`, channel `R`).",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PresetMapUse"
+          }
         }
       },
       "required": [
@@ -741,6 +749,24 @@
         }
       },
       "additionalProperties": false
+    },
+    "PresetMapUse": {
+      "description": "One output map of a Painter export preset that reads a channel.",
+      "type": "object",
+      "properties": {
+        "destChannels": {
+          "description": "The output channels the channel is written to (`R`, `G`, `B`, `A`, `L`, or several, e.g. `RGB`).",
+          "type": "string"
+        },
+        "fileName": {
+          "description": "The preset's file name pattern, e.g. `$textureSet_PoiyomiMasks`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fileName",
+        "destChannels"
+      ]
     },
     "RenderMethod": {
       "description": "Blender's surface render method (4.2+) or legacy blend method.",
@@ -1256,6 +1282,19 @@
           "description": "A Painter project's texture set.",
           "type": "object",
           "properties": {
+            "export_preset": {
+              "description": "The project's export preset as Painter names it (`alg.mapexport.getProjectExportPreset()`); none when\nthe project has none or it could not be read.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "export_preset_installed": {
+              "description": "The export preset is still installed, so its map rules ([`PainterChannel::preset_maps`]) are known.",
+              "type": "boolean",
+              "default": false
+            },
             "spp": {
               "description": "The user's `.spp` (the copy in the cache is what Painter opened).",
               "type": "string"
