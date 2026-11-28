@@ -11,7 +11,7 @@
 
 mod error;
 mod folders;
-mod fsutil;
+pub(crate) mod fsutil;
 mod inputs;
 mod migrate;
 mod project;

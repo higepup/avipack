@@ -14,3 +14,10 @@ Every script file starts with:
 Each script defines `main(args)` and returns a JSON value; `avipack_bootstrap.py` runs it and writes the result
 (see doc/app_control.md, running scripts). Scripts are added by the Blender tasks (plan/005 onwards);
 `references/blender/` only holds example code.
+
+| Script | Rust side | Does |
+| --- | --- | --- |
+| `derive.py` | `avipack_core::model::derive` | reads a `.blend` (opened by the runner) or imports FBX / glTF / GLB on an empty scene, returns the `model` part of `derived.json` and `warn-blender-*` warnings |
+
+Test-only: `crates/core/tests/blender/make_model.py` builds the test models in Blender; it uses `bpy` too and
+carries the same GPL-2.0-or-later header. It is not shipped.

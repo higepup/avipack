@@ -67,6 +67,11 @@ impl JobContext {
         }
     }
 
+    /// The cancel flag itself, for work that checks it on its own (a Blender run is killed when it is set).
+    pub fn cancel_flag(&self) -> Arc<AtomicBool> {
+        self.cancel.clone()
+    }
+
     pub fn is_cancelled(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
     }
