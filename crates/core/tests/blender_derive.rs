@@ -345,11 +345,15 @@ fn unchanged_model_is_not_read_again() {
         .warnings
         .iter()
         .map(|w| w.code.as_str())
+        .filter(|c| *c != avipack_core::textures::assign::codes::MATERIAL_NO_TEXTURES)
         .collect();
     assert_eq!(
         codes,
         ["warn-blender-several-armatures", "warn-no-unity-project"]
     );
+    // no texture inputs: every material is listed without textures
+    let model = first.derived.model.as_ref().unwrap();
+    assert_eq!(first.derived.assignments.len(), model.materials.len());
 
     let mut req = request(&blend, &cache);
     req.previous_inputs = first.inputs.clone();

@@ -299,7 +299,7 @@ fn absolute(path: &Path) -> PathBuf {
     std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-fn folder_name(path: &Path) -> String {
+pub(crate) fn folder_name(path: &Path) -> String {
     path.parent()
         .and_then(|p| p.file_name())
         .map(|n| n.to_string_lossy().into_owned())
@@ -307,7 +307,7 @@ fn folder_name(path: &Path) -> String {
 }
 
 /// The role's JSON name (`baseColor`), the value the translations select on.
-fn role_id(role: TextureRole) -> String {
+pub(crate) fn role_id(role: TextureRole) -> String {
     serde_json::to_value(role)
         .ok()
         .and_then(|v| v.as_str().map(str::to_owned))

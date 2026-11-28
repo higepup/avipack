@@ -1,5 +1,5 @@
 # 012 texture assignment
-status: todo
+status: done
 depends: 005, 010, 011
 
 ## goal
@@ -16,3 +16,8 @@ Match texture sets and files to the model's materials, with a confidence the UI 
 ## spec
 - doc/generation.md: image gathering
 - doc/specification.md: user story (warnings)
+
+## progress
+- `avipack_core::textures::assign` (`resolve_channel_roles`, `assign`, `apply`, `name_key`, `name_score`), tests in `assign/tests.rs`; wired as the last derive step (`Step::Assigning`)
+- derive now keeps Painter texture sets when loose files are also given (ingest used to replace them)
+- open: Unity texture properties of Poiyomi packed maps (`_MochieMetallicMaps`, masks) are not mapped; Unity textures not among the inputs are not read from the project
