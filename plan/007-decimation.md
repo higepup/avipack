@@ -1,5 +1,5 @@
 # 007 decimation and clones
-status: todo
+status: done
 depends: 006
 
 ## goal
