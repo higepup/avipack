@@ -330,6 +330,7 @@ fn derive_request(fake: &Fake, spp: &Path) -> Request {
     let mut previous_inputs = Inputs::default();
     previous_inputs.upsert(InputRecord::from_path(&model).unwrap());
     let previous = DerivedData {
+        app_version: avipack_core::derive::APP_VERSION.into(),
         model: Some(ModelData {
             kind: ModelKind::Blend,
             armature: None,

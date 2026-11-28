@@ -22,6 +22,9 @@ pub const FORMAT_VERSION: u32 = 1;
 pub struct DerivedData {
     /// File format version, for migrations.
     pub format_version: u32,
+    /// The app version that wrote this file. Earlier results are only reused for an unchanged input when it is
+    /// this app's version, since a newer app may read the inputs differently. Empty in files from before it.
+    pub app_version: String,
     /// Read from the model input through Blender; none until it has been derived.
     pub model: Option<ModelData>,
     /// Texture sets: one per Painter texture set, or a group of loose files that share a name.
@@ -43,6 +46,7 @@ impl Default for DerivedData {
     fn default() -> Self {
         Self {
             format_version: FORMAT_VERSION,
+            app_version: String::new(),
             model: None,
             texture_sets: Vec::new(),
             texture_files: Vec::new(),

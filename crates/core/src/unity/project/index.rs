@@ -128,3 +128,55 @@ pub(crate) fn read_meta_guid(meta: &Path) -> Option<UnityGuid> {
         .find_map(|l| l.strip_prefix("guid:"))
         .and_then(|g| g.trim().parse().ok())
 }
+
+/// Extensions of the files the reader opens (lowercase). Only these go into [`fingerprint`]; every other asset is
+/// covered by its `.meta`, since the reader never looks inside it.
+const READ_EXTENSIONS: &[&str] = &[
+    "meta", "prefab", "unity", "asset", "mat", "shader", "json", "txt",
+];
+
+/// Adds the path and content of every file the index and reader may read: the text files under `Assets/`,
+/// `Packages/` and each `Library/PackageCache/<name>@<version>`, with the same folders skipped as [`GuidIndex::scan`].
+pub(crate) fn fingerprint(root: &Path, hasher: &mut blake3::Hasher) -> io::Result<()> {
+    fingerprint_tree(&root.join("Assets"), "Assets", hasher)?;
+    fingerprint_tree(&root.join("Packages"), "Packages", hasher)?;
+    let cache = root.join("Library").join("PackageCache");
+    if cache.is_dir() {
+        for entry in sorted_dir(&cache)? {
+            if entry.file_type()?.is_dir() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                fingerprint_tree(
+                    &entry.path(),
+                    &format!("Library/PackageCache/{name}"),
+                    hasher,
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn fingerprint_tree(dir: &Path, prefix: &str, hasher: &mut blake3::Hasher) -> io::Result<()> {
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    for entry in sorted_dir(dir)? {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || name.ends_with('~') {
+            continue;
+        }
+        let kind = entry.file_type()?;
+        let path = format!("{prefix}/{name}");
+        if kind.is_dir() {
+            fingerprint_tree(&entry.path(), &path, hasher)?;
+        } else if kind.is_file() && READ_EXTENSIONS.contains(&extension(&path).as_str()) {
+            let mut file = fs::File::open(entry.path())?;
+            let mut content = blake3::Hasher::new();
+            io::copy(&mut file, &mut content)?;
+            hasher.update(path.as_bytes());
+            hasher.update(&[0]);
+            hasher.update(content.finalize().as_bytes());
+        }
+    }
+    Ok(())
+}

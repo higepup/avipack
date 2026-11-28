@@ -4,6 +4,11 @@
   "description": "The whole `derived.json`.",
   "type": "object",
   "properties": {
+    "appVersion": {
+      "description": "The app version that wrote this file. Earlier results are only reused for an unchanged input when it is\nthis app's version, since a newer app may read the inputs differently. Empty in files from before it.",
+      "type": "string",
+      "default": ""
+    },
     "assignments": {
       "description": "Which textures feed which material.",
       "type": "array",
