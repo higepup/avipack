@@ -1,5 +1,5 @@
 # 001 workspace, identity, i18n scaffold
-status: todo
+status: done
 depends: -
 
 ## goal
