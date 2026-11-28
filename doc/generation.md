@@ -32,9 +32,12 @@
         - in folders, hidden files, `Thumbs.db`, `desktop.ini` and Unity `.meta` files are skipped silently; any other non-image file gets an info warning (a warning when given directly)
 ## avatar setup
 - unity: the avatar descriptor is set up automatically, nothing for the user to configure:
-    - visemes from shape key names
-    - eye look from the eye bones
-    - view position from the head / eye position
+    - visemes from shape key names (config.md, default rules), lip sync and eyelids on the face mesh
+    - eye look from the eye bones of the humanoid mapping (none when the rig doesn't map)
+    - view position from the head / eye position (`avipack_core::rules::avatar_setup`, recomputed, not stored):
+      between the eye bones' heads, 3 cm x scale forward (-Y in Blender); without eyes the head bone's head 8 cm
+      x scale up and forward (info); scale = head bone height / 1.5 m. No head: none (warning). Starting values,
+      to check in Unity (019)
     - humanoid rig from the bone names; a non-standard rig gets a notice in the UI, the app does not try to fix it
 - resonite: the package holds everything except the avatar setup (meshes, materials, toggles, sliders, dynamic bones); the user does the avatar setup in Resonite
 # we derive information from blender:
