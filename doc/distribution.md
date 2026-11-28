@@ -25,7 +25,7 @@ A core feature. The app checks GitHub releases, downloads the release for its OS
     - a separate public repo that only holds releases (source stays private), or
     - updates are installed by hand, and the updater is tested against a public test repo
 
-    **Still open** (decide with task 031). Until then `identity::GITHUB_OWNER` / `GITHUB_REPO` point at the private source repo, so real update checks fail (HTTP 404); with a separate releases repo, only those constants change.
+    **Decided (2026-11-28): manual updates** while the repo is private; no separate releases repo for now. Testers install new builds by hand; the updater is tested end-to-end against a public test repo. `identity::GITHUB_OWNER` / `GITHUB_REPO` keep pointing at the source repo, so update checks fail (HTTP 404) until it goes public, and then work without a code change. The UI shows a failed check as a quiet notice, not an error dialog. If a releases repo is wanted later, only those constants change.
 
 ## signing
 Unsigned apps get warnings from SmartScreen on Windows and are blocked by Gatekeeper on macOS until the user approves them in System Settings.

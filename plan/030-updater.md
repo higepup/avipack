@@ -25,7 +25,7 @@ Done (`avipack_core::update`, tests against a local mock server, no real network
 
 Left:
 - the real minisign key: created with task 031, then set `update::RELEASE_PUBLIC_KEY` (until then the updater refuses to run)
-- private phase: separate public releases repo or manual updates (still open in doc/distribution.md); then point `identity::GITHUB_OWNER` / `GITHUB_REPO` at it
+- private phase: decided, manual updates until the repo is public (doc/distribution.md); a failed check (HTTP 404) shows as a quiet notice in the UI
 - UI: "check for updates" button, release notes dialog, install click, restart; translated messages per `UpdateError` variant (needs task 024)
 - the "check on start" setting and where the download folder lives (app cache, needs tasks 002 / 024); checks run off the UI thread
 - download progress for the UI (the HTTP trait returns the whole body for now)
