@@ -215,12 +215,18 @@ fn full_derived() -> DerivedData {
             name: "Body".into(),
             source: TextureSetSource::Painter {
                 spp: "C:/avatar/body.spp".into(),
+                export_preset: Some("resource://your_assets/poiyomi".into()),
+                export_preset_installed: true,
             },
             resolution: 2048,
             channels: vec![PainterChannel {
                 name: "user0".into(),
                 label: "Outline".into(),
                 format: "L8".into(),
+                preset_maps: vec![PresetMapUse {
+                    file_name: "$textureSet_PoiyomiMasks".into(),
+                    dest_channels: "R".into(),
+                }],
             }],
             maps: vec![TextureMap {
                 role: Some(TextureRole::BaseColor),

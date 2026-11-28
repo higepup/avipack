@@ -11,7 +11,7 @@
     - bone heads: rest pose, world space (the armature's object transform applied), Blender axes
     - materials: double-sided = no backface culling; render method from `surface_render_method`. FBX stores neither, so FBX materials are single-sided with an unknown method and a notice; glTF's `doubleSided` / `alphaMode` come through the importer
     - Blender 5.1's FBX importer fails on any FBX with a light (it sets `light.cycles.cast_shadow`, which Cycles no longer has); the derive script registers that property as a dummy before importing
-    - unchanged model (same hash in `inputs.json` and a model in the previous `derived.json`): Blender is not run, the earlier model data and `warn-blender-*` warnings are kept. Texture inputs and the Unity project are read again every time (no tool needed). `.spp` inputs get a notice until task 010
+    - unchanged model (same hash in `inputs.json` and a model in the previous `derived.json`): Blender is not run, the earlier model data and `warn-blender-*` warnings are kept. Texture inputs and the Unity project are read again every time (no tool needed). An unchanged `.spp` (same hash) whose earlier export is still complete in the cache keeps its texture sets and warnings, so Painter is not started for it
 - modifiers are applied **with shape keys kept** (blender's FBX exporter can't do both): a script applies each modifier on a copy per shape key and writes the keys back (same names and order); armature modifiers stay as skinning
 - the model is normalised before export: transforms applied (location/rotation/scale), metres, one fixed FBX axis setting for Unity (Y up) and the same for Resonite, armature at the origin
 - decimation and decimated clones happen in blender, for every input type
