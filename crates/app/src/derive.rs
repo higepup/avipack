@@ -214,11 +214,42 @@ impl Deriver for StubDeriver {
         Ok(DeriveResult {
             derived: DerivedData {
                 warnings,
-                ..Default::default()
+                ..sample_derived()
             },
             inputs,
         })
     }
+}
+
+/// A small avatar for the UI tests: two meshes with materials, shape keys in sections and an armature.
+#[cfg(test)]
+pub fn sample_derived() -> DerivedData {
+    DerivedData::from_json(
+        r#"{
+        "formatVersion": 1,
+        "model": {
+            "kind": "blend",
+            "armature": {"name": "Armature", "bones": [
+                {"name": "Hips"}, {"name": "Spine", "parent": "Hips"}, {"name": "Head", "parent": "Spine"},
+                {"name": "Hair_Root", "parent": "Head"}, {"name": "Hair_1", "parent": "Hair_Root"},
+                {"name": "Hair_2", "parent": "Hair_1"}
+            ]},
+            "meshes": [
+                {"name": "Body", "materialSlots": ["Skin", "Cloth"], "vertices": 1200, "triangles": 2000,
+                 "uvLayers": ["UVMap"], "shapeKeys": [
+                    {"name": "vrc.v_aa", "movesVertices": true},
+                    {"name": "Blink", "movesVertices": true},
+                    {"name": "Smile", "movesVertices": true},
+                    {"name": "----- Outfit", "separator": true, "section": "Outfit"},
+                    {"name": "Jacket_off", "section": "Outfit", "movesVertices": true}
+                 ]},
+                {"name": "Hair", "materialSlots": ["Hair"], "vertices": 400, "triangles": 600}
+            ],
+            "materials": [{"name": "Skin"}, {"name": "Cloth"}, {"name": "Hair"}]
+        }
+    }"#,
+    )
+    .expect("sample derived data")
 }
 
 #[cfg(test)]
