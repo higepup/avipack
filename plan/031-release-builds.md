@@ -25,4 +25,4 @@ Left (needs the release owner):
 - create the minisign key pair, set `RELEASE_PUBLIC_KEY`, add the `MINISIGN_SECRET_KEY` (and
   `MINISIGN_PASSWORD`) secrets (doc/release.md, updater key)
 - first tagged release: check that all three builds, the signing and the draft release work
-- decide the private-phase releases repository (doc/release.md, open)
+- private-phase releases: decided, manual updates until the repo is public (doc/distribution.md)

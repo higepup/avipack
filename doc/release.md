@@ -92,7 +92,8 @@ the plain file name, so the trusted comment holds just the file name).
 
 ## open
 - **private phase**: release assets of a private repository can't be downloaded by the updater (distribution.md,
-  updates). If a separate public releases repository is chosen, the `publish` job needs a token for it (a
+  updates). Decided: manual updates until the repository is public, no separate releases repository. If one is
+  chosen later, the `publish` job needs a token for it (a
   fine-grained token with contents write access to that repository only, as a secret), `--repo <owner>/<releases>`
   and, since the tag lives in the source repository, `--target`/no `--verify-tag`; `identity::GITHUB_OWNER` /
   `GITHUB_REPO` change to that repository.
