@@ -302,8 +302,16 @@ fn config_editors_save_avatar_json() {
     assert_eq!(cfg.clones[0].name, "Body low");
 
     // Shape keys: Smile (the only unassigned key) becomes a slider with a Resonite step of 0.25.
+    // The groups start closed: nothing of the list is drawn until the user opens a mesh and a section.
     click(&mut h, "Shape keys");
-    assert!(h.query_by_label("Section: Outfit").is_some());
+    assert!(h.query_by_label_contains("Section: Outfit").is_none());
+    assert!(h.query_by_label("Smile").is_none());
+    click(&mut h, "Body (4)");
+    assert!(h.query_by_label("Section: Outfit (1)").is_some());
+    assert!(h.query_by_label("Smile").is_none());
+    click(&mut h, "No section (3)");
+    assert!(h.query_by_label("Smile").is_some());
+    assert!(h.query_by_label("Jacket_off").is_none());
     pick(&mut h, "Not set", "Slider");
     h.get(by().role(Role::SpinButton).label("Resonite step"))
         .set_value_accesskit(0.25);
@@ -313,6 +321,9 @@ fn config_editors_save_avatar_json() {
         panic!("Smile is not a slider");
     };
     assert_eq!(slider.resonite_step, 0.25);
+    // A filter opens the groups that have matches.
+    type_into(&mut h, "Filter", "jack");
+    assert!(h.query_by_label("Jacket_off").is_some());
 
     // Toggles: one in an exclusive group that sets a shape key.
     click(&mut h, "Toggles");
@@ -337,15 +348,22 @@ fn config_editors_save_avatar_json() {
         ToggleAction::ShapeKey { mesh, key, .. } if mesh == "Body" && key == "Smile"
     ));
 
-    // Variants: shows the copy and is built for Resonite only.
+    // Variants: removes Body (so the copy shows in its place) and is built for Resonite only.
     click(&mut h, "Variants");
     click(&mut h, "Add variant");
     click(&mut h, "Unity");
-    pick_nth(&mut h, "As in the base avatar", 2, "Shown"); // Body, Hair, Body low
+    click(&mut h, "Removed meshes (0)");
+    h.get_all(by().label("Remove").role(Role::CheckBox))
+        .next() // Body, Hair, Body low
+        .unwrap()
+        .click_accesskit();
+    h.run_steps(2);
     let v = &saved_config(&h).variants[0];
     assert_eq!(v.name, "Variant");
     assert!(!v.unity && v.resonite);
-    assert_eq!(v.meshes.get("Body low"), Some(&true));
+    assert_eq!(v.removed.iter().collect::<Vec<_>>(), ["Body"]);
+    assert!(h.query_by_label("shown instead of Body").is_some());
+    assert!(h.query_by_label("Removed meshes (1)").is_some());
 
     // PhysBones: the guessed chain becomes the user's once edited; add a collider and use it.
     click(&mut h, "PhysBones");
@@ -427,4 +445,158 @@ fn a_broken_avatar_json_is_not_overwritten() {
         std::fs::read_to_string(&file).unwrap(),
         r#"{"formatVersion": 1, "typo": true}"#
     );
+}
+
+/// A project with a model (and `extra` inputs), read once.
+fn derived_project(dir: &Path, extra: &[PathBuf]) -> Harness<'static, AvipackApp> {
+    let model = dir.join("Avatar.blend");
+    std::fs::write(&model, b"x").unwrap();
+    let mut h = harness(app(dir));
+    h.run_steps(2);
+    h.state_mut().state.create_project("Example");
+    h.run_steps(1);
+    let mut files = vec![model];
+    files.extend_from_slice(extra);
+    drop_files(&mut h, &files);
+    h
+}
+
+fn derived_codes(h: &Harness<'_, AvipackApp>) -> Vec<String> {
+    let open = h.state().state.project.as_ref().unwrap();
+    let d = open.derived.as_ref().expect("derived");
+    d.warnings.iter().map(|w| w.code.clone()).collect()
+}
+
+/// Steps the window until the running job asks its question.
+fn wait_for_question(h: &mut Harness<'_, AvipackApp>) {
+    let start = Instant::now();
+    while h
+        .state()
+        .state
+        .job
+        .as_ref()
+        .is_none_or(|j| j.question.is_none())
+    {
+        assert!(start.elapsed() < Duration::from_secs(10), "no question");
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+    }
+    h.run_steps(2);
+}
+
+#[test]
+fn painter_notice_continues_or_skips_and_can_be_turned_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let spp = dir.path().join("Avatar.spp");
+    std::fs::write(&spp, b"spp").unwrap();
+    let mut h = derived_project(dir.path(), std::slice::from_ref(&spp));
+
+    // Skip: the .spp gets an info warning, the rest is read.
+    h.get_by_label("Read inputs").click();
+    h.run_steps(1);
+    wait_for_question(&mut h);
+    assert!(h.query_by_label("Substance 3D Painter will open").is_some());
+    assert!(
+        h.query_by_label_contains("works on a copy of the project")
+            .is_some()
+    );
+    snapshot(&mut h, "painter-notice");
+    click(&mut h, "Skip the .spp files this time");
+    finish_job(&mut h);
+    assert!(
+        derived_codes(&h)
+            .iter()
+            .any(|c| c == "warn-painter-skipped")
+    );
+
+    // Continue: no skip warning.
+    h.get_by_label("Read inputs").click();
+    h.run_steps(1);
+    wait_for_question(&mut h);
+    click(&mut h, "Open Painter and continue");
+    finish_job(&mut h);
+    assert!(
+        !derived_codes(&h)
+            .iter()
+            .any(|c| c.starts_with("warn-painter-"))
+    );
+
+    // Cancel while asked: the dialog goes away with the job.
+    h.get_by_label("Read inputs").click();
+    h.run_steps(1);
+    wait_for_question(&mut h);
+    click(&mut h, "Cancel");
+    finish_job(&mut h);
+    assert!(h.query_by_label("Substance 3D Painter will open").is_none());
+
+    // "Never open Substance 3D Painter" (in the settings window): not asked, an info warning instead.
+    h.state_mut().state.open_windows.insert(ViewId::Settings);
+    h.run_steps(2);
+    click(&mut h, "Never open Substance 3D Painter");
+    assert!(h.state().state.settings.never_launch_painter);
+    h.get_by_label("Read inputs").click();
+    h.run_steps(1);
+    finish_job(&mut h);
+    assert!(
+        derived_codes(&h)
+            .iter()
+            .any(|c| c == "warn-painter-disabled")
+    );
+}
+
+#[test]
+fn warnings_scroll_in_their_own_panel() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    h.get_by_label("Read inputs").click();
+    h.run_steps(1);
+    finish_job(&mut h);
+    // Many warnings: only those in view are drawn, and the page does not grow.
+    {
+        let state = &mut h.state_mut().state;
+        let open = state.project.as_mut().unwrap();
+        let d = open.derived.as_mut().unwrap();
+        let w = d.warnings[0].clone();
+        d.warnings = vec![w; 500];
+        state.revision += 1;
+    }
+    h.run_steps(3);
+    let shown = h.query_all_by_label("Warning").count();
+    assert!((1..100).contains(&shown), "{shown} rows drawn");
+    let heading = h.get_by_label("Messages").rect();
+    assert!(
+        heading.bottom() < 700.0,
+        "warnings heading off screen: {heading:?}"
+    );
+    // The config above still starts at the top of its own scroll area.
+    assert!(h.get_by_label("Inputs").rect().top() < 200.0);
+}
+
+#[test]
+fn texture_inputs_show_thumbnails() {
+    let dir = tempfile::tempdir().unwrap();
+    let good = dir.path().join("Body_BaseColor.png");
+    image::RgbaImage::from_pixel(64, 32, image::Rgba([200, 100, 50, 255]))
+        .save(&good)
+        .unwrap();
+    let broken = dir.path().join("Hair_BaseColor.png");
+    std::fs::write(&broken, b"not a png").unwrap();
+    let mut h = derived_project(dir.path(), &[good, broken]);
+    let start = Instant::now();
+    while h.state().state.thumbnails.finished() < 2 {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "thumbnails never loaded"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+    }
+    h.run_steps(2);
+    // Both are drawn as images; the broken one is labelled with its error.
+    assert_eq!(h.query_all(by().role(Role::Image)).count(), 2);
+    assert_eq!(
+        h.query_all_by_label_contains("could not be read").count(),
+        1
+    );
+    snapshot(&mut h, "thumbnails");
 }

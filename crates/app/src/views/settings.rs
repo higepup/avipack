@@ -5,7 +5,7 @@ use eframe::egui;
 use super::{View, file_dialog};
 use crate::state::AppState;
 
-/// App settings: language, Blender / Painter paths, update check. Every change is saved right away.
+/// App settings: language, Blender / Painter paths, whether Painter may open, update check. Every change is saved right away.
 #[derive(Default)]
 pub struct SettingsView;
 
@@ -42,6 +42,31 @@ impl View for SettingsView {
 
                 ui.label(state.i18n.tr("settings-painter"));
                 tool_path(ui, state, Tool::Painter);
+                ui.end_row();
+
+                ui.label(String::new());
+                ui.vertical(|ui| {
+                    let mut never = state.settings.never_launch_painter;
+                    if ui
+                        .checkbox(&mut never, state.i18n.tr("settings-painter-never"))
+                        .on_hover_text(state.i18n.tr("settings-painter-never-hint"))
+                        .changed()
+                    {
+                        state.settings.never_launch_painter = never;
+                        state.save_settings();
+                    }
+                    let mut ask = state.settings.ask_before_painter;
+                    if ui
+                        .add_enabled(
+                            !never,
+                            egui::Checkbox::new(&mut ask, state.i18n.tr("settings-painter-ask")),
+                        )
+                        .changed()
+                    {
+                        state.settings.ask_before_painter = ask;
+                        state.save_settings();
+                    }
+                });
                 ui.end_row();
 
                 ui.label(state.i18n.tr("settings-updates"));
