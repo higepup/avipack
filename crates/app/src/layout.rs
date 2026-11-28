@@ -30,7 +30,10 @@ impl Default for Layout {
             regions: vec![
                 (Region::TopBar, vec![ViewId::Toolbar]),
                 (Region::Left, vec![ViewId::ProjectList]),
-                (Region::Center, vec![ViewId::Inputs, ViewId::Warnings]),
+                (
+                    Region::Center,
+                    vec![ViewId::Inputs, ViewId::Config, ViewId::Warnings],
+                ),
                 (Region::BottomBar, vec![ViewId::JobStatus]),
                 (Region::Window, vec![ViewId::Settings]),
             ],

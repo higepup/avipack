@@ -5,7 +5,8 @@ use eframe::egui;
 use super::View;
 use crate::state::AppState;
 
-/// The warnings and errors of the last derive. Their text comes from Fluent: each warning's `code` is the key.
+/// The warnings and errors of the last derive, and what the default rules pointed out when they filled the
+/// config. Their text comes from Fluent: each warning's `code` is the key.
 #[derive(Default)]
 pub struct Warnings;
 
@@ -21,12 +22,13 @@ impl View for Warnings {
             return;
         };
         let palette = state.theme.palette(ui).clone();
-        if derived.warnings.is_empty() {
+        if derived.warnings.is_empty() && open.rule_warnings.is_empty() {
             ui.colored_label(palette.success, state.i18n.tr("warnings-none"));
             return;
         }
         egui::Grid::new("warnings").striped(true).show(ui, |ui| {
-            for w in &derived.warnings {
+            // What was read, then what the default rules guessed when they filled the config.
+            for w in derived.warnings.iter().chain(&open.rule_warnings) {
                 let (color, label) = match w.severity {
                     Severity::Info => (palette.muted, state.i18n.tr("severity-info")),
                     Severity::Warning => (palette.warning, state.i18n.tr("severity-warning")),

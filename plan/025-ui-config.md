@@ -1,5 +1,5 @@
 # 025 UI config editors
-status: todo
+status: done
 depends: 024, 014
 
 ## goal
