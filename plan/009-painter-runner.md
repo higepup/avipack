@@ -1,5 +1,5 @@
 # 009 painter runner
-status: todo
+status: in progress
 depends: 004
 
 ## goal
@@ -15,3 +15,7 @@ Start our own Painter instance safely and open a copy of the user's .spp.
 
 ## spec
 - doc/app_control.md: Painter row
+
+## notes
+- refusal path tested live (user's Painter had remote scripting on); launch / PID / copy / close covered with `fake_painter.py`
+- still open before `done`: run `AVIPACK_LIVE_PAINTER=1 cargo test -p avipack-core --test painter_session live_full_session` with no Painter holding port 60041 (checks the real startup, `is_in_edition_state`, quit through Qt, and whether Painter's PID is the launched process)
