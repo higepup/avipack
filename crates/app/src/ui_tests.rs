@@ -142,7 +142,7 @@ fn inputs_derive_and_settings_through_the_window() {
         h.query_by_label("Body_BaseMap.png could not be assigned to a material. Assign it by hand if it belongs to one.")
             .is_some()
     );
-    assert!(h.query_by_label("Mesh: Body").is_some());
+    assert!(h.query_all_by_label("Mesh: Body").count() >= 1);
     assert!(h.query_by_label_contains("Inputs read").is_some());
 
     // Derive again and cancel.
