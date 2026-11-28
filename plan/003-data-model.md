@@ -1,5 +1,5 @@
 # 003 config and derived data model
-status: todo
+status: done
 depends: 001
 
 ## goal

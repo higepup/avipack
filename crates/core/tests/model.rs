@@ -1,0 +1,352 @@
+//! Config / derived data model: round trips, version check, checked-in JSON schema.
+//!
+//! Regenerate the schema files after changing the types:
+//!   UPDATE_SCHEMA=1 cargo test -p avipack-core --test model
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use avipack_core::config::*;
+use avipack_core::derived::*;
+use avipack_core::versioned::FormatError;
+
+fn full_config() -> AvatarConfig {
+    AvatarConfig {
+        name: "Example".into(),
+        excluded_meshes: vec!["Helper".into()],
+        shape_keys: vec![
+            ShapeKeyConfig {
+                mesh: "Body".into(),
+                key: "vrc.v_aa".into(),
+                purpose: ShapeKeyPurpose::Viseme { viseme: Viseme::Aa },
+            },
+            ShapeKeyConfig {
+                mesh: "Body".into(),
+                key: "vrc.blink_left".into(),
+                purpose: ShapeKeyPurpose::Eyelid {
+                    eyelid: Eyelid::BlinkLeft,
+                },
+            },
+            ShapeKeyConfig {
+                mesh: "Body".into(),
+                key: "Jacket_off".into(),
+                purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
+                    off_value: 1.0,
+                    on_value: 0.0,
+                    default_on: true,
+                    uv_discard: true,
+                    ..Default::default()
+                }),
+            },
+            ShapeKeyConfig {
+                mesh: "Body".into(),
+                key: "Chest".into(),
+                purpose: ShapeKeyPurpose::Slider(Slider {
+                    default_value: 0.5,
+                    resonite_step: 0.25,
+                    ..Default::default()
+                }),
+            },
+            ShapeKeyConfig {
+                mesh: "Body".into(),
+                key: "Unused".into(),
+                purpose: ShapeKeyPurpose::Ignored,
+            },
+        ],
+        toggles: vec![Toggle {
+            label: "Hat".into(),
+            menu: "Outfit".into(),
+            default_on: false,
+            exclusive_group: "head".into(),
+            saved: true,
+            actions: vec![
+                ToggleAction::Mesh {
+                    mesh: "Hat".into(),
+                    on: true,
+                },
+                ToggleAction::ShapeKey {
+                    mesh: "Hair".into(),
+                    key: "Hat_squash".into(),
+                    off_value: 0.0,
+                    on_value: 1.0,
+                    uv_discard: false,
+                },
+                ToggleAction::Material {
+                    mesh: "Body".into(),
+                    slot: 1,
+                    material: "Skin_Alt".into(),
+                },
+            ],
+        }],
+        decimation: BTreeMap::from([("Hair".into(), Decimation { ratio: 0.8 })]),
+        clones: vec![MeshClone {
+            name: "Body_low".into(),
+            source: "Body".into(),
+            decimation: Some(Decimation { ratio: 0.3 }),
+            enabled: false,
+        }],
+        variants: vec![Variant {
+            name: "Low".into(),
+            meshes: BTreeMap::from([("Body".into(), false), ("Body_low".into(), true)]),
+            toggle_defaults: BTreeMap::from([("Hat".into(), true)]),
+            unity: true,
+            resonite: false,
+        }],
+        physbones: PhysBoneConfig {
+            chains: vec![PhysBoneChain {
+                root_bone: "Tail".into(),
+                ignored_bones: vec!["Tail_end".into()],
+                kind: ChainKind::Tail,
+                origin: ChainOrigin::Guessed,
+                settings: PhysBoneSettings {
+                    gravity: 0.1,
+                    ..Default::default()
+                },
+                colliders: vec!["Leg_L".into()],
+            }],
+            colliders: vec![
+                PhysBoneCollider {
+                    name: "Leg_L".into(),
+                    bone: "UpperLeg.L".into(),
+                    shape: ColliderShape::Capsule {
+                        radius: 0.05,
+                        height: 0.4,
+                    },
+                    offset: [0.0, 0.2, 0.0],
+                },
+                PhysBoneCollider {
+                    name: "Floor".into(),
+                    bone: "Hips".into(),
+                    shape: ColliderShape::Plane,
+                    offset: [0.0; 3],
+                },
+            ],
+        },
+        textures: TextureConfig {
+            assignments: BTreeMap::from([(
+                "Body".into(),
+                TextureAssignment {
+                    texture_set: "Body".into(),
+                    maps: BTreeMap::from([(TextureRole::Emission, "C:/tex/glow.png".into())]),
+                    none: false,
+                },
+            )]),
+            output: TextureOutput {
+                unity_max_size: 1024,
+                unity_max_size_per_texture: BTreeMap::from([("Body_BaseMap.png".into(), 4096)]),
+                write_loose_files: true,
+            },
+        },
+        resonite: ResoniteConfig {
+            shader: ResoniteShader::XiexeToon,
+            material_shaders: BTreeMap::from([("Eyes".into(), ResoniteShader::PbsSpecular)]),
+        },
+        ..Default::default()
+    }
+}
+
+fn image(path: &str) -> TextureImage {
+    TextureImage {
+        path: path.into(),
+        format: ImageFormat::Png,
+        width: 2048,
+        height: 2048,
+        bit_depth: 8,
+        color_space: ColorSpace::Srgb,
+        has_content: true,
+        alpha_used: true,
+        values_above_one: false,
+    }
+}
+
+fn full_derived() -> DerivedData {
+    DerivedData {
+        model: Some(ModelData {
+            kind: ModelKind::Blend,
+            armature: Some(Armature {
+                name: "Armature".into(),
+                bones: vec![
+                    Bone {
+                        name: "Hips".into(),
+                        parent: None,
+                        head: [0.0, 0.0, 1.0],
+                    },
+                    Bone {
+                        name: "Tail".into(),
+                        parent: Some("Hips".into()),
+                        head: [0.0, -0.1, 0.95],
+                    },
+                ],
+            }),
+            meshes: vec![Mesh {
+                name: "Body".into(),
+                parent: Some("Armature".into()),
+                hidden: false,
+                material_slots: vec![Some("Body".into()), None],
+                shape_keys: vec![
+                    ShapeKey {
+                        name: "----- Outfit -----".into(),
+                        separator: true,
+                        section: Some("Outfit".into()),
+                        moves_vertices: false,
+                    },
+                    ShapeKey {
+                        name: "Jacket_off".into(),
+                        separator: false,
+                        section: Some("Outfit".into()),
+                        moves_vertices: true,
+                    },
+                ],
+                uv_layers: vec!["UVMap".into()],
+                vertices: 12000,
+                triangles: 20000,
+            }],
+            materials: vec![Material {
+                name: "Body".into(),
+                double_sided: true,
+                render_method: RenderMethod::Dithered,
+            }],
+            skipped_objects: vec![SkippedObject {
+                name: "Icosphere".into(),
+                reason: SkipReason::Helper,
+            }],
+        }),
+        texture_sets: vec![TextureSet {
+            name: "Body".into(),
+            source: TextureSetSource::Painter {
+                spp: "C:/avatar/body.spp".into(),
+            },
+            resolution: 2048,
+            channels: vec![PainterChannel {
+                name: "user0".into(),
+                label: "Outline".into(),
+                format: "L8".into(),
+            }],
+            maps: vec![TextureMap {
+                role: Some(TextureRole::BaseColor),
+                channel: "basecolor".into(),
+                image: image("C:/cache/Body_BaseMap.png"),
+            }],
+        }],
+        texture_files: vec![TextureFile {
+            role: None,
+            image: image("C:/tex/mystery.png"),
+        }],
+        assignments: vec![MaterialAssignment {
+            material: "Body".into(),
+            texture_set: Some("Body".into()),
+            maps: BTreeMap::from([(TextureRole::BaseColor, "C:/cache/Body_BaseMap.png".into())]),
+            matched_by: MatchSource::MaterialName,
+            confidence: 0.9,
+        }],
+        warnings: vec![Warning {
+            severity: Severity::Warning,
+            code: "warn-texture-unassigned".into(),
+            args: BTreeMap::from([("file".into(), "mystery.png".into())]),
+            subject: Some(Subject::Texture {
+                path: "C:/tex/mystery.png".into(),
+            }),
+        }],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn config_round_trip() {
+    let config = full_config();
+    let json = config.to_json();
+    assert_eq!(AvatarConfig::from_json(&json).unwrap(), config);
+    assert_eq!(
+        AvatarConfig::from_json(&AvatarConfig::default().to_json()).unwrap(),
+        AvatarConfig::default()
+    );
+}
+
+#[test]
+fn derived_round_trip() {
+    let derived = full_derived();
+    let json = derived.to_json();
+    assert_eq!(DerivedData::from_json(&json).unwrap(), derived);
+    assert_eq!(
+        DerivedData::from_json(&DerivedData::default().to_json()).unwrap(),
+        DerivedData::default()
+    );
+}
+
+#[test]
+fn minimal_config_gets_defaults() {
+    let config = AvatarConfig::from_json(r#"{"formatVersion": 1, "name": "A"}"#).unwrap();
+    assert_eq!(config.name, "A");
+    assert_eq!(config.textures.output.unity_max_size, 2048);
+    assert_eq!(config.resonite.shader, ResoniteShader::XiexeToon);
+}
+
+#[test]
+fn config_rejects_unknown_fields() {
+    // Typos in a hand-edited config must not be ignored silently.
+    assert!(matches!(
+        AvatarConfig::from_json(r#"{"formatVersion": 1, "nmae": "A"}"#),
+        Err(FormatError::Json(_))
+    ));
+}
+
+#[test]
+fn derived_ignores_unknown_fields_and_values() {
+    let json = r#"{"formatVersion": 1, "later": 1, "model": {"kind": "fbx",
+        "materials": [{"name": "M", "renderMethod": "somethingNew"}]}}"#;
+    let derived = DerivedData::from_json(json).unwrap();
+    assert_eq!(
+        derived.model.unwrap().materials[0].render_method,
+        RenderMethod::Unknown
+    );
+}
+
+#[test]
+fn version_is_checked() {
+    assert!(matches!(
+        AvatarConfig::from_json(r#"{"name": "A"}"#),
+        Err(FormatError::MissingVersion)
+    ));
+    assert!(matches!(
+        DerivedData::from_json(r#"{"formatVersion": 999}"#),
+        Err(FormatError::TooNew { found: 999, .. })
+    ));
+}
+
+#[test]
+fn json_uses_camel_case_and_type_tags() {
+    let json = full_config().to_json();
+    assert!(json.contains(r#""formatVersion": 1"#));
+    assert!(json.contains(r#""unityMaxSize": 1024"#));
+    assert!(json.contains(r#""type": "viseme""#));
+    assert!(json.contains(r#""viseme": "aa""#));
+    assert!(json.contains(r#""eyelid": "blinkLeft""#));
+}
+
+fn check_schema(file: &str, schema: schemars::Schema) {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../schema")
+        .join(file);
+    let generated = serde_json::to_string_pretty(&schema).unwrap() + "\n";
+    if std::env::var_os("UPDATE_SCHEMA").is_some() {
+        std::fs::write(&path, &generated).unwrap();
+        return;
+    }
+    let checked_in = std::fs::read_to_string(&path)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
+    assert!(
+        checked_in == generated,
+        "schema/{file} is out of date; run `UPDATE_SCHEMA=1 cargo test -p avipack-core --test model`"
+    );
+}
+
+#[test]
+fn config_schema_is_up_to_date() {
+    check_schema("avatar.schema.json", schemars::schema_for!(AvatarConfig));
+}
+
+#[test]
+fn derived_schema_is_up_to_date() {
+    check_schema("derived.schema.json", schemars::schema_for!(DerivedData));
+}
