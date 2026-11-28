@@ -1,0 +1,17 @@
+//! Texture inputs (doc/generation.md, image gathering; doc/config.md, textures).
+//!
+//! - [`ingest`]: reads loose texture files and folders and works out what each file is (role from the file
+//!   name, colour space, alpha use, single-colour detection, texture-set name guess)
+//!
+//! Input files are only read, never written.
+
+pub mod ingest;
+mod names;
+mod pixels;
+mod psd;
+
+pub use ingest::{Ingest, ingest};
+pub use names::{NameInfo, parse_name};
+
+#[cfg(test)]
+mod tests;

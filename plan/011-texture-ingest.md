@@ -1,5 +1,5 @@
 # 011 texture file ingest
-status: todo
+status: done
 depends: 003
 
 ## goal
