@@ -43,12 +43,30 @@ The UI is split so the layout and the look can be redone later without touching 
   `Palette` of colours with a meaning (accent, success, warning, error, muted) per mode, and `Metrics`
   (spacing, side panel width, zoom). `Theme::apply` writes them into egui's style. Views never use colour
   or size literals: egui's style, or `theme.palette(ui).warning` etc. The style is egui's default for now.
-- `layout.rs`: which view goes in which region (top bar, bottom bar, left, right, centre) and in what order.
-  Rearranging the screen means editing `Layout::default` only.
+- `layout.rs`: which view goes in which region (top bar, bottom bar, left, right, centre, or a floating
+  window shown while the view is in `AppState::open_windows`) and in what order. Rearranging the screen means
+  editing `Layout::default` only.
 - `views/`: one module per piece of UI, implementing `View::ui(ui, state)`. A view does not know where it is
   placed. New view: module, `ViewId` variant (and `ViewId::ALL`), field in `Views`, entry in the layout.
-- `state.rs`: `AppState` shared by the views (translations, theme; later the project and settings). After
-  changing the theme, `mark_theme_changed` re-applies it on the next frame.
+- `state.rs`: `AppState` shared by the views (translations, theme, storage, settings, project list, the open
+  project with its inputs and derived data, the running job, the status line). Views change it only through
+  its methods, which also save (`settings.json`, `inputs.json`, `derived.json`). After changing the theme,
+  `mark_theme_changed` re-applies it on the next frame.
+- `jobs.rs`: progress and cancel for long steps. A step runs on its own thread with a `JobContext`
+  (`progress(fraction, message)`, `check_cancel()?` between pieces of work); the UI polls the `Job` once per
+  frame and shows it in the status bar with a Cancel button. Cancel is cooperative. Progress text and errors
+  are a Fluent key plus arguments (`Message`), never display text.
+- `derive.rs`: the seam where the derive step plugs in. The UI only knows the `Deriver` trait
+  (`DeriveRequest` in: inputs, previous `inputs.json`, tool paths, cache folder; `DeriveResult` out: derived
+  data and input hashes). `StubDeriver` stands in until task 005: it hashes the inputs for real and returns
+  sample warnings. The real deriver lives in `avipack-core` and replaces it in `default_deriver`.
+- `inputs.rs` (input roles from extensions / Unity project folders, `inputs.json` records) and `settings.rs`
+  (`settings.json`, keeping fields it doesn't know) are not UI; they stay in the app crate until another
+  crate needs them, then move to `avipack-core`.
+- Keys passed to `Message::new` are checked by a test in `jobs.rs`; keys chosen at run time (warning codes,
+  subjects) by tests next to their use.
+- `ui_tests.rs`: the whole window driven through `egui_kittest` (clicks, typing, dropped files). With
+  `AVIPACK_UI_SNAPSHOTS=<folder>` it also writes PNG renders of each step (needs a wgpu adapter).
 
 ## checks
 `cargo build`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --all --check`.

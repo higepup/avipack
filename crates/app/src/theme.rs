@@ -12,7 +12,6 @@ pub struct Palette {
     /// Selection, focused and highlighted elements.
     pub accent: Color32,
     /// Something went well / was matched (e.g. a texture assigned).
-    #[allow(dead_code)] // used by the result views (task 026)
     pub success: Color32,
     /// Something the user should look at (e.g. a guess, a dropped setting).
     pub warning: Color32,
@@ -20,6 +19,8 @@ pub struct Palette {
     pub error: Color32,
     /// Secondary text (hints, derived values).
     pub muted: Color32,
+    /// Shade over the window while files are dragged over it.
+    pub drop_overlay: Color32,
 }
 
 impl Palette {
@@ -30,6 +31,7 @@ impl Palette {
             warning: v.warn_fg_color,
             error: v.error_fg_color,
             muted: v.weak_text_color(),
+            drop_overlay: v.extreme_bg_color.gamma_multiply(0.85),
         }
     }
 
@@ -53,6 +55,12 @@ pub struct Metrics {
     pub side_panel_width: f32,
     /// Global UI scale (1.0 = egui default).
     pub zoom: f32,
+    /// Space between sections of a view.
+    pub section_gap: f32,
+    /// Width of the progress bar of a running step.
+    pub progress_width: f32,
+    /// Space between the cells of a label / value grid.
+    pub grid_spacing: Vec2,
 }
 
 impl Default for Metrics {
@@ -63,6 +71,9 @@ impl Default for Metrics {
             button_padding: s.button_padding,
             side_panel_width: 280.0,
             zoom: 1.0,
+            section_gap: 12.0,
+            progress_width: 240.0,
+            grid_spacing: Vec2::new(16.0, 8.0),
         }
     }
 }
@@ -110,7 +121,6 @@ impl Theme {
     }
 
     /// The semantic colours for the mode the UI is drawn in.
-    #[allow(dead_code)] // used by the result and warning views (task 026)
     pub fn palette(&self, ui: &egui::Ui) -> &Palette {
         if ui.visuals().dark_mode {
             &self.dark

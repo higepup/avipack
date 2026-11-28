@@ -4,8 +4,12 @@
 //! Adding a view: a module here, a [`ViewId`] variant (also in [`ViewId::ALL`]), a field in [`Views`],
 //! then place it in `layout.rs`.
 
-mod language_picker;
-mod welcome;
+mod input_section;
+mod job_status;
+mod project_list;
+mod settings;
+mod toolbar;
+mod warnings;
 
 use eframe::egui;
 
@@ -13,30 +17,81 @@ use crate::state::AppState;
 
 pub trait View {
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState);
+
+    /// Title when the view is placed in a window.
+    fn title(&self, _state: &AppState) -> String {
+        String::new()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ViewId {
-    LanguagePicker,
-    Welcome,
+    Toolbar,
+    ProjectList,
+    Inputs,
+    Warnings,
+    JobStatus,
+    Settings,
 }
 
 impl ViewId {
     #[allow(dead_code)] // used by the layout test
-    pub const ALL: &[ViewId] = &[ViewId::LanguagePicker, ViewId::Welcome];
+    pub const ALL: &[ViewId] = &[
+        ViewId::Toolbar,
+        ViewId::ProjectList,
+        ViewId::Inputs,
+        ViewId::Warnings,
+        ViewId::JobStatus,
+        ViewId::Settings,
+    ];
 }
 
 #[derive(Default)]
 pub struct Views {
-    language_picker: language_picker::LanguagePicker,
-    welcome: welcome::Welcome,
+    toolbar: toolbar::Toolbar,
+    project_list: project_list::ProjectList,
+    inputs: input_section::InputSection,
+    warnings: warnings::Warnings,
+    job_status: job_status::JobStatus,
+    settings: settings::SettingsView,
 }
 
 impl Views {
     pub fn get_mut(&mut self, id: ViewId) -> &mut dyn View {
         match id {
-            ViewId::LanguagePicker => &mut self.language_picker,
-            ViewId::Welcome => &mut self.welcome,
+            ViewId::Toolbar => &mut self.toolbar,
+            ViewId::ProjectList => &mut self.project_list,
+            ViewId::Inputs => &mut self.inputs,
+            ViewId::Warnings => &mut self.warnings,
+            ViewId::JobStatus => &mut self.job_status,
+            ViewId::Settings => &mut self.settings,
         }
     }
+}
+
+/// A native file dialog starting in the last used folder.
+fn file_dialog(state: &AppState) -> rfd::FileDialog {
+    let dialog = rfd::FileDialog::new();
+    match &state.settings.last_folder {
+        Some(dir) if dir.is_dir() => dialog.set_directory(dir),
+        _ => dialog,
+    }
+}
+
+/// A path as one line: the file name, with the full path on hover, and a note when it no longer exists.
+fn path_label(ui: &mut egui::Ui, state: &AppState, path: &std::path::Path) -> egui::Response {
+    let name = path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let missing = !path.exists();
+    let response = ui.label(name).on_hover_text(path.display().to_string());
+    if missing {
+        ui.colored_label(
+            state.theme.palette(ui).error,
+            state.i18n.tr("inputs-missing"),
+        )
+        .on_hover_text(state.i18n.tr("inputs-missing-hint"));
+    }
+    response
 }
