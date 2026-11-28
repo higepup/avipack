@@ -66,8 +66,28 @@ pub struct Request {
     pub painter: Option<PathBuf>,
     /// A ready Painter launch (tests use a stand-in); overrides `painter`.
     pub painter_launch: Option<PainterLaunch>,
+    /// The setting "never launch Painter": `.spp` files that would need a Painter run are skipped (info
+    /// warning); an unchanged one whose earlier export is still cached is used as before.
+    pub never_launch_painter: bool,
+    /// Asked once, right before Painter would be started, with the `.spp` files it would export; `false` skips
+    /// them for this run (info warning). None = start without asking.
+    pub confirm_painter: Option<PainterConfirm>,
     /// The project's cache folder.
     pub cache_dir: PathBuf,
+}
+
+/// The question asked before Painter opens (see [`Request::confirm_painter`]). It runs on the derive thread
+/// and may block until the user answers; it should return `false` when the run is cancelled meanwhile.
+#[derive(Clone)]
+pub struct PainterConfirm(pub Arc<ConfirmFn>);
+
+/// Gets the `.spp` files Painter would export; `true` = go on.
+pub type ConfirmFn = dyn Fn(&[PathBuf]) -> bool + Send + Sync;
+
+impl std::fmt::Debug for PainterConfirm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PainterConfirm")
+    }
 }
 
 /// The piece of work being done, for the progress display.
@@ -381,6 +401,17 @@ fn painter_textures(
     if todo.is_empty() {
         return Ok(());
     }
+    let skip = |code: &str, derived: &mut DerivedData| {
+        for spp in &todo {
+            derived
+                .warnings
+                .push(painter::warning(Severity::Info, code, spp, None, &[]));
+        }
+    };
+    if req.never_launch_painter {
+        skip(painter::codes::DISABLED, derived);
+        return Ok(());
+    }
     let launch = match launch {
         Ok(l) => l,
         Err((code, args)) => {
@@ -394,6 +425,18 @@ fn painter_textures(
         }
     };
 
+    // The user is told that Painter opens in its own window, on a copy, and closes by itself; they may skip.
+    if let Some(confirm) = &req.confirm_painter {
+        let files: Vec<PathBuf> = todo.iter().map(|p| (*p).clone()).collect();
+        let go = (confirm.0)(&files);
+        if cancel.load(Ordering::Relaxed) {
+            return Err(DeriveError::Cancelled);
+        }
+        if !go {
+            skip(painter::codes::SKIPPED, derived);
+            return Ok(());
+        }
+    }
     let work = req.cache_dir.join("painter");
     let session_dir = work.join("session");
     storage::fsutil::clear_dir(&session_dir)?;
@@ -559,12 +602,15 @@ fn export_key(spp: &Path) -> String {
 }
 
 /// A Painter failure as an error warning on `spp`: the tool error's message key and arguments.
+/// `tool = painter` lets the shared tool messages add what to do instead (export the textures by hand).
 fn tool_warning(e: &ToolError, spp: &Path) -> Warning {
+    let mut args = e.args();
+    args.insert("tool".to_owned(), "painter".to_owned());
     painter::tag(
         Warning {
             severity: Severity::Error,
             code: e.code().to_owned(),
-            args: e.args(),
+            args,
             subject: Some(Subject::Texture {
                 path: spp.to_string_lossy().into_owned(),
             }),

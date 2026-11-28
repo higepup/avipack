@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use image::{DynamicImage, ImageBuffer, Luma, Rgb, Rgb32FImage, Rgba, Rgba32FImage};
 
-use super::ingest::{codes, color_space, format_of, ingest, read_image};
+use super::ingest::{codes, color_space, format_of, ingest, read_image, thumbnail};
 use super::psd;
 use super::{NameInfo, parse_name};
 use crate::derived::{ColorSpace, ImageFormat, Severity, TextureRole, TextureRole::*};
@@ -256,6 +256,28 @@ fn every_format_is_read() {
     assert_eq!(exr.bit_depth, 32);
     assert_eq!(exr.color_space, ColorSpace::Linear);
     assert!(exr.values_above_one);
+}
+
+#[test]
+fn thumbnails_shrink_keep_aspect_and_report_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let wide = save(d, "wide.png", &gradient_rgba(200, 50, 255));
+    let t = thumbnail(&wide, 64).unwrap();
+    assert_eq!((t.width(), t.height()), (64, 16));
+    // Never enlarged.
+    let small = save(d, "small.tga", &gradient_rgb(8, 4));
+    let t = thumbnail(&small, 64).unwrap();
+    assert_eq!((t.width(), t.height()), (8, 4));
+    let psd = d.join("p.psd");
+    fs::write(&psd, psd_bytes(4, 3, 8, 3, &planes8(4, 3, None), true)).unwrap();
+    assert_eq!(thumbnail(&psd, 64).unwrap().dimensions(), (4, 3));
+    // Unreadable and unsupported files give an error, not a panic.
+    let broken = d.join("broken.png");
+    fs::write(&broken, b"not a png").unwrap();
+    assert!(thumbnail(&broken, 64).is_err());
+    assert!(thumbnail(&d.join("missing.png"), 64).is_err());
+    assert!(thumbnail(&d.join("notes.txt"), 64).is_err());
 }
 
 #[test]

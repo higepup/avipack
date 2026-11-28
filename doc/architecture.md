@@ -44,16 +44,20 @@ The UI is split so the layout and the look can be redone later without touching 
   `Palette` of colours with a meaning (accent, success, warning, error, muted) per mode, and `Metrics`
   (spacing, side panel width, zoom). `Theme::apply` writes them into egui's style. Views never use colour
   or size literals: egui's style, or `theme.palette(ui).warning` etc. The style is egui's default for now.
-- `layout.rs`: which view goes in which region (top bar, bottom bar, left, right, centre, or a floating
-  window shown while the view is in `AppState::open_windows`) and in what order. Rearranging the screen means
-  editing `Layout::default` only.
+- `layout.rs`: which view goes in which region (top bar, bottom bar, left, right, centre, a resizable bottom
+  panel under the centre, a floating window shown while the view is in `AppState::open_windows`, or the overlay
+  drawn last for modal dialogs) and in what order. Rearranging the screen means editing `Layout::default` only.
+  Side panels and the centre each scroll on their own; the bottom panel gives its views a fixed height and they
+  scroll their own lists (the warnings use `ScrollArea::show_rows`).
 - `views/`: one module per piece of UI, implementing `View::ui(ui, state)`. A view does not know where it is
   placed. New view: module, `ViewId` variant (and `ViewId::ALL`), field in `Views`, entry in the layout.
 - `state.rs`: `AppState` shared by the views (translations, theme, storage, settings, project list, the open
   project with its inputs and derived data, the running job, the status line). Views change it only through
   its methods, which also save (`settings.json`, `inputs.json`, `derived.json`, `avatar.json`). After changing the theme,
   `mark_theme_changed` re-applies it on the next frame.
-- `jobs.rs`: progress and cancel for long steps. A step runs on its own thread with a `JobContext`
+- `jobs.rs`: progress, cancel and questions for long steps. A step can ask the user yes/no (`JobContext::asker`,
+  an owned `Asker` for `'static` callbacks such as `derive::Request::confirm_painter`): the question shows as the
+  `JobQuestion` modal until answered, and a cancel ends the wait. A step runs on its own thread with a `JobContext`
   (`progress(fraction, message)`, `check_cancel()?` between pieces of work); the UI polls the `Job` once per
   frame and shows it in the status bar with a Cancel button. Cancel is cooperative. Progress text and errors
   are a Fluent key plus arguments (`Message`), never display text.
@@ -73,9 +77,22 @@ The UI is split so the layout and the look can be redone later without touching 
   derived data) and share small widgets (`name_combo` over derived names, `choice_combo` over enum values with
   Fluent keys from `labels.rs`). Every field is labelled for accessibility (`labelled_by`), which the kittest
   accessibility check needs and the tests use to find fields.
+- `thumbnails.rs`: texture previews. `Thumbnails::get` never blocks: it queues the file for a few worker threads
+  (newest request first) and answers `Loading` until the decoded image is turned into an egui texture; cached per
+  path and size, checked again after `invalidate` (each derive). `thumbnails::show` is the widget.
+- per-frame cost: views rebuild nothing big each frame. Data derived for drawing (translated warning rows) is cached
+  against `AppState::revision`, which goes up whenever the open project, its derived data or the rule warnings
+  change; long lists are collapsed by default or drawn with `show_rows`; lookups inside lists use a map made once
+  per frame, not a search per row.
 - `ui_tests.rs`: the whole window driven through `egui_kittest` (clicks, typing, dropped files). The test
   deriver (`StubDeriver`) returns a small sample model (`derive::sample_derived`) for the config editors. With
   `AVIPACK_UI_SNAPSHOTS=<folder>` it also writes PNG renders of each step (needs a wgpu adapter).
 
 ## checks
 `cargo build`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --all --check`.
+
+## build profile
+Debug builds optimise the dependencies (`[profile.dev.package."*"] opt-level = 2` in the workspace
+`Cargo.toml`), our own crates stay at opt-level 0: `cargo run` was too slow to use with unoptimised egui / wgpu /
+image decoding, and our code still rebuilds fast. A clean debug build takes longer once; CI and the tests use the
+same profile. Release builds are unchanged.

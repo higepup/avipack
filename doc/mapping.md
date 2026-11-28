@@ -3,6 +3,12 @@ How VRChat features are converted for Resonite. These are our own rules, meant t
 Resonite type and field names were read live through ResoniteLink (Resonite 2026.11.25.1420, ResoniteLink 0.13.1.0). The formulas are starting values: tune them by testing.
 Type names below are short; in the package they are `[FrooxEngine]FrooxEngine.<Name>`.
 
+## variants
+One `.resonitepackage` per variant built for Resonite. A mesh or clone the variant removes is not in the package at
+all (no slot, no MeshX data, no materials used only by it); a kept clone whose source is removed takes the source's
+place (shown at start, driven by the source's toggles). Toggles that only act on removed meshes are left out of the
+menu. Rules: config.md (variants).
+
 ## physbones -> resonite dynamic bones
 One VRChat PhysBone (one chain root) becomes one `DynamicBoneChain` on the same root bone, with `Bones` filled in chain order (ignored bones left out). Resonite scales differ from PhysBone's 0-1 values; defaults are shown so the formulas land near them for mid values.
 

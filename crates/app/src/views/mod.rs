@@ -6,6 +6,7 @@
 
 mod config;
 mod input_section;
+mod job_question;
 mod job_status;
 mod project_list;
 mod settings;
@@ -33,6 +34,7 @@ pub enum ViewId {
     Config,
     Warnings,
     JobStatus,
+    JobQuestion,
     Settings,
 }
 
@@ -45,6 +47,7 @@ impl ViewId {
         ViewId::Config,
         ViewId::Warnings,
         ViewId::JobStatus,
+        ViewId::JobQuestion,
         ViewId::Settings,
     ];
 }
@@ -57,6 +60,7 @@ pub struct Views {
     pub config: config::ConfigView,
     warnings: warnings::Warnings,
     job_status: job_status::JobStatus,
+    job_question: job_question::JobQuestion,
     settings: settings::SettingsView,
 }
 
@@ -69,6 +73,7 @@ impl Views {
             ViewId::Config => &mut self.config,
             ViewId::Warnings => &mut self.warnings,
             ViewId::JobStatus => &mut self.job_status,
+            ViewId::JobQuestion => &mut self.job_question,
             ViewId::Settings => &mut self.settings,
         }
     }

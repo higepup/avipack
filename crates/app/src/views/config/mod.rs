@@ -22,6 +22,7 @@ use eframe::egui;
 use super::View;
 use crate::state::AppState;
 use crate::theme::{Metrics, Palette};
+use crate::thumbnails::Thumbnails;
 
 /// The tabs of the config view.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -78,6 +79,7 @@ pub(super) struct Ctx<'a> {
     pub palette: Palette,
     pub metrics: &'a Metrics,
     pub derived: Option<&'a DerivedData>,
+    pub thumbs: &'a Thumbnails,
 }
 
 impl Ctx<'_> {
@@ -131,6 +133,18 @@ impl Ctx<'_> {
             .unwrap_or_default()
     }
 
+    /// A texture thumbnail (see [`crate::thumbnails`]).
+    pub fn thumbnail(&self, ui: &mut egui::Ui, path: &str) -> egui::Response {
+        crate::thumbnails::show(
+            ui,
+            self.thumbs,
+            std::path::Path::new(path),
+            self.metrics.thumbnail_size,
+            self.palette.error,
+            self.i18n,
+        )
+    }
+
     pub fn heading(&self, ui: &mut egui::Ui, key: &str) {
         ui.add_space(self.metrics.section_gap);
         ui.strong(self.tr(key));
@@ -177,6 +191,7 @@ impl View for ConfigView {
                 palette: state.theme.palette(ui).clone(),
                 metrics: &state.theme.metrics,
                 derived: open.derived.as_ref(),
+                thumbs: &state.thumbnails,
             };
             let busy = state.job.is_some();
             ui.add_enabled_ui(!busy, |ui| {

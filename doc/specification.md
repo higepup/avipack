@@ -39,9 +39,9 @@ at minimum they need to input model file of sorts. for textures they might input
 
 for unity they can create variants which they can customize settings for. 
 variants should not be new exports.
-all variants are prefab instances of 1 main prefab, and they override in the scene. for example they might enable a decimated mesh and disable another.
+all variants are prefab variants of 1 main prefab. a variant lists what it removes: meshes, and mesh clones it doesn't need. a removed mesh is gone from that variant completely (unity: the prefab variant removes the GameObject; the shared FBX still holds every mesh, but VRChat only uploads the avatar's hierarchy). for example a light variant removes the full body mesh and keeps its decimated clone, which then shows in its place.
 
-resonite has no prefabs, so it gets one package per variant.
+resonite has no prefabs, so it gets one package per variant, without the meshes that variant removes.
 
 while working on the config they can also see the expected result for unity and resonite, the toggles, the material/texture assignments. they will see how well the program matched these, which might be useful if they know the avatar already.
 
