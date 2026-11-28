@@ -1,0 +1,598 @@
+//! Tests of the `.meta` importer settings. The full output of a few cases is pinned in `testdata/`
+//! (`UPDATE_META=1 cargo test -p avipack-core meta` rewrites them); the structure is also checked by parsing it
+//! as YAML.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+use serde_yaml::Value;
+
+use super::*;
+use crate::config::TextureOutput;
+use crate::derived::{Armature, Bone, ModelData, ModelKind, Severity, TextureRole, Warning};
+use crate::unity::{AvatarPackage, Meta, read_package};
+
+fn armature(bones: &[(&str, Option<&str>)]) -> Armature {
+    Armature {
+        name: "Armature".into(),
+        bones: bones
+            .iter()
+            .map(|(n, p)| Bone {
+                name: (*n).into(),
+                parent: p.map(Into::into),
+                head: [0.0; 3],
+            })
+            .collect(),
+    }
+}
+
+/// Bones as `(name, parent)` with `{s}` replaced by each side's text, in order.
+fn sided(out: &mut Vec<(String, Option<String>)>, sides: [&str; 2], bones: &[(&str, &str)]) {
+    for s in sides {
+        for (n, p) in bones {
+            out.push((n.replace("{s}", s), Some(p.replace("{s}", s))));
+        }
+    }
+}
+
+fn build(bones: Vec<(String, Option<String>)>) -> Armature {
+    let refs: Vec<(&str, Option<&str>)> = bones
+        .iter()
+        .map(|(n, p)| (n.as_str(), p.as_deref()))
+        .collect();
+    armature(&refs)
+}
+
+/// A Mixamo rig (`mixamorig:` prefix, `Spine`/`Spine1`/`Spine2`, `UpLeg`/`Leg`, fingers 1-4 with 4 the tip).
+fn mixamo() -> Armature {
+    let mut b: Vec<(String, Option<String>)> = vec![("mixamorig:Hips".into(), None)];
+    for (n, p) in [
+        ("Spine", "Hips"),
+        ("Spine1", "Spine"),
+        ("Spine2", "Spine1"),
+        ("Neck", "Spine2"),
+        ("Head", "Neck"),
+        ("HeadTop_End", "Head"),
+        ("LeftEye", "Head"),
+        ("RightEye", "Head"),
+    ] {
+        b.push((format!("mixamorig:{n}"), Some(format!("mixamorig:{p}"))));
+    }
+    let mut limbs = Vec::new();
+    sided(
+        &mut limbs,
+        ["Left", "Right"],
+        &[
+            ("{s}Shoulder", "Spine2"),
+            ("{s}Arm", "{s}Shoulder"),
+            ("{s}ForeArm", "{s}Arm"),
+            ("{s}Hand", "{s}ForeArm"),
+            ("{s}HandThumb1", "{s}Hand"),
+            ("{s}HandThumb2", "{s}HandThumb1"),
+            ("{s}HandThumb3", "{s}HandThumb2"),
+            ("{s}HandThumb4", "{s}HandThumb3"),
+            ("{s}HandIndex1", "{s}Hand"),
+            ("{s}HandIndex2", "{s}HandIndex1"),
+            ("{s}HandIndex3", "{s}HandIndex2"),
+            ("{s}HandIndex4", "{s}HandIndex3"),
+            ("{s}UpLeg", "Hips"),
+            ("{s}Leg", "{s}UpLeg"),
+            ("{s}Foot", "{s}Leg"),
+            ("{s}ToeBase", "{s}Foot"),
+            ("{s}Toe_End", "{s}ToeBase"),
+        ],
+    );
+    for (n, p) in limbs {
+        b.push((
+            format!("mixamorig:{n}"),
+            Some(format!("mixamorig:{}", p.unwrap())),
+        ));
+    }
+    build(b)
+}
+
+/// An MMD / Cats style rig (`Left leg` is the upper leg, `Thumb0_L` the proximal thumb, `Upper Chest`).
+fn cats() -> Armature {
+    let mut b: Vec<(String, Option<String>)> = vec![("Hips".into(), None)];
+    for (n, p) in [
+        ("Spine", "Hips"),
+        ("Chest", "Spine"),
+        ("Upper Chest", "Chest"),
+        ("Neck", "Upper Chest"),
+        ("Head", "Neck"),
+    ] {
+        b.push((n.into(), Some(p.into())));
+    }
+    sided(
+        &mut b,
+        ["L", "R"],
+        &[("Eye_{s}", "Head"), ("Thumb0_{s}", "{s}_wrist")],
+    );
+    let mut limbs = Vec::new();
+    sided(
+        &mut limbs,
+        ["Left", "Right"],
+        &[
+            ("{s} shoulder", "Upper Chest"),
+            ("{s} arm", "{s} shoulder"),
+            ("{s} elbow", "{s} arm"),
+            ("{s} wrist", "{s} elbow"),
+            ("{s} leg", "Hips"),
+            ("{s} knee", "{s} leg"),
+            ("{s} ankle", "{s} knee"),
+            ("{s} toe", "{s} ankle"),
+        ],
+    );
+    b.extend(limbs);
+    // The thumbs hang below the wrists (named with the other side style).
+    for side in ["L", "R"] {
+        let wrist = if side == "L" {
+            "Left wrist"
+        } else {
+            "Right wrist"
+        };
+        for (n, p) in b.iter_mut() {
+            if *n == format!("Thumb0_{side}") {
+                *p = Some(wrist.into());
+            }
+        }
+        b.push((format!("Thumb1_{side}"), Some(format!("Thumb0_{side}"))));
+        b.push((format!("Thumb2_{side}"), Some(format!("Thumb1_{side}"))));
+    }
+    build(b)
+}
+
+/// A VRoid / VRM rig.
+fn vroid() -> Armature {
+    let mut b: Vec<(String, Option<String>)> = vec![("Root".into(), None)];
+    for (n, p) in [
+        ("J_Bip_C_Hips", "Root"),
+        ("J_Bip_C_Spine", "J_Bip_C_Hips"),
+        ("J_Bip_C_Chest", "J_Bip_C_Spine"),
+        ("J_Bip_C_UpperChest", "J_Bip_C_Chest"),
+        ("J_Bip_C_Neck", "J_Bip_C_UpperChest"),
+        ("J_Bip_C_Head", "J_Bip_C_Neck"),
+    ] {
+        b.push((n.into(), Some(p.into())));
+    }
+    sided(
+        &mut b,
+        ["L", "R"],
+        &[
+            ("J_Adj_{s}_FaceEye", "J_Bip_C_Head"),
+            ("J_Bip_{s}_Shoulder", "J_Bip_C_UpperChest"),
+            ("J_Bip_{s}_UpperArm", "J_Bip_{s}_Shoulder"),
+            ("J_Bip_{s}_LowerArm", "J_Bip_{s}_UpperArm"),
+            ("J_Bip_{s}_Hand", "J_Bip_{s}_LowerArm"),
+            ("J_Bip_{s}_Little1", "J_Bip_{s}_Hand"),
+            ("J_Bip_{s}_Little2", "J_Bip_{s}_Little1"),
+            ("J_Bip_{s}_Little3", "J_Bip_{s}_Little2"),
+            ("J_Bip_{s}_UpperLeg", "J_Bip_C_Hips"),
+            ("J_Bip_{s}_LowerLeg", "J_Bip_{s}_UpperLeg"),
+            ("J_Bip_{s}_Foot", "J_Bip_{s}_LowerLeg"),
+            ("J_Bip_{s}_ToeBase", "J_Bip_{s}_Foot"),
+        ],
+    );
+    build(b)
+}
+
+fn mapped(a: &Armature) -> BTreeMap<String, String> {
+    let (map, warnings) = map_humanoid(a);
+    let map = map.unwrap_or_else(|| panic!("not mapped: {warnings:#?}"));
+    map.iter()
+        .map(|(h, b)| (h.unity_name(), b.to_owned()))
+        .collect()
+}
+
+fn codes(w: &[Warning]) -> Vec<(&str, Severity)> {
+    w.iter().map(|w| (w.code.as_str(), w.severity)).collect()
+}
+
+#[test]
+fn maps_mixamo() {
+    let m = mapped(&mixamo());
+    let get = |h: &str| m.get(h).map(|s| s.trim_start_matches("mixamorig:"));
+    assert_eq!(get("Hips"), Some("Hips"));
+    assert_eq!(get("Spine"), Some("Spine"));
+    assert_eq!(get("Chest"), Some("Spine1"));
+    assert_eq!(get("UpperChest"), Some("Spine2"));
+    assert_eq!(get("LeftUpperLeg"), Some("LeftUpLeg"));
+    assert_eq!(get("LeftLowerLeg"), Some("LeftLeg"));
+    assert_eq!(get("RightUpperArm"), Some("RightArm"));
+    assert_eq!(get("RightLowerArm"), Some("RightForeArm"));
+    assert_eq!(get("LeftToes"), Some("LeftToeBase"));
+    assert_eq!(get("RightEye"), Some("RightEye"));
+    assert_eq!(get("Left Thumb Proximal"), Some("LeftHandThumb1"));
+    assert_eq!(get("Left Thumb Distal"), Some("LeftHandThumb3"));
+    assert_eq!(get("Right Index Intermediate"), Some("RightHandIndex2"));
+    assert!(
+        !m.values()
+            .any(|b| b.ends_with("Thumb4") || b.ends_with("End"))
+    );
+    assert_eq!(m.len(), 6 + 2 * 15);
+}
+
+#[test]
+fn maps_cats() {
+    let m = mapped(&cats());
+    let get = |h: &str| m.get(h).map(String::as_str);
+    assert_eq!(get("UpperChest"), Some("Upper Chest"));
+    assert_eq!(get("LeftUpperLeg"), Some("Left leg"));
+    assert_eq!(get("LeftLowerLeg"), Some("Left knee"));
+    assert_eq!(get("LeftFoot"), Some("Left ankle"));
+    assert_eq!(get("RightLowerArm"), Some("Right elbow"));
+    assert_eq!(get("RightHand"), Some("Right wrist"));
+    assert_eq!(get("LeftEye"), Some("Eye_L"));
+    assert_eq!(get("Right Thumb Proximal"), Some("Thumb0_R"));
+    assert_eq!(get("Right Thumb Distal"), Some("Thumb2_R"));
+}
+
+#[test]
+fn maps_vroid() {
+    let m = mapped(&vroid());
+    let get = |h: &str| m.get(h).map(String::as_str);
+    assert_eq!(get("Hips"), Some("J_Bip_C_Hips"));
+    assert_eq!(get("UpperChest"), Some("J_Bip_C_UpperChest"));
+    assert_eq!(get("LeftEye"), Some("J_Adj_L_FaceEye"));
+    assert_eq!(get("RightShoulder"), Some("J_Bip_R_Shoulder"));
+    assert_eq!(get("Left Little Intermediate"), Some("J_Bip_L_Little2"));
+    assert!(!m.values().any(|b| b == "Root"));
+}
+
+#[test]
+fn missing_bone_leaves_the_rig_unmapped() {
+    let mut a = mixamo();
+    a.bones.retain(|b| b.name != "mixamorig:LeftForeArm");
+    for b in &mut a.bones {
+        if b.name == "mixamorig:LeftHand" {
+            b.parent = Some("mixamorig:LeftArm".into());
+        }
+    }
+    let (map, w) = map_humanoid(&a);
+    assert!(map.is_none());
+    assert_eq!(
+        codes(&w),
+        [
+            ("warn-humanoid-missing-bone", Severity::Warning),
+            ("warn-humanoid-not-mapped", Severity::Warning)
+        ]
+    );
+    assert_eq!(w[0].args["bone"], "LeftLowerArm");
+    assert_eq!(w[1].args["armature"], "Armature");
+}
+
+#[test]
+fn ambiguous_required_bone_is_not_guessed() {
+    let mut a = cats();
+    a.bones.push(Bone {
+        name: "Head.001".into(),
+        parent: Some("Neck".into()),
+        head: [0.0; 3],
+    });
+    a.bones.push(Bone {
+        name: "head".into(),
+        parent: Some("Neck".into()),
+        head: [0.0; 3],
+    });
+    let (map, w) = map_humanoid(&a);
+    assert!(map.is_none());
+    let amb = w
+        .iter()
+        .find(|w| w.code == "warn-humanoid-ambiguous-bone")
+        .unwrap();
+    assert_eq!(amb.args["bone"], "Head");
+    assert_eq!(amb.args["names"], "Head, head");
+    // The eyes below the head are not reported as missing: only required bones are.
+    assert!(!w.iter().any(|w| w.code == "warn-humanoid-missing-bone"));
+}
+
+#[test]
+fn optional_problems_only_drop_the_bone() {
+    let mut a = cats();
+    // An eye outside the head: dropped with an info warning, the rest still maps.
+    for b in &mut a.bones {
+        if b.name == "Eye_L" {
+            b.parent = Some("Hips".into());
+        }
+    }
+    let (map, w) = map_humanoid(&a);
+    let map = map.expect("still humanoid");
+    assert_eq!(map.get(HumanBone::Limb(Side::Left, Limb::Eye)), None);
+    assert_eq!(
+        map.get(HumanBone::Limb(Side::Right, Limb::Eye)),
+        Some("Eye_R")
+    );
+    assert_eq!(codes(&w), [("warn-humanoid-wrong-parent", Severity::Info)]);
+    assert_eq!(w[0].args["bone"], "LeftEye");
+    assert_eq!(w[0].args["name"], "Eye_L");
+    assert_eq!(w[0].args["parent"], "Head");
+}
+
+#[test]
+fn wrong_parent_of_a_required_bone() {
+    let mut a = cats();
+    for b in &mut a.bones {
+        if b.name == "Right knee" {
+            b.parent = Some("Hips".into());
+        }
+    }
+    let (map, w) = map_humanoid(&a);
+    assert!(map.is_none());
+    assert_eq!(w[0].code, "warn-humanoid-wrong-parent");
+    assert_eq!(w[0].args["bone"], "RightLowerLeg");
+    assert_eq!(w[0].args["parent"], "RightUpperLeg");
+}
+
+fn model(armature: Option<Armature>) -> ModelData {
+    ModelData {
+        kind: ModelKind::Blend,
+        armature,
+        meshes: Vec::new(),
+        materials: Vec::new(),
+        skipped_objects: Vec::new(),
+    }
+}
+
+fn yaml(meta: &Meta) -> Value {
+    let Meta::Importer(body) = meta else {
+        panic!("no importer settings")
+    };
+    serde_yaml::from_str(body).unwrap_or_else(|e| panic!("not YAML: {e}\n{body}"))
+}
+
+fn body(meta: &Meta) -> &str {
+    match meta {
+        Meta::Importer(b) => b,
+        Meta::Default => panic!("no importer settings"),
+    }
+}
+
+/// Compares `text` with `testdata/<name>`, or rewrites it with `UPDATE_META=1`.
+fn golden(name: &str, text: &str) {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("src/unity/meta/testdata")
+        .join(name);
+    if std::env::var_os("UPDATE_META").is_some() {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, text).unwrap();
+        return;
+    }
+    let expected = std::fs::read_to_string(&path)
+        .unwrap_or_else(|_| panic!("{} missing, run with UPDATE_META=1", path.display()))
+        .replace("\r\n", "\n");
+    assert!(
+        expected == text,
+        "{name} changed; check the diff and run with UPDATE_META=1\n{text}"
+    );
+}
+
+#[test]
+fn humanoid_model_meta() {
+    let (import, warnings) = ModelImport::for_model(&model(Some(mixamo())));
+    assert!(warnings.is_empty(), "{warnings:#?}");
+    assert!(matches!(import.rig, Rig::Humanoid(_)));
+    let meta = model_meta(&import);
+    golden("humanoid.fbx.meta", body(&meta));
+
+    let y = yaml(&meta);
+    let m = &y["ModelImporter"];
+    assert_eq!(m["serializedVersion"], 22200);
+    assert_eq!(m["animationType"], 3);
+    assert_eq!(m["avatarSetup"], 1);
+    assert_eq!(m["materials"]["materialImportMode"], 0);
+    assert_eq!(m["meshes"]["importBlendShapes"], 1);
+    assert_eq!(m["meshes"]["globalScale"], 1);
+    assert_eq!(m["meshes"]["useFileScale"], 1);
+    assert_eq!(m["meshes"]["fileIdsGeneration"], 2);
+    assert_eq!(m["animations"]["isReadable"], 0);
+    assert_eq!(m["importAnimation"], 0);
+    assert_eq!(m["userData"], Value::Null);
+    let human = m["humanDescription"]["human"].as_sequence().unwrap();
+    let pairs: BTreeMap<&str, &str> = human
+        .iter()
+        .map(|h| {
+            (
+                h["humanName"].as_str().unwrap(),
+                h["boneName"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(pairs.len(), human.len());
+    // `:` in a bone name is quoted and reads back as the same name.
+    assert_eq!(pairs["Hips"], "mixamorig:Hips");
+    assert_eq!(pairs["Left Thumb Proximal"], "mixamorig:LeftHandThumb1");
+    assert!(human.iter().all(|h| h["limit"]["modified"] == 0));
+}
+
+#[test]
+fn generic_and_no_rig() {
+    let mut a = cats();
+    a.bones.retain(|b| b.name != "Hips");
+    let (import, w) = ModelImport::for_model(&model(Some(a)));
+    assert_eq!(import.rig, Rig::Generic);
+    assert!(!w.is_empty());
+    let y = yaml(&model_meta(&import));
+    assert_eq!(y["ModelImporter"]["animationType"], 2);
+    assert_eq!(y["ModelImporter"]["avatarSetup"], 1);
+    assert_eq!(
+        y["ModelImporter"]["humanDescription"]["human"],
+        Value::Sequence(vec![])
+    );
+
+    let (import, w) = ModelImport::for_model(&model(None));
+    assert_eq!(import.rig, Rig::None);
+    assert_eq!(codes(&w), [("warn-model-no-armature", Severity::Warning)]);
+    let meta = model_meta(&import);
+    golden("no-rig.fbx.meta", body(&meta));
+    assert_eq!(yaml(&meta)["ModelImporter"]["animationType"], 0);
+}
+
+#[test]
+fn texture_metas() {
+    let out = TextureOutput::default();
+    let base = TextureImport::new(TextureRole::BaseColor, "Body_BaseMap.png", &out, true);
+    assert_eq!(
+        base,
+        TextureImport {
+            kind: TextureKind::Color,
+            max_size: 2048,
+            alpha_is_transparency: true
+        }
+    );
+    let normal = TextureImport::new(TextureRole::NormalDirectX, "Body_Normal.png", &out, true);
+    assert_eq!(normal.kind, TextureKind::Normal);
+    assert!(!normal.alpha_is_transparency);
+    let mask = TextureImport::new(TextureRole::MetallicSmoothness, "Body_RnS.png", &out, true);
+    assert_eq!(mask.kind, TextureKind::Data);
+    assert!(!mask.alpha_is_transparency);
+
+    let base_meta = texture_meta(&base);
+    golden("basemap.png.meta", body(&base_meta));
+    golden("normal.png.meta", body(&texture_meta(&normal)));
+
+    for (t, srgb, ty, alpha) in [(base, 1, 0, 1), (normal, 0, 1, 0), (mask, 0, 0, 0)] {
+        let y = yaml(&texture_meta(&t));
+        let ti = &y["TextureImporter"];
+        assert_eq!(ti["serializedVersion"], 12);
+        assert_eq!(ti["mipmaps"]["sRGBTexture"], srgb);
+        assert_eq!(ti["textureType"], ty);
+        assert_eq!(ti["alphaIsTransparency"], alpha);
+        assert_eq!(ti["maxTextureSize"], 2048);
+        assert_eq!(ti["streamingMipmaps"], 1);
+        assert_eq!(ti["isReadable"], 0);
+        let p = &ti["platformSettings"][0];
+        assert_eq!(p["buildTarget"], "DefaultTexturePlatform");
+        assert_eq!(p["maxTextureSize"], 2048);
+        assert_eq!(p["textureCompression"], 1);
+        assert_eq!(p["crunchedCompression"], 0);
+    }
+}
+
+#[test]
+fn max_sizes() {
+    let mut out = TextureOutput::default();
+    assert_eq!(unity_max_size(&out, "a.png"), 2048);
+    out.unity_max_size = 1000;
+    out.unity_max_size_per_texture
+        .insert("big.png".into(), 4096);
+    out.unity_max_size_per_texture.insert("tiny.png".into(), 1);
+    out.unity_max_size_per_texture
+        .insert("huge.png".into(), 100_000);
+    assert_eq!(unity_max_size(&out, "a.png"), 512);
+    assert_eq!(unity_max_size(&out, "big.png"), 4096);
+    assert_eq!(unity_max_size(&out, "tiny.png"), 32);
+    assert_eq!(unity_max_size(&out, "huge.png"), 16384);
+    let t = TextureImport::new(TextureRole::Mask, "big.png", &out, false);
+    let y = yaml(&texture_meta(&t));
+    assert_eq!(y["TextureImporter"]["maxTextureSize"], 4096);
+    assert_eq!(
+        y["TextureImporter"]["platformSettings"][0]["maxTextureSize"],
+        4096
+    );
+}
+
+#[test]
+fn metas_in_a_package_keep_their_guids() {
+    let (import, _) = ModelImport::for_model(&model(Some(vroid())));
+    let mut p = AvatarPackage::new("Example");
+    let fbx = p
+        .add_asset("Example.fbx", "fbx", model_meta(&import))
+        .unwrap();
+    let tex = TextureImport::new(
+        TextureRole::BaseColor,
+        "Body_BaseMap.png",
+        &TextureOutput::default(),
+        false,
+    );
+    let png = p
+        .add_asset("Textures/Body_BaseMap.png", "png", texture_meta(&tex))
+        .unwrap();
+    // Pinned with the GUID derivation (guid.rs): reimports overwrite in place.
+    assert_eq!(png.to_string(), "127b784413bf59b382cf4759d5c57505");
+    assert_eq!(
+        fbx,
+        crate::unity::UnityGuid::for_avatar_asset("Example", "Example.fbx")
+    );
+
+    let entries = read_package(p.to_bytes().unwrap().as_slice()).unwrap();
+    for e in entries.iter().filter(|e| !e.is_folder()) {
+        let y: Value = serde_yaml::from_str(&e.meta).unwrap();
+        assert_eq!(y["fileFormatVersion"], 2);
+        assert_eq!(y["guid"].as_str().unwrap(), e.guid.to_string());
+        let importer = if e.pathname.ends_with(".fbx") {
+            "ModelImporter"
+        } else {
+            "TextureImporter"
+        };
+        assert!(y[importer].is_mapping(), "{}", e.meta);
+    }
+    assert_eq!(MODEL_PREFAB_FILE_ID, 100100000);
+    assert_eq!(MODEL_AVATAR_FILE_ID, 9000000);
+}
+
+#[test]
+fn yaml_strings() {
+    for (s, want) in [
+        ("Hips", "Hips"),
+        ("Left knee", "Left knee"),
+        ("J_Bip_C_Hips", "J_Bip_C_Hips"),
+        ("DEF-spine.001", "DEF-spine.001"),
+        ("mixamorig:Hips", "\"mixamorig:Hips\""),
+        ("", "\"\""),
+        ("yes", "\"yes\""),
+        ("-x", "\"-x\""),
+        ("a\"b\\", "\"a\\\"b\\\\\""),
+        ("頭", "\"\\u982D\""),
+    ] {
+        assert_eq!(yaml_str(s), want, "{s:?}");
+        let back: String = serde_yaml::from_str(&yaml_str(s)).unwrap();
+        assert_eq!(back, s);
+    }
+}
+
+/// Every warning code these modules emit is in the English translations, with the variables it is given.
+#[test]
+fn warning_keys_are_translated() {
+    let ftl = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../locales/en/unity.ftl"),
+    )
+    .unwrap();
+    let mut seen = BTreeMap::<String, BTreeSet<String>>::new();
+    let mut ambiguous = cats();
+    ambiguous.bones.push(Bone {
+        name: "hip".into(),
+        parent: None,
+        head: [0.0; 3],
+    });
+    ambiguous.bones.push(Bone {
+        name: "HIPS".into(),
+        parent: None,
+        head: [0.0; 3],
+    });
+    let mut wrong = cats();
+    for b in &mut wrong.bones {
+        if b.name == "Head" {
+            b.parent = Some("Hips".into());
+        }
+    }
+    let mut missing = cats();
+    missing.bones.retain(|b| b.name != "Left ankle");
+    for a in [None, Some(ambiguous), Some(wrong), Some(missing)] {
+        for w in ModelImport::for_model(&model(a)).1 {
+            seen.entry(w.code).or_default().extend(w.args.into_keys());
+        }
+    }
+    assert_eq!(seen.len(), 5, "{seen:?}");
+    for (code, args) in seen {
+        let line = ftl
+            .lines()
+            .find(|l| l.starts_with(&format!("{code} =")))
+            .unwrap_or_else(|| panic!("{code} missing from locales/en/unity.ftl"));
+        for a in args {
+            assert!(
+                line.contains(&format!("{{ ${a} }}")),
+                "{code}: no {{ ${a} }}"
+            );
+        }
+    }
+}
