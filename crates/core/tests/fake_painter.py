@@ -312,7 +312,17 @@ class Handler(BaseHTTPRequestHandler):
 class V6Server(HTTPServer):
     address_family = socket.AF_INET6
 
+    def server_bind(self):
+        # HTTPServer.server_bind calls socket.getfqdn("::1") between bind() and listen(): a reverse DNS lookup that
+        # can stall for ~30 s on macOS CI runners, while the port is bound but not listening yet (the app's startup
+        # wait then times out). The handler never needs the name, so skip the lookup.
+        import socketserver
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = "localhost"
+        self.server_port = self.server_address[1]
 
+
+log("started")
 time.sleep(float(opt("--startup-delay", "0")))
 server = V6Server(("::1", PORT), Handler)
 log("listening")
