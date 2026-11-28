@@ -7,7 +7,9 @@ check report (doc/testing/unity.md).
 
 The project itself is only read: it is copied (without Temp/, Logs/, UserSettings/ and the editor's lock files) to
 --copy (default: <system temp>/avipack-unity2022/<project folder name>), and Unity runs on the copy, so the project
-may stay open in the editor. A copy made earlier is reused; --sync copies the project again (mirroring it, so
+may stay open in the editor. Library/ is copied only after it has been unchanged for --quiet seconds (the editor may be importing or
+compiling); --no-library leaves it out and Unity rebuilds it in the copy. A copy made earlier is reused; --sync
+copies the project again (mirroring it, so
 earlier imports are gone), --clean only removes the --root folder from the copy before importing.
 
 The report is the C# check's (test/unity/Editor/AvipackCheck.cs) plus what only the runner sees: the Unity log's
@@ -71,17 +73,41 @@ def find_unity(version):
     return found[-1] if found else None
 
 
-def copy_project(src, dst, sync):
+def library_busy(src, quiet):
+    """The newest file under Library/ changed less than `quiet` seconds ago (the editor is importing or
+    compiling): (path, age) of it, else None. The editor's own lock/instance files are ignored."""
+    newest, path = 0.0, None
+    for folder, _, files in os.walk(os.path.join(src, "Library")):
+        for n in files:
+            if n in SKIP_FILES:
+                continue
+            try:
+                m = os.stat(os.path.join(folder, n)).st_mtime
+            except OSError:
+                continue
+            if m > newest:
+                newest, path = m, os.path.join(folder, n)
+    age = time.time() - newest
+    return (path, age) if path and age < quiet else None
+
+
+def copy_project(src, dst, sync, library, quiet):
     if os.path.exists(dst) and not sync:
         print(f"reusing the copy {dst}", file=sys.stderr)
         return
+    if library:
+        # Library/ is copied only while the editor leaves it alone: copied mid-write it can be inconsistent.
+        busy = library_busy(src, quiet)
+        if busy:
+            fail(f"{busy[0]} changed {busy[1]:.0f} s ago: the editor is still importing or compiling. Wait until "
+                 f"Library/ has been quiet for {quiet} s, or pass --no-library (the copy rebuilds it, slower)")
     print(f"copying {src} -> {dst}", file=sys.stderr)
     t = time.time()
     if sys.platform == "win32":
         # /XD takes folder names (matched at any depth; full paths did not match in tests).
         src, dst = os.path.normpath(src), os.path.normpath(dst)
         cmd = ["robocopy", src, dst, "/MIR" if sync else "/E", "/R:1", "/W:1", "/NFL", "/NDL", "/NJH", "/NJS", "/NP",
-               "/XD"] + sorted(SKIP_DIRS) + ["/XF"] + sorted(SKIP_FILES)
+               "/XD"] + sorted(SKIP_DIRS | ({"Library"} if not library else set())) + ["/XF"] + sorted(SKIP_FILES)
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode >= 8:
             fail(f"robocopy failed ({r.returncode}): {r.stdout[-2000:]}{r.stderr[-2000:]}")
@@ -91,7 +117,8 @@ def copy_project(src, dst, sync):
 
         def ignore(folder, names):
             top = norm(folder) == norm(src)
-            return [n for n in names if n in SKIP_FILES or (top and n in SKIP_DIRS)]
+            skip = SKIP_DIRS | ({"Library"} if not library else set())
+            return [n for n in names if n in SKIP_FILES or (top and n in skip)]
 
         shutil.copytree(src, dst, ignore=ignore, symlinks=True, dirs_exist_ok=True)
     print(f"copied in {time.time() - t:.0f} s", file=sys.stderr)
@@ -288,6 +315,10 @@ def main():
     ap.add_argument("--previous", help="report of an earlier import into the same copy (reimport check)")
     ap.add_argument("--copy", help="the project copy Unity runs on")
     ap.add_argument("--sync", action="store_true", help="copy the project again (drops earlier imports)")
+    ap.add_argument("--no-library", action="store_true",
+                    help="copy without Library/ (Unity rebuilds it in the copy; slower, safe while the editor works)")
+    ap.add_argument("--quiet", type=int, default=120,
+                    help="seconds Library/ must be unchanged before it is copied (default 120)")
     ap.add_argument("--clean", action="store_true", help="remove the root folder from the copy before importing")
     ap.add_argument("--unity", help="Unity editor executable (default: AVIPACK_UNITY_2022, else Unity Hub's)")
     ap.add_argument("--root", default="Assets/Avipack", help="the folder the report covers")
@@ -309,7 +340,7 @@ def main():
     if not unity or not os.path.exists(unity):
         fail(f"no Unity editor found for {version} (pass --unity or set AVIPACK_UNITY_2022)")
 
-    copy_project(project, copy, a.sync)
+    copy_project(project, copy, a.sync, not a.no_library, a.quiet)
     if a.clean:
         root = os.path.join(copy, *a.root.split("/"))
         shutil.rmtree(root, ignore_errors=True)

@@ -21,6 +21,10 @@ python test/unity2022/import_check.py --project <test project> --package <out>/a
   `Logs/`, `UserSettings/` and the editor's lock files `EditorInstance.json`, `*DB-lock`, `ilpp.pid`; `Library/` is
   copied, so the first import doesn't rebuild everything), and Unity runs on the copy. The project may stay open in
   the editor. Never point batchmode at the project itself (the script refuses a copy inside or around it)
+- `Library/` is copied only when no file in it changed for `--quiet` seconds (default 120): the editor may still be
+  importing or compiling, and a copy taken mid-write can be inconsistent. `--no-library` copies without it and the
+  batchmode run rebuilds it in the copy (slower, safe at any time). Robocopy with `/MIR` (`--sync`) only reads the
+  project; nothing there is locked or written
 - a copy made earlier is reused; `--sync` mirrors the project into it again (earlier imports are gone), `--clean`
   only deletes the report root (`Assets/Avipack`) from the copy first
 - Unity: `-batchmode -nographics -projectPath <copy> -executeMethod AvipackCheck.Report.Run -avipackPackage <pkg>
