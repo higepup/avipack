@@ -19,7 +19,9 @@ Each script defines `main(args)` and returns a JSON value; `avipack_bootstrap.py
 | --- | --- | --- |
 | `derive.py` | `avipack_core::model::derive` | reads a `.blend` (opened by the runner) or imports FBX / glTF / GLB on an empty scene, returns the `model` part of `derived.json` and `warn-blender-*` warnings |
 | `export.py` | `avipack_core::model::export` | applies modifiers with shape keys kept, normalises (transforms, metres, armature at the origin), writes the Unity FBX and Resonite GLB, re-imports both and reports their contents |
+| `avipack_decimate.py` | `avipack_core::model::decimate::DECIMATE_MODULE` | decimation and clones for `export.py` (`import avipack_decimate`): copies of the prepared meshes, collapse decimation in edit mode with the shape keys kept |
 | `avipack_scene.py` | `avipack_core::model::SCENE_MODULE` | shared helpers (`import avipack_scene`): loading / importing an input, the FBX light-import patch, bone order |
 
-Test-only: `crates/core/tests/blender/make_model.py` and `make_export_model.py` build the test models in Blender;
-they use `bpy` too and carry the same GPL-2.0-or-later header. It is not shipped.
+Test-only: `crates/core/tests/blender/make_model.py`, `make_export_model.py` and `make_decimate_model.py` build the
+test models in Blender, `key_regions.py` reports where each shape key of an exported file moves; they use `bpy` too
+and carry the same GPL-2.0-or-later header. They are not shipped.

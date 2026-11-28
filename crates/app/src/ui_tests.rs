@@ -139,7 +139,7 @@ fn inputs_derive_and_settings_through_the_window() {
     h.run_steps(2);
     snapshot(&mut h, "4-derived");
     assert!(
-        h.query_by_label("Body_BaseMap.png could not be assigned to a material.")
+        h.query_by_label("Body_BaseMap.png could not be assigned to a material. Assign it by hand if it belongs to one.")
             .is_some()
     );
     assert!(h.query_by_label("Mesh: Body").is_some());
