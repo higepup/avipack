@@ -4,9 +4,16 @@
 //! - [`theme`]: every colour, spacing and size, applied to egui's style in one place
 //! - [`layout`]: which view sits in which screen region, in what order
 //! - [`views`]: self-contained pieces of UI, each drawing itself from [`state::AppState`]
-//! - [`state`]: what the views share (translations, theme, later the project)
+//! - [`state`]: what the views share (translations, theme, storage, settings, the open project, the running job)
+//!
+//! Not UI, kept here until they move to `avipack-core`: [`inputs`] (input roles), [`settings`] (settings.json),
+//! [`jobs`] (progress / cancel for long steps), [`derive`] (the seam where the derive step plugs in).
 
+mod derive;
+mod inputs;
+mod jobs;
 mod layout;
+mod settings;
 mod state;
 mod theme;
 mod views;
@@ -25,7 +32,7 @@ fn main() -> eframe::Result {
     eframe::run_native(
         identity::IDENTIFIER,
         options,
-        Box::new(|cc| Ok(Box::new(AvipackApp::new(&cc.egui_ctx)))),
+        Box::new(|_cc| Ok(Box::new(AvipackApp::new()))),
     )
 }
 
@@ -36,22 +43,75 @@ struct AvipackApp {
 }
 
 impl AvipackApp {
-    fn new(ctx: &egui::Context) -> Self {
-        let state = state::AppState::new();
-        state.theme.apply(ctx);
+    fn new() -> Self {
+        Self::with_state(state::AppState::new())
+    }
+
+    fn with_state(mut state: state::AppState) -> Self {
+        state.mark_theme_changed();
         Self {
             state,
             layout: layout::Layout::default(),
             views: views::Views::default(),
         }
     }
+
+    /// One frame of the whole window.
+    fn frame(&mut self, ui: &mut egui::Ui) {
+        if self.state.take_theme_changed() {
+            self.state.theme.apply(ui.ctx());
+        }
+        self.state.poll_job();
+        handle_dropped_files(ui, &mut self.state);
+        self.layout.show(ui, &mut self.views, &mut self.state);
+    }
 }
 
 impl eframe::App for AvipackApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        if self.state.take_theme_changed() {
-            self.state.theme.apply(ui.ctx());
-        }
-        self.layout.show(ui, &mut self.views, &mut self.state);
+        self.frame(ui);
+    }
+}
+
+#[cfg(test)]
+mod ui_tests;
+
+/// Files dropped anywhere on the window are added as inputs by what they are; while files hover the window is
+/// shaded with a hint.
+fn handle_dropped_files(ui: &egui::Ui, state: &mut state::AppState) {
+    let ctx = ui.ctx();
+    let (hovering, dropped) = ctx.input(|i| {
+        (
+            !i.raw.hovered_files.is_empty(),
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .collect::<Vec<_>>(),
+        )
+    });
+    if !dropped.is_empty() {
+        state.add_inputs(None, dropped);
+    }
+    if hovering {
+        let rect = ctx.content_rect();
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::unique("drop_overlay"),
+        ));
+        let palette = state.theme.palette(ui);
+        painter.rect_filled(rect, 0.0, palette.drop_overlay);
+        let hint = if state.project.is_some() {
+            jobs::Message::new("drop-files-here")
+        } else {
+            jobs::Message::new("inputs-error-no-project")
+        };
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            state.text(&hint),
+            egui::TextStyle::Heading.resolve(ui.style()),
+            ui.visuals().strong_text_color(),
+        );
     }
 }

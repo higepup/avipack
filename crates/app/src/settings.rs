@@ -1,0 +1,95 @@
+//! App settings, kept in `settings.json` in the config folder (doc/storage.md) through
+//! [`avipack_core::storage::Storage`].
+
+use std::path::PathBuf;
+
+use avipack_core::storage::{ProjectId, Storage};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    /// UI language id; `None` = English (the fallback).
+    pub language: Option<String>,
+    /// Blender executable; `None` = auto-detect (task 004).
+    pub blender_path: Option<PathBuf>,
+    /// Substance 3D Painter executable; `None` = auto-detect (task 004).
+    pub painter_path: Option<PathBuf>,
+    /// Check GitHub for a newer release on start (doc/distribution.md, updates).
+    pub check_updates_on_start: bool,
+    /// Folder the file pickers start in.
+    pub last_folder: Option<PathBuf>,
+    /// Project opened again on start.
+    pub last_project: Option<ProjectId>,
+    /// Fields written by other parts of the app (or a newer version) are kept as they are.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            language: None,
+            blender_path: None,
+            painter_path: None,
+            check_updates_on_start: true,
+            last_folder: None,
+            last_project: None,
+            other: serde_json::Map::new(),
+        }
+    }
+}
+
+impl Settings {
+    /// Reads the settings; missing or unreadable settings give the defaults (an unreadable file is not
+    /// overwritten until the user changes a setting).
+    pub fn load(storage: &Storage) -> Self {
+        storage
+            .read_settings()
+            .ok()
+            .flatten()
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self, storage: &Storage) -> avipack_core::storage::Result<()> {
+        let value = serde_json::to_value(self).expect("settings always serialize");
+        storage.write_settings(&value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use avipack_core::storage::Folders;
+
+    fn storage(dir: &std::path::Path) -> Storage {
+        Storage::with_folders(
+            Folders {
+                config: dir.join("config"),
+                data: dir.join("data"),
+                cache: dir.join("cache"),
+            },
+            None,
+        )
+    }
+
+    #[test]
+    fn round_trip_keeps_unknown_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        let storage = storage(dir.path());
+        assert_eq!(Settings::load(&storage), Settings::default());
+        storage
+            .write_settings(&serde_json::json!({"blenderPath": "/b", "uiZoom": 2}))
+            .unwrap();
+        let mut s = Settings::load(&storage);
+        assert_eq!(s.blender_path, Some(PathBuf::from("/b")));
+        assert!(s.check_updates_on_start);
+        s.check_updates_on_start = false;
+        s.save(&storage).unwrap();
+        let raw = storage.read_settings().unwrap().unwrap();
+        assert_eq!(raw["uiZoom"], 2);
+        assert_eq!(raw["checkUpdatesOnStart"], false);
+        assert_eq!(Settings::load(&storage), s);
+    }
+}

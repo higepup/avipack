@@ -1,34 +1,454 @@
-//! State shared by all views.
+//! State shared by all views: translations, theme, storage and settings, the open project, the running job.
+//!
+//! Views change the state only through the methods here, so saving (settings, `inputs.json`, `derived.json`)
+//! happens in one place.
 
-use avipack_i18n::{FALLBACK_LANGUAGE, Language, Localizer, available_languages};
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::Arc;
 
+use avipack_core::derived::{DerivedData, Severity};
+use avipack_core::storage::{Inputs, Project, ProjectId, ProjectInfo, Storage};
+use avipack_i18n::{FALLBACK_LANGUAGE, FluentArgs, Language, Localizer, available_languages};
+use eframe::egui;
+
+use crate::derive::{DeriveRequest, DeriveResult, Deriver, default_deriver};
+use crate::inputs::{InputSet, Role};
+use crate::jobs::{Job, JobError, Message};
+use crate::settings::Settings;
 use crate::theme::Theme;
+use crate::views::ViewId;
+
+/// The project being edited.
+pub struct OpenProject {
+    pub project: Project,
+    pub inputs: InputSet,
+    /// `inputs.json` as last saved (holds the hashes of the last derive).
+    pub records: Inputs,
+    /// `derived.json`, `None` until derived.
+    pub derived: Option<DerivedData>,
+    /// Inputs changed since the last derive.
+    pub needs_derive: bool,
+}
+
+/// The line in the status bar.
+#[derive(Clone, Debug)]
+pub struct Status {
+    pub severity: Severity,
+    pub message: Message,
+}
 
 pub struct AppState {
     pub i18n: Localizer,
     pub languages: Vec<Language>,
     pub theme: Theme,
     theme_changed: bool,
+    /// `None` when the app folders could not be resolved (no home folder); projects are unavailable then.
+    pub storage: Option<Storage>,
+    pub settings: Settings,
+    pub projects: Vec<ProjectInfo>,
+    pub project: Option<OpenProject>,
+    pub job: Option<Job<DeriveResult>>,
+    pub status: Option<Status>,
+    /// Views placed in floating windows that are open.
+    pub open_windows: HashSet<ViewId>,
+    deriver: Arc<dyn Deriver>,
 }
 
 impl AppState {
     pub fn new() -> Self {
-        // Language and theme are stored with the app settings once storage exists (task 002).
-        Self {
+        let mut state = Self::with_storage(None);
+        match Storage::resolve_with_migration() {
+            Ok((storage, _moved)) => state.attach_storage(storage),
+            Err(e) => state.report(Severity::Error, storage_error(&e)),
+        }
+        state
+    }
+
+    /// A state without storage (tests attach their own with [`Self::attach_storage`]).
+    pub fn with_storage(storage: Option<Storage>) -> Self {
+        let mut state = Self {
             i18n: Localizer::new(FALLBACK_LANGUAGE),
             languages: available_languages(),
             theme: Theme::default(),
             theme_changed: false,
+            storage: None,
+            settings: Settings::default(),
+            projects: Vec::new(),
+            project: None,
+            job: None,
+            status: None,
+            open_windows: HashSet::new(),
+            deriver: default_deriver(),
+        };
+        if let Some(s) = storage {
+            state.attach_storage(s);
+        }
+        state
+    }
+
+    /// Loads the settings and project list from `storage` and reopens the last project.
+    pub fn attach_storage(&mut self, storage: Storage) {
+        self.settings = Settings::load(&storage);
+        if let Some(lang) = &self.settings.language {
+            self.i18n.set_language(lang);
+        }
+        self.storage = Some(storage);
+        self.refresh_projects();
+        if let Some(id) = self.settings.last_project.clone()
+            && self.projects.iter().any(|p| p.id == id)
+        {
+            self.open_project(&id);
         }
     }
 
+    #[cfg(test)]
+    pub fn set_deriver(&mut self, deriver: Arc<dyn Deriver>) {
+        self.deriver = deriver;
+    }
+
+    // ------------------------------------------------------------ theme
+
     /// Call after changing [`Self::theme`], so it is applied before the next frame is drawn.
-    #[allow(dead_code)] // used once a settings view edits the theme
     pub fn mark_theme_changed(&mut self) {
         self.theme_changed = true;
     }
 
     pub fn take_theme_changed(&mut self) -> bool {
         std::mem::take(&mut self.theme_changed)
+    }
+
+    // ------------------------------------------------------------ text and status
+
+    /// Translates a [`Message`].
+    pub fn text(&self, message: &Message) -> String {
+        let mut args = FluentArgs::new();
+        for (k, v) in &message.args {
+            args.set(*k, v.clone());
+        }
+        self.i18n.tr_args(message.key, &args)
+    }
+
+    pub fn report(&mut self, severity: Severity, message: Message) {
+        self.status = Some(Status { severity, message });
+    }
+
+    // ------------------------------------------------------------ settings
+
+    /// Saves the settings; a failure shows in the status bar.
+    pub fn save_settings(&mut self) {
+        let Some(storage) = &self.storage else {
+            return;
+        };
+        if let Err(e) = self.settings.save(storage) {
+            self.report(Severity::Error, storage_error(&e));
+        }
+    }
+
+    pub fn set_language(&mut self, language: &str) {
+        if self.i18n.set_language(language) {
+            self.settings.language = Some(language.to_owned());
+            self.save_settings();
+        }
+    }
+
+    /// Remembers the folder of a picked path for the next picker.
+    pub fn remember_folder(&mut self, picked: &std::path::Path) {
+        let folder = picked.parent().unwrap_or(picked);
+        if self.settings.last_folder.as_deref() != Some(folder) {
+            self.settings.last_folder = Some(folder.to_path_buf());
+            self.save_settings();
+        }
+    }
+
+    // ------------------------------------------------------------ projects
+
+    pub fn refresh_projects(&mut self) {
+        let Some(storage) = &self.storage else {
+            return;
+        };
+        match storage.list_projects() {
+            Ok(list) => self.projects = list,
+            Err(e) => self.report(Severity::Error, storage_error(&e)),
+        }
+    }
+
+    /// Creates a project and opens it. An empty name gets the default name.
+    pub fn create_project(&mut self, name: &str) {
+        let Some(storage) = &self.storage else {
+            return;
+        };
+        let name = name.trim();
+        let name = if name.is_empty() {
+            self.i18n.tr("project-default-name")
+        } else {
+            name.to_owned()
+        };
+        match storage.create_project(&name) {
+            Ok(p) => {
+                let id = p.id().clone();
+                self.refresh_projects();
+                self.open_project(&id);
+            }
+            Err(e) => self.report(Severity::Error, storage_error(&e)),
+        }
+    }
+
+    pub fn open_project(&mut self, id: &ProjectId) {
+        if self.job.is_some() {
+            return;
+        }
+        let Some(storage) = &self.storage else {
+            return;
+        };
+        let opened = storage.open_project(id).and_then(|project| {
+            let records = project.read_inputs()?;
+            let derived = project
+                .read_derived()?
+                .and_then(|v| DerivedData::from_json(&v.to_string()).ok());
+            Ok((project, records, derived))
+        });
+        match opened {
+            Ok((project, records, derived)) => {
+                let inputs = InputSet::from_records(&records);
+                let needs_derive = records.inputs.iter().any(|r| r.hash.is_empty());
+                self.project = Some(OpenProject {
+                    project,
+                    inputs,
+                    records,
+                    derived,
+                    needs_derive,
+                });
+                if self.settings.last_project.as_ref() != Some(id) {
+                    self.settings.last_project = Some(id.clone());
+                    self.save_settings();
+                }
+            }
+            Err(e) => self.report(Severity::Error, storage_error(&e)),
+        }
+    }
+
+    pub fn close_project(&mut self) {
+        if self.job.is_some() {
+            return;
+        }
+        self.project = None;
+        self.settings.last_project = None;
+        self.save_settings();
+    }
+
+    // ------------------------------------------------------------ inputs
+
+    /// Adds picked paths in `role` (or by what they are when `role` is `None`, for drag-and-drop) to the open
+    /// project and saves `inputs.json`. Paths that can't be used are reported.
+    pub fn add_inputs(&mut self, role: Option<Role>, paths: Vec<PathBuf>) {
+        if self.job.is_some() || paths.is_empty() {
+            return;
+        }
+        let Some(open) = &mut self.project else {
+            self.report(Severity::Warning, Message::new("inputs-error-no-project"));
+            return;
+        };
+        let mut rejected = Vec::new();
+        for path in &paths {
+            let added = match role {
+                Some(r) => {
+                    open.inputs.set(r, path.clone());
+                    true
+                }
+                None => open.inputs.add(path.clone()).is_some(),
+            };
+            if !added {
+                rejected.push(path.display().to_string());
+            }
+        }
+        if let Some(last) = paths.last() {
+            let last = last.clone();
+            self.remember_folder(&last);
+        }
+        self.save_inputs();
+        if !rejected.is_empty() {
+            self.report(
+                Severity::Warning,
+                Message::new("inputs-error-unsupported").arg("files", rejected.join(", ")),
+            );
+        }
+    }
+
+    pub fn remove_input(&mut self, path: &std::path::Path) {
+        if self.job.is_some() {
+            return;
+        }
+        if let Some(open) = &mut self.project {
+            open.inputs.remove(path);
+            self.save_inputs();
+        }
+    }
+
+    fn save_inputs(&mut self) {
+        let Some(open) = &mut self.project else {
+            return;
+        };
+        let records = open.inputs.to_records(&open.records);
+        open.needs_derive = true;
+        match open.project.write_inputs(&records) {
+            Ok(()) => open.records = records,
+            Err(e) => self.report(Severity::Error, storage_error(&e)),
+        }
+    }
+
+    // ------------------------------------------------------------ derive
+
+    pub fn can_derive(&self) -> bool {
+        self.job.is_none() && self.project.as_ref().is_some_and(|p| p.inputs.is_ready())
+    }
+
+    /// Starts the derive step on a worker thread (see [`crate::derive`]).
+    pub fn start_derive(&mut self, repaint: Option<egui::Context>) {
+        if !self.can_derive() {
+            return;
+        }
+        let (Some(open), Some(storage)) = (&self.project, &self.storage) else {
+            return;
+        };
+        let req = DeriveRequest {
+            inputs: open.inputs.clone(),
+            previous: open.records.clone(),
+            blender: self.settings.blender_path.clone(),
+            painter: self.settings.painter_path.clone(),
+            cache_dir: storage.project_cache_dir(open.project.id()),
+        };
+        let deriver = self.deriver.clone();
+        self.status = None;
+        self.job = Some(Job::spawn(
+            Message::new("job-derive"),
+            repaint,
+            move |ctx| deriver.derive(&req, ctx),
+        ));
+    }
+
+    pub fn cancel_job(&mut self) {
+        if let Some(job) = &self.job {
+            job.cancel();
+        }
+    }
+
+    /// Called once per frame: takes the job's progress and, when it is done, saves its result.
+    pub fn poll_job(&mut self) {
+        let Some(job) = &mut self.job else {
+            return;
+        };
+        let Some(result) = job.poll() else {
+            return;
+        };
+        self.job = None;
+        match result {
+            Ok(r) => self.finish_derive(r),
+            Err(JobError::Cancelled) => {
+                self.report(Severity::Info, Message::new("job-cancelled"));
+            }
+            Err(JobError::Failed(m)) => self.report(Severity::Error, m),
+        }
+    }
+
+    fn finish_derive(&mut self, r: DeriveResult) {
+        let Some(open) = &mut self.project else {
+            return;
+        };
+        let json: serde_json::Value =
+            serde_json::from_str(&r.derived.to_json()).expect("derived data is JSON");
+        let saved = open
+            .project
+            .write_derived(&json)
+            .and_then(|()| open.project.write_inputs(&r.inputs));
+        let count = r.derived.warnings.len();
+        open.records = r.inputs;
+        open.derived = Some(r.derived);
+        open.needs_derive = false;
+        match saved {
+            Ok(()) => self.report(
+                Severity::Info,
+                Message::new("derive-done").arg("count", count.to_string()),
+            ),
+            Err(e) => self.report(Severity::Error, storage_error(&e)),
+        }
+    }
+}
+
+fn storage_error(e: &avipack_core::storage::StorageError) -> Message {
+    Message::new("error-storage").arg("detail", e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::derive::StubDeriver;
+    use avipack_core::storage::Folders;
+    use std::time::{Duration, Instant};
+
+    fn state(dir: &std::path::Path) -> AppState {
+        let storage = Storage::with_folders(
+            Folders {
+                config: dir.join("config"),
+                data: dir.join("data"),
+                cache: dir.join("cache"),
+            },
+            None,
+        );
+        let mut s = AppState::with_storage(Some(storage));
+        s.set_deriver(Arc::new(StubDeriver {
+            tool_step: Duration::ZERO,
+        }));
+        s
+    }
+
+    #[test]
+    fn project_inputs_and_derive_are_saved_and_reopened() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = dir.path().join("Avatar.fbx");
+        std::fs::write(&model, b"fbx").unwrap();
+
+        let mut s = state(dir.path());
+        assert!(s.projects.is_empty());
+        s.create_project("  ");
+        assert_eq!(s.projects.len(), 1);
+        assert_eq!(s.projects[0].name, s.i18n.tr("project-default-name"));
+        assert!(!s.can_derive());
+        s.add_inputs(None, vec![model.clone(), dir.path().join("notes.txt")]);
+        assert_eq!(
+            s.status.as_ref().unwrap().message.key,
+            "inputs-error-unsupported"
+        );
+        assert!(s.can_derive());
+
+        s.start_derive(None);
+        assert!(!s.can_derive());
+        let start = Instant::now();
+        while s.job.is_some() {
+            s.poll_job();
+            assert!(start.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(s.status.as_ref().unwrap().message.key, "derive-done");
+        let open = s.project.as_ref().unwrap();
+        assert!(!open.needs_derive);
+        assert!(!open.derived.as_ref().unwrap().warnings.is_empty());
+
+        // A new start reopens the last project with its inputs and derived data.
+        let again = state(dir.path());
+        let open = again.project.as_ref().expect("last project reopened");
+        assert_eq!(open.inputs.model.as_deref(), Some(model.as_path()));
+        assert!(open.derived.is_some());
+        assert!(!open.needs_derive);
+        assert!(open.records.inputs[0].hash.starts_with("blake3:"));
+    }
+
+    #[test]
+    fn language_is_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = state(dir.path());
+        s.set_language("en");
+        s.set_language("xx-not-shipped");
+        assert_eq!(state(dir.path()).settings.language.as_deref(), Some("en"));
     }
 }

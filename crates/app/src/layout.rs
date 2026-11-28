@@ -14,6 +14,8 @@ pub enum Region {
     Left,
     Right,
     Center,
+    /// Floating windows, one per view, shown while the view is in [`AppState::open_windows`].
+    Window,
 }
 
 #[derive(Clone, Debug)]
@@ -26,8 +28,11 @@ impl Default for Layout {
     fn default() -> Self {
         Self {
             regions: vec![
-                (Region::TopBar, vec![ViewId::LanguagePicker]),
-                (Region::Center, vec![ViewId::Welcome]),
+                (Region::TopBar, vec![ViewId::Toolbar]),
+                (Region::Left, vec![ViewId::ProjectList]),
+                (Region::Center, vec![ViewId::Inputs, ViewId::Warnings]),
+                (Region::BottomBar, vec![ViewId::JobStatus]),
+                (Region::Window, vec![ViewId::Settings]),
             ],
         }
     }
@@ -61,13 +66,30 @@ impl Layout {
                 Region::BottomBar => egui::Panel::bottom(salt),
                 Region::Left => egui::Panel::left(salt).default_size(width).resizable(true),
                 Region::Right => egui::Panel::right(salt).default_size(width).resizable(true),
-                Region::Center => unreachable!(),
+                Region::Center | Region::Window => unreachable!(),
             };
             let row = matches!(region, Region::TopBar | Region::BottomBar);
             panel.show(ui, |ui| draw(ui, row, &ids, views, state));
         }
         let ids = self.views_in(Region::Center);
-        egui::CentralPanel::default().show(ui, |ui| draw(ui, false, &ids, views, state));
+        egui::CentralPanel::default().show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| draw(ui, false, &ids, views, state));
+        });
+        for id in self.views_in(Region::Window) {
+            let mut open = state.open_windows.contains(&id);
+            if !open {
+                continue;
+            }
+            let view = views.get_mut(id);
+            egui::Window::new(view.title(state))
+                .id(egui::Id::unique(("window", id)))
+                .open(&mut open)
+                .collapsible(false)
+                .show(ui.ctx(), |ui| view.ui(ui, state));
+            if !open {
+                state.open_windows.remove(&id);
+            }
+        }
     }
 }
 
