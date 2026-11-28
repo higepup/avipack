@@ -25,3 +25,13 @@ warn-export-decimation-mesh = { $mesh } has a decimation set but is not exported
 warn-export-clone-source = The clone { $clone } is not made: its mesh { $source } is not exported.
 warn-export-clone-name = The clone { $clone } of { $source } is not made: its name is empty, has spaces at the ends, or is already used by a mesh or another clone.
 warn-export-transforms = The exported { $target } file still has object transforms; the model was not fully normalised.
+warn-export-uv-discard = In the exported { $target } file, the UV discard tiles of { $mesh } are { $found } instead of { $expected } (tile (row, column): faces).
+
+# UV discard layer (avipack_core::model::uv_discard, scripts/blender/avipack_uv_discard.py): Poiyomi UV tile discard, Unity only.
+warn-uv-discard-tile = Turning on { $key } hides { $faces } faces of { $mesh } through UV tile discard (tile row { $row }, column { $column }).
+warn-uv-discard-empty = The shape key { $key } of { $mesh } doesn't move any face completely, so UV tile discard hides nothing for it.
+warn-uv-discard-overlap = { $faces } faces of { $mesh } are moved by each of { $keys }; a face can only be in one tile, so they are hidden with { $key }, the smallest part.
+warn-uv-discard-partial = { $faces } faces of { $mesh } are only partly moved by { $key }; they stay visible when it's hidden through UV tile discard.
+warn-uv-discard-too-many = { $mesh } has { $count } shape keys hidden through UV tile discard, but there are only { $max } tiles: { $keys } are not hidden this way.
+warn-uv-discard-key-missing = The shape key { $key } set to hide faces through UV tile discard is not on { $mesh }, or { $mesh } is not exported.
+warn-uv-discard-uv-channel = { $mesh } has too many UV maps: the UV discard layer would be UV channel { $channel }, but Poiyomi only reads UV0 to UV3. Remove a UV map in Blender.

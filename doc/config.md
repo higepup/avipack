@@ -19,7 +19,7 @@ Choices made where the docs left things open (change freely, the schema follows 
 - meshes, materials, shape keys and bones are referenced by name; maps keyed by name use JSON objects (sorted)
 - shape key purposes (`shapeKeys`): unassigned, ignored, viseme, eyelid, toggle, slider. A toggle or slider on a single key is set right on the key (what the default rules produce); toggles with several targets, mesh on/off or material swaps are in `toggles`, each with `actions`. Toggles with the same `exclusiveGroup` exclude each other
 - the slider's Resonite step (`resoniteStep`, default 0.1) is stored per slider
-- `uvDiscard` on a shape key toggle / action: also hide the moved faces with Poiyomi UV tile discard (Unity only)
+- `uvDiscard` on a shape key toggle / action: also hide the moved faces with Poiyomi UV tile discard (Unity only); the tiles are not stored, see generation.md (UV discard layer)
 - decimation is a share of triangles kept (`ratio`, 0-1, 0 excluded); clones are extra meshes with their own optional decimation, off in the base avatar; `derived.json` keeps the triangle counts before / after of the last export (`decimation`)
 - the base avatar is not a variant; a variant only lists overrides: meshes shown/hidden, toggle start states, and whether it is built for Unity and/or Resonite
 - physbones: chains (root bone, ignored bones, kind, origin, PhysBone values) and named colliders the chains refer to
