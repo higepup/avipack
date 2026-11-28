@@ -10,14 +10,22 @@ The name must be easy to change, so it lives in one place:
 - after a rename, the app looks for the old storage folders once and moves them (the old identifier is kept in a list of previous names)
 
 ## updates
-A core feature. The app checks GitHub releases, downloads the release for its OS, verifies it and replaces itself (Rust: e.g. the `self_update` crate, or `axoupdater` if releases are built with cargo-dist).
+A core feature. The app checks GitHub releases, downloads the release for its OS, verifies it and replaces itself. Implemented in `avipack_core::update` with our own small code (GitHub API + `ureq`, `minisign-verify`, `self-replace`) instead of `self_update` / `axoupdater`, so the signature rules below are ours and the HTTP layer can be swapped for a local mock server in tests.
 - this is the only network access the app has; dependency data (Poiyomi, VRCFury, SDK) still ships with each release (offline)
 - checks on start (can be turned off in settings) and from a "check for updates" button; installing always needs the user's click
-- the downloaded file is verified against a signature published with the release (e.g. minisign/zipsign key built into the app), not only HTTPS
+- the downloaded file is verified against a signature published with the release, not only HTTPS: **minisign** (Ed25519, pre-hashed), public key built into the app (`update::RELEASE_PUBLIC_KEY`, still a placeholder; until it is set the updater refuses to run). The secret key is created and kept by the release owner (task 031), never in the repo
 - shows the release notes before installing
+- which release: the newest by semver tag (`v1.2.3` or `1.2.3`) above the running version; drafts, non-semver tags and pre-releases are skipped (pre-releases can be allowed later, e.g. as a setting)
+- release assets (task 031 must produce exactly this):
+    - one archive per target, `avipack-<version>-<target triple>.<zip|tar.gz|tgz>` (e.g. `avipack-1.2.0-x86_64-pc-windows-msvc.zip`, `avipack-1.2.0-aarch64-apple-darwin.tar.gz`); the OS and arch are matched by name tokens (`windows` / `linux` / `macos`, `darwin`, `apple`; `x86_64`, `amd64`, `x64` / `aarch64`, `arm64`; macOS `universal` matches both). The name must start with the identifier and contain the release version. `.tar.xz` is not supported
+    - the archive holds the executable `avipack` / `avipack.exe` at any depth
+    - next to it `<archive name>.minisig`, made with the minisign CLI's default trusted comment, which contains `file:<archive name>`. The updater requires that field to equal the downloaded name, and the name to carry the version, so a validly signed older archive can't be served as a newer release
+- install: the binary is unpacked to a folder the caller gives (the app cache), the running executable is replaced (`self-replace`, works on Windows while running), then the new one is started with the same arguments and the app closes. On macOS this replaces the binary inside the `.app`; with a signed bundle (see signing) that needs revisiting
 - **private phase**: release assets of a private repo can't be downloaded without a token, and a token must never ship inside the app. Until the repo is public, either:
     - a separate public repo that only holds releases (source stays private), or
     - updates are installed by hand, and the updater is tested against a public test repo
+
+    **Still open** (decide with task 031). Until then `identity::GITHUB_OWNER` / `GITHUB_REPO` point at the private source repo, so real update checks fail (HTTP 404); with a separate releases repo, only those constants change.
 
 ## signing
 Unsigned apps get warnings from SmartScreen on Windows and are blocked by Gatekeeper on macOS until the user approves them in System Settings.
