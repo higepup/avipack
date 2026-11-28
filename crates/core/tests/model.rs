@@ -247,7 +247,7 @@ fn full_derived() -> DerivedData {
         }],
         warnings: vec![Warning {
             severity: Severity::Warning,
-            code: "warn-texture-unassigned".into(),
+            code: "warn-assign-file-unused".into(),
             args: BTreeMap::from([("file".into(), "mystery.png".into())]),
             subject: Some(Subject::Texture {
                 path: "C:/tex/mystery.png".into(),

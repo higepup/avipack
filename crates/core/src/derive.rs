@@ -11,6 +11,8 @@
 //!   still derived
 //! - texture files and folders: [`crate::textures::ingest`]
 //! - Unity project folder (optional): [`crate::unity::project::read`]
+//! - then texture assignment ([`crate::textures::assign`]): roles of raw Painter channels, and which textures feed
+//!   each material (automatic, without the user's overrides); recomputed on every run
 //!
 //! Runs on the caller's thread; the UI calls it from a job thread and passes its cancel flag and a progress
 //! callback. The Blender work folder is `<cache>/derive`, emptied before the run and removed after it. Painter
@@ -78,6 +80,8 @@ pub enum Step {
     Textures,
     /// Reading the Unity project.
     UnityProject(PathBuf),
+    /// Matching textures to materials.
+    Assigning,
 }
 
 /// The result: what goes into `derived.json` and `inputs.json`.
@@ -222,8 +226,8 @@ pub fn run(
     progress(0.88, Step::Textures);
     if !files.is_empty() {
         let ingest = crate::textures::ingest(&files);
-        derived.texture_sets = ingest.texture_sets;
-        derived.texture_files = ingest.texture_files;
+        derived.texture_sets.extend(ingest.texture_sets);
+        derived.texture_files.extend(ingest.texture_files);
         derived.warnings.extend(ingest.warnings);
     }
     check()?;
@@ -251,6 +255,14 @@ pub fn run(
         }),
     }
     check()?;
+
+    // Texture assignment last: it needs the model, every texture and the Unity project's materials. Stored without
+    // the user's overrides; the UI and the generation apply those (textures::assign::apply).
+    progress(0.98, Step::Assigning);
+    let channel_warnings =
+        crate::textures::assign::resolve_channel_roles(&mut derived.texture_sets);
+    derived.warnings.extend(channel_warnings);
+    crate::textures::assign::apply(&mut derived, &Default::default());
     Ok(Outcome {
         derived,
         inputs,
