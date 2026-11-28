@@ -4,25 +4,31 @@
 //! - model (required): through headless Blender ([`crate::model`]); skipped when its hash is unchanged and the
 //!   previous `derived.json` has its data, in which case the earlier model data and `warn-blender-*` warnings are
 //!   kept (the "open in Blender" check runs again)
-//! - texture files and folders: [`crate::textures::ingest`]; `.spp` files are not read yet (task 010) and get a
-//!   notice
+//! - `.spp` files: exported in the app's own Painter instance ([`crate::painter::export`], one session for all of
+//!   them); skipped when the project's hash is unchanged and every map of its earlier export is still in the
+//!   cache, in which case the earlier texture sets and their warnings are kept. Painter problems (not installed,
+//!   port taken by the user's Painter, a failed export) become error warnings on that `.spp`, so the rest is
+//!   still derived
+//! - texture files and folders: [`crate::textures::ingest`]
 //! - Unity project folder (optional): [`crate::unity::project::read`]
 //!
 //! Runs on the caller's thread; the UI calls it from a job thread and passes its cancel flag and a progress
-//! callback. The Blender work folder is `<cache>/derive`, emptied before the run and removed after it.
+//! callback. The Blender work folder is `<cache>/derive`, emptied before the run and removed after it. Painter
+//! works in `<cache>/painter/session` (removed after the run) and exports to `<cache>/painter/export/<key>`, one
+//! folder per `.spp` (key from its path), kept as long as the cache: later steps read the maps from there.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::derived::{DerivedData, Severity, Warning};
+use crate::derived::{DerivedData, Severity, Subject, TextureSet, TextureSetSource, Warning};
 use crate::model::{self, ModelError};
+use crate::painter;
 use crate::storage::{self, InputRecord, Inputs, StorageError};
 use crate::tools::blender::Blender;
+use crate::tools::painter_session::{self, PainterLaunch, PainterSession};
 use crate::tools::{RunOptions, SearchEnv, Support, Tool, ToolError, discover};
 
-/// Notice for a `.spp` input until Painter is driven (task 010).
-pub const WARN_SPP_NOT_READ: &str = "warn-painter-spp-not-read";
 /// Notice when no Unity project is given.
 pub const WARN_NO_UNITY_PROJECT: &str = "warn-no-unity-project";
 /// The Unity project folder could not be read at all.
@@ -45,6 +51,10 @@ pub struct Request {
     pub previous: Option<DerivedData>,
     /// Blender from the settings; `None` = auto-detect.
     pub blender: Option<PathBuf>,
+    /// Painter from the settings; `None` = auto-detect.
+    pub painter: Option<PathBuf>,
+    /// A ready Painter launch (tests use a stand-in); overrides `painter`.
+    pub painter_launch: Option<PainterLaunch>,
     /// The project's cache folder.
     pub cache_dir: PathBuf,
 }
@@ -60,6 +70,10 @@ pub enum Step {
     Model(PathBuf),
     /// The model is unchanged; its earlier data is kept.
     ModelUnchanged(PathBuf),
+    /// Looking for Substance 3D Painter.
+    FindingPainter,
+    /// Exporting a Painter project's textures.
+    Painter(PathBuf),
     /// Reading texture inputs.
     Textures,
     /// Reading the Unity project.
@@ -196,16 +210,16 @@ pub fn run(
     }
     check()?;
 
-    progress(0.8, Step::Textures);
     let (spp, files): (Vec<&PathBuf>, Vec<&PathBuf>) = req
         .textures
         .iter()
         .partition(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("spp")));
-    for p in spp {
-        derived
-            .warnings
-            .push(file_warning(Severity::Info, WARN_SPP_NOT_READ, p));
+    if !spp.is_empty() {
+        painter_textures(req, &inputs, &spp, cancel, progress, &mut derived)?;
     }
+    check()?;
+
+    progress(0.88, Step::Textures);
     if !files.is_empty() {
         let ingest = crate::textures::ingest(&files);
         derived.texture_sets = ingest.texture_sets;
@@ -259,6 +273,170 @@ pub fn find_blender(override_path: Option<&Path>) -> Result<Blender, DeriveError
     Ok(Blender::new(&install.exe))
 }
 
+/// Exports every `.spp` (or keeps an unchanged one's earlier export) into `derived`.
+fn painter_textures(
+    req: &Request,
+    inputs: &Inputs,
+    spps: &[&PathBuf],
+    cancel: &Arc<AtomicBool>,
+    progress: &mut dyn FnMut(f32, Step),
+    derived: &mut DerivedData,
+) -> Result<(), DeriveError> {
+    progress(0.8, Step::FindingPainter);
+    let launch = painter_launch(req);
+    let exe_name = launch
+        .as_ref()
+        .ok()
+        .and_then(|l| l.exe.file_name().map(|n| n.to_string_lossy().into_owned()));
+
+    let mut todo = Vec::new();
+    for spp in spps {
+        match reusable_export(req, inputs, spp) {
+            Some((sets, warnings)) => {
+                if let Some(exe) = &exe_name {
+                    derived.warnings.extend(
+                        painter_session::original_open_warnings(spp, exe, 0)
+                            .into_iter()
+                            .map(|w| painter::tag(w, spp)),
+                    );
+                }
+                derived.texture_sets.extend(sets);
+                derived.warnings.extend(warnings);
+            }
+            None => todo.push(*spp),
+        }
+    }
+    if todo.is_empty() {
+        return Ok(());
+    }
+    let launch = match launch {
+        Ok(l) => l,
+        Err((code, args)) => {
+            let args: Vec<(&str, &str)> = args.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            for spp in &todo {
+                derived
+                    .warnings
+                    .push(painter::warning(Severity::Error, code, spp, None, &args));
+            }
+            return Ok(());
+        }
+    };
+
+    let work = req.cache_dir.join("painter");
+    let session_dir = work.join("session");
+    storage::fsutil::clear_dir(&session_dir)?;
+    let options = RunOptions {
+        cancel: Some(cancel.clone()),
+        ..RunOptions::default()
+    };
+    progress(0.8, Step::Painter(todo[0].clone()));
+    let mut session = match PainterSession::start(&launch, &session_dir, Some(cancel.clone())) {
+        Ok(s) => s,
+        Err(ToolError::Cancelled { .. }) => return Err(DeriveError::Cancelled),
+        Err(e) => {
+            for spp in &todo {
+                derived.warnings.push(tool_warning(&e, spp));
+            }
+            return Ok(());
+        }
+    };
+    let share = 0.08 / todo.len() as f32;
+    for (i, spp) in todo.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(DeriveError::Cancelled);
+        }
+        progress(0.8 + i as f32 * share, Step::Painter((*spp).clone()));
+        let out = work.join("export").join(export_key(spp));
+        match painter::export(&mut session, spp, &out, &options) {
+            Ok(r) => {
+                derived.texture_sets.extend(r.texture_sets);
+                derived.warnings.extend(r.warnings);
+            }
+            Err(ToolError::Cancelled { .. }) => return Err(DeriveError::Cancelled),
+            Err(e) => derived.warnings.push(tool_warning(&e, spp)),
+        }
+    }
+    // The copy is closed without saving; if Painter does not quit, the app ends its own process.
+    let _ = session.close();
+    let _ = storage::fsutil::remove_dir_all(&session_dir);
+    Ok(())
+}
+
+/// A warning code and its arguments.
+type CodeArgs = (&'static str, Vec<(&'static str, String)>);
+
+/// The Painter to launch, or the warning when there is none to use.
+fn painter_launch(req: &Request) -> Result<PainterLaunch, CodeArgs> {
+    if let Some(launch) = &req.painter_launch {
+        return Ok(launch.clone());
+    }
+    let found = discover::discover(Tool::Painter, &SearchEnv::current(), req.painter.as_deref());
+    let install = found
+        .chosen()
+        .ok_or((painter::codes::NOT_FOUND, Vec::new()))?;
+    if install.support == Support::Unsupported {
+        let version = install
+            .version
+            .map_or_else(|| "?".to_owned(), |v| v.to_string());
+        return Err((painter::codes::UNSUPPORTED, vec![("version", version)]));
+    }
+    Ok(PainterLaunch::new(&install.exe))
+}
+
+/// The earlier export of `spp`, when the project is unchanged and every map is still in the cache.
+fn reusable_export(
+    req: &Request,
+    inputs: &Inputs,
+    spp: &Path,
+) -> Option<(Vec<TextureSet>, Vec<Warning>)> {
+    let prev = req.previous.as_ref()?;
+    let (now, before) = (inputs.get(spp)?, req.previous_inputs.get(spp)?);
+    if now.hash != before.hash {
+        return None;
+    }
+    let path = spp.to_string_lossy();
+    let sets: Vec<TextureSet> = prev
+        .texture_sets
+        .iter()
+        .filter(|s| matches!(&s.source, TextureSetSource::Painter { spp, .. } if *spp == path))
+        .cloned()
+        .collect();
+    let complete = !sets.is_empty()
+        && sets
+            .iter()
+            .flat_map(|s| &s.maps)
+            .all(|m| Path::new(&m.image.path).is_file());
+    complete.then(|| {
+        let warnings = painter::warnings_of(&prev.warnings, spp).cloned().collect();
+        (sets, warnings)
+    })
+}
+
+/// The export folder name for a `.spp`: from its path, so two projects with the same name don't share one.
+fn export_key(spp: &Path) -> String {
+    let stem = spp
+        .file_stem()
+        .map(|s| storage::fsutil::safe_file_name(&s.to_string_lossy()))
+        .unwrap_or_default();
+    let hash = blake3::hash(spp.to_string_lossy().as_bytes()).to_hex();
+    format!("{stem}-{}", &hash[..12])
+}
+
+/// A Painter failure as an error warning on `spp`: the tool error's message key and arguments.
+fn tool_warning(e: &ToolError, spp: &Path) -> Warning {
+    painter::tag(
+        Warning {
+            severity: Severity::Error,
+            code: e.code().to_owned(),
+            args: e.args(),
+            subject: Some(Subject::Texture {
+                path: spp.to_string_lossy().into_owned(),
+            }),
+        },
+        spp,
+    )
+}
+
 fn file_warning(severity: Severity, code: &str, path: &Path) -> Warning {
     let file = path.file_name().map_or_else(
         || path.display().to_string(),
@@ -273,8 +451,4 @@ fn file_warning(severity: Severity, code: &str, path: &Path) -> Warning {
 }
 
 /// Every warning code this module adds itself (keys in `locales/en`).
-pub const WARNING_CODES: &[&str] = &[
-    WARN_SPP_NOT_READ,
-    WARN_NO_UNITY_PROJECT,
-    WARN_UNITY_PROJECT_UNREADABLE,
-];
+pub const WARNING_CODES: &[&str] = &[WARN_NO_UNITY_PROJECT, WARN_UNITY_PROJECT_UNREADABLE];

@@ -21,7 +21,8 @@ All names come from the app identity constants (see Naming in distribution.md), 
     - `derived.json` what was derived from the inputs (Blender, Painter, textures, Unity project)
     - `inputs.json` the input paths (absolute) and their BLAKE3 hashes, so unchanged inputs are not derived again; a folder input hashes every file's relative path and content
 - **cache / temp**: anything that can be rebuilt, one `<project id>/` folder per project:
-    - the `.spp` copy that Painter opens, and its texture export
+    - the `.spp` copy that Painter opens (`painter/session/project/`, with Painter's log and script runs), removed after the derive step
+    - Painter's texture export, `painter/export/<stem>-<path hash>/<set>/<map>.png`, kept until the cache is cleared (an export that is gone is made again)
     - intermediate FBX files and Blender script arguments/results (JSON)
     - deleted when the app finishes a generation, or can be cleared from the UI
 - **outputs**: `.unitypackage`, one `.resonitepackage` per variant, and optionally the loose FBX and PNG textures.
