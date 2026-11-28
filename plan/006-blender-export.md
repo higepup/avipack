@@ -1,5 +1,5 @@
 # 006 blender export: normalise, modifiers, FBX
-status: todo
+status: done
 depends: 005
 
 ## goal

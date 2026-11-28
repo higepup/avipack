@@ -8,3 +8,16 @@ warn-blender-no-meshes = No mesh to export was found in the model.
 warn-blender-mesh-no-material = The mesh { $mesh } has no material.
 warn-blender-fbx-material-settings = FBX files don't say whether a material is double-sided or transparent: every material is taken as single-sided and opaque. Change this in the material settings if needed.
 warn-blender-gltf-uv-names = glTF files don't keep UV map names, so UV maps are matched by their order.
+
+# Export warnings (avipack_core::model::export, scripts/blender/export.py). $target is "unity" or "resonite".
+warn-export-mesh-not-found = The mesh { $mesh } is no longer in the model: read the inputs again.
+warn-export-modifier-topology = The modifiers of { $mesh } ({ $modifiers }) change the mesh differently for the shape key { $key }, so they can't be applied with the shape keys kept. They are left out of the export.
+warn-export-modifier-disabled = The modifier { $modifier } of { $mesh } is turned off in the viewport and is left out of the export.
+warn-export-bone-parent = { $mesh } is attached to the bone { $bone }; it is exported skinned to that bone, so it moves with it.
+warn-export-meshes = The exported { $target } file has the meshes { $found } instead of { $expected }.
+warn-export-shape-keys = In the exported { $target } file, the shape keys of { $mesh } are { $found } instead of { $expected }.
+warn-export-uv-layers = In the exported { $target } file, the UV maps of { $mesh } are { $found } instead of { $expected }.
+warn-export-materials = In the exported { $target } file, the materials of { $mesh } are { $found } instead of { $expected }.
+warn-export-geometry = In the exported { $target } file, { $mesh } has { $found } instead of { $expected }.
+warn-export-bones = The exported { $target } file has the bones { $found } instead of { $expected }.
+warn-export-transforms = The exported { $target } file still has object transforms; the model was not fully normalised.

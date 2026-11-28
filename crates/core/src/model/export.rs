@@ -1,0 +1,630 @@
+//! Writing the output model files through headless Blender (doc/generation.md "blender -> model file").
+//!
+//! [`export`] runs `scripts/blender/export.py` on the model input with the meshes derive picked
+//! ([`ModelData::meshes`]) minus the config's excluded meshes. The script applies the modifiers (shape keys kept),
+//! normalises the scene (transforms baked, metres, armature at the origin) and writes:
+//! - the Unity FBX (Y up, -Z forward, scale applied so Unity imports at scale 1)
+//! - the Resonite GLB: the same prepared meshes, the mesh data the `.resonitepackage` is built from (task 022)
+//!
+//! Each file is re-imported on an empty scene and [`check`] compares what came back with the derived data:
+//! meshes, shape keys (names and order), UV layers, material slots and bones, plus the geometry against the
+//! prepared scene (bounds, triangles) and identity transforms. Any difference is an error warning (`warn-export-*`).
+//!
+//! Nothing is saved in Blender and nothing is written next to the input: the files go to the folder the caller
+//! gives (the project's cache, see [`export_dir`]).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::{ModelError, SCENE_MODULE, kind_name, kind_of};
+use crate::config::AvatarConfig;
+use crate::derived::{Bone, ModelData, ModelKind, Severity, Subject, Warning};
+use crate::tools::blender::Blender;
+use crate::tools::{RunOptions, Script};
+
+/// The export script (GPL-2.0-or-later, see `scripts/blender/README.md`).
+pub const EXPORT_SCRIPT: Script<'static> = Script {
+    name: "export.py",
+    code: include_str!("../../../../scripts/blender/export.py"),
+};
+
+/// Every export warning code starts with this.
+pub const WARNING_PREFIX: &str = "warn-export-";
+
+/// The script's warnings.
+pub const WARN_MESH_NOT_FOUND: &str = "warn-export-mesh-not-found";
+pub const WARN_MODIFIER_TOPOLOGY: &str = "warn-export-modifier-topology";
+pub const WARN_MODIFIER_DISABLED: &str = "warn-export-modifier-disabled";
+pub const WARN_BONE_PARENT: &str = "warn-export-bone-parent";
+/// The re-import check's warnings ([`check`]).
+pub const WARN_MESHES: &str = "warn-export-meshes";
+pub const WARN_SHAPE_KEYS: &str = "warn-export-shape-keys";
+pub const WARN_UV_LAYERS: &str = "warn-export-uv-layers";
+pub const WARN_MATERIALS: &str = "warn-export-materials";
+pub const WARN_BONES: &str = "warn-export-bones";
+pub const WARN_GEOMETRY: &str = "warn-export-geometry";
+pub const WARN_TRANSFORMS: &str = "warn-export-transforms";
+
+/// Every warning code the export produces (keys in `locales/en/model.ftl`).
+pub const WARNING_CODES: &[&str] = &[
+    WARN_MESH_NOT_FOUND,
+    WARN_MODIFIER_TOPOLOGY,
+    WARN_MODIFIER_DISABLED,
+    WARN_BONE_PARENT,
+    WARN_MESHES,
+    WARN_SHAPE_KEYS,
+    WARN_UV_LAYERS,
+    WARN_MATERIALS,
+    WARN_BONES,
+    WARN_GEOMETRY,
+    WARN_TRANSFORMS,
+];
+
+/// Bounds may differ by this much (metres) after a round trip (FBX stores floats in cm-scaled doubles, glTF in
+/// floats).
+const BOUNDS_TOLERANCE: f32 = 1e-3;
+
+/// Where the export files go inside a project's cache folder.
+pub fn export_dir(cache_dir: &Path) -> PathBuf {
+    cache_dir.join("export")
+}
+
+/// Which file a target gets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Target {
+    /// The FBX for the `.unitypackage`.
+    Unity,
+    /// The GLB the `.resonitepackage` meshes are built from.
+    Resonite,
+}
+
+impl Target {
+    pub fn extension(self) -> &'static str {
+        match self {
+            Target::Unity => "fbx",
+            Target::Resonite => "glb",
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Target::Unity => "unity",
+            Target::Resonite => "resonite",
+        }
+    }
+}
+
+/// What to export.
+#[derive(Debug, Clone)]
+pub struct Request<'a> {
+    /// The model input.
+    pub model: &'a Path,
+    /// What derive read from it (its picked armature and meshes are exported).
+    pub derived: &'a ModelData,
+    /// The user's config (excluded meshes; decimation and clones from task 007).
+    pub config: &'a AvatarConfig,
+    /// The folder the files are written to ([`export_dir`] of the project cache).
+    pub out_dir: &'a Path,
+    /// Which files to write.
+    pub targets: &'a [Target],
+}
+
+/// One mesh as exported or re-imported.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedMesh {
+    pub name: String,
+    #[serde(default)]
+    pub material_slots: Vec<Option<String>>,
+    /// Shape key names in order, without the basis.
+    #[serde(default)]
+    pub shape_keys: Vec<String>,
+    /// Per shape key (same order): how many vertices it moves.
+    #[serde(default)]
+    pub moved_vertices: Vec<u32>,
+    #[serde(default)]
+    pub uv_layers: Vec<String>,
+    /// Vertex count after the modifiers (glTF splits vertices at seams).
+    #[serde(default)]
+    pub vertices: u32,
+    /// Triangle count after the modifiers.
+    #[serde(default)]
+    pub triangles: u32,
+    /// World-space bounds in metres, Blender axes (min, max).
+    #[serde(default)]
+    pub bounds: [[f32; 3]; 2],
+    /// Has an armature modifier (skinned to the armature).
+    #[serde(default)]
+    pub skinned: bool,
+}
+
+/// The armature as exported or re-imported.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedArmature {
+    pub name: String,
+    pub bones: Vec<Bone>,
+}
+
+/// What a scene (the prepared one or a re-imported file) holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Contents {
+    #[serde(default)]
+    pub meshes: Vec<ExportedMesh>,
+    #[serde(default)]
+    pub armature: Option<ExportedArmature>,
+    /// Every object has an identity transform.
+    #[serde(default)]
+    pub transforms_applied: bool,
+}
+
+impl Contents {
+    pub fn mesh(&self, name: &str) -> Option<&ExportedMesh> {
+        self.meshes.iter().find(|m| m.name == name)
+    }
+}
+
+/// One written file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedFile {
+    pub target: Target,
+    pub path: PathBuf,
+    pub size: u64,
+    /// What the file holds when imported again.
+    pub reimport: Contents,
+}
+
+/// The export's result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Outcome {
+    /// The prepared scene (modifiers applied, normalised) the files were written from.
+    pub exported: Contents,
+    pub files: Vec<ExportedFile>,
+    /// The script's warnings, then the re-import check's.
+    #[serde(default)]
+    pub warnings: Vec<Warning>,
+}
+
+impl Outcome {
+    pub fn file(&self, target: Target) -> Option<&ExportedFile> {
+        self.files.iter().find(|f| f.target == target)
+    }
+}
+
+/// The meshes to export: derive's pick without the excluded ones, in the model's order.
+pub fn meshes_to_export<'a>(derived: &'a ModelData, config: &AvatarConfig) -> Vec<&'a str> {
+    derived
+        .meshes
+        .iter()
+        .map(|m| m.name.as_str())
+        .filter(|n| !config.excluded_meshes.iter().any(|e| e == n))
+        .collect()
+}
+
+/// The file a target gets in `out_dir`: the avatar name made file-system safe.
+pub fn file_path(out_dir: &Path, config: &AvatarConfig, target: Target) -> PathBuf {
+    let name = crate::storage::fsutil::safe_file_name(&config.name);
+    let name = if name.is_empty() {
+        "avatar".into()
+    } else {
+        name
+    };
+    out_dir.join(format!("{name}.{}", target.extension()))
+}
+
+/// Writes the files in headless Blender and checks them. `work_dir` must be a fresh folder for this run.
+pub fn export(
+    blender: &Blender,
+    req: &Request<'_>,
+    work_dir: &Path,
+    options: &RunOptions,
+) -> Result<Outcome, ModelError> {
+    let kind = kind_of(req.model).ok_or_else(|| ModelError::UnknownKind(req.model.to_owned()))?;
+    let model = std::path::absolute(req.model).unwrap_or_else(|_| req.model.to_owned());
+    let out_dir = std::path::absolute(req.out_dir).unwrap_or_else(|_| req.out_dir.to_owned());
+    let mut args = serde_json::json!({
+        "model": model,
+        "kind": kind_name(kind),
+        "armature": req.derived.armature.as_ref().map(|a| &a.name),
+        "meshes": meshes_to_export(req.derived, req.config),
+    });
+    for t in req.targets {
+        args[t.name()] = serde_json::json!(file_path(&out_dir, req.config, *t));
+    }
+    let blend = (kind == ModelKind::Blend).then_some(model.as_path());
+    let out = blender.run_with_modules::<_, Outcome>(
+        &EXPORT_SCRIPT,
+        &[SCENE_MODULE],
+        blend,
+        &args,
+        work_dir,
+        options,
+    )?;
+    let mut outcome = out.result;
+    let checked = check(req.derived, req.config, &outcome);
+    outcome.warnings.extend(checked);
+    Ok(outcome)
+}
+
+fn warning(code: &str, subject: Option<Subject>, args: &[(&str, String)]) -> Warning {
+    Warning {
+        severity: Severity::Error,
+        code: code.to_owned(),
+        args: args
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), v.clone()))
+            .collect(),
+        subject,
+    }
+}
+
+fn list<S: AsRef<str>>(items: &[S]) -> String {
+    items
+        .iter()
+        .map(|s| s.as_ref())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Compares every re-imported file with the derived data and the prepared scene; one error warning per difference.
+///
+/// - meshes: the same names (derive's pick minus the excluded meshes)
+/// - shape keys: the same names in the same order, each moving as many vertices as in the prepared scene (glTF:
+///   whether it moves any, since vertices are split at seams)
+/// - UV layers: the same names for FBX; the same count for glTF, which stores no names
+/// - material slots: the same materials in order, empty slots left out (neither format keeps an empty slot)
+/// - bones: the same names and parents
+/// - geometry: the same triangle count and bounds as the prepared scene, and identity transforms
+pub fn check(derived: &ModelData, config: &AvatarConfig, outcome: &Outcome) -> Vec<Warning> {
+    let mut out = Vec::new();
+    let wanted = meshes_to_export(derived, config);
+    for file in &outcome.files {
+        let target = file.target.name().to_owned();
+        let got = &file.reimport;
+        let mut names: Vec<&str> = got.meshes.iter().map(|m| m.name.as_str()).collect();
+        names.sort_unstable();
+        let mut expected = wanted.clone();
+        expected.sort_unstable();
+        if names != expected {
+            out.push(warning(
+                WARN_MESHES,
+                None,
+                &[
+                    ("target", target.clone()),
+                    ("expected", list(&expected)),
+                    ("found", list(&names)),
+                ],
+            ));
+        }
+        for mesh in derived
+            .meshes
+            .iter()
+            .filter(|m| wanted.contains(&m.name.as_str()))
+        {
+            let Some(back) = got.mesh(&mesh.name) else {
+                continue;
+            };
+            let subject = Some(Subject::Mesh {
+                name: mesh.name.clone(),
+            });
+            let mesh_args = |expected: String, found: String| {
+                vec![
+                    ("target", target.clone()),
+                    ("mesh", mesh.name.clone()),
+                    ("expected", expected),
+                    ("found", found),
+                ]
+            };
+            let keys: Vec<&str> = mesh.shape_keys.iter().map(|k| k.name.as_str()).collect();
+            if back.shape_keys != keys {
+                out.push(warning(
+                    WARN_SHAPE_KEYS,
+                    subject.clone(),
+                    &mesh_args(list(&keys), list(&back.shape_keys)),
+                ));
+            }
+            let uv_ok = match file.target {
+                Target::Unity => back.uv_layers == mesh.uv_layers,
+                Target::Resonite => back.uv_layers.len() == mesh.uv_layers.len(),
+            };
+            if !uv_ok {
+                out.push(warning(
+                    WARN_UV_LAYERS,
+                    subject.clone(),
+                    &mesh_args(list(&mesh.uv_layers), list(&back.uv_layers)),
+                ));
+            }
+            let slots =
+                |s: &[Option<String>]| -> Vec<String> { s.iter().flatten().cloned().collect() };
+            let (want, found) = (slots(&mesh.material_slots), slots(&back.material_slots));
+            if want != found {
+                out.push(warning(
+                    WARN_MATERIALS,
+                    subject.clone(),
+                    &mesh_args(list(&want), list(&found)),
+                ));
+            }
+            // The keys still move the same vertices (glTF splits vertices: only whether a key moves any).
+            if let Some(prepared) = outcome.exported.mesh(&mesh.name)
+                && back.shape_keys == keys
+            {
+                let moves = |m: &ExportedMesh| -> Vec<u32> {
+                    match file.target {
+                        Target::Unity => m.moved_vertices.clone(),
+                        Target::Resonite => {
+                            m.moved_vertices.iter().map(|n| u32::from(*n > 0)).collect()
+                        }
+                    }
+                };
+                if moves(prepared) != moves(back) {
+                    let show = |m: &ExportedMesh| {
+                        list(
+                            &m.shape_keys
+                                .iter()
+                                .zip(&m.moved_vertices)
+                                .map(|(k, n)| format!("{k} ({n})"))
+                                .collect::<Vec<_>>(),
+                        )
+                    };
+                    out.push(warning(
+                        WARN_SHAPE_KEYS,
+                        subject.clone(),
+                        &mesh_args(show(prepared), show(back)),
+                    ));
+                }
+            }
+            if let Some(prepared) = outcome.exported.mesh(&mesh.name)
+                && (prepared.triangles != back.triangles
+                    || !bounds_match(&prepared.bounds, &back.bounds))
+            {
+                out.push(warning(
+                    WARN_GEOMETRY,
+                    subject.clone(),
+                    &mesh_args(
+                        geometry(prepared.triangles, &prepared.bounds),
+                        geometry(back.triangles, &back.bounds),
+                    ),
+                ));
+            }
+        }
+        let bones = |a: Option<&[Bone]>| -> BTreeMap<String, Option<String>> {
+            a.unwrap_or_default()
+                .iter()
+                .map(|b| (b.name.clone(), b.parent.clone()))
+                .collect()
+        };
+        let want = bones(derived.armature.as_ref().map(|a| a.bones.as_slice()));
+        let found = bones(got.armature.as_ref().map(|a| a.bones.as_slice()));
+        if want != found {
+            let names = |m: &BTreeMap<String, Option<String>>| list(&m.keys().collect::<Vec<_>>());
+            out.push(warning(
+                WARN_BONES,
+                None,
+                &[
+                    ("target", target.clone()),
+                    ("expected", names(&want)),
+                    ("found", names(&found)),
+                ],
+            ));
+        }
+        if !got.transforms_applied {
+            out.push(warning(
+                WARN_TRANSFORMS,
+                None,
+                &[("target", target.clone())],
+            ));
+        }
+    }
+    out
+}
+
+fn bounds_match(a: &[[f32; 3]; 2], b: &[[f32; 3]; 2]) -> bool {
+    a.iter()
+        .flatten()
+        .zip(b.iter().flatten())
+        .all(|(x, y)| (x - y).abs() <= BOUNDS_TOLERANCE)
+}
+
+fn geometry(triangles: u32, b: &[[f32; 3]; 2]) -> String {
+    format!(
+        "{triangles} triangles, ({:.3}, {:.3}, {:.3}) - ({:.3}, {:.3}, {:.3})",
+        b[0][0], b[0][1], b[0][2], b[1][0], b[1][1], b[1][2]
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::derived::{Armature, Mesh, ShapeKey};
+
+    fn derived() -> ModelData {
+        let key = |n: &str| ShapeKey {
+            name: n.into(),
+            separator: false,
+            section: None,
+            moves_vertices: true,
+        };
+        let mesh = |n: &str, keys: Vec<ShapeKey>| Mesh {
+            name: n.into(),
+            parent: None,
+            hidden: false,
+            material_slots: vec![Some("Skin".into()), None],
+            shape_keys: keys,
+            uv_layers: vec!["UVMap".into(), "Second".into()],
+            vertices: 8,
+            triangles: 12,
+        };
+        ModelData {
+            kind: ModelKind::Blend,
+            armature: Some(Armature {
+                name: "Armature".into(),
+                bones: vec![
+                    Bone {
+                        name: "Hips".into(),
+                        parent: None,
+                        head: [0.0; 3],
+                    },
+                    Bone {
+                        name: "Head".into(),
+                        parent: Some("Hips".into()),
+                        head: [0.0; 3],
+                    },
+                ],
+            }),
+            meshes: vec![mesh("Body", vec![key("a"), key("b")]), mesh("Gone", vec![])],
+            materials: vec![],
+            skipped_objects: vec![],
+        }
+    }
+
+    fn contents(d: &ModelData, only: &[&str]) -> Contents {
+        Contents {
+            meshes: d
+                .meshes
+                .iter()
+                .filter(|m| only.contains(&m.name.as_str()))
+                .map(|m| ExportedMesh {
+                    name: m.name.clone(),
+                    material_slots: m
+                        .material_slots
+                        .iter()
+                        .flatten()
+                        .cloned()
+                        .map(Some)
+                        .collect(),
+                    shape_keys: m.shape_keys.iter().map(|k| k.name.clone()).collect(),
+                    moved_vertices: vec![1; m.shape_keys.len()],
+                    uv_layers: m.uv_layers.clone(),
+                    vertices: 16,
+                    triangles: 24,
+                    bounds: [[0.0; 3], [1.0; 3]],
+                    skinned: true,
+                })
+                .collect(),
+            armature: d.armature.as_ref().map(|a| ExportedArmature {
+                name: a.name.clone(),
+                bones: a.bones.clone(),
+            }),
+            transforms_applied: true,
+        }
+    }
+
+    fn config() -> AvatarConfig {
+        AvatarConfig {
+            name: "My Avatar".into(),
+            excluded_meshes: vec!["Gone".into()],
+            ..AvatarConfig::default()
+        }
+    }
+
+    fn outcome(d: &ModelData, reimport: Contents) -> Outcome {
+        Outcome {
+            exported: contents(d, &["Body"]),
+            files: vec![ExportedFile {
+                target: Target::Unity,
+                path: "x.fbx".into(),
+                size: 1,
+                reimport,
+            }],
+            warnings: vec![],
+        }
+    }
+
+    fn codes(w: &[Warning]) -> Vec<&str> {
+        w.iter().map(|w| w.code.as_str()).collect()
+    }
+
+    #[test]
+    fn excluded_meshes_are_left_out() {
+        assert_eq!(meshes_to_export(&derived(), &config()), ["Body"]);
+        assert_eq!(
+            meshes_to_export(&derived(), &AvatarConfig::default()),
+            ["Body", "Gone"]
+        );
+    }
+
+    #[test]
+    fn file_names_come_from_the_avatar_name() {
+        let dir = Path::new("cache/export");
+        let p = file_path(dir, &config(), Target::Unity);
+        assert_eq!(p.parent(), Some(dir));
+        assert_eq!(p.extension().unwrap(), "fbx");
+        let unnamed = file_path(dir, &AvatarConfig::default(), Target::Resonite);
+        assert_eq!(unnamed.file_name().unwrap(), "avatar.glb");
+        assert_eq!(export_dir(Path::new("c")), Path::new("c").join("export"));
+    }
+
+    #[test]
+    fn a_faithful_round_trip_has_no_warnings() {
+        let d = derived();
+        let o = outcome(&d, contents(&d, &["Body"]));
+        assert!(check(&d, &config(), &o).is_empty());
+    }
+
+    #[test]
+    fn differences_are_reported() {
+        let d = derived();
+        let mut back = contents(&d, &["Body", "Gone"]);
+        let body = &mut back.meshes[0];
+        body.shape_keys.reverse();
+        body.uv_layers.pop();
+        body.material_slots.clear();
+        body.bounds[1][2] = 1.5;
+        back.armature.as_mut().unwrap().bones.pop();
+        back.transforms_applied = false;
+        let w = check(&d, &config(), &outcome(&d, back));
+        assert_eq!(
+            codes(&w),
+            [
+                WARN_MESHES,
+                WARN_SHAPE_KEYS,
+                WARN_UV_LAYERS,
+                WARN_MATERIALS,
+                WARN_GEOMETRY,
+                WARN_BONES,
+                WARN_TRANSFORMS
+            ]
+        );
+        assert!(w.iter().all(|w| w.severity == Severity::Error));
+        assert_eq!(w[1].args["expected"], "a, b");
+        assert_eq!(w[1].args["found"], "b, a");
+        assert_eq!(w[1].args["target"], "unity");
+    }
+
+    #[test]
+    fn gltf_uv_layers_are_matched_by_count() {
+        let d = derived();
+        let mut back = contents(&d, &["Body"]);
+        back.meshes[0].uv_layers = vec!["UVMap".into(), "UVMap.001".into()];
+        let mut o = outcome(&d, back);
+        o.files[0].target = Target::Resonite;
+        assert!(check(&d, &config(), &o).is_empty());
+        o.files[0].target = Target::Unity;
+        assert_eq!(codes(&check(&d, &config(), &o)), [WARN_UV_LAYERS]);
+    }
+
+    #[test]
+    fn every_warning_code_is_prefixed_and_used() {
+        for code in WARNING_CODES {
+            assert!(code.starts_with(WARNING_PREFIX), "{code}");
+        }
+        let script = EXPORT_SCRIPT.code;
+        for code in [
+            WARN_MESH_NOT_FOUND,
+            WARN_MODIFIER_TOPOLOGY,
+            WARN_MODIFIER_DISABLED,
+            WARN_BONE_PARENT,
+        ] {
+            assert!(script.contains(&format!("\"{code}\"")), "{code}");
+        }
+        for part in script.split('"').filter(|p| p.starts_with(WARNING_PREFIX)) {
+            assert!(WARNING_CODES.contains(&part), "{part} missing");
+        }
+    }
+}
