@@ -1,0 +1,16 @@
+# 018 poiyomi materials
+status: todo
+depends: 013, 016
+
+## goal
+Write Poiyomi Toon (free) `.mat` files against the version the app ships data for.
+
+## scope
+- in: shipped shader GUID and property data for the built-against version, render modes (opaque / cutout / transparent), culling, texture slots from 013, UV tile discard settings from 008
+- out: Quest materials (032)
+
+## done when
+- materials render correctly in Unity with the built-against Poiyomi version (property checks through the test workflows)
+
+## spec
+- doc/app_control.md: Unity row (dependencies)
