@@ -101,8 +101,22 @@ def _project_preset():
         preset_obj = next((p for p in candidates if matches(p)), None)
         if preset_obj is None:
             return out
+        try:
+            output_maps = list(preset_obj.list_output_maps())
+        except TypeError:
+            # Painter's predefined presets (export-preset-generator://...) build their maps per stack: the maps of
+            # every texture set, once each.
+            import substance_painter.textureset as textureset
+
+            output_maps, seen = [], set()
+            for t in textureset.all_texture_sets():
+                for m in preset_obj.list_output_maps(t.get_stack()):
+                    key = json.dumps(m, sort_keys=True, default=str)
+                    if key not in seen:
+                        seen.add(key)
+                        output_maps.append(m)
         maps = []
-        for m in preset_obj.list_output_maps():
+        for m in output_maps:
             maps.append({
                 "fileName": str(m.get("fileName", "")),
                 "channels": [{k: str(c.get(k, "")) for k in ("destChannel", "srcChannel", "srcMapType", "srcMapName")}

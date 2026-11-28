@@ -250,11 +250,12 @@ fn exports_every_set_on_a_copy() {
     assert!(channel("user2").preset_maps.is_empty());
 
     let hair = &r.texture_sets[1];
-    // No baked AO and no AO channel: the occlusion map is flat.
+    // No baked AO and no AO channel: Painter writes no occlusion map, which is expected.
+    assert!(!hair.maps.iter().any(|m| m.channel == "ambientOcclusion"));
     assert!(
-        hair.maps
-            .iter()
-            .any(|m| m.channel == "ambientOcclusion" && !m.image.has_content)
+        !r.warnings.iter().any(|w| w.code == codes::MAP_MISSING),
+        "{:?}",
+        r.warnings
     );
 
     let found: Vec<(&str, &str)> = r
@@ -505,23 +506,29 @@ fn live_export() {
     let options = RunOptions::with_timeout(Duration::from_secs(10 * 60));
     let fwd = |p: &Path| p.to_string_lossy().replace('\\', "/");
 
-    // Our own instance makes the throwaway project: a cube with an opacity and a labelled user channel.
+    // Our own instance makes the throwaway project: a cube with opacity and three labelled user channels; a fill
+    // layer with a gradient image gives base colour, roughness, user0 and user3 content, user1 stays a single colour.
     let mut session = PainterSession::start(&launch, &dir.path().join("make"), None).unwrap();
     let make = Script {
         name: "make_throwaway.py",
         code: MAKE_THROWAWAY,
     };
-    session
-        .run::<_, Value>(
-            &make,
-            &json!({"mesh": fwd(&mesh), "step": "create"}),
-            &options,
-        )
+    let step = |session: &mut PainterSession, args: Value| {
+        let out = session.run::<_, Value>(&make, &args, &options).unwrap();
+        session.wait_until_idle(&options).unwrap();
+        out.result
+    };
+    step(&mut session, json!({"step": "create", "mesh": fwd(&mesh)}));
+    let gradient = dir.path().join("gradient.png");
+    image::GrayImage::from_fn(256, 256, |x, y| image::Luma([((x + y) / 2) as u8]))
+        .save(&gradient)
         .unwrap();
-    session.wait_until_idle(&options).unwrap();
-    session
-        .run::<_, Value>(&make, &json!({"spp": fwd(&spp), "step": "save"}), &options)
-        .unwrap();
+    let setup = step(
+        &mut session,
+        json!({"step": "setup", "image": fwd(&gradient)}),
+    );
+    eprintln!("setup: {setup:#}");
+    step(&mut session, json!({"step": "save", "spp": fwd(&spp)}));
     session.close().unwrap();
     let original = std::fs::read(&spp).unwrap();
 
@@ -530,6 +537,16 @@ fn live_export() {
     let r = painter::export(&mut session, &spp, &out, &options).unwrap();
     session.close().unwrap();
     eprintln!("{r:#?}");
+    if let Some(keep) = std::env::var_os("AVIPACK_LIVE_KEEP") {
+        let keep = PathBuf::from(keep);
+        let _ = std::fs::remove_dir_all(&keep);
+        copy_dir(dir.path(), &keep);
+        eprintln!("kept in {}", keep.display());
+    }
+    assert!(
+        !launch.remote.is_listening(Duration::from_millis(500)),
+        "the app's Painter is closed"
+    );
     assert_eq!(
         std::fs::read(&spp).unwrap(),
         original,
@@ -537,43 +554,125 @@ fn live_export() {
     );
     assert_eq!(r.texture_sets.len(), 1);
     let set = &r.texture_sets[0];
-    let user0 = set
-        .channels
-        .iter()
-        .find(|c| c.name == "user0")
-        .expect("user0 listed");
-    assert_eq!(user0.label, "Outline");
-    let roles: Vec<_> = set.maps.iter().filter_map(|m| m.role).collect();
-    assert!(roles.contains(&TextureRole::BaseColor), "{roles:?}");
+    let channel = |name: &str| {
+        set.channels
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap_or_else(|| panic!("{name} listed: {:?}", set.channels))
+    };
+    assert_eq!(channel("user0").label, "Outline");
+    assert_eq!(channel("user1").label, "Glitter");
+    assert_eq!(channel("user3").label, "Rim Light");
+    assert_eq!(channel("user3").format, "L16");
+    // A new project uses Painter's predefined "document channels" preset; its rules are read per stack.
+    let TextureSetSource::Painter {
+        export_preset,
+        export_preset_installed,
+        ..
+    } = &set.source
+    else {
+        panic!("{:?}", set.source)
+    };
     assert!(
-        set.maps.iter().any(|m| m.channel == "user0"),
-        "user0 exported"
+        export_preset.is_some() && *export_preset_installed,
+        "{:?}",
+        set.source
     );
     assert!(
-        !r.warnings.iter().any(|w| w.code == codes::MAP_MISSING),
+        channel("user0")
+            .preset_maps
+            .iter()
+            .any(|m| m.file_name.contains("Outline")),
+        "{:?}",
+        channel("user0").preset_maps
+    );
+    let map = |channel: &str| {
+        set.maps
+            .iter()
+            .find(|m| m.channel == channel)
+            .unwrap_or_else(|| panic!("{channel} exported: {:?}", set.maps))
+    };
+    for role in [
+        TextureRole::BaseColor,
+        TextureRole::Normal,
+        TextureRole::Smoothness,
+    ] {
+        assert!(set.maps.iter().any(|m| m.role == Some(role)), "{role:?}");
+    }
+    assert!(map("basecolor").image.has_content, "base colour painted");
+    assert!(map("user0").image.has_content, "user0 painted");
+    assert!(map("user3").image.has_content, "user3 painted");
+    assert_eq!(map("user3").image.bit_depth, 16);
+    assert!(!map("user1").image.has_content, "user1 left flat");
+    let warned = |code: &str, channel: &str| {
+        r.warnings
+            .iter()
+            .any(|w| w.code == code && w.args.get("channel").map(String::as_str) == Some(channel))
+    };
+    assert!(warned(codes::CHANNEL_EMPTY, "user1"), "{:?}", r.warnings);
+    assert!(!warned(codes::CHANNEL_EMPTY, "user0"), "{:?}", r.warnings);
+    assert!(
+        !r.warnings
+            .iter()
+            .any(|w| w.code == codes::MAP_MISSING || w.code == codes::EXPORT_STATUS),
         "{:?}",
         r.warnings
     );
 }
 
-const MAKE_THROWAWAY: &str = "import substance_painter.project as p
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        let target = to.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &target);
+        } else {
+            let _ = std::fs::copy(e.path(), target);
+        }
+    }
+}
+
+const MAKE_THROWAWAY: &str = r#"import traceback
+import substance_painter.project as p
 import substance_painter.textureset as ts
 
 def main(args):
-    if args['step'] == 'create':
-        p.create(args['mesh'])
+    step = args["step"]
+    if step == "create":
+        p.create(args["mesh"])
         return None
+    if step == "save":
+        p.save_as(args["spp"])
+        return None
+    info = {}
     stack = ts.all_texture_sets()[0].get_stack()
-    have = stack.all_channels()
-    if ts.ChannelType.Opacity not in have:
+    if ts.ChannelType.Opacity not in stack.all_channels():
         stack.add_channel(ts.ChannelType.Opacity, ts.ChannelFormat.L8)
+    for kind, label, fmt in [("User0", "Outline", "L8"), ("User1", "Glitter", "L8"), ("User3", "Rim Light", "L16")]:
+        ct, cf = getattr(ts.ChannelType, kind), getattr(ts.ChannelFormat, fmt)
+        try:
+            stack.add_channel(ct, cf, label)
+        except TypeError:
+            info["noLabel"] = traceback.format_exc()
+            stack.add_channel(ct, cf)
     try:
-        stack.add_channel(ts.ChannelType.User0, ts.ChannelFormat.L8, 'Outline')
-    except TypeError:
-        stack.add_channel(ts.ChannelType.User0, ts.ChannelFormat.L8)
-    p.save_as(args['spp'])
-    return None
-";
+        import substance_painter.layerstack as ls
+        import substance_painter.resource as res
+        image = res.import_project_resource(args["image"], res.Usage.TEXTURE)
+        rid = image.identifier()
+        info["image"] = rid.url()
+        with ls.ScopedModification("avipack live test"):
+            fill = ls.insert_fill(ls.InsertPosition.from_textureset_stack(stack))
+            chans = [ts.ChannelType.BaseColor, ts.ChannelType.Roughness, ts.ChannelType.User0, ts.ChannelType.User3]
+            fill.active_channels = set(chans)
+            for c in chans:
+                fill.set_source(c, rid)
+        info["fill"] = "ok"
+    except Exception:
+        info["fill"] = traceback.format_exc()
+    return info
+"#;
 
 const CUBE_OBJ: &str = "o Cube
 v -1 -1 1
