@@ -1,5 +1,5 @@
 # 002 storage folders and projects
-status: todo
+status: done
 depends: 001
 
 ## goal

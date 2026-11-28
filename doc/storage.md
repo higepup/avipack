@@ -14,12 +14,13 @@ Resolved with the `directories` crate (`ProjectDirs`), so each OS gets its own c
 All names come from the app identity constants (see Naming in distribution.md), never hard-coded. The bundle id is `<org>.avipack`; the org part is still to decide.
 
 ## what goes where
-- **config**: app settings (Blender / Painter install paths, last used folders, UI state).
-- **data**: one folder per avatar project, keyed by a project id:
+- **config**: app settings in `settings.json` (Blender / Painter install paths, last used folders, UI state, language).
+- **data**: one folder per avatar project under `projects/<project id>/` (the id is a random UUID; on macOS config and data are the same folder, hence the `projects` subfolder):
+    - `project.json` the project's id, display name and creation time (what the project list shows)
     - `avatar.json` the user's generation config (see config.md)
     - `derived.json` what was derived from the inputs (Blender, Painter, textures, Unity project)
-    - `inputs.json` the input paths and their hashes, so unchanged inputs are not derived again
-- **cache / temp**: anything that can be rebuilt:
+    - `inputs.json` the input paths (absolute) and their BLAKE3 hashes, so unchanged inputs are not derived again; a folder input hashes every file's relative path and content
+- **cache / temp**: anything that can be rebuilt, one `<project id>/` folder per project:
     - the `.spp` copy that Painter opens, and its texture export
     - intermediate FBX files and Blender script arguments/results (JSON)
     - deleted when the app finishes a generation, or can be cleared from the UI
@@ -29,3 +30,5 @@ All names come from the app identity constants (see Naming in distribution.md), 
 - never write into an input file's folder, including the Unity project folder (the user imports the `.unitypackage` themselves)
 - an output folder is only written to after the user picks it; existing files there are replaced only after asking
 - the cache can be deleted at any time without losing the user's config
+- app files are written through a temp file and a rename, so a crash never leaves half a file
+- after a rename of the app, the folders of each previous identifier are moved once on start, only when the current folder does not exist yet (never merged). Only the old identifier is kept, so on Windows the old folder is found by the identifier; this works because Windows paths ignore case, as long as the old display name only differed from its identifier in case
