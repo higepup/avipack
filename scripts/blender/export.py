@@ -7,6 +7,7 @@ args: {
   "meshes": [<mesh object name>, ...],          # derive.py's pick without the excluded meshes
   "unity": <FBX path> | null,                   # FBX for Unity
   "resonite": <GLB path> | null,                # GLB with the mesh data the Resonite package is built from
+  "decimation": {"meshes": {<mesh>: <ratio>}, "clones": [{"name", "source", "ratio"}]},  # see avipack_decimate.py
 }
 
 Everything happens in memory on the loaded scene; nothing is ever saved (a .blend is opened by the runner, the
@@ -18,10 +19,12 @@ other kinds are imported on an empty scene). Steps:
   3. normalise: rest pose; every transform (parents, empties, bone parents, scene unit scale) baked into the mesh
      and armature data, so every object sits at the origin with an identity transform, in metres; meshes are
      children of the armature; a mesh held by a bone (bone parent) is skinned to that bone instead
-  4. decimation (task 007) and the UV discard layer (task 008) go here, on the prepared meshes
+  4. decimation and clones (avipack_decimate.py; clones are added to the exported meshes) and the UV discard layer
+     (task 008), on the prepared meshes
   5. write the FBX (Unity, Y up) and the GLB (Resonite), then re-import each on an empty scene and report what
      came back; avipack_core::model::export compares that with derived.json
-Returns {"exported": Contents, "files": [{"target", "path", "size", "reimport": Contents}], "warnings": [...]}.
+Returns {"exported": Contents, "files": [{"target", "path", "size", "reimport": Contents}], "warnings": [...],
+         "decimation": [{"mesh", "source", "ratio", "trianglesBefore", "trianglesAfter"}]}.
 """
 import os
 
@@ -268,7 +271,10 @@ def apply_modifiers(o, arm, warnings):
 # ---------------------------------------------------------------- 4. later steps
 
 def decimate(arm, meshes, args, warnings):
-    """Task 007: per-mesh decimation and decimated clones (shape keys kept). Not done yet."""
+    """Per-mesh decimation and decimated clones, shape keys kept (avipack_decimate.py). Clones are appended to
+    `meshes`; returns the triangle counts before / after."""
+    from avipack_decimate import decimate as run
+    return run(meshes, args.get("decimation"))
 
 
 def uv_discard(arm, meshes, args, warnings):
@@ -384,7 +390,7 @@ def main(args):
     for o in meshes:
         apply_modifiers(o, arm, warnings)
     normalise(arm, meshes, warnings)
-    decimate(arm, meshes, args, warnings)
+    decimation = decimate(arm, meshes, args, warnings)
     uv_discard(arm, meshes, args, warnings)
     exported = contents(([arm] if arm else []) + meshes)
 
@@ -399,4 +405,4 @@ def main(args):
             files.append({"target": target, "path": path, "size": os.path.getsize(path)})
     for f, (_, _, kind) in zip(files, [w for w in writers if args.get(w[0])]):
         f["reimport"] = reimport(f["path"], kind)
-    return {"exported": exported, "files": files, "warnings": warnings}
+    return {"exported": exported, "files": files, "warnings": warnings, "decimation": decimation}
