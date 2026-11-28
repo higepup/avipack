@@ -1,5 +1,5 @@
 # 014 default rules: shape keys, physbones
-status: todo
+status: done
 depends: 005
 
 ## goal

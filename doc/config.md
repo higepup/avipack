@@ -31,17 +31,60 @@ Choices made where the docs left things open (change freely, the schema follows 
 # default rules
 what the app guesses before the user edits anything. everything it guesses is shown in the UI and can be changed.
 
+Code: `avipack_core::rules` (`defaults(name, &derived)` -> config, descriptor setup, warnings). Pure Rust on the
+derived data, nothing is stored besides the config; warnings in `locales/en/rules.ftl`.
+
 ## shape keys
-- **visemes**: the 15 VRChat visemes (sil, PP, FF, TH, DD, kk, CH, SS, nn, RR, aa, E, I, O, U), matched case-insensitively on `vrc.v_<name>`, `v_<name>` and `<name>` (also common aliases like `a`/`aa`, `oh`/`O`, `ou`/`U`, `ih`/`I`, `ch`/`CH`). Check the list against the VRChat docs and the SDK's own auto-detect when implementing.
-- **eye keys**: `vrc.blink_left/right`, `vrc.lowerlid_left/right`, `blink`, `wink`: set as the descriptor's eyelid shapes
-- **toggles**: only shape keys whose name ends in `_off`, `_on` or `_toggle` (case-insensitive), one toggle per shape key. `_on` keys default off-state 0 and on-state 1, `_off` keys the reverse; `_toggle` like `_on`
-- **sections** (Blender `-----` separator keys): only used to group the menu, never create toggles on their own
-- everything else: unassigned, listed in the UI
+- **visemes**: the 15 VRChat visemes in descriptor order, with the names the VRChat SDK's auto-detect looks for
+  (`vrc.v_<code>`): sil `sil`, PP `pp`, FF `ff`, TH `th`, DD `dd`, kk `kk`, CH `ch`, SS `ss`, nn `nn`, RR `rr`,
+  aa `aa`, E `e`, I `ih`, O `oh`, U `ou`. A key matches case-insensitively as `vrc.v_<name>`, `v_<name>` or
+  `<name>`, where `<name>` is the code or an alias: aa `a` `あ`; E `eh` `え`; I `i` `い`; O `o` `お`;
+  U `u` `uu` `う`; sil `silence`. As a last resort, like the SDK's auto-detect, a name that contains
+  `v_<code>` (`Mouth_v_aa`). Single consonants (`p`, `k`, ...) are not aliases (too likely to mean something else)
+- **face mesh**: visemes and eyelid shapes are only taken from one mesh (the descriptor reads them from one
+  renderer): the one with the most distinct viseme / eyelid matches, the first on a tie. Matching keys on other
+  meshes stay unassigned
+- several keys for one viseme or eyelid: `vrc.v_x` before `v_x` before `x` before a contained `v_x`, then the
+  first; the others stay unassigned (info). Fewer than 15 visemes: info with the missing ones; none: info
+- **eye keys** (case, `_ . -` and spaces ignored, optional `vrc.` prefix): `blink` / `まばたき` -> blink;
+  `blink_left`, `blink_l`, `wink`, `wink_left`, `wink_l`, `ウィンク` -> left; `blink_right`, `blink_r`,
+  `wink_right`, `wink_r`, `ウィンク右` -> right; `lowerlid_left/_l`, `lowerlid_right/_r` -> lower lids. A plain
+  `wink` is the left eye, as MMD's `ウィンク`
+- **toggles**: only shape keys whose name ends in `_off`, `_on` or `_toggle` (case-insensitive, with a name
+  before it), one toggle per shape key, on any mesh. `_on` and `_toggle`: off 0, on 1, starts off; `_off`: off 1,
+  on 0, starts on, so the avatar always starts with the key at 0 as modelled. Label and menu are left empty
+  (the key name without the suffix, and the key's section)
+- **sections** (Blender `-----` separator keys): only used to group the menu, never create toggles on their
+  own; separator keys are not listed in the config
+- everything else: listed in `shapeKeys` as `unassigned`, so the UI shows it
 
 ## physbones
-- unity project given and it has this avatar: its PhysBones are taken over (and converted for resonite, see mapping.md)
-- otherwise: chains guessed from bone names (hair, tail, ear, skirt, breast, ...), each with a preset of settings for that kind
-- neither: no physbones
+- unity project given and it has this avatar: its PhysBones and colliders are taken over as they are, even
+  none (the user's existing setup); a chain whose root bone is not in the model is dropped (warning); a chain
+  read as kind `other` gets the kind its root bone's name suggests (settings unchanged)
+- otherwise: chains guessed from bone names. The name is split into words (non-alphanumerics, camelCase,
+  letters/digits); a bone is of a kind when a word matches (CJK: anywhere in the name):
+    - hair: `hair(s)`, `ahoge`, `bang(s)`, `fringe`, `ponytail`, `twintail(s)`, `braid(s)`, `pigtail(s)`, `髪`
+    - tail: `tail(s)`, `尻尾`, `しっぽ`, `シッポ`
+    - ear: `ear(s)`, `kemomimi`, `耳` (`earring` is no ear)
+    - skirt: `skirt(s)`, `スカート`
+    - breast: `breast(s)`, `boob(s)`, `bust`, `oppai`, `乳`
+
+  A bone of a kind that is not inside an earlier chain and not mapped to a Unity human bone is a chain root; the
+  chain is the root and everything below it. No colliders are guessed. A root without children (a single
+  breast bone) needs an endpoint in the PhysBone (task 019). Presets (Simplified values; radius in metres;
+  starting values, tune by testing):
+
+  | kind | pull | spring | stiffness | gravity | radius | grabbing |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | hair | 0.2 | 0.2 | 0.2 | 0.1 | 0.02 | yes |
+  | tail | 0.3 | 0.4 | 0.1 | 0.1 | 0.03 | yes |
+  | ear | 0.4 | 0.3 | 0.4 | 0 | 0.02 | yes |
+  | skirt | 0.15 | 0.1 | 0.2 | 0.25 | 0.03 | no |
+  | breast | 0.3 | 0.6 | 0.2 | 0.05 | 0 | no |
+
+  Max stretch 0, no self collision.
+- neither: no physbones (info)
 - the user can edit, add and remove chains in the UI
 
 ## textures
