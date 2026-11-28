@@ -2,6 +2,8 @@
 //!
 //! - [`ingest`]: reads loose texture files and folders and works out what each file is (role from the file
 //!   name, colour space, alpha use, single-colour detection, texture-set name guess)
+//! - [`assign`]: roles of raw Painter channels, and which textures feed each material (with how they were
+//!   matched and a confidence)
 //!
 //! Input files are only read, never written.
 
