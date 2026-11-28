@@ -596,3 +596,99 @@ fn warning_keys_are_translated() {
         }
     }
 }
+
+/// Rest pose of the humanoid test model as Unity 2022.3 imported it (task 028): the armature gets -90° about X,
+/// bones keep Blender's rest matrices, positions and rotations are mirrored on X.
+#[test]
+fn rest_pose_in_unity_space() {
+    use crate::model::export::{BoneRest, ExportedArmature};
+    let up = |x: f32, y: f32, z: f32| {
+        [
+            [1.0, 0.0, 0.0, x],
+            [0.0, 0.0, -1.0, y],
+            [0.0, 1.0, 0.0, z],
+            [0.0, 0.0, 0.0, 1.0],
+        ]
+    };
+    // A bone turned 90° about Blender's Z (a rotation about the bone's own axis after `up`).
+    let (c, s) = (0.0f32, 1.0f32);
+    let side = [
+        [c, -s, 0.0, 0.3],
+        [s, c, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 1.4],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let bone = |name: &str, parent: Option<&str>| Bone {
+        name: name.into(),
+        parent: parent.map(Into::into),
+        head: [0.0; 3],
+    };
+    let arm = ExportedArmature {
+        name: "Armature".into(),
+        bones: vec![
+            bone("Hips", None),
+            bone("Spine", Some("Hips")),
+            bone("Side", None),
+        ],
+        object: None,
+        rest: vec![
+            BoneRest {
+                name: "Hips".into(),
+                matrix: up(0.0, 0.0, 0.95),
+            },
+            BoneRest {
+                name: "Spine".into(),
+                matrix: up(0.0, 0.0, 1.05),
+            },
+            BoneRest {
+                name: "Side".into(),
+                matrix: side,
+            },
+        ],
+    };
+    let sk = rest_pose("Avatar", &arm);
+    let names: Vec<_> = sk
+        .iter()
+        .map(|b| (b.name.as_str(), b.parent.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("Avatar(Clone)", ""),
+            ("Armature", "Avatar(Clone)"),
+            ("Hips", "Armature"),
+            ("Spine", "Hips"),
+            ("Side", "Armature")
+        ]
+    );
+    let h = std::f32::consts::FRAC_1_SQRT_2;
+    let close = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-5);
+    assert!(close(&sk[0].rotation, &[0.0, 0.0, 0.0, 1.0]));
+    assert!(close(&sk[1].rotation, &[-h, 0.0, 0.0, h]), "{:?}", sk[1]);
+    assert!(close(&sk[2].position, &[0.0, 0.0, 0.95]), "{:?}", sk[2]);
+    assert!(close(&sk[2].rotation, &[h, 0.0, 0.0, h]), "{:?}", sk[2]);
+    assert!(close(&sk[3].position, &[0.0, 0.1, 0.0]), "{:?}", sk[3]);
+    assert!(close(&sk[3].rotation, &[0.0, 0.0, 0.0, 1.0]), "{:?}", sk[3]);
+    // mirrored: x position negated, rotation about Z reversed
+    assert!(close(&sk[4].position, &[-0.3, 0.0, 1.4]), "{:?}", sk[4]);
+    assert!(close(&sk[4].rotation, &[0.0, 0.0, -h, h]), "{:?}", sk[4]);
+    assert!(sk.iter().all(|b| close(&b.scale, &[1.0; 3])));
+
+    // In the .meta: the humanoid lists it, a generic rig does not.
+    let (import, _) = ModelImport::for_model(&model(Some(mixamo())));
+    let y = yaml(&model_meta(&import.clone().with_rest_pose("Avatar", &arm)));
+    let skeleton = y["ModelImporter"]["humanDescription"]["skeleton"]
+        .as_sequence()
+        .unwrap();
+    assert_eq!(skeleton.len(), 5);
+    assert_eq!(skeleton[0]["name"], "Avatar(Clone)");
+    assert_eq!(skeleton[0]["parentName"], Value::Null);
+    assert_eq!(skeleton[2]["position"]["z"], 0.95);
+    assert_eq!(y["ModelImporter"]["humanDescription"]["armTwist"], 0.5);
+    let (generic, _) = ModelImport::for_model(&model(None));
+    let y = yaml(&model_meta(&generic.with_rest_pose("Avatar", &arm)));
+    assert_eq!(
+        y["ModelImporter"]["humanDescription"]["skeleton"],
+        Value::Sequence(vec![])
+    );
+}

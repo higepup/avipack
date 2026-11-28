@@ -3,8 +3,10 @@
 use std::fmt::Write as _;
 
 use super::humanoid::{HumanoidMap, map_humanoid};
+use super::skeleton::{SkeletonBone, rest_pose};
 use super::yaml_str;
 use crate::derived::{ModelData, Severity, Warning};
+use crate::model::export::ExportedArmature;
 use crate::unity::Meta;
 
 /// fileID of the model prefab inside an imported FBX (`{fileID: 100100000, guid: <fbx>, type: 3}`), the source
@@ -32,6 +34,8 @@ pub struct ModelImport {
     pub global_scale: f32,
     /// Mesh Read/Write enabled (costs memory; nothing in the avatar needs it so far).
     pub readable: bool,
+    /// The rest pose (`humanDescription.skeleton`); a humanoid rig needs it ([`Self::with_rest_pose`]).
+    pub skeleton: Vec<SkeletonBone>,
 }
 
 impl ModelImport {
@@ -58,9 +62,20 @@ impl ModelImport {
                 rig,
                 global_scale: 1.0,
                 readable: false,
+                skeleton: Vec::new(),
             },
             warnings,
         )
+    }
+
+    /// Adds the rest pose of the exported armature (the export's `exported.armature`) for the FBX named
+    /// `file_stem` in the project (its file name without `.fbx`). Unity only builds a humanoid avatar from the
+    /// transforms listed there, so a humanoid rig needs this; other rigs ignore it.
+    pub fn with_rest_pose(mut self, file_stem: &str, armature: &ExportedArmature) -> Self {
+        if matches!(self.rig, Rig::Humanoid(_)) {
+            self.skeleton = rest_pose(file_stem, armature);
+        }
+        self
     }
 }
 
@@ -70,8 +85,9 @@ impl ModelImport {
 /// - blendshapes imported, blendshape normals not (`None`, smaller meshes; the visemes and toggles look the same)
 /// - file units used, no axis baking, hierarchy kept, fileIDs from the object names (`fileIdsGeneration: 2`) so
 ///   they stay the same between exports
-/// - no animation, cameras or lights; rig: humanoid with the bone mapping, generic or none ([`Rig`]). The
-///   skeleton (rest pose) is left empty so Unity takes the model's own pose
+/// - no animation, cameras or lights; rig: humanoid with the bone mapping, generic or none ([`Rig`]). A humanoid
+///   rig lists the rest pose in `skeleton` ([`ModelImport::with_rest_pose`]): Unity 2022.3 fails to build the
+///   avatar from an empty list
 pub fn model_meta(m: &ModelImport) -> Meta {
     let (animation_type, avatar_setup) = match m.rig {
         Rig::None => (0, 0),
@@ -100,6 +116,32 @@ pub fn model_meta(m: &ModelImport) -> Meta {
             }
         }
         _ => human.push_str(" []\n"),
+    }
+    let mut skeleton = String::new();
+    if m.skeleton.is_empty() || !matches!(m.rig, Rig::Humanoid(_)) {
+        skeleton.push_str(" []\n");
+    } else {
+        skeleton.push('\n');
+        for b in &m.skeleton {
+            let [px, py, pz] = b.position;
+            let [rx, ry, rz, rw] = b.rotation;
+            let [sx, sy, sz] = b.scale;
+            let parent = if b.parent.is_empty() {
+                String::new()
+            } else {
+                yaml_str(&b.parent)
+            };
+            let _ = write!(
+                skeleton,
+                "    - name: {}
+      parentName: {parent}
+      position: {{x: {px}, y: {py}, z: {pz}}}
+      rotation: {{x: {rx}, y: {ry}, z: {rz}, w: {rw}}}
+      scale: {{x: {sx}, y: {sy}, z: {sz}}}
+",
+                yaml_str(&b.name),
+            );
+        }
     }
     let readable = u8::from(m.readable);
     let scale = m.global_scale;
@@ -185,8 +227,7 @@ pub fn model_meta(m: &ModelImport) -> Meta {
   importAnimation: 0
   humanDescription:
     serializedVersion: 3
-    human:{human}    skeleton: []
-    armTwist: 0.5
+    human:{human}    skeleton:{skeleton}    armTwist: 0.5
     foreArmTwist: 0.5
     upperLegTwist: 0.5
     legTwist: 0.5
