@@ -1,5 +1,5 @@
 # 010 painter export
-status: in progress
+status: done
 depends: 003, 009
 
 ## goal
@@ -13,9 +13,9 @@ Export every texture set: standard channels with our per-target presets, every o
 - on a test project the standard maps and every user channel are exported, none empty by mistake
 - labels and the project preset's file names are recorded for each raw channel
 
-## progress
-- done: inspect / export scripts, the app's presets, raw `userN` export, project preset rules, empty-map check, derived data, derive step (doc/app_control.md, Painter export); covered by unit tests and the fake Painter (`crates/core/tests/painter_export.rs`)
-- pending: the live run with the real Painter (`AVIPACK_LIVE_PAINTER=1 cargo test -p avipack-core --test painter_export live_export`, port 60041 free). Not run: the user's Painter had remote scripting on. It also has to confirm the guessed API details: `Channel.label()`, the `getProjectExportPreset()` return value and preset matching, the `AO_Mixed` / `Glossiness` / `Normal_OpenGL` virtual maps, `$textureSet/<map>` file names, the keys of `TextureExportResult.textures`
+## result
+- done: inspect / export scripts, the app's presets, raw `userN` export, project preset rules, empty-map check, derived data, derive step (doc/app_control.md, Painter export)
+- live run passed on Painter 11.0.2 (2026-11-28, `AVIPACK_LIVE_PAINTER=1 cargo test -p avipack-core --test painter_export live_export`). It showed: predefined presets need `list_output_maps(stack)`, and Painter writes no file for `AO_Mixed` without baked AO (now expected, not a warning)
 
 ## spec
 - doc/app_control.md: Painter row
