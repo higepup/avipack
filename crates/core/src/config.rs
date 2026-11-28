@@ -1,0 +1,571 @@
+//! The user's generation config (`avatar.json` in the project's data folder, see doc/storage.md).
+//!
+//! Everything here is what the user decided, or what the default rules guessed and the user can still change
+//! (doc/config.md). What was read from the inputs lives in [`crate::derived`]. Meshes, materials, shape keys
+//! and bones are referenced by their names as derived from the model.
+//!
+//! Every field has a default so a hand-edited file may leave fields out. The JSON schema is generated from
+//! these types into `schema/avatar.schema.json`.
+
+use std::collections::BTreeMap;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::versioned::{self, FormatError};
+
+/// Current `formatVersion` of `avatar.json`.
+pub const FORMAT_VERSION: u32 = 1;
+
+/// The whole `avatar.json`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct AvatarConfig {
+    /// File format version, for migrations.
+    pub format_version: u32,
+    /// Avatar name: Unity folder `Assets/<app>/<name>`, package file names.
+    pub name: String,
+    /// Meshes picked automatically for export that the user turned off.
+    pub excluded_meshes: Vec<String>,
+    /// What each shape key is used for. Keys not listed are unassigned.
+    pub shape_keys: Vec<ShapeKeyConfig>,
+    /// Toggles with several targets or targets other than a single shape key (mesh on/off, material swap).
+    pub toggles: Vec<Toggle>,
+    /// Decimation of exported meshes: mesh name -> settings. Meshes not listed are not decimated.
+    pub decimation: BTreeMap<String, Decimation>,
+    /// Extra copies of meshes, usually decimated, for variants to switch to.
+    pub clones: Vec<MeshClone>,
+    /// Variants of the base avatar. The base itself is not listed and has every override at its default.
+    pub variants: Vec<Variant>,
+    /// PhysBone chains (VRChat) / dynamic bone chains (Resonite).
+    pub physbones: PhysBoneConfig,
+    /// Texture assignment overrides and output settings.
+    pub textures: TextureConfig,
+    /// Resonite-only settings.
+    pub resonite: ResoniteConfig,
+}
+
+impl Default for AvatarConfig {
+    fn default() -> Self {
+        Self {
+            format_version: FORMAT_VERSION,
+            name: String::new(),
+            excluded_meshes: Vec::new(),
+            shape_keys: Vec::new(),
+            toggles: Vec::new(),
+            decimation: BTreeMap::new(),
+            clones: Vec::new(),
+            variants: Vec::new(),
+            physbones: PhysBoneConfig::default(),
+            textures: TextureConfig::default(),
+            resonite: ResoniteConfig::default(),
+        }
+    }
+}
+
+impl AvatarConfig {
+    /// Read `avatar.json`, refusing files from a newer app.
+    pub fn from_json(json: &str) -> Result<Self, FormatError> {
+        versioned::from_json(json, FORMAT_VERSION)
+    }
+
+    /// Write `avatar.json` (pretty-printed).
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).expect("config always serializes")
+    }
+}
+
+// ---------------------------------------------------------------- shape keys
+
+/// The purpose of one shape key.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShapeKeyConfig {
+    /// Mesh the key is on.
+    pub mesh: String,
+    /// Shape key name.
+    pub key: String,
+    /// What the key is used for.
+    pub purpose: ShapeKeyPurpose,
+}
+
+/// What a shape key is used for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum ShapeKeyPurpose {
+    /// Listed in the UI, not used.
+    Unassigned,
+    /// Deliberately not used (the UI stops listing it as unassigned).
+    Ignored,
+    /// One of the VRChat visemes (Avatar Descriptor lip sync).
+    Viseme {
+        /// Which viseme.
+        viseme: Viseme,
+    },
+    /// An eyelid shape of the Avatar Descriptor.
+    Eyelid {
+        /// Which eyelid shape.
+        eyelid: Eyelid,
+    },
+    /// A toggle that moves only this key.
+    Toggle(ShapeKeyToggle),
+    /// A slider (VRChat radial, Resonite cycling value) that moves only this key.
+    Slider(Slider),
+}
+
+/// The 15 VRChat visemes, in the Avatar Descriptor's order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[allow(missing_docs)]
+pub enum Viseme {
+    #[serde(rename = "sil")]
+    Sil,
+    #[serde(rename = "PP")]
+    Pp,
+    #[serde(rename = "FF")]
+    Ff,
+    #[serde(rename = "TH")]
+    Th,
+    #[serde(rename = "DD")]
+    Dd,
+    #[serde(rename = "kk")]
+    Kk,
+    #[serde(rename = "CH")]
+    Ch,
+    #[serde(rename = "SS")]
+    Ss,
+    #[serde(rename = "nn")]
+    Nn,
+    #[serde(rename = "RR")]
+    Rr,
+    #[serde(rename = "aa")]
+    Aa,
+    #[serde(rename = "E")]
+    E,
+    #[serde(rename = "I")]
+    I,
+    #[serde(rename = "O")]
+    O,
+    #[serde(rename = "U")]
+    U,
+}
+
+impl Viseme {
+    /// All visemes in the Avatar Descriptor's order.
+    pub const ALL: [Self; 15] = [
+        Self::Sil,
+        Self::Pp,
+        Self::Ff,
+        Self::Th,
+        Self::Dd,
+        Self::Kk,
+        Self::Ch,
+        Self::Ss,
+        Self::Nn,
+        Self::Rr,
+        Self::Aa,
+        Self::E,
+        Self::I,
+        Self::O,
+        Self::U,
+    ];
+}
+
+/// Eyelid shapes of the Avatar Descriptor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Eyelid {
+    /// Both eyes closed (one key for both).
+    Blink,
+    /// Left eye closed.
+    BlinkLeft,
+    /// Right eye closed.
+    BlinkRight,
+    /// Left lower lid up (looking down).
+    LowerLidLeft,
+    /// Right lower lid up (looking down).
+    LowerLidRight,
+}
+
+/// A toggle on a single shape key.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct ShapeKeyToggle {
+    /// Menu label; empty = the key name without its `_on`/`_off`/`_toggle` suffix.
+    pub label: String,
+    /// Menu group (submenu); empty = the key's Blender section, if any.
+    pub menu: String,
+    /// Key value when the toggle is off.
+    pub off_value: f32,
+    /// Key value when the toggle is on.
+    pub on_value: f32,
+    /// Toggle state the avatar starts in.
+    pub default_on: bool,
+    /// Also hide the faces this key moves with Poiyomi UV tile discard while the key is applied (Unity only).
+    pub uv_discard: bool,
+    /// Keep the state across worlds and avatar changes (VRChat saved parameter).
+    pub saved: bool,
+}
+
+impl Default for ShapeKeyToggle {
+    fn default() -> Self {
+        Self {
+            label: String::new(),
+            menu: String::new(),
+            off_value: 0.0,
+            on_value: 1.0,
+            default_on: false,
+            uv_discard: false,
+            saved: true,
+        }
+    }
+}
+
+/// A slider over a 0-1 value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct Slider {
+    /// Menu label; empty = the key name.
+    pub label: String,
+    /// Menu group (submenu); empty = the key's Blender section, if any.
+    pub menu: String,
+    /// Value the avatar starts with (0-1).
+    pub default_value: f32,
+    /// Resonite only: step of the cycling value per press (doc/mapping.md, sliders).
+    pub resonite_step: f32,
+    /// Keep the value across worlds and avatar changes (VRChat saved parameter).
+    pub saved: bool,
+}
+
+impl Default for Slider {
+    fn default() -> Self {
+        Self {
+            label: String::new(),
+            menu: String::new(),
+            default_value: 0.0,
+            resonite_step: 0.1,
+            saved: true,
+        }
+    }
+}
+
+// ---------------------------------------------------------------- toggles
+
+/// A toggle with any number of targets.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Toggle {
+    /// Menu label, also the toggle's id (unique among toggles).
+    pub label: String,
+    /// Menu group (submenu); empty = top level.
+    #[serde(default)]
+    pub menu: String,
+    /// Toggle state the avatar starts in.
+    #[serde(default)]
+    pub default_on: bool,
+    /// Toggles with the same non-empty group are exclusive: turning one on turns the others off.
+    #[serde(default)]
+    pub exclusive_group: String,
+    /// Keep the state across worlds and avatar changes (VRChat saved parameter).
+    #[serde(default = "yes")]
+    pub saved: bool,
+    /// What changes when the toggle is on.
+    pub actions: Vec<ToggleAction>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// One target of a [`Toggle`], described by its "on" state; "off" is the opposite / the base state.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum ToggleAction {
+    /// Turn a mesh object on or off.
+    Mesh {
+        /// Mesh (or clone) name.
+        mesh: String,
+        /// Whether the mesh is shown while the toggle is on (it is the opposite while off).
+        on: bool,
+    },
+    /// Set a shape key.
+    ShapeKey {
+        /// Mesh the key is on.
+        mesh: String,
+        /// Shape key name.
+        key: String,
+        /// Key value while off.
+        #[serde(default)]
+        off_value: f32,
+        /// Key value while on.
+        #[serde(default = "one")]
+        on_value: f32,
+        /// Also hide the faces the key moves with Poiyomi UV tile discard while applied (Unity only).
+        #[serde(default)]
+        uv_discard: bool,
+    },
+    /// Swap the material in one slot.
+    Material {
+        /// Mesh name.
+        mesh: String,
+        /// Material slot index.
+        slot: u32,
+        /// Material shown while on (the slot's own material while off).
+        material: String,
+    },
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+// ---------------------------------------------------------------- decimation, clones, variants
+
+/// How much a mesh is decimated (in Blender, shape keys kept).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Decimation {
+    /// Share of triangles kept, 0-1 (1 = unchanged).
+    pub ratio: f32,
+}
+
+/// A copy of a mesh exported next to the source, usually decimated, for variants.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MeshClone {
+    /// Clone name (unique among meshes and clones).
+    pub name: String,
+    /// Source mesh.
+    pub source: String,
+    /// Decimation of the clone; none = an exact copy.
+    #[serde(default)]
+    pub decimation: Option<Decimation>,
+    /// Whether the clone is shown in the base avatar (normally off; variants turn it on).
+    #[serde(default)]
+    pub enabled: bool,
+}
+
+/// A variant: overrides on the base avatar (a Unity prefab variant, one Resonite package).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Variant {
+    /// Variant name (prefab / package name), unique.
+    pub name: String,
+    /// Mesh or clone name -> shown. Meshes not listed keep the base state.
+    #[serde(default)]
+    pub meshes: BTreeMap<String, bool>,
+    /// Toggle label (or shape key toggle `<mesh>/<key>`) -> starts on. Not listed = base default.
+    #[serde(default)]
+    pub toggle_defaults: BTreeMap<String, bool>,
+    /// Produce this variant for Unity.
+    #[serde(default = "yes")]
+    pub unity: bool,
+    /// Produce this variant for Resonite.
+    #[serde(default = "yes")]
+    pub resonite: bool,
+}
+
+// ---------------------------------------------------------------- physbones
+
+/// PhysBone setup.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct PhysBoneConfig {
+    /// The chains. Filled by the default rules (Unity project, or guessed from bone names), then edited.
+    pub chains: Vec<PhysBoneChain>,
+    /// Colliders the chains refer to by name.
+    pub colliders: Vec<PhysBoneCollider>,
+}
+
+/// Where a chain came from (shown in the UI).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ChainOrigin {
+    /// Added or edited by the user.
+    #[default]
+    User,
+    /// Taken over from the Unity project.
+    UnityProject,
+    /// Guessed from bone names.
+    Guessed,
+}
+
+/// Kind of chain, picks the preset of guessed settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[allow(missing_docs)]
+pub enum ChainKind {
+    Hair,
+    Tail,
+    Ear,
+    Skirt,
+    Breast,
+    #[default]
+    Other,
+}
+
+/// One PhysBone (one chain root).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PhysBoneChain {
+    /// Root bone; the chain is the root and its children.
+    pub root_bone: String,
+    /// Bones under the root left out of the chain.
+    #[serde(default)]
+    pub ignored_bones: Vec<String>,
+    /// Kind of chain.
+    #[serde(default)]
+    pub kind: ChainKind,
+    /// Where the chain came from.
+    #[serde(default)]
+    pub origin: ChainOrigin,
+    /// Physics settings (PhysBone "Simplified" integration values).
+    #[serde(default)]
+    pub settings: PhysBoneSettings,
+    /// Names of the colliders in [`PhysBoneConfig::colliders`] this chain collides with.
+    #[serde(default)]
+    pub colliders: Vec<String>,
+}
+
+/// PhysBone settings; doc/mapping.md converts them for Resonite.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct PhysBoneSettings {
+    /// Pull, 0-1.
+    pub pull: f32,
+    /// Spring / Momentum, 0-1.
+    pub spring: f32,
+    /// Stiffness, 0-1.
+    pub stiffness: f32,
+    /// Gravity, 0-1 (world down).
+    pub gravity: f32,
+    /// Collision radius in metres.
+    pub radius: f32,
+    /// Max stretch (0 = none).
+    pub max_stretch: f32,
+    /// Allow grabbing.
+    pub allow_grabbing: bool,
+    /// Allow collision with the own body.
+    pub allow_self_collision: bool,
+}
+
+impl Default for PhysBoneSettings {
+    /// The VRChat PhysBone component's defaults.
+    fn default() -> Self {
+        Self {
+            pull: 0.2,
+            spring: 0.2,
+            stiffness: 0.2,
+            gravity: 0.0,
+            radius: 0.0,
+            max_stretch: 0.0,
+            allow_grabbing: true,
+            allow_self_collision: false,
+        }
+    }
+}
+
+/// A PhysBone collider on a bone.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PhysBoneCollider {
+    /// Collider name (unique), referenced by chains.
+    pub name: String,
+    /// Bone the collider sits on.
+    pub bone: String,
+    /// Shape.
+    pub shape: ColliderShape,
+    /// Offset from the bone in metres (x, y, z).
+    #[serde(default)]
+    pub offset: [f32; 3],
+}
+
+/// Collider shape. Resonite only has spheres (doc/mapping.md).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum ColliderShape {
+    /// Sphere.
+    Sphere {
+        /// Radius in metres.
+        radius: f32,
+    },
+    /// Capsule along the bone's Y axis.
+    Capsule {
+        /// Radius in metres.
+        radius: f32,
+        /// Height in metres.
+        height: f32,
+    },
+    /// Plane (dropped for Resonite).
+    Plane,
+}
+
+// ---------------------------------------------------------------- textures
+
+/// Texture assignment overrides and output settings.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct TextureConfig {
+    /// Material name -> what feeds it, replacing the automatic match for that material.
+    pub assignments: BTreeMap<String, TextureAssignment>,
+    /// Output settings.
+    pub output: TextureOutput,
+}
+
+/// A user's texture choice for one material.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct TextureAssignment {
+    /// Texture set (from a `.spp` or grouped loose files) for the material; empty = keep the automatic one.
+    pub texture_set: String,
+    /// Single maps set or replaced by hand: role -> texture file path.
+    pub maps: BTreeMap<crate::derived::TextureRole, String>,
+    /// Use no textures for this material at all.
+    pub none: bool,
+}
+
+/// Texture output settings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct TextureOutput {
+    /// Unity import max size for every texture, in pixels.
+    pub unity_max_size: u32,
+    /// Per-texture overrides: output file name -> Unity max size.
+    pub unity_max_size_per_texture: BTreeMap<String, u32>,
+    /// Also write the loose PNG textures (and FBX) to the output folder.
+    pub write_loose_files: bool,
+}
+
+impl Default for TextureOutput {
+    fn default() -> Self {
+        Self {
+            unity_max_size: 2048,
+            unity_max_size_per_texture: BTreeMap::new(),
+            write_loose_files: false,
+        }
+    }
+}
+
+// ---------------------------------------------------------------- resonite
+
+/// Resonite-only settings.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct ResoniteConfig {
+    /// Shader for every material not listed in `materialShaders`.
+    pub shader: ResoniteShader,
+    /// Material name -> shader.
+    pub material_shaders: BTreeMap<String, ResoniteShader>,
+}
+
+/// Resonite material shader (doc/mapping.md, materials).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ResoniteShader {
+    /// `XiexeToonMaterial`.
+    #[default]
+    XiexeToon,
+    /// `PBS_Metallic` / `PBS_DualSidedMetallic`.
+    PbsMetallic,
+    /// `PBS_Specular` / `PBS_DualSidedSpecular`.
+    PbsSpecular,
+}
