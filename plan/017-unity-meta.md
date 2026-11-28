@@ -1,5 +1,5 @@
 # 017 unity import settings (.meta)
-status: todo
+status: in progress
 depends: 016
 
 ## goal
@@ -15,3 +15,7 @@ Write the `.meta` import settings so assets import correctly without the user to
 ## spec
 - doc/app_control.md: Unity row
 - doc/config.md: textures
+
+## notes
+- `.meta` writers, humanoid mapping and warnings done (`avipack_core::unity::meta`, unit tests with pinned output in `crates/core/src/unity/meta/testdata/`); decisions in doc/app_control.md (import settings)
+- **still open**: the import check in Unity 2022.3 and Unity 6 (tasks 027 / 028; the test projects aren't installed yet). Verify there: the avatar builds from an empty `skeleton` (else write the rest pose), the 2022.3 serialization imports unchanged in Unity 6, and the fileIDs `100100000` / `9000000`
