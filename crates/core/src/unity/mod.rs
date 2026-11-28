@@ -1,0 +1,10 @@
+//! Unity output: the `.unitypackage` container and the GUIDs of its assets.
+//!
+//! Unity is never launched or connected to (doc/app_control.md, Unity row). The app writes finished asset files
+//! into a package that the user imports; reimports overwrite in place because every asset keeps its GUID.
+
+pub mod guid;
+pub mod package;
+
+pub use guid::{GuidError, UnityGuid};
+pub use package::{AvatarPackage, Meta, PackageEntry, PackageError, read_package};
