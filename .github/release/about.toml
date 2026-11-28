@@ -28,3 +28,9 @@ targets = [
 ]
 ignore-dev-dependencies = true
 ignore-build-dependencies = false
+
+# Per-crate exceptions: licenses accepted for one crate only.
+# option-ext (via directories -> dirs-sys): MPL-2.0 is file-level copyleft; used unmodified, its license text is in
+# THIRD-PARTY-LICENSES.html and its source is on crates.io, so it can ship in an MIT binary.
+[option-ext]
+accepted = ["MPL-2.0"]

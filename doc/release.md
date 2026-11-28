@@ -41,7 +41,7 @@ The draft is checked by hand (notes, assets) and then published. Only published 
 `.github/workflows/ci.yml` runs on every push and pull request: fmt, build, test and clippy (`-D warnings`) on
 Windows, Ubuntu 22.04 and macOS, and a `licenses` job that runs cargo-about, so a dependency under a license not
 in `about.toml` fails at once rather than at release time. Add a license to `accepted` only after checking that it
-allows shipping in an MIT binary.
+allows shipping in an MIT binary. A license that fits only one crate goes in a per-crate table instead (now: `option-ext`, MPL-2.0, pulled in by `directories`).
 
 ## updater key (one-time setup)
 The updater checks minisign signatures (distribution.md, updates). The key pair is made once, on the release
