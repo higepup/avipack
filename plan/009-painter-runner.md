@@ -1,5 +1,5 @@
 # 009 painter runner
-status: in progress
+status: done
 depends: 004
 
 ## goal
@@ -18,4 +18,4 @@ Start our own Painter instance safely and open a copy of the user's .spp.
 
 ## notes
 - refusal path tested live (user's Painter had remote scripting on); launch / PID / copy / close covered with `fake_painter.py`
-- still open before `done`: run `AVIPACK_LIVE_PAINTER=1 cargo test -p avipack-core --test painter_session live_full_session` with no Painter holding port 60041 (checks the real startup, `is_in_edition_state`, quit through Qt, and whether Painter's PID is the launched process)
+- full live session passed with Painter 11.0.2 on Windows (2026-11-28, `AVIPACK_LIVE_PAINTER=1 cargo test -p avipack-core --test painter_session live_full_session`, about 32 s): own instance launched, PID check, throwaway project created and copied, copy opened, closed without saving, Painter quit through Qt, port free afterwards. Painter runs as the launched process itself (no launcher), so the exact PID match holds
