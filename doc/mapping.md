@@ -23,6 +23,8 @@ One VRChat PhysBone (one chain root) becomes one `DynamicBoneChain` on the same 
 | Gravity Falloff, Immobile, limits (angle, hinge, polar), posing | none | dropped; warning in the UI |
 
 ## toggles
+Toggles and sliders excluded for a platform (doc/config.md, excluding toggles) are not converted: only their start state is baked in.
+
 In Unity every toggle and slider is a VRCFury Toggle component (VRCFury builds the animator, menu and parameters, and compresses parameters, so the 256-bit limit is not our problem).
 
 In Resonite a toggle is a menu item that flips a bool, and drivers that follow that bool. No ProtoFlux needed:

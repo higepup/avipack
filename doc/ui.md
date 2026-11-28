@@ -12,6 +12,8 @@
 - unity project folder : optional
     - used to reuse existing GUIDs and settings; without it nothing is derived from unity
 ## config
+- targets: Unity (VRChat) and Resonite, as two switches at the top of the project (at least one on); a target that is off hides its editors, result views and warnings everywhere
+- toggles: per toggle / slider the platforms it is built for, and per platform a switch "set up toggles myself" that leaves them all out (doc/config.md)
 - show the config that the user can edit
 - the meshes picked for export, with a checkbox per mesh to exclude it
 - texture output: unity max size (default 2048), per texture or for all

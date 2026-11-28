@@ -46,6 +46,8 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 030 | [updater](030-updater.md) | distribution | 001 |
 | 031 | [release builds](031-release-builds.md) | distribution | 001 |
 | 032 | [quest variants (low priority)](032-quest-variants.md) | later | 019 |
+| 034 | [platform targets and toggle exclusion](034-targets-toggle-exclusion.md) | rules | 025, 033 |
+| 035 | [live toggle setup through ResoniteLink (later)](035-resonitelink-setup.md) | later | 023 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
