@@ -21,7 +21,8 @@ What the app is built for: the platforms it runs on, the tools it reads from and
 | Output formats | FBX, textures (PNG), `.unitypackage`, one `.resonitepackage` per variant |
 | Config formats | JSON |
 | Embedded scripting | Python (Blender, Painter). No scripts in Unity: every Unity asset is written as a finished file |
-| Not used | MCP, live connections to Unity or Resonite |
+| Targets per project | Unity (VRChat), Resonite, or both (default); at least one. A project for one platform only generates, shows and warns about nothing for the other |
+| Not used | MCP, live connections to Unity or Resonite (a later, optional ResoniteLink tool is task 035) |
 # rules
 dont edit input files that the user gives
 
