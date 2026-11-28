@@ -71,6 +71,23 @@ impl Blender {
         work_dir: &Path,
         options: &RunOptions,
     ) -> Result<ScriptOutput<R>, ToolError> {
+        self.run_with_modules(script, &[], blend, args, work_dir, options)
+    }
+
+    /// [`run`](Self::run), with `modules` (shared Python modules such as `avipack_scene.py`) written next to the
+    /// script, where it can import them (the bootstrap puts the work folder on `sys.path`).
+    pub fn run_with_modules<A: Serialize + ?Sized, R: DeserializeOwned>(
+        &self,
+        script: &Script<'_>,
+        modules: &[Script<'_>],
+        blend: Option<&Path>,
+        args: &A,
+        work_dir: &Path,
+        options: &RunOptions,
+    ) -> Result<ScriptOutput<R>, ToolError> {
+        for module in modules {
+            write_work_file(work_dir, module.name, module.code)?;
+        }
         let args_json = serde_json::to_string(args).map_err(|e| ToolError::BadResult {
             message: format!("arguments can't be written as JSON: {e}"),
             log: String::new(),

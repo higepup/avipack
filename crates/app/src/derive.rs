@@ -314,6 +314,7 @@ mod tests {
         let codes = avipack_core::model::WARNING_CODES
             .iter()
             .chain(avipack_core::derive::WARNING_CODES)
+            .chain(avipack_core::model::export::WARNING_CODES)
             .chain(&["warn-texture-unassigned"]);
         for k in codes {
             assert!(i18n.has(k), "{k} missing from locales/en");
