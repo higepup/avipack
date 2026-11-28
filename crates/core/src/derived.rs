@@ -32,6 +32,8 @@ pub struct DerivedData {
     pub assignments: Vec<MaterialAssignment>,
     /// Everything the UI should point out: unassigned textures, unknown files, dropped features.
     pub warnings: Vec<Warning>,
+    /// Read from the optional Unity project folder; none without one.
+    pub unity_project: Option<UnityProjectData>,
 }
 
 impl Default for DerivedData {
@@ -43,6 +45,7 @@ impl Default for DerivedData {
             texture_files: Vec::new(),
             assignments: Vec::new(),
             warnings: Vec::new(),
+            unity_project: None,
         }
     }
 }
@@ -492,4 +495,185 @@ pub enum Subject {
         /// Image path.
         path: String,
     },
+}
+
+// ---------------------------------------------------------------- unity project
+
+/// What was read from the optional Unity project folder (`avipack_core::unity::project`). Nothing in the project
+/// is ever written.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UnityProjectData {
+    /// Absolute path of the project folder.
+    pub path: String,
+    /// Unity editor version from `ProjectSettings/ProjectVersion.txt` (e.g. `2022.3.22f1`).
+    pub editor_version: Option<String>,
+    /// Installed packages the generated package depends on.
+    pub dependencies: Vec<InstalledDependency>,
+    /// Script references of the VRChat components as the project's prefabs use them, to compare with the ones the
+    /// app ships.
+    pub scripts: Vec<ScriptRef>,
+    /// Every avatar (VRChat Avatar Descriptor) found in the project's prefabs and scenes.
+    pub avatars: Vec<UnityAvatarRef>,
+    /// The avatar matched to this project's avatar, read in full; none if no avatar matched.
+    pub avatar: Option<UnityAvatar>,
+    /// Project path -> GUID of every asset under `Assets/<display name>` (earlier imports of the app's package),
+    /// so a new package overwrites them in place.
+    pub guids: BTreeMap<String, String>,
+}
+
+/// A package the generated `.unitypackage` depends on.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum UnityDependency {
+    /// VRChat Avatars SDK (`com.vrchat.avatars`).
+    VrchatAvatars,
+    /// VRChat Base SDK (`com.vrchat.base`, holds the PhysBones).
+    VrchatBase,
+    /// VRCFury (`com.vrcfury.vrcfury`).
+    Vrcfury,
+    /// Poiyomi Toon, free (`com.poiyomi.toon`).
+    PoiyomiToon,
+    /// Poiyomi Pro (`com.poiyomi.pro`); materials made for the free version work with it.
+    PoiyomiPro,
+    /// A value this app doesn't know.
+    #[serde(other)]
+    Unknown,
+}
+
+/// How a dependency is installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum DependencySource {
+    /// Listed in `Packages/vpm-manifest.json` (VRChat Creator Companion).
+    Vpm,
+    /// Listed in `Packages/manifest.json` (Unity Package Manager).
+    Upm,
+    /// A package folder under `Packages/` not listed in either manifest.
+    Embedded,
+    /// Imported into `Assets/` from a `.unitypackage`.
+    Assets,
+}
+
+/// One installed dependency.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledDependency {
+    /// Which dependency.
+    pub dependency: UnityDependency,
+    /// Package id (`com.vrchat.avatars`, ...).
+    pub package: String,
+    /// Installed version; none when it could not be read.
+    #[serde(default)]
+    pub version: Option<String>,
+    /// How it is installed.
+    pub source: DependencySource,
+    /// Project path of the package folder (`Packages/com.vrchat.avatars`, `Assets/_PoiyomiShaders`).
+    #[serde(default)]
+    pub path: String,
+}
+
+/// A component's `m_Script` reference as found in the project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ScriptRef {
+    /// Component (`VRCAvatarDescriptor`, `VRCPhysBone`, `VRCPhysBoneCollider`).
+    pub component: String,
+    /// Script or DLL GUID.
+    pub guid: String,
+    /// File id inside it (`11500000` for a script file, a hash for a class in a DLL).
+    pub file_id: i64,
+}
+
+/// An avatar found in the project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UnityAvatarRef {
+    /// Project path of the prefab or scene (`Assets/.../Avatar.prefab`).
+    pub file: String,
+    /// Name of the GameObject with the Avatar Descriptor.
+    pub root: String,
+}
+
+/// One avatar of the Unity project, read in full.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UnityAvatar {
+    /// Project path of the prefab or scene.
+    pub file: String,
+    /// Name of the GameObject with the Avatar Descriptor.
+    pub root: String,
+    /// Project paths of the model files (FBX, ...) the avatar instantiates.
+    pub models: Vec<String>,
+    /// Its PhysBones and colliders (chains have origin `unityProject`).
+    pub physbones: crate::config::PhysBoneConfig,
+    /// Materials the avatar uses, each once.
+    pub materials: Vec<UnityMaterial>,
+    /// Materials on renderers, per slot.
+    pub renderer_slots: Vec<UnityRendererSlot>,
+    /// Material remaps in the models' import settings (model material name -> project material).
+    pub model_remaps: Vec<UnityMaterialRemap>,
+}
+
+/// A Unity material (`.mat`).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UnityMaterial {
+    /// Material GUID.
+    pub guid: String,
+    /// Project path; empty if the GUID is not in the project.
+    pub path: String,
+    /// Material name.
+    pub name: String,
+    /// Shader name (`.poiyomi/Poiyomi Toon`, `Hidden/Locked/...`), or `builtin:<fileID>` for a built-in shader;
+    /// empty when the shader is not in the project.
+    pub shader: String,
+    /// Project path of the shader file, if it is in the project.
+    pub shader_path: Option<String>,
+    /// The shader is a Poiyomi shader (also a locked one).
+    pub poiyomi: bool,
+    /// Texture property (`_MainTex`, `_BumpMap`, ...) -> texture; only properties with a texture.
+    pub textures: BTreeMap<String, UnityTexture>,
+    /// Float properties.
+    pub floats: BTreeMap<String, f32>,
+    /// Colour properties (r, g, b, a).
+    pub colors: BTreeMap<String, [f32; 4]>,
+}
+
+/// A texture referenced by a material.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UnityTexture {
+    /// Texture GUID.
+    pub guid: String,
+    /// Project path; none if the GUID is not in the project.
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+/// The material on one renderer slot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UnityRendererSlot {
+    /// Renderer's GameObject name; none if it could not be resolved (an object inside a model file).
+    #[serde(default)]
+    pub renderer: Option<String>,
+    /// Slot index.
+    pub slot: u32,
+    /// Material GUID (see [`UnityAvatar::materials`]).
+    pub material: String,
+}
+
+/// A model import setting that remaps one of the model's materials to a project material.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UnityMaterialRemap {
+    /// Project path of the model.
+    pub model: String,
+    /// Material name inside the model (the Blender material name).
+    pub source: String,
+    /// Material GUID.
+    pub material: String,
 }
