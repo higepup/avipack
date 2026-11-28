@@ -28,3 +28,4 @@ zip = { version = "2", default-features = false, features = ["deflate-flate2", "
 [dev-dependencies]
 minisign = "0.10.0"
 tempfile = "3.27.0"
+serde_yaml = "0.9.34"

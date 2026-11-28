@@ -1,0 +1,216 @@
+//! ModelImporter settings of the avatar FBX.
+
+use std::fmt::Write as _;
+
+use super::humanoid::{HumanoidMap, map_humanoid};
+use super::yaml_str;
+use crate::derived::{ModelData, Severity, Warning};
+use crate::unity::Meta;
+
+/// fileID of the model prefab inside an imported FBX (`{fileID: 100100000, guid: <fbx>, type: 3}`), the source
+/// of the avatar prefab (task 019).
+pub const MODEL_PREFAB_FILE_ID: i64 = 100100000;
+/// fileID of the Avatar that the ModelImporter creates from the model (`m_Avatar` of the Animator).
+pub const MODEL_AVATAR_FILE_ID: i64 = 9000000;
+
+/// The rig the FBX imports with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Rig {
+    /// No armature: no avatar.
+    None,
+    /// Generic avatar from the model (the rig could not be mapped to a humanoid).
+    Generic,
+    /// Humanoid avatar with this bone mapping.
+    Humanoid(HumanoidMap),
+}
+
+/// Import settings of the avatar FBX.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelImport {
+    pub rig: Rig,
+    /// Scale factor on top of the file's units. The FBX is exported in metres (doc/generation.md), so 1.
+    pub global_scale: f32,
+    /// Mesh Read/Write enabled (costs memory; nothing in the avatar needs it so far).
+    pub readable: bool,
+}
+
+impl ModelImport {
+    /// Settings for the exported model: humanoid if its armature maps, else generic. The warnings say why a rig
+    /// is not humanoid and which optional bones were left out.
+    pub fn for_model(model: &ModelData) -> (Self, Vec<Warning>) {
+        let (rig, warnings) = match &model.armature {
+            None => (
+                Rig::None,
+                vec![Warning {
+                    severity: Severity::Warning,
+                    code: "warn-model-no-armature".into(),
+                    args: Default::default(),
+                    subject: None,
+                }],
+            ),
+            Some(armature) => match map_humanoid(armature) {
+                (Some(map), w) => (Rig::Humanoid(map), w),
+                (None, w) => (Rig::Generic, w),
+            },
+        };
+        (
+            Self {
+                rig,
+                global_scale: 1.0,
+                readable: false,
+            },
+            warnings,
+        )
+    }
+}
+
+/// The `.meta` importer settings of the FBX.
+///
+/// - materials: not imported (`materialImportMode: 0`); the prefab sets the Poiyomi materials on the renderers
+/// - blendshapes imported, blendshape normals not (`None`, smaller meshes; the visemes and toggles look the same)
+/// - file units used, no axis baking, hierarchy kept, fileIDs from the object names (`fileIdsGeneration: 2`) so
+///   they stay the same between exports
+/// - no animation, cameras or lights; rig: humanoid with the bone mapping, generic or none ([`Rig`]). The
+///   skeleton (rest pose) is left empty so Unity takes the model's own pose
+pub fn model_meta(m: &ModelImport) -> Meta {
+    let (animation_type, avatar_setup) = match m.rig {
+        Rig::None => (0, 0),
+        Rig::Generic => (2, 1),
+        Rig::Humanoid(_) => (3, 1),
+    };
+    let mut human = String::new();
+    match &m.rig {
+        Rig::Humanoid(map) if !map.is_empty() => {
+            human.push('\n');
+            for (bone, name) in map.iter() {
+                let _ = write!(
+                    human,
+                    "    - boneName: {}
+      humanName: {}
+      limit:
+        min: {{x: 0, y: 0, z: 0}}
+        max: {{x: 0, y: 0, z: 0}}
+        value: {{x: 0, y: 0, z: 0}}
+        length: 0
+        modified: 0
+",
+                    yaml_str(name),
+                    yaml_str(&bone.unity_name()),
+                );
+            }
+        }
+        _ => human.push_str(" []\n"),
+    }
+    let readable = u8::from(m.readable);
+    let scale = m.global_scale;
+    Meta::Importer(format!(
+        "ModelImporter:
+  serializedVersion: 22200
+  internalIDToNameTable: []
+  externalObjects: {{}}
+  materials:
+    materialImportMode: 0
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  animations:
+    legacyGenerateAnimations: 4
+    bakeSimulation: 0
+    resampleCurves: 1
+    optimizeGameObjects: 0
+    removeConstantScaleCurves: 0
+    motionNodeName: {e}
+    rigImportErrors: {e}
+    rigImportWarnings: {e}
+    animationImportErrors: {e}
+    animationImportWarnings: {e}
+    animationRetargetingWarnings: {e}
+    animationDoRetargetingWarnings: 0
+    importAnimatedCustomProperties: 0
+    importConstraints: 0
+    animationCompression: 1
+    animationRotationError: 0.5
+    animationPositionError: 0.5
+    animationScaleError: 0.5
+    animationWrapMode: 0
+    extraExposedTransformPaths: []
+    extraUserProperties: []
+    clipAnimations: []
+    isReadable: {readable}
+  meshes:
+    lODScreenPercentages: []
+    globalScale: {scale}
+    meshCompression: 0
+    addColliders: 0
+    useSRGBMaterialColor: 1
+    sortHierarchyByName: 1
+    importPhysicalCameras: 0
+    importVisibility: 0
+    importBlendShapes: 1
+    importCameras: 0
+    importLights: 0
+    nodeNameCollisionStrategy: 1
+    fileIdsGeneration: 2
+    swapUVChannels: 0
+    generateSecondaryUV: 0
+    useFileUnits: 1
+    keepQuads: 0
+    weldVertices: 1
+    bakeAxisConversion: 0
+    preserveHierarchy: 0
+    skinWeightsMode: 0
+    maxBonesPerVertex: 4
+    minBoneWeight: 0.001
+    optimizeBones: 1
+    meshOptimizationFlags: -1
+    indexFormat: 0
+    secondaryUVAngleDistortion: 8
+    secondaryUVAreaDistortion: 15.000001
+    secondaryUVHardAngle: 88
+    secondaryUVMarginMethod: 1
+    secondaryUVMinLightmapResolution: 40
+    secondaryUVMinObjectScale: 1
+    secondaryUVPackMargin: 4
+    useFileScale: 1
+    strictVertexDataChecks: 0
+  tangentSpace:
+    normalSmoothAngle: 60
+    normalImportMode: 0
+    tangentImportMode: 3
+    normalCalculationMode: 4
+    legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 0
+    blendShapeNormalImportMode: 2
+    normalSmoothingSource: 0
+  referencedClips: []
+  importAnimation: 0
+  humanDescription:
+    serializedVersion: 3
+    human:{human}    skeleton: []
+    armTwist: 0.5
+    foreArmTwist: 0.5
+    upperLegTwist: 0.5
+    legTwist: 0.5
+    armStretch: 0.05
+    legStretch: 0.05
+    feetSpacing: 0
+    globalScale: 1
+    rootMotionBoneName: {e}
+    hasTranslationDoF: 0
+    hasExtraRoot: 0
+    skeletonHasParents: 1
+  lastHumanDescriptionAvatarSource: {{instanceID: 0}}
+  autoGenerateAvatarMappingIfUnspecified: 0
+  animationType: {animation_type}
+  humanoidOversampling: 1
+  avatarSetup: {avatar_setup}
+  addHumanoidExtraRootOnlyWhenUsingAvatar: 1
+  importBlendShapeDeformPercent: 1
+  remapMaterialsIfMaterialImportModeIsNone: 0
+  additionalBone: 0
+  userData: {e}
+  assetBundleName: {e}
+  assetBundleVariant: {e}
+",
+        e = ""
+    ))
+}
