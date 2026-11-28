@@ -1,26 +1,30 @@
 //! The derive step: reads the inputs and produces `derived.json` (doc/generation.md).
 //!
-//! **Seam**: the UI only knows [`Deriver`]. The real implementation (Blender derive, task 005; Painter export,
-//! task 010; texture ingest, task 011; Unity project reader, task 015) lives in `avipack-core` and replaces
-//! [`StubDeriver`] in [`default_deriver`]. Until then the stub hashes the inputs for real, pretends to run the
-//! tools and returns sample warnings, so the progress, cancel and warning display can be used.
+//! **Seam**: the UI only knows [`Deriver`]. The real work is `avipack_core::derive` ([`CoreDeriver`] adapts it to
+//! the job's progress and cancel); tests use a fake ([`StubDeriver`]) that needs no Blender.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
-use avipack_core::derived::{DerivedData, Severity, Subject, Warning};
-use avipack_core::storage::{InputRecord, Inputs};
+use avipack_core::derive::{self, DeriveError, Step};
+use avipack_core::derived::DerivedData;
+use avipack_core::model::ModelError;
+use avipack_core::storage::Inputs;
+use avipack_core::tools::ToolError;
 
 use crate::inputs::InputSet;
 use crate::jobs::{JobContext, JobError, Message};
 
 /// Everything the derive step needs, copied so it can run on its own thread.
 #[derive(Clone, Debug)]
-#[allow(dead_code)] // the stub only reads the inputs; the real deriver (task 005) uses the rest
+#[allow(dead_code)] // `painter` is read once Painter projects are derived (task 010)
 pub struct DeriveRequest {
     pub inputs: InputSet,
     /// `inputs.json` from the last derive: unchanged inputs can be skipped.
     pub previous: Inputs,
+    /// `derived.json` from the last derive, whose model data is kept while the model is unchanged.
+    pub previous_derived: Option<DerivedData>,
+    /// The project's display name, to find the avatar in a Unity project.
+    pub avatar_name: String,
     /// Tool paths from the settings; `None` = auto-detect.
     pub blender: Option<PathBuf>,
     pub painter: Option<PathBuf>,
@@ -42,32 +46,115 @@ pub trait Deriver: Send + Sync {
 
 /// The deriver the app uses.
 pub fn default_deriver() -> std::sync::Arc<dyn Deriver> {
-    std::sync::Arc::new(StubDeriver {
-        tool_step: Duration::from_millis(80),
+    std::sync::Arc::new(CoreDeriver)
+}
+
+/// Runs `avipack_core::derive`.
+pub struct CoreDeriver;
+
+impl Deriver for CoreDeriver {
+    fn derive(&self, req: &DeriveRequest, ctx: &JobContext) -> Result<DeriveResult, JobError> {
+        let core_req = derive::Request {
+            model: req.inputs.model.clone(),
+            textures: req.inputs.textures.clone(),
+            unity_project: req.inputs.unity_project.clone(),
+            avatar_name: req.avatar_name.clone(),
+            previous_inputs: req.previous.clone(),
+            previous: req.previous_derived.clone(),
+            blender: req.blender.clone(),
+            cache_dir: req.cache_dir.clone(),
+        };
+        ctx.check_cancel()?;
+        let cancel = ctx.cancel_flag();
+        let outcome = derive::run(&core_req, &cancel, &mut |fraction, step| {
+            ctx.progress(Some(fraction), step_message(&step));
+        })
+        .map_err(job_error)?;
+        Ok(DeriveResult {
+            derived: outcome.derived,
+            inputs: outcome.inputs,
+        })
+    }
+}
+
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
+}
+
+fn step_message(step: &Step) -> Message {
+    match step {
+        Step::Hashing(p) => Message::new("derive-step-hashing").arg("file", file_name(p)),
+        Step::FindingBlender => Message::new("derive-step-finding-blender"),
+        Step::Model(p) => Message::new("derive-step-model").arg("file", file_name(p)),
+        Step::ModelUnchanged(p) => {
+            Message::new("derive-step-model-unchanged").arg("file", file_name(p))
+        }
+        Step::Textures => Message::new("derive-step-textures"),
+        Step::UnityProject(p) => Message::new("derive-step-unity").arg("file", file_name(p)),
+    }
+}
+
+fn job_error(e: DeriveError) -> JobError {
+    JobError::Failed(match e {
+        DeriveError::Cancelled => return JobError::Cancelled,
+        DeriveError::NoModel => Message::new("derive-error-no-model"),
+        DeriveError::Input { path, source } => Message::new("derive-error-input")
+            .arg("file", path.display().to_string())
+            .arg("detail", source.to_string()),
+        DeriveError::NoBlender => Message::new("derive-error-no-blender"),
+        DeriveError::UnsupportedBlender { exe, version } => {
+            Message::new("derive-error-blender-unsupported")
+                .arg("version", version)
+                .arg("file", exe.display().to_string())
+        }
+        DeriveError::Model { path, source } => Message::new("derive-error-model")
+            .arg("file", file_name(&path))
+            .arg("detail", model_detail(&source)),
+        DeriveError::Storage(e) => Message::new("derive-error-cache").arg("detail", e.to_string()),
     })
 }
 
-/// Placeholder until task 005 (see the module docs).
-pub struct StubDeriver {
-    /// Pause per pretend tool step, so progress and cancel can be seen.
-    pub tool_step: Duration,
+/// A short reason for a failed Blender run: the Python error, or the end of Blender's output.
+fn model_detail(e: &ModelError) -> String {
+    let tail = |log: &str| {
+        let lines: Vec<&str> = log.lines().filter(|l| !l.trim().is_empty()).collect();
+        lines[lines.len().saturating_sub(6)..].join("\n")
+    };
+    match e {
+        ModelError::Tool(ToolError::ScriptFailed { error, .. }) => error.clone(),
+        ModelError::Tool(ToolError::NoResult { exit_code, log }) => {
+            format!("exit code {exit_code:?}\n{}", tail(log))
+        }
+        other => other.to_string(),
+    }
 }
 
+/// A fake deriver for tests: hashes the inputs for real and returns sample warnings, no Blender needed.
+#[cfg(test)]
+pub struct StubDeriver {
+    /// Pause per pretend tool step, so progress and cancel can be seen.
+    pub tool_step: std::time::Duration,
+}
+
+#[cfg(test)]
 impl Deriver for StubDeriver {
     fn derive(&self, req: &DeriveRequest, ctx: &JobContext) -> Result<DeriveResult, JobError> {
+        use avipack_core::derived::{Severity, Subject, Warning};
+        use avipack_core::storage::InputRecord;
+
         let model = req
             .inputs
             .model
             .clone()
             .ok_or(JobError::Failed(Message::new("derive-error-no-model")))?;
-        let paths: Vec<PathBuf> = req.inputs.paths().cloned().collect();
-        let total = paths.len() as f32 + 1.0;
-
         let mut inputs = Inputs::default();
-        for (i, path) in paths.iter().enumerate() {
+        for path in req.inputs.paths() {
             ctx.check_cancel()?;
             ctx.progress(
-                Some(i as f32 / total * 0.5),
+                Some(0.0),
                 Message::new("derive-step-hashing").arg("file", file_name(path)),
             );
             let record = InputRecord::from_path(path).map_err(|e| {
@@ -79,96 +166,64 @@ impl Deriver for StubDeriver {
             })?;
             inputs.upsert(record);
         }
-
-        const TOOL_STEPS: u32 = 20;
-        for i in 0..TOOL_STEPS {
+        for i in 0..20 {
             ctx.check_cancel()?;
             ctx.progress(
-                Some(0.5 + i as f32 / TOOL_STEPS as f32 * 0.5),
+                Some(0.5 + i as f32 / 40.0),
                 Message::new("derive-step-model").arg("file", file_name(&model)),
             );
             std::thread::sleep(self.tool_step);
         }
         ctx.check_cancel()?;
-
-        let derived = DerivedData {
-            warnings: sample_warnings(&req.inputs),
-            ..Default::default()
+        let w = |severity, code: &str, args: &[(&str, String)], subject| Warning {
+            severity,
+            code: code.to_owned(),
+            args: args
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), v.clone()))
+                .collect(),
+            subject,
         };
-        Ok(DeriveResult { derived, inputs })
-    }
-}
-
-fn file_name(path: &std::path::Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |n| n.to_string_lossy().into_owned(),
-    )
-}
-
-fn warning(
-    severity: Severity,
-    code: &str,
-    args: &[(&str, String)],
-    subject: Option<Subject>,
-) -> Warning {
-    Warning {
-        severity,
-        code: code.to_owned(),
-        args: args
+        let mut warnings: Vec<Warning> = req
+            .inputs
+            .textures
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), v.clone()))
-            .collect(),
-        subject,
-    }
-}
-
-/// Sample warnings, one of each severity, so the display can be checked. Their keys are in `locales/en`.
-fn sample_warnings(inputs: &InputSet) -> Vec<Warning> {
-    let mut out = vec![warning(Severity::Info, "warn-stub-derive", &[], None)];
-    for t in &inputs.textures {
-        out.push(warning(
+            .map(|t| {
+                w(
+                    Severity::Warning,
+                    "warn-texture-unassigned",
+                    &[("file", file_name(t))],
+                    None,
+                )
+            })
+            .collect();
+        warnings.push(w(
             Severity::Warning,
-            "warn-texture-unassigned",
-            &[("file", file_name(t))],
-            None,
+            "warn-blender-mesh-no-material",
+            &[("mesh", "Body".to_owned())],
+            Some(Subject::Mesh {
+                name: "Body".to_owned(),
+            }),
         ));
+        Ok(DeriveResult {
+            derived: DerivedData {
+                warnings,
+                ..Default::default()
+            },
+            inputs,
+        })
     }
-    if inputs.unity_project.is_none() {
-        out.push(warning(Severity::Info, "warn-no-unity-project", &[], None));
-    }
-    out.push(warning(
-        Severity::Error,
-        "warn-sample-error",
-        &[("mesh", "Body".to_owned())],
-        Some(Subject::Mesh {
-            name: "Body".to_owned(),
-        }),
-    ));
-    out
 }
-
-/// Fluent keys the stub's warnings use (checked against `locales/en` in the tests).
-#[cfg(test)]
-pub const SAMPLE_WARNING_KEYS: &[&str] = &[
-    "warn-stub-derive",
-    "warn-texture-unassigned",
-    "warn-no-unity-project",
-    "warn-sample-error",
-];
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::jobs::Job;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
-    fn run(req: DeriveRequest) -> Result<DeriveResult, JobError> {
-        let stub = StubDeriver {
-            tool_step: Duration::ZERO,
-        };
+    fn run(deriver: impl Deriver + 'static, req: DeriveRequest) -> Result<DeriveResult, JobError> {
         let mut job = Job::spawn(Message::new("job-derive"), None, move |ctx| {
-            stub.derive(&req, ctx)
+            deriver.derive(&req, ctx)
         });
         let start = Instant::now();
         loop {
@@ -177,6 +232,91 @@ mod tests {
             }
             assert!(start.elapsed() < Duration::from_secs(10));
             std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn request(inputs: InputSet, cache_dir: PathBuf) -> DeriveRequest {
+        DeriveRequest {
+            inputs,
+            previous: Inputs::default(),
+            previous_derived: None,
+            avatar_name: "Avatar".into(),
+            blender: None,
+            painter: None,
+            cache_dir,
+        }
+    }
+
+    #[test]
+    fn core_deriver_needs_a_model() {
+        let r = run(CoreDeriver, request(InputSet::default(), PathBuf::new()));
+        assert_eq!(
+            r.unwrap_err(),
+            JobError::Failed(Message::new("derive-error-no-model"))
+        );
+    }
+
+    #[test]
+    fn core_deriver_reports_a_missing_input() {
+        let dir = tempfile::tempdir().unwrap();
+        let inputs = InputSet {
+            model: Some(dir.path().join("gone.blend")),
+            ..Default::default()
+        };
+        let r = run(CoreDeriver, request(inputs, dir.path().join("cache")));
+        assert!(
+            matches!(r, Err(JobError::Failed(ref m)) if m.key == "derive-error-input"),
+            "{r:?}"
+        );
+    }
+
+    #[test]
+    fn message_keys_are_translated() {
+        let i18n = avipack_i18n::Localizer::new("en");
+        let p = PathBuf::from("x");
+        let steps = [
+            Step::Hashing(p.clone()),
+            Step::FindingBlender,
+            Step::Model(p.clone()),
+            Step::ModelUnchanged(p.clone()),
+            Step::Textures,
+            Step::UnityProject(p.clone()),
+        ];
+        for s in &steps {
+            let k = step_message(s).key;
+            assert!(i18n.has(k), "{k}");
+        }
+        let errors = [
+            DeriveError::NoModel,
+            DeriveError::NoBlender,
+            DeriveError::UnsupportedBlender {
+                exe: p.clone(),
+                version: "4.2".into(),
+            },
+            DeriveError::Model {
+                path: p.clone(),
+                source: ModelError::UnknownKind(p.clone()),
+            },
+            DeriveError::Input {
+                path: p.clone(),
+                source: avipack_core::storage::InputRecord::from_path(std::path::Path::new(
+                    "/does/not/exist/x",
+                ))
+                .unwrap_err(),
+            },
+        ];
+        for e in errors {
+            let JobError::Failed(m) = job_error(e) else {
+                panic!()
+            };
+            assert!(i18n.has(m.key), "{}", m.key);
+        }
+        let codes = avipack_core::model::WARNING_CODES
+            .iter()
+            .chain(avipack_core::derive::WARNING_CODES)
+            .chain(&["warn-texture-unassigned"]);
+        for k in codes {
+            assert!(i18n.has(k), "{k} missing from locales/en");
         }
     }
 
@@ -190,48 +330,12 @@ mod tests {
         let mut inputs = InputSet::default();
         inputs.add(model);
         inputs.add(tex);
-        let r = run(DeriveRequest {
-            inputs,
-            previous: Inputs::default(),
-            blender: None,
-            painter: None,
-            cache_dir: dir.path().join("cache"),
-        })
-        .unwrap();
+        let stub = StubDeriver {
+            tool_step: Duration::ZERO,
+        };
+        let r = run(stub, request(inputs, dir.path().join("cache"))).unwrap();
         assert_eq!(r.inputs.inputs.len(), 2);
-        assert!(
-            r.inputs
-                .inputs
-                .iter()
-                .all(|i| i.hash.starts_with("blake3:"))
-        );
         let codes: Vec<_> = r.derived.warnings.iter().map(|w| w.code.as_str()).collect();
         assert!(codes.contains(&"warn-texture-unassigned"));
-        for c in codes {
-            assert!(SAMPLE_WARNING_KEYS.contains(&c), "{c}");
-        }
-    }
-
-    #[test]
-    fn sample_warning_keys_are_translated() {
-        let i18n = avipack_i18n::Localizer::new("en");
-        for k in SAMPLE_WARNING_KEYS {
-            assert!(i18n.has(k), "{k} missing from locales/en");
-        }
-    }
-
-    #[test]
-    fn stub_needs_a_model() {
-        let r = run(DeriveRequest {
-            inputs: InputSet::default(),
-            previous: Inputs::default(),
-            blender: None,
-            painter: None,
-            cache_dir: PathBuf::new(),
-        });
-        assert_eq!(
-            r.unwrap_err(),
-            JobError::Failed(Message::new("derive-error-no-model"))
-        );
     }
 }

@@ -1,0 +1,430 @@
+//! Reads generated test models (.blend, FBX, glTF, GLB) through the real Blender (plan/005). Skipped (passes with
+//! a note) when no supported Blender is installed; `AVIPACK_BLENDER` points the tests at a specific executable.
+//!
+//! The models are made once per test run by `tests/blender/make_model.py` in Cargo's test temp folder.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+
+use avipack_core::derive::{self, DeriveError, Request, Step};
+use avipack_core::derived::{ModelData, ModelKind, RenderMethod, SkipReason};
+use avipack_core::model::{self, ModelDerive};
+use avipack_core::storage::InputRecord;
+use avipack_core::tools::blender::Blender;
+use avipack_core::tools::{RunOptions, Script, SearchEnv, Support, Tool, discover};
+use serde_json::json;
+
+const MAKE_MODEL: Script<'static> = Script {
+    name: "make_model.py",
+    code: include_str!("blender/make_model.py"),
+};
+
+fn blender_exe() -> Option<PathBuf> {
+    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
+    let exe = FOUND.get_or_init(|| {
+        let override_path = std::env::var_os("AVIPACK_BLENDER").map(PathBuf::from);
+        discover::discover(
+            Tool::Blender,
+            &SearchEnv::current(),
+            override_path.as_deref(),
+        )
+        .chosen()
+        .filter(|i| i.support == Support::Supported)
+        .map(|i| i.exe.clone())
+    });
+    if exe.is_none() {
+        eprintln!("skipped: no Blender 5.x found");
+    }
+    exe.clone()
+}
+
+/// The generated models: kind -> path. Made once; every test copies what it uses.
+fn models() -> Option<&'static BTreeMap<String, PathBuf>> {
+    static MODELS: OnceLock<BTreeMap<String, PathBuf>> = OnceLock::new();
+    static LOCK: Mutex<()> = Mutex::new(());
+    let exe = blender_exe()?;
+    let _guard = LOCK.lock().unwrap();
+    Some(MODELS.get_or_init(|| {
+        let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("blender_derive");
+        let _ = std::fs::remove_dir_all(&root);
+        let (out, work) = (root.join("models"), root.join("work"));
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::create_dir_all(&work).unwrap();
+        let blender = Blender::new(exe);
+        let mut paths: BTreeMap<String, PathBuf> = blender
+            .run(
+                &MAKE_MODEL,
+                None,
+                &json!({"dir": out}),
+                &work,
+                &RunOptions::default(),
+            )
+            .unwrap()
+            .result;
+        let stat: BTreeMap<String, PathBuf> = blender
+            .run(
+                &MAKE_MODEL,
+                None,
+                &json!({"dir": out, "static": true}),
+                &work,
+                &RunOptions::default(),
+            )
+            .unwrap()
+            .result;
+        paths.insert("static".into(), stat["blend"].clone());
+        paths
+    }))
+}
+
+/// A copy of a generated model in its own folder (so a test can check nothing is written next to it).
+fn copy_model(kind: &str) -> Option<(tempfile::TempDir, PathBuf)> {
+    let src = models()?.get(kind).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let dst = dir.path().join(src.file_name().unwrap());
+    std::fs::copy(src, &dst).unwrap();
+    if kind == "gltf" {
+        // the .gltf's buffer file
+        let bin = src.with_extension("bin");
+        std::fs::copy(&bin, dir.path().join(bin.file_name().unwrap())).unwrap();
+    }
+    Some((dir, dst))
+}
+
+fn derive_model(path: &Path) -> ModelDerive {
+    let work = tempfile::tempdir().unwrap();
+    model::derive(
+        &Blender::new(blender_exe().unwrap()),
+        path,
+        work.path(),
+        &RunOptions::default(),
+    )
+    .unwrap()
+}
+
+fn mesh<'a>(m: &'a ModelData, name: &str) -> &'a avipack_core::derived::Mesh {
+    m.meshes
+        .iter()
+        .find(|x| x.name == name)
+        .unwrap_or_else(|| panic!("no mesh {name} in {:?}", m.meshes))
+}
+
+fn mesh_names(m: &ModelData) -> Vec<&str> {
+    let mut v: Vec<&str> = m.meshes.iter().map(|x| x.name.as_str()).collect();
+    v.sort();
+    v
+}
+
+fn skipped(m: &ModelData, name: &str) -> Option<SkipReason> {
+    m.skipped_objects
+        .iter()
+        .find(|s| s.name == name)
+        .map(|s| s.reason)
+}
+
+fn codes(d: &ModelDerive) -> Vec<&str> {
+    d.warnings.iter().map(|w| w.code.as_str()).collect()
+}
+
+/// What every input kind must agree on.
+fn check_common(m: &ModelData) {
+    assert_eq!(mesh_names(m), ["Body", "Hat", "Hidden"]);
+    let arm = m.armature.as_ref().unwrap();
+    assert_eq!(arm.name, "Armature");
+    let bones: Vec<(&str, Option<&str>)> = arm
+        .bones
+        .iter()
+        .map(|b| (b.name.as_str(), b.parent.as_deref()))
+        .collect();
+    assert_eq!(
+        bones,
+        [
+            ("Hips", None),
+            ("Spine", Some("Hips")),
+            ("Head", Some("Spine"))
+        ]
+    );
+    let head = arm.bones[2].head;
+    assert!((head[2] - 1.5).abs() < 1e-3, "{head:?}");
+
+    let body = mesh(m, "Body");
+    assert_eq!(
+        body.material_slots,
+        [Some("Skin".to_owned()), Some("Cloth".to_owned())]
+    );
+    let keys: Vec<(&str, bool, Option<&str>, bool)> = body
+        .shape_keys
+        .iter()
+        .map(|k| {
+            (
+                k.name.as_str(),
+                k.separator,
+                k.section.as_deref(),
+                k.moves_vertices,
+            )
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            ("---- Face ----", true, Some("Face"), false),
+            ("smile", false, Some("Face"), true),
+            ("flat", false, Some("Face"), false),
+            ("Shirt_off", false, Some("Face"), true),
+        ]
+    );
+    assert_eq!(body.triangles, 12);
+    assert_eq!(body.uv_layers.len(), 2);
+    assert_eq!(body.parent.as_deref(), Some("Armature"));
+    assert_eq!(mesh(m, "Hat").material_slots, [Some("Skin".to_owned())]);
+
+    let mut materials: Vec<&str> = m.materials.iter().map(|x| x.name.as_str()).collect();
+    materials.sort();
+    assert_eq!(materials, ["Cloth", "Skin"]);
+    assert_eq!(skipped(m, "Other"), Some(SkipReason::OtherArmature));
+    assert_eq!(skipped(m, "Prop"), Some(SkipReason::UnrelatedMesh));
+}
+
+fn material<'a>(m: &'a ModelData, name: &str) -> &'a avipack_core::derived::Material {
+    m.materials.iter().find(|x| x.name == name).unwrap()
+}
+
+fn fingerprint(path: &Path) -> (String, SystemTime, Vec<PathBuf>) {
+    let hash = InputRecord::from_path(path).unwrap().hash;
+    let mtime = std::fs::metadata(path).unwrap().modified().unwrap();
+    let mut files: Vec<PathBuf> = std::fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    files.sort();
+    (hash, mtime, files)
+}
+
+#[test]
+fn blend_is_read_and_never_saved() {
+    let Some((_dir, blend)) = copy_model("blend") else {
+        return;
+    };
+    let before = fingerprint(&blend);
+    let d = derive_model(&blend);
+    // Same bytes, same mtime, and nothing new next to it (no .blend1 backup, no autosave).
+    assert_eq!(fingerprint(&blend), before);
+
+    let m = &d.model;
+    assert_eq!(m.kind, ModelKind::Blend);
+    check_common(m);
+    assert_eq!(mesh(m, "Body").uv_layers, ["UVMap", "UVSecond"]);
+    assert_eq!(mesh(m, "Body").vertices, 8);
+    assert!(mesh(m, "Hidden").hidden);
+    assert!(!mesh(m, "Body").hidden);
+    assert_eq!(mesh(m, "Hat").parent.as_deref(), Some("Armature"));
+    assert!(!material(m, "Skin").double_sided);
+    assert_eq!(material(m, "Skin").render_method, RenderMethod::Dithered);
+    assert!(material(m, "Cloth").double_sided);
+    assert_eq!(material(m, "Cloth").render_method, RenderMethod::Blended);
+    assert_eq!(skipped(m, "WGT_head"), Some(SkipReason::Helper));
+    assert_eq!(skipped(m, "Camera"), Some(SkipReason::NotExportable));
+    assert_eq!(skipped(m, "Point"), Some(SkipReason::NotExportable));
+    assert_eq!(codes(&d), ["warn-blender-several-armatures"]);
+    assert_eq!(d.warnings[0].args["armature"], "Armature");
+}
+
+#[test]
+fn fbx_is_imported_on_an_empty_scene() {
+    let Some((_dir, fbx)) = copy_model("fbx") else {
+        return;
+    };
+    let before = fingerprint(&fbx);
+    let d = derive_model(&fbx);
+    assert_eq!(fingerprint(&fbx), before);
+    let m = &d.model;
+    assert_eq!(m.kind, ModelKind::Fbx);
+    // Nothing of the factory scene (Cube, its material) is left.
+    assert!(skipped(m, "Cube").is_none());
+    check_common(m);
+    assert_eq!(mesh(m, "Body").uv_layers, ["UVMap", "UVSecond"]);
+    // FBX has no culling / blend information: single-sided, unknown, with a notice.
+    assert!(m.materials.iter().all(|x| !x.double_sided));
+    assert!(
+        m.materials
+            .iter()
+            .all(|x| x.render_method == RenderMethod::Unknown)
+    );
+    // The light in the file imports despite Blender 5.1's importer bug (see derive.py).
+    assert_eq!(skipped(m, "Point"), Some(SkipReason::NotExportable));
+    assert!(codes(&d).contains(&"warn-blender-fbx-material-settings"));
+}
+
+fn check_gltf(kind: &str, expected: ModelKind) {
+    let Some((_dir, path)) = copy_model(kind) else {
+        return;
+    };
+    let d = derive_model(&path);
+    let m = &d.model;
+    assert_eq!(m.kind, expected);
+    check_common(m);
+    let body = mesh(m, "Body");
+    // UV names are not stored: the importer's own names, matched by order.
+    assert_eq!(body.uv_layers, ["UVMap", "UVMap.001"]);
+    // Vertices are split at seams; triangles are what to compare.
+    assert!(body.vertices > 8, "{}", body.vertices);
+    assert_eq!(body.triangles, 12);
+    // The importer's helper in glTF_not_exported is not exported.
+    let helpers: Vec<&str> = m
+        .skipped_objects
+        .iter()
+        .filter(|s| s.reason == SkipReason::Helper)
+        .map(|s| s.name.as_str())
+        .collect();
+    assert!(
+        !helpers.is_empty() && helpers.iter().all(|h| h.starts_with("Icosphere")),
+        "{helpers:?}"
+    );
+    assert!(material(m, "Cloth").double_sided);
+    assert!(!material(m, "Skin").double_sided);
+    assert!(codes(&d).contains(&"warn-blender-gltf-uv-names"));
+}
+
+#[test]
+fn gltf_quirks() {
+    check_gltf("gltf", ModelKind::Gltf);
+}
+
+#[test]
+fn glb_quirks() {
+    check_gltf("glb", ModelKind::Glb);
+}
+
+#[test]
+fn model_without_armature_exports_every_mesh() {
+    let Some((_dir, blend)) = copy_model("static") else {
+        return;
+    };
+    let d = derive_model(&blend);
+    assert!(d.model.armature.is_none());
+    assert_eq!(mesh_names(&d.model), ["Prop"]);
+    assert_eq!(
+        codes(&d),
+        ["warn-blender-no-armature", "warn-blender-mesh-no-material"]
+    );
+}
+
+fn request(model: &Path, cache: &Path) -> Request {
+    Request {
+        model: Some(model.to_owned()),
+        blender: blender_exe(),
+        cache_dir: cache.to_owned(),
+        avatar_name: "Avatar".into(),
+        ..Request::default()
+    }
+}
+
+#[test]
+fn unchanged_model_is_not_read_again() {
+    let Some((dir, blend)) = copy_model("blend") else {
+        return;
+    };
+    let cache = dir.path().join("cache");
+    let cancel = Arc::new(AtomicBool::new(false));
+    let mut steps = Vec::new();
+    let first = derive::run(&request(&blend, &cache), &cancel, &mut |f, s| {
+        assert!((0.0..=1.0).contains(&f));
+        steps.push(s);
+    })
+    .unwrap();
+    assert!(first.model_read);
+    assert!(steps.contains(&Step::Model(blend.clone())));
+    assert!(
+        !cache.join("derive").exists(),
+        "work folder removed after a run"
+    );
+    let codes: Vec<&str> = first
+        .derived
+        .warnings
+        .iter()
+        .map(|w| w.code.as_str())
+        .collect();
+    assert_eq!(
+        codes,
+        ["warn-blender-several-armatures", "warn-no-unity-project"]
+    );
+
+    let mut req = request(&blend, &cache);
+    req.previous_inputs = first.inputs.clone();
+    req.previous = Some(first.derived.clone());
+    req.blender = Some(dir.path().join("not-used.exe")); // Blender must not even be looked for
+    let mut steps = Vec::new();
+    let second = derive::run(&req, &cancel, &mut |_, s| steps.push(s)).unwrap();
+    assert!(!second.model_read);
+    assert!(steps.contains(&Step::ModelUnchanged(blend.clone())));
+    assert!(!steps.contains(&Step::FindingBlender));
+    assert_eq!(second.derived.model, first.derived.model);
+    assert_eq!(second.derived.warnings, first.derived.warnings);
+    assert_eq!(second.inputs, first.inputs);
+
+    // A changed file is read again.
+    std::fs::copy(models().unwrap()["static"].as_path(), &blend).unwrap();
+    req.blender = blender_exe();
+    let third = derive::run(&req, &cancel, &mut |_, _| {}).unwrap();
+    assert!(third.model_read);
+    assert_eq!(mesh_names(third.derived.model.as_ref().unwrap()), ["Prop"]);
+}
+
+#[test]
+fn cancel_stops_a_running_blender() {
+    let Some((dir, fbx)) = copy_model("fbx") else {
+        return;
+    };
+    let cancel = Arc::new(AtomicBool::new(false));
+    let flag = cancel.clone();
+    let start = Instant::now();
+    let r = derive::run(
+        &request(&fbx, &dir.path().join("cache")),
+        &cancel,
+        &mut |_, s| {
+            if matches!(s, Step::Model(_)) {
+                // Cancel shortly after Blender started.
+                let flag = flag.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(300));
+                    flag.store(true, Ordering::Relaxed);
+                });
+            }
+        },
+    );
+    assert!(matches!(r, Err(DeriveError::Cancelled)), "{r:?}");
+    assert!(start.elapsed() < Duration::from_secs(60));
+}
+
+#[test]
+fn open_blend_is_noticed() {
+    let Some((_dir, blend)) = copy_model("blend") else {
+        return;
+    };
+    assert!(!model::open_in_blender(&blend));
+    let mut child = std::process::Command::new(blender_exe().unwrap())
+        .args(["-b", "--factory-startup", "-Y"])
+        .arg(&blend)
+        .args(["--python-expr", "import time; time.sleep(60)"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let start = Instant::now();
+    let mut found = false;
+    while start.elapsed() < Duration::from_secs(20) {
+        if model::open_in_blender(&blend) {
+            found = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let while_open = found.then(|| derive_model(&blend));
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(found, "a Blender with the file on its command line");
+    assert_eq!(codes(&while_open.unwrap())[0], model::WARN_FILE_OPEN);
+    assert!(!model::open_in_blender(&blend));
+}

@@ -58,9 +58,10 @@ The UI is split so the layout and the look can be redone later without touching 
   frame and shows it in the status bar with a Cancel button. Cancel is cooperative. Progress text and errors
   are a Fluent key plus arguments (`Message`), never display text.
 - `derive.rs`: the seam where the derive step plugs in. The UI only knows the `Deriver` trait
-  (`DeriveRequest` in: inputs, previous `inputs.json`, tool paths, cache folder; `DeriveResult` out: derived
-  data and input hashes). `StubDeriver` stands in until task 005: it hashes the inputs for real and returns
-  sample warnings. The real deriver lives in `avipack-core` and replaces it in `default_deriver`.
+  (`DeriveRequest` in: inputs, previous `inputs.json` and `derived.json`, avatar name, tool paths, cache
+  folder; `DeriveResult` out: derived data and input hashes). `CoreDeriver` (the one `default_deriver`
+  returns) runs `avipack_core::derive::run` with the job's cancel flag and maps its steps and errors to
+  Fluent messages; `StubDeriver` is a test-only fake that needs no Blender.
 - `inputs.rs` (input roles from extensions / Unity project folders, `inputs.json` records) and `settings.rs`
   (`settings.json`, keeping fields it doesn't know) are not UI; they stay in the app crate until another
   crate needs them, then move to `avipack-core`.
