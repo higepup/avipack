@@ -8,7 +8,7 @@
 //! Unity imports by GUID: an asset whose GUID is already in the project overwrites it in place, wherever it is.
 //! Everything of an avatar sits under `Assets/<display name>/<avatar>` (doc/distribution.md, naming); each folder
 //! up to `Assets/<display name>` gets its own entry so its GUID is stable too. The output is byte-for-byte the same
-//! for the same input.
+//! for the same input; each file's time comes from its contents, so Unity sees changed files on a reimport.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -296,11 +296,26 @@ fn append_file<W: Write>(
     header.set_path(path)?;
     header.set_size(data.len() as u64);
     header.set_mode(0o644);
-    header.set_mtime(0);
+    header.set_mtime(content_mtime(data));
     header.set_entry_type(tar::EntryType::Regular);
     header.set_cksum();
     tar.append(&header, data)?;
     Ok(())
+}
+
+/// The modification time of a file in the package, from its contents: the same bytes always get the same time
+/// (the package stays byte-for-byte the same), other bytes another one.
+///
+/// Unity keeps the tar's times on the files it extracts and only reimports a file whose time changed (checked in
+/// Unity 2022.3, task 028): with one fixed time for everything a reimport replaced the files on disk but Unity
+/// kept the old textures, model and import settings. The time is somewhere in 2000-2019, never in the future.
+fn content_mtime(data: &[u8]) -> u64 {
+    const START: u64 = 946_684_800; // 2000-01-01
+    const SPAN: u64 = 20 * 365 * 24 * 3600;
+    let hash = blake3::hash(data);
+    let mut first = [0u8; 8];
+    first.copy_from_slice(&hash.as_bytes()[..8]);
+    START + u64::from_le_bytes(first) % SPAN
 }
 
 fn asset_meta(guid: UnityGuid, meta: &Meta) -> String {
@@ -534,6 +549,51 @@ mod tests {
                 .all(|f| **f == ["asset", "asset.meta", "pathname"])
         );
         assert!(folders.iter().all(|f| **f == ["asset.meta", "pathname"]));
+    }
+
+    /// Unity only reimports files whose time changed (task 028): each file's time follows its contents.
+    #[test]
+    fn file_times_follow_contents() {
+        let times = |p: &AvatarPackage| -> BTreeMap<String, u64> {
+            let bytes = p.to_bytes().unwrap();
+            let mut tar = tar::Archive::new(GzDecoder::new(bytes.as_slice()));
+            tar.entries()
+                .unwrap()
+                .map(|e| {
+                    let e = e.unwrap();
+                    let path = e.path().unwrap().to_string_lossy().into_owned();
+                    (path, e.header().mtime().unwrap())
+                })
+                .collect()
+        };
+        let mut changed = AvatarPackage::new("Example");
+        changed
+            .add_asset(
+                "Textures/Body_BaseMap.png",
+                b"other pixels".to_vec(),
+                Meta::Default,
+            )
+            .unwrap();
+        changed
+            .add_asset(
+                "Notes.txt",
+                "hello",
+                Meta::Importer(
+                    "TextScriptImporter:
+  userData: "
+                        .into(),
+                ),
+            )
+            .unwrap();
+        let (a, b) = (times(&sample()), times(&changed));
+        assert_eq!(a, times(&sample()));
+        let png = sample().guid("Textures/Body_BaseMap.png").unwrap();
+        for (path, t) in &a {
+            // 2000-01-01 .. 2020-01-01
+            assert!((946_684_800..1_577_836_800).contains(t), "{path}: {t}");
+            let same = path.starts_with(&png.to_string()) && path.ends_with("/asset");
+            assert_eq!(b.get(path) != Some(t), same, "{path}");
+        }
     }
 
     #[test]

@@ -1,0 +1,256 @@
+//! Dev tool: builds the `.unitypackage` the Unity import checks use (doc/testing/unity.md).
+//!
+//! ```text
+//! cargo run -p avipack-core --example unity_test_package -- <out dir> [--variant 1|2]
+//! ```
+//!
+//! Makes a small humanoid model in Blender (`test/unity/make_humanoid.py`), derives and exports it like the app
+//! (005 / 006), and packs the FBX with its ModelImporter `.meta`, three textures with TextureImporter `.meta`s and
+//! a text file with a default `.meta` (016 / 017). Variant 2 has the same paths with other contents (other text,
+//! other pixels), for the reimport check. Writes `<out>/avipack-test-v<variant>.unitypackage` and
+//! `<out>/avipack-test-v<variant>.expected.json` (every asset's project path and GUID, the expected fileIDs and
+//! texture settings) and prints the package path. Needs Blender 5.x (`AVIPACK_BLENDER` to pick one).
+
+use std::path::PathBuf;
+
+use avipack_core::config::{AvatarConfig, TextureOutput};
+use avipack_core::derived::TextureRole;
+use avipack_core::model::{self, export};
+use avipack_core::tools::blender::Blender;
+use avipack_core::tools::{RunOptions, Script, SearchEnv, Support, Tool, discover};
+use avipack_core::unity::meta::{
+    self, MODEL_AVATAR_FILE_ID, MODEL_PREFAB_FILE_ID, ModelImport, Rig, TextureImport,
+};
+use avipack_core::unity::{AvatarPackage, Meta};
+use image::{GrayImage, Luma, Rgb, RgbImage, Rgba, RgbaImage};
+use serde_json::json;
+
+const AVATAR: &str = "AvipackTest";
+
+const MAKE_HUMANOID: Script<'static> = Script {
+    name: "make_humanoid.py",
+    code: include_str!("../../../test/unity/make_humanoid.py"),
+};
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("error: {e}");
+        std::process::exit(1);
+    }
+}
+
+type Error = Box<dyn std::error::Error>;
+
+fn run() -> Result<(), Error> {
+    let mut args = std::env::args().skip(1);
+    let mut out = None;
+    let mut variant = 1u32;
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--variant" => variant = args.next().ok_or("--variant needs a value")?.parse()?,
+            _ if out.is_none() => out = Some(PathBuf::from(a)),
+            _ => return Err(format!("unexpected argument {a}").into()),
+        }
+    }
+    let out =
+        std::path::absolute(out.ok_or("usage: unity_test_package <out dir> [--variant 1|2]")?)?;
+    if !(1..=2).contains(&variant) {
+        return Err("--variant is 1 or 2".into());
+    }
+    std::fs::create_dir_all(&out)?;
+
+    let override_path = std::env::var_os("AVIPACK_BLENDER").map(PathBuf::from);
+    let found = discover::discover(
+        Tool::Blender,
+        &SearchEnv::current(),
+        override_path.as_deref(),
+    );
+    let exe = found
+        .chosen()
+        .filter(|i| i.support == Support::Supported)
+        .ok_or("no Blender 5.x found (set AVIPACK_BLENDER)")?;
+    let blender = Blender::new(exe.exe.clone());
+    let opts = RunOptions::default();
+
+    let work = out.join("work");
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work)?;
+    let made: serde_json::Value = blender
+        .run(
+            &MAKE_HUMANOID,
+            None,
+            &json!({"dir": work.join("model")}),
+            &work,
+            &opts,
+        )?
+        .result;
+    let blend = PathBuf::from(
+        made["blend"]
+            .as_str()
+            .ok_or("make_humanoid.py returned no path")?,
+    );
+
+    let derived = model::derive(&blender, &blend, &work, &opts)?;
+    print_warnings("derive", &derived.warnings);
+    let config = AvatarConfig::default();
+    let outcome = export::export(
+        &blender,
+        &export::Request {
+            model: &blend,
+            derived: &derived.model,
+            config: &config,
+            out_dir: &export::export_dir(&work),
+            targets: &[export::Target::Unity],
+        },
+        &work,
+        &opts,
+    )?;
+    print_warnings("export", &outcome.warnings);
+    let fbx = &outcome.files.first().ok_or("export wrote no FBX")?.path;
+
+    let (import, warnings) = ModelImport::for_model(&derived.model);
+    let armature = outcome
+        .exported
+        .armature
+        .as_ref()
+        .ok_or("the export has no armature")?;
+    let import = import.with_rest_pose(AVATAR, armature);
+    print_warnings("model import", &warnings);
+    let human: Vec<_> = match &import.rig {
+        Rig::Humanoid(map) => map
+            .iter()
+            .map(|(b, n)| json!({"human": b.unity_name(), "bone": n}))
+            .collect(),
+        _ => return Err("the test model did not map as a humanoid".into()),
+    };
+
+    let mut pkg = AvatarPackage::new(AVATAR);
+    let fbx_rel = format!("{AVATAR}.fbx");
+    let fbx_guid = pkg.add_asset(&fbx_rel, std::fs::read(fbx)?, meta::model_meta(&import))?;
+
+    let mut output = TextureOutput::default();
+    output
+        .unity_max_size_per_texture
+        .insert("Body_Mask.png".into(), 512);
+    let textures = [
+        (
+            "Body_BaseColor.png",
+            TextureRole::BaseColor,
+            base_color(variant),
+            true,
+        ),
+        (
+            "Body_Normal.png",
+            TextureRole::Normal,
+            normal(variant),
+            false,
+        ),
+        ("Body_Mask.png", TextureRole::Mask, mask(variant), false),
+    ];
+    let mut expected_textures = Vec::new();
+    for (name, role, png, alpha) in textures {
+        let t = TextureImport::new(role, name, &output, alpha);
+        let rel = format!("Textures/{name}");
+        let guid = pkg.add_asset(&rel, png, meta::texture_meta(&t))?;
+        expected_textures.push(json!({
+            "path": pkg.unity_path(&rel)?,
+            "guid": guid.to_string(),
+            "sRGB": t.kind == meta::TextureKind::Color,
+            "textureType": if t.kind == meta::TextureKind::Normal { "NormalMap" } else { "Default" },
+            "maxTextureSize": t.max_size,
+            "alphaIsTransparency": t.alpha_is_transparency,
+            "mipmapEnabled": true,
+            "streamingMipmaps": true,
+            "crunchedCompression": false,
+            "isReadable": false,
+        }));
+    }
+    let text = format!("Avipack import check, variant {variant}.\n");
+    let text_guid = pkg.add_asset("notes.txt", text.clone(), Meta::Default)?;
+
+    let name = format!("avipack-test-v{variant}");
+    let package = out.join(format!("{name}.unitypackage"));
+    pkg.write_to_file(&package)?;
+    let assets: Vec<_> = pkg
+        .entries()?
+        .into_iter()
+        .map(|e| json!({"path": e.pathname, "guid": e.guid.to_string(), "folder": e.is_folder()}))
+        .collect();
+    let expected = json!({
+        "package": package,
+        "variant": variant,
+        "root": pkg.folder(),
+        "assets": assets,
+        "model": {
+            "path": pkg.unity_path(&fbx_rel)?,
+            "guid": fbx_guid.to_string(),
+            "animationType": "Human",
+            "prefabFileId": MODEL_PREFAB_FILE_ID,
+            "avatarFileId": MODEL_AVATAR_FILE_ID,
+            "meshes": derived.model.meshes.iter().map(|m| json!({"name": m.name, "shapeKeys": m.shape_keys.iter().map(|k| &k.name).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+            "human": human,
+        },
+        "textures": expected_textures,
+        "text": {"path": pkg.unity_path("notes.txt")?, "guid": text_guid.to_string(), "contents": text},
+    });
+    std::fs::write(
+        out.join(format!("{name}.expected.json")),
+        serde_json::to_string_pretty(&expected)?,
+    )?;
+    let _ = std::fs::remove_dir_all(&work);
+    println!("{}", package.display());
+    Ok(())
+}
+
+fn print_warnings(step: &str, warnings: &[avipack_core::derived::Warning]) {
+    for w in warnings {
+        eprintln!("{step}: {:?} {} {:?}", w.severity, w.code, w.args);
+    }
+}
+
+fn encode(img: impl Into<image::DynamicImage>) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    img.into()
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
+        .expect("PNG encoding");
+    bytes
+}
+
+/// RGBA, alpha used (a transparent stripe), colour by variant.
+fn base_color(variant: u32) -> Vec<u8> {
+    let tint = if variant == 1 {
+        [220, 120, 90]
+    } else {
+        [90, 160, 220]
+    };
+    let img = RgbaImage::from_fn(256, 256, |x, y| {
+        let a = if (96..160).contains(&y) { 0 } else { 255 };
+        Rgba([
+            tint[0],
+            tint[1],
+            (tint[2] as u32 + x / 4) as u8,
+            a.max((x % 2) as u8),
+        ])
+    });
+    encode(img)
+}
+
+/// Flat-ish OpenGL normal map with a bump pattern.
+fn normal(variant: u32) -> Vec<u8> {
+    let img = RgbImage::from_fn(256, 256, |x, y| {
+        let d = ((x + y * variant) % 32) as u8;
+        Rgb([128 + d, 128, 255 - d])
+    });
+    encode(img)
+}
+
+/// 1024 px grey mask; the config caps it at 512 in Unity.
+fn mask(variant: u32) -> Vec<u8> {
+    let img = GrayImage::from_fn(1024, 1024, |x, y| {
+        Luma([((x ^ y) as u8).wrapping_mul(variant as u8)])
+    });
+    encode(img)
+}
