@@ -18,6 +18,7 @@ Other folders:
 - `locales/<lang>/*.ftl`: translations, embedded at build time by `crates/i18n/build.rs` (a new language is a new folder, no code change)
 - `scripts/blender/`: Python scripts run in Blender, GPL-2.0-or-later (own `LICENSE`); the rest of the repo is MIT
 - `references/`: example code only, not shipped
+- `.github/workflows/`: CI (`ci.yml`) and release builds (`release.yml`); `.github/release/`: the packaging script, cargo-about config and helper scripts they run (doc/release.md)
 - `doc/`, `plan/`: specification and tasks
 
 ## identity

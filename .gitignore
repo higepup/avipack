@@ -3,4 +3,5 @@
 .DS_Store
 Thumbs.db
 .env
+/dist/
 __pycache__/
