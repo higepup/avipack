@@ -1,0 +1,964 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DerivedData",
+  "description": "The whole `derived.json`.",
+  "type": "object",
+  "properties": {
+    "assignments": {
+      "description": "Which textures feed which material.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/MaterialAssignment"
+      }
+    },
+    "formatVersion": {
+      "description": "File format version, for migrations.",
+      "type": "integer",
+      "format": "uint32",
+      "default": 1,
+      "minimum": 0
+    },
+    "model": {
+      "description": "Read from the model input through Blender; none until it has been derived.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelData"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "textureFiles": {
+      "description": "Loose texture files that could not be grouped into a texture set.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TextureFile"
+      }
+    },
+    "textureSets": {
+      "description": "Texture sets: one per Painter texture set, or a group of loose files that share a name.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TextureSet"
+      }
+    },
+    "warnings": {
+      "description": "Everything the UI should point out: unassigned textures, unknown files, dropped features.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Warning"
+      }
+    }
+  },
+  "$defs": {
+    "Armature": {
+      "description": "An armature and its bones.",
+      "type": "object",
+      "properties": {
+        "bones": {
+          "description": "Bones, parents before children (Blender's order).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Bone"
+          }
+        },
+        "name": {
+          "description": "Object name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "bones"
+      ]
+    },
+    "Bone": {
+      "description": "One bone.",
+      "type": "object",
+      "properties": {
+        "head": {
+          "description": "Head position in metres, armature space after normalisation (x, y, z; Blender axes, Z up).",
+          "type": "array",
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "name": {
+          "description": "Bone name.",
+          "type": "string"
+        },
+        "parent": {
+          "description": "Parent bone; none for a root bone.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "ColorSpace": {
+      "description": "Colour space of an image.",
+      "oneOf": [
+        {
+          "description": "sRGB (colour maps).",
+          "type": "string",
+          "const": "srgb"
+        },
+        {
+          "description": "Linear (data maps, normals).",
+          "type": "string",
+          "const": "linear"
+        }
+      ]
+    },
+    "ImageFormat": {
+      "description": "Image file format.",
+      "type": "string",
+      "enum": [
+        "png",
+        "jpg",
+        "tga",
+        "tiff",
+        "exr",
+        "psd"
+      ]
+    },
+    "MatchSource": {
+      "description": "How a material's textures were matched.",
+      "oneOf": [
+        {
+          "description": "Set by the user in the config.",
+          "type": "string",
+          "const": "user"
+        },
+        {
+          "description": "Taken from the Unity project's material.",
+          "type": "string",
+          "const": "unityProject"
+        },
+        {
+          "description": "Texture set or file name equals the material name.",
+          "type": "string",
+          "const": "materialName"
+        },
+        {
+          "description": "Texture set name equals a mesh name using the material.",
+          "type": "string",
+          "const": "meshName"
+        },
+        {
+          "description": "Similar names (case, prefixes, suffixes, numbering).",
+          "type": "string",
+          "const": "similarName"
+        },
+        {
+          "description": "No match: the material gets no textures.",
+          "type": "string",
+          "const": "none"
+        }
+      ]
+    },
+    "Material": {
+      "description": "One material.",
+      "type": "object",
+      "properties": {
+        "doubleSided": {
+          "description": "No backface culling.",
+          "type": "boolean",
+          "default": false
+        },
+        "name": {
+          "description": "Material name.",
+          "type": "string"
+        },
+        "renderMethod": {
+          "description": "Blender render / blend method.",
+          "$ref": "#/$defs/RenderMethod",
+          "default": "unknown"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "MaterialAssignment": {
+      "description": "Which textures feed one material.",
+      "type": "object",
+      "properties": {
+        "confidence": {
+          "description": "Confidence of the match, 0-1 (1 for user and Unity project matches).",
+          "type": "number",
+          "format": "float"
+        },
+        "maps": {
+          "description": "Role -> image path, the maps actually used (from the set and loose files).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        },
+        "matchedBy": {
+          "description": "How it was matched.",
+          "$ref": "#/$defs/MatchSource"
+        },
+        "material": {
+          "description": "Material name.",
+          "type": "string"
+        },
+        "textureSet": {
+          "description": "Texture set used, if any.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "material",
+        "matchedBy",
+        "confidence"
+      ]
+    },
+    "Mesh": {
+      "description": "One mesh object.",
+      "type": "object",
+      "properties": {
+        "hidden": {
+          "description": "Hidden in the source (still exported: hidden outfit parts become toggles).",
+          "type": "boolean",
+          "default": false
+        },
+        "materialSlots": {
+          "description": "Material per slot, in slot order; none for an empty slot.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "name": {
+          "description": "Object name.",
+          "type": "string"
+        },
+        "parent": {
+          "description": "Parent object, if any.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "shapeKeys": {
+          "description": "Shape keys in order, without the basis.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ShapeKey"
+          }
+        },
+        "triangles": {
+          "description": "Triangle count after triangulation.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "uvLayers": {
+          "description": "UV layer names in order. glTF stores no names, so they are the importer's (`UVMap`, `UVMap.001`, ...)\nand must be matched by order.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "vertices": {
+          "description": "Vertex count (glTF splits vertices at seams, compare triangles instead).",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "ModelData": {
+      "description": "Everything read from the model.",
+      "type": "object",
+      "properties": {
+        "armature": {
+          "description": "The main armature; none for a model without one.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Armature"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "description": "Kind of model input.",
+          "$ref": "#/$defs/ModelKind"
+        },
+        "materials": {
+          "description": "Materials used by the meshes, each once.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Material"
+          }
+        },
+        "meshes": {
+          "description": "Meshes picked for export (deformed by or parented to the main armature, hidden ones included), in\nthe model's object order.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Mesh"
+          }
+        },
+        "skippedObjects": {
+          "description": "Objects not picked for export, and why (shown in the UI).",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SkippedObject"
+          }
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "ModelKind": {
+      "description": "Kind of model input.",
+      "oneOf": [
+        {
+          "description": "`.blend`",
+          "type": "string",
+          "const": "blend"
+        },
+        {
+          "description": "`.fbx`",
+          "type": "string",
+          "const": "fbx"
+        },
+        {
+          "description": "`.gltf`",
+          "type": "string",
+          "const": "gltf"
+        },
+        {
+          "description": "`.glb`",
+          "type": "string",
+          "const": "glb"
+        }
+      ]
+    },
+    "PainterChannel": {
+      "description": "One channel of a Painter stack.",
+      "type": "object",
+      "properties": {
+        "format": {
+          "description": "Painter's channel format (e.g. `sRGB8`, `L16F`).",
+          "type": "string",
+          "default": ""
+        },
+        "label": {
+          "description": "User label, for `userN` channels; empty if none.",
+          "type": "string",
+          "default": ""
+        },
+        "name": {
+          "description": "Channel type (`basecolor`, `normal`, `user0`, ...).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "RenderMethod": {
+      "description": "Blender's surface render method (4.2+) or legacy blend method.",
+      "oneOf": [
+        {
+          "description": "4.2+ `DITHERED` (opaque or cutout).",
+          "type": "string",
+          "const": "dithered"
+        },
+        {
+          "description": "4.2+ `BLENDED` (transparent).",
+          "type": "string",
+          "const": "blended"
+        },
+        {
+          "description": "Legacy `OPAQUE`.",
+          "type": "string",
+          "const": "opaque"
+        },
+        {
+          "description": "Legacy `CLIP` (cutout).",
+          "type": "string",
+          "const": "clip"
+        },
+        {
+          "description": "Legacy `HASHED`.",
+          "type": "string",
+          "const": "hashed"
+        },
+        {
+          "description": "Legacy `BLEND` (transparent).",
+          "type": "string",
+          "const": "blend"
+        },
+        {
+          "description": "Not known (FBX/glTF without the information, or a value this app doesn't know).",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "Severity": {
+      "description": "How serious a warning is.",
+      "oneOf": [
+        {
+          "description": "Worth knowing, nothing is lost.",
+          "type": "string",
+          "const": "info"
+        },
+        {
+          "description": "Something was dropped or guessed.",
+          "type": "string",
+          "const": "warning"
+        },
+        {
+          "description": "Generation can't produce a correct result until this is fixed.",
+          "type": "string",
+          "const": "error"
+        }
+      ]
+    },
+    "ShapeKey": {
+      "description": "One shape key.",
+      "type": "object",
+      "properties": {
+        "movesVertices": {
+          "description": "Whether the key moves any vertex. Resonite drops keys that don't on import.",
+          "type": "boolean",
+          "default": false
+        },
+        "name": {
+          "description": "Key name.",
+          "type": "string"
+        },
+        "section": {
+          "description": "Section the key sits in (the last separator above it, without the dashes); none before the first.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "separator": {
+          "description": "Blender section separator key (`-----` name); groups the menu, never a toggle itself.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "SkipReason": {
+      "description": "Why an object is not exported.",
+      "oneOf": [
+        {
+          "description": "A mesh not deformed by or parented to the main armature.",
+          "type": "string",
+          "const": "unrelatedMesh"
+        },
+        {
+          "description": "An armature other than the main one.",
+          "type": "string",
+          "const": "otherArmature"
+        },
+        {
+          "description": "A widget / bone-shape object or importer helper (glTF `Icosphere` in `glTF_not_exported`).",
+          "type": "string",
+          "const": "helper"
+        },
+        {
+          "description": "Camera, light, empty without children, or another non-mesh type.",
+          "type": "string",
+          "const": "notExportable"
+        }
+      ]
+    },
+    "SkippedObject": {
+      "description": "An object that is not exported.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Object name.",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why it is skipped.",
+          "$ref": "#/$defs/SkipReason"
+        }
+      },
+      "required": [
+        "name",
+        "reason"
+      ]
+    },
+    "Subject": {
+      "description": "The thing a warning is about.",
+      "oneOf": [
+        {
+          "description": "A mesh.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "Mesh name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "mesh"
+            }
+          },
+          "required": [
+            "type",
+            "name"
+          ]
+        },
+        {
+          "description": "A material.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "Material name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "material"
+            }
+          },
+          "required": [
+            "type",
+            "name"
+          ]
+        },
+        {
+          "description": "A shape key.",
+          "type": "object",
+          "properties": {
+            "key": {
+              "description": "Key name.",
+              "type": "string"
+            },
+            "mesh": {
+              "description": "Mesh name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "shapeKey"
+            }
+          },
+          "required": [
+            "type",
+            "mesh",
+            "key"
+          ]
+        },
+        {
+          "description": "A bone.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "Bone name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "bone"
+            }
+          },
+          "required": [
+            "type",
+            "name"
+          ]
+        },
+        {
+          "description": "A texture set.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "Texture set name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "textureSet"
+            }
+          },
+          "required": [
+            "type",
+            "name"
+          ]
+        },
+        {
+          "description": "A texture file.",
+          "type": "object",
+          "properties": {
+            "path": {
+              "description": "Image path.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "texture"
+            }
+          },
+          "required": [
+            "type",
+            "path"
+          ]
+        }
+      ]
+    },
+    "TextureFile": {
+      "description": "A loose texture file not in any texture set.",
+      "type": "object",
+      "properties": {
+        "image": {
+          "description": "The image.",
+          "$ref": "#/$defs/TextureImage"
+        },
+        "role": {
+          "description": "Role from the file-name suffix; none when unknown.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextureRole"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "image"
+      ]
+    },
+    "TextureImage": {
+      "description": "One image file and what was read from its pixels.",
+      "type": "object",
+      "properties": {
+        "alphaUsed": {
+          "description": "Has an alpha channel with values below 1 (-> cutout material for a base colour map).",
+          "type": "boolean",
+          "default": false
+        },
+        "bitDepth": {
+          "description": "Bits per channel of the source (8, 16, 32).",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "colorSpace": {
+          "description": "Colour space.",
+          "$ref": "#/$defs/ColorSpace",
+          "default": "srgb"
+        },
+        "format": {
+          "description": "File format.",
+          "$ref": "#/$defs/ImageFormat"
+        },
+        "hasContent": {
+          "description": "Not a single colour. Maps without content are not assigned anywhere.",
+          "type": "boolean"
+        },
+        "height": {
+          "description": "Height in pixels.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "path": {
+          "description": "Absolute path (the user's file, or the Painter export in the cache).",
+          "type": "string"
+        },
+        "valuesAboveOne": {
+          "description": "EXR/HDR values above 1 that will be clipped (mostly emission).",
+          "type": "boolean",
+          "default": false
+        },
+        "width": {
+          "description": "Width in pixels.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "path",
+        "format",
+        "width",
+        "height",
+        "bitDepth",
+        "hasContent"
+      ]
+    },
+    "TextureMap": {
+      "description": "One map of a texture set.",
+      "type": "object",
+      "properties": {
+        "channel": {
+          "description": "Painter channel it was exported from (`basecolor`, `user0`, ...); empty for loose files.",
+          "type": "string",
+          "default": ""
+        },
+        "image": {
+          "description": "The image.",
+          "$ref": "#/$defs/TextureImage"
+        },
+        "role": {
+          "description": "What the map is for; none when it could not be worked out.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextureRole"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "image"
+      ]
+    },
+    "TextureRole": {
+      "description": "What a texture map is for.",
+      "oneOf": [
+        {
+          "description": "Base colour / albedo (RGB, alpha may hold opacity).",
+          "type": "string",
+          "const": "baseColor"
+        },
+        {
+          "description": "Opacity alone.",
+          "type": "string",
+          "const": "opacity"
+        },
+        {
+          "description": "Normal map (OpenGL convention).",
+          "type": "string",
+          "const": "normal"
+        },
+        {
+          "description": "Normal map in DirectX convention (green flipped on output).",
+          "type": "string",
+          "const": "normalDirectX"
+        },
+        {
+          "description": "Metallic alone.",
+          "type": "string",
+          "const": "metallic"
+        },
+        {
+          "description": "Roughness alone.",
+          "type": "string",
+          "const": "roughness"
+        },
+        {
+          "description": "Smoothness / glossiness alone.",
+          "type": "string",
+          "const": "smoothness"
+        },
+        {
+          "description": "Unity-style packed map: R metallic, A smoothness.",
+          "type": "string",
+          "const": "metallicSmoothness"
+        },
+        {
+          "description": "Emission colour.",
+          "type": "string",
+          "const": "emission"
+        },
+        {
+          "description": "Ambient occlusion.",
+          "type": "string",
+          "const": "occlusion"
+        },
+        {
+          "description": "Height.",
+          "type": "string",
+          "const": "height"
+        },
+        {
+          "description": "Outline mask (Poiyomi outline, Xiexe `OutlineMask`).",
+          "type": "string",
+          "const": "outlineMask"
+        },
+        {
+          "description": "Shadow ramp mask (Xiexe `ShadowRampMask`).",
+          "type": "string",
+          "const": "shadowRampMask"
+        },
+        {
+          "description": "A mask whose meaning is not known; listed in the UI.",
+          "type": "string",
+          "const": "mask"
+        }
+      ]
+    },
+    "TextureSet": {
+      "description": "A Painter texture set or a group of loose files with a shared name.",
+      "type": "object",
+      "properties": {
+        "channels": {
+          "description": "Painter channels of the set's stack.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PainterChannel"
+          }
+        },
+        "maps": {
+          "description": "The maps of the set.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TextureMap"
+          }
+        },
+        "name": {
+          "description": "Texture set name (Painter's name, or the file names' shared part).",
+          "type": "string"
+        },
+        "resolution": {
+          "description": "Painter resolution in pixels (0 for loose files).",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "source": {
+          "description": "Where it came from.",
+          "$ref": "#/$defs/TextureSetSource"
+        }
+      },
+      "required": [
+        "name",
+        "source"
+      ]
+    },
+    "TextureSetSource": {
+      "description": "Where a texture set came from.",
+      "oneOf": [
+        {
+          "description": "A Painter project's texture set.",
+          "type": "object",
+          "properties": {
+            "spp": {
+              "description": "The user's `.spp` (the copy in the cache is what Painter opened).",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "painter"
+            }
+          },
+          "required": [
+            "type",
+            "spp"
+          ]
+        },
+        {
+          "description": "Loose files grouped by a shared name.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "files"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "Warning": {
+      "description": "A message for the UI. The text comes from the translations: `code` is the Fluent key, `args` its\nvariables, so derived data never contains display text.",
+      "type": "object",
+      "properties": {
+        "args": {
+          "description": "Fluent variables.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        },
+        "code": {
+          "description": "Fluent message key, e.g. `warn-texture-unassigned`.",
+          "type": "string"
+        },
+        "severity": {
+          "description": "How serious it is.",
+          "$ref": "#/$defs/Severity"
+        },
+        "subject": {
+          "description": "What the warning is about, so the UI can link to it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Subject"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "severity",
+        "code"
+      ]
+    }
+  }
+}

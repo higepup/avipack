@@ -1,0 +1,955 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AvatarConfig",
+  "description": "The whole `avatar.json`.",
+  "type": "object",
+  "properties": {
+    "clones": {
+      "description": "Extra copies of meshes, usually decimated, for variants to switch to.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/MeshClone"
+      }
+    },
+    "decimation": {
+      "description": "Decimation of exported meshes: mesh name -> settings. Meshes not listed are not decimated.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Decimation"
+      },
+      "default": {}
+    },
+    "excludedMeshes": {
+      "description": "Meshes picked automatically for export that the user turned off.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "formatVersion": {
+      "description": "File format version, for migrations.",
+      "type": "integer",
+      "format": "uint32",
+      "default": 1,
+      "minimum": 0
+    },
+    "name": {
+      "description": "Avatar name: Unity folder `Assets/<app>/<name>`, package file names.",
+      "type": "string",
+      "default": ""
+    },
+    "physbones": {
+      "description": "PhysBone chains (VRChat) / dynamic bone chains (Resonite).",
+      "$ref": "#/$defs/PhysBoneConfig",
+      "default": {
+        "chains": [],
+        "colliders": []
+      }
+    },
+    "resonite": {
+      "description": "Resonite-only settings.",
+      "$ref": "#/$defs/ResoniteConfig",
+      "default": {
+        "materialShaders": {},
+        "shader": "xiexeToon"
+      }
+    },
+    "shapeKeys": {
+      "description": "What each shape key is used for. Keys not listed are unassigned.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ShapeKeyConfig"
+      }
+    },
+    "textures": {
+      "description": "Texture assignment overrides and output settings.",
+      "$ref": "#/$defs/TextureConfig",
+      "default": {
+        "assignments": {},
+        "output": {
+          "unityMaxSize": 2048,
+          "unityMaxSizePerTexture": {},
+          "writeLooseFiles": false
+        }
+      }
+    },
+    "toggles": {
+      "description": "Toggles with several targets or targets other than a single shape key (mesh on/off, material swap).",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Toggle"
+      }
+    },
+    "variants": {
+      "description": "Variants of the base avatar. The base itself is not listed and has every override at its default.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Variant"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "ChainKind": {
+      "description": "Kind of chain, picks the preset of guessed settings.",
+      "type": "string",
+      "enum": [
+        "hair",
+        "tail",
+        "ear",
+        "skirt",
+        "breast",
+        "other"
+      ]
+    },
+    "ChainOrigin": {
+      "description": "Where a chain came from (shown in the UI).",
+      "oneOf": [
+        {
+          "description": "Added or edited by the user.",
+          "type": "string",
+          "const": "user"
+        },
+        {
+          "description": "Taken over from the Unity project.",
+          "type": "string",
+          "const": "unityProject"
+        },
+        {
+          "description": "Guessed from bone names.",
+          "type": "string",
+          "const": "guessed"
+        }
+      ]
+    },
+    "ColliderShape": {
+      "description": "Collider shape. Resonite only has spheres (doc/mapping.md).",
+      "oneOf": [
+        {
+          "description": "Sphere.",
+          "type": "object",
+          "properties": {
+            "radius": {
+              "description": "Radius in metres.",
+              "type": "number",
+              "format": "float"
+            },
+            "type": {
+              "type": "string",
+              "const": "sphere"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "radius"
+          ]
+        },
+        {
+          "description": "Capsule along the bone's Y axis.",
+          "type": "object",
+          "properties": {
+            "height": {
+              "description": "Height in metres.",
+              "type": "number",
+              "format": "float"
+            },
+            "radius": {
+              "description": "Radius in metres.",
+              "type": "number",
+              "format": "float"
+            },
+            "type": {
+              "type": "string",
+              "const": "capsule"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "radius",
+            "height"
+          ]
+        },
+        {
+          "description": "Plane (dropped for Resonite).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "plane"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "Decimation": {
+      "description": "How much a mesh is decimated (in Blender, shape keys kept).",
+      "type": "object",
+      "properties": {
+        "ratio": {
+          "description": "Share of triangles kept, 0-1 (1 = unchanged).",
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ratio"
+      ]
+    },
+    "Eyelid": {
+      "description": "Eyelid shapes of the Avatar Descriptor.",
+      "oneOf": [
+        {
+          "description": "Both eyes closed (one key for both).",
+          "type": "string",
+          "const": "blink"
+        },
+        {
+          "description": "Left eye closed.",
+          "type": "string",
+          "const": "blinkLeft"
+        },
+        {
+          "description": "Right eye closed.",
+          "type": "string",
+          "const": "blinkRight"
+        },
+        {
+          "description": "Left lower lid up (looking down).",
+          "type": "string",
+          "const": "lowerLidLeft"
+        },
+        {
+          "description": "Right lower lid up (looking down).",
+          "type": "string",
+          "const": "lowerLidRight"
+        }
+      ]
+    },
+    "MeshClone": {
+      "description": "A copy of a mesh exported next to the source, usually decimated, for variants.",
+      "type": "object",
+      "properties": {
+        "decimation": {
+          "description": "Decimation of the clone; none = an exact copy.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Decimation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "enabled": {
+          "description": "Whether the clone is shown in the base avatar (normally off; variants turn it on).",
+          "type": "boolean",
+          "default": false
+        },
+        "name": {
+          "description": "Clone name (unique among meshes and clones).",
+          "type": "string"
+        },
+        "source": {
+          "description": "Source mesh.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "source"
+      ]
+    },
+    "PhysBoneChain": {
+      "description": "One PhysBone (one chain root).",
+      "type": "object",
+      "properties": {
+        "colliders": {
+          "description": "Names of the colliders in [`PhysBoneConfig::colliders`] this chain collides with.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "ignoredBones": {
+          "description": "Bones under the root left out of the chain.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "kind": {
+          "description": "Kind of chain.",
+          "$ref": "#/$defs/ChainKind",
+          "default": "other"
+        },
+        "origin": {
+          "description": "Where the chain came from.",
+          "$ref": "#/$defs/ChainOrigin",
+          "default": "user"
+        },
+        "rootBone": {
+          "description": "Root bone; the chain is the root and its children.",
+          "type": "string"
+        },
+        "settings": {
+          "description": "Physics settings (PhysBone \"Simplified\" integration values).",
+          "$ref": "#/$defs/PhysBoneSettings",
+          "default": {
+            "allowGrabbing": true,
+            "allowSelfCollision": false,
+            "gravity": 0.0,
+            "maxStretch": 0.0,
+            "pull": 0.20000000298023224,
+            "radius": 0.0,
+            "spring": 0.20000000298023224,
+            "stiffness": 0.20000000298023224
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "rootBone"
+      ]
+    },
+    "PhysBoneCollider": {
+      "description": "A PhysBone collider on a bone.",
+      "type": "object",
+      "properties": {
+        "bone": {
+          "description": "Bone the collider sits on.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Collider name (unique), referenced by chains.",
+          "type": "string"
+        },
+        "offset": {
+          "description": "Offset from the bone in metres (x, y, z).",
+          "type": "array",
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "shape": {
+          "description": "Shape.",
+          "$ref": "#/$defs/ColliderShape"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "bone",
+        "shape"
+      ]
+    },
+    "PhysBoneConfig": {
+      "description": "PhysBone setup.",
+      "type": "object",
+      "properties": {
+        "chains": {
+          "description": "The chains. Filled by the default rules (Unity project, or guessed from bone names), then edited.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PhysBoneChain"
+          }
+        },
+        "colliders": {
+          "description": "Colliders the chains refer to by name.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PhysBoneCollider"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "PhysBoneSettings": {
+      "description": "PhysBone settings; doc/mapping.md converts them for Resonite.",
+      "type": "object",
+      "properties": {
+        "allowGrabbing": {
+          "description": "Allow grabbing.",
+          "type": "boolean",
+          "default": true
+        },
+        "allowSelfCollision": {
+          "description": "Allow collision with the own body.",
+          "type": "boolean",
+          "default": false
+        },
+        "gravity": {
+          "description": "Gravity, 0-1 (world down).",
+          "type": "number",
+          "format": "float",
+          "default": 0.0
+        },
+        "maxStretch": {
+          "description": "Max stretch (0 = none).",
+          "type": "number",
+          "format": "float",
+          "default": 0.0
+        },
+        "pull": {
+          "description": "Pull, 0-1.",
+          "type": "number",
+          "format": "float",
+          "default": 0.20000000298023224
+        },
+        "radius": {
+          "description": "Collision radius in metres.",
+          "type": "number",
+          "format": "float",
+          "default": 0.0
+        },
+        "spring": {
+          "description": "Spring / Momentum, 0-1.",
+          "type": "number",
+          "format": "float",
+          "default": 0.20000000298023224
+        },
+        "stiffness": {
+          "description": "Stiffness, 0-1.",
+          "type": "number",
+          "format": "float",
+          "default": 0.20000000298023224
+        }
+      },
+      "additionalProperties": false
+    },
+    "ResoniteConfig": {
+      "description": "Resonite-only settings.",
+      "type": "object",
+      "properties": {
+        "materialShaders": {
+          "description": "Material name -> shader.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ResoniteShader"
+          },
+          "default": {}
+        },
+        "shader": {
+          "description": "Shader for every material not listed in `materialShaders`.",
+          "$ref": "#/$defs/ResoniteShader",
+          "default": "xiexeToon"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ResoniteShader": {
+      "description": "Resonite material shader (doc/mapping.md, materials).",
+      "oneOf": [
+        {
+          "description": "`XiexeToonMaterial`.",
+          "type": "string",
+          "const": "xiexeToon"
+        },
+        {
+          "description": "`PBS_Metallic` / `PBS_DualSidedMetallic`.",
+          "type": "string",
+          "const": "pbsMetallic"
+        },
+        {
+          "description": "`PBS_Specular` / `PBS_DualSidedSpecular`.",
+          "type": "string",
+          "const": "pbsSpecular"
+        }
+      ]
+    },
+    "ShapeKeyConfig": {
+      "description": "The purpose of one shape key.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "description": "Shape key name.",
+          "type": "string"
+        },
+        "mesh": {
+          "description": "Mesh the key is on.",
+          "type": "string"
+        },
+        "purpose": {
+          "description": "What the key is used for.",
+          "$ref": "#/$defs/ShapeKeyPurpose"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "mesh",
+        "key",
+        "purpose"
+      ]
+    },
+    "ShapeKeyPurpose": {
+      "description": "What a shape key is used for.",
+      "oneOf": [
+        {
+          "description": "Listed in the UI, not used.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unassigned"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Deliberately not used (the UI stops listing it as unassigned).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ignored"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "One of the VRChat visemes (Avatar Descriptor lip sync).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "viseme"
+            },
+            "viseme": {
+              "description": "Which viseme.",
+              "$ref": "#/$defs/Viseme"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "viseme"
+          ]
+        },
+        {
+          "description": "An eyelid shape of the Avatar Descriptor.",
+          "type": "object",
+          "properties": {
+            "eyelid": {
+              "description": "Which eyelid shape.",
+              "$ref": "#/$defs/Eyelid"
+            },
+            "type": {
+              "type": "string",
+              "const": "eyelid"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "eyelid"
+          ]
+        },
+        {
+          "description": "A toggle that moves only this key.",
+          "type": "object",
+          "properties": {
+            "defaultOn": {
+              "description": "Toggle state the avatar starts in.",
+              "type": "boolean",
+              "default": false
+            },
+            "label": {
+              "description": "Menu label; empty = the key name without its `_on`/`_off`/`_toggle` suffix.",
+              "type": "string",
+              "default": ""
+            },
+            "menu": {
+              "description": "Menu group (submenu); empty = the key's Blender section, if any.",
+              "type": "string",
+              "default": ""
+            },
+            "offValue": {
+              "description": "Key value when the toggle is off.",
+              "type": "number",
+              "format": "float",
+              "default": 0.0
+            },
+            "onValue": {
+              "description": "Key value when the toggle is on.",
+              "type": "number",
+              "format": "float",
+              "default": 1.0
+            },
+            "saved": {
+              "description": "Keep the state across worlds and avatar changes (VRChat saved parameter).",
+              "type": "boolean",
+              "default": true
+            },
+            "type": {
+              "type": "string",
+              "const": "toggle"
+            },
+            "uvDiscard": {
+              "description": "Also hide the faces this key moves with Poiyomi UV tile discard while the key is applied (Unity only).",
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A slider (VRChat radial, Resonite cycling value) that moves only this key.",
+          "type": "object",
+          "properties": {
+            "defaultValue": {
+              "description": "Value the avatar starts with (0-1).",
+              "type": "number",
+              "format": "float",
+              "default": 0.0
+            },
+            "label": {
+              "description": "Menu label; empty = the key name.",
+              "type": "string",
+              "default": ""
+            },
+            "menu": {
+              "description": "Menu group (submenu); empty = the key's Blender section, if any.",
+              "type": "string",
+              "default": ""
+            },
+            "resoniteStep": {
+              "description": "Resonite only: step of the cycling value per press (doc/mapping.md, sliders).",
+              "type": "number",
+              "format": "float",
+              "default": 0.10000000149011612
+            },
+            "saved": {
+              "description": "Keep the value across worlds and avatar changes (VRChat saved parameter).",
+              "type": "boolean",
+              "default": true
+            },
+            "type": {
+              "type": "string",
+              "const": "slider"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "TextureAssignment": {
+      "description": "A user's texture choice for one material.",
+      "type": "object",
+      "properties": {
+        "maps": {
+          "description": "Single maps set or replaced by hand: role -> texture file path.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        },
+        "none": {
+          "description": "Use no textures for this material at all.",
+          "type": "boolean",
+          "default": false
+        },
+        "textureSet": {
+          "description": "Texture set (from a `.spp` or grouped loose files) for the material; empty = keep the automatic one.",
+          "type": "string",
+          "default": ""
+        }
+      },
+      "additionalProperties": false
+    },
+    "TextureConfig": {
+      "description": "Texture assignment overrides and output settings.",
+      "type": "object",
+      "properties": {
+        "assignments": {
+          "description": "Material name -> what feeds it, replacing the automatic match for that material.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextureAssignment"
+          },
+          "default": {}
+        },
+        "output": {
+          "description": "Output settings.",
+          "$ref": "#/$defs/TextureOutput",
+          "default": {
+            "unityMaxSize": 2048,
+            "unityMaxSizePerTexture": {},
+            "writeLooseFiles": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "TextureOutput": {
+      "description": "Texture output settings.",
+      "type": "object",
+      "properties": {
+        "unityMaxSize": {
+          "description": "Unity import max size for every texture, in pixels.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 2048,
+          "minimum": 0
+        },
+        "unityMaxSizePerTexture": {
+          "description": "Per-texture overrides: output file name -> Unity max size.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "default": {}
+        },
+        "writeLooseFiles": {
+          "description": "Also write the loose PNG textures (and FBX) to the output folder.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "Toggle": {
+      "description": "A toggle with any number of targets.",
+      "type": "object",
+      "properties": {
+        "actions": {
+          "description": "What changes when the toggle is on.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToggleAction"
+          }
+        },
+        "defaultOn": {
+          "description": "Toggle state the avatar starts in.",
+          "type": "boolean",
+          "default": false
+        },
+        "exclusiveGroup": {
+          "description": "Toggles with the same non-empty group are exclusive: turning one on turns the others off.",
+          "type": "string",
+          "default": ""
+        },
+        "label": {
+          "description": "Menu label, also the toggle's id (unique among toggles).",
+          "type": "string"
+        },
+        "menu": {
+          "description": "Menu group (submenu); empty = top level.",
+          "type": "string",
+          "default": ""
+        },
+        "saved": {
+          "description": "Keep the state across worlds and avatar changes (VRChat saved parameter).",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "actions"
+      ]
+    },
+    "ToggleAction": {
+      "description": "One target of a [`Toggle`], described by its \"on\" state; \"off\" is the opposite / the base state.",
+      "oneOf": [
+        {
+          "description": "Turn a mesh object on or off.",
+          "type": "object",
+          "properties": {
+            "mesh": {
+              "description": "Mesh (or clone) name.",
+              "type": "string"
+            },
+            "on": {
+              "description": "Whether the mesh is shown while the toggle is on (it is the opposite while off).",
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "mesh"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "mesh",
+            "on"
+          ]
+        },
+        {
+          "description": "Set a shape key.",
+          "type": "object",
+          "properties": {
+            "key": {
+              "description": "Shape key name.",
+              "type": "string"
+            },
+            "mesh": {
+              "description": "Mesh the key is on.",
+              "type": "string"
+            },
+            "off_value": {
+              "description": "Key value while off.",
+              "type": "number",
+              "format": "float",
+              "default": 0.0
+            },
+            "on_value": {
+              "description": "Key value while on.",
+              "type": "number",
+              "format": "float",
+              "default": 1.0
+            },
+            "type": {
+              "type": "string",
+              "const": "shapeKey"
+            },
+            "uv_discard": {
+              "description": "Also hide the faces the key moves with Poiyomi UV tile discard while applied (Unity only).",
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "mesh",
+            "key"
+          ]
+        },
+        {
+          "description": "Swap the material in one slot.",
+          "type": "object",
+          "properties": {
+            "material": {
+              "description": "Material shown while on (the slot's own material while off).",
+              "type": "string"
+            },
+            "mesh": {
+              "description": "Mesh name.",
+              "type": "string"
+            },
+            "slot": {
+              "description": "Material slot index.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "material"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "mesh",
+            "slot",
+            "material"
+          ]
+        }
+      ]
+    },
+    "Variant": {
+      "description": "A variant: overrides on the base avatar (a Unity prefab variant, one Resonite package).",
+      "type": "object",
+      "properties": {
+        "meshes": {
+          "description": "Mesh or clone name -> shown. Meshes not listed keep the base state.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "default": {}
+        },
+        "name": {
+          "description": "Variant name (prefab / package name), unique.",
+          "type": "string"
+        },
+        "resonite": {
+          "description": "Produce this variant for Resonite.",
+          "type": "boolean",
+          "default": true
+        },
+        "toggleDefaults": {
+          "description": "Toggle label (or shape key toggle `<mesh>/<key>`) -> starts on. Not listed = base default.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "default": {}
+        },
+        "unity": {
+          "description": "Produce this variant for Unity.",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "Viseme": {
+      "description": "The 15 VRChat visemes, in the Avatar Descriptor's order.",
+      "type": "string",
+      "enum": [
+        "sil",
+        "PP",
+        "FF",
+        "TH",
+        "DD",
+        "kk",
+        "CH",
+        "SS",
+        "nn",
+        "RR",
+        "aa",
+        "E",
+        "I",
+        "O",
+        "U"
+      ]
+    }
+  }
+}
