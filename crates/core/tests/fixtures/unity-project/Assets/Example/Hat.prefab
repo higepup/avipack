@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &10
+GameObject:
+  m_Name: Hat
+  m_Component:
+  - component: {fileID: 11}
+  - component: {fileID: 12}
+  - component: {fileID: 13}
+--- !u!4 &11
+Transform:
+  m_GameObject: {fileID: 10}
+  m_Father: {fileID: 0}
+  m_Children: []
+--- !u!137 &12
+SkinnedMeshRenderer:
+  m_GameObject: {fileID: 10}
+  m_Materials:
+  - {fileID: 2100000, guid: a0000000000000000000000000000002, type: 2}
+--- !u!114 &13
+MonoBehaviour:
+  m_GameObject: {fileID: 10}
+  m_Script: {fileID: 1661641543, guid: e0000000000000000000000000000002, type: 3}
+  version: 1
+  integrationType: 0
+  rootTransform: {fileID: 0}
+  ignoreTransforms: []
+  pull: 0.5
+  spring: 0.3
+  stiffness: 0.1
+  gravity: 0.25
+  radius: 0.02
+  maxStretch: 0.5
+  allowCollision: 2
+  collisionFilter:
+    allowSelf: 1
+    allowOthers: 0
+  allowGrabbing: 0
+  colliders: []

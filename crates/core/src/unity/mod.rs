@@ -5,6 +5,7 @@
 
 pub mod guid;
 pub mod package;
+pub mod project;
 
 pub use guid::{GuidError, UnityGuid};
 pub use package::{AvatarPackage, Meta, PackageEntry, PackageError, read_package};

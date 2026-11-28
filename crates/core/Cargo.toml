@@ -23,6 +23,7 @@ tar = "0.4.46"
 thiserror = "2.0.21"
 ureq = "2"
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
+yaml-rust2 = "0.13.2"
 zip = { version = "2", default-features = false, features = ["deflate-flate2", "flate2"] }
 
 [dev-dependencies]
