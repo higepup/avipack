@@ -13,6 +13,11 @@ use avipack_core::versioned::FormatError;
 fn full_config() -> AvatarConfig {
     AvatarConfig {
         name: "Example".into(),
+        targets: Targets::only(Platform::Resonite),
+        own_toggles: PlatformFlags {
+            unity: true,
+            resonite: false,
+        },
         excluded_meshes: vec!["Helper".into()],
         shape_keys: vec![
             ShapeKeyConfig {
@@ -35,6 +40,7 @@ fn full_config() -> AvatarConfig {
                     on_value: 0.0,
                     default_on: true,
                     uv_discard: true,
+                    unity: false,
                     ..Default::default()
                 }),
             },
@@ -44,6 +50,7 @@ fn full_config() -> AvatarConfig {
                 purpose: ShapeKeyPurpose::Slider(Slider {
                     default_value: 0.5,
                     resonite_step: 0.25,
+                    resonite: false,
                     ..Default::default()
                 }),
             },
@@ -59,6 +66,8 @@ fn full_config() -> AvatarConfig {
             default_on: false,
             exclusive_group: "head".into(),
             saved: true,
+            unity: true,
+            resonite: false,
             actions: vec![
                 ToggleAction::Mesh {
                     mesh: "Hat".into(),
@@ -331,6 +340,19 @@ fn minimal_config_gets_defaults() {
     assert_eq!(config.name, "A");
     assert_eq!(config.textures.output.unity_max_size, 2048);
     assert_eq!(config.resonite.shader, ResoniteShader::XiexeToon);
+    // Built for both, every toggle on both, nobody sets up toggles by hand.
+    assert_eq!(config.targets, Targets::BOTH);
+    assert_eq!(config.own_toggles, PlatformFlags::NONE);
+    let toggle: Toggle = serde_json::from_str(r#"{"label": "Hat", "actions": []}"#).unwrap();
+    assert!(toggle.unity && toggle.resonite);
+}
+
+#[test]
+fn a_config_for_no_platform_is_refused() {
+    let json = r#"{"formatVersion": 1, "targets": {"unity": false, "resonite": false}}"#;
+    let err = AvatarConfig::from_json(json).unwrap_err();
+    assert!(matches!(err, FormatError::Json(_)));
+    assert!(err.to_string().contains(NO_TARGET), "{err}");
 }
 
 #[test]
@@ -373,6 +395,13 @@ fn json_uses_camel_case_and_type_tags() {
     assert!(json.contains(r#""type": "viseme""#));
     assert!(json.contains(r#""viseme": "aa""#));
     assert!(json.contains(r#""eyelid": "blinkLeft""#));
+    assert!(json.contains(
+        r#""targets": {
+    "unity": false,
+    "resonite": true
+  }"#
+    ));
+    assert!(json.contains(r#""ownToggles": {"#));
 }
 
 fn check_schema(file: &str, schema: schemars::Schema) {

@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use avipack_core::config::Targets;
 use avipack_core::derive::{self, DeriveError, Step};
 use avipack_core::derived::DerivedData;
 use avipack_core::model::ModelError;
@@ -33,6 +34,8 @@ pub struct DeriveRequest {
     pub ask_before_painter: bool,
     /// This project's cache folder (doc/storage.md), for intermediate files.
     pub cache_dir: PathBuf,
+    /// The platforms the project is built for: without Unity the Unity project is not read.
+    pub targets: Targets,
 }
 
 #[derive(Clone, Debug)]
@@ -61,6 +64,7 @@ impl Deriver for CoreDeriver {
             model: req.inputs.model.clone(),
             textures: req.inputs.textures.clone(),
             unity_project: req.inputs.unity_project.clone(),
+            targets: req.targets,
             avatar_name: req.avatar_name.clone(),
             previous_inputs: req.previous.clone(),
             previous: req.previous_derived.clone(),
@@ -182,8 +186,18 @@ impl Deriver for StubDeriver {
             .clone()
             .ok_or(JobError::Failed(Message::new("derive-error-no-model")))?;
         let mut inputs = Inputs::default();
+        let unity = req.targets.has(avipack_core::config::Platform::Unity);
         for path in req.inputs.paths() {
             ctx.check_cancel()?;
+            // Like the real derive: a Unity project is not read without Unity; its earlier record stays.
+            if !unity && req.inputs.unity_project.as_ref() == Some(path) {
+                inputs.upsert(req.previous.get(path).cloned().unwrap_or(InputRecord {
+                    path: path.clone(),
+                    kind: avipack_core::storage::InputKind::Directory,
+                    hash: String::new(),
+                }));
+                continue;
+            }
             ctx.progress(
                 Some(0.0),
                 Message::new("derive-step-hashing").arg("file", file_name(path)),
@@ -238,6 +252,23 @@ impl Deriver for StubDeriver {
                 name: "Body".to_owned(),
             }),
         ));
+        // The Unity notices of the real derive, only when the project is built for Unity.
+        if unity {
+            match &req.inputs.unity_project {
+                Some(p) => warnings.push(w(
+                    Severity::Warning,
+                    "warn-unity-avatar-not-found",
+                    &[("avatar", req.avatar_name.clone()), ("file", file_name(p))],
+                    None,
+                )),
+                None => warnings.push(w(
+                    Severity::Info,
+                    avipack_core::derive::WARN_NO_UNITY_PROJECT,
+                    &[],
+                    None,
+                )),
+            }
+        }
         // `.spp` inputs: the same notice / setting as the real derive step (no Painter is started).
         let spps: Vec<PathBuf> = req
             .inputs
@@ -335,6 +366,7 @@ mod tests {
             never_launch_painter: false,
             ask_before_painter: true,
             cache_dir,
+            targets: Targets::BOTH,
         }
     }
 

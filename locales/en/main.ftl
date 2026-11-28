@@ -19,6 +19,13 @@ project-create = Create project
 project-close = Close project
 project-none-open = No project open
 
+## targets (the platforms a project is built for)
+targets-heading = Make the avatar for:
+targets-hint = Untick a platform you don't use: nothing is made for it, and its inputs, settings and messages are hidden.
+targets-last-one = At least one platform stays on.
+platform-unity = VRChat (Unity)
+platform-resonite = Resonite
+
 ## inputs
 inputs-heading = Inputs
 inputs-drop-hint = Pick files with the buttons, or drop files and folders anywhere on this window.
@@ -40,6 +47,7 @@ inputs-missing = missing
 inputs-missing-hint = This file or folder can no longer be found.
 inputs-error-no-project = Create or open a project first, then add files.
 inputs-error-unsupported = These files can't be used: { $files }
+inputs-error-unity-off = A Unity project is only used for VRChat, which is turned off for this project: { $files }
 drop-files-here = Drop files to add them as inputs
 filter-models = Models
 filter-textures = Textures

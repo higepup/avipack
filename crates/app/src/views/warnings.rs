@@ -6,7 +6,8 @@ use super::View;
 use crate::state::AppState;
 
 /// The warnings and errors of the last derive, and what the default rules pointed out when they filled the
-/// config. Their text comes from Fluent: each warning's `code` is the key.
+/// config. Their text comes from Fluent: each warning's `code` is the key. Warnings that only matter for a platform
+/// the project is not built for are left out (`avipack_core::targets::warning_platform`).
 ///
 /// The list scrolls on its own and only draws the rows in view; the translated rows are kept until the data
 /// or the language changes (see [`AppState::revision`]).
@@ -34,8 +35,14 @@ impl Warnings {
         if let Some(open) = &state.project
             && let Some(derived) = &open.derived
         {
+            let targets = open.targets();
             // What was read, then what the default rules guessed when they filled the config.
-            for w in derived.warnings.iter().chain(&open.rule_warnings) {
+            for w in derived
+                .warnings
+                .iter()
+                .chain(&open.rule_warnings)
+                .filter(|w| targets.shows_warning(w))
+            {
                 let mut args = FluentArgs::new();
                 for (k, v) in &w.args {
                     args.set(k.as_str(), v.clone());

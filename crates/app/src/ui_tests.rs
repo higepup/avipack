@@ -8,13 +8,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use avipack_core::config::{
-    AvatarConfig, ChainOrigin, ResoniteShader, ShapeKeyPurpose, ToggleAction, Viseme,
+    AvatarConfig, ChainOrigin, Platform, ResoniteShader, ShapeKeyPurpose, Targets, ToggleAction,
+    Viseme,
 };
 use avipack_core::storage::{Folders, Storage};
 use eframe::egui;
 use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::{Queryable, by};
+use egui_kittest::kittest::{NodeT, Queryable, by};
 
 use super::AvipackApp;
 use crate::derive::StubDeriver;
@@ -241,6 +242,16 @@ fn click(h: &mut Harness<'_, AvipackApp>, label: &str) {
     h.run_steps(2);
 }
 
+/// Opens the config tab `name` (the platform switches above have checkboxes with the same names).
+fn tab(h: &mut Harness<'_, AvipackApp>, name: &str) {
+    h.get(
+        by().label(name)
+            .predicate(|n| !matches!(n.role(), Role::Label | Role::CheckBox)),
+    )
+    .click_accesskit();
+    h.run_steps(2);
+}
+
 /// Types into the text field labelled `label`.
 fn type_into(h: &mut Harness<'_, AvipackApp>, label: &str, text: &str) {
     h.get(by().role(Role::TextInput).label(label)).focus();
@@ -303,7 +314,7 @@ fn config_editors_save_avatar_json() {
 
     // Shape keys: Smile (the only unassigned key) becomes a slider with a Resonite step of 0.25.
     // The groups start closed: nothing of the list is drawn until the user opens a mesh and a section.
-    click(&mut h, "Shape keys");
+    tab(&mut h, "Shape keys");
     assert!(h.query_by_label_contains("Section: Outfit").is_none());
     assert!(h.query_by_label("Smile").is_none());
     click(&mut h, "Body (4)");
@@ -326,7 +337,7 @@ fn config_editors_save_avatar_json() {
     assert!(h.query_by_label("Jacket_off").is_some());
 
     // Toggles: one in an exclusive group that sets a shape key.
-    click(&mut h, "Toggles");
+    tab(&mut h, "Toggles");
     click(&mut h, "Add toggle");
     click(&mut h, "Add change");
     type_into(&mut h, "Exclusive group", "Outfits");
@@ -349,7 +360,7 @@ fn config_editors_save_avatar_json() {
     ));
 
     // Variants: removes Body (so the copy shows in its place) and is built for Resonite only.
-    click(&mut h, "Variants");
+    tab(&mut h, "Variants");
     click(&mut h, "Add variant");
     click(&mut h, "Unity");
     click(&mut h, "Removed meshes (0)");
@@ -366,7 +377,7 @@ fn config_editors_save_avatar_json() {
     assert!(h.query_by_label("Removed meshes (1)").is_some());
 
     // PhysBones: the guessed chain becomes the user's once edited; add a collider and use it.
-    click(&mut h, "PhysBones");
+    tab(&mut h, "PhysBones");
     assert!(h.query_by_label("guessed from the bone name").is_some());
     click(&mut h, "Can be grabbed");
     click(&mut h, "Add collider");
@@ -380,7 +391,7 @@ fn config_editors_save_avatar_json() {
     snapshot(&mut h, "config-3-physbones");
 
     // Textures: Skin gets no textures; max size 1024; loose files on.
-    click(&mut h, "Textures");
+    tab(&mut h, "Textures");
     pick(&mut h, "Automatic", "No textures");
     pick(&mut h, "2048 px", "1024 px");
     click(&mut h, "Also save the loose textures and FBX");
@@ -390,7 +401,7 @@ fn config_editors_save_avatar_json() {
     assert!(t.output.write_loose_files);
 
     // Resonite: PBS Metallic for all, PBS Specular for Hair.
-    click(&mut h, "Resonite");
+    tab(&mut h, "Resonite");
     pick(&mut h, "XiexeToon", "PBS Metallic");
     pick_nth(&mut h, "Same as all", 2, "PBS Specular"); // Skin, Cloth, Hair
     let r = saved_config(&h).resonite;
@@ -599,4 +610,273 @@ fn texture_inputs_show_thumbnails() {
         1
     );
     snapshot(&mut h, "thumbnails");
+}
+
+/// The `n`-th checkbox labelled `label` (the platform switches at the top come first).
+fn checkbox_nth(h: &mut Harness<'_, AvipackApp>, label: &str, n: usize) {
+    h.get_all(by().label(label).role(Role::CheckBox))
+        .nth(n)
+        .unwrap_or_else(|| panic!("no checkbox {n} labelled {label}"))
+        .click_accesskit();
+    h.run_steps(2);
+}
+
+fn checkboxes(h: &Harness<'_, AvipackApp>, label: &str) -> usize {
+    h.query_all(by().label(label).role(Role::CheckBox)).count()
+}
+
+/// Whether a config tab (not a checkbox or text with the same name) is shown.
+fn has_tab(h: &Harness<'_, AvipackApp>, name: &str) -> bool {
+    h.query_all(
+        by().label(name)
+            .predicate(|n| !matches!(n.role(), Role::Label | Role::CheckBox)),
+    )
+    .next()
+    .is_some()
+}
+
+fn unity_project(dir: &Path, name: &str) -> PathBuf {
+    let p = dir.join(name);
+    std::fs::create_dir_all(p.join("Assets")).unwrap();
+    std::fs::create_dir_all(p.join("ProjectSettings")).unwrap();
+    p
+}
+
+fn read_inputs(h: &mut Harness<'_, AvipackApp>) {
+    h.get_by_label("Read inputs").click();
+    h.run_steps(1);
+    finish_job(h);
+}
+
+#[test]
+fn a_resonite_only_project_hides_unity() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = unity_project(dir.path(), "UnityProject");
+    let mut h = derived_project(dir.path(), std::slice::from_ref(&project));
+    assert!(h.query_by_label("Unity project").is_some());
+    assert!(h.query_by_label("UnityProject").is_some());
+    read_inputs(&mut h);
+    let unity_notice = "No avatar named Example was found in the Unity project; its PhysBones and materials are not taken over.";
+    assert!(h.query_by_label(unity_notice).is_some());
+    // What the rules say about the Avatar Descriptor (one viseme of 15).
+    assert!(h.query_by_label_contains("of the 15 visemes").is_some());
+    tab(&mut h, "Textures");
+    assert!(h.query_by_label("Unity max size").is_some());
+
+    // Unity off: saved, and the inputs count as changed (the Unity project is no longer read).
+    checkbox_nth(&mut h, "VRChat (Unity)", 0);
+    snapshot(&mut h, "targets-resonite-only");
+    assert_eq!(saved_config(&h).targets, Targets::only(Platform::Resonite));
+    assert!(h.state().state.project.as_ref().unwrap().needs_derive);
+    // The Unity project input, the Unity warnings and the Unity editors are gone.
+    assert!(h.query_by_label("Unity project").is_none());
+    assert!(h.query_by_label("UnityProject").is_none());
+    assert!(h.query_by_label(unity_notice).is_none());
+    assert!(h.query_by_label_contains("of the 15 visemes").is_none());
+    assert!(h.query_by_label("Mesh: Body").is_some()); // the rest stays
+    assert!(h.query_by_label("Unity max size").is_none());
+    assert!(has_tab(&h, "Resonite"));
+    // The last platform that is on stays on.
+    checkbox_nth(&mut h, "Resonite", 0);
+    assert_eq!(saved_config(&h).targets, Targets::only(Platform::Resonite));
+
+    tab(&mut h, "Shape keys");
+    click(&mut h, "Body (4)");
+    click(&mut h, "Section: Outfit (1)");
+    assert!(h.query_by_label("Jacket_off").is_some());
+    assert!(h.query_by_label("Also hide with UV tile discard").is_none());
+    assert!(h.query_by_label("Remembered").is_none());
+    // "Made for" offers Resonite only (the switch at the top is the other VRChat checkbox).
+    assert_eq!(checkboxes(&h, "VRChat (Unity)"), 1);
+    assert_eq!(checkboxes(&h, "Resonite"), 2);
+    tab(&mut h, "Toggles");
+    assert!(
+        h.query_by_label("I set up the toggles in Unity myself")
+            .is_none()
+    );
+    assert!(
+        h.query_by_label("I set up the toggles in Resonite myself")
+            .is_some()
+    );
+    tab(&mut h, "Variants");
+    click(&mut h, "Add variant");
+    assert_eq!(checkboxes(&h, "Unity"), 0);
+    assert_eq!(checkboxes(&h, "Resonite"), 2);
+
+    // Reading again skips the Unity project; its input is kept, with the hash of the last read.
+    let hash = |h: &Harness<'_, AvipackApp>| {
+        let open = h.state().state.project.as_ref().unwrap();
+        open.records.get(&project).map(|r| r.hash.clone())
+    };
+    let before = hash(&h).expect("Unity project recorded");
+    read_inputs(&mut h);
+    assert!(
+        derived_codes(&h)
+            .iter()
+            .all(|c| !c.starts_with("warn-unity-") && c != "warn-no-unity-project")
+    );
+    assert_eq!(hash(&h), Some(before));
+    // Another Unity project is refused while Unity is off.
+    let other = unity_project(dir.path(), "Other");
+    drop_files(&mut h, std::slice::from_ref(&other));
+    assert_eq!(
+        h.state().state.status.as_ref().unwrap().message.key,
+        "inputs-error-unity-off"
+    );
+
+    // A new start keeps the targets and the hidden input, and nothing is left to read.
+    drop(h);
+    let mut h = harness(app(dir.path()));
+    h.run_steps(2);
+    let open = h.state().state.project.as_ref().unwrap();
+    assert_eq!(open.targets(), Targets::only(Platform::Resonite));
+    assert_eq!(
+        open.inputs.unity_project.as_deref(),
+        Some(project.as_path())
+    );
+    assert!(!open.needs_derive);
+    assert!(h.query_by_label("UnityProject").is_none());
+
+    // Unity on again: the input is back and has to be read.
+    checkbox_nth(&mut h, "VRChat (Unity)", 0);
+    assert!(h.query_by_label("UnityProject").is_some());
+    assert!(h.state().state.project.as_ref().unwrap().needs_derive);
+    // The last read had no Unity data; the next one reads the project again.
+}
+
+#[test]
+fn a_unity_only_project_hides_resonite() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = dir.path().join("Avatar.blend");
+    std::fs::write(&model, b"x").unwrap();
+    let mut h = harness(app(dir.path()));
+    h.run_steps(2);
+    h.state_mut().state.create_project("Example");
+    h.run_steps(1);
+    // Chosen before the first derive: kept in a file that holds only the targets.
+    checkbox_nth(&mut h, "Resonite", 0);
+    assert_eq!(saved_config(&h).targets, Targets::only(Platform::Unity));
+    assert!(h.state().state.project.as_ref().unwrap().config.is_none());
+    drop(h);
+    let mut h = harness(app(dir.path()));
+    h.run_steps(2);
+    let open = h.state().state.project.as_ref().unwrap();
+    assert!(open.config.is_none());
+    assert_eq!(open.targets(), Targets::only(Platform::Unity));
+    assert!(h.query_by_label_contains("Read the inputs first").is_some());
+    assert!(h.query_by_label("Unity project").is_some());
+
+    // The first derive fills the config from the default rules and keeps the targets.
+    drop_files(&mut h, std::slice::from_ref(&model));
+    read_inputs(&mut h);
+    let cfg = saved_config(&h);
+    assert_eq!(cfg.targets, Targets::only(Platform::Unity));
+    assert!(!cfg.shape_keys.is_empty());
+    assert!(!has_tab(&h, "Resonite"));
+    assert!(has_tab(&h, "Textures"));
+
+    // No Resonite step on a slider; the Unity settings are there.
+    tab(&mut h, "Shape keys");
+    click(&mut h, "Body (4)");
+    click(&mut h, "No section (3)");
+    pick(&mut h, "Not set", "Slider");
+    assert!(h.query_all_by_label("Start value").count() >= 1);
+    assert!(h.query_by_label("Resonite step").is_none());
+    assert!(h.query_all_by_label("Remembered").count() >= 1);
+    tab(&mut h, "Toggles");
+    assert!(
+        h.query_by_label("I set up the toggles in Unity myself")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label("I set up the toggles in Resonite myself")
+            .is_none()
+    );
+    tab(&mut h, "Variants");
+    click(&mut h, "Add variant");
+    assert_eq!(checkboxes(&h, "Unity"), 1);
+    assert_eq!(checkboxes(&h, "Resonite"), 1); // the switch at the top
+    // Start over keeps the targets.
+    click(&mut h, "Start over");
+    click(&mut h, "Yes, start over");
+    assert_eq!(saved_config(&h).targets, Targets::only(Platform::Unity));
+}
+
+#[test]
+fn an_excluded_toggle_keeps_its_start_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let jacket = |cfg: &AvatarConfig| {
+        cfg.shape_keys
+            .iter()
+            .find(|k| k.key == "Jacket_off")
+            .map(|k| k.purpose.clone())
+    };
+    let Some(ShapeKeyPurpose::Toggle(before)) = jacket(&saved_config(&h)) else {
+        panic!("Jacket_off is not a toggle");
+    };
+    assert!(before.default_on && before.unity && before.resonite);
+
+    // Jacket_off left out of VRChat: built for Resonite only, its start state is kept for Unity.
+    tab(&mut h, "Shape keys");
+    click(&mut h, "Body (4)");
+    click(&mut h, "Section: Outfit (1)");
+    checkbox_nth(&mut h, "VRChat (Unity)", 1);
+    snapshot(&mut h, "toggle-left-out");
+    let cfg = saved_config(&h);
+    let Some(ShapeKeyPurpose::Toggle(after)) = jacket(&cfg) else {
+        panic!()
+    };
+    assert!(!after.unity && after.resonite && after.default_on);
+    let built = |cfg: &AvatarConfig, p| -> Vec<String> {
+        cfg.built_toggles(p).iter().map(|t| t.id()).collect()
+    };
+    assert!(!built(&cfg, Platform::Unity).contains(&"Body/Jacket_off".to_owned()));
+    assert!(built(&cfg, Platform::Resonite).contains(&"Body/Jacket_off".to_owned()));
+    // It starts on, i.e. at its on value 0: the key stays as modelled in Unity.
+    let unity = cfg.baked(Platform::Unity, None);
+    assert_eq!(
+        unity.shape_keys.get(&("Body".into(), "Jacket_off".into())),
+        Some(&0.0)
+    );
+    assert!(
+        h.query_by_label("Not made for VRChat (Unity): it stays as it starts there.")
+            .is_some()
+    );
+
+    // A toggle that shows Body while on and starts off, left out of Resonite: Body is gone there.
+    tab(&mut h, "Toggles");
+    click(&mut h, "Add toggle");
+    click(&mut h, "Add change");
+    checkbox_nth(&mut h, "Resonite", 1);
+    let cfg = saved_config(&h);
+    assert!(cfg.toggles[0].unity && !cfg.toggles[0].resonite && !cfg.toggles[0].default_on);
+    assert!(!built(&cfg, Platform::Resonite).contains(&"Toggle".to_owned()));
+    assert!(cfg.removed_for(Platform::Resonite, None).contains("Body"));
+    assert!(cfg.removed_for(Platform::Unity, None).is_empty());
+
+    // "I set up the toggles in Resonite myself": nothing is built for Resonite, every start state is kept.
+    click(&mut h, "I set up the toggles in Resonite myself");
+    let cfg = saved_config(&h);
+    assert!(cfg.own_toggles.resonite);
+    assert!(cfg.built_toggles(Platform::Resonite).is_empty());
+    assert_eq!(built(&cfg, Platform::Unity), ["Toggle"]);
+    assert_eq!(
+        cfg.baked(Platform::Resonite, None)
+            .shape_keys
+            .get(&("Body".into(), "Jacket_off".into())),
+        Some(&0.0)
+    );
+    // The toggle's own Resonite choice is locked meanwhile.
+    let resonite = h
+        .get_all(by().label("Resonite").role(Role::CheckBox))
+        .nth(1)
+        .unwrap();
+    assert!(resonite.accesskit_node().is_disabled());
+
+    // Start over keeps who sets up the toggles.
+    click(&mut h, "Start over");
+    click(&mut h, "Yes, start over");
+    assert!(saved_config(&h).own_toggles.resonite);
 }
