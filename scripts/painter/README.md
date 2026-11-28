@@ -5,4 +5,4 @@ Adobe's API carries no licence condition on scripts, so this folder is MIT like 
 
 Each script defines `main(args)` and returns a JSON value; `avipack_bootstrap.py` is sent with it and writes the
 result to a file, since Painter does not return `print` output. Scripts are added by the Painter tasks
-(plan/009 onwards); `references/substance_painter/` only holds example code.
+(plan/009 onwards: `status.py`, `open_project.py`, `close_project.py` for the session); `references/substance_painter/` only holds example code.

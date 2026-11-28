@@ -4,8 +4,9 @@
 //! - [`discover`]: install detection (override from the settings, `PATH`, standard folders, Windows registry,
 //!   Steam libraries) and the version check.
 //! - [`blender`]: runs a script in headless Blender with JSON arguments and a JSON result.
-//! - [`painter`]: runs a script in a Painter that already listens for remote scripts (launching it is
-//!   task 009).
+//! - [`painter`]: runs a script in a Painter that listens for remote scripts.
+//! - [`painter_session`]: launches the app's own Painter instance, opens a copy of a `.spp`, closes it without
+//!   saving.
 //!
 //! Both runners use the same script contract: the script defines `main(args)`, gets the JSON arguments as a
 //! Python value and returns a JSON-serialisable value. A wrapper (`scripts/blender/avipack_bootstrap.py`,
@@ -15,9 +16,11 @@
 pub mod blender;
 pub mod discover;
 pub mod painter;
+pub mod painter_session;
 mod process;
 pub mod version;
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
@@ -132,6 +135,11 @@ pub enum ToolError {
     Remote { message: String },
     /// The script ran in another process than the expected Painter instance.
     WrongInstance { expected: u32, actual: u32 },
+    /// Something already answers on Painter's remote-scripting port (the user's Painter with remote scripting
+    /// on), so the app does not launch its own instance.
+    PortInUse { port: u16 },
+    /// The app's Painter instance exited by itself.
+    Exited { code: Option<i32>, log: String },
 }
 
 impl ToolError {
@@ -149,10 +157,81 @@ impl ToolError {
             | Self::Cancelled { log }
             | Self::ScriptFailed { log, .. }
             | Self::NoResult { log, .. }
-            | Self::BadResult { log, .. } => Some(log),
+            | Self::BadResult { log, .. }
+            | Self::Exited { log, .. } => Some(log),
             _ => None,
         }
     }
+
+    /// Fluent key of the message for the UI (`locales/en/tools.ftl`); see [`codes`].
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Io { .. } => codes::IO,
+            Self::Spawn { .. } => codes::SPAWN,
+            Self::Timeout { .. } => codes::TIMEOUT,
+            Self::Cancelled { .. } => codes::CANCELLED,
+            Self::ScriptFailed { .. } => codes::SCRIPT_FAILED,
+            Self::NoResult { .. } => codes::NO_RESULT,
+            Self::BadResult { .. } => codes::BAD_RESULT,
+            Self::Remote { .. } => codes::REMOTE,
+            Self::WrongInstance { .. } => codes::WRONG_INSTANCE,
+            Self::PortInUse { .. } => codes::PORT_IN_USE,
+            Self::Exited { .. } => codes::EXITED,
+        }
+    }
+
+    /// The Fluent variables of [`ToolError::code`]'s message. `detail` is the English technical detail (for a
+    /// details box), never the main text; `app` is filled by the UI from the identity.
+    pub fn args(&self) -> BTreeMap<String, String> {
+        let mut args = BTreeMap::new();
+        match self {
+            Self::Spawn { exe, .. } => {
+                args.insert("exe".into(), exe.display().to_string());
+            }
+            Self::Timeout { after, .. } => {
+                args.insert("seconds".into(), after.as_secs().to_string());
+            }
+            Self::PortInUse { port } => {
+                args.insert("port".into(), port.to_string());
+            }
+            _ => {}
+        }
+        args.insert("detail".into(), self.to_string());
+        args
+    }
+}
+
+/// Fluent keys of [`ToolError`] messages (`locales/en/tools.ftl`).
+pub mod codes {
+    pub const IO: &str = "error-tool-io";
+    /// Args: `exe`.
+    pub const SPAWN: &str = "error-tool-spawn";
+    /// Args: `seconds`.
+    pub const TIMEOUT: &str = "error-tool-timeout";
+    pub const CANCELLED: &str = "error-tool-cancelled";
+    pub const SCRIPT_FAILED: &str = "error-tool-script-failed";
+    pub const NO_RESULT: &str = "error-tool-no-result";
+    pub const BAD_RESULT: &str = "error-tool-bad-result";
+    pub const REMOTE: &str = "error-painter-remote";
+    pub const WRONG_INSTANCE: &str = "error-painter-wrong-instance";
+    /// Args: `port`.
+    pub const PORT_IN_USE: &str = "error-painter-port-in-use";
+    pub const EXITED: &str = "error-painter-exited";
+
+    /// Every key, for the translation test.
+    pub const ALL: &[&str] = &[
+        IO,
+        SPAWN,
+        TIMEOUT,
+        CANCELLED,
+        SCRIPT_FAILED,
+        NO_RESULT,
+        BAD_RESULT,
+        REMOTE,
+        WRONG_INSTANCE,
+        PORT_IN_USE,
+        EXITED,
+    ];
 }
 
 impl fmt::Display for ToolError {
@@ -176,6 +255,11 @@ impl fmt::Display for ToolError {
                 f,
                 "script ran in process {actual}, not in the app's Painter instance {expected}"
             ),
+            Self::PortInUse { port } => write!(
+                f,
+                "something already answers on localhost:{port} (a Painter with remote scripting on)"
+            ),
+            Self::Exited { code, .. } => write!(f, "Painter exited (code {code:?})"),
         }
     }
 }
@@ -283,6 +367,17 @@ mod tests {
         assert_eq!(Tool::Painter.support(v("12.1")), Support::Supported);
         assert_eq!(Tool::Painter.support(v("10.1")), Support::Unsupported);
         assert_eq!(Tool::Painter.support(None), Support::Unknown);
+    }
+
+    #[test]
+    fn every_error_code_is_translated() {
+        let ftl = include_str!("../../../../locales/en/tools.ftl");
+        for key in codes::ALL.iter().chain(painter_session::codes::ALL) {
+            assert!(
+                ftl.lines().any(|l| l.starts_with(&format!("{key} ="))),
+                "{key} missing from locales/en/tools.ftl"
+            );
+        }
     }
 
     #[test]

@@ -6,8 +6,8 @@
 //! requests: the wrapper (`scripts/painter/avipack_bootstrap.py`) gives each run fresh globals and arguments
 //! and writes the result to a file in the work folder.
 //!
-//! Launching Painter and making sure the instance is the app's own is task 009; [`PainterRemote::expect_pid`]
-//! is the check it uses.
+//! Launching Painter and making sure the instance is the app's own is [`super::painter_session`]; it uses
+//! [`PainterRemote::expect_pid`] on every request.
 
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::Path;
@@ -63,6 +63,11 @@ impl PainterRemote {
     pub fn expect_pid(mut self, pid: u32) -> Self {
         self.expected_pid = Some(pid);
         self
+    }
+
+    /// The port the server listens on.
+    pub fn port(&self) -> u16 {
+        self.port
     }
 
     /// Whether anything accepts connections on the port (before launching: the user's own Painter with
