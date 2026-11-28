@@ -8,7 +8,8 @@ use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
 use avipack_core::config::{
-    AvatarConfig, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Toggle, ToggleAction,
+    AvatarConfig, Decimation, MeshClone, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Toggle,
+    ToggleAction,
 };
 use avipack_core::derived::{ModelData, Severity, Warning};
 use avipack_core::model::export::{self, Outcome, Request, Target};
@@ -123,6 +124,13 @@ fn config() -> AvatarConfig {
                 uv_discard: true,
             }],
         }],
+        // A decimated copy: the tiles are assigned on its final (decimated) faces.
+        clones: vec![MeshClone {
+            name: "Grid Low".into(),
+            source: "Grid".into(),
+            decimation: Some(Decimation { ratio: 0.5 }),
+            enabled: false,
+        }],
         ..AvatarConfig::default()
     }
 }
@@ -155,7 +163,8 @@ fn tiles(t: &[(u32, u32, u32)]) -> Vec<TileCount> {
 
 fn find<'a>(w: &'a [Warning], code: &str, key: &str) -> Vec<&'a Warning> {
     w.iter()
-        .filter(|w| w.code == code && w.args.get("key").is_some_and(|k| k == key))
+        .filter(|w| w.code == code && w.args["mesh"] == "Grid")
+        .filter(|w| w.args.get("key").is_some_and(|k| k == key))
         .collect()
 }
 
@@ -200,10 +209,27 @@ fn fbx_gets_the_discard_layer_and_the_source_is_untouched() {
     assert_eq!(shoes.uv_layers, ["UVMap", uv_discard::LAYER]);
     assert_eq!(shoes.discard_tiles, tiles(&[(0, 1, 2)]));
 
+    // The decimated clone gets the same tiles on its own faces (no tile check: decimation picks the faces).
+    let low = unity.mesh("Grid Low").unwrap();
+    assert_eq!(low.uv_layers, ["UVMap", uv_discard::LAYER]);
+    assert!(low.triangles < grid.triangles, "{low:?}");
+    assert!(low.discard_tiles.iter().any(|t| t.column > 0), "{low:?}");
+    assert_eq!(
+        low.discard_tiles.iter().map(|t| t.faces).sum::<u32>(),
+        o.exported
+            .mesh("Grid Low")
+            .unwrap()
+            .discard_tiles
+            .iter()
+            .map(|t| t.faces)
+            .sum::<u32>()
+    );
+
     // The GLB has no discard layer of ours (Resonite has no tile discard); the source's own one stays.
     let resonite = &o.file(Target::Resonite).unwrap().reimport;
     assert_eq!(resonite.mesh("Grid").unwrap().uv_layers.len(), 1);
     assert!(resonite.mesh("Grid").unwrap().discard_tiles.is_empty());
+    assert_eq!(resonite.mesh("Grid Low").unwrap().uv_layers.len(), 1);
     assert_eq!(resonite.mesh("Shoes").unwrap().uv_layers.len(), 2);
 
     // The statistics.
@@ -231,7 +257,7 @@ fn fbx_gets_the_discard_layer_and_the_source_is_untouched() {
     );
     let overlaps: Vec<(&str, &str)> = w
         .iter()
-        .filter(|w| w.code == uv_discard::WARN_OVERLAP)
+        .filter(|w| w.code == uv_discard::WARN_OVERLAP && w.args["mesh"] == "Grid")
         .map(|w| (w.args["keys"].as_str(), w.args["key"].as_str()))
         .collect();
     assert_eq!(

@@ -20,6 +20,10 @@ warn-export-uv-layers = In the exported { $target } file, the UV maps of { $mesh
 warn-export-materials = In the exported { $target } file, the materials of { $mesh } are { $found } instead of { $expected }.
 warn-export-geometry = In the exported { $target } file, { $mesh } has { $found } instead of { $expected }.
 warn-export-bones = The exported { $target } file has the bones { $found } instead of { $expected }.
+warn-export-decimation-ratio = The decimation of { $mesh } ({ $ratio }) is not a share of triangles between 0 and 1, so it is not decimated.
+warn-export-decimation-mesh = { $mesh } has a decimation set but is not exported, so the setting is not used.
+warn-export-clone-source = The clone { $clone } is not made: its mesh { $source } is not exported.
+warn-export-clone-name = The clone { $clone } of { $source } is not made: its name is empty, has spaces at the ends, or is already used by a mesh or another clone.
 warn-export-transforms = The exported { $target } file still has object transforms; the model was not fully normalised.
 warn-export-uv-discard = In the exported { $target } file, the UV discard tiles of { $mesh } are { $found } instead of { $expected } (tile (row, column): faces).
 
