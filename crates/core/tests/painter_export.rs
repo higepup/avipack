@@ -351,6 +351,30 @@ fn derive_request(fake: &Fake, spp: &Path) -> Request {
     }
 }
 
+/// What a failed assertion should show: the derive's warnings (with the technical detail) and the fake's log.
+fn explain(fake: &Fake, d: &DerivedData) -> String {
+    let warnings: Vec<String> = d
+        .warnings
+        .iter()
+        .map(|w| format!("{} {:?}", w.code, w.args.get("detail")))
+        .collect();
+    format!(
+        "warnings: {warnings:#?}
+fake log:
+{}",
+        fake.log()
+    )
+}
+
+/// How many fake Painters started (`started`) and got their port listening (`listening`).
+fn launches(fake: &Fake) -> (usize, usize) {
+    let log = fake.log();
+    (
+        log.matches("started").count(),
+        log.matches("listening").count(),
+    )
+}
+
 fn codes_of(d: &DerivedData) -> Vec<&str> {
     d.warnings.iter().map(|w| w.code.as_str()).collect()
 }
@@ -367,18 +391,34 @@ fn derive_exports_and_keeps_an_unchanged_project() {
     let mut steps = Vec::new();
     let first = derive::run(&req, &cancel, &mut |_, s| steps.push(s)).unwrap();
     assert!(steps.contains(&derive::Step::Painter(spp.clone())));
-    assert_eq!(first.derived.texture_sets.len(), 2);
+    assert_eq!(
+        first.derived.texture_sets.len(),
+        2,
+        "{}",
+        explain(&fake, &first.derived)
+    );
     assert!(codes_of(&first.derived).contains(&codes::CHANNEL_EMPTY));
     let cache = fake.dir.path().join("cache").join("painter");
     assert!(!cache.join("session").exists(), "session folder removed");
     assert_eq!(listing(&cache.join("export")).len(), 1);
-    assert_eq!(fake.log().matches("listening").count(), 1);
+    assert_eq!(
+        launches(&fake),
+        (1, 1),
+        "{}",
+        explain(&fake, &first.derived)
+    );
 
     // Unchanged: Painter is not started again, the sets and warnings are kept.
     req.previous_inputs = first.inputs.clone();
     req.previous = Some(first.derived.clone());
     let second = derive::run(&req, &cancel, &mut |_, _| {}).unwrap();
-    assert_eq!(fake.log().matches("listening").count(), 1);
+    assert_eq!(
+        launches(&fake),
+        (1, 1),
+        "not started again
+{}",
+        explain(&fake, &second.derived)
+    );
     assert_eq!(second.derived.texture_sets, first.derived.texture_sets);
     assert_eq!(
         codes_of(&second.derived)
@@ -393,9 +433,21 @@ fn derive_exports_and_keeps_an_unchanged_project() {
 
     // The cache was cleared: exported again.
     std::fs::remove_dir_all(&cache).unwrap();
+    assert!(!cache.exists());
     let third = derive::run(&req, &cancel, &mut |_, _| {}).unwrap();
-    assert_eq!(fake.log().matches("listening").count(), 2);
-    assert_eq!(third.derived.texture_sets.len(), 2);
+    assert_eq!(
+        launches(&fake),
+        (2, 2),
+        "started again on the same port
+{}",
+        explain(&fake, &third.derived)
+    );
+    assert_eq!(
+        third.derived.texture_sets.len(),
+        2,
+        "{}",
+        explain(&fake, &third.derived)
+    );
     assert!(!fake.log().contains("SAVE"));
     assert_eq!(blake3::hash(&std::fs::read(&spp).unwrap()), hash);
 }
