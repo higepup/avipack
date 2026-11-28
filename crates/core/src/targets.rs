@@ -1,0 +1,373 @@
+//! What each platform gets from the config (doc/config.md: targets, excluding toggles). The one place the
+//! writers (Unity prefabs, task 019; Resonite components, task 023), the UI and the warnings list ask:
+//! - which platforms are built ([`Targets`] in the config) and which variants each gets
+//!   ([`AvatarConfig::builds_variant`])
+//! - which toggles and sliders are built for a platform ([`AvatarConfig::builds`],
+//!   [`AvatarConfig::built_toggles`]); a toggle is built when its platform is a target, the user does not set up
+//!   that platform's toggles themselves (`ownToggles`) and the toggle itself is on for it
+//! - what a toggle left out of a platform leaves behind there: its start state, baked in ([`AvatarConfig::baked`])
+//! - which warnings only matter for one platform ([`warning_platform`])
+//!
+//! Pure functions over the config; nothing is stored.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::config::{
+    AvatarConfig, Platform, ShapeKeyPurpose, ShapeKeyToggle, Slider, Targets, Toggle, ToggleAction,
+    Variant,
+};
+use crate::derived::Warning;
+
+/// A toggle or slider of the config, wherever it is set.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ToggleRef<'a> {
+    /// A toggle with actions (`toggles`).
+    Toggle(&'a Toggle),
+    /// A toggle on one shape key (`shapeKeys`).
+    ShapeKey {
+        mesh: &'a str,
+        key: &'a str,
+        toggle: &'a ShapeKeyToggle,
+    },
+    /// A slider on one shape key (`shapeKeys`).
+    Slider {
+        mesh: &'a str,
+        key: &'a str,
+        slider: &'a Slider,
+    },
+}
+
+impl ToggleRef<'_> {
+    /// The id variants use for start states: the toggle's label, or `<mesh>/<key>` for one on a shape key.
+    pub fn id(&self) -> String {
+        match self {
+            ToggleRef::Toggle(t) => t.label.clone(),
+            ToggleRef::ShapeKey { mesh, key, .. } | ToggleRef::Slider { mesh, key, .. } => {
+                format!("{mesh}/{key}")
+            }
+        }
+    }
+
+    /// The toggle's own choice for `platform` (the project decides too, see [`AvatarConfig::builds`]).
+    pub fn wants(&self, platform: Platform) -> bool {
+        let (unity, resonite) = match self {
+            ToggleRef::Toggle(t) => (t.unity, t.resonite),
+            ToggleRef::ShapeKey { toggle, .. } => (toggle.unity, toggle.resonite),
+            ToggleRef::Slider { slider, .. } => (slider.unity, slider.resonite),
+        };
+        match platform {
+            Platform::Unity => unity,
+            Platform::Resonite => resonite,
+        }
+    }
+
+    /// The base avatar's start state; `None` for a slider (it has a start value instead).
+    pub fn default_on(&self) -> Option<bool> {
+        match self {
+            ToggleRef::Toggle(t) => Some(t.default_on),
+            ToggleRef::ShapeKey { toggle, .. } => Some(toggle.default_on),
+            ToggleRef::Slider { .. } => None,
+        }
+    }
+}
+
+/// What the toggles and sliders left out of one platform leave behind there: their start state, baked in
+/// ([`AvatarConfig::baked`]). Objects and shape keys themselves stay, so the user can wire them up, except a mesh
+/// that would never be seen.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Baked {
+    /// Meshes and clones a left-out toggle hides at start that no other toggle shows at start and no built toggle
+    /// turns on or off: removed from that platform's output like a variant removal. Comes on top of the variant's
+    /// own `removed` ([`AvatarConfig::removed_for`] has both).
+    pub removed: BTreeSet<String>,
+    /// Shape key values: `(mesh, key)` -> the value it stays at (a left-out toggle's start state, a left-out
+    /// slider's start value). Keys a built toggle drives are not listed; for a key set by several left-out
+    /// toggles, the first in config order (`toggles`, then `shapeKeys`) decides.
+    pub shape_keys: BTreeMap<(String, String), f32>,
+    /// Material slots a left-out toggle swaps at start: `(mesh, slot)` -> the material it keeps. Slots a built
+    /// toggle swaps are not listed.
+    pub materials: BTreeMap<(String, u32), String>,
+    /// Unity only: shape keys with UV tile discard whose faces stay hidden (the key's baked value is above 0).
+    pub discarded: BTreeSet<(String, String)>,
+}
+
+impl AvatarConfig {
+    /// Every toggle and slider: `toggles` first, then the shape keys' toggles and sliders, in config order.
+    pub fn all_toggles(&self) -> Vec<ToggleRef<'_>> {
+        let mut out: Vec<ToggleRef<'_>> = self.toggles.iter().map(ToggleRef::Toggle).collect();
+        for s in &self.shape_keys {
+            match &s.purpose {
+                ShapeKeyPurpose::Toggle(toggle) => out.push(ToggleRef::ShapeKey {
+                    mesh: &s.mesh,
+                    key: &s.key,
+                    toggle,
+                }),
+                ShapeKeyPurpose::Slider(slider) => out.push(ToggleRef::Slider {
+                    mesh: &s.mesh,
+                    key: &s.key,
+                    slider,
+                }),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Whether any toggle or slider can be built for `platform`: it is a target and the user does not set up its
+    /// toggles themselves.
+    pub fn builds_toggles(&self, platform: Platform) -> bool {
+        self.targets.has(platform) && !self.own_toggles.get(platform)
+    }
+
+    /// Whether `toggle` is built for `platform` (Unity: a VRCFury component; Resonite: a menu item with its state
+    /// and drivers). A toggle that is not built keeps its start state there ([`Self::baked`]).
+    pub fn builds(&self, toggle: ToggleRef<'_>, platform: Platform) -> bool {
+        self.builds_toggles(platform) && toggle.wants(platform)
+    }
+
+    /// The toggles and sliders built for `platform`, in [`Self::all_toggles`] order.
+    pub fn built_toggles(&self, platform: Platform) -> Vec<ToggleRef<'_>> {
+        self.all_toggles()
+            .into_iter()
+            .filter(|t| self.builds(*t, platform))
+            .collect()
+    }
+
+    /// Whether `variant` is built for `platform`: the platform is a target and the variant wants it.
+    pub fn builds_variant(&self, variant: &Variant, platform: Platform) -> bool {
+        self.targets.has(platform) && variant.wants(platform)
+    }
+
+    /// The variants built for `platform`.
+    pub fn variants_for(&self, platform: Platform) -> impl Iterator<Item = &Variant> {
+        self.variants
+            .iter()
+            .filter(move |v| self.builds_variant(v, platform))
+    }
+
+    /// The start state of a toggle on `platform`, in the base avatar (`variant` none) or a variant. A variant's
+    /// start state only applies to a toggle built for that platform; a toggle that is not built keeps the base
+    /// avatar's. `None` for a slider.
+    pub fn starts_on(
+        &self,
+        toggle: ToggleRef<'_>,
+        variant: Option<&Variant>,
+        platform: Platform,
+    ) -> Option<bool> {
+        let base = toggle.default_on()?;
+        if !self.builds(toggle, platform) {
+            return Some(base);
+        }
+        Some(
+            variant
+                .and_then(|v| v.toggle_defaults.get(&toggle.id()))
+                .copied()
+                .unwrap_or(base),
+        )
+    }
+
+    /// The meshes and clones missing from `platform`'s output of the base avatar or a variant: the variant's own
+    /// removals and what left-out toggles remove ([`Baked::removed`]).
+    pub fn removed_for(&self, platform: Platform, variant: Option<&Variant>) -> BTreeSet<String> {
+        let mut out = self.baked(platform, variant).removed;
+        if let Some(v) = variant {
+            out.extend(v.removed.iter().cloned());
+        }
+        out
+    }
+
+    /// What the toggles and sliders left out of `platform` leave behind in the base avatar (`variant` none) or a
+    /// variant: each one's start state (the base avatar's, see [`Self::starts_on`]), baked in. Nothing for a
+    /// platform that is not a target. In a variant, an action on a removed mesh does nothing, and one on a mesh the
+    /// variant replaces with a clone acts on the clone ([`AvatarConfig::clone_shown`]).
+    pub fn baked(&self, platform: Platform, variant: Option<&Variant>) -> Baked {
+        let mut baked = Baked::default();
+        if !self.targets.has(platform) {
+            return baked;
+        }
+        let all = self.all_toggles();
+        let (built, left_out): (Vec<_>, Vec<_>) =
+            all.iter().partition(|t| self.builds(**t, platform));
+
+        // What the built toggles drive: never baked.
+        let mut driven_meshes = BTreeSet::new();
+        let mut driven_keys = BTreeSet::new();
+        let mut driven_slots = BTreeSet::new();
+        for t in &built {
+            match t {
+                ToggleRef::Toggle(t) => {
+                    for a in &t.actions {
+                        for m in self.acted_on(action_mesh(a), variant) {
+                            match a {
+                                ToggleAction::Mesh { .. } => {
+                                    driven_meshes.insert(m);
+                                }
+                                ToggleAction::ShapeKey { key, .. } => {
+                                    driven_keys.insert((m, key.clone()));
+                                }
+                                ToggleAction::Material { slot, .. } => {
+                                    driven_slots.insert((m, *slot));
+                                }
+                            }
+                        }
+                    }
+                }
+                ToggleRef::ShapeKey { mesh, key, .. } | ToggleRef::Slider { mesh, key, .. } => {
+                    for m in self.acted_on(mesh, variant) {
+                        driven_keys.insert((m, (*key).to_owned()));
+                    }
+                }
+            }
+        }
+
+        let mut shown = BTreeSet::new();
+        let mut hidden = BTreeSet::new();
+        let set_key = |baked: &mut Baked, mesh: String, key: &str, value: f32, discard: bool| {
+            let k = (mesh, key.to_owned());
+            if driven_keys.contains(&k) || baked.shape_keys.contains_key(&k) {
+                return;
+            }
+            if discard && platform == Platform::Unity && value > 0.0 {
+                baked.discarded.insert(k.clone());
+            }
+            baked.shape_keys.insert(k, value);
+        };
+        for t in &left_out {
+            match t {
+                ToggleRef::Toggle(t) => {
+                    let on = t.default_on;
+                    for a in &t.actions {
+                        for m in self.acted_on(action_mesh(a), variant) {
+                            match a {
+                                ToggleAction::Mesh {
+                                    on: shown_while_on, ..
+                                } => {
+                                    if on == *shown_while_on {
+                                        shown.insert(m);
+                                    } else {
+                                        hidden.insert(m);
+                                    }
+                                }
+                                ToggleAction::ShapeKey {
+                                    key,
+                                    off_value,
+                                    on_value,
+                                    uv_discard,
+                                    ..
+                                } => {
+                                    let value = if on { *on_value } else { *off_value };
+                                    set_key(&mut baked, m, key, value, *uv_discard);
+                                }
+                                ToggleAction::Material { slot, material, .. } => {
+                                    let k = (m, *slot);
+                                    if on && !driven_slots.contains(&k) {
+                                        baked
+                                            .materials
+                                            .entry(k)
+                                            .or_insert_with(|| material.clone());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ToggleRef::ShapeKey { mesh, key, toggle } => {
+                    let value = if toggle.default_on {
+                        toggle.on_value
+                    } else {
+                        toggle.off_value
+                    };
+                    for m in self.acted_on(mesh, variant) {
+                        set_key(&mut baked, m, key, value, toggle.uv_discard);
+                    }
+                }
+                ToggleRef::Slider { mesh, key, slider } => {
+                    for m in self.acted_on(mesh, variant) {
+                        set_key(&mut baked, m, key, slider.default_value, false);
+                    }
+                }
+            }
+        }
+        baked.removed = hidden
+            .into_iter()
+            .filter(|m| !shown.contains(m) && !driven_meshes.contains(m))
+            .collect();
+        baked
+    }
+
+    /// The meshes an action on `mesh` acts on: the mesh itself, or in a variant that removes it the kept clones
+    /// shown in its place (none when nothing stands in).
+    fn acted_on(&self, mesh: &str, variant: Option<&Variant>) -> Vec<String> {
+        match variant {
+            Some(v) if !v.keeps(mesh) => self
+                .clones
+                .iter()
+                .filter(|c| c.source == mesh && self.clone_shown(c, Some(v)))
+                .map(|c| c.name.clone())
+                .collect(),
+            _ => vec![mesh.to_owned()],
+        }
+    }
+}
+
+fn action_mesh(a: &ToggleAction) -> &str {
+    match a {
+        ToggleAction::Mesh { mesh, .. }
+        | ToggleAction::ShapeKey { mesh, .. }
+        | ToggleAction::Material { mesh, .. } => mesh,
+    }
+}
+
+/// Warning codes (and prefixes, ending in `-`) that only matter for Unity: the Unity project reader and its
+/// notices, the Unity import settings (humanoid rig), the UV discard layer of the Unity FBX, and what the default
+/// rules say about the Avatar Descriptor (visemes, eyelids, eye look, view position).
+pub const UNITY_WARNINGS: &[&str] = &[
+    "warn-unity-",
+    crate::derive::WARN_NO_UNITY_PROJECT,
+    "warn-humanoid-",
+    "warn-model-no-armature",
+    "warn-uv-discard-",
+    crate::model::export::WARN_UV_DISCARD,
+    crate::rules::codes::NO_VISEMES,
+    crate::rules::codes::VISEMES_PARTIAL,
+    crate::rules::codes::DUPLICATE_KEY,
+    crate::rules::codes::NO_EYE_BONES,
+    crate::rules::codes::VIEW_FROM_HEAD,
+    crate::rules::codes::NO_VIEW_POSITION,
+];
+
+/// Warning codes (and prefixes) that only matter for Resonite. None are made yet; the Resonite writers (022, 023)
+/// use the `warn-resonite-` prefix.
+pub const RESONITE_WARNINGS: &[&str] = &["warn-resonite-"];
+
+/// The platform a warning only matters for, by its code ([`UNITY_WARNINGS`], [`RESONITE_WARNINGS`]); `None` for
+/// one about both or about the inputs in general. No subject is platform-specific (meshes, materials, shape keys,
+/// bones and textures are used by both), so the code decides.
+pub fn warning_platform(warning: &Warning) -> Option<Platform> {
+    let matches = |codes: &[&str]| {
+        codes.iter().any(|c| {
+            if c.ends_with('-') {
+                warning.code.starts_with(c)
+            } else {
+                warning.code == *c
+            }
+        })
+    };
+    if matches(UNITY_WARNINGS) {
+        Some(Platform::Unity)
+    } else if matches(RESONITE_WARNINGS) {
+        Some(Platform::Resonite)
+    } else {
+        None
+    }
+}
+
+impl Targets {
+    /// Whether a warning is shown: not when it only matters for a platform that is not a target.
+    pub fn shows_warning(self, warning: &Warning) -> bool {
+        warning_platform(warning).is_none_or(|p| self.has(p))
+    }
+}
+
+#[cfg(test)]
+mod tests;

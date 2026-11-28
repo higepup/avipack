@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+use avipack_core::config::{Platform, Targets};
 use avipack_core::derive::{self, APP_VERSION, Outcome, Request, Step};
 use avipack_core::derived::{DerivedData, ModelData, ModelKind};
 use avipack_core::storage::{InputRecord, Inputs};
@@ -191,4 +192,56 @@ fn results_of_another_app_version_are_not_reused() {
             .iter()
             .any(|st| matches!(st, Step::FindingBlender))
     );
+}
+
+#[test]
+fn without_unity_the_unity_project_is_not_read() {
+    let mut s = setup();
+    s.req.targets = Targets::only(Platform::Resonite);
+    let (first, steps) = run(&s.req);
+    // Neither hashed nor read, and no notice about it; the input stays listed, without a hash.
+    assert!(!unity_read(&steps) && !unity_reused(&steps), "{steps:?}");
+    assert!(
+        !steps
+            .iter()
+            .any(|st| matches!(st, Step::Hashing(p) if *p == s.project)),
+        "{steps:?}"
+    );
+    assert!(first.derived.unity_project.is_none());
+    assert!(
+        first
+            .derived
+            .warnings
+            .iter()
+            .all(|w| !w.code.starts_with("warn-unity-") && w.code != derive::WARN_NO_UNITY_PROJECT)
+    );
+    let record = first
+        .inputs
+        .get(&s.project)
+        .expect("Unity project still listed");
+    assert!(record.hash.is_empty());
+
+    // Unity on: read and hashed.
+    s.req.targets = Targets::BOTH;
+    next(&mut s.req, &first);
+    let (second, steps) = run(&s.req);
+    assert!(unity_read(&steps), "{steps:?}");
+    let hash = second.inputs.get(&s.project).unwrap().hash.clone();
+    assert!(hash.starts_with("blake3:"));
+
+    // Off again: the earlier record is kept as it was, the textures are still reused.
+    s.req.targets = Targets::only(Platform::Resonite);
+    next(&mut s.req, &second);
+    let (third, steps) = run(&s.req);
+    assert!(!unity_read(&steps) && !unity_reused(&steps), "{steps:?}");
+    assert_eq!(third.inputs.get(&s.project).unwrap().hash, hash);
+    assert!(third.derived.unity_project.is_none());
+    assert_eq!(third.derived.texture_sets, second.derived.texture_sets);
+
+    // On again: the last derive has no Unity data to reuse, so it is read again.
+    s.req.targets = Targets::BOTH;
+    next(&mut s.req, &third);
+    let (fourth, steps) = run(&s.req);
+    assert!(unity_read(&steps), "{steps:?}");
+    assert_eq!(fourth.derived.unity_project, second.derived.unity_project);
 }
