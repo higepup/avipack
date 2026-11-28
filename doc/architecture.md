@@ -21,7 +21,7 @@ Other folders:
 - `scripts/painter/`: Python scripts run in Substance Painter, MIT
 - scripts are embedded with `include_str!` and written to the run's work folder; both folders hold an `avipack_bootstrap.py` wrapper (doc/app_control.md, running scripts)
 - `test/`: dev test workflows, not shipped (doc/testing/unity.md): `test/unity/` (Unity editor check script, the
-  test avatar's Blender script, GPL-2.0-or-later like `scripts/blender`), `test/unity2022/` (batchmode workflow)
+  test avatar's Blender script, GPL-2.0-or-later like `scripts/blender`), `test/unity2022/` (batchmode workflow, Unity 2022.3 and Unity 6)
 - `crates/core/examples/`: dev tools for those workflows (`unity_test_package`, `unity_project_read`)
 - `references/`: example code only, not shipped
 - `.github/workflows/`: CI (`ci.yml`) and release builds (`release.yml`); `.github/release/`: the packaging script, cargo-about config and helper scripts they run (doc/release.md)

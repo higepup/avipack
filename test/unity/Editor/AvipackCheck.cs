@@ -5,9 +5,10 @@
 //         -avipackReport <report.json> [-avipackRoot Assets/Avipack] -logFile <log>      (no -quit: Run exits)
 //
 // The package is imported here (AssetDatabase.ImportPackage, not interactive) rather than with Unity's
-// -importPackage: in 2022.3.22 -importPackage together with -executeMethod and -quit imported nothing.
+// -importPackage: in 2022.3.22 -importPackage together with -executeMethod and -quit imported nothing. Unity 2022.3
+// and Unity 6 alike (doc/testing/unity.md).
 //
-// From the editor (Unity 6 / MCP): AvipackCheck.Report.Write("Assets/Avipack", "<report.json>").
+// From the editor: AvipackCheck.Report.Write("Assets/Avipack", "<report.json>").
 // Report shape: doc/testing/unity.md (report). Only reads the assets, except a temporary prefab variant of each
 // model under Assets/AvipackCheck/Temp (deleted again) to see the fileID a prefab gets for the model.
 using System;
@@ -15,6 +16,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -30,42 +32,55 @@ namespace AvipackCheck
         public const int FormatVersion = 1;
         const string TempFolder = "Assets/AvipackCheck/Temp";
 
+        // Run's import in progress (package path) and when it started, kept over domain reloads.
+        const string RunKey = "AvipackCheck.runImport";
+        const string StartKey = "AvipackCheck.runImportStarted";
+        const double ImportTimeout = 1200;
+
         /// Entry point for -executeMethod. Imports the package (if given), writes the report and exits the editor:
         /// 0 when the report was written, 1 otherwise. The import finishes on the editor loop after this returns,
-        /// so the command line must not have -quit.
+        /// so the command line must not have -quit. A domain reload during the import (the VRChat SDK's first-run
+        /// setup changes the define symbols, which recompiles the scripts) drops every callback, so the import is
+        /// remembered in SessionState and ResumeAfterReload waits for it again.
         public static void Run()
         {
-            var args = Environment.GetCommandLineArgs();
-            string Arg(string name, string fallback)
-            {
-                var i = Array.IndexOf(args, name);
-                return i >= 0 && i + 1 < args.Length ? args[i + 1] : fallback;
-            }
-            var output = Arg("-avipackReport", null);
-            var root = Arg("-avipackRoot", "Assets/Avipack");
             var package = Arg("-avipackPackage", null);
-            void Finish()
-            {
-                try
-                {
-                    if (output == null) throw new ArgumentException("-avipackReport <path> is missing");
-                    Write(root, output);
-                    EditorApplication.Exit(0);
-                }
-                catch (Exception e)
-                {
-                    Debug.LogError("AvipackCheck failed: " + e);
-                    EditorApplication.Exit(1);
-                }
-            }
             if (package == null) { Finish(); return; }
             try
             {
-                Import(package, error =>
-                {
-                    if (error == null) Finish();
-                    else { Debug.LogError("AvipackCheck: package import failed: " + error); EditorApplication.Exit(1); }
-                });
+                SessionState.SetString(RunKey, package);
+                Import(package, Continue, ImportTimeout);
+            }
+            catch (Exception e)
+            {
+                SessionState.EraseString(RunKey);
+                Debug.LogError("AvipackCheck failed: " + e);
+                EditorApplication.Exit(1);
+            }
+        }
+
+        static string Arg(string name, string fallback)
+        {
+            var args = Environment.GetCommandLineArgs();
+            var i = Array.IndexOf(args, name);
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : fallback;
+        }
+
+        static void Continue(string error)
+        {
+            SessionState.EraseString(RunKey);
+            if (error == null) Finish();
+            else { Debug.LogError("AvipackCheck: package import failed: " + error); EditorApplication.Exit(1); }
+        }
+
+        static void Finish()
+        {
+            try
+            {
+                var output = Arg("-avipackReport", null);
+                if (output == null) throw new ArgumentException("-avipackReport <path> is missing");
+                Write(Arg("-avipackRoot", "Assets/Avipack"), output);
+                EditorApplication.Exit(0);
             }
             catch (Exception e)
             {
@@ -74,14 +89,34 @@ namespace AvipackCheck
             }
         }
 
+        /// Called after every domain reload (Resume): when Run's import was going on, waits for it again. Unity's
+        /// completion event may have fired before the reload, so the import also counts as done once the package's
+        /// files are in the project with its GUIDs and contents and the editor has been idle for a while.
+        internal static void ResumeAfterReload()
+        {
+            var package = SessionState.GetString(RunKey, "");
+            if (package == "") return;
+            Debug.Log("AvipackCheck: scripts reloaded during the package import, waiting for it again");
+            Wait(package, Continue, ImportTimeout, SessionState.GetFloat(StartKey, 0), true);
+        }
+
         /// Imports a package without the import dialog. `done` gets null when the import completed, else the error.
         /// AssetDatabase.ImportPackage only queues the import (also when not interactive), so this returns at once.
         public static void Import(string package, Action<string> done, double timeoutSeconds = 1200)
         {
             if (!File.Exists(package)) throw new FileNotFoundException("no package", package);
+            SessionState.SetFloat(StartKey, (float)EditorApplication.timeSinceStartup);
+            Wait(package, done, timeoutSeconds, EditorApplication.timeSinceStartup, false);
+            Debug.Log("AvipackCheck: importing package " + package);
+            AssetDatabase.ImportPackage(package, false);
+        }
+
+        static void Wait(string package, Action<string> done, double timeoutSeconds, double started, bool checkFiles)
+        {
             var finished = false;
+            var byFiles = false;
             string error = null;
-            var started = EditorApplication.timeSinceStartup;
+            double idleSince = -1, lastCheck = -1;
             AssetDatabase.ImportPackageCallback ok = null;
             AssetDatabase.ImportPackageFailedCallback failed = null;
             EditorApplication.CallbackFunction poll = null;
@@ -89,20 +124,44 @@ namespace AvipackCheck
             failed = (name, message) => { finished = true; error = message ?? "failed"; };
             poll = () =>
             {
-                if (!finished && EditorApplication.timeSinceStartup - started < timeoutSeconds) return;
+                var now = EditorApplication.timeSinceStartup;
+                if (!finished && checkFiles)
+                {
+                    if (EditorApplication.isCompiling || EditorApplication.isUpdating) idleSince = -1;
+                    else if (idleSince < 0) idleSince = now;
+                    else if (now - idleSince > 2 && now - lastCheck > 1)
+                    {
+                        lastCheck = now;
+                        finished = byFiles = PackageInProject(package);
+                    }
+                }
+                if (!finished && now - started < timeoutSeconds) return;
                 if (!finished) error = "timed out after " + timeoutSeconds + " s";
                 AssetDatabase.importPackageCompleted -= ok;
                 AssetDatabase.importPackageFailed -= failed;
                 EditorApplication.update -= poll;
                 if (error == null) AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-                Debug.Log("AvipackCheck: package import " + (error == null ? "completed" : "failed: " + error));
+                Debug.Log("AvipackCheck: package import " + (error != null ? "failed: " + error
+                    : byFiles ? "completed (its files are in the project)" : "completed"));
                 done(error);
             };
             AssetDatabase.importPackageCompleted += ok;
             AssetDatabase.importPackageFailed += failed;
             EditorApplication.update += poll;
-            Debug.Log("AvipackCheck: importing package " + package);
-            AssetDatabase.ImportPackage(package, false);
+        }
+
+        /// Every asset of the package is in the project at its path, with its GUID and the package's bytes, and
+        /// every folder exists.
+        static bool PackageInProject(string package)
+        {
+            foreach (var e in Package.Read(package))
+            {
+                if (AssetDatabase.AssetPathToGUID(e.Path) != e.Guid) return false;
+                if (e.Asset == null) { if (!AssetDatabase.IsValidFolder(e.Path)) return false; continue; }
+                var full = Path.GetFullPath(e.Path);
+                if (!File.Exists(full) || !File.ReadAllBytes(full).SequenceEqual(e.Asset)) return false;
+            }
+            return true;
         }
 
         /// Writes the report of everything under `root` to `output`.
@@ -126,6 +185,7 @@ namespace AvipackCheck
                 Application.logMessageReceived -= onLog;
             }
             report["checkLog"] = messages;
+            report["dependencies"] = Dependencies();
             var dir = Path.GetDirectoryName(Path.GetFullPath(output));
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             File.WriteAllText(output, Json.Write(report), new UTF8Encoding(false));
@@ -411,6 +471,38 @@ namespace AvipackCheck
             go.GetComponentsInChildren<Transform>(true)
                 .Sum(t => GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject));
 
+        // --- dependencies ---
+
+        /// Whether the VRChat SDK, VRCFury and Poiyomi loaded: their assemblies, one key type each and the Poiyomi
+        /// shader. A package whose scripts don't compile has no assembly, so its type is missing here.
+        static Dictionary<string, object> Dependencies()
+        {
+            var loaded = AppDomain.CurrentDomain.GetAssemblies();
+            var prefixes = new[] { "VRC", "VRCFury", "com.vrcfury", "Thry", "Poi", "ModularShaderSystem" };
+            var assemblies = loaded.Select(a => a.GetName())
+                .Where(n => prefixes.Any(p => n.Name.StartsWith(p, StringComparison.Ordinal)))
+                .OrderBy(n => n.Name, StringComparer.Ordinal)
+                .Select(n => (object)Obj("name", n.Name, "version", n.Version.ToString())).ToList();
+            var types = new SortedDictionary<string, object>(StringComparer.Ordinal);
+            foreach (var name in new[] {
+                "VRC.SDK3.Avatars.Components.VRCAvatarDescriptor",
+                "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone",
+                "VF.Model.VRCFury",
+                "Thry.ShaderEditor" })
+            {
+                var t = loaded.Select(a => a.GetType(name, false)).FirstOrDefault(x => x != null);
+                types[name] = t == null ? null : t.Assembly.GetName().Name;
+            }
+            var shaders = new SortedDictionary<string, object>(StringComparer.Ordinal);
+            foreach (var name in new[] { ".poiyomi/Poiyomi Toon" })
+            {
+                var s = Shader.Find(name);
+                shaders[name] = s == null ? null : Obj("supported", s.isSupported,
+                    "hasErrors", ShaderUtil.ShaderHasError(s), "path", AssetDatabase.GetAssetPath(s));
+            }
+            return Obj("assemblies", assemblies, "types", types, "shaders", shaders);
+        }
+
         // --- helpers ---
 
         /// Files Unity renamed because the name was taken (`Body 1.png` next to `Body.png`): a reimport that did not
@@ -442,6 +534,71 @@ namespace AvipackCheck
             var d = new Dictionary<string, object>();
             for (var i = 0; i + 1 < kv.Length; i += 2) d[(string)kv[i]] = kv[i + 1];
             return d;
+        }
+    }
+
+    /// Picks Run's import up again after a domain reload.
+    [InitializeOnLoad]
+    static class Resume
+    {
+        static Resume() => Report.ResumeAfterReload();
+    }
+
+    /// The entries of a .unitypackage (gzip tar: `<guid>/asset`, `asset.meta`, `pathname`).
+    static class Package
+    {
+        public class Entry
+        {
+            public string Guid, Path;
+            public byte[] Asset;
+        }
+
+        public static List<Entry> Read(string package)
+        {
+            byte[] data;
+            using (var gz = new GZipStream(File.OpenRead(package), CompressionMode.Decompress))
+            using (var ms = new MemoryStream())
+            {
+                gz.CopyTo(ms);
+                data = ms.ToArray();
+            }
+            var entries = new Dictionary<string, Entry>();
+            string longName = null;
+            for (var pos = 0; pos + 512 <= data.Length;)
+            {
+                var name = Text(data, pos, 100);
+                if (name.Length == 0) break;
+                var sizeText = Text(data, pos + 124, 12).Trim();
+                var size = sizeText.Length == 0 ? 0 : Convert.ToInt64(sizeText, 8);
+                var type = (char)data[pos + 156];
+                var prefix = Text(data, pos + 345, 155);
+                var body = pos + 512;
+                if (type == 'L') longName = Text(data, body, (int)size);
+                else
+                {
+                    var full = longName ?? (prefix.Length > 0 ? prefix + "/" + name : name);
+                    longName = null;
+                    var parts = full.Trim('.', '/').Split('/');
+                    if ((type == '0' || type == '\0') && parts.Length == 2)
+                    {
+                        if (!entries.TryGetValue(parts[0], out var e)) entries[parts[0]] = e = new Entry { Guid = parts[0] };
+                        var bytes = new byte[size];
+                        Array.Copy(data, body, bytes, 0, size);
+                        if (parts[1] == "asset") e.Asset = bytes;
+                        else if (parts[1] == "pathname")
+                            e.Path = Encoding.UTF8.GetString(bytes).Split('\n')[0].Trim();
+                    }
+                }
+                pos = body + (int)((size + 511) / 512 * 512);
+            }
+            return entries.Values.Where(e => !string.IsNullOrEmpty(e.Path)).ToList();
+        }
+
+        static string Text(byte[] data, int start, int length)
+        {
+            var end = start;
+            while (end < start + length && end < data.Length && data[end] != 0) end++;
+            return Encoding.UTF8.GetString(data, start, end - start);
         }
     }
 

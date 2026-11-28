@@ -1,7 +1,7 @@
 # unity import checks
 Dev testing only (testing.md): import a generated `.unitypackage` into a Unity test project and get a JSON report of
-what Unity made of it. Unity 2022.3 through batchmode (task 028), Unity 6 through MCP (task 027); both produce the
-same report, written by the same editor script.
+what Unity made of it. Unity 2022.3 (task 028) and Unity 6 (task 027) through the same batchmode workflow; both
+produce the same report, written by the same editor script.
 
 ## files
 | File | What |
@@ -10,7 +10,8 @@ same report, written by the same editor script.
 | `test/unity/make_humanoid.py` | Blender script (GPL, like `scripts/blender`): a small humanoid test avatar |
 | `crates/core/examples/unity_test_package.rs` | builds the test package with the app's own code: Blender derive + export (005/006), `.meta` writers (017), package writer (016) |
 | `crates/core/examples/unity_project_read.rs` | runs the Unity project reader (015) on a folder and prints the result |
-| `test/unity2022/import_check.py` | the 2022.3 workflow: copy the project, import in batchmode, report, checks |
+| `test/unity2022/import_check.py` | the workflow for both editors: copy the project, import in batchmode, report, checks |
+| `crates/core/tests/unity2022_import.rs` | the workflow as opt-in tests: `AVIPACK_UNITY2022_PROJECT` (2022.3), `AVIPACK_UNITY6_PROJECT` (Unity 6) |
 
 ## unity 2022.3 (batchmode)
 ```
@@ -40,10 +41,39 @@ python test/unity2022/import_check.py --project <test project> --package <out>/a
 - reimport check: build `--variant 2` (same paths, other text and pixels) and import it after variant 1 with
   `--previous v1.json`
 
-## unity 6 (MCP)
-Task 027. The same editor script: copy `test/unity/Editor/AvipackCheck.cs` into the project, import the package
-through MCP, then call `AvipackCheck.Report.Write("Assets/Avipack", "<report.json>")`. The runner-only fields below
-(`runner`, `importLog`, `metaChanges`, `checks`) are filled by the MCP flow as far as it can.
+## unity 6 (batchmode)
+Task 027: the same script and report, with `--unity-version`:
+```
+python test/unity2022/import_check.py --project <test project> --unity-version 6 --report open.json
+python test/unity2022/import_check.py --project <test project> --unity-version 6 --package <out>/avipack-test-v1.unitypackage --expected <out>/avipack-test-v1.expected.json --report v1.json --clean
+```
+- `--unity-version` is a version or its start (`6000.0.85f2`, `6000`, `6` for any Unity 6, `2022.3`); the newest
+  matching editor in Unity Hub's folder is used, or `AVIPACK_UNITY_6` / `--unity`. Without it the editor is the
+  project's version, as before
+- the copy is `<temp>/avipack-unity6/<project name>`, apart from the 2022.3 one, and is kept: it is upgraded once
+  and later runs reuse it. The test project may be a 2022.3 project (the Creator Companion creates every VRChat
+  project as 2022.3, and the user's `maker_test_6` was never opened): its `Library/` is never copied for another
+  editor line (Unity 6 rebuilds it, and leaving it out of the robocopy also keeps the copy's own on `--sync`)
+- the upgrade needs no prompt in batchmode: opening a 2022.3 project in Unity 6 with `-batchmode` upgrades it
+  (`ProjectVersion.txt` becomes `6000.0.85f2`, the Package Manager moves the Unity packages to Unity 6's versions:
+  `com.unity.ugui` 2.0.0 with TextMeshPro inside it, `com.unity.textmeshpro` removed, test-framework, timeline, the
+  IDE packages). `-accept-apiupdate` is added whenever the copy's `ProjectVersion.txt` is not the editor's
+  version (`unity_args`): without it the API updater does not run in batchmode. In the run it checked the 18
+  precompiled SDK DLLs and updated none. A `--sync` puts the 2022.3 `ProjectVersion.txt` / `manifest.json` back,
+  and the next run upgrades again (with its `Library/` kept)
+- without `--package` the run only opens the copy (upgrade, compile) and writes the report with the
+  `dependencies` block: the compile check
+- the runner fields name the editor (`editorVersion`), the copy's `ProjectVersion.txt` before and after the run
+  (`projectVersion`) and the compiler errors in the log (`compileErrors`); two checks always run: the copy is a
+  project of the editor's version, and no script failed to compile
+- found in 6000.0.85f2: on the copy's first runs the VRChat SDK's `EnvConfig` does its one-time setup (quality
+  settings, scripting define symbols) on the editor loop, which recompiles the scripts and reloads the domain in
+  the middle of the package import. A reload drops every callback and static field, so with no `-quit` Unity sat
+  idle forever. The check script keeps `Run`'s import in `SessionState` and picks it up after a reload
+  (`[InitializeOnLoad]`): it waits for `importPackageCompleted` again, or, since that may have fired before the
+  reload, for the package's files to be in the project with its GUIDs and bytes while the editor is idle
+- VRCFury adds `Packages/com.vrcfury.temp` to the copy at runtime (its own temp package); it is outside the root,
+  so the report doesn't list it
 
 ## report
 JSON, `formatVersion` 1. Paths are project paths (`Assets/...`), GUIDs 32 hex digits, fileIDs numbers.
