@@ -1,0 +1,176 @@
+# Release builds for a version tag (doc/release.md): build and pack per OS, sign every archive for the
+# updater (minisign), then create a DRAFT GitHub release with the archives and their .minisig files.
+# The draft is published by hand after checking it; the updater ignores drafts.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: version
+        name: tag matches the workspace version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          workspace=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          if [ "$version" != "$workspace" ]; then
+            echo "::error::tag $TAG does not match the workspace version $workspace in Cargo.toml"
+            exit 1
+          fi
+          case "$version" in *-*) prerelease=true ;; *) prerelease=false ;; esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+      - name: updater public key is set
+        run: bash .github/release/public-key.sh
+
+  build:
+    needs: version
+    name: build (${{ matrix.target }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            rust-targets: x86_64-pc-windows-msvc
+          # Oldest supported Ubuntu runner: the binary needs this glibc or newer.
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            rust-targets: x86_64-unknown-linux-gnu
+          # One universal binary (Apple silicon + Intel) in the .app.
+          - os: macos-latest
+            target: universal-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: bash .github/release/linux-deps.sh
+      - name: build and pack
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: bash .github/release/package.sh "$VERSION" "$TARGET"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.target }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  sign:
+    # Runs no build code: the signing key never shares a job with cargo, build scripts or dependencies.
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: archive-*
+          path: dist
+          merge-multiple: true
+      - name: install minisign
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends minisign
+      - name: sign
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          if [ -z "$MINISIGN_SECRET_KEY" ]; then
+            echo "::error::repository secret MINISIGN_SECRET_KEY is not set (doc/release.md)"
+            exit 1
+          fi
+          key="$RUNNER_TEMP/minisign.key"
+          (umask 077; printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key")
+          cd dist
+          for f in *.zip *.tar.gz; do
+            [ -e "$f" ] || continue
+            # Default trusted comment: it carries file:<name>, which the updater checks.
+            # The password (if the key has one) is read from stdin.
+            printf '%s\n' "$MINISIGN_PASSWORD" | minisign -S -s "$key" -m "$f"
+          done
+          rm -f "$key"
+      - name: verify against the app's public key
+        run: |
+          pub=$(bash .github/release/public-key.sh)
+          cd dist
+          count=0
+          for f in *.zip *.tar.gz; do
+            [ -e "$f" ] || continue
+            out=$(minisign -V -P "$pub" -m "$f" -x "$f.minisig")
+            echo "$out"
+            if ! printf '%s\n' "$out" | grep -qF "file:$f"; then
+              echo "::error::$f.minisig: trusted comment does not name file:$f"
+              exit 1
+            fi
+            count=$((count + 1))
+          done
+          if [ "$count" -ne 3 ]; then
+            echo "::error::expected 3 archives, found $count"
+            exit 1
+          fi
+          ls -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [version, sign]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed
+          path: dist
+      - name: draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          flags=(--draft --verify-tag --generate-notes --title "$TAG")
+          if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --repo "$REPO" "${flags[@]}" dist/*
