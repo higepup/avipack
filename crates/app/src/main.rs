@@ -5,6 +5,7 @@
 //! - [`layout`]: which view sits in which screen region, in what order
 //! - [`views`]: self-contained pieces of UI, each drawing itself from [`state::AppState`]
 //! - [`state`]: what the views share (translations, theme, storage, settings, the open project, the running job)
+//! - [`thumbnails`]: texture previews decoded off the UI thread and cached as egui textures
 //!
 //! Not UI, kept here until they move to `avipack-core`: [`inputs`] (input roles), [`settings`] (settings.json),
 //! [`jobs`] (progress / cancel for long steps), [`derive`] (the seam where the derive step plugs in).
@@ -16,6 +17,7 @@ mod layout;
 mod settings;
 mod state;
 mod theme;
+mod thumbnails;
 mod views;
 
 use avipack_core::identity;

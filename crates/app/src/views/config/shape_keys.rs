@@ -1,5 +1,7 @@
 //! Shape key purposes, per mesh and grouped by the Blender sections (doc/config.md, shape keys).
 
+use std::collections::HashMap;
+
 use avipack_core::config::{
     AvatarConfig, Eyelid, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Slider, Viseme,
 };
@@ -77,6 +79,15 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, filter: &mut St
         ui.text_edit_singleline(filter).labelled_by(l.id);
     });
     let needle = filter.trim().to_lowercase();
+    // Groups start closed (opening hundreds of rows at once is slow); a filter opens the groups with matches.
+    let open = (!needle.is_empty()).then_some(true);
+    // Where each key's settings are in the config, looked up once per frame instead of once per row.
+    let mut index: HashMap<(String, String), usize> = config
+        .shape_keys
+        .iter()
+        .enumerate()
+        .map(|(i, k)| ((k.mesh.clone(), k.key.clone()), i))
+        .collect();
     let mut any = false;
     for mesh in &model.meshes {
         let keys: Vec<_> = mesh
@@ -98,26 +109,45 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, filter: &mut St
         );
         egui::CollapsingHeader::new(title)
             .id_salt(("shape-keys", &mesh.name))
-            .default_open(true)
+            .default_open(false)
+            .open(open)
             .show(ui, |ui| {
-                let mut section: Option<&str> = None;
-                let mut first = true;
+                // Keys in a row with the same section form one group, in model order.
+                let mut groups: Vec<(Option<&str>, Vec<_>)> = Vec::new();
                 for key in keys {
                     let s = key.section.as_deref();
-                    if first || s != section {
-                        section = s;
-                        first = false;
-                        ui.add_space(c.metrics.section_gap / 2.0);
-                        match s {
-                            Some(name) => {
-                                ui.strong(c.tr_args("config-section", &[("name", name.into())]))
-                            }
-                            None => ui.strong(c.tr("config-section-none")),
-                        };
+                    match groups.last_mut() {
+                        Some((last, list)) if *last == s => list.push(key),
+                        _ => groups.push((s, vec![key])),
                     }
-                    ui.push_id(&key.name, |ui| {
-                        key_row(ui, c, config, &mesh.name, &key.name, key.moves_vertices);
-                    });
+                }
+                for (n, (section, keys)) in groups.into_iter().enumerate() {
+                    let count = keys.len().to_string();
+                    let title = match section {
+                        Some(name) => {
+                            c.tr_args("config-section", &[("name", name.into()), ("count", count)])
+                        }
+                        None => c.tr_args("config-section-none", &[("count", count)]),
+                    };
+                    egui::CollapsingHeader::new(title)
+                        .id_salt(("section", n))
+                        .default_open(false)
+                        .open(open)
+                        .show(ui, |ui| {
+                            for key in keys {
+                                ui.push_id(&key.name, |ui| {
+                                    key_row(
+                                        ui,
+                                        c,
+                                        config,
+                                        &mut index,
+                                        &mesh.name,
+                                        &key.name,
+                                        key.moves_vertices,
+                                    );
+                                });
+                            }
+                        });
                 }
             });
     }
@@ -155,15 +185,13 @@ fn key_row(
     ui: &mut egui::Ui,
     c: &Ctx,
     config: &mut AvatarConfig,
+    index: &mut HashMap<(String, String), usize>,
     mesh: &str,
     key: &str,
     moves_vertices: bool,
 ) {
-    let index = config
-        .shape_keys
-        .iter()
-        .position(|k| k.mesh == mesh && k.key == key);
-    let mut purpose = index
+    let at = index.get(&(mesh.to_owned(), key.to_owned())).copied();
+    let mut purpose = at
         .map(|i| config.shape_keys[i].purpose.clone())
         .unwrap_or(ShapeKeyPurpose::Unassigned);
     let before = purpose.clone();
@@ -211,13 +239,16 @@ fn key_row(
     }
 
     if purpose != before {
-        match index {
+        match at {
             Some(i) => config.shape_keys[i].purpose = purpose,
-            None => config.shape_keys.push(ShapeKeyConfig {
-                mesh: mesh.to_owned(),
-                key: key.to_owned(),
-                purpose,
-            }),
+            None => {
+                index.insert((mesh.to_owned(), key.to_owned()), config.shape_keys.len());
+                config.shape_keys.push(ShapeKeyConfig {
+                    mesh: mesh.to_owned(),
+                    key: key.to_owned(),
+                    purpose,
+                });
+            }
         }
     }
 }

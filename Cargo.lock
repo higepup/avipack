@@ -452,6 +452,7 @@ dependencies = [
  "avipack-i18n",
  "eframe",
  "egui_kittest",
+ "image",
  "rfd",
  "serde",
  "serde_json",

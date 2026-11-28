@@ -111,3 +111,19 @@ settings-tool-not-found = file not found
 settings-tools-hint = Only set a program path if { $app } doesn't find the program by itself.
 settings-updates = Updates
 settings-updates-on-start = Check for updates on start
+
+## texture thumbnails
+thumbnail-loading = Loading preview…
+thumbnail-error = { $file } could not be read: { $detail }
+
+## Painter
+settings-painter-never = Never open Substance 3D Painter
+settings-painter-never-hint = .spp files are then not read. Export their textures in Substance 3D Painter yourself (File > Export Textures) and add the folder as a texture input instead.
+settings-painter-ask = Tell me before Substance 3D Painter opens
+painter-notice-title = Substance 3D Painter will open
+painter-notice = To read the textures of { $files }, { $app } now opens Substance 3D Painter in its own window. It works on a copy of { $count ->
+        [one] the project
+       *[other] the projects
+    }, never on your file, and closes by itself when it is done. Please don't use that window meanwhile.
+painter-notice-continue = Open Painter and continue
+painter-notice-skip = Skip the .spp files this time

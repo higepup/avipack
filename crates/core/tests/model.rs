@@ -3,7 +3,7 @@
 //! Regenerate the schema files after changing the types:
 //!   UPDATE_SCHEMA=1 cargo test -p avipack-core --test model
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use avipack_core::config::*;
@@ -87,7 +87,7 @@ fn full_config() -> AvatarConfig {
         }],
         variants: vec![Variant {
             name: "Low".into(),
-            meshes: BTreeMap::from([("Body".into(), false), ("Body_low".into(), true)]),
+            removed: BTreeSet::from(["Body".into()]),
             toggle_defaults: BTreeMap::from([("Hat".into(), true)]),
             unity: true,
             resonite: false,
@@ -273,6 +273,45 @@ fn config_round_trip() {
         AvatarConfig::from_json(&AvatarConfig::default().to_json()).unwrap(),
         AvatarConfig::default()
     );
+}
+
+#[test]
+fn variant_removes_meshes_and_clones_stand_in() {
+    let config = full_config();
+    let low = &config.clones[0];
+    let base_clone_shown = config.clone_shown(low, None);
+    assert!(!base_clone_shown);
+    // "Low" removes Body and keeps Body_low, so the clone is shown in Body's place.
+    let v = &config.variants[0];
+    assert!(!v.keeps("Body") && v.keeps("Hair") && v.keeps("Body_low"));
+    assert!(config.clone_shown(low, Some(v)));
+    // Removing the clone too removes it, whatever its source does.
+    let mut gone = v.clone();
+    gone.removed.insert("Body_low".into());
+    assert!(!config.clone_shown(low, Some(&gone)));
+    // The source kept: the clone keeps its base state.
+    let keep = Variant {
+        removed: BTreeSet::new(),
+        ..v.clone()
+    };
+    assert!(!config.clone_shown(low, Some(&keep)));
+    // `removed` is a sorted list in JSON; the old shown/hidden map is not read.
+    let json = config.to_json();
+    assert!(
+        json.contains(
+            "\"removed\": [
+        \"Body\"
+      ]"
+        ),
+        "{json}"
+    );
+    let old = json.replace(
+        "\"removed\": [
+        \"Body\"
+      ]",
+        "\"meshes\": {}",
+    );
+    assert!(AvatarConfig::from_json(&old).is_err());
 }
 
 #[test]

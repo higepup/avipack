@@ -30,7 +30,8 @@ Built (task 025, `crates/app/src/views/config/`):
   grouped by section, a filter; purpose, viseme / eyelid, toggle and slider settings incl. the Resonite step; a
   viseme or eyelid used by two keys is marked), toggles (label, menu, exclusive group typed or picked from the
   existing ones, actions: show/hide mesh or copy, set shape key, swap the material of a slot), variants (name, Unity /
-  Resonite, per mesh / copy and per toggle: as in the base, or forced; shape key toggles are `<mesh>/<key>`),
+  Resonite, meshes / copies removed, per toggle the start state: as in the base, or forced; shape key toggles are
+  `<mesh>/<key>`),
   PhysBones (chains: root, kind, preset, values, bones left out, colliders; colliders: bone, shape, offset),
   textures (per material: automatic with what was found, chosen by the user (texture set and / or single maps by
   role), or none; Unity max size for all and per file name, loose files), Resonite (shader for all and per material)
@@ -38,8 +39,34 @@ Built (task 025, `crates/app/src/views/config/`):
   as "not in the model"; settings for meshes / keys / materials that are gone are listed with a remove button
 - renaming a toggle or collider carries its references along (variant start states, chain colliders); editing a
   chain marks it as the user's (`origin: user`)
+- groups start closed (task 033): shape key meshes and sections, a variant's removed meshes and toggle start states,
+  a chain's bones. Opening hundreds of rows at once made the first try slow; a shape key filter opens the groups
+  with matches
+- variants (task 033): one "Remove" checkbox per mesh and copy; a kept copy whose original is removed is marked
+  "shown instead of <mesh>" (config.md, variants). Renaming a copy keeps it removed in the variants
 - unique names (toggle labels, variants, copies, colliders) are checked in place, an error line under the field; the
   file is still saved
+## warnings
+- their own panel under the centre (resizable), with its own scroll area: a long list never grows the page. Only the
+  rows in view are drawn, one line each (the full text on hover); the translated rows are kept until the derived
+  data or the language changes
+
+## texture thumbnails
+- a small preview wherever textures are listed: texture file inputs, the maps the automatic match uses per
+  material, the maps of a user override
+- decoded and shrunk off the UI thread (`avipack_core::textures::ingest::thumbnail`, also PSD and EXR, EXR clamped
+  as stored), kept per path and size as egui textures; a spinner while loading, a crossed-out box with the error
+  on hover when the file can't be read. After a derive each file is checked again (size, modification time) and
+  decoded again when it changed
+
+## substance painter
+- before Painter opens in a derive run: a dialog says that it opens in its own window, on a copy of the project
+  (never the user's file), and closes by itself; "Open Painter and continue" or "Skip the .spp files this time"
+  (app_control.md, Painter session)
+- settings: "Never open Substance 3D Painter" (the `.spp` files get an info warning and are not read) and "Tell me
+  before Substance 3D Painter opens"
+- when Painter can't start or export, the warning says how to export the textures by hand and add the folder
+
 ## dependencies
 - show which versions the unitypackage is built against (Poiyomi Toon free, VRCFury, VRChat Avatars SDK) and where to get them
 - if a unity project was given and its installed versions differ, show a warning
