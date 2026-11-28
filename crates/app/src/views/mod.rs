@@ -4,6 +4,7 @@
 //! Adding a view: a module here, a [`ViewId`] variant (also in [`ViewId::ALL`]), a field in [`Views`],
 //! then place it in `layout.rs`.
 
+mod config;
 mod input_section;
 mod job_status;
 mod project_list;
@@ -29,6 +30,7 @@ pub enum ViewId {
     Toolbar,
     ProjectList,
     Inputs,
+    Config,
     Warnings,
     JobStatus,
     Settings,
@@ -40,6 +42,7 @@ impl ViewId {
         ViewId::Toolbar,
         ViewId::ProjectList,
         ViewId::Inputs,
+        ViewId::Config,
         ViewId::Warnings,
         ViewId::JobStatus,
         ViewId::Settings,
@@ -51,6 +54,7 @@ pub struct Views {
     toolbar: toolbar::Toolbar,
     project_list: project_list::ProjectList,
     inputs: input_section::InputSection,
+    pub config: config::ConfigView,
     warnings: warnings::Warnings,
     job_status: job_status::JobStatus,
     settings: settings::SettingsView,
@@ -62,6 +66,7 @@ impl Views {
             ViewId::Toolbar => &mut self.toolbar,
             ViewId::ProjectList => &mut self.project_list,
             ViewId::Inputs => &mut self.inputs,
+            ViewId::Config => &mut self.config,
             ViewId::Warnings => &mut self.warnings,
             ViewId::JobStatus => &mut self.job_status,
             ViewId::Settings => &mut self.settings,
