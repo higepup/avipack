@@ -7,10 +7,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use avipack_core::config::{
+    AvatarConfig, ChainOrigin, ResoniteShader, ShapeKeyPurpose, ToggleAction, Viseme,
+};
 use avipack_core::storage::{Folders, Storage};
 use eframe::egui;
+use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{Queryable, by};
 
 use super::AvipackApp;
 use crate::derive::StubDeriver;
@@ -192,4 +196,235 @@ fn inputs_derive_and_settings_through_the_window() {
     h.run_steps(2);
     assert!(h.state().state.project.is_none());
     assert!(h.query_by_label("No project open").is_some());
+}
+
+/// Waits for the running job to end.
+fn finish_job(h: &mut Harness<'_, AvipackApp>) {
+    let start = Instant::now();
+    while h.state().state.job.is_some() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+    }
+    h.run_steps(2);
+}
+
+/// `avatar.json` as saved on disk.
+fn saved_config(h: &Harness<'_, AvipackApp>) -> AvatarConfig {
+    let open = h.state().state.project.as_ref().expect("project open");
+    let json = std::fs::read_to_string(open.project.avatar_file()).expect("avatar.json written");
+    AvatarConfig::from_json(&json).expect("avatar.json valid")
+}
+
+/// Clicks the `n`-th combo box showing `value`, then the option `option` in its popup.
+fn pick_nth(h: &mut Harness<'_, AvipackApp>, value: &str, n: usize, option: &str) {
+    h.get_all(by().role(Role::ComboBox).value(value))
+        .nth(n)
+        .unwrap_or_else(|| panic!("no combo box {n} showing {value}"))
+        .click_accesskit();
+    h.run_steps(2);
+    h.get_all_by_label(option)
+        .last()
+        .unwrap_or_else(|| panic!("no option {option}"))
+        .click_accesskit();
+    h.run_steps(2);
+}
+
+fn pick(h: &mut Harness<'_, AvipackApp>, value: &str, option: &str) {
+    pick_nth(h, value, 0, option);
+}
+
+/// Clicks the widget labelled `label` (not a plain text with the same words, such as a heading).
+fn click(h: &mut Harness<'_, AvipackApp>, label: &str) {
+    h.get(by().label(label).predicate(|n| n.role() != Role::Label))
+        .click_accesskit();
+    h.run_steps(2);
+}
+
+/// Types into the text field labelled `label`.
+fn type_into(h: &mut Harness<'_, AvipackApp>, label: &str, text: &str) {
+    h.get(by().role(Role::TextInput).label(label)).focus();
+    h.run_steps(1);
+    h.get(by().role(Role::TextInput).label(label))
+        .type_text(text);
+    h.run_steps(2);
+}
+
+#[test]
+fn config_editors_save_avatar_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = dir.path().join("Avatar.blend");
+    std::fs::write(&model, b"x").unwrap();
+    let mut h = harness(app(dir.path()));
+    h.run_steps(2);
+    h.state_mut().state.create_project("Example");
+    h.run_steps(1);
+    assert!(h.query_by_label_contains("Read the inputs first").is_some());
+    drop_files(&mut h, std::slice::from_ref(&model));
+    h.get_by_label("Read inputs").click();
+    h.run_steps(1);
+    finish_job(&mut h);
+
+    // There was no avatar.json: the default rules filled it.
+    let cfg = saved_config(&h);
+    assert_eq!(cfg.name, "Example");
+    let purpose = |cfg: &AvatarConfig, key: &str| {
+        cfg.shape_keys
+            .iter()
+            .find(|k| k.key == key)
+            .map(|k| k.purpose.clone())
+    };
+    assert_eq!(
+        purpose(&cfg, "vrc.v_aa"),
+        Some(ShapeKeyPurpose::Viseme { viseme: Viseme::Aa })
+    );
+    assert!(matches!(
+        purpose(&cfg, "Jacket_off"),
+        Some(ShapeKeyPurpose::Toggle(_))
+    ));
+    assert_eq!(cfg.physbones.chains.len(), 1);
+    assert_eq!(cfg.physbones.chains[0].root_bone, "Hair_Root");
+    snapshot(&mut h, "config-1-meshes");
+
+    // Meshes: leave out Hair, decimate Body, add a decimated copy.
+    click(&mut h, "Hair");
+    h.get_all_by_label("Decimate")
+        .next()
+        .unwrap()
+        .click_accesskit();
+    h.run_steps(2);
+    click(&mut h, "Add mesh copy");
+    let cfg = saved_config(&h);
+    assert_eq!(cfg.excluded_meshes, ["Hair"]);
+    assert_eq!(cfg.decimation["Body"].ratio, 0.5);
+    assert_eq!(cfg.clones.len(), 1);
+    assert_eq!(cfg.clones[0].source, "Body");
+    assert_eq!(cfg.clones[0].name, "Body low");
+
+    // Shape keys: Smile (the only unassigned key) becomes a slider with a Resonite step of 0.25.
+    click(&mut h, "Shape keys");
+    assert!(h.query_by_label("Section: Outfit").is_some());
+    pick(&mut h, "Not set", "Slider");
+    h.get(by().role(Role::SpinButton).label("Resonite step"))
+        .set_value_accesskit(0.25);
+    h.run_steps(2);
+    snapshot(&mut h, "config-2-shape-keys");
+    let Some(ShapeKeyPurpose::Slider(slider)) = purpose(&saved_config(&h), "Smile") else {
+        panic!("Smile is not a slider");
+    };
+    assert_eq!(slider.resonite_step, 0.25);
+
+    // Toggles: one in an exclusive group that sets a shape key.
+    click(&mut h, "Toggles");
+    click(&mut h, "Add toggle");
+    click(&mut h, "Add change");
+    type_into(&mut h, "Exclusive group", "Outfits");
+    let cfg = saved_config(&h);
+    assert_eq!(cfg.toggles.len(), 1);
+    assert_eq!(cfg.toggles[0].label, "Toggle");
+    assert_eq!(cfg.toggles[0].exclusive_group, "Outfits");
+    assert_eq!(
+        cfg.toggles[0].actions,
+        [ToggleAction::Mesh {
+            mesh: "Body".into(),
+            on: true
+        }]
+    );
+    pick(&mut h, "Show / hide mesh", "Set shape key");
+    pick(&mut h, "Choose…", "Smile");
+    assert!(matches!(
+        &saved_config(&h).toggles[0].actions[0],
+        ToggleAction::ShapeKey { mesh, key, .. } if mesh == "Body" && key == "Smile"
+    ));
+
+    // Variants: shows the copy and is built for Resonite only.
+    click(&mut h, "Variants");
+    click(&mut h, "Add variant");
+    click(&mut h, "Unity");
+    pick_nth(&mut h, "As in the base avatar", 2, "Shown"); // Body, Hair, Body low
+    let v = &saved_config(&h).variants[0];
+    assert_eq!(v.name, "Variant");
+    assert!(!v.unity && v.resonite);
+    assert_eq!(v.meshes.get("Body low"), Some(&true));
+
+    // PhysBones: the guessed chain becomes the user's once edited; add a collider and use it.
+    click(&mut h, "PhysBones");
+    assert!(h.query_by_label("guessed from the bone name").is_some());
+    click(&mut h, "Can be grabbed");
+    click(&mut h, "Add collider");
+    click(&mut h, "Collider");
+    let cfg = saved_config(&h);
+    let chain = &cfg.physbones.chains[0];
+    assert_eq!(chain.origin, ChainOrigin::User);
+    assert!(!chain.settings.allow_grabbing);
+    assert_eq!(cfg.physbones.colliders[0].name, "Collider");
+    assert_eq!(chain.colliders, ["Collider"]);
+    snapshot(&mut h, "config-3-physbones");
+
+    // Textures: Skin gets no textures; max size 1024; loose files on.
+    click(&mut h, "Textures");
+    pick(&mut h, "Automatic", "No textures");
+    pick(&mut h, "2048 px", "1024 px");
+    click(&mut h, "Also save the loose textures and FBX");
+    let t = saved_config(&h).textures;
+    assert!(t.assignments["Skin"].none);
+    assert_eq!(t.output.unity_max_size, 1024);
+    assert!(t.output.write_loose_files);
+
+    // Resonite: PBS Metallic for all, PBS Specular for Hair.
+    click(&mut h, "Resonite");
+    pick(&mut h, "XiexeToon", "PBS Metallic");
+    pick_nth(&mut h, "Same as all", 2, "PBS Specular"); // Skin, Cloth, Hair
+    let r = saved_config(&h).resonite;
+    assert_eq!(r.shader, ResoniteShader::PbsMetallic);
+    assert_eq!(r.material_shaders["Hair"], ResoniteShader::PbsSpecular);
+    snapshot(&mut h, "config-4-resonite");
+
+    // Reading the inputs again keeps the user's config.
+    let before = saved_config(&h);
+    h.get_by_label("Read inputs").click();
+    h.run_steps(1);
+    finish_job(&mut h);
+    assert_eq!(saved_config(&h), before);
+
+    // Start over: back to the guessed config, after confirming.
+    click(&mut h, "Start over");
+    click(&mut h, "Yes, start over");
+    let cfg = saved_config(&h);
+    assert!(cfg.toggles.is_empty() && cfg.variants.is_empty() && cfg.clones.is_empty());
+
+    // A new start reads the saved config back.
+    drop(h);
+    let h = harness(app(dir.path()));
+    assert_eq!(
+        h.state().state.project.as_ref().unwrap().config.as_ref(),
+        Some(&cfg)
+    );
+}
+
+#[test]
+fn a_broken_avatar_json_is_not_overwritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = harness(app(dir.path()));
+    h.state_mut().state.create_project("Broken");
+    let file = h
+        .state()
+        .state
+        .project
+        .as_ref()
+        .unwrap()
+        .project
+        .avatar_file();
+    std::fs::write(&file, r#"{"formatVersion": 1, "typo": true}"#).unwrap();
+    drop(h);
+    let mut h = harness(app(dir.path()));
+    h.run_steps(2);
+    let open = h.state().state.project.as_ref().unwrap();
+    assert!(open.config.is_none() && open.config_error.is_some());
+    assert!(h.query_all_by_label_contains("could not be read").count() >= 1);
+    h.state_mut().state.set_config(AvatarConfig::default());
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        r#"{"formatVersion": 1, "typo": true}"#
+    );
 }

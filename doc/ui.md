@@ -16,6 +16,28 @@
 - the meshes picked for export, with a checkbox per mesh to exclude it
 - texture output: unity max size (default 2048), per texture or for all
 - per slider: the step size used for the resonite cycling value (default 0.1 over 0-1, see mapping.md)
+
+Built (task 025, `crates/app/src/views/config/`):
+- shown once the inputs were read. A project without `avatar.json` gets it from the default rules (config.md) right
+  after its first derive; reading the inputs again never changes the config. "Start over" (asks once more) replaces
+  it with the default rules' guess. What the rules point out is listed with the warnings (not stored)
+- every change is saved to `avatar.json` at once (no save button)
+- an `avatar.json` that can't be read (a broken hand edit) is never overwritten: the editors are off and the error
+  is shown, with a button that replaces it with the default rules' guess
+- one tab per part: meshes (export checkbox, decimation with the triangles left, mesh copies), shape keys (per mesh,
+  grouped by section, a filter; purpose, viseme / eyelid, toggle and slider settings incl. the Resonite step; a
+  viseme or eyelid used by two keys is marked), toggles (label, menu, exclusive group typed or picked from the
+  existing ones, actions: show/hide mesh or copy, set shape key, swap the material of a slot), variants (name, Unity /
+  Resonite, per mesh / copy and per toggle: as in the base, or forced; shape key toggles are `<mesh>/<key>`),
+  PhysBones (chains: root, kind, preset, values, bones left out, colliders; colliders: bone, shape, offset),
+  textures (per material: automatic with what was found, chosen by the user (texture set and / or single maps by
+  role), or none; Unity max size for all and per file name, loose files), Resonite (shader for all and per material)
+- choices come from the derived data. A name in the config the inputs no longer have stays selected and is shown
+  as "not in the model"; settings for meshes / keys / materials that are gone are listed with a remove button
+- renaming a toggle or collider carries its references along (variant start states, chain colliders); editing a
+  chain marks it as the user's (`origin: user`)
+- unique names (toggle labels, variants, copies, colliders) are checked in place, an error line under the field; the
+  file is still saved
 ## dependencies
 - show which versions the unitypackage is built against (Poiyomi Toon free, VRCFury, VRChat Avatars SDK) and where to get them
 - if a unity project was given and its installed versions differ, show a warning

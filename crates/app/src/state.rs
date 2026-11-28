@@ -1,13 +1,14 @@
 //! State shared by all views: translations, theme, storage and settings, the open project, the running job.
 //!
-//! Views change the state only through the methods here, so saving (settings, `inputs.json`, `derived.json`)
-//! happens in one place.
+//! Views change the state only through the methods here, so saving (settings, `inputs.json`, `derived.json`,
+//! `avatar.json`) happens in one place.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use avipack_core::derived::{DerivedData, Severity};
+use avipack_core::config::AvatarConfig;
+use avipack_core::derived::{DerivedData, Severity, Warning};
 use avipack_core::storage::{Inputs, Project, ProjectId, ProjectInfo, Storage};
 use avipack_i18n::{FALLBACK_LANGUAGE, FluentArgs, Language, Localizer, available_languages};
 use eframe::egui;
@@ -29,6 +30,13 @@ pub struct OpenProject {
     pub derived: Option<DerivedData>,
     /// Inputs changed since the last derive.
     pub needs_derive: bool,
+    /// `avatar.json`, `None` until the first derive fills it from the default rules.
+    pub config: Option<AvatarConfig>,
+    /// `avatar.json` exists but could not be read (e.g. a broken hand edit): the editors are off so the file is
+    /// not overwritten.
+    pub config_error: Option<String>,
+    /// What the default rules pointed out when they filled the config (shown with the warnings, not stored).
+    pub rule_warnings: Vec<Warning>,
 }
 
 /// The line in the status bar.
@@ -206,10 +214,18 @@ impl AppState {
             let derived = project
                 .read_derived()?
                 .and_then(|v| DerivedData::from_json(&v.to_string()).ok());
-            Ok((project, records, derived))
+            let config = project
+                .read_avatar()?
+                .map(|v| AvatarConfig::from_json(&v.to_string()).map_err(|e| e.to_string()));
+            Ok((project, records, derived, config))
         });
         match opened {
-            Ok((project, records, derived)) => {
+            Ok((project, records, derived, config)) => {
+                let (config, config_error) = match config {
+                    None => (None, None),
+                    Some(Ok(c)) => (Some(c), None),
+                    Some(Err(e)) => (None, Some(e)),
+                };
                 let inputs = InputSet::from_records(&records);
                 let needs_derive = records.inputs.iter().any(|r| r.hash.is_empty());
                 self.project = Some(OpenProject {
@@ -218,7 +234,16 @@ impl AppState {
                     records,
                     derived,
                     needs_derive,
+                    config,
+                    config_error,
+                    rule_warnings: Vec::new(),
                 });
+                if let Some(e) = self.project.as_ref().and_then(|p| p.config_error.clone()) {
+                    self.report(
+                        Severity::Error,
+                        Message::new("config-error-read").arg("detail", e),
+                    );
+                }
                 if self.settings.last_project.as_ref() != Some(id) {
                     self.settings.last_project = Some(id.clone());
                     self.save_settings();
@@ -374,6 +399,48 @@ impl AppState {
             ),
             Err(e) => self.report(Severity::Error, storage_error(&e)),
         }
+        let first = self
+            .project
+            .as_ref()
+            .is_some_and(|p| p.config.is_none() && p.config_error.is_none());
+        if first {
+            self.fill_config_from_defaults();
+        }
+    }
+
+    // ------------------------------------------------------------ config
+
+    /// Replaces the open project's config and saves `avatar.json`. Ignored while the file is unreadable.
+    pub fn set_config(&mut self, config: AvatarConfig) {
+        let Some(open) = &mut self.project else {
+            return;
+        };
+        if open.config_error.is_some() || open.config.as_ref() == Some(&config) {
+            return;
+        }
+        let json: serde_json::Value =
+            serde_json::from_str(&config.to_json()).expect("config is JSON");
+        let saved = open.project.write_avatar(&json);
+        open.config = Some(config);
+        if let Err(e) = saved {
+            self.report(Severity::Error, storage_error(&e));
+        }
+    }
+
+    /// Replaces the config with what the default rules guess from the derived data (doc/config.md, default
+    /// rules) and saves it. Also used after the first derive, when there is no `avatar.json` yet.
+    pub fn fill_config_from_defaults(&mut self) {
+        let Some(open) = &mut self.project else {
+            return;
+        };
+        let Some(derived) = &open.derived else {
+            return;
+        };
+        let name = open.project.info().name.clone();
+        let defaults = avipack_core::rules::defaults(&name, derived);
+        open.rule_warnings = defaults.warnings;
+        open.config_error = None;
+        self.set_config(defaults.config);
     }
 }
 

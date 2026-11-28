@@ -51,7 +51,7 @@ The UI is split so the layout and the look can be redone later without touching 
   placed. New view: module, `ViewId` variant (and `ViewId::ALL`), field in `Views`, entry in the layout.
 - `state.rs`: `AppState` shared by the views (translations, theme, storage, settings, project list, the open
   project with its inputs and derived data, the running job, the status line). Views change it only through
-  its methods, which also save (`settings.json`, `inputs.json`, `derived.json`). After changing the theme,
+  its methods, which also save (`settings.json`, `inputs.json`, `derived.json`, `avatar.json`). After changing the theme,
   `mark_theme_changed` re-applies it on the next frame.
 - `jobs.rs`: progress and cancel for long steps. A step runs on its own thread with a `JobContext`
   (`progress(fraction, message)`, `check_cancel()?` between pieces of work); the UI polls the `Job` once per
@@ -67,7 +67,14 @@ The UI is split so the layout and the look can be redone later without touching 
   crate needs them, then move to `avipack-core`.
 - Keys passed to `Message::new` are checked by a test in `jobs.rs`; keys chosen at run time (warning codes,
   subjects) by tests next to their use.
-- `ui_tests.rs`: the whole window driven through `egui_kittest` (clicks, typing, dropped files). With
+- `views/config/`: the config editors, one module per tab. Each frame the view edits a copy of the
+  `AvatarConfig` and hands it back through `AppState::set_config` when it changed (that saves `avatar.json`);
+  `AppState::fill_config_from_defaults` runs the default rules. Editors get a `Ctx` (translations, palette, metrics,
+  derived data) and share small widgets (`name_combo` over derived names, `choice_combo` over enum values with
+  Fluent keys from `labels.rs`). Every field is labelled for accessibility (`labelled_by`), which the kittest
+  accessibility check needs and the tests use to find fields.
+- `ui_tests.rs`: the whole window driven through `egui_kittest` (clicks, typing, dropped files). The test
+  deriver (`StubDeriver`) returns a small sample model (`derive::sample_derived`) for the config editors. With
   `AVIPACK_UI_SNAPSHOTS=<folder>` it also writes PNG renders of each step (needs a wgpu adapter).
 
 ## checks
