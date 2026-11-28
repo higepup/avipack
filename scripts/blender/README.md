@@ -11,4 +11,6 @@ Every script file starts with:
 # SPDX-License-Identifier: GPL-2.0-or-later
 ```
 
-Scripts are added by the Blender tasks (plan/005 onwards); `references/blender/` only holds example code.
+Each script defines `main(args)` and returns a JSON value; `avipack_bootstrap.py` runs it and writes the result
+(see doc/app_control.md, running scripts). Scripts are added by the Blender tasks (plan/005 onwards);
+`references/blender/` only holds example code.
