@@ -1,5 +1,5 @@
 # 004 tool discovery and script runner
-status: todo
+status: done
 depends: 001
 
 ## goal

@@ -17,6 +17,8 @@ UI crates depend on libraries, never the other way round.
 Other folders:
 - `locales/<lang>/*.ftl`: translations, embedded at build time by `crates/i18n/build.rs` (a new language is a new folder, no code change)
 - `scripts/blender/`: Python scripts run in Blender, GPL-2.0-or-later (own `LICENSE`); the rest of the repo is MIT
+- `scripts/painter/`: Python scripts run in Substance Painter, MIT
+- scripts are embedded with `include_str!` and written to the run's work folder; both folders hold an `avipack_bootstrap.py` wrapper (doc/app_control.md, running scripts)
 - `references/`: example code only, not shipped
 - `doc/`, `plan/`: specification and tasks
 
