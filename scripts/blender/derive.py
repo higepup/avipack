@@ -11,10 +11,12 @@ Picked for export: the main armature (the one deforming the most vertices, then 
 bone names) and every mesh deformed by it or parented to it (directly or through other objects), hidden ones
 included. Everything else is listed in skippedObjects with a reason.
 """
-import os
 import re
 
 import bpy
+from mathutils import Matrix
+
+from avipack_scene import load, ordered_bones, triangles
 
 EPS = 1e-6
 HELPER_COLLECTIONS = {"glTF_not_exported"}
@@ -26,30 +28,6 @@ HUMANOID_WORDS = ("hips", "pelvis", "spine", "chest", "neck", "head", "shoulder"
 
 def warning(severity, code, subject=None, **args):
     return {"severity": severity, "code": code, "args": {k: str(v) for k, v in args.items()}, "subject": subject}
-
-
-def load(path, kind):
-    """FBX / glTF: import on an empty scene. .blend: already open."""
-    if kind == "blend":
-        return
-    bpy.ops.wm.read_homefile(use_empty=True)
-    if kind == "fbx":
-        patch_fbx_light_import()
-        bpy.ops.import_scene.fbx(filepath=path)
-    else:
-        bpy.ops.import_scene.gltf(filepath=path)
-
-
-def patch_fbx_light_import():
-    """Blender 5.1's FBX importer sets light.cycles.cast_shadow, which Cycles no longer has, and fails on any FBX
-    with a light. Give the settings a dummy property so the import goes through (lights are not exported anyway)."""
-    probe = bpy.data.lights.new("avipack_probe", "POINT")
-    try:
-        settings = getattr(probe, "cycles", None)
-        if settings is not None and "cast_shadow" not in settings.bl_rna.properties:
-            type(settings).cast_shadow = bpy.props.BoolProperty(default=True)
-    finally:
-        bpy.data.lights.remove(probe)
 
 
 def is_hidden(o):
@@ -87,18 +65,6 @@ def humanoid_score(arm):
     return score
 
 
-def ordered_bones(arm):
-    """Parents before children, siblings in Blender's order."""
-    roots = [b for b in arm.data.bones if b.parent is None]
-    out = []
-    stack = list(reversed(roots))
-    while stack:
-        b = stack.pop()
-        out.append(b)
-        stack.extend(reversed(list(b.children)))
-    return out
-
-
 def moves_vertices(key, ref):
     n = len(ref.data)
     if n == 0:
@@ -132,11 +98,6 @@ def shape_keys(me):
         out.append({"name": k.name, "separator": separator, "section": section,
                     "movesVertices": moves_vertices(k, ref)})
     return out
-
-
-def triangles(me):
-    me.calc_loop_triangles()
-    return len(me.loop_triangles)
 
 
 def render_method(m):
@@ -237,7 +198,7 @@ def main(args):
 
     armature = None
     if main_arm is not None:
-        mw = main_arm.matrix_world
+        mw = Matrix.Scale(scene.unit_settings.scale_length or 1.0, 4) @ main_arm.matrix_world  # metres
         armature = {"name": main_arm.name, "bones": [
             {"name": b.name, "parent": b.parent.name if b.parent else None,
              "head": [round(float(c), 6) for c in (mw @ b.head_local)]}

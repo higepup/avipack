@@ -7,6 +7,8 @@
 //! [`open_in_blender`] tells whether a `.blend` looks open in a running Blender, so the UI can warn that unsaved
 //! changes there are not read.
 
+pub mod export;
+
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
@@ -20,6 +22,12 @@ use crate::tools::{RunOptions, Script, ToolError};
 pub const DERIVE_SCRIPT: Script<'static> = Script {
     name: "derive.py",
     code: include_str!("../../../scripts/blender/derive.py"),
+};
+
+/// Helpers shared by the Blender scripts (`import avipack_scene`).
+pub const SCENE_MODULE: Script<'static> = Script {
+    name: "avipack_scene.py",
+    code: include_str!("../../../scripts/blender/avipack_scene.py"),
 };
 
 /// Every warning about the model has a code starting with this, so a derive that reuses an unchanged model's data
@@ -90,7 +98,14 @@ pub fn derive(
     let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
     let args = serde_json::json!({ "model": path, "kind": kind_name(kind) });
     let blend = (kind == ModelKind::Blend).then_some(path.as_path());
-    let out = blender.run::<_, ModelDerive>(&DERIVE_SCRIPT, blend, &args, work_dir, options)?;
+    let out = blender.run_with_modules::<_, ModelDerive>(
+        &DERIVE_SCRIPT,
+        &[SCENE_MODULE],
+        blend,
+        &args,
+        work_dir,
+        options,
+    )?;
     let mut result = out.result;
     if kind == ModelKind::Blend && open_in_blender(&path) {
         result.warnings.insert(0, file_open_warning(&path));
