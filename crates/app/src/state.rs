@@ -314,6 +314,8 @@ impl AppState {
         let req = DeriveRequest {
             inputs: open.inputs.clone(),
             previous: open.records.clone(),
+            previous_derived: open.derived.clone(),
+            avatar_name: open.project.info().name.clone(),
             blender: self.settings.blender_path.clone(),
             painter: self.settings.painter_path.clone(),
             cache_dir: storage.project_cache_dir(open.project.id()),
