@@ -6,7 +6,7 @@ One cargo workspace (`Cargo.toml` at the root, every crate under `crates/`, shar
 
 | Crate | Folder | Kind | Holds |
 | --- | --- | --- | --- |
-| `avipack` | `crates/app` | binary | the eframe/egui window and UI code only; no logic that tests need |
+| `avipack` | `crates/app` | binary | the eframe/egui window and UI code only (theme, layout, views; see UI below); no logic that tests need |
 | `avipack-core` | `crates/core` | library | everything that is not UI: `identity` now; later storage, config/derived model, tool runner, Blender/Painter control, Unity and Resonite writers, each as a module |
 | `avipack-i18n` | `crates/i18n` | library | Fluent loading, language switching, the key test |
 
@@ -32,6 +32,20 @@ The cargo package / binary name `avipack` is written in `crates/app/Cargo.toml` 
   app's name (use `{ $app }`, filled from the identity)
 - a key missing from the current language falls back to English, then to the key itself
 - the chosen language is kept in the app settings once storage exists (task 002)
+
+## UI
+The UI is split so the layout and the look can be redone later without touching the views
+(`crates/app/src`):
+- `theme.rs`: the only place with colours, spacing and sizes. `Theme` holds the light/dark mode, a
+  `Palette` of colours with a meaning (accent, success, warning, error, muted) per mode, and `Metrics`
+  (spacing, side panel width, zoom). `Theme::apply` writes them into egui's style. Views never use colour
+  or size literals: egui's style, or `theme.palette(ui).warning` etc. The style is egui's default for now.
+- `layout.rs`: which view goes in which region (top bar, bottom bar, left, right, centre) and in what order.
+  Rearranging the screen means editing `Layout::default` only.
+- `views/`: one module per piece of UI, implementing `View::ui(ui, state)`. A view does not know where it is
+  placed. New view: module, `ViewId` variant (and `ViewId::ALL`), field in `Views`, entry in the layout.
+- `state.rs`: `AppState` shared by the views (translations, theme; later the project and settings). After
+  changing the theme, `mark_theme_changed` re-applies it on the next frame.
 
 ## checks
 `cargo build`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --all --check`.
