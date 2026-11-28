@@ -7,6 +7,7 @@
 //! [`open_in_blender`] tells whether a `.blend` looks open in a running Blender, so the UI can warn that unsaved
 //! changes there are not read.
 
+pub mod decimate;
 pub mod export;
 pub mod uv_discard;
 

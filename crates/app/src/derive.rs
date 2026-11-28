@@ -97,6 +97,7 @@ fn step_message(step: &Step) -> Message {
         Step::Painter(p) => Message::new("derive-step-painter").arg("file", file_name(p)),
         Step::Textures => Message::new("derive-step-textures"),
         Step::UnityProject(p) => Message::new("derive-step-unity").arg("file", file_name(p)),
+        Step::Assigning => Message::new("derive-step-assigning"),
     }
 }
 
@@ -194,9 +195,11 @@ impl Deriver for StubDeriver {
             .map(|t| {
                 w(
                     Severity::Warning,
-                    "warn-texture-unassigned",
+                    avipack_core::textures::assign::codes::FILE_UNUSED,
                     &[("file", file_name(t))],
-                    None,
+                    Some(Subject::Texture {
+                        path: t.to_string_lossy().into_owned(),
+                    }),
                 )
             })
             .collect();
@@ -286,6 +289,7 @@ mod tests {
             Step::Painter(p.clone()),
             Step::Textures,
             Step::UnityProject(p.clone()),
+            Step::Assigning,
         ];
         for s in &steps {
             let k = step_message(s).key;
@@ -322,7 +326,7 @@ mod tests {
             .chain(avipack_core::model::export::WARNING_CODES)
             .chain(avipack_core::model::uv_discard::WARNING_CODES)
             .chain(avipack_core::painter::codes::ALL)
-            .chain(&["warn-texture-unassigned"]);
+            .chain(avipack_core::textures::assign::codes::ALL);
         for k in codes {
             assert!(i18n.has(k), "{k} missing from locales/en");
         }
@@ -344,6 +348,6 @@ mod tests {
         let r = run(stub, request(inputs, dir.path().join("cache"))).unwrap();
         assert_eq!(r.inputs.inputs.len(), 2);
         let codes: Vec<_> = r.derived.warnings.iter().map(|w| w.code.as_str()).collect();
-        assert!(codes.contains(&"warn-texture-unassigned"));
+        assert!(codes.contains(&avipack_core::textures::assign::codes::FILE_UNUSED));
     }
 }
