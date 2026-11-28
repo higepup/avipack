@@ -222,6 +222,9 @@ pub fn read_export(
         let mut texture_maps = Vec::new();
         for planned in maps {
             let Some(path) = find_file(out_dir, &set.name, &planned.file, reported) else {
+                if planned.optional {
+                    continue;
+                }
                 warnings.push(warning(
                     Severity::Warning,
                     codes::MAP_MISSING,

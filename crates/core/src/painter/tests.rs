@@ -246,6 +246,8 @@ fn export_is_checked_file_by_file() {
             ch("Opacity", "L8", ""),
             ch("User0", "L8", "Outline"),
             ch("User1", "L8", "Glitter"),
+            // With an AO channel the occlusion map is expected, so a missing one is reported.
+            ch("AO", "L8", ""),
         ],
         ..body()
     };
@@ -331,6 +333,45 @@ fn export_is_checked_file_by_file() {
         })
     );
     assert_eq!(r.warnings[1].args["map"], "Occlusion");
+}
+
+#[test]
+fn maps_fed_only_by_baked_maps_may_be_missing() {
+    // Painter writes no file for AO_Mixed / Normal_OpenGL when nothing feeds them.
+    let dir = tempfile::tempdir().unwrap();
+    let set = SetInfo {
+        channels: vec![ch("BaseColor", "sRGB8", "")],
+        ..body()
+    };
+    let plans = preset::plan(&set);
+    let optional: Vec<_> = plans
+        .iter()
+        .filter(|m| m.optional)
+        .map(|m| m.file.as_str())
+        .collect();
+    assert_eq!(optional, ["Normal", "Occlusion"]);
+    assert!(
+        preset::plan(&body())
+            .iter()
+            .all(|m| !m.optional || m.file == "Occlusion")
+    );
+    let info = ProjectInfo {
+        texture_sets: vec![set.clone()],
+        export_preset: PresetInfo::default(),
+    };
+    save(
+        &dir.path().join("Body").join("BaseColor.png"),
+        gray(4, false),
+    );
+    let r = read_export(
+        Path::new("C:/a.spp"),
+        &info,
+        &[(&info.texture_sets[0], plans)],
+        None,
+        dir.path(),
+    );
+    assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+    assert_eq!(r.texture_sets[0].maps.len(), 1);
 }
 
 #[test]
