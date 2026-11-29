@@ -91,7 +91,7 @@ Built (task 025, `crates/app/src/views/config/`):
 ## design (in progress)
 Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`). Not built into the app yet. Decided so far:
 - **layout**: no project column; projects on a start screen (cards) and in a project menu in the top bar. The open
-  project has four tabs: Inputs, Avatar setup, Check, Build. No Next / Back buttons; only real actions (e.g. "Read
+  project has four tabs: Inputs, Avatar setup, Validation, Build. No Next / Back buttons; only real actions (e.g. "Read
   files again"). Avatar setup lists its parts (Meshes, Shape keys, Toggles, Variants, PhysBones, Textures; Resonite
   under Platforms) down the left, so longer translated names fit
 - **platforms**: "Make for" with VRChat and Resonite chips in the top bar (clickable, off = outlined and struck
@@ -118,7 +118,7 @@ Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`). Not built int
   half switches on its own; sliders fill with the accent, can be dragged and clicked to type (egui `DragValue`)
 - labels sit next to their values (no stretched rows); tables are only as wide as their content
 - texture previews: checkerboard while loading and behind transparency
-- **check**: every variant has its own box (the base first): every mesh and copy, the ones not in that variant
+- **validation** (was "check"): every variant has its own box (the base first): every mesh and copy, the ones not in that variant
   greyed and struck through, then VRChat and Resonite side by side with that variant's numbers (VRChat: performance rank, triangles, materials, PhysBones, toggles;
   Resonite: package, triangles, menu items). A variant not made for a platform says so in that platform's columns
 - the setup list indents its entries under their group headings (Avatar, Platforms)
@@ -134,13 +134,13 @@ Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`). Not built int
   Head" in the list), so a wrongly guessed bone is easy to spot
 - the Unity project input is one line (title, optional, Choose folder…); only one can be chosen
 - PhysBones: Kind and Preset are one field, "Type" (hair, tail, ear, skirt, breast, other): picking a type sets the
-  movement values to its defaults. The app's guess is the default; "Use the guess" puts the type and every value back
+  movement values to its defaults. The app's guess is the default; "Detect" puts the type and every value back
   to it and is greyed out while nothing differs from the guess (ⓘ explains)
 - an "Advanced" section holds what most people don't need (now: also writing the FBX and PNG files next to the
   packages)
 - texture match text in plain words: "Body in Example.spp · same name", "Hair_1 · similar name, check this"; no
   percentages. The names compared are the material's (from the model) and the texture set's (Painter texture set, or
   a file name without its role suffix: `Body_BaseColor.png` -> `Body`)
-- check, textures: per material where its textures come from and, per platform, the shader and which of its texture
+- validation, textures: per material where its textures come from and, per platform, the shader and which of its texture
   slots are filled (thumbnails); a map the shader has no slot for, or a slot with no map, is greyed and struck
   through with the reason on hover

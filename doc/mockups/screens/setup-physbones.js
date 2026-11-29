@@ -18,7 +18,7 @@ tabs.physbones = { name: "PhysBones", html: `
           <span class="lbl">Root bone</span>${dd("Hair_Front", "wide")}
           <span class="lbl">Sits under</span><span class="bpath">Hips › Spine › Chest › Neck › <b>Head</b> › <span class="muted">Hair_Front</span></span>
           <span class="lbl">Type</span><span class="row">${seg([["Hair", true], ["Tail", false], ["Ear", false], ["Skirt", false], ["Breast", false], ["Other", false]])}
-            <span class="btn">Use the guess</span>${tip("Picking a type sets the movement values below to that type's defaults. The app guessed Hair from the bone name. Use the guess puts the type and every value back to what was guessed; it is greyed out while nothing differs from the guess.")}</span>
+            <span class="btn">Detect</span>${tip("Picking a type sets the movement values below to that type's defaults. The app guessed Hair from the bone name. Detect puts the type and every value back to what was guessed; it is greyed out while nothing differs from the guess.")}</span>
         </div></div>
       <div class="card"><div class="head"><b>Movement</b>${tip("Values for VRChat PhysBones; Resonite dynamic bones are worked out from them.")}</div>
         <div class="cols2">

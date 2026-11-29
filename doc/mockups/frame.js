@@ -7,7 +7,7 @@ function frameTop(tab) {
   return `<div class="topbar"><span class="brand">Avipack</span><span class="proj">Example</span>
       <span class="targets"><span class="hint">Make for</span><span class="pchip on">VRChat</span><span class="pchip on">Resonite</span>${tip("Untick a platform you don't use: nothing is made for it, and its inputs, settings and messages are hidden.")}</span>
       <span class="spacer"></span><span class="btn ghost">Settings</span></div>
-    <div class="tabs">${t("inputs", "Inputs")}${t("setup", "Avatar setup", 2)}${t("check", "Check")}${t("build", "Build")}</div>`;
+    <div class="tabs">${t("inputs", "Inputs")}${t("setup", "Avatar setup", 2)}${t("check", "Validation")}${t("build", "Build")}</div>`;
 }
 const drawer = () => `<div class="drawer"><div class="bar"><b>Messages</b><span><span class="dot" style="background:var(--err)"></span>0</span>
       <span><span class="dot" style="background:var(--warn)"></span>2</span><span><span class="dot" style="background:var(--info)"></span>3</span><span class="spacer"></span><span class="btn ghost">Show ▴</span></div></div>`;
@@ -31,5 +31,5 @@ function render() {
   document.getElementById("controls").innerHTML =
     `<label>Look</label>` + [["compact", "Compact"], ["tui", "TUI"]].map(([l, n]) => `<button data-look="${l}" class="${l === look ? "on" : ""}">${n}</button>`).join("") +
     `<label>Screen</label>${b("start", "Start")}${b("inputs", "Inputs")}<label>Setup</label>` +
-    Object.entries(tabs).map(([k, v]) => b(k, v.name)).join("") + b("check", "Check") + `<label>Controls</label>` + b("dropdowns", "Dropdowns");
+    Object.entries(tabs).map(([k, v]) => b(k, v.name)).join("") + b("check", "Validation") + `<label>Controls</label>` + b("dropdowns", "Dropdowns");
 }
