@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Test-only: builds a small humanoid avatar for the Unity import checks (test/unity, doc/testing/unity.md).
 
-args: {"dir": <output folder>}
+args: {"dir": <output folder>, "reference": false}
 Scene: Armature "Armature" in a T-pose (Hips > Spine > Chest > Neck > Head > Eye.L/R, Shoulder/UpperArm/LowerArm/
 Hand per side, UpperLeg/LowerLeg/Foot/Toes per side), facing -Y; mesh "Body" (one box per bone, each fully
 weighted to its bone, material "Body") with shape keys "vrc.v_aa" and "Blink"; mesh "Hat" on the Head bone
 (material "Hat"). Returns {"blend": <path>}.
+With "reference" (task 036, the Unity reference avatar) also: a tail chain Tail > Tail.001 > Tail.002 below Hips,
+the 15 VRChat viseme keys "vrc.v_<code>" in descriptor order (instead of the lone "vrc.v_aa"), "LookUp",
+"LookDown", "Smile" and "Cheeks" on Body, and a mesh "Glasses" on the Head bone (material "Glasses").
 """
 import os
 
 import bpy
+from mathutils import Vector
 
 BONES = [
     # name, head, tail, parent
@@ -33,6 +37,14 @@ for s, x in (("L", 1), ("R", -1)):
     ]
 
 
+REFERENCE_BONES = [
+    ("Tail", (0, 0.08, 0.95), (0, 0.2, 0.9), "Hips"),
+    ("Tail.001", (0, 0.2, 0.9), (0, 0.32, 0.85), "Tail"),
+    ("Tail.002", (0, 0.32, 0.85), (0, 0.44, 0.8), "Tail.001"),
+]
+VISEMES = ["sil", "pp", "ff", "th", "dd", "kk", "ch", "ss", "nn", "rr", "aa", "e", "ih", "oh", "ou"]
+
+
 def box(lo, hi):
     (x0, y0, z0), (x1, y1, z1) = lo, hi
     verts = [(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
@@ -42,6 +54,8 @@ def box(lo, hi):
 
 def main(args):
     out = args["dir"]
+    reference = bool(args.get("reference"))
+    bones = BONES + (REFERENCE_BONES if reference else [])
     os.makedirs(out, exist_ok=True)
     bpy.ops.wm.read_homefile(use_empty=True)
     scene = bpy.context.scene
@@ -51,7 +65,7 @@ def main(args):
     scene.collection.objects.link(arm)
     bpy.context.view_layer.objects.active = arm
     bpy.ops.object.mode_set(mode="EDIT")
-    for name, head, tail, parent in BONES:
+    for name, head, tail, parent in bones:
         b = arm_data.edit_bones.new(name)
         b.head, b.tail = head, tail
         if parent:
@@ -61,7 +75,7 @@ def main(args):
 
     verts, faces, groups = [], [], []
     pad = 0.03
-    for name, head, tail, _ in BONES:
+    for name, head, tail, _ in bones:
         if name.startswith("Eye"):
             continue
         lo = [min(a, b) - pad for a, b in zip(head, tail)]
@@ -82,13 +96,26 @@ def main(args):
     body.parent = arm
     body.shape_key_add(name="Basis")
     head_verts = dict(groups)["Head"]
-    aa = body.shape_key_add(name="vrc.v_aa", from_mix=False)
-    blink = body.shape_key_add(name="Blink", from_mix=False)
-    for i in head_verts:
-        if me.vertices[i].co.z < 1.6:
+    lower = [i for i in head_verts if me.vertices[i].co.z < 1.6]
+    upper = [i for i in head_verts if me.vertices[i].co.z >= 1.6]
+    if reference:
+        for n, code in enumerate(VISEMES):
+            key = body.shape_key_add(name=f"vrc.v_{code}", from_mix=False)
+            for i in lower:
+                key.data[i].co.z -= 0.002 * (n + 1)
+    else:
+        aa = body.shape_key_add(name="vrc.v_aa", from_mix=False)
+        for i in lower:
             aa.data[i].co.z -= 0.03
-        else:
-            blink.data[i].co.y -= 0.01
+    blink = body.shape_key_add(name="Blink", from_mix=False)
+    for i in upper:
+        blink.data[i].co.y -= 0.01
+    if reference:
+        for name, d in (("LookUp", (0, 0, 0.005)), ("LookDown", (0, 0, -0.005)), ("Smile", (0.004, 0, 0)),
+                        ("Cheeks", (0, -0.006, 0))):
+            key = body.shape_key_add(name=name, from_mix=False)
+            for i in (upper if name.startswith("Look") else lower):
+                key.data[i].co += Vector(d)
 
     hv, hf = box((-0.1, -0.1, 1.8), (0.1, 0.1, 1.9))
     hat_me = bpy.data.meshes.new("Hat")
@@ -99,6 +126,17 @@ def main(args):
     hat.vertex_groups.new(name="Head").add(list(range(len(hv))), 1.0, "REPLACE")
     hat.modifiers.new("Armature", "ARMATURE").object = arm
     hat.parent = arm
+
+    if reference:
+        gv, gf = box((-0.07, -0.12, 1.64), (0.07, -0.09, 1.68))
+        glasses_me = bpy.data.meshes.new("Glasses")
+        glasses_me.from_pydata(gv, [], gf)
+        glasses_me.materials.append(bpy.data.materials.new("Glasses"))
+        glasses = bpy.data.objects.new("Glasses", glasses_me)
+        scene.collection.objects.link(glasses)
+        glasses.vertex_groups.new(name="Head").add(list(range(len(gv))), 1.0, "REPLACE")
+        glasses.modifiers.new("Armature", "ARMATURE").object = arm
+        glasses.parent = arm
 
     path = os.path.join(out, "humanoid.blend")
     bpy.ops.wm.save_as_mainfile(filepath=path)
