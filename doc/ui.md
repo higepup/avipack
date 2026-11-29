@@ -105,9 +105,11 @@ Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`). Not built int
   kind. The bottom bar only shows while a step runs (progress, Cancel); no "done" or "saved" text
 - **less text**: no page headings that repeat the tab, no welcome text; explanations are ⓘ info circles with the
   text on hover. Statuses that are results stay visible ("✓ read · 4 meshes")
-- **look**: neutral greys (no blue tint), purple accent `#a259f0`; compact sizes (12.5 px text, small spacing,
-  3-4 px corners). Still open: "combined" (sections on raised islands) or "compact" (sections split by lines). The
-  friendly look (large, round) is dropped
+- **look**: "compact": neutral greys (no blue tint), purple accent `#a259f0`, 12.5 px text, small spacing, 3 px
+  corners, sections split by lines (no raised islands). The friendly (large, round) and combined (compact with
+  islands) looks are dropped. Under consideration: a TUI variant of compact (monospace, boxed sections with the title
+  in the top line, `[ … ]` buttons and dropdowns, `○ / ●` checkboxes, inverse video for the current tab / choice,
+  block sliders)
 - **controls** like Blender: flat filled fields without outlines; checkboxes are filled circles (grey off, accent
   on); a choice of one among a few is a row of joined buttons; the VRChat | Resonite switch looks the same but each
   half switches on its own; sliders fill with the accent, can be dragged and clicked to type (egui `DragValue`)
