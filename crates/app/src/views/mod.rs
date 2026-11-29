@@ -10,10 +10,13 @@ mod job_question;
 mod job_status;
 mod project_list;
 mod settings;
+mod targets;
 mod toolbar;
 mod warnings;
 
 use eframe::egui;
+
+pub use targets::platform_key;
 
 use crate::state::AppState;
 
@@ -30,6 +33,7 @@ pub trait View {
 pub enum ViewId {
     Toolbar,
     ProjectList,
+    Targets,
     Inputs,
     Config,
     Warnings,
@@ -43,6 +47,7 @@ impl ViewId {
     pub const ALL: &[ViewId] = &[
         ViewId::Toolbar,
         ViewId::ProjectList,
+        ViewId::Targets,
         ViewId::Inputs,
         ViewId::Config,
         ViewId::Warnings,
@@ -56,6 +61,7 @@ impl ViewId {
 pub struct Views {
     toolbar: toolbar::Toolbar,
     project_list: project_list::ProjectList,
+    targets: targets::TargetsView,
     inputs: input_section::InputSection,
     pub config: config::ConfigView,
     warnings: warnings::Warnings,
@@ -69,6 +75,7 @@ impl Views {
         match id {
             ViewId::Toolbar => &mut self.toolbar,
             ViewId::ProjectList => &mut self.project_list,
+            ViewId::Targets => &mut self.targets,
             ViewId::Inputs => &mut self.inputs,
             ViewId::Config => &mut self.config,
             ViewId::Warnings => &mut self.warnings,

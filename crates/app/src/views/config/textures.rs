@@ -292,6 +292,12 @@ fn size_combo(ui: &mut egui::Ui, c: &Ctx, id: impl egui::AsIdSalt, size: &mut u3
 fn output_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, new_name: &mut String) {
     let out = &mut config.textures.output;
     c.heading(ui, "config-texture-output-heading");
+    // The max sizes are Unity import settings.
+    if !c.unity() {
+        ui.checkbox(&mut out.write_loose_files, c.tr("config-write-loose-files"))
+            .on_hover_text(c.tr("config-write-loose-files-hint"));
+        return;
+    }
     ui.horizontal_wrapped(|ui| {
         ui.label(c.tr("config-unity-max-size"))
             .on_hover_text(c.tr("config-unity-max-size-hint"));

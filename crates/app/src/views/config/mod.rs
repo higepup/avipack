@@ -4,6 +4,10 @@
 //! [`AppState::set_config`], which saves `avatar.json`. Choices (meshes, shape keys, bones, materials, texture
 //! sets) come from the derived data; a name in the config that the model no longer has stays selected and is
 //! marked as missing, so nothing the user set is dropped silently.
+//!
+//! What only one platform uses is shown only while the project is built for it ([`Ctx::targets`], doc/ui.md,
+//! config): the Resonite tab and slider steps for Resonite; UV tile discard, saved parameters, visemes / eyelids
+//! and the Unity texture size for Unity.
 
 mod labels;
 mod meshes;
@@ -14,7 +18,7 @@ mod textures;
 mod toggles;
 mod variants;
 
-use avipack_core::config::AvatarConfig;
+use avipack_core::config::{AvatarConfig, Platform, PlatformFlags, Targets};
 use avipack_core::derived::{DerivedData, ModelData};
 use avipack_i18n::{FluentArgs, Localizer};
 use eframe::egui;
@@ -38,7 +42,7 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ALL: [Tab; 7] = [
+    pub(super) const ALL: [Tab; 7] = [
         Tab::Meshes,
         Tab::ShapeKeys,
         Tab::Toggles,
@@ -47,6 +51,11 @@ impl Tab {
         Tab::Textures,
         Tab::Resonite,
     ];
+
+    /// Whether the tab is shown: the Resonite tab only for Resonite.
+    fn shown(self, targets: Targets) -> bool {
+        self != Tab::Resonite || targets.has(Platform::Resonite)
+    }
 
     fn key(self) -> &'static str {
         match self {
@@ -80,6 +89,10 @@ pub(super) struct Ctx<'a> {
     pub metrics: &'a Metrics,
     pub derived: Option<&'a DerivedData>,
     pub thumbs: &'a Thumbnails,
+    /// The platforms the project is built for; editors for the others are hidden.
+    pub targets: Targets,
+    /// The config's "set up toggles myself" switches (as at the start of the frame).
+    pub own_toggles: PlatformFlags,
 }
 
 impl Ctx<'_> {
@@ -145,6 +158,16 @@ impl Ctx<'_> {
         )
     }
 
+    /// Whether the project is built for Unity.
+    pub fn unity(&self) -> bool {
+        self.targets.has(Platform::Unity)
+    }
+
+    /// Whether the project is built for Resonite.
+    pub fn resonite(&self) -> bool {
+        self.targets.has(Platform::Resonite)
+    }
+
     pub fn heading(&self, ui: &mut egui::Ui, key: &str) {
         ui.add_space(self.metrics.section_gap);
         ui.strong(self.tr(key));
@@ -192,13 +215,18 @@ impl View for ConfigView {
                 metrics: &state.theme.metrics,
                 derived: open.derived.as_ref(),
                 thumbs: &state.thumbnails,
+                targets: original.targets,
+                own_toggles: original.own_toggles,
             };
             let busy = state.job.is_some();
+            if !self.tab.shown(c.targets) {
+                self.tab = Tab::default();
+            }
             ui.add_enabled_ui(!busy, |ui| {
                 reset = self.header(ui, &c, &mut config);
                 ui.add_space(gap);
                 ui.horizontal_wrapped(|ui| {
-                    for tab in Tab::ALL {
+                    for tab in Tab::ALL.into_iter().filter(|t| t.shown(c.targets)) {
                         ui.selectable_value(&mut self.tab, tab, c.tr(tab.key()));
                     }
                 });
@@ -349,6 +377,34 @@ pub(super) fn unique_name(base: &str, taken: impl Fn(&str) -> bool) -> String {
 /// A small remove button; true when clicked.
 pub(super) fn remove_button(ui: &mut egui::Ui, c: &Ctx) -> bool {
     ui.small_button(c.tr("config-remove")).clicked()
+}
+
+/// The platforms a toggle or slider is built for (doc/config.md, excluding toggles): a checkbox per target that is
+/// on, off where the user sets up that platform's toggles themselves, and a note where it is left out.
+pub(super) fn built_for(ui: &mut egui::Ui, c: &Ctx, unity: &mut bool, resonite: &mut bool) {
+    let mut left_out = Vec::new();
+    ui.horizontal_wrapped(|ui| {
+        ui.label(c.tr("config-built-for"))
+            .on_hover_text(c.tr("config-built-for-hint"));
+        for p in c.targets.platforms() {
+            let flag = match p {
+                Platform::Unity => &mut *unity,
+                Platform::Resonite => &mut *resonite,
+            };
+            let own = c.own_toggles.get(p);
+            ui.add_enabled(
+                !own,
+                egui::Checkbox::new(flag, c.tr(crate::views::platform_key(p))),
+            )
+            .on_disabled_hover_text(c.tr("config-built-for-own"));
+            if own || !*flag {
+                left_out.push(c.tr(crate::views::platform_key(p)));
+            }
+        }
+    });
+    if !left_out.is_empty() {
+        ui.weak(c.tr_args("config-left-out", &[("platforms", left_out.join(", "))]));
+    }
 }
 
 #[cfg(test)]

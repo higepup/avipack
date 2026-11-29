@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use avipack_core::config::AvatarConfig;
+use avipack_core::config::{AvatarConfig, Platform, Targets};
 use avipack_core::derived::{DerivedData, Severity, Warning};
 use avipack_core::storage::{Inputs, Project, ProjectId, ProjectInfo, Storage};
 use avipack_i18n::{FALLBACK_LANGUAGE, FluentArgs, Language, Localizer, available_languages};
@@ -37,6 +37,39 @@ pub struct OpenProject {
     pub config_error: Option<String>,
     /// What the default rules pointed out when they filled the config (shown with the warnings, not stored).
     pub rule_warnings: Vec<Warning>,
+    /// The targets chosen before the first derive, while there is no config yet (see [`Self::targets`]).
+    pub pending_targets: Targets,
+}
+
+impl OpenProject {
+    /// The platforms the project is built for: the config's, or before the first derive the ones chosen so far.
+    pub fn targets(&self) -> Targets {
+        self.config
+            .as_ref()
+            .map_or(self.pending_targets, |c| c.targets)
+    }
+}
+
+/// A config that holds nothing but the targets: what [`AppState::set_target`] saves before the first derive. It
+/// counts as no config yet, so the first derive still fills it from the default rules (keeping the targets).
+fn only_targets(c: &AvatarConfig) -> bool {
+    *c == AvatarConfig {
+        targets: c.targets,
+        ..AvatarConfig::default()
+    }
+}
+
+/// Whether an input still has to be read: it has no hash yet. A Unity project is not read while the project is not
+/// built for Unity, so it does not count then.
+fn inputs_unread(records: &Inputs, inputs: &InputSet, targets: Targets) -> bool {
+    let unity = inputs
+        .unity_project
+        .as_deref()
+        .filter(|_| !targets.has(Platform::Unity));
+    records
+        .inputs
+        .iter()
+        .any(|r| r.hash.is_empty() && unity != Some(r.path.as_path()))
 }
 
 /// The line in the status bar.
@@ -228,13 +261,19 @@ impl AppState {
         });
         match opened {
             Ok((project, records, derived, config)) => {
+                let mut pending_targets = Targets::BOTH;
                 let (config, config_error) = match config {
                     None => (None, None),
+                    Some(Ok(c)) if only_targets(&c) => {
+                        pending_targets = c.targets;
+                        (None, None)
+                    }
                     Some(Ok(c)) => (Some(c), None),
                     Some(Err(e)) => (None, Some(e)),
                 };
                 let inputs = InputSet::from_records(&records);
-                let needs_derive = records.inputs.iter().any(|r| r.hash.is_empty());
+                let targets = config.as_ref().map_or(pending_targets, |c| c.targets);
+                let needs_derive = inputs_unread(&records, &inputs, targets);
                 self.project = Some(OpenProject {
                     project,
                     inputs,
@@ -244,6 +283,7 @@ impl AppState {
                     config,
                     config_error,
                     rule_warnings: Vec::new(),
+                    pending_targets,
                 });
                 self.revision += 1;
                 if let Some(e) = self.project.as_ref().and_then(|p| p.config_error.clone()) {
@@ -284,7 +324,15 @@ impl AppState {
             return;
         };
         let mut rejected = Vec::new();
+        let mut unity_off = Vec::new();
+        let no_unity = !open.targets().has(Platform::Unity);
         for path in &paths {
+            // A Unity project is only read for Unity (doc/config.md, targets).
+            let as_role = role.or_else(|| crate::inputs::classify(path));
+            if no_unity && as_role == Some(Role::UnityProject) {
+                unity_off.push(path.display().to_string());
+                continue;
+            }
             let added = match role {
                 Some(r) => {
                     open.inputs.set(r, path.clone());
@@ -305,6 +353,11 @@ impl AppState {
             self.report(
                 Severity::Warning,
                 Message::new("inputs-error-unsupported").arg("files", rejected.join(", ")),
+            );
+        } else if !unity_off.is_empty() {
+            self.report(
+                Severity::Warning,
+                Message::new("inputs-error-unity-off").arg("files", unity_off.join(", ")),
             );
         }
     }
@@ -355,6 +408,7 @@ impl AppState {
             never_launch_painter: self.settings.never_launch_painter,
             ask_before_painter: self.settings.ask_before_painter,
             cache_dir: storage.project_cache_dir(open.project.id()),
+            targets: open.targets(),
         };
         let deriver = self.deriver.clone();
         self.status = None;
@@ -429,6 +483,47 @@ impl AppState {
         }
     }
 
+    // ------------------------------------------------------------ targets
+
+    /// Turns a target platform on or off (doc/config.md, targets); turning off the last one is ignored. Saved in
+    /// `avatar.json`; before the first derive, in a file that holds only the targets. When a Unity project is
+    /// given, switching Unity changes what the derive reads, so the inputs are marked as changed.
+    pub fn set_target(&mut self, platform: Platform, on: bool) {
+        if self.job.is_some() {
+            return;
+        }
+        let Some(open) = &mut self.project else {
+            return;
+        };
+        let mut targets = open.targets();
+        if open.config_error.is_some() || !targets.set(platform, on) || targets == open.targets() {
+            return;
+        }
+        if platform == Platform::Unity && open.inputs.unity_project.is_some() {
+            open.needs_derive = true;
+        }
+        // Views cache what they show per target (the warnings list).
+        self.revision += 1;
+        match open.config.clone() {
+            Some(mut config) => {
+                config.targets = targets;
+                self.set_config(config);
+            }
+            None => {
+                open.pending_targets = targets;
+                let blank = AvatarConfig {
+                    targets,
+                    ..AvatarConfig::default()
+                };
+                let json: serde_json::Value =
+                    serde_json::from_str(&blank.to_json()).expect("config is JSON");
+                if let Err(e) = open.project.write_avatar(&json) {
+                    self.report(Severity::Error, storage_error(&e));
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------ config
 
     /// Replaces the open project's config and saves `avatar.json`. Ignored while the file is unreadable.
@@ -449,7 +544,8 @@ impl AppState {
     }
 
     /// Replaces the config with what the default rules guess from the derived data (doc/config.md, default
-    /// rules) and saves it. Also used after the first derive, when there is no `avatar.json` yet.
+    /// rules) and saves it, keeping the targets and the "set up toggles myself" switches. Also used after the
+    /// first derive, when there is no `avatar.json` yet.
     pub fn fill_config_from_defaults(&mut self) {
         let Some(open) = &mut self.project else {
             return;
@@ -458,7 +554,12 @@ impl AppState {
             return;
         };
         let name = open.project.info().name.clone();
-        let defaults = avipack_core::rules::defaults(&name, derived);
+        let mut defaults = avipack_core::rules::defaults(&name, derived);
+        // Not guesses: the platforms and who sets up their toggles stay as the user chose.
+        defaults.config.targets = open.targets();
+        if let Some(c) = &open.config {
+            defaults.config.own_toggles = c.own_toggles;
+        }
         open.rule_warnings = defaults.warnings;
         open.config_error = None;
         self.revision += 1;
