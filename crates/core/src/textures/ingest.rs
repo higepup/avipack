@@ -207,7 +207,10 @@ fn read_all(images: &[(PathBuf, ImageFormat)]) -> Vec<Option<TextureImage>> {
 }
 
 /// Decodes an image file (PSD: the flattened composite). Also gives the PSD's bit depth per channel.
-fn decode(path: &Path, format: ImageFormat) -> Result<(DynamicImage, Option<u8>), String> {
+pub(crate) fn decode(
+    path: &Path,
+    format: ImageFormat,
+) -> Result<(DynamicImage, Option<u8>), String> {
     match format {
         ImageFormat::Psd => {
             let data = fs::read(path).map_err(|e| e.to_string())?;
