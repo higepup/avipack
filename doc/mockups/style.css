@@ -219,3 +219,8 @@ td .ddwrap { z-index: 2; }
 .app.tui .f.dd.open { box-shadow: none; border-bottom-color: var(--accent); }
 .mi { justify-content: flex-start; }
 .mi em { margin-left: auto; padding-left: 14px; }
+/* setup list: items indented under their group headings */
+.subnav a { margin-left: 10px; }
+/* check: a group header row over the platform columns */
+table.check tr.grp-h th { color: var(--text); font-weight: 600; padding-bottom: 0; }
+table.check td.pcol, table.check th.pcol { min-width: 0; }
