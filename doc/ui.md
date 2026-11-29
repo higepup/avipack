@@ -117,7 +117,7 @@ Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`). Not built int
   half switches on its own; sliders fill with the accent, can be dragged and clicked to type (egui `DragValue`)
 - labels sit next to their values (no stretched rows); tables are only as wide as their content
 - texture previews: checkerboard while loading and behind transparency
-- **check**: every variant is shown on its own (the base first): what it changes (meshes removed, copies shown
-  instead) and, per platform, its numbers (VRChat: performance rank, triangles, materials, PhysBones, toggles;
+- **check**: every variant has its own box (the base first): what it changes (meshes removed, copies shown
+  instead), then VRChat and Resonite side by side with that variant's numbers (VRChat: performance rank, triangles, materials, PhysBones, toggles;
   Resonite: package, triangles, menu items). A variant not made for a platform says so in that platform's columns
 - the setup list indents its entries under their group headings (Avatar, Platforms)

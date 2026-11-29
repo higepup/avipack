@@ -224,3 +224,9 @@ td .ddwrap { z-index: 2; }
 /* check: a group header row over the platform columns */
 table.check tr.grp-h th { color: var(--text); font-weight: 600; padding-bottom: 0; }
 table.check td.pcol, table.check th.pcol { min-width: 0; }
+/* check: inside a variant box the two platforms sit side by side, split by a line */
+.vbox { margin-top: 4px; }
+.vbox > div + div { border-left: 1px solid var(--line); padding-left: 12px; }
+.vbox .ph { margin-bottom: 3px; }
+.vbox .grid { grid-template-columns: 110px max-content; }
+.card > .grid:first-of-type { grid-template-columns: 110px auto; }
