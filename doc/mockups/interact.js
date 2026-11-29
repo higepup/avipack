@@ -1,7 +1,6 @@
 // Makes the controls clickable: segmented buttons, checkboxes, chips, sliders (drag or click to type).
 document.addEventListener("click", e => {
-  const lk = e.target.closest("[data-look]"); if (lk) { look = lk.dataset.look; render(); return; }
-  const k = e.target.closest("[data-k]"); if (k) { if (k.dataset.k !== "build") { cur = k.dataset.k; render(); } return; }
+  const k = e.target.closest("[data-k]"); if (k) { cur = k.dataset.k; render(); return; }
   const s = e.target.closest(".seg > span");
   if (s && !s.classList.contains("na")) {
     if (s.parentElement.classList.contains("multi")) s.classList.toggle("on");

@@ -1,5 +1,6 @@
 // Avatar setup tab: toggles
 tabs.toggles = { name: "Toggles", html: `
+  <div class="row"><span class="lbl">Set up toggles myself</span>${plat(false, false)}${tip("Leaves every toggle and slider out for that platform, for setting them up yourself. Each one keeps its start state: a part that starts hidden stays hidden.")}</div>
   <div class="split">
     <div class="list card">
       <div class="it cur">Jacket<small>2 actions</small></div>
@@ -7,7 +8,7 @@ tabs.toggles = { name: "Toggles", html: `
       <div class="it">Outfit: Casual<small>4</small></div>
       <div class="it">Outfit: Dress<small>4</small></div>
       <div class="it">Glasses<small>1</small></div>
-      <span class="add" style="padding:6px 8px">＋ Add toggle</span>
+      <span class="add" style="padding:6px 8px">+ Add toggle</span>
     </div>
     <div class="detail">
       <div class="card"><div class="head"><b>Jacket</b>${tip("A menu item that turns things on and off together.")}<span class="spacer"></span><span class="x">Delete</span></div>
@@ -27,6 +28,6 @@ tabs.toggles = { name: "Toggles", html: `
           <tr><td>${dd("Show / hide mesh")}</td><td>${dd("Jacket")}</td><td></td><td><span class="x">✕</span></td></tr>
           <tr><td>${dd("Set shape key")}</td><td>${dd("Body")}</td><td><span class="fld">${dd("Jacket_off", "wide")}${sl(1, "Value")}</span></td><td><span class="x">✕</span></td></tr>
         </table>
-        <span class="add">＋ Add action</span></div>
+        <span class="add">+ Add action</span></div>
     </div>
   </div>` };

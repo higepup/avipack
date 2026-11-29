@@ -260,3 +260,10 @@ table.tex td { white-space: normal; vertical-align: top; padding-top: 5px; paddi
 .adv .ph { color: var(--muted); font-weight: 500; }
 .adv { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .adv .ph { width: 100%; }
+
+/* windows and dialogs over the screen */
+.app { position: relative; }
+.overlay { position: absolute; inset: 0; background: #0009; display: flex; align-items: center; justify-content: center; }
+.dialogs { display: flex; flex-direction: column; gap: 16px; }
+.dialog { background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; max-width: 460px; box-shadow: 4px 4px 0 #000; }
+.dialog > .head { display: flex; align-items: center; gap: 8px; }
