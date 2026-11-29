@@ -7,6 +7,7 @@ warn-unity-dependency-newer = The Unity project has { $package } { $installed },
 warn-unity-dependency-version-unknown = The installed version of { $package } could not be read; the package is built against { $expected }.
 warn-unity-avatar-not-found = No avatar named { $avatar } was found in the Unity project; its PhysBones and materials are not taken over.
 warn-unity-bone-unresolved = A PhysBone component in { $file } is on a bone whose name could not be read; it is left out.
+warn-unity-model-hashed-ids = Unity gave the objects in { $model } ids that don't contain their names, so PhysBones and materials set on its bones and meshes in the Unity project can't be taken over.
 warn-unity-material-missing = A material used by the avatar (GUID { $guid }) is not in the Unity project.
 warn-unity-material-not-poiyomi = Material { $material } uses the shader { $shader }, not Poiyomi; its texture slots are only partly taken over.
 

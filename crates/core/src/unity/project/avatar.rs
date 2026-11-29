@@ -8,8 +8,10 @@
 //! An avatar is read from the file that holds its descriptor document, plus the source prefabs of every prefab
 //! instance under the avatar's root (recursively). Objects of a prefab instance appear as `stripped` stand-ins
 //! whose names come from their source file. Limits (to revisit against real projects):
-//! - names of objects inside a model file (FBX) are only known from the old `.meta` name tables
-//!   (`fileIDToRecycleName`, `internalIDToNameTable`); with Unity's newer hashed file ids they stay unresolved
+//! - names of objects inside a model file (FBX) are only known from the `.meta` name tables
+//!   (`internalIDToNameTable`, which the app writes for its own models, and the older `fileIDToRecycleName`), plus
+//!   the root of a `fileIdsGeneration: 1` model; with `fileIdsGeneration: 2` (Unity's default) the hashed ids stay
+//!   unresolved (doc/unity_formats.md, file ids), so PhysBones on such a model's bones are left out
 //! - property overrides of a prefab instance are only read for names and materials, not for PhysBone values
 //! - an avatar whose descriptor only sits in a prefab variant's source is read from that source
 
@@ -29,6 +31,7 @@ use crate::derived::{
     ScriptRef, Severity, Subject, UnityAvatar, UnityAvatarRef, UnityMaterial, UnityMaterialRemap,
     UnityRendererSlot, UnityTexture, Warning,
 };
+use crate::unity::fileid;
 
 /// GUID of Unity's built-in resources (built-in shaders).
 const BUILTIN_GUID: &str = "0000000000000000f000000000000000";
@@ -71,6 +74,8 @@ pub(crate) struct Reader<'a> {
     shaders: HashMap<String, String>,
     pub warnings: Vec<Warning>,
     pub scripts: Vec<ScriptRef>,
+    /// Models already warned about for hashed file ids.
+    hashed_models: HashSet<String>,
 }
 
 /// An object in a file: (project path, local file id).
@@ -101,6 +106,7 @@ impl<'a> Reader<'a> {
             shaders: HashMap::new(),
             warnings: Vec::new(),
             scripts: Vec::new(),
+            hashed_models: HashSet::new(),
         }
     }
 
@@ -520,8 +526,11 @@ impl<'a> Reader<'a> {
         YamlLoader::load_from_str(&text).ok()?.into_iter().next()
     }
 
-    /// Name of an object inside a model, from the `.meta` name tables (older imports only).
-    fn model_name(&self, model: &str, id: i64) -> Option<String> {
+    /// Name of an object inside a model: from the `.meta` name tables (`internalIDToNameTable`, which the app's own
+    /// models carry, and the older `fileIDToRecycleName`), else the root object of a `fileIdsGeneration: 1` model
+    /// by Unity's id rule (named after the file). Objects of a `fileIdsGeneration: 2` model (Unity's default for
+    /// models it imported itself) have hashed ids that can't be resolved: one warning per model.
+    fn model_name(&mut self, model: &str, id: i64) -> Option<String> {
         let meta = self.model_meta(model)?;
         let importer = &meta["ModelImporter"];
         if let Some(table) = importer["internalIDToNameTable"].as_vec() {
@@ -539,6 +548,23 @@ impl<'a> Reader<'a> {
                     return text(v);
                 }
             }
+        }
+        let generation = importer["meshes"]["fileIdsGeneration"].as_i64();
+        if generation == Some(1)
+            && ["GameObject", "Transform"]
+                .iter()
+                .any(|c| fileid::model_file_id(c, fileid::MODEL_ROOT_NAME, 0) == id)
+        {
+            let file = model.rsplit('/').next().unwrap_or(model);
+            return Some(file.rsplit_once('.').map_or(file, |(s, _)| s).to_owned());
+        }
+        if generation != Some(1) && self.hashed_models.insert(model.to_owned()) {
+            self.warnings.push(warning(
+                Severity::Warning,
+                "warn-unity-model-hashed-ids",
+                &[("model", model)],
+                None,
+            ));
         }
         None
     }

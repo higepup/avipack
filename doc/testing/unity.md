@@ -11,6 +11,7 @@ same report, written by the same editor script.
 | `crates/core/examples/unity_test_package.rs` | builds the test package with the app's own code: Blender derive + export (005/006), `.meta` writers (017), package writer (016) |
 | `crates/core/examples/unity_project_read.rs` | runs the Unity project reader (015) on a folder and prints the result |
 | `test/unity2022/import_check.py` | the 2022.3 workflow: copy the project, import in batchmode, report, checks |
+| `test/unity2022/reference_build.py`, `test/unity2022/Editor/AvipackReference.cs` | the reference avatar (task 036): Unity builds the prefabs, materials and components 018 / 019 copy their formats from, written as fixtures to `crates/core/tests/fixtures/unity2022-reference` |
 
 ## unity 2022.3 (batchmode)
 ```
@@ -39,6 +40,24 @@ python test/unity2022/import_check.py --project <test project> --package <out>/a
   the run failed
 - reimport check: build `--variant 2` (same paths, other text and pixels) and import it after variant 1 with
   `--previous v1.json`
+
+## reference avatar (2022.3, batchmode)
+```
+cargo run -p avipack-core --example unity_test_package -- <out> --reference
+python test/unity2022/reference_build.py --project <test project> --package <out>/avipack-reference.unitypackage
+```
+- the same copy and copy rules as the import check (`--copy`, `--sync`, `--no-library`, `--quiet`); in the copy
+  `Assets/Avipack` is replaced by the package's files (extracted, so Unity imports them on start), plus a
+  generation 1 copy of the FBX with the app's name table and a hand-written minimal material
+- Unity runs `AvipackReference.Builder.Run` with `-quit` (no package import, so `-quit` is fine): materials, the base
+  prefab (variant of the FBX with descriptor, PhysBone, colliders, VRCFury toggle and slider) and its variant (overrides,
+  a removed GameObject), the same on the generation 1 FBX, and the file id checks. ~15-50 s on a copy with `Library/`
+- the fixtures folder is rewritten: `Assets/Avipack/**` (FBX copies and the minimal material left out), the `.meta`
+  of every script / DLL / shader / texture the prefabs and materials reference, a stub of the Poiyomi shader (name
+  line only), the dependencies' `package.json`, `ProjectVersion.txt`, and `reference.json` (Unity's report plus the
+  runner's hash search and id-rule checks). Unity picks new random object ids and material GUIDs on every run, so
+  a rebuild changes most lines of the fixtures; the tests don't depend on them
+- what was found: doc/unity_formats.md
 
 ## unity 6 (MCP)
 Task 027. The same editor script: copy `test/unity/Editor/AvipackCheck.cs` into the project, import the package
