@@ -1,7 +1,7 @@
 //! Dev tool: builds the `.unitypackage` the Unity import checks use (doc/testing/unity.md).
 //!
 //! ```text
-//! cargo run -p avipack-core --example unity_test_package -- <out dir> [--variant 1|2]
+//! cargo run -p avipack-core --example unity_test_package -- <out dir> [--variant 1|2] [--reference]
 //! ```
 //!
 //! Makes a small humanoid model in Blender (`test/unity/make_humanoid.py`), derives and exports it like the app
@@ -10,6 +10,10 @@
 //! other pixels), for the reimport check. Writes `<out>/avipack-test-v<variant>.unitypackage` and
 //! `<out>/avipack-test-v<variant>.expected.json` (every asset's project path and GUID, the expected fileIDs and
 //! texture settings) and prints the package path. Needs Blender 5.x (`AVIPACK_BLENDER` to pick one).
+//!
+//! `--reference` builds the input of the Unity reference avatar instead (task 036,
+//! `test/unity2022/reference_build.py`): avatar `AvipackReference`, the model with a tail chain, all visemes, eyelid
+//! keys and a Glasses mesh, small textures incl. an emission map; `<out>/avipack-reference.unitypackage`.
 
 use std::path::PathBuf;
 
@@ -26,6 +30,7 @@ use image::{GrayImage, Luma, Rgb, RgbImage, Rgba, RgbaImage};
 use serde_json::json;
 
 const AVATAR: &str = "AvipackTest";
+const REFERENCE_AVATAR: &str = "AvipackReference";
 
 const MAKE_HUMANOID: Script<'static> = Script {
     name: "make_humanoid.py",
@@ -45,15 +50,19 @@ fn run() -> Result<(), Error> {
     let mut args = std::env::args().skip(1);
     let mut out = None;
     let mut variant = 1u32;
+    let mut reference = false;
     while let Some(a) = args.next() {
         match a.as_str() {
+            "--reference" => reference = true,
             "--variant" => variant = args.next().ok_or("--variant needs a value")?.parse()?,
             _ if out.is_none() => out = Some(PathBuf::from(a)),
             _ => return Err(format!("unexpected argument {a}").into()),
         }
     }
-    let out =
-        std::path::absolute(out.ok_or("usage: unity_test_package <out dir> [--variant 1|2]")?)?;
+    let out = std::path::absolute(
+        out.ok_or("usage: unity_test_package <out dir> [--variant 1|2] [--reference]")?,
+    )?;
+    let avatar = if reference { REFERENCE_AVATAR } else { AVATAR };
     if !(1..=2).contains(&variant) {
         return Err("--variant is 1 or 2".into());
     }
@@ -79,7 +88,7 @@ fn run() -> Result<(), Error> {
         .run(
             &MAKE_HUMANOID,
             None,
-            &json!({"dir": work.join("model")}),
+            &json!({"dir": work.join("model"), "reference": reference}),
             &work,
             &opts,
         )?
@@ -114,7 +123,7 @@ fn run() -> Result<(), Error> {
         .armature
         .as_ref()
         .ok_or("the export has no armature")?;
-    let import = import.with_rest_pose(AVATAR, armature);
+    let import = import.with_rest_pose(avatar, armature);
     print_warnings("model import", &warnings);
     let human: Vec<_> = match &import.rig {
         Rig::Humanoid(map) => map
@@ -124,29 +133,43 @@ fn run() -> Result<(), Error> {
         _ => return Err("the test model did not map as a humanoid".into()),
     };
 
-    let mut pkg = AvatarPackage::new(AVATAR);
-    let fbx_rel = format!("{AVATAR}.fbx");
+    let mut pkg = AvatarPackage::new(avatar);
+    let fbx_rel = format!("{avatar}.fbx");
     let fbx_guid = pkg.add_asset(&fbx_rel, std::fs::read(fbx)?, meta::model_meta(&import))?;
 
     let mut output = TextureOutput::default();
     output
         .unity_max_size_per_texture
         .insert("Body_Mask.png".into(), 512);
-    let textures = [
+    let size = if reference { 64 } else { 256 };
+    let mut textures = vec![
         (
             "Body_BaseColor.png",
             TextureRole::BaseColor,
-            base_color(variant),
+            base_color(variant, size),
             true,
         ),
         (
             "Body_Normal.png",
             TextureRole::Normal,
-            normal(variant),
+            normal(variant, size),
             false,
         ),
-        ("Body_Mask.png", TextureRole::Mask, mask(variant), false),
+        (
+            "Body_Mask.png",
+            TextureRole::Mask,
+            mask(variant, size * 4),
+            false,
+        ),
     ];
+    if reference {
+        textures.push((
+            "Body_Emission.png",
+            TextureRole::Emission,
+            emission(size),
+            false,
+        ));
+    }
     let mut expected_textures = Vec::new();
     for (name, role, png, alpha) in textures {
         let t = TextureImport::new(role, name, &output, alpha);
@@ -168,7 +191,11 @@ fn run() -> Result<(), Error> {
     let text = format!("Avipack import check, variant {variant}.\n");
     let text_guid = pkg.add_asset("notes.txt", text.clone(), Meta::Default)?;
 
-    let name = format!("avipack-test-v{variant}");
+    let name = if reference {
+        "avipack-reference".to_owned()
+    } else {
+        format!("avipack-test-v{variant}")
+    };
     let package = out.join(format!("{name}.unitypackage"));
     pkg.write_to_file(&package)?;
     let assets: Vec<_> = pkg
@@ -220,14 +247,18 @@ fn encode(img: impl Into<image::DynamicImage>) -> Vec<u8> {
 }
 
 /// RGBA, alpha used (a transparent stripe), colour by variant.
-fn base_color(variant: u32) -> Vec<u8> {
+fn base_color(variant: u32, size: u32) -> Vec<u8> {
     let tint = if variant == 1 {
         [220, 120, 90]
     } else {
         [90, 160, 220]
     };
-    let img = RgbaImage::from_fn(256, 256, |x, y| {
-        let a = if (96..160).contains(&y) { 0 } else { 255 };
+    let img = RgbaImage::from_fn(size, size, |x, y| {
+        let a = if (size * 3 / 8..size * 5 / 8).contains(&y) {
+            0
+        } else {
+            255
+        };
         Rgba([
             tint[0],
             tint[1],
@@ -239,18 +270,31 @@ fn base_color(variant: u32) -> Vec<u8> {
 }
 
 /// Flat-ish OpenGL normal map with a bump pattern.
-fn normal(variant: u32) -> Vec<u8> {
-    let img = RgbImage::from_fn(256, 256, |x, y| {
+fn normal(variant: u32, size: u32) -> Vec<u8> {
+    let img = RgbImage::from_fn(size, size, |x, y| {
         let d = ((x + y * variant) % 32) as u8;
         Rgb([128 + d, 128, 255 - d])
     });
     encode(img)
 }
 
-/// 1024 px grey mask; the config caps it at 512 in Unity.
-fn mask(variant: u32) -> Vec<u8> {
-    let img = GrayImage::from_fn(1024, 1024, |x, y| {
+/// Grey mask (1024 px for the import check; the config caps it at 512 in Unity).
+fn mask(variant: u32, size: u32) -> Vec<u8> {
+    let img = GrayImage::from_fn(size, size, |x, y| {
         Luma([((x ^ y) as u8).wrapping_mul(variant as u8)])
+    });
+    encode(img)
+}
+
+/// RGB emission: a bright square in the middle, black elsewhere.
+fn emission(size: u32) -> Vec<u8> {
+    let inner = size / 4..size * 3 / 4;
+    let img = RgbImage::from_fn(size, size, |x, y| {
+        if inner.contains(&x) && inner.contains(&y) {
+            Rgb([255, 200, 80])
+        } else {
+            Rgb([0, 0, 0])
+        }
     });
     encode(img)
 }

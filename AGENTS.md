@@ -10,6 +10,8 @@
 @doc/config.md
 # platform mapping
 @doc/mapping.md
+# unity serialized formats
+@doc/unity_formats.md
 # ui
 @doc/ui.md
 # distribution (naming, updates, signing, license)

@@ -1,0 +1,180 @@
+# unity serialized formats
+What the Poiyomi material writer (task 018) and the prefab writer (019) must write, copied from files Unity 2022.3.22
+wrote itself (task 036). The reference files are in `crates/core/tests/fixtures/unity2022-reference/` (README there:
+versions, what each file shows); they are rebuilt with `test/unity2022/reference_build.py` (doc/testing/unity.md).
+Built against VRChat Avatars / Base SDK 3.10.6, VRCFury 1.1526.0, Poiyomi Toon 10.0.31. Unity 6 is still to check
+(027).
+
+All files are Unity text YAML: `%YAML 1.1`, `%TAG !u! tag:unity3d.com,2011:`, then one document per object,
+`--- !u!<class id> &<file id>` (` stripped` appended for a stand-in). References are `{fileID: <id>}` inside the file,
+`{fileID: <id>, guid: <guid>, type: 3}` to another asset (`type: 2` for a material / native asset). The document
+order does not matter (Unity writes them in its own order).
+
+## file ids
+Code: `avipack_core::unity::fileid`. Tests: `crates/core/tests/unity2022_reference.rs` against the fixtures.
+
+| What | Id |
+| --- | --- |
+| object inside a model, `fileIdsGeneration: 1` | `xxHash64("Type:<class>-><name><n>")` as signed 64-bit (`model_file_id`); class `GameObject`, `Transform`, `SkinnedMeshRenderer`, `MeshRenderer`, `MeshFilter`, `Mesh`, `Animator`; the root object (and its Transform, Animator) is named `//RootNode`, whatever the file is called; `n` counts earlier objects of the same class and name (0 when unique; the order of duplicates was not checked). Checked on all 69 objects of the reference model |
+| Mesh inside a model, `fileIdsGeneration: 2` | the same rule (`Type:Mesh->Body0`) |
+| GameObject / Transform / component inside a model, `fileIdsGeneration: 2` | not derived (see below) |
+| the model's prefab (a prefab variant's `m_SourcePrefab`), its Avatar | `100100000`, `9000000` (task 017) |
+| prefab (main object, for a variant's `m_SourcePrefab`) | `100100000` |
+| material | `2100000`, `.meta` `NativeFormatImporter` with `mainObjectFileID: 2100000` |
+| texture | `2800000` |
+| shader | `4800000` |
+| MonoBehaviour class in a DLL (`m_Script`) | first 4 bytes of `MD4("s\0\0\0" + namespace + class name)`, little-endian `i32` (`dll_script_file_id`) |
+| MonoBehaviour class in a `.cs` file | `11500000` with the script's GUID |
+| stand-in of a prefab instance's object | `(instance id ^ source object id) & 0x7FFFFFFFFFFFFFFF` (`prefab_instance_object_id`): also the id a variant uses for that object, whether or not the file holds the stand-in |
+| own objects (added components, the PrefabInstance) | any unique 64-bit id; Unity picks random ones |
+
+### hashed model ids (`fileIdsGeneration: 2`)
+Unity's default since 2019.3, and what the app's `.meta` (017) writes today. Found:
+- the ids depend only on the object's class and its place in the model, not on the file, its GUID, path or contents:
+  two different FBX files with the same hierarchy (the 028 test model and the reference model) got the same ids, even
+  for the root, whose name differs, and for Body, whose mesh differs. A copy of the same FBX at another path got the
+  same ids
+- not derived: xxHash64, MD4, MD5, SHA-1, SHA-256, FNV-1a, MurmurHash64A and Unity's `Hash128` of the name, the path
+  below the root (`/`, `|` separators, with and without `//RootNode`, with indices per segment), with `Type:<class>->`
+  / `<class>:` / class-id prefixes and index suffixes, UTF-8 and UTF-16; seeded and XOR-combined with the parent's
+  id; the FBX node UIDs. About 1 million combinations (`reference_build.py` keeps a reduced search, `hashSearch` in
+  the report)
+- an `internalIDToNameTable` written into the `.meta` is honoured only for Meshes; GameObjects, Transforms and
+  SkinnedMeshRenderers keep their hashed ids (66 entries written, 3 used)
+
+**Decision (for 019): the model `.meta` uses `fileIdsGeneration: 1`** with an `internalIDToNameTable` entry for
+every GameObject, Transform, SkinnedMeshRenderer and Mesh holding the rule's own id (`model_file_id`); the root is
+left out (an entry for it is not used; its ids follow the rule with `//RootNode`). Checked in 2022.3: Unity uses every
+id of the table (an arbitrary table id too, 66 of 68 entries; the two misses were the root), keeps the table in the
+`.meta` byte for byte, the humanoid avatar stays valid, and the prefab references the FBX's objects by exactly these
+ids. With the table the reader resolves every name (below), and the ids stay ours even if a later Unity changes its
+generation 1 rule. Names must be unique per class among the model's objects (bone and mesh object names can collide;
+019 / the export must check); the reference writes the table in the FBX's node order (Model nodes, then meshes).
+
+The reader (`unity::project`) resolves objects of a project's own generation 2 models only where the `.meta` has a
+name table; otherwise PhysBones on such bones are left out with `warn-unity-bone-unresolved` and one
+`warn-unity-model-hashed-ids` per model, and renderer slots keep the material without the renderer's name.
+
+## prefabs
+### base prefab = prefab variant of the model
+`PrefabUtility.SaveAsPrefabAsset` on an instance of the FBX saves a prefab variant of the model (asset type
+`Variant`). The file holds:
+- one `PrefabInstance` (`!u!1001`), `serializedVersion: 2`, `m_Modification` (`serializedVersion: 3`):
+    - `m_TransformParent: {fileID: 0}`
+    - `m_Modifications`: list of `target` (`{fileID: <FBX object id>, guid: <FBX>, type: 3}`), `propertyPath`,
+      `value`, `objectReference` (`{fileID: 0}` when unused). Unity always writes the root Transform's
+      `m_LocalPosition.x/y/z`, `m_LocalRotation.w/x/y/z`, `m_LocalEulerAnglesHint.x/y/z` and the root GameObject's
+      `m_Name`. Materials: `m_Materials.Array.data[<slot>]` on the renderer, `value` empty, `objectReference` the
+      material (`{fileID: 2100000, guid: ..., type: 2}`). Hidden object: `m_IsActive` `0` on the GameObject.
+      Blendshape weight: `m_BlendShapeWeights.Array.data[<index>]`
+    - `m_RemovedComponents: []`, `m_RemovedGameObjects: []`, `m_AddedGameObjects: []`
+    - `m_AddedComponents`: per added component `targetCorrespondingSourceObject` (the FBX GameObject's id),
+      `insertIndex: -1`, `addedObject: {fileID: <the component's id in this file>}`
+    - `m_SourcePrefab: {fileID: 100100000, guid: <FBX>, type: 3}`
+- a stand-in for every FBX object something in the file references (the GameObjects that got components, the
+  Transforms and renderers the components point at): `--- !u!1 &<id> stripped` (`!u!4` Transform, `!u!137`
+  SkinnedMeshRenderer) with only `m_CorrespondingSourceObject` (the FBX object), `m_PrefabInstance` and
+  `m_PrefabAsset: {fileID: 0}`; the id by the rule above
+- the added components as full documents, `m_GameObject` pointing at the GameObject's stand-in; references to model
+  objects (PhysBone `rootTransform`, eye bones, `VisemeSkinnedMesh`) point at stand-ins in the same file
+
+### variant prefab
+A variant of the base holds only its `PrefabInstance`: `m_SourcePrefab: {fileID: 100100000, guid: <base prefab>,
+type: 3}`; modifications target objects by their id in the base prefab (`guid` the base): a stand-in id (computed
+with the base's PrefabInstance id, also for objects the base has no stand-in for) or an added component's own id
+(e.g. a PhysBone override `pull` on the base's PhysBone document id). The root GameObject's `m_Name` and the
+root Transform values are written again.
+
+**Removed GameObjects** (task 033's variant design): `m_RemovedGameObjects` lists `{fileID: <id in the base>,
+guid: <base>, type: 3}`. Checked in 2022.3.22: `Object.DestroyImmediate` on a child of a prefab instance works in the
+editor (no exception), the variant saves, and after a forced reimport the object is gone from the variant and still
+in the base.
+
+The `.prefab.meta`: `PrefabImporter` with `externalObjects: {}`, empty `userData`, `assetBundleName`,
+`assetBundleVariant`.
+
+## components
+VRChat's components live in DLLs, VRCFury's in a `.cs` file:
+
+| Component | `m_Script` guid (file) | fileID |
+| --- | --- | --- |
+| `VRCAvatarDescriptor` | `67cc4cb7839cd3741b63733d5adf0442` (`VRCSDK3A.dll`) | `542108242` |
+| `VRCPhysBone` | `2a2c05204084d904aa4945ccff20d8e5` (`VRC.SDK3.Dynamics.PhysBone.dll`) | `1661641543` |
+| `VRCPhysBoneCollider` | same DLL | `-1631200402` |
+| VRCFury (`VF.Model.VRCFury`) | `d9e94e501a2d4c95bff3d5601013d923` (`VRCFury.cs`) | `11500000` |
+
+Every MonoBehaviour starts with `m_ObjectHideFlags: 0`, `m_CorrespondingSourceObject` / `m_PrefabInstance` /
+`m_PrefabAsset` `{fileID: 0}`, `m_GameObject`, `m_Enabled: 1`, `m_EditorHideFlags: 0`, `m_Script`, `m_Name:` (empty),
+`m_EditorClassIdentifier:` (empty), then the class's fields in declaration order. The fixtures have every field;
+what to know about them:
+
+**Avatar Descriptor** (on the root): `ViewPosition` (root space; the reference has eyes at `(0, 1.66, 0.08)` and
+the view 3 cm in front), `lipSync: 3` (VisemeBlendShape), `VisemeSkinnedMesh` (the face renderer),
+`VisemeBlendShapes` (15 names, descriptor order), `enableEyeLook: 1`, `customEyeLookSettings`: `leftEye` / `rightEye`
+(Transforms), `eyelidType: 2` (Blendshapes), `eyelidsSkinnedMesh`, `eyelidsBlendshapes` as packed little-endian
+`int32` hex (`0f0000001000000011000000` = blendshape indices 15, 16, 17: blink, looking up, looking down). The other fields keep the values a component added from script gets (`MouthOpenBlendShapeName:
+Facial_Blends.Jaw_Down`, `portraitCameraRotationOffset {x: 0, y: 1, z: 0, w: -0.00000004371139}`, empty animation
+layers, `autoFootsteps` / `autoLocomotion` 1, colliders `state: 0`). No `PipelineManager` was added; whether the
+SDK's builder adds it at upload is the manual upload check of 019.
+
+**PhysBone**: `version: 1`, `integrationType: 0` (Simplified), `rootTransform`, `ignoreTransforms` (list),
+`endpointPosition`, `multiChildType`, the values (`pull`, `spring`, `stiffness`, `gravity`, `gravityFalloff`,
+`immobile` + `immobileType`, `radius`, `maxStretch`, `maxSquish`, `stretchMotion`, limits, `grabMovement`), each with
+an `...Curve` (`AnimationCurve`: `serializedVersion: 2`, `m_Curve` keys with `serializedVersion: 3`, `time`,
+`value`, slopes, `tangentMode`, `weightedMode`, weights; `m_PreInfinity: 2`, `m_PostInfinity: 2`,
+`m_RotationOrder: 4`; no curve is `m_Curve: []`). `allowCollision`, `allowGrabbing`, `allowPosing`: 0 false,
+1 true, 2 other (then `collisionFilter` / `grabFilter` / `poseFilter`: `allowSelf`, `allowOthers`,
+`contentTypes: -1`). `colliders`: list of collider component references.
+
+**PhysBone collider**: `rootTransform: {fileID: 0}` (its own Transform), `shapeType` 0 sphere / 1 capsule /
+2 plane, `insideBounds`, `radius`, `height`, `position`, `rotation` (quaternion), `bonesAsSpheres`, the
+`globalCollision...` fields, `_globalCollisionSerializationVersion: 1`.
+
+**VRCFury** (toggles and sliders): one component per toggle, here on the root. `version: 3`,
+`unityVersion: 2022.3.22f1`, `vrcfuryVersion: 1.1526.0`, `somethingIsBroken: 0`, `config: {features: []}` (written
+as a block), `content: {rid: <n>}`, and `references` (`version: 2`, `RefIds`: one entry per `[SerializeReference]`
+object: `rid`, `type: {class: Toggle, ns: VF.Model.Feature, asm: VRCFury}`, `data`). The rids are any unique 64-bit
+numbers. `Toggle` `data`: `version: 3`, `name` (the menu path, `Clothes/Hat`), `state.actions` (list of `rid`s),
+`saved`, `slider`, `defaultOn`, `defaultSliderValue`, exclusive tags, the transition / local states (`actions: []`),
+`icon` (`version: 1`, empty), etc. Actions: `ObjectToggleAction` (`version: 1`, `obj` the GameObject, `mode: 0`
+turn on) and `BlendShapeAction` (`version: 0`, `blendShape` name, `blendShapeValue: 100`, `renderer`,
+`allRenderers: 0`); both have `desktopActive`, `androidActive`, `localOnly`, `remoteOnly` 0. A slider is a toggle
+with `slider: 1`. VRCFury upgrades older `version`s on load; writing the current ones avoids that.
+
+How the reference was built (dev only, `test/unity2022/Editor/AvipackReference.cs`): VRChat and VRCFury types are
+not compiled against (VRChat's DLLs and VRCFury's `VRCFury` / `com.vrcfury.api` assemblies are not auto-referenced),
+so the types are found by full name, `AddComponent(Type)` adds them, VRChat fields are set through `SerializedObject`
+by their serialized names, and VRCFury through its public API (`com.vrcfury.api.FuryComponents.CreateToggle`, then
+`SetMenuPath`, `SetSlider`, `GetActions().AddTurnOn / AddBlendshape`) called by reflection.
+
+## Poiyomi materials
+- `Material`, `serializedVersion: 8`, `m_Shader: {fileID: 4800000, guid: e9f30272e2d12c945851329f504df73d, type: 3}`
+  (`.poiyomi/Poiyomi Toon`, `Packages/com.poiyomi.toon/_PoiyomiShaders/Shaders/10.0/Toon/Poiyomi Toon.shader`),
+  `m_ValidKeywords` (sorted), `m_InvalidKeywords: []`, `m_LightmapFlags: 4`, `m_CustomRenderQueue`,
+  `stringTagMap: {RenderType: ...}`, `disabledShaderPasses: []`, `m_LockedProperties:` (empty),
+  `m_SavedProperties` (`serializedVersion: 3`: `m_TexEnvs` with `m_Texture`, `m_Scale`, `m_Offset`; `m_Ints: []`;
+  `m_Floats`; `m_Colors` `{r, g, b, a}`), `m_BuildTextureStacks: []`. A material created in the editor lists every
+  shader property (3902 floats, 147 textures, ~180 KB)
+- **a minimal material is enough**: a hand-written `.mat` with only `_MainTex`, `_Mode`, `_Cull`, `_Cutoff`, `_Color`,
+  the render queue and the RenderType tag loads with exactly those values, every other property at the shader's
+  default, the shader supported. Unity re-saves it in full when the editor saves assets (values unchanged), which
+  is fine for a package. The shader importer's default textures (`_ToonRamp`, LUTs, ...) are not filled into such a
+  file, but all of them are also `nonModifiableTextures` of the shader, which Unity applies anyway
+- **rendering preset `_Mode`** (0 Opaque, 1 Cutout, 9 TransClipping, 2 Fade, 3 Transparent, 4 Additive, 5 Soft
+  Additive, 6 Multiplicative, 7 2x Multiplicative): Poiyomi's editor (Thry) applies the preset's `on_value_actions`
+  from the property's display name; a writer has to do the same: `render_queue` (2000 opaque, 2450 cutout, 2460
+  trans clipping, 3000 the rest), `render_type` tag (`Opaque`, `TransparentCutout`, `Transparent`) and the floats
+  `_AlphaForceOpaque`, `_BlendOp`, `_BlendOpAlpha`, `_Cutoff`, `_SrcBlend`, `_DstBlend`, `_SrcBlendAlpha`,
+  `_DstBlendAlpha`, `_AddSrcBlend`, `_AddDstBlend`, `_AddSrcBlendAlpha`, `_AddDstBlendAlpha`, `_AlphaToCoverage`,
+  `_ZWrite`, `_ZTest`, `_AlphaPremultiply`, `_OutlineSrcBlend`, `_OutlineDstBlend`, `_OutlineSrcBlendAlpha`,
+  `_OutlineDstBlendAlpha`, `_OutlineBlendOp`, `_OutlineBlendOpAlpha`. The values per preset are in the shader source
+  (line `_Mode("Rendering Preset--{on_value_actions:[...]}")`); 018 ships them for 10.0.31. The reference: Body
+  cutout, Hat opaque, Glasses fade
+- **keywords**: a property with `[ThryToggle(KEYWORD)]` that is on needs its keyword (`_EnableEmission` 1 ->
+  `_EMISSION`). The keywords of the shader's enum defaults (`VIGNETTE_MASKED`, `_LIGHTINGMODE_FLAT`,
+  `_RIMSTYLE_POIYOMI`, `_RIM2STYLE_POIYOMI`, `_STOCHASTICMODE_DELIOT_HEITZ`, `_STYLIZEDREFLECTIONMODE_UNITYCHAN`)
+  Unity sets on its own when it loads a material without them
+- texture slots used by the reference: `_MainTex` (with a tiling `m_Scale`), `_BumpMap` (+ `_BumpScale`),
+  `_OutlineMask` (+ `_EnableOutlines`), `_EmissionMap` (+ `_EnableEmission`, `_EmissionColor` HDR,
+  `_EmissionStrength`); double-sided is `_Cull: 0` (2 = back, the default)
+- materials are not locked (Thry's shader optimizer runs at upload; `_ShaderOptimizerEnabled: 0`)
