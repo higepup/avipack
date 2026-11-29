@@ -7,7 +7,7 @@
 //! Every field has a default so a hand-edited file may leave fields out. The JSON schema is generated from
 //! these types into `schema/avatar.schema.json`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -339,20 +339,23 @@ pub struct MeshClone {
     /// Decimation of the clone; none = an exact copy.
     #[serde(default)]
     pub decimation: Option<Decimation>,
-    /// Whether the clone is shown in the base avatar (normally off; variants turn it on).
+    /// Whether the clone is shown in the base avatar (normally off; a variant that removes the source shows the
+    /// clone in its place).
     #[serde(default)]
     pub enabled: bool,
 }
 
-/// A variant: overrides on the base avatar (a Unity prefab variant, one Resonite package).
+/// A variant: the base avatar minus what it removes, with its own toggle start states (a Unity prefab variant,
+/// one Resonite package).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Variant {
     /// Variant name (prefab / package name), unique.
     pub name: String,
-    /// Mesh or clone name -> shown. Meshes not listed keep the base state.
+    /// Meshes and clones removed from this variant: they are gone from it completely (not in its Resonite
+    /// package, removed from the Unity prefab variant). A clone whose source is removed is shown in its place.
     #[serde(default)]
-    pub meshes: BTreeMap<String, bool>,
+    pub removed: BTreeSet<String>,
     /// Toggle label (or shape key toggle `<mesh>/<key>`) -> starts on. Not listed = base default.
     #[serde(default)]
     pub toggle_defaults: BTreeMap<String, bool>,
@@ -362,6 +365,25 @@ pub struct Variant {
     /// Produce this variant for Resonite.
     #[serde(default = "yes")]
     pub resonite: bool,
+}
+
+impl Variant {
+    /// Whether a mesh or clone is in this variant (not removed).
+    pub fn keeps(&self, name: &str) -> bool {
+        !self.removed.contains(name)
+    }
+}
+
+impl AvatarConfig {
+    /// Whether a clone is shown when the avatar starts: in the base (`variant` none) when it is `enabled`; in a
+    /// variant also when the variant removes its source and keeps the clone (it stands in for the source). A
+    /// removed clone is never shown.
+    pub fn clone_shown(&self, clone: &MeshClone, variant: Option<&Variant>) -> bool {
+        match variant {
+            None => clone.enabled,
+            Some(v) => v.keeps(&clone.name) && (clone.enabled || !v.keeps(&clone.source)),
+        }
+    }
 }
 
 // ---------------------------------------------------------------- physbones

@@ -254,7 +254,7 @@
           "default": null
         },
         "enabled": {
-          "description": "Whether the clone is shown in the base avatar (normally off; variants turn it on).",
+          "description": "Whether the clone is shown in the base avatar (normally off; a variant that removes the source shows the\nclone in its place).",
           "type": "boolean",
           "default": false
         },
@@ -891,20 +891,21 @@
       ]
     },
     "Variant": {
-      "description": "A variant: overrides on the base avatar (a Unity prefab variant, one Resonite package).",
+      "description": "A variant: the base avatar minus what it removes, with its own toggle start states (a Unity prefab variant,\none Resonite package).",
       "type": "object",
       "properties": {
-        "meshes": {
-          "description": "Mesh or clone name -> shown. Meshes not listed keep the base state.",
-          "type": "object",
-          "additionalProperties": {
-            "type": "boolean"
-          },
-          "default": {}
-        },
         "name": {
           "description": "Variant name (prefab / package name), unique.",
           "type": "string"
+        },
+        "removed": {
+          "description": "Meshes and clones removed from this variant: they are gone from it completely (not in its Resonite\npackage, removed from the Unity prefab variant). A clone whose source is removed is shown in its place.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
         },
         "resonite": {
           "description": "Produce this variant for Resonite.",

@@ -5,11 +5,15 @@
 //! frame ([`Job::poll`]) and shows its [`Progress`]; the Cancel button calls [`Job::cancel`]. Cancelling is
 //! cooperative: the step stops at its next check and returns [`JobError::Cancelled`].
 //!
-//! Text is never built here: progress steps and errors carry a Fluent key and its arguments.
+//! A step can also ask the user a yes/no question ([`Asker::ask`], e.g. before Painter opens): the question shows
+//! in the UI ([`Job::question`]) until [`Job::answer`]; the step waits for it, and a cancel ends the wait.
+//!
+//! Text is never built here: progress steps, questions and errors carry a Fluent key and its arguments.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use eframe::egui;
 
@@ -51,14 +55,66 @@ pub enum JobError {
     Failed(Message),
 }
 
+/// A yes/no question from a running step. `text` is the question, `yes` / `no` the button labels.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Question {
+    pub title: Message,
+    pub text: Message,
+    pub yes: Message,
+    pub no: Message,
+}
+
 /// What the running step uses to report progress and notice a cancel.
 pub struct JobContext {
     tx: Sender<Event<()>>,
     cancel: Arc<AtomicBool>,
     repaint: Option<egui::Context>,
+    answers: Arc<Mutex<Receiver<bool>>>,
+}
+
+/// Asks the user from inside a running step; owned, so it can be handed to code that needs a `'static`
+/// callback.
+#[derive(Clone)]
+pub struct Asker {
+    tx: Sender<Event<()>>,
+    cancel: Arc<AtomicBool>,
+    repaint: Option<egui::Context>,
+    answers: Arc<Mutex<Receiver<bool>>>,
+}
+
+impl Asker {
+    /// Shows `question` and waits for the answer; `None` when the job is cancelled meanwhile (or the UI is gone).
+    pub fn ask(&self, question: Question) -> Option<bool> {
+        let answers = self.answers.lock().ok()?;
+        // An answer left over from an earlier question is not this one's.
+        while answers.try_recv().is_ok() {}
+        self.tx.send(Event::Ask(question)).ok()?;
+        if let Some(ctx) = &self.repaint {
+            ctx.request_repaint();
+        }
+        loop {
+            if self.cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            match answers.recv_timeout(Duration::from_millis(50)) {
+                Ok(a) => return Some(a),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+            }
+        }
+    }
 }
 
 impl JobContext {
+    pub fn asker(&self) -> Asker {
+        Asker {
+            tx: self.tx.clone(),
+            cancel: self.cancel.clone(),
+            repaint: self.repaint.clone(),
+            answers: self.answers.clone(),
+        }
+    }
+
     pub fn progress(&self, fraction: Option<f32>, step: Message) {
         // The UI may already be gone; nothing to report to then.
         let _ = self.tx.send(Event::Progress(Progress { fraction, step }));
@@ -88,6 +144,7 @@ impl JobContext {
 
 enum Event<T> {
     Progress(Progress),
+    Ask(Question),
     Done(Result<T, JobError>),
 }
 
@@ -96,9 +153,12 @@ pub struct Job<T> {
     /// What the job is, e.g. `job-derive`.
     pub title: Message,
     pub progress: Progress,
+    /// A question the step waits on; answer it with [`Job::answer`].
+    pub question: Option<Question>,
     progress_rx: Receiver<Event<()>>,
     done_rx: Receiver<Event<T>>,
     cancel: Arc<AtomicBool>,
+    answer_tx: Sender<bool>,
 }
 
 impl<T: Send + 'static> Job<T> {
@@ -111,11 +171,13 @@ impl<T: Send + 'static> Job<T> {
     ) -> Self {
         let (progress_tx, progress_rx) = mpsc::channel();
         let (done_tx, done_rx) = mpsc::channel();
+        let (answer_tx, answer_rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let ctx = JobContext {
             tx: progress_tx,
             cancel: cancel.clone(),
             repaint: repaint.clone(),
+            answers: Arc::new(Mutex::new(answer_rx)),
         };
         std::thread::spawn(move || {
             let result = work(&ctx);
@@ -130,17 +192,27 @@ impl<T: Send + 'static> Job<T> {
                 fraction: None,
                 step: Message::new("job-starting"),
             },
+            question: None,
             progress_rx,
             done_rx,
             cancel,
+            answer_tx,
         }
     }
 }
 
 impl<T> Job<T> {
-    /// Asks the step to stop at its next check.
-    pub fn cancel(&self) {
+    /// Asks the step to stop at its next check (a question it waits on is dropped).
+    pub fn cancel(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
+        self.question = None;
+    }
+
+    /// Answers the open question.
+    pub fn answer(&mut self, yes: bool) {
+        if self.question.take().is_some() {
+            let _ = self.answer_tx.send(yes);
+        }
     }
 
     pub fn is_cancelling(&self) -> bool {
@@ -149,12 +221,16 @@ impl<T> Job<T> {
 
     /// Takes the latest progress; returns the result once the step has finished.
     pub fn poll(&mut self) -> Option<Result<T, JobError>> {
-        while let Ok(Event::Progress(p)) = self.progress_rx.try_recv() {
-            self.progress = p;
+        while let Ok(e) = self.progress_rx.try_recv() {
+            match e {
+                Event::Progress(p) => self.progress = p,
+                Event::Ask(q) if !self.is_cancelling() => self.question = Some(q),
+                Event::Ask(_) | Event::Done(_) => {}
+            }
         }
         match self.done_rx.try_recv() {
             Ok(Event::Done(r)) => Some(r),
-            Ok(Event::Progress(_)) => None,
+            Ok(Event::Progress(_) | Event::Ask(_)) => None,
             // A panicking step drops its sender without a result.
             Err(TryRecvError::Disconnected) => {
                 Some(Err(JobError::Failed(Message::new("job-crashed"))))
@@ -250,6 +326,47 @@ mod tests {
         job.cancel();
         assert!(job.is_cancelling());
         assert_eq!(wait(&mut job), Err(JobError::Cancelled));
+    }
+
+    fn question() -> Question {
+        Question {
+            title: m("q"),
+            text: m("q"),
+            yes: m("y"),
+            no: m("n"),
+        }
+    }
+
+    fn wait_question<T>(job: &mut Job<T>) {
+        let start = Instant::now();
+        while job.question.is_none() {
+            assert!(job.poll().is_none());
+            assert!(start.elapsed() < Duration::from_secs(10), "never asked");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_step_waits_for_the_answer() {
+        let mut job = Job::spawn(m("t"), None, |ctx| {
+            let asker = ctx.asker();
+            Ok((asker.ask(question()), asker.ask(question())))
+        });
+        wait_question(&mut job);
+        job.answer(true);
+        assert!(job.question.is_none());
+        wait_question(&mut job);
+        job.answer(false);
+        assert_eq!(wait(&mut job), Ok((Some(true), Some(false))));
+    }
+
+    #[test]
+    fn cancel_ends_a_question() {
+        let mut job = Job::spawn(m("t"), None, |ctx| Ok(ctx.asker().ask(question())));
+        wait_question(&mut job);
+        job.cancel();
+        assert!(job.question.is_none());
+        assert_eq!(wait(&mut job), Ok(None));
     }
 
     #[test]
