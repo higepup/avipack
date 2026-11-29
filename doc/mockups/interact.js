@@ -19,8 +19,8 @@ document.addEventListener("mousedown", e => {
   const x0 = e.clientX, w = s.getBoundingClientRect().width, v0 = val(); let moved = false;
   const mm = ev => { if (Math.abs(ev.clientX - x0) > 3) moved = true; if (moved) set(v0 + (ev.clientX - x0) / w * max); };
   const mu = () => { removeEventListener("mousemove", mm); removeEventListener("mouseup", mu); if (moved) return;
-    s.classList.add("editing"); const inp = document.createElement("input"); inp.value = v0.toFixed(dec); span.style.display = "none"; s.appendChild(inp); inp.focus(); inp.select();
-    const done = ok => { if (!s.classList.contains("editing")) return; s.classList.remove("editing"); inp.remove(); span.style.display = "";
+    s.classList.add("editing"); const inp = document.createElement("input"); inp.value = v0.toFixed(dec); span.style.visibility = "hidden"; s.appendChild(inp); inp.focus(); inp.select();
+    const done = ok => { if (!s.classList.contains("editing")) return; s.classList.remove("editing"); inp.remove(); span.style.visibility = "";
       if (ok && !isNaN(parseFloat(inp.value))) set(parseFloat(inp.value)); };
     inp.onkeydown = k => { if (k.key === "Enter") done(true); if (k.key === "Escape") done(false); }; inp.onblur = () => done(true); };
   addEventListener("mousemove", mm); addEventListener("mouseup", mu);
