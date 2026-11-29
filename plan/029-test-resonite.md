@@ -3,7 +3,7 @@ status: todo
 depends: 022
 
 ## goal
-Load generated packages in Resonite and inspect them through the Resonite MCP (ResoniteLink, port 51823).
+Load generated packages in Resonite and inspect them through the Resonite MCP (ResoniteLink, on the port Resonite shows; doc/testing/testing.md).
 
 ## scope
 - in: import a package into a test world, report slots, components, materials, blendshapes; exercise toggles and sliders; clean up afterwards

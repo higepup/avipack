@@ -1,8 +1,8 @@
 /**
  * Avipack task 021: build the Resonite reference item under one root slot "Avipack References".
  * Re-runnable: an existing "Avipack References" slot under Root is removed and rebuilt.
- *   npx tsx src/scripts/avipack-references.ts ws://localhost:51823 <texture folder>
- *   npx tsx src/scripts/avipack-references.ts ws://localhost:51823 --remove     (only removes the root slot)
+ *   npx tsx src/scripts/avipack-references.ts ws://localhost:<port> <texture folder>
+ *   npx tsx src/scripts/avipack-references.ts ws://localhost:<port> --remove     (only removes the root slot)
  *
  * Contents (names / fields per avatar-maker doc/mapping.md):
  *   Model/Body       StaticMesh (imported with importMeshJSON) + SkinnedMeshRenderer, 5 submeshes, 5 materials,
