@@ -3,7 +3,7 @@ const tabs = {};     // setup tabs, filled by screens/setup-*.js (list order = s
 const screens = {};  // other screens, filled by screens/*.js
 
 function frameTop(tab) {
-  const t = (k, n, b) => `<div class="tab${k === tab ? " cur" : ""}" data-k="${k === "setup" ? "shapekeys" : k}">${n}${b ? ` <span class="tbadge">${b}</span>` : ""}</div>`;
+  const t = (k, n, b) => `<div class="tab${k === tab ? " cur" : ""}" data-k="${k === "setup" ? "variants" : k}">${n}${b ? ` <span class="tbadge">${b}</span>` : ""}</div>`;
   return `<div class="topbar"><span class="brand">Avipack</span><span class="proj">Example</span>
       <span class="targets"><span class="hint">Make for</span><span class="pchip on">VRChat</span><span class="pchip on">Resonite</span>${tip("Untick a platform you don't use: nothing is made for it, and its inputs, settings and messages are hidden.")}</span>
       <span class="spacer"></span><span class="btn ghost">Settings</span></div>
@@ -20,11 +20,11 @@ function render() {
   if (screens[cur]) app.innerHTML = screens[cur]();
   else {
     const t = tabs[cur];
-    const nav = Object.entries(tabs).map(([k, v]) =>
+    const nav = Object.entries(tabs).filter(([, v]) => !v.hidden).map(([k, v]) =>
       (v.group ? `<div class="hdr">${v.group}</div>` : "") +
-      `<a data-k="${k}" class="${k === cur ? "cur" : ""}">${v.name}${v.badge ? `<span class="badge">${v.badge}</span>` : ""}</a>`).join("");
+      `<a data-k="${k}" class="${k === cur || (k === "variants" && cur === "variantsBase") ? "cur" : ""}">${v.name}${v.badge ? `<span class="badge">${v.badge}</span>` : ""}</a>`).join("");
     app.innerHTML = frameTop("setup") + `
-      <div class="body"><div class="subnav"><div class="hdr">Avatar</div>${nav}<span class="spacer"></span><a>Start over…</a></div>
+      <div class="body"><div class="subnav"><div class="hdr">Avatar</div>${nav}</div>
         <div class="main">${t.html}</div></div>` + drawer();
   }
   const b = (k, n) => `<button data-k="${k}" class="${k === cur ? "on" : ""}">${n}</button>`;

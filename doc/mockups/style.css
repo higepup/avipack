@@ -238,3 +238,15 @@ table.check td.pcol, table.check th.pcol { min-width: 0; }
 .app.tui .f.dd::after { content: "▾ ]"; color: var(--muted); }
 /* slider without a label inside: value centred, like Blender */
 .slider > span:has(em:empty) { justify-content: center; }
+/* TUI dropdown: arrow and bracket at the text size, so both brackets match */
+.app.tui .f.dd::after { font-size: inherit; }
+.app.tui .f.dd::before, .app.tui .f.dd::after { font-size: inherit; }
+/* physbones: where the root bone sits */
+.bpath { color: var(--text); }
+.bpath b { color: var(--accent); font-weight: 600; }
+/* a section whose only content is its title row (one-line choice) */
+.card > .head:only-child { margin: 0; }
+.app.tui .card:has(> .head:only-child) { padding: 6px 8px; }
+.app.tui .card > .head:only-child { position: static; background: none; }
+.app.tui .card > .head:only-child > * { background: none; }
+.subnav { width: 160px; }

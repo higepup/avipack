@@ -11,6 +11,10 @@ screens.dropdowns = () => frameTop("setup") + `
       <div class="card"><div class="head"><b>Not available</b>${tip("Choices that can't be used are greyed out; hover says why.")}</div>
         ${menu("Show / hide mesh", [["Show / hide mesh", {sel: 1}], ["Set shape key"], ["Swap material"], ["Show / hide copy", {dis: 1, hint: "This avatar has no mesh copies yet."}]], {w: 190})}</div>
     </div>
+    <div class="cols4">
+    <div class="card"><div class="head"><b>Project menu</b>${tip("The project name at the top left. Reset avatar setup puts every setting back to what the app guessed from your files.")}</div>
+      ${menu("Example", [["Rename…"], ["Reset avatar setup…"], ["Close project"], ["Delete project…"]], {w: 190})}</div>
+    </div>
     <div class="card"><div class="head"><b>In a table</b>${tip("The menu opens over the rows below it.")}</div>
       <table>
         <tr><th>Material</th><th>Texture set</th></tr>

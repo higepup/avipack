@@ -122,3 +122,14 @@ Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`). Not built int
   greyed and struck through, then VRChat and Resonite side by side with that variant's numbers (VRChat: performance rank, triangles, materials, PhysBones, toggles;
   Resonite: package, triangles, menu items). A variant not made for a platform says so in that platform's columns
 - the setup list indents its entries under their group headings (Avatar, Platforms)
+- **meshes and variants in one tab** ("Meshes & variants"): Base is the first entry of the variant list. In Base each
+  mesh is Full, Lighter (with how many triangles to keep) or Off (not part of the avatar at all); in a variant each
+  mesh is As in Base, Lighter or Removed. Triangles before / after and a total per entry. No separate meshes or mesh
+  copies editor: the data model stays (Base Lighter = the mesh's `decimation`, Base Off = `excludedMeshes`, a variant's
+  Lighter = a mesh copy with decimation that the variant shows instead of the original, Removed = `removed`); the
+  editor creates and names the copies itself
+- "Start over" moves to the project menu (top left) as "Reset avatar setup…": puts every setting back to what the app
+  guessed from the files
+- PhysBones: each chain shows where its root bone sits (the path down from the hips, its parent highlighted; "under
+  Head" in the list), so a wrongly guessed bone is easy to spot
+- the Unity project input is one line (title, optional, Choose folder…); only one can be chosen
