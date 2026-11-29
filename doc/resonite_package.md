@@ -183,7 +183,10 @@ mesh bounds where Blender has them, bind poses the inverse of the bone slots). D
   `Default`); root > `Model` > the armature node (the joints' ancestors and the joints, local rest TRS) and one slot
   per mesh (`StaticMesh` + `SkinnedMeshRenderer`, `Bones` the joint slots in skin order, one material per submesh).
   A mesh without skin (a plain child of the armature) gets a renderer without bones and a MeshX without bone
-  bindings. Every member of these components is written, in the reference's order (the test compares the keys)
+  bindings. Every member of these components is written, in the reference's order (the test compares the keys).
+  Checked in Resonite (2026-11-29, Example): loads upright and facing forward, not mirrored; `BlendShapeWeights`
+  move the right parts; rotating bones deforms the mesh. The `StaticMesh` next to each `SkinnedMeshRenderer` is
+  how Resonite's own export holds it (the renderer's `Mesh` points at it), not a leftover
 - **axes**: glTF (right-handed, Y up, +Z forward) to Resonite (left-handed like Unity): X mirrored (points,
   normals, deltas, bind poses `S M S`, rotations `(x, -y, -z, w)`), triangle winding reversed, `v' = 1 - v`
 - **MeshX**: version 7, LZ4 body in 1 MiB `LZ4Stream` chunks (flags 3 as in the reference; a chunk that does not
