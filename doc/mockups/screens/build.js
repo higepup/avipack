@@ -13,5 +13,5 @@ screens.build = () => frameTop("build") + `
     <div class="card"><div class="head"><b>Needed in Unity</b>${tip("Install these in your Unity project before importing the package. The package is made for these versions.")}</div>
       <div class="grid"><span class="lbl">VRChat Avatars SDK</span><span>3.10.6</span><span class="lbl">VRCFury</span><span>1.1526.0</span>
         <span class="lbl">Poiyomi Toon</span><span>10.0.31 <span class="warn">· your project has 10.0.28</span></span></div></div>
-    <div class="actions"><span class="btn primary">Build packages</span></div>
+    <div class="actions center"><span class="btn primary">Build packages</span></div>
   </div></div>` + drawer();
