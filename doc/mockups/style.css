@@ -265,5 +265,7 @@ table.tex td { white-space: normal; vertical-align: top; padding-top: 5px; paddi
 .app { position: relative; }
 .overlay { position: absolute; inset: 0; background: #0009; display: flex; align-items: center; justify-content: center; }
 .dialogs { display: flex; flex-direction: column; gap: 16px; }
-.dialog { background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; max-width: 460px; box-shadow: 4px 4px 0 #000; }
+.dialog { background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; width: max-content; max-width: 640px; box-shadow: 4px 4px 0 #000; }
+.dialog > span { max-width: 460px; }  /* text wraps; the window grows to fit its controls */
+.actions.center { justify-content: center; margin-top: 8px; }
 .dialog > .head { display: flex; align-items: center; gap: 8px; }
