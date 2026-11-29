@@ -14,3 +14,6 @@ Write Poiyomi Toon (free) `.mat` files against the version the app ships data fo
 
 ## spec
 - doc/app_control.md: Unity row (dependencies)
+
+## notes
+- formats from the Unity-made reference materials (task 036): doc/unity_formats.md, Poiyomi materials. A minimal `.mat` (only the properties set) loads with shader defaults for the rest; the rendering preset `_Mode` needs its `on_value_actions` (render queue, RenderType tag, blend floats) written too, and `ThryToggle` properties that are on need their keyword
