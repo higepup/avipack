@@ -15,16 +15,16 @@ impl View for JobQuestion {
         };
         let mut answer = None;
         let modal = egui::Modal::new(egui::Id::unique("job-question")).show(ui.ctx(), |ui| {
-            ui.set_max_width(state.theme.metrics.dialog_width);
-            ui.heading(state.text(&q.title));
+            ui.set_max_width(crate::theme::metrics(ui.ctx()).dialog_width);
+            ui.label(egui::RichText::new(state.text(&q.title)).strong());
             ui.add_space(state.theme.metrics.section_gap / 2.0);
             ui.label(state.text(&q.text));
             ui.add_space(state.theme.metrics.section_gap);
             ui.horizontal(|ui| {
-                if ui.button(state.text(&q.yes)).clicked() {
+                if crate::widgets::primary(ui, true, state.text(&q.yes)).clicked() {
                     answer = Some(true);
                 }
-                if ui.button(state.text(&q.no)).clicked() {
+                if crate::widgets::button(ui, state.text(&q.no)).clicked() {
                     answer = Some(false);
                 }
             });

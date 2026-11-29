@@ -1,15 +1,32 @@
 //! Look of the app: the only place with colours, spacing and sizes.
 //!
-//! Views never write a colour or size literal: they use egui's style (set here by [`Theme::apply`]) or the
-//! semantic colours from [`Theme::palette`] (e.g. `warning` for a warning line). Restyling the app means
-//! editing this file only. The current values are egui's defaults; the real style is decided later.
+//! The app uses the "TUI" look of the design (doc/ui.md, design): monospace text, boxed sections with the title in
+//! the top line, `[ … ]` buttons and dropdowns, square checkboxes, inverse video for the current tab or choice,
+//! square corners, the purple accent. The custom controls that draw it are in [`crate::widgets`]; they read the
+//! colours from the [`Palette`] this module stores in the egui context ([`Theme::apply`]).
+//!
+//! Views never write a colour or size literal: they use egui's style (set here), the widgets, or the semantic
+//! colours from [`Theme::palette`] / [`palette`] (e.g. `warning` for a warning line).
 
-use eframe::egui::{self, Color32, ThemePreference, Vec2};
+use std::sync::Arc;
+
+use eframe::egui::{
+    self, Color32, CornerRadius, FontFamily, FontId, Shadow, Stroke, TextStyle, ThemePreference,
+    Vec2,
+};
 
 /// Colours with a meaning, per light/dark mode.
 #[derive(Clone, Debug)]
 pub struct Palette {
-    /// Selection, focused and highlighted elements.
+    /// Window background, also behind section titles.
+    pub bg: Color32,
+    /// Lines: section boxes, separators, table rules.
+    pub line: Color32,
+    /// Normal text.
+    pub text: Color32,
+    /// Text on the accent colour (current tab, selected choice, slider fill).
+    pub on_accent: Color32,
+    /// Selection, focused and highlighted elements, the current tab.
     pub accent: Color32,
     /// Something went well / was matched (e.g. a texture assigned).
     pub success: Color32,
@@ -17,75 +34,142 @@ pub struct Palette {
     pub warning: Color32,
     /// Something that blocks generation (e.g. a missing input).
     pub error: Color32,
-    /// Secondary text (hints, derived values).
+    /// Notes (info messages).
+    pub info: Color32,
+    /// Secondary text (hints, derived values), brackets around buttons.
     pub muted: Color32,
+    /// What can't be used or is not part of something: greyed and struck through.
+    pub disabled: Color32,
+    /// Slider track, hovered menu row.
+    pub field: Color32,
     /// Shade over the window while files are dragged over it.
     pub drop_overlay: Color32,
+    /// The two squares of the checkerboard behind texture previews.
+    pub checker: [Color32; 2],
 }
 
 impl Palette {
-    fn from_visuals(v: &egui::Visuals, success: Color32) -> Self {
+    /// The design's colours (doc/mockups/style.css, `.app.tui`).
+    pub fn dark() -> Self {
         Self {
-            accent: v.selection.bg_fill,
-            success,
-            warning: v.warn_fg_color,
-            error: v.error_fg_color,
-            muted: v.weak_text_color(),
-            drop_overlay: v.extreme_bg_color.gamma_multiply(0.85),
+            bg: Color32::from_rgb(0x18, 0x18, 0x18),
+            line: Color32::from_rgb(0x3d, 0x3d, 0x3d),
+            text: Color32::from_rgb(0xd6, 0xd6, 0xd6),
+            on_accent: Color32::WHITE,
+            accent: Color32::from_rgb(0xa2, 0x59, 0xf0),
+            success: Color32::from_rgb(0x5f, 0xcf, 0x86),
+            warning: Color32::from_rgb(0xf0, 0xb5, 0x4a),
+            error: Color32::from_rgb(0xf0, 0x6a, 0x6a),
+            info: Color32::from_rgb(0x6a, 0xa8, 0xf0),
+            muted: Color32::from_rgb(0x9e, 0x9e, 0x9e),
+            disabled: Color32::from_rgb(0x5a, 0x5a, 0x5a),
+            field: Color32::from_rgb(0x2a, 0x2a, 0x2a),
+            drop_overlay: Color32::from_black_alpha(200),
+            checker: [
+                Color32::from_rgb(0x5a, 0x5a, 0x5a),
+                Color32::from_rgb(0x3a, 0x3a, 0x3a),
+            ],
         }
     }
 
-    pub fn dark() -> Self {
-        Self::from_visuals(&egui::Visuals::dark(), Color32::from_rgb(110, 200, 120))
-    }
-
+    /// The same look on a light background (the design only has a dark one).
     pub fn light() -> Self {
-        Self::from_visuals(&egui::Visuals::light(), Color32::from_rgb(30, 130, 50))
+        Self {
+            bg: Color32::from_rgb(0xf4, 0xf4, 0xf4),
+            line: Color32::from_rgb(0xc4, 0xc4, 0xc4),
+            text: Color32::from_rgb(0x22, 0x22, 0x22),
+            on_accent: Color32::WHITE,
+            accent: Color32::from_rgb(0x8a, 0x3f, 0xd8),
+            success: Color32::from_rgb(0x1f, 0x80, 0x48),
+            warning: Color32::from_rgb(0xa8, 0x6a, 0x00),
+            error: Color32::from_rgb(0xc8, 0x3c, 0x3c),
+            info: Color32::from_rgb(0x2a, 0x68, 0xb8),
+            muted: Color32::from_rgb(0x6b, 0x6b, 0x6b),
+            disabled: Color32::from_rgb(0xa8, 0xa8, 0xa8),
+            field: Color32::from_rgb(0xe0, 0xe0, 0xe0),
+            drop_overlay: Color32::from_white_alpha(210),
+            checker: [
+                Color32::from_rgb(0xcc, 0xcc, 0xcc),
+                Color32::from_rgb(0xee, 0xee, 0xee),
+            ],
+        }
     }
 }
 
 /// Spacing and sizes.
 #[derive(Clone, Debug)]
 pub struct Metrics {
+    /// Text size of everything (one monospace size; titles are only stronger).
+    pub text_size: f32,
+    /// Size of small text (badges, tags).
+    pub small_text_size: f32,
+    /// Height of a control row (buttons, fields, sliders, segmented choices).
+    pub row_height: f32,
     /// Space between widgets.
     pub item_spacing: Vec2,
-    /// Padding inside buttons.
-    pub button_padding: Vec2,
-    /// Default width of side panels.
-    pub side_panel_width: f32,
     /// Global UI scale (1.0 = egui default).
     pub zoom: f32,
     /// Space between sections of a view.
     pub section_gap: f32,
+    /// Padding inside a section box.
+    pub section_padding: f32,
+    /// Padding around the content of a screen region.
+    pub page_padding: f32,
+    /// Width of the Avatar setup list on the left.
+    pub setup_nav_width: f32,
+    /// Width of the list in a list / detail split (variants, toggles, PhysBones).
+    pub list_width: f32,
+    /// Default width of a slider.
+    pub slider_width: f32,
+    /// Default width of a dropdown.
+    pub dropdown_width: f32,
+    /// Default width of a text field.
+    pub field_width: f32,
+    /// Edge of a checkbox.
+    pub checkbox_size: f32,
     /// Width of the progress bar of a running step.
     pub progress_width: f32,
     /// Space between the cells of a label / value grid.
     pub grid_spacing: Vec2,
-    /// Starting height of the bottom panel (warnings).
-    pub bottom_panel_height: f32,
-    /// Width of the severity column of the warnings list.
+    /// Starting height of the open messages drawer.
+    pub drawer_height: f32,
+    /// Width of the severity column of the messages list.
     pub severity_width: f32,
     /// Widest a dialog's text runs.
     pub dialog_width: f32,
     /// Edge of a texture thumbnail (logical points; decoded at this size times the pixel density).
     pub thumbnail_size: f32,
+    /// Edge of the small thumbnails in a list of texture slots.
+    pub small_thumbnail_size: f32,
+    /// Width and height of a project card on the start screen.
+    pub card_size: Vec2,
 }
 
 impl Default for Metrics {
     fn default() -> Self {
-        let s = egui::Spacing::default();
         Self {
-            item_spacing: s.item_spacing,
-            button_padding: s.button_padding,
-            side_panel_width: 280.0,
+            text_size: 13.0,
+            small_text_size: 11.0,
+            row_height: 22.0,
+            item_spacing: Vec2::new(8.0, 5.0),
             zoom: 1.0,
-            section_gap: 12.0,
+            section_gap: 8.0,
+            section_padding: 8.0,
+            page_padding: 12.0,
+            setup_nav_width: 196.0,
+            list_width: 210.0,
+            slider_width: 120.0,
+            dropdown_width: 150.0,
+            field_width: 220.0,
+            checkbox_size: 15.0,
             progress_width: 240.0,
-            grid_spacing: Vec2::new(16.0, 8.0),
-            bottom_panel_height: 180.0,
+            grid_spacing: Vec2::new(12.0, 5.0),
+            drawer_height: 200.0,
             severity_width: 64.0,
-            thumbnail_size: 40.0,
+            thumbnail_size: 22.0,
+            small_thumbnail_size: 16.0,
             dialog_width: 460.0,
+            card_size: Vec2::new(210.0, 104.0),
         }
     }
 }
@@ -110,24 +194,129 @@ impl Default for Theme {
     }
 }
 
+/// What [`Theme::apply`] keeps in the egui context for the widgets.
+#[derive(Clone)]
+struct Stored {
+    dark: Arc<Palette>,
+    light: Arc<Palette>,
+    metrics: Arc<Metrics>,
+}
+
+fn stored_id() -> egui::Id {
+    egui::Id::unique("avipack-theme")
+}
+
+/// The palette for the mode `ui` is drawn in, as stored by [`Theme::apply`] (the defaults before that).
+pub fn palette(ui: &egui::Ui) -> Arc<Palette> {
+    let stored = ui.ctx().data(|d| d.get_temp::<Stored>(stored_id()));
+    let dark = ui.visuals().dark_mode;
+    match stored {
+        Some(s) if dark => s.dark,
+        Some(s) => s.light,
+        None if dark => Arc::new(Palette::dark()),
+        None => Arc::new(Palette::light()),
+    }
+}
+
+/// The metrics stored by [`Theme::apply`] (the defaults before that).
+pub fn metrics(ctx: &egui::Context) -> Arc<Metrics> {
+    ctx.data(|d| d.get_temp::<Stored>(stored_id()))
+        .map_or_else(|| Arc::new(Metrics::default()), |s| s.metrics)
+}
+
 impl Theme {
-    /// Applies the theme to egui's style (both the dark and the light variant).
+    /// Applies the theme to egui's style (both the dark and the light variant) and stores the palettes and
+    /// metrics for the widgets.
     pub fn apply(&self, ctx: &egui::Context) {
         ctx.set_theme(self.mode);
         ctx.set_zoom_factor(self.metrics.zoom);
-        for (theme, palette) in [
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                stored_id(),
+                Stored {
+                    dark: Arc::new(self.dark.clone()),
+                    light: Arc::new(self.light.clone()),
+                    metrics: Arc::new(self.metrics.clone()),
+                },
+            )
+        });
+        let m = &self.metrics;
+        for (theme, p) in [
             (egui::Theme::Dark, &self.dark),
             (egui::Theme::Light, &self.light),
         ] {
             ctx.style_mut_of(theme, |style| {
+                // One monospace font for everything.
+                let mono = |size| FontId::new(size, FontFamily::Monospace);
+                style.text_styles = [
+                    (TextStyle::Small, mono(m.small_text_size)),
+                    (TextStyle::Body, mono(m.text_size)),
+                    (TextStyle::Button, mono(m.text_size)),
+                    (TextStyle::Heading, mono(m.text_size + 1.0)),
+                    (TextStyle::Monospace, mono(m.text_size)),
+                ]
+                .into();
+                let s = &mut style.spacing;
+                s.item_spacing = m.item_spacing;
+                s.button_padding = Vec2::new(4.0, 2.0);
+                s.interact_size.y = m.row_height;
+                s.combo_width = m.dropdown_width;
+                s.text_edit_width = m.field_width;
+                s.icon_width = m.checkbox_size;
+                s.icon_width_inner = m.checkbox_size - 6.0;
+                s.slider_width = m.slider_width;
+                s.menu_margin = egui::Margin::same(3);
+                s.window_margin = egui::Margin::same(10);
+
                 let v = &mut style.visuals;
-                v.selection.bg_fill = palette.accent;
-                v.hyperlink_color = palette.accent;
-                v.warn_fg_color = palette.warning;
-                v.error_fg_color = palette.error;
-                v.weak_text_color = Some(palette.muted);
-                style.spacing.item_spacing = self.metrics.item_spacing;
-                style.spacing.button_padding = self.metrics.button_padding;
+                v.panel_fill = p.bg;
+                v.window_fill = p.bg;
+                v.faint_bg_color = p.field;
+                v.extreme_bg_color = p.bg;
+                v.code_bg_color = p.field;
+                v.window_stroke = Stroke::new(1.0, p.line);
+                v.window_corner_radius = CornerRadius::ZERO;
+                v.menu_corner_radius = CornerRadius::ZERO;
+                // TUI menus and windows: a hard shadow, no blur.
+                v.popup_shadow = Shadow {
+                    offset: [4, 4],
+                    blur: 0,
+                    spread: 0,
+                    color: Color32::from_black_alpha(if theme == egui::Theme::Dark {
+                        255
+                    } else {
+                        60
+                    }),
+                };
+                v.window_shadow = v.popup_shadow;
+                v.selection.bg_fill = p.accent;
+                v.selection.stroke = Stroke::new(1.0, p.on_accent);
+                v.hyperlink_color = p.accent;
+                v.warn_fg_color = p.warning;
+                v.error_fg_color = p.error;
+                v.weak_text_color = Some(p.muted);
+                v.override_text_color = None;
+                v.striped = false;
+                v.indent_has_left_vline = false;
+                let w = &mut v.widgets;
+                for (state, fill, text) in [
+                    (&mut w.noninteractive, p.bg, p.text),
+                    (&mut w.inactive, p.field, p.text),
+                    (&mut w.hovered, p.line, p.text),
+                    (&mut w.active, p.accent, p.on_accent),
+                    (&mut w.open, p.field, p.text),
+                ] {
+                    state.bg_fill = fill;
+                    state.weak_bg_fill = fill;
+                    state.corner_radius = CornerRadius::ZERO;
+                    state.fg_stroke = Stroke::new(1.0, text);
+                    state.expansion = 0.0;
+                }
+                w.noninteractive.bg_stroke = Stroke::new(1.0, p.line);
+                w.inactive.bg_stroke = Stroke::new(1.0, p.muted);
+                w.hovered.bg_stroke = Stroke::new(1.0, p.accent);
+                w.active.bg_stroke = Stroke::new(1.0, p.accent);
+                w.open.bg_stroke = Stroke::new(1.0, p.accent);
             });
         }
     }

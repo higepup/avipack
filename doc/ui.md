@@ -15,17 +15,17 @@
 - targets: Unity (VRChat) and Resonite, as two switches at the top of the project (at least one on); a target that is off hides its editors, result views and warnings everywhere
 - toggles: per toggle / slider the platforms it is built for, and per platform a switch "set up toggles myself" that leaves them all out (doc/config.md)
 
-Built (task 034): the target switches are their own view at the top of the centre (`views/targets.rs`), above the
-inputs; the last one that is on can't be turned off. Chosen before the first derive, they are saved in an
+Built (task 034, moved in 037): the target switches are the "Make for" chips in the top bar (`views/top_bar.rs`);
+the last one that is on can't be turned off (and the Base's "Made for" in Meshes & variants is the same switch). Chosen before the first derive, they are saved in an
 `avatar.json` that holds nothing but the targets; such a file counts as no config yet, so the first derive still
 fills it from the default rules (keeping the targets). Unity off: the Unity project input is hidden but kept (not
 read, its `inputs.json` record unchanged, so it comes back when Unity is turned on; switching Unity with a Unity
 project given marks the inputs as changed), a Unity project dropped meanwhile is refused; the editors hide UV tile
 discard, saved parameters, viseme / eyelid purposes (a key that has one keeps it) and the Unity max sizes. Resonite
-off: no Resonite tab, no slider step, no plane-collider note. Per toggle / slider a "Made for" row with one checkbox
-per target (locked where the user sets up that platform's toggles) and a note where it is left out; variants offer
-only the targets that are on and mark start states of toggles not built for them. Result views (026) follow the
-same rule (`OpenProject::targets`)
+off: no Resonite entry in the setup list, no slider step, no plane-collider note. Per toggle / slider a "Made for"
+VRChat | Resonite switch with one part per target (greyed out where the user sets up that platform's toggles) and a
+note where it is left out; variants offer only the targets that are on and mark start states of toggles not built
+for them. Validation and the result views (026) follow the same rule (`OpenProject::targets`)
 - show the config that the user can edit
 - the meshes picked for export, with a checkbox per mesh to exclude it
 - texture output: unity max size (default 2048), per texture or for all
@@ -33,42 +33,33 @@ same rule (`OpenProject::targets`)
 
 Built (task 025, `crates/app/src/views/config/`):
 - shown once the inputs were read. A project without `avatar.json` gets it from the default rules (config.md) right
-  after its first derive; reading the inputs again never changes the config. "Start over" (asks once more) replaces
-  it with the default rules' guess. What the rules point out is listed with the warnings (not stored)
+  after its first derive (and the Avatar setup tab opens); reading the inputs again never changes the config.
+  "Reset avatar setup…" in the project menu (asks once more) replaces it with the default rules' guess. What the rules point out is listed with the warnings (not stored)
 - every change is saved to `avatar.json` at once (no save button)
 - an `avatar.json` that can't be read (a broken hand edit) is never overwritten: the editors are off and the error
   is shown, with a button that replaces it with the default rules' guess
-- one tab per part: meshes (export checkbox, decimation with the triangles left, mesh copies), shape keys (per mesh,
-  grouped by section, a filter; purpose, viseme / eyelid, toggle and slider settings incl. the Resonite step; a
-  viseme or eyelid used by two keys is marked), toggles (label, menu, exclusive group typed or picked from the
-  existing ones, actions: show/hide mesh or copy, set shape key, swap the material of a slot), variants (name, Unity /
-  Resonite, meshes / copies removed, per toggle the start state: as in the base, or forced; shape key toggles are
-  `<mesh>/<key>`),
-  PhysBones (chains: root, kind, preset, values, bones left out, colliders; colliders: bone, shape, offset),
-  textures (per material: automatic with what was found, chosen by the user (texture set and / or single maps by
-  role), or none; Unity max size for all and per file name, loose files), Resonite (shader for all and per material)
+- one part per entry of the setup list (task 037 layout, see design below): Meshes & variants, Shape keys, Toggles,
+  PhysBones, Textures, and Resonite under Platforms
 - choices come from the derived data. A name in the config the inputs no longer have stays selected and is shown
   as "not in the model"; settings for meshes / keys / materials that are gone are listed with a remove button
 - renaming a toggle or collider carries its references along (variant start states, chain colliders); editing a
   chain marks it as the user's (`origin: user`)
-- groups start closed (task 033): shape key meshes and sections, a variant's removed meshes and toggle start states,
-  a chain's bones. Opening hundreds of rows at once made the first try slow; a shape key filter opens the groups
-  with matches
-- variants (task 033): one "Remove" checkbox per mesh and copy; a kept copy whose original is removed is marked
-  "shown instead of <mesh>" (config.md, variants). Renaming a copy keeps it removed in the variants
+- groups start closed (task 033): the shape key groups (mesh and section) and a chain's bones past the first few.
+  Opening hundreds of rows at once made the first try slow; a shape key filter opens the groups with matches
 - unique names (toggle labels, variants, copies, colliders) are checked in place, an error line under the field; the
   file is still saved
 ## warnings
-- their own panel under the centre (resizable), with its own scroll area: a long list never grows the page. Only the
-  rows in view are drawn, one line each (the full text on hover); the translated rows are kept until the derived
-  data or the language changes
+- the messages drawer at the bottom: closed, one line with the counts per kind (errors, warnings, notes) and the last
+  status message (a warning or error: a refused file, a failed save); open (resizable), the list in its own scroll
+  area, so a long list never grows the page. Only the rows in view are drawn, one line each (the full text on hover);
+  the translated rows are kept until the derived data or the language changes
 
 ## texture thumbnails
 - a small preview wherever textures are listed: texture file inputs, the maps the automatic match uses per
   material, the maps of a user override
 - decoded and shrunk off the UI thread (`avipack_core::textures::ingest::thumbnail`, also PSD and EXR, EXR clamped
-  as stored), kept per path and size as egui textures; a spinner while loading, a crossed-out box with the error
-  on hover when the file can't be read. After a derive each file is checked again (size, modification time) and
+  as stored), kept per path and size as egui textures; a checkerboard while loading and behind transparency, a
+  crossed-out box with the error on hover when the file can't be read. After a derive each file is checked again (size, modification time) and
   decoded again when it changed
 
 ## substance painter
@@ -88,8 +79,9 @@ Built (task 025, `crates/app/src/views/config/`):
     - unity version shows Avatar Performance Ranking estimation based on VRChat documentation
     - importance depends on wether its relevant for the user to see if the app detected everything properly, and also to see if the users input effected the generation template and derivation properly.
 
-## design (in progress)
-Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`). Not built into the app yet. Decided so far:
+## design
+Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html?look=tui`). Built into the app in task 037; what was
+built and where it differs from the mockups is under "built" at the end of this section. Decided:
 - **layout**: no project column; projects on a start screen (cards) and in a project menu in the top bar. The open
   project has four tabs: Inputs, Avatar setup, Validation, Build. No Next / Back buttons; only real actions (e.g. "Read
   files again"). Avatar setup lists its parts (Meshes, Shape keys, Toggles, Variants, PhysBones, Textures; Resonite
@@ -146,3 +138,56 @@ Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`). Not built int
 - validation, textures: per material where its textures come from and, per platform, the shader and which of its texture
   slots are filled (thumbnails); a map the shader has no slot for, or a slot with no map, is greyed and struck
   through with the reason on hover
+
+### built (task 037)
+Code: `crates/app/src` (doc/architecture.md, UI). Every mockup screen has its counterpart; the UI tests drive them and
+can render them (`AVIPACK_UI_SNAPSHOTS`).
+- **look**: the TUI look in `theme.rs` (colours of the mockup's `.app.tui`, one monospace size, square corners, hard
+  menu shadows) and `widgets.rs`, which draws the controls by hand: `[ … ]` buttons, the filled main button, square
+  checkboxes, joined choices `[ a │ b ]` (also the VRChat | Resonite switch, each part on its own), `[ name ▾ ]`
+  dropdowns with a boxed menu (a search field above 12 entries, group headings, notes such as which key already has a
+  viseme, greyed entries with the reason on hover), the slider (drag, or click to type; it keeps its size while typed
+  in), sections with the title in their top line, ⓘ tips, tags, badges, chips. The bundled font (Hack) has no ✓, ✕,
+  ＋ or ⓘ: the app writes `√` and `+`, and draws ✕ and ⓘ. A light variant of the colours exists for a light OS theme
+- **start screen**: a "New avatar" card (a project named "New avatar", renamed from the project menu) and one card
+  per project: name, model file and number of texture inputs, when it was last read, its platforms. Dropping a model
+  file on the start screen starts a project named after the file
+- **top bar**: app name, the project menu (Rename…, Reset avatar setup…, Close project, Delete project…, each but
+  Close with a dialog), the "Make for" chips, Settings (a window). Renaming the project also renames the avatar
+  (`config.name`: Unity folder, package names), so there is no separate avatar name field any more
+- **tabs**: Inputs, Avatar setup (badge), Validation, Build, current in inverse video. A project that has a setup
+  opens on Avatar setup, a new one on Inputs; the first read switches to Avatar setup
+- **inputs**: one box each for model and textures (type mark or thumbnail, what was read: `√ read · 4 meshes, 92
+  bones`, `√ 5 texture sets`), the Unity project on one line; "Read files" / "Read files again" at the bottom right,
+  with the "inputs changed" note next to it
+- **setup list**: Avatar (Meshes & variants, Shape keys, Toggles, PhysBones, Textures) and Platforms (Resonite);
+  badges count warnings (not notes) by where they are fixed (`views/setup_nav.rs`, `fix_tab`: assignment and repack
+  warnings under Textures, viseme / UV discard ones under Shape keys, PhysBone rules under PhysBones, decimation and
+  copy export warnings under Meshes & variants); the Avatar setup tab's badge is their sum
+- **meshes & variants** (`views/config/variants.rs`): mapping functions with unit tests (`base_mode`,
+  `set_base_mode`, `variant_mode`, `set_variant_mode`, `remove_unused_copies`). A variant's Decimated makes a copy
+  `<mesh>_<variant>` (decimated 0.5, off in the Base), removes the mesh in that variant and the copy in every other
+  one; each variant gets its own copy. A copy no variant keeps, off in the Base and named by no toggle is deleted
+  (after a mode change or a deleted variant). A new variant removes every copy that is off in the Base. Meshes that
+  are Off in the Base are not listed in variants. The list shows the triangles of each entry, the tables before /
+  after per mesh and a total
+- **shape keys**: one table grouped by mesh and section, columns VRChat / Resonite only for targets that are on;
+  clicking a key's name shows its label, menu, start and values under the table (a key that becomes a toggle or a
+  slider is picked automatically). The label hint is the key's name without `_off` / `_on` / `_toggle`
+- **toggles**: the "set up toggles myself" switches stay above the list (not in the mockups)
+- **PhysBones**: the guess Detect goes back to is the default rules' chain on the same root bone (so a chain taken
+  from the Unity project goes back to its Unity values), else the type the bone name suggests with its preset;
+  Detect also puts the chain's origin back. Colliders are edited in the same list (name, bone, shape, size,
+  offset as X / Y / Z sliders)
+- **textures**: a material's "Chosen" starts from the set that was found; "Single maps (n)…" opens its maps editor in
+  the table. Unused files are the loose texture files no material uses (with "Use for…" when their role is known).
+  VRChat max size: 512 / 1024 / 2048 / 4096 as joined choices plus a dropdown with every Unity size
+- **validation**: per variant the meshes (Off ones left out), and per platform: VRChat triangles, material slots,
+  PhysBone chains, toggles built for it; Resonite package name and triangles (platform-specific removals of left-out
+  toggles counted). Rank (PC) and Resonite menu items say "not worked out yet" (tasks 020, 023). Textures: the
+  source in plain words and per shader every slot (filled with a thumbnail of its source map, empty ones struck
+  through), plus the maps the shader has no slot for
+- **build**: a placeholder that lists the files the targets and variants give, the default output folder and a
+  disabled "Build packages" (writing comes with 019 / 023)
+- **not shown any more**: "done" / "saved" / "cancelled" status messages (kept in `AppState::status`, not drawn), the
+  welcome text, the separate mesh copies editor (copies are made by the variants editor)
