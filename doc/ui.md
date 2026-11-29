@@ -111,13 +111,14 @@ Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`). Not built int
   in a plain gap of the top line, `[ … ]` buttons and dropdowns, larger square checkboxes filled inside when on,
   inverse video for the current tab / choice, square sliders with a plain fill). A real terminal app is not
   planned: no gain where the app is slow (Blender, Painter), and it would lose thumbnails and file drops
-- a slider being typed into keeps its size and padding; only its inside becomes a text field
+- a slider being typed into keeps its size and padding; only its inside becomes a text field. A slider without a
+  label inside centres its value; with one, label left and value right. TUI dropdowns: `[ name    ▾ ]`
 - **controls** like Blender: flat filled fields without outlines; checkboxes are filled circles (grey off, accent
   on); a choice of one among a few is a row of joined buttons; the VRChat | Resonite switch looks the same but each
   half switches on its own; sliders fill with the accent, can be dragged and clicked to type (egui `DragValue`)
 - labels sit next to their values (no stretched rows); tables are only as wide as their content
 - texture previews: checkerboard while loading and behind transparency
-- **check**: every variant has its own box (the base first): what it changes (meshes removed, copies shown
-  instead), then VRChat and Resonite side by side with that variant's numbers (VRChat: performance rank, triangles, materials, PhysBones, toggles;
+- **check**: every variant has its own box (the base first): every mesh and copy, the ones not in that variant
+  greyed and struck through, then VRChat and Resonite side by side with that variant's numbers (VRChat: performance rank, triangles, materials, PhysBones, toggles;
   Resonite: package, triangles, menu items). A variant not made for a platform says so in that platform's columns
 - the setup list indents its entries under their group headings (Avatar, Platforms)

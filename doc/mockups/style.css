@@ -230,3 +230,11 @@ table.check td.pcol, table.check th.pcol { min-width: 0; }
 .vbox .ph { margin-bottom: 3px; }
 .vbox .grid { grid-template-columns: 110px max-content; }
 .card > .grid:first-of-type { grid-template-columns: 110px auto; }
+.mlist { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }
+.mlist .gone { color: #5a5a5a; text-decoration: line-through; }
+/* TUI dropdown: same space inside both brackets */
+.app.tui .f.dd { gap: 6px; padding: 0 2px; }
+.app.tui .f.dd::before { content: "["; }
+.app.tui .f.dd::after { content: "▾ ]"; color: var(--muted); }
+/* slider without a label inside: value centred, like Blender */
+.slider > span:has(em:empty) { justify-content: center; }
