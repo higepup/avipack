@@ -87,3 +87,29 @@ Built (task 025, `crates/app/src/views/config/`):
     - for meshes show vertex/face information and compare it to the original
     - unity version shows Avatar Performance Ranking estimation based on VRChat documentation
     - importance depends on wether its relevant for the user to see if the app detected everything properly, and also to see if the users input effected the generation template and derivation properly.
+
+## design (in progress)
+Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`). Not built into the app yet. Decided so far:
+- **layout**: no project column; projects on a start screen (cards) and in a project menu in the top bar. The open
+  project has four tabs: Inputs, Avatar setup, Check, Build. No Next / Back buttons; only real actions (e.g. "Read
+  files again"). Avatar setup lists its parts (Meshes, Shape keys, Toggles, Variants, PhysBones, Textures; Resonite
+  under Platforms) down the left, so longer translated names fit
+- **platforms**: "Make for" with VRChat and Resonite chips in the top bar (clickable, off = outlined and struck
+  through). No platform logos: neither VRChat nor Resonite clearly allows their use in a third-party app (Resonite
+  calls its icon files protected property); revisit only with written permission
+- **platform-specific settings** sit in their own column (or box) per platform, after the shared ones. Shape keys:
+  key, purpose, a VRChat | Resonite switch, then a VRChat column and a Resonite column with what only that platform
+  uses (viseme, saved, hide faces / slider step); a platform that doesn't apply is greyed out in the switch
+- **warnings**: a tab or list entry shows a badge only for warnings that can be fixed there, counted where the fix
+  is (an unused texture counts under Textures, not Inputs). Messages fold into a drawer at the bottom with counts per
+  kind. The bottom bar only shows while a step runs (progress, Cancel); no "done" or "saved" text
+- **less text**: no page headings that repeat the tab, no welcome text; explanations are ⓘ info circles with the
+  text on hover. Statuses that are results stay visible ("✓ read · 4 meshes")
+- **look**: neutral greys (no blue tint), purple accent `#a259f0`; compact sizes (12.5 px text, small spacing,
+  3-4 px corners). Still open: "combined" (sections on raised islands) or "compact" (sections split by lines). The
+  friendly look (large, round) is dropped
+- **controls** like Blender: flat filled fields without outlines; checkboxes are filled circles (grey off, accent
+  on); a choice of one among a few is a row of joined buttons; the VRChat | Resonite switch looks the same but each
+  half switches on its own; sliders fill with the accent, can be dragged and clicked to type (egui `DragValue`)
+- labels sit next to their values (no stretched rows); tables are only as wide as their content
+- texture previews: checkerboard while loading and behind transparency
