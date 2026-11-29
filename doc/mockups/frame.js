@@ -31,5 +31,5 @@ function render() {
   document.getElementById("controls").innerHTML =
     `<label>Look</label>` + [["compact", "Compact"], ["tui", "TUI"]].map(([l, n]) => `<button data-look="${l}" class="${l === look ? "on" : ""}">${n}</button>`).join("") +
     `<label>Screen</label>${b("start", "Start")}${b("inputs", "Inputs")}<label>Setup</label>` +
-    Object.entries(tabs).map(([k, v]) => b(k, v.name)).join("") + b("check", "Check");
+    Object.entries(tabs).map(([k, v]) => b(k, v.name)).join("") + b("check", "Check") + `<label>Controls</label>` + b("dropdowns", "Dropdowns");
 }
