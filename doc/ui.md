@@ -123,10 +123,10 @@ Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`). Not built int
   Resonite: package, triangles, menu items). A variant not made for a platform says so in that platform's columns
 - the setup list indents its entries under their group headings (Avatar, Platforms)
 - **meshes and variants in one tab** ("Meshes & variants"): Base is the first entry of the variant list. In Base each
-  mesh is Full, Lighter (with how many triangles to keep) or Off (not part of the avatar at all); in a variant each
-  mesh is As in Base, Lighter or Removed. Triangles before / after and a total per entry. No separate meshes or mesh
-  copies editor: the data model stays (Base Lighter = the mesh's `decimation`, Base Off = `excludedMeshes`, a variant's
-  Lighter = a mesh copy with decimation that the variant shows instead of the original, Removed = `removed`); the
+  mesh is Full, Decimated (with how many triangles to keep) or Off (not part of the avatar at all); in a variant each
+  mesh is Unchanged, Decimated or Removed. Triangles before / after and a total per entry. No separate meshes or mesh
+  copies editor: the data model stays (Base Decimated = the mesh's `decimation`, Base Off = `excludedMeshes`, a variant's
+  Decimated = a mesh copy with decimation that the variant shows instead of the original, Removed = `removed`); the
   editor creates and names the copies itself
 - "Start over" moves to the project menu (top left) as "Reset avatar setup…": puts every setting back to what the app
   guessed from the files
