@@ -1,16 +1,22 @@
-"""Dev testing only: import a .unitypackage into a copy of a Unity 2022.3 test project in batchmode and write the
-check report (doc/testing/unity.md).
+"""Dev testing only: import a .unitypackage into a copy of a Unity test project in batchmode and write the check
+report (doc/testing/unity.md). Unity 2022.3 (task 028) and Unity 6 (task 027, `--unity-version 6`).
 
-  python test/unity2022/import_check.py --project <test project> --package <pkg.unitypackage>
+  python test/unity2022/import_check.py --project <test project> [--package <pkg.unitypackage>]
          [--report <report.json>] [--expected <pkg.expected.json>] [--previous <earlier report.json>]
-         [--copy <folder>] [--sync] [--clean] [--unity <Unity.exe>] [--root Assets/Avipack]
+         [--copy <folder>] [--sync] [--clean] [--unity <Unity.exe>] [--unity-version <version>]
+         [--root Assets/Avipack]
 
 The project itself is only read: it is copied (without Temp/, Logs/, UserSettings/ and the editor's lock files) to
---copy (default: <system temp>/avipack-unity2022/<project folder name>), and Unity runs on the copy, so the project
-may stay open in the editor. Library/ is copied only after it has been unchanged for --quiet seconds (the editor may be importing or
-compiling); --no-library leaves it out and Unity rebuilds it in the copy. A copy made earlier is reused; --sync
-copies the project again (mirroring it, so
-earlier imports are gone), --clean only removes the --root folder from the copy before importing.
+--copy (default: <system temp>/avipack-unity<2022|6>/<project folder name>), and Unity runs on the copy, so the
+project may stay open in the editor. Library/ is copied only after it has been unchanged for --quiet seconds (the
+editor may be importing or compiling); --no-library leaves it out and Unity rebuilds it in the copy. A copy made
+earlier is reused; --sync copies the project again (mirroring it, so earlier imports are gone), --clean only
+removes the --root folder from the copy before importing.
+
+The editor is the project's version unless --unity-version names another one (a version or its start: 6000.0.85f2,
+6000, 6 for Unity 6, 2022.3). When it is newer than the project's, the copy is upgraded on its first open (Library/ is
+then never copied, the new editor rebuilds it) and kept: later runs reuse the upgraded copy. Without --package the
+copy is only opened (upgrade, compile) and the report lists the root and the dependencies Unity loaded.
 
 The report is the C# check's (test/unity/Editor/AvipackCheck.cs) plus what only the runner sees: the Unity log's
 lines about the import, and how Unity changed each .meta of the package. With --expected (written next to the
@@ -57,20 +63,96 @@ def project_version(project):
         return None
 
 
+HUB_ROOTS = {
+    "win32": [r"C:\Program Files\Unity\Hub\Editor\{v}\Editor\Unity.exe"],
+    "darwin": ["/Applications/Unity/Hub/Editor/{v}/Unity.app/Contents/MacOS/Unity"],
+}.get(sys.platform, [os.path.expanduser("~/Unity/Hub/Editor/{v}/Editor/Unity")])
+
+
+def version_line(version):
+    """'2022' for 2022.3.x, '6' for Unity 6 (6000.x), else the major number; None when unknown."""
+    if not version:
+        return None
+    major = version.split(".")[0]
+    return "6" if major == "6000" else major
+
+
+def version_key(version):
+    return [int(p) if p.isdigit() else p for p in re.findall(r"\d+|[a-z]+", version)]
+
+
+def version_matches(version, wanted):
+    w = "6000" if wanted == "6" else wanted
+    return version == w or (version.startswith(w) and not version[len(w)].isdigit())
+
+
+def hub_editors():
+    """version -> executable of every editor in Unity Hub's default folders."""
+    out = {}
+    for r in HUB_ROOTS:
+        prefix, suffix = r.split("{v}")
+        for p in glob.glob(r.format(v="*")):
+            out[p[len(prefix):len(p) - len(suffix)]] = os.path.normpath(p)
+    return out
+
+
+def editor_version(exe):
+    """The version in a Unity Hub editor path (<hub>/Editor/<version>/...), else None."""
+    m = re.search(r"[\\/](\d{4}\.\d+\.\d+[a-z]\d+)[\\/]", exe)
+    return m.group(1) if m else None
+
+
+def find_editor(project_version, wanted=None):
+    """(executable, version) of the editor to run: `wanted` (a version or its start), else the project's version,
+    else the newest 2022.3. AVIPACK_UNITY_2022 / AVIPACK_UNITY_6 name the editor of that line and win over Unity
+    Hub's folders."""
+    line = version_line(wanted or project_version) or "2022"
+    env = os.environ.get({"2022": "AVIPACK_UNITY_2022", "6": "AVIPACK_UNITY_6"}.get(line, ""))
+    if env:
+        return env, editor_version(env) or wanted or project_version
+    editors = hub_editors()
+    if not wanted and project_version in editors:
+        return editors[project_version], project_version
+    found = sorted((v for v in editors if version_matches(v, wanted or "2022.3")), key=version_key)
+    return (editors[found[-1]], found[-1]) if found else (None, wanted or project_version)
+
+
 def find_unity(version):
     """The editor for `version` (Unity Hub's default folders), else the newest 2022.3."""
-    env = os.environ.get("AVIPACK_UNITY_2022")
-    if env:
-        return env
-    roots = {
-        "win32": [r"C:\Program Files\Unity\Hub\Editor\{v}\Editor\Unity.exe"],
-        "darwin": ["/Applications/Unity/Hub/Editor/{v}/Unity.app/Contents/MacOS/Unity"],
-    }.get(sys.platform, [os.path.expanduser("~/Unity/Hub/Editor/{v}/Editor/Unity")])
-    for r in roots:
-        if version and os.path.exists(r.format(v=version)):
-            return r.format(v=version)
-    found = sorted(p for r in roots for p in glob.glob(r.format(v="2022.3.*")))
-    return found[-1] if found else None
+    return find_editor(version)[0]
+
+
+def setup(project, unity=None, unity_version=None, copy=None, no_library=False):
+    """Picks the editor and the copy for `project`: (executable, editor version, copy folder, copy Library/). The
+    copy defaults to <temp>/avipack-unity<2022|6>/<project folder name>. A project of another editor line (2022.3
+    opened in Unity 6) gets no Library/ copied: it is rebuilt anyway, and leaving it out keeps the copy's own."""
+    version = project_version(project)
+    if unity:
+        ed_version = editor_version(unity) or unity_version or version
+    else:
+        unity, ed_version = find_editor(version, unity_version)
+    if not unity or not os.path.exists(unity):
+        fail(f"no Unity editor found for {unity_version or version} (pass --unity or set AVIPACK_UNITY_2022 / "
+             f"AVIPACK_UNITY_6)")
+    line = version_line(ed_version) or "2022"
+    copy = os.path.abspath(copy or os.path.join(tempfile.gettempdir(), f"avipack-unity{line}",
+                                                os.path.basename(project.rstrip("\\/"))))
+    pc, cc = norm(project), norm(copy)
+    if cc == pc or cc.startswith(pc + os.sep) or pc.startswith(cc + os.sep):
+        fail("the copy must be outside the project (Unity never runs on the project itself)")
+    other_line = version_line(version) != line
+    if other_line and not no_library:
+        print(f"the project is a {version} project: its Library/ is not copied, Unity {ed_version} builds its own",
+              file=sys.stderr)
+    return unity, ed_version, copy, not no_library and not other_line
+
+
+def unity_args(copy, ed_version):
+    """Extra command-line flags for opening `copy` in the editor `ed_version`: when the copy comes from an older
+    editor, -accept-apiupdate (without it the API updater doesn't run in batchmode; the upgrade itself needs no
+    flag)."""
+    before = project_version(copy)
+    return ["-accept-apiupdate"] if ed_version and before != ed_version else []
 
 
 def library_busy(src, quiet):
@@ -113,7 +195,15 @@ def copy_project(src, dst, sync, library, quiet):
             fail(f"robocopy failed ({r.returncode}): {r.stdout[-2000:]}{r.stderr[-2000:]}")
     else:
         if sync and os.path.exists(dst):
-            shutil.rmtree(dst)
+            # Library/ is kept when it isn't copied (as robocopy's /MIR keeps excluded folders).
+            for n in os.listdir(dst):
+                p = os.path.join(dst, n)
+                if n == "Library" and not library:
+                    continue
+                if os.path.isdir(p) and not os.path.islink(p):
+                    shutil.rmtree(p)
+                else:
+                    os.remove(p)
 
         def ignore(folder, names):
             top = norm(folder) == norm(src)
@@ -188,13 +278,13 @@ def log_lines(log, root, package):
             lines = f.read().splitlines()
     except OSError:
         return []
-    name = os.path.basename(package)
+    name = os.path.basename(package) if package else None
     out = []
     for line in lines:
         s = line.strip()
         if not s or LOG_NOISE.search(s):
             continue
-        if root in s or name in s or LOG_PATTERNS.search(s):
+        if root in s or (name and name in s) or LOG_PATTERNS.search(s):
             out.append(s)
     seen, unique = set(), []
     for s in out:
@@ -204,10 +294,26 @@ def log_lines(log, root, package):
     return unique[:400]
 
 
-def run_unity(unity, copy, package, report, root, log, timeout):
+COMPILE_ERROR = re.compile(r"\berror CS\d{4}\b|Scripts have compiler errors")
+
+
+def compile_errors(log):
+    """The compiler errors in the Unity log, each once."""
+    try:
+        with open(log, encoding="utf-8", errors="replace") as f:
+            lines = [s.strip() for s in f.read().splitlines()]
+    except OSError:
+        return []
+    return list(dict.fromkeys(s for s in lines if COMPILE_ERROR.search(s)))
+
+
+def run_unity(unity, copy, package, report, root, log, timeout, extra=()):
     cmd = [unity, "-batchmode", "-nographics", "-projectPath", copy,
-           "-executeMethod", "AvipackCheck.Report.Run", "-avipackPackage", os.path.abspath(package), "-avipackReport", report, "-avipackRoot", root,
+           "-executeMethod", "AvipackCheck.Report.Run", "-avipackReport", report, "-avipackRoot", root,
            "-logFile", log]  # no -quit: the check exits once the import is done
+    if package:
+        cmd[cmd.index("-avipackReport"):cmd.index("-avipackReport")] = ["-avipackPackage", os.path.abspath(package)]
+    cmd += list(extra)
     print("running " + " ".join(f'"{c}"' if " " in c else c for c in cmd), file=sys.stderr)
     t = time.time()
     try:
@@ -226,6 +332,11 @@ def checks(report, expected, previous):
     def check(name, ok, detail=None):
         out.append({"check": name, "ok": bool(ok), "detail": detail})
 
+    runner = report["runner"]
+    if runner.get("editorVersion"):
+        check(f"the copy is a {runner['editorVersion']} project",
+              runner["projectVersion"]["after"] == runner["editorVersion"], runner["projectVersion"])
+    check("scripts compile", not runner["compileErrors"], runner["compileErrors"][:20])
     assets = {a["path"]: a for a in report["assets"]}
     if expected:
         for e in expected["assets"]:
@@ -308,8 +419,8 @@ def checks(report, expected, previous):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--project", required=True, help="the Unity 2022.3 test project (only read)")
-    ap.add_argument("--package", required=True)
+    ap.add_argument("--project", required=True, help="the Unity test project (only read)")
+    ap.add_argument("--package", help="the package to import (default: none, only open the copy and report)")
     ap.add_argument("--report", help="where to write the report (default: stdout)")
     ap.add_argument("--expected", help="<package>.expected.json from the unity_test_package example")
     ap.add_argument("--previous", help="report of an earlier import into the same copy (reimport check)")
@@ -320,7 +431,10 @@ def main():
     ap.add_argument("--quiet", type=int, default=120,
                     help="seconds Library/ must be unchanged before it is copied (default 120)")
     ap.add_argument("--clean", action="store_true", help="remove the root folder from the copy before importing")
-    ap.add_argument("--unity", help="Unity editor executable (default: AVIPACK_UNITY_2022, else Unity Hub's)")
+    ap.add_argument("--unity", help="Unity editor executable (default: AVIPACK_UNITY_2022 / AVIPACK_UNITY_6, else "
+                                    "Unity Hub's)")
+    ap.add_argument("--unity-version", help="editor version to run, or its start (6000.0.85f2, 6000, 6, 2022.3; "
+                                            "default: the project's)")
     ap.add_argument("--root", default="Assets/Avipack", help="the folder the report covers")
     ap.add_argument("--timeout", type=int, default=3600)
     a = ap.parse_args()
@@ -328,19 +442,12 @@ def main():
     project = os.path.abspath(a.project)
     if not os.path.isdir(os.path.join(project, "Assets")) or not os.path.isdir(os.path.join(project, "ProjectSettings")):
         fail(f"{project} is not a Unity project")
-    if not os.path.isfile(a.package):
+    if a.package and not os.path.isfile(a.package):
         fail(f"no package at {a.package}")
-    copy = os.path.abspath(a.copy or os.path.join(tempfile.gettempdir(), "avipack-unity2022",
-                                                   os.path.basename(project.rstrip("\\/"))))
-    pc, cc = norm(project), norm(copy)
-    if cc == pc or cc.startswith(pc + os.sep) or pc.startswith(cc + os.sep):
-        fail("the copy must be outside the project (Unity never runs on the project itself)")
-    version = project_version(project)
-    unity = a.unity or find_unity(version)
-    if not unity or not os.path.exists(unity):
-        fail(f"no Unity editor found for {version} (pass --unity or set AVIPACK_UNITY_2022)")
-
-    copy_project(project, copy, a.sync, not a.no_library, a.quiet)
+    unity, ed_version, copy, library = setup(project, a.unity, a.unity_version, a.copy, a.no_library)
+    line = version_line(ed_version) or "2022"
+    copy_project(project, copy, a.sync, library, a.quiet)
+    before = project_version(copy)
     if a.clean:
         root = os.path.join(copy, *a.root.split("/"))
         shutil.rmtree(root, ignore_errors=True)
@@ -353,22 +460,29 @@ def main():
     stamp = time.strftime("%Y%m%d-%H%M%S")
     raw = os.path.join(work, f"{stamp}-check.json")
     log = os.path.join(work, f"{stamp}-unity.log")
-    code = run_unity(unity, copy, a.package, raw, a.root, log, a.timeout)
+    extra = unity_args(copy, ed_version)
+    if extra:
+        print(f"the copy is a {before} project: Unity {ed_version} upgrades it on this open", file=sys.stderr)
+    code = run_unity(unity, copy, a.package, raw, a.root, log, a.timeout, extra)
+    errors = compile_errors(log)
     if not os.path.exists(raw):
-        tail = "\n".join(log_lines(log, a.root, a.package)[-40:])
+        tail = "\n".join((errors or log_lines(log, a.root, a.package))[-40:])
         fail(f"Unity wrote no report (exit {code}); log: {log}\n{tail}")
     with open(raw, encoding="utf-8") as f:
         report = json.load(f)
     report["runner"] = {
-        "workflow": "unity2022-batchmode",
+        "workflow": f"unity{line}-batchmode",
         "unity": unity,
+        "editorVersion": ed_version,
         "projectCopy": copy,
-        "package": os.path.abspath(a.package),
+        "projectVersion": {"before": before, "after": project_version(copy)},
+        "package": os.path.abspath(a.package) if a.package else None,
         "exitCode": code,
         "logFile": log,
+        "compileErrors": errors,
     }
     report["importLog"] = log_lines(log, a.root, a.package)
-    report["metaChanges"] = meta_changes(a.package, copy)
+    report["metaChanges"] = meta_changes(a.package, copy) if a.package else []
     expected = previous = None
     if a.expected:
         with open(a.expected, encoding="utf-8") as f:
@@ -376,8 +490,7 @@ def main():
     if a.previous:
         with open(a.previous, encoding="utf-8") as f:
             previous = json.load(f)
-    if expected or previous:
-        report["checks"] = checks(report, expected, previous)
+    report["checks"] = checks(report, expected, previous)
     text = json.dumps(report, indent=1, ensure_ascii=False)
     if a.report:
         with open(a.report, "w", encoding="utf-8") as f:
