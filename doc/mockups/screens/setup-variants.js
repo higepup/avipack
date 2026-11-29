@@ -14,7 +14,7 @@ tabs.variants = { name: "Meshes & variants", html: `
       <div class="it" data-k="variantsBase">Base<small>68 412 ▵</small></div>
       <div class="it cur" data-k="variants">Light<small>29 035 ▵</small></div>
       <div class="it">No hair<small>49 368 ▵</small></div>
-      <span class="add" style="padding:6px 8px">＋ Add variant</span>
+      <span class="add" style="padding:6px 8px">+ Add variant</span>
     </div>
     <div class="detail">
       <div class="card"><div class="head"><b>Light</b>${tip("A variant is the avatar with some meshes decimated or removed. VRChat: a prefab variant of Base; Resonite: its own package. Base is the avatar itself.")}<span class="spacer"></span><span class="x">Delete</span></div>
@@ -46,7 +46,7 @@ tabs.variantsBase = { name: "Base variant", hidden: true, html: `
       <div class="it cur" data-k="variantsBase">Base<small>68 412 ▵</small></div>
       <div class="it" data-k="variants">Light<small>29 035 ▵</small></div>
       <div class="it">No hair<small>49 368 ▵</small></div>
-      <span class="add" style="padding:6px 8px">＋ Add variant</span>
+      <span class="add" style="padding:6px 8px">+ Add variant</span>
     </div>
     <div class="detail">
       <div class="card"><div class="head"><b>Base</b>${tip("The avatar itself. Every variant starts from it.")}</div>

@@ -2,15 +2,15 @@
 tabs.physbones = { name: "PhysBones", html: `
   <div class="split">
     <div class="list card">
-      <div class="it cur">Hair_Front<small>under Head</small></div>
+      <div class="it cur" data-k="physbones">Hair_Front<small>under Head</small></div>
       <div class="it">Hair_Back<small>under Head</small></div>
       <div class="it">Tail_1<small>under Hips</small></div>
       <div class="it">Skirt_F<small>under Hips</small></div>
-      <span class="add" style="padding:6px 8px">＋ Add chain</span>
+      <span class="add" style="padding:6px 8px">+ Add chain</span>
       <div style="border-top:1px solid var(--line);margin:6px 0"></div>
-      <div class="it">Collider: Head<small>sphere</small></div>
+      <div class="it" data-k="physbonesCollider">Collider: Head<small>sphere</small></div>
       <div class="it">Collider: Thigh_L<small>capsule</small></div>
-      <span class="add" style="padding:6px 8px">＋ Add collider</span>
+      <span class="add" style="padding:6px 8px">+ Add collider</span>
     </div>
     <div class="detail">
       <div class="card"><div class="head"><b>Hair_Front</b><span class="muted">changed by you</span><span class="spacer"></span><span class="x">Delete</span></div>
@@ -34,3 +34,21 @@ tabs.physbones = { name: "PhysBones", html: `
       </div>
     </div>
   </div>` };
+
+// A collider selected: edited in the same list as the chains.
+tabs.physbonesCollider = { name: "Collider", hidden: true, html: tabs.physbones.html
+  .replace('<div class="it cur" data-k="physbones">', '<div class="it" data-k="physbones">')
+  .replace('<div class="it" data-k="physbonesCollider">', '<div class="it cur" data-k="physbonesCollider">')
+  .replace(/<div class="detail">[\s\S]*$/, `<div class="detail">
+      <div class="card"><div class="head"><b>Collider: Head</b>${tip("Chains that list this collider can't pass through it.")}<span class="spacer"></span><span class="x">Delete</span></div>
+        <div class="grid">
+          <span class="lbl">Name</span>${txt("Head")}
+          <span class="lbl">Bone</span>${dd("Head", "wide")}
+          <span class="lbl">Shape</span>${seg([["Sphere", true], ["Capsule", false], ["Plane", false, "Resonite has no plane colliders: it is left out there."]])}
+          <span class="lbl">Radius (m)</span>${sl(0.09, "", 0.5, 3)}
+          <span class="lbl">Offset (m)</span>${sl(0, "X", 0.5, 3)}<span></span>${sl(0.06, "Y", 0.5, 3)}<span></span>${sl(0.01, "Z", 0.5, 3)}
+        </div></div>
+      <div class="card"><div class="head"><b>Used by</b></div>
+        <div class="row">${cb(true, "Hair_Front")}${cb(true, "Hair_Back")}${cb(false, "Tail_1")}</div></div>
+    </div>
+  </div>`) };

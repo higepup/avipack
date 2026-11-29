@@ -80,7 +80,8 @@ Built (task 025, `crates/app/src/views/config/`):
     - importance depends on wether its relevant for the user to see if the app detected everything properly, and also to see if the users input effected the generation template and derivation properly.
 
 ## design
-Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html?look=tui`). Built into the app in task 037; what was
+Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`, TUI look only; brought in line with what 037 built
+on 2026-11-29: toggles' "set up toggles myself", the collider editor, Build, Settings and the Painter / reset dialogs). Built into the app in task 037; what was
 built and where it differs from the mockups is under "built" at the end of this section. Decided:
 - **layout**: no project column; projects on a start screen (cards) and in a project menu in the top bar. The open
   project has four tabs: Inputs, Avatar setup, Validation, Build. No Next / Back buttons; only real actions (e.g. "Read
