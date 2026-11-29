@@ -72,6 +72,17 @@ impl View for InputSection {
             ui.weak(state.i18n.tr("inputs-textures-hint"));
             for p in &inputs.textures {
                 ui.horizontal(|ui| {
+                    // Image files get a preview; folders and Painter projects don't.
+                    if avipack_core::textures::ingest::format_of(p).is_some() {
+                        crate::thumbnails::show(
+                            ui,
+                            &state.thumbnails,
+                            p,
+                            state.theme.metrics.thumbnail_size,
+                            palette.error,
+                            &state.i18n,
+                        );
+                    }
                     path_label(ui, state, p);
                     if ui.small_button(state.i18n.tr("inputs-remove")).clicked() {
                         action = Some(Action::Remove(p.clone()));

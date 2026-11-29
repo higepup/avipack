@@ -61,6 +61,14 @@ pub struct Metrics {
     pub progress_width: f32,
     /// Space between the cells of a label / value grid.
     pub grid_spacing: Vec2,
+    /// Starting height of the bottom panel (warnings).
+    pub bottom_panel_height: f32,
+    /// Width of the severity column of the warnings list.
+    pub severity_width: f32,
+    /// Widest a dialog's text runs.
+    pub dialog_width: f32,
+    /// Edge of a texture thumbnail (logical points; decoded at this size times the pixel density).
+    pub thumbnail_size: f32,
 }
 
 impl Default for Metrics {
@@ -74,6 +82,10 @@ impl Default for Metrics {
             section_gap: 12.0,
             progress_width: 240.0,
             grid_spacing: Vec2::new(16.0, 8.0),
+            bottom_panel_height: 180.0,
+            severity_width: 64.0,
+            thumbnail_size: 40.0,
+            dialog_width: 460.0,
         }
     }
 }

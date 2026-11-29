@@ -117,12 +117,17 @@ fn clones_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, meshes: &[St
     c.heading(ui, "config-clones-heading");
     ui.weak(c.tr("config-clones-hint"));
     let mut remove = None;
+    let mut renamed = Vec::new();
     let names: Vec<String> = config.clones.iter().map(|k| k.name.clone()).collect();
     for (i, clone) in config.clones.iter_mut().enumerate() {
         ui.push_id(("clone", i), |ui| {
             ui.horizontal_wrapped(|ui| {
                 let l = ui.label(c.tr("config-clone-name"));
+                let before = clone.name.clone();
                 ui.text_edit_singleline(&mut clone.name).labelled_by(l.id);
+                if clone.name != before {
+                    renamed.push((before, clone.name.clone()));
+                }
                 ui.label(c.tr("config-clone-source"));
                 name_combo(ui, c, "source", &mut clone.source, meshes);
                 let d = decimation_ui(ui, c, "decimate", clone.decimation.clone());
@@ -139,6 +144,14 @@ fn clones_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, meshes: &[St
                 ui.colored_label(c.palette.error, c.tr("config-clone-name-taken"));
             }
         });
+    }
+    // A renamed copy stays removed in the variants that removed it.
+    for (old, new) in renamed {
+        for v in &mut config.variants {
+            if v.removed.remove(&old) {
+                v.removed.insert(new.clone());
+            }
+        }
     }
     if let Some(i) = remove {
         config.clones.remove(i);

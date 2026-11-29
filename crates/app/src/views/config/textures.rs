@@ -38,6 +38,13 @@ fn match_key(m: MatchSource) -> &'static str {
     }
 }
 
+fn role_key(role: TextureRole) -> &'static str {
+    ROLES
+        .iter()
+        .find(|(r, _)| *r == role)
+        .map_or("role-mask", |(_, k)| k)
+}
+
 fn file_name(path: &str) -> String {
     Path::new(path)
         .file_name()
@@ -123,6 +130,21 @@ fn material_ui(
             }
         }
     });
+    // The maps the automatic match uses, as thumbnails.
+    if let Some(a) = c
+        .derived
+        .and_then(|d| d.assignments.iter().find(|a| a.material == material))
+        .filter(|a| !a.maps.is_empty())
+    {
+        ui.horizontal_wrapped(|ui| {
+            for (role, path) in &a.maps {
+                ui.vertical(|ui| {
+                    c.thumbnail(ui, path);
+                    ui.weak(c.tr(role_key(*role)));
+                });
+            }
+        });
+    }
     let mut mode = match assignments.get(material) {
         None => Mode::Automatic,
         Some(a) if a.none => Mode::None,
@@ -185,6 +207,9 @@ fn material_ui(
     for (role, path) in a.maps.iter_mut() {
         ui.push_id(role, |ui| {
             ui.horizontal_wrapped(|ui| {
+                if !path.is_empty() {
+                    c.thumbnail(ui, path);
+                }
                 let mut r = *role;
                 if choice_combo(ui, c, "role", &mut r, &ROLES) {
                     retarget = Some((*role, r));

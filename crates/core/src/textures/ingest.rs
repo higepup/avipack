@@ -17,6 +17,8 @@ use std::fs;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
+use image::DynamicImage;
+
 use crate::derived::{
     ColorSpace, ImageFormat, Severity, Subject, TextureFile, TextureImage, TextureMap, TextureRole,
     TextureSet, TextureSetSource, Warning,
@@ -204,20 +206,40 @@ fn read_all(images: &[(PathBuf, ImageFormat)]) -> Vec<Option<TextureImage>> {
     })
 }
 
-/// Decode one image and analyse its pixels.
-pub fn read_image(path: &Path, format: ImageFormat) -> Option<TextureImage> {
-    let (image, source_depth) = match format {
+/// Decodes an image file (PSD: the flattened composite). Also gives the PSD's bit depth per channel.
+fn decode(path: &Path, format: ImageFormat) -> Result<(DynamicImage, Option<u8>), String> {
+    match format {
         ImageFormat::Psd => {
-            let (image, depth) = psd::decode(&fs::read(path).ok()?).ok()?;
-            (image, Some(depth))
+            let data = fs::read(path).map_err(|e| e.to_string())?;
+            let (image, depth) = psd::decode(&data).map_err(|e| e.to_string())?;
+            Ok((image, Some(depth)))
         }
         _ => {
-            let file = fs::File::open(path).ok()?;
+            let file = fs::File::open(path).map_err(|e| e.to_string())?;
             let reader =
                 image::ImageReader::with_format(BufReader::new(file), decoder_format(format));
-            (reader.decode().ok()?, None)
+            Ok((reader.decode().map_err(|e| e.to_string())?, None))
         }
+    }
+}
+
+/// A small RGBA 8-bit preview of an image file for the UI: at most `max_edge` pixels on its longer side, aspect
+/// kept, never enlarged. Float images (EXR) are clamped to 0-1 as stored. Errors are English technical text.
+pub fn thumbnail(path: &Path, max_edge: u32) -> Result<image::RgbaImage, String> {
+    let format = format_of(path).ok_or_else(|| "not a supported image".to_owned())?;
+    let (image, _) = decode(path, format)?;
+    let edge = max_edge.max(1);
+    let image = if image.width() > edge || image.height() > edge {
+        image.thumbnail(edge, edge)
+    } else {
+        image
     };
+    Ok(image.to_rgba8())
+}
+
+/// Decode one image and analyse its pixels.
+pub fn read_image(path: &Path, format: ImageFormat) -> Option<TextureImage> {
+    let (image, source_depth) = decode(path, format).ok()?;
     let px = analyse(&image);
     let role = path
         .file_stem()

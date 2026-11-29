@@ -477,8 +477,75 @@ fn derive_leaves_a_taken_port_alone() {
     assert_eq!(w.severity, Severity::Error);
     assert_eq!(w.args["port"], port.to_string());
     assert_eq!(w.args["file"], "My Avatar.spp");
+    // Its message also says how to export by hand.
+    assert_eq!(w.args["tool"], "painter");
     assert_eq!(fake.log(), "", "nothing launched");
     drop(squatter);
+}
+
+#[test]
+fn derive_asks_before_painter_opens_and_can_skip_it() {
+    let Some(fake) = fake(&project()) else {
+        return;
+    };
+    let user = tempfile::tempdir().unwrap();
+    let (spp, _) = user_spp(user.path());
+    let cancel = Arc::new(AtomicBool::new(false));
+    let info_on_spp = |d: &DerivedData, code: &str| {
+        d.warnings.iter().any(|w| {
+            w.code == code && w.severity == Severity::Info && w.args["file"] == "My Avatar.spp"
+        })
+    };
+
+    // "Never launch Painter": not started, not asked, an info warning instead.
+    let mut req = derive_request(&fake, &spp);
+    req.never_launch_painter = true;
+    let asked = Arc::new(std::sync::Mutex::new(Vec::<Vec<PathBuf>>::new()));
+    let a = asked.clone();
+    req.confirm_painter = Some(derive::PainterConfirm(Arc::new(move |files| {
+        a.lock().unwrap().push(files.to_vec());
+        false
+    })));
+    let out = derive::run(&req, &cancel, &mut |_, _| {}).unwrap();
+    assert!(
+        info_on_spp(&out.derived, codes::DISABLED),
+        "{}",
+        explain(&fake, &out.derived)
+    );
+    assert!(out.derived.texture_sets.is_empty());
+    assert!(asked.lock().unwrap().is_empty());
+    assert_eq!(fake.log(), "", "nothing launched");
+
+    // Asked with the file, the user skips: not started.
+    req.never_launch_painter = false;
+    let out = derive::run(&req, &cancel, &mut |_, _| {}).unwrap();
+    assert_eq!(*asked.lock().unwrap(), [vec![spp.clone()]]);
+    assert!(info_on_spp(&out.derived, codes::SKIPPED));
+    assert_eq!(fake.log(), "", "nothing launched");
+
+    // The user goes on: exported as usual.
+    req.confirm_painter = Some(derive::PainterConfirm(Arc::new(|_| true)));
+    let out = derive::run(&req, &cancel, &mut |_, _| {}).unwrap();
+    assert_eq!(
+        out.derived.texture_sets.len(),
+        2,
+        "{}",
+        explain(&fake, &out.derived)
+    );
+    assert_eq!(launches(&fake), (1, 1));
+
+    // Cancelled while the question was open (the export is gone from the cache, so it is asked again): the
+    // run stops.
+    let c = cancel.clone();
+    std::fs::remove_dir_all(fake.dir.path().join("cache").join("painter")).unwrap();
+    req.confirm_painter = Some(derive::PainterConfirm(Arc::new(move |_| {
+        c.store(true, std::sync::atomic::Ordering::Relaxed);
+        false
+    })));
+    assert!(matches!(
+        derive::run(&req, &cancel, &mut |_, _| {}),
+        Err(derive::DeriveError::Cancelled)
+    ));
 }
 
 /// The real Painter on a throwaway project it makes itself (see the module docs).
