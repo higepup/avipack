@@ -8,7 +8,7 @@ use avipack_core::config::{
 use eframe::egui;
 
 use super::labels::{EYELIDS, VISEMES};
-use super::{Ctx, choice_combo, remove_button, unit_slider};
+use super::{Ctx, built_for, choice_combo, remove_button, unit_slider};
 
 /// The purpose without its settings, for the combo box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -203,7 +203,13 @@ fn key_row(
                 .on_hover_text(c.tr("config-shape-key-moves-nothing-hint"));
         }
         let mut k = kind(&purpose);
-        if choice_combo(ui, c, "purpose", &mut k, &KINDS) {
+        // Visemes and eyelids are Avatar Descriptor settings: Unity only (a key that has one keeps it).
+        let kinds: Vec<(Kind, &str)> = KINDS
+            .iter()
+            .filter(|(o, _)| c.unity() || *o == k || !matches!(o, Kind::Viseme | Kind::Eyelid))
+            .copied()
+            .collect();
+        if choice_combo(ui, c, "purpose", &mut k, &kinds) {
             purpose = purpose_of(k, config);
         }
         match &mut purpose {
@@ -215,10 +221,12 @@ fn key_row(
             }
             _ => {}
         }
-        if matches!(
-            purpose,
-            ShapeKeyPurpose::Viseme { .. } | ShapeKeyPurpose::Eyelid { .. }
-        ) {
+        if c.unity()
+            && matches!(
+                purpose,
+                ShapeKeyPurpose::Viseme { .. } | ShapeKeyPurpose::Eyelid { .. }
+            )
+        {
             let twice = config
                 .shape_keys
                 .iter()
@@ -274,11 +282,14 @@ fn toggle_settings(ui: &mut egui::Ui, c: &Ctx, t: &mut ShapeKeyToggle) {
         });
     ui.horizontal_wrapped(|ui| {
         ui.checkbox(&mut t.default_on, c.tr("config-starts-on"));
-        ui.checkbox(&mut t.uv_discard, c.tr("config-uv-discard"))
-            .on_hover_text(c.tr("config-uv-discard-hint"));
-        ui.checkbox(&mut t.saved, c.tr("config-saved"))
-            .on_hover_text(c.tr("config-saved-hint"));
+        if c.unity() {
+            ui.checkbox(&mut t.uv_discard, c.tr("config-uv-discard"))
+                .on_hover_text(c.tr("config-uv-discard-hint"));
+            ui.checkbox(&mut t.saved, c.tr("config-saved"))
+                .on_hover_text(c.tr("config-saved-hint"));
+        }
     });
+    built_for(ui, c, &mut t.unity, &mut t.resonite);
 }
 
 fn slider_settings(ui: &mut egui::Ui, c: &Ctx, s: &mut Slider) {
@@ -296,18 +307,23 @@ fn slider_settings(ui: &mut egui::Ui, c: &Ctx, s: &mut Slider) {
             let l = ui.label(c.tr("config-default-value"));
             unit_slider(ui, &mut s.default_value).labelled_by(l.id);
             ui.end_row();
-            let l = ui
-                .label(c.tr("config-resonite-step"))
-                .on_hover_text(c.tr("config-resonite-step-hint"));
-            ui.add(
-                egui::DragValue::new(&mut s.resonite_step)
-                    .speed(0.01)
-                    .range(0.01..=1.0)
-                    .max_decimals(3),
-            )
-            .labelled_by(l.id);
-            ui.end_row();
+            if c.resonite() {
+                let l = ui
+                    .label(c.tr("config-resonite-step"))
+                    .on_hover_text(c.tr("config-resonite-step-hint"));
+                ui.add(
+                    egui::DragValue::new(&mut s.resonite_step)
+                        .speed(0.01)
+                        .range(0.01..=1.0)
+                        .max_decimals(3),
+                )
+                .labelled_by(l.id);
+                ui.end_row();
+            }
         });
-    ui.checkbox(&mut s.saved, c.tr("config-saved"))
-        .on_hover_text(c.tr("config-saved-hint"));
+    if c.unity() {
+        ui.checkbox(&mut s.saved, c.tr("config-saved"))
+            .on_hover_text(c.tr("config-saved-hint"));
+    }
+    built_for(ui, c, &mut s.unity, &mut s.resonite);
 }

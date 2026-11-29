@@ -40,6 +40,14 @@
       "type": "string",
       "default": ""
     },
+    "ownToggles": {
+      "description": "Per platform: the user sets up toggles and sliders there themselves, so none are built for it.",
+      "$ref": "#/$defs/PlatformFlags",
+      "default": {
+        "resonite": false,
+        "unity": false
+      }
+    },
     "physbones": {
       "description": "PhysBone chains (VRChat) / dynamic bone chains (Resonite).",
       "$ref": "#/$defs/PhysBoneConfig",
@@ -62,6 +70,14 @@
       "default": [],
       "items": {
         "$ref": "#/$defs/ShapeKeyConfig"
+      }
+    },
+    "targets": {
+      "description": "The platforms the project is built for (at least one).",
+      "$ref": "#/$defs/Targets",
+      "default": {
+        "resonite": true,
+        "unity": true
       }
     },
     "textures": {
@@ -442,6 +458,23 @@
       },
       "additionalProperties": false
     },
+    "PlatformFlags": {
+      "description": "One yes / no per platform.",
+      "type": "object",
+      "properties": {
+        "resonite": {
+          "description": "Resonite.",
+          "type": "boolean",
+          "default": false
+        },
+        "unity": {
+          "description": "Unity (VRChat).",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
     "ResoniteConfig": {
       "description": "Resonite-only settings.",
       "type": "object",
@@ -606,6 +639,11 @@
               "format": "float",
               "default": 1.0
             },
+            "resonite": {
+              "description": "Built for Resonite; left out there, its start state is kept.",
+              "type": "boolean",
+              "default": true
+            },
             "saved": {
               "description": "Keep the state across worlds and avatar changes (VRChat saved parameter).",
               "type": "boolean",
@@ -614,6 +652,11 @@
             "type": {
               "type": "string",
               "const": "toggle"
+            },
+            "unity": {
+              "description": "Built for Unity; left out there, its start state is kept (doc/config.md, excluding toggles).",
+              "type": "boolean",
+              "default": true
             },
             "uvDiscard": {
               "description": "Also hide the faces this key moves with Poiyomi UV tile discard while the key is applied (Unity only).",
@@ -646,6 +689,11 @@
               "type": "string",
               "default": ""
             },
+            "resonite": {
+              "description": "Built for Resonite; left out there, the key stays at its start value.",
+              "type": "boolean",
+              "default": true
+            },
             "resoniteStep": {
               "description": "Resonite only: step of the cycling value per press (doc/mapping.md, sliders).",
               "type": "number",
@@ -660,6 +708,11 @@
             "type": {
               "type": "string",
               "const": "slider"
+            },
+            "unity": {
+              "description": "Built for Unity; left out there, the key stays at its start value (doc/config.md, excluding toggles).",
+              "type": "boolean",
+              "default": true
             }
           },
           "additionalProperties": false,
@@ -668,6 +721,37 @@
           ]
         }
       ]
+    },
+    "Targets": {
+      "description": "The platforms the project is built for (doc/config.md, targets): Unity, Resonite or both (the default), never\nneither; a file with both off is refused when read. A target that is off generates nothing and skips what only\nit needs.",
+      "type": "object",
+      "properties": {
+        "resonite": {
+          "description": "Build for Resonite.",
+          "type": "boolean",
+          "default": true
+        },
+        "unity": {
+          "description": "Build for Unity (VRChat).",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": false,
+      "not": {
+        "properties": {
+          "resonite": {
+            "const": false
+          },
+          "unity": {
+            "const": false
+          }
+        },
+        "required": [
+          "unity",
+          "resonite"
+        ]
+      }
     },
     "TextureAssignment": {
       "description": "A user's texture choice for one material.",
@@ -777,8 +861,18 @@
           "type": "string",
           "default": ""
         },
+        "resonite": {
+          "description": "Built for Resonite; left out there, its start state is kept.",
+          "type": "boolean",
+          "default": true
+        },
         "saved": {
           "description": "Keep the state across worlds and avatar changes (VRChat saved parameter).",
+          "type": "boolean",
+          "default": true
+        },
+        "unity": {
+          "description": "Built for Unity; left out there, its start state is kept (doc/config.md, excluding toggles).",
           "type": "boolean",
           "default": true
         }
@@ -908,12 +1002,12 @@
           "uniqueItems": true
         },
         "resonite": {
-          "description": "Produce this variant for Resonite.",
+          "description": "Produce this variant for Resonite (only when the project's targets have Resonite).",
           "type": "boolean",
           "default": true
         },
         "toggleDefaults": {
-          "description": "Toggle label (or shape key toggle `<mesh>/<key>`) -> starts on. Not listed = base default.",
+          "description": "Toggle label (or shape key toggle `<mesh>/<key>`) -> starts on. Not listed = base default. Only used on\nthe platforms the toggle is built for.",
           "type": "object",
           "additionalProperties": {
             "type": "boolean"
@@ -921,7 +1015,7 @@
           "default": {}
         },
         "unity": {
-          "description": "Produce this variant for Unity.",
+          "description": "Produce this variant for Unity (only when the project's targets have Unity).",
           "type": "boolean",
           "default": true
         }

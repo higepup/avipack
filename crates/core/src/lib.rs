@@ -6,6 +6,7 @@ pub mod model;
 pub mod painter;
 pub mod rules;
 pub mod storage;
+pub mod targets;
 pub mod textures;
 pub mod tools;
 pub mod unity;

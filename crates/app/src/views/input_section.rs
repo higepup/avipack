@@ -1,13 +1,15 @@
 use std::path::PathBuf;
 
+use avipack_core::config::Platform;
 use eframe::egui;
 
 use super::{View, file_dialog, path_label};
 use crate::inputs::{MODEL_EXTENSIONS, Role, TEXTURE_EXTENSIONS, is_unity_project};
 use crate::state::AppState;
 
-/// The project's inputs (doc/ui.md, user input section): model (required), textures, Unity project, and the
-/// button that derives from them. Files can also be dropped anywhere on the window (see `main.rs`).
+/// The project's inputs (doc/ui.md, user input section): model (required), textures, Unity project (only when the
+/// project is built for Unity), and the button that derives from them. Files can also be dropped anywhere on the
+/// window (see `main.rs`).
 #[derive(Default)]
 pub struct InputSection;
 
@@ -107,9 +109,11 @@ impl View for InputSection {
                     action = Some(Action::Add(Role::Texture, vec![dir]));
                 }
             });
+            // Unity project: only read for Unity; while Unity is off it is kept but not shown.
+            if !open.targets().has(Platform::Unity) {
+                return;
+            }
             ui.add_space(gap);
-
-            // Unity project
             ui.horizontal(|ui| {
                 ui.strong(state.i18n.tr("inputs-unity"));
                 ui.weak(state.i18n.tr("inputs-optional"));

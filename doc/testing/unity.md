@@ -12,6 +12,7 @@ produce the same report, written by the same editor script.
 | `crates/core/examples/unity_project_read.rs` | runs the Unity project reader (015) on a folder and prints the result |
 | `test/unity2022/import_check.py` | the workflow for both editors: copy the project, import in batchmode, report, checks |
 | `crates/core/tests/unity2022_import.rs` | the workflow as opt-in tests: `AVIPACK_UNITY2022_PROJECT` (2022.3), `AVIPACK_UNITY6_PROJECT` (Unity 6) |
+| `test/unity2022/reference_build.py`, `test/unity2022/Editor/AvipackReference.cs` | the reference avatar (task 036): Unity builds the prefabs, materials and components 018 / 019 copy their formats from, written as fixtures to `crates/core/tests/fixtures/unity2022-reference` |
 
 ## unity 2022.3 (batchmode)
 ```
@@ -40,6 +41,24 @@ python test/unity2022/import_check.py --project <test project> --package <out>/a
   the run failed
 - reimport check: build `--variant 2` (same paths, other text and pixels) and import it after variant 1 with
   `--previous v1.json`
+
+## reference avatar (2022.3, batchmode)
+```
+cargo run -p avipack-core --example unity_test_package -- <out> --reference
+python test/unity2022/reference_build.py --project <test project> --package <out>/avipack-reference.unitypackage
+```
+- the same copy and copy rules as the import check (`--copy`, `--sync`, `--no-library`, `--quiet`); in the copy
+  `Assets/Avipack` is replaced by the package's files (extracted, so Unity imports them on start), plus a
+  generation 1 copy of the FBX with the app's name table and a hand-written minimal material
+- Unity runs `AvipackReference.Builder.Run` with `-quit` (no package import, so `-quit` is fine): materials, the base
+  prefab (variant of the FBX with descriptor, PhysBone, colliders, VRCFury toggle and slider) and its variant (overrides,
+  a removed GameObject), the same on the generation 1 FBX, and the file id checks. ~15-50 s on a copy with `Library/`
+- the fixtures folder is rewritten: `Assets/Avipack/**` (FBX copies and the minimal material left out), the `.meta`
+  of every script / DLL / shader / texture the prefabs and materials reference, a stub of the Poiyomi shader (name
+  line only), the dependencies' `package.json`, `ProjectVersion.txt`, and `reference.json` (Unity's report plus the
+  runner's hash search and id-rule checks). Unity picks new random object ids and material GUIDs on every run, so
+  a rebuild changes most lines of the fixtures; the tests don't depend on them
+- what was found: doc/unity_formats.md
 
 ## unity 6 (batchmode)
 Task 027: the same script and report, with `--unity-version`:
@@ -91,10 +110,11 @@ JSON, `formatVersion` 1. Paths are project paths (`Assets/...`), GUIDs 32 hex di
 | `textAssets[]` | `path`, `guid`, `text` |
 | `missingScripts` | missing scripts in all prefabs under `root` |
 | `checkLog[]` | warnings and errors Unity logged while the report was made (`type`, `message`) |
-| `runner` | written by the workflow: `workflow` (`unity2022-batchmode` / `unity6-mcp`), `unity`, `projectCopy`, `package`, `exitCode`, `logFile` |
+| `dependencies` | what Unity loaded of the VRChat SDK, VRCFury and Poiyomi: `assemblies[]` (`name`, `version`), `types` (key type -> its assembly, null when missing), `shaders` (Poiyomi Toon: `supported`, `hasErrors`, `path`) |
+| `runner` | written by the workflow: `workflow` (`unity2022-batchmode` / `unity6-batchmode`), `unity`, `editorVersion`, `projectCopy`, `projectVersion` (`before` / `after` the run), `package` (null for an open only), `exitCode`, `logFile`, `compileErrors[]` |
 | `importLog[]` | lines of Unity's log about the import (errors, warnings, the root, the package name) |
 | `metaChanges[]` | per package asset whose `.meta` in the project differs from the package's: `path`, `guid`, `diff` (unified diff lines, package -> project) or `missing` |
-| `checks[]` | with `--expected` / `--previous`: `check`, `ok`, `detail` |
+| `checks[]` | always: the copy is a project of the editor's version, scripts compile; with `--expected` / `--previous` also the import checks: `check`, `ok`, `detail` |
 
 ## results
 See the task files (015, 016, 017, 028) and doc/app_control.md for what the checks found.

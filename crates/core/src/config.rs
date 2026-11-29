@@ -25,6 +25,10 @@ pub struct AvatarConfig {
     pub format_version: u32,
     /// Avatar name: Unity folder `Assets/<app>/<name>`, package file names.
     pub name: String,
+    /// The platforms the project is built for (at least one).
+    pub targets: Targets,
+    /// Per platform: the user sets up toggles and sliders there themselves, so none are built for it.
+    pub own_toggles: PlatformFlags,
     /// Meshes picked automatically for export that the user turned off.
     pub excluded_meshes: Vec<String>,
     /// What each shape key is used for. Keys not listed are unassigned.
@@ -50,6 +54,8 @@ impl Default for AvatarConfig {
         Self {
             format_version: FORMAT_VERSION,
             name: String::new(),
+            targets: Targets::BOTH,
+            own_toggles: PlatformFlags::NONE,
             excluded_meshes: Vec::new(),
             shape_keys: Vec::new(),
             toggles: Vec::new(),
@@ -72,6 +78,159 @@ impl AvatarConfig {
     /// Write `avatar.json` (pretty-printed).
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).expect("config always serializes")
+    }
+}
+
+// ---------------------------------------------------------------- targets
+
+/// A platform the avatar is built for.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum Platform {
+    /// Unity (VRChat): the `.unitypackage`.
+    Unity,
+    /// Resonite: one `.resonitepackage` per variant.
+    Resonite,
+}
+
+impl Platform {
+    /// Both platforms, Unity first.
+    pub const ALL: [Platform; 2] = [Platform::Unity, Platform::Resonite];
+}
+
+/// One yes / no per platform.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct PlatformFlags {
+    /// Unity (VRChat).
+    pub unity: bool,
+    /// Resonite.
+    pub resonite: bool,
+}
+
+impl PlatformFlags {
+    /// Off for both.
+    pub const NONE: Self = Self {
+        unity: false,
+        resonite: false,
+    };
+
+    /// The value for `platform`.
+    pub fn get(self, platform: Platform) -> bool {
+        match platform {
+            Platform::Unity => self.unity,
+            Platform::Resonite => self.resonite,
+        }
+    }
+
+    /// Sets the value for `platform`.
+    pub fn set(&mut self, platform: Platform, on: bool) {
+        match platform {
+            Platform::Unity => self.unity = on,
+            Platform::Resonite => self.resonite = on,
+        }
+    }
+}
+
+/// The platforms the project is built for (doc/config.md, targets): Unity, Resonite or both (the default), never
+/// neither; a file with both off is refused when read. A target that is off generates nothing and skips what only
+/// it needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", try_from = "TargetsFile")]
+#[schemars(extend("not" = {
+    "required": ["unity", "resonite"],
+    "properties": {"unity": {"const": false}, "resonite": {"const": false}}
+}))]
+pub struct Targets {
+    unity: bool,
+    resonite: bool,
+}
+
+/// `targets` as written in the file (at least one on), checked into [`Targets`].
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+struct TargetsFile {
+    /// Build for Unity (VRChat).
+    unity: bool,
+    /// Build for Resonite.
+    resonite: bool,
+}
+
+impl Default for TargetsFile {
+    fn default() -> Self {
+        Self {
+            unity: true,
+            resonite: true,
+        }
+    }
+}
+
+/// Why a `targets` value with both platforms off is refused.
+pub const NO_TARGET: &str = "targets: at least one of unity and resonite must be on";
+
+impl TryFrom<TargetsFile> for Targets {
+    type Error = &'static str;
+
+    fn try_from(f: TargetsFile) -> Result<Self, Self::Error> {
+        Targets::new(f.unity, f.resonite).ok_or(NO_TARGET)
+    }
+}
+
+impl Default for Targets {
+    fn default() -> Self {
+        Self::BOTH
+    }
+}
+
+impl Targets {
+    /// Unity and Resonite.
+    pub const BOTH: Self = Self {
+        unity: true,
+        resonite: true,
+    };
+
+    /// `None` when both are off.
+    pub fn new(unity: bool, resonite: bool) -> Option<Self> {
+        (unity || resonite).then_some(Self { unity, resonite })
+    }
+
+    /// Only `platform`.
+    pub fn only(platform: Platform) -> Self {
+        Self {
+            unity: platform == Platform::Unity,
+            resonite: platform == Platform::Resonite,
+        }
+    }
+
+    /// Whether the project is built for `platform`.
+    pub fn has(self, platform: Platform) -> bool {
+        match platform {
+            Platform::Unity => self.unity,
+            Platform::Resonite => self.resonite,
+        }
+    }
+
+    /// The platforms that are on, Unity first.
+    pub fn platforms(self) -> impl Iterator<Item = Platform> {
+        Platform::ALL.into_iter().filter(move |p| self.has(*p))
+    }
+
+    /// Turns `platform` on or off. Turning off the last one that is on is refused: returns false and nothing
+    /// changes.
+    pub fn set(&mut self, platform: Platform, on: bool) -> bool {
+        let (unity, resonite) = match platform {
+            Platform::Unity => (on, self.resonite),
+            Platform::Resonite => (self.unity, on),
+        };
+        match Self::new(unity, resonite) {
+            Some(t) => {
+                *self = t;
+                true
+            }
+            None => false,
+        }
     }
 }
 
@@ -204,6 +363,10 @@ pub struct ShapeKeyToggle {
     pub uv_discard: bool,
     /// Keep the state across worlds and avatar changes (VRChat saved parameter).
     pub saved: bool,
+    /// Built for Unity; left out there, its start state is kept (doc/config.md, excluding toggles).
+    pub unity: bool,
+    /// Built for Resonite; left out there, its start state is kept.
+    pub resonite: bool,
 }
 
 impl Default for ShapeKeyToggle {
@@ -216,6 +379,8 @@ impl Default for ShapeKeyToggle {
             default_on: false,
             uv_discard: false,
             saved: true,
+            unity: true,
+            resonite: true,
         }
     }
 }
@@ -234,6 +399,10 @@ pub struct Slider {
     pub resonite_step: f32,
     /// Keep the value across worlds and avatar changes (VRChat saved parameter).
     pub saved: bool,
+    /// Built for Unity; left out there, the key stays at its start value (doc/config.md, excluding toggles).
+    pub unity: bool,
+    /// Built for Resonite; left out there, the key stays at its start value.
+    pub resonite: bool,
 }
 
 impl Default for Slider {
@@ -244,6 +413,8 @@ impl Default for Slider {
             default_value: 0.0,
             resonite_step: 0.1,
             saved: true,
+            unity: true,
+            resonite: true,
         }
     }
 }
@@ -268,6 +439,12 @@ pub struct Toggle {
     /// Keep the state across worlds and avatar changes (VRChat saved parameter).
     #[serde(default = "yes")]
     pub saved: bool,
+    /// Built for Unity; left out there, its start state is kept (doc/config.md, excluding toggles).
+    #[serde(default = "yes")]
+    pub unity: bool,
+    /// Built for Resonite; left out there, its start state is kept.
+    #[serde(default = "yes")]
+    pub resonite: bool,
     /// What changes when the toggle is on.
     pub actions: Vec<ToggleAction>,
 }
@@ -356,13 +533,14 @@ pub struct Variant {
     /// package, removed from the Unity prefab variant). A clone whose source is removed is shown in its place.
     #[serde(default)]
     pub removed: BTreeSet<String>,
-    /// Toggle label (or shape key toggle `<mesh>/<key>`) -> starts on. Not listed = base default.
+    /// Toggle label (or shape key toggle `<mesh>/<key>`) -> starts on. Not listed = base default. Only used on
+    /// the platforms the toggle is built for.
     #[serde(default)]
     pub toggle_defaults: BTreeMap<String, bool>,
-    /// Produce this variant for Unity.
+    /// Produce this variant for Unity (only when the project's targets have Unity).
     #[serde(default = "yes")]
     pub unity: bool,
-    /// Produce this variant for Resonite.
+    /// Produce this variant for Resonite (only when the project's targets have Resonite).
     #[serde(default = "yes")]
     pub resonite: bool,
 }
@@ -371,6 +549,15 @@ impl Variant {
     /// Whether a mesh or clone is in this variant (not removed).
     pub fn keeps(&self, name: &str) -> bool {
         !self.removed.contains(name)
+    }
+
+    /// The variant's own choice for `platform`; the project's targets decide too
+    /// ([`AvatarConfig::builds_variant`]).
+    pub fn wants(&self, platform: Platform) -> bool {
+        match platform {
+            Platform::Unity => self.unity,
+            Platform::Resonite => self.resonite,
+        }
     }
 }
 

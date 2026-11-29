@@ -1,0 +1,6095 @@
+{
+ "unityVersion": "2022.3.22f1",
+ "fbx": [
+  {
+   "name": "AvipackReference",
+   "type": "Animator",
+   "classId": 95,
+   "fileId": 5866666021909216657,
+   "path": "AvipackReference"
+  },
+  {
+   "name": "AvipackReferenceAvatar",
+   "type": "Avatar",
+   "classId": 90,
+   "fileId": 9000000,
+   "path": null
+  },
+  {
+   "name": "AvipackReference",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 919132149155446097,
+   "path": "AvipackReference"
+  },
+  {
+   "name": "Armature",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 7036213049465896255,
+   "path": "AvipackReference/Armature"
+  },
+  {
+   "name": "Hips",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 827075974287967996,
+   "path": "AvipackReference/Armature/Hips"
+  },
+  {
+   "name": "Spine",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -3646755201719406309,
+   "path": "AvipackReference/Armature/Hips/Spine"
+  },
+  {
+   "name": "Chest",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -2779099152873015741,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest"
+  },
+  {
+   "name": "Neck",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -8762423664317599877,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck"
+  },
+  {
+   "name": "Head",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -5548412226312336519,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head"
+  },
+  {
+   "name": "Eye.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 5449265410073220988,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L"
+  },
+  {
+   "name": "Eye.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -8401335028123077872,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R"
+  },
+  {
+   "name": "Shoulder.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 3157846473767953822,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L"
+  },
+  {
+   "name": "UpperArm.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -7679540758901485699,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L"
+  },
+  {
+   "name": "LowerArm.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 9085285697772887904,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L"
+  },
+  {
+   "name": "Hand.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -1484716496068662861,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L"
+  },
+  {
+   "name": "Shoulder.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 4621520244178759024,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R"
+  },
+  {
+   "name": "UpperArm.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -6487304357528494814,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R"
+  },
+  {
+   "name": "LowerArm.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -2262911460155868577,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R"
+  },
+  {
+   "name": "Hand.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -7973255722374499248,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R"
+  },
+  {
+   "name": "Tail",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 4586039736421774195,
+   "path": "AvipackReference/Armature/Hips/Tail"
+  },
+  {
+   "name": "Tail.001",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 6687545001259741124,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001"
+  },
+  {
+   "name": "Tail.002",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -6291212237205645382,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002"
+  },
+  {
+   "name": "UpperLeg.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 2458549394558566515,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L"
+  },
+  {
+   "name": "LowerLeg.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -7683566872636506626,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L"
+  },
+  {
+   "name": "Foot.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -7159616866586388136,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L"
+  },
+  {
+   "name": "Toes.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 1492314205592868631,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L"
+  },
+  {
+   "name": "UpperLeg.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -6498319400127398643,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R"
+  },
+  {
+   "name": "LowerLeg.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -418777569730521560,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R"
+  },
+  {
+   "name": "Foot.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -3731243173257652313,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R"
+  },
+  {
+   "name": "Toes.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -8990781048701285253,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R"
+  },
+  {
+   "name": "Body",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 635547659545568360,
+   "path": "AvipackReference/Body"
+  },
+  {
+   "name": "Glasses",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -7730075261853647636,
+   "path": "AvipackReference/Glasses"
+  },
+  {
+   "name": "Hat",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 8699652204047898494,
+   "path": "AvipackReference/Hat"
+  },
+  {
+   "name": "Body",
+   "type": "Mesh",
+   "classId": 43,
+   "fileId": 2959467708922500008,
+   "path": null
+  },
+  {
+   "name": "Glasses",
+   "type": "Mesh",
+   "classId": 43,
+   "fileId": 8485970674117699935,
+   "path": null
+  },
+  {
+   "name": "Hat",
+   "type": "Mesh",
+   "classId": 43,
+   "fileId": 6657998009922166292,
+   "path": null
+  },
+  {
+   "name": "Body",
+   "type": "SkinnedMeshRenderer",
+   "classId": 137,
+   "fileId": 1630794972795428178,
+   "path": "AvipackReference/Body"
+  },
+  {
+   "name": "Glasses",
+   "type": "SkinnedMeshRenderer",
+   "classId": 137,
+   "fileId": -5131445308505392996,
+   "path": "AvipackReference/Glasses"
+  },
+  {
+   "name": "Hat",
+   "type": "SkinnedMeshRenderer",
+   "classId": 137,
+   "fileId": -150009337949190703,
+   "path": "AvipackReference/Hat"
+  },
+  {
+   "name": "AvipackReference",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -8679921383154817045,
+   "path": "AvipackReference"
+  },
+  {
+   "name": "Armature",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 8879528566716807029,
+   "path": "AvipackReference/Armature"
+  },
+  {
+   "name": "Hips",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 3742407835892290726,
+   "path": "AvipackReference/Armature/Hips"
+  },
+  {
+   "name": "Spine",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -9162484748627739507,
+   "path": "AvipackReference/Armature/Hips/Spine"
+  },
+  {
+   "name": "Chest",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -1122314837758968419,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest"
+  },
+  {
+   "name": "Neck",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -4073110492322382985,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck"
+  },
+  {
+   "name": "Head",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 747969231759637169,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head"
+  },
+  {
+   "name": "Eye.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -5395846097074557702,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L"
+  },
+  {
+   "name": "Eye.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -4052108270035828034,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R"
+  },
+  {
+   "name": "Shoulder.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -6427483785538342433,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L"
+  },
+  {
+   "name": "UpperArm.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 3773856612548595595,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L"
+  },
+  {
+   "name": "LowerArm.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -4246920798111629157,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L"
+  },
+  {
+   "name": "Hand.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 5235542580789859519,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L"
+  },
+  {
+   "name": "Shoulder.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -1428179647602974810,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R"
+  },
+  {
+   "name": "UpperArm.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 5724407623402997480,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R"
+  },
+  {
+   "name": "LowerArm.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 528181330172085895,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R"
+  },
+  {
+   "name": "Hand.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 7522600799279593986,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R"
+  },
+  {
+   "name": "Tail",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 902978311734085834,
+   "path": "AvipackReference/Armature/Hips/Tail"
+  },
+  {
+   "name": "Tail.001",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 8641570062914628922,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001"
+  },
+  {
+   "name": "Tail.002",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -44918261370410283,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002"
+  },
+  {
+   "name": "UpperLeg.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -7868354344384828363,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L"
+  },
+  {
+   "name": "LowerLeg.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -4066140993138187107,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L"
+  },
+  {
+   "name": "Foot.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -6031793551388877028,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L"
+  },
+  {
+   "name": "Toes.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -5971786079282005859,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L"
+  },
+  {
+   "name": "UpperLeg.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 452720090720547876,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R"
+  },
+  {
+   "name": "LowerLeg.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 3380230681535722102,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R"
+  },
+  {
+   "name": "Foot.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -3423346138827056127,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R"
+  },
+  {
+   "name": "Toes.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 5934733251282193383,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R"
+  },
+  {
+   "name": "Body",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 4167280743394806330,
+   "path": "AvipackReference/Body"
+  },
+  {
+   "name": "Glasses",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -6006928074563761097,
+   "path": "AvipackReference/Glasses"
+  },
+  {
+   "name": "Hat",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -2239965893361130109,
+   "path": "AvipackReference/Hat"
+  }
+ ],
+ "materials": [
+  {
+   "path": "Assets/Avipack/AvipackReference/Materials/Body.mat",
+   "guid": "d75774a70e3b6d84d9ba389f5e23b8cb",
+   "shader": ".poiyomi/Poiyomi Toon",
+   "renderQueue": 2450,
+   "renderType": "TransparentCutout",
+   "keywords": [
+    "VIGNETTE_MASKED",
+    "_EMISSION",
+    "_LIGHTINGMODE_FLAT",
+    "_RIM2STYLE_POIYOMI",
+    "_RIMSTYLE_POIYOMI",
+    "_STOCHASTICMODE_DELIOT_HEITZ",
+    "_STYLIZEDREFLECTIONMODE_UNITYCHAN"
+   ],
+   "savedFloats": 3902,
+   "savedTextures": 147
+  },
+  {
+   "path": "Assets/Avipack/AvipackReference/Materials/Hat.mat",
+   "guid": "da6208abdadfe484fa5460399f456513",
+   "shader": ".poiyomi/Poiyomi Toon",
+   "renderQueue": 2000,
+   "renderType": "Opaque",
+   "keywords": [
+    "VIGNETTE_MASKED",
+    "_LIGHTINGMODE_FLAT",
+    "_RIM2STYLE_POIYOMI",
+    "_RIMSTYLE_POIYOMI",
+    "_STOCHASTICMODE_DELIOT_HEITZ",
+    "_STYLIZEDREFLECTIONMODE_UNITYCHAN"
+   ],
+   "savedFloats": 3902,
+   "savedTextures": 147
+  },
+  {
+   "path": "Assets/Avipack/AvipackReference/Materials/Glasses.mat",
+   "guid": "4f76af85a6578ea419b1e45fc6318d62",
+   "shader": ".poiyomi/Poiyomi Toon",
+   "renderQueue": 3000,
+   "renderType": "Transparent",
+   "keywords": [
+    "VIGNETTE_MASKED",
+    "_LIGHTINGMODE_FLAT",
+    "_RIM2STYLE_POIYOMI",
+    "_RIMSTYLE_POIYOMI",
+    "_STOCHASTICMODE_DELIOT_HEITZ",
+    "_STYLIZEDREFLECTIONMODE_UNITYCHAN"
+   ],
+   "savedFloats": 3902,
+   "savedTextures": 147
+  }
+ ],
+ "minimalMaterial": {
+  "loaded": true,
+  "shader": ".poiyomi/Poiyomi Toon",
+  "shaderSupported": true,
+  "renderQueue": 2450,
+  "renderType": "TransparentCutout",
+  "mainTex": "Assets/Avipack/AvipackReference/Textures/Body_BaseColor.png",
+  "color": [
+   1,
+   0.5,
+   0.5,
+   1
+  ],
+  "floats": {
+   "_Mode": {
+    "value": 1,
+    "shaderDefault": 0
+   },
+   "_Cull": {
+    "value": 0,
+    "shaderDefault": 2
+   },
+   "_Cutoff": {
+    "value": 0.4000000059604645,
+    "shaderDefault": 0.5
+   },
+   "_BumpScale": {
+    "value": 1,
+    "shaderDefault": 1
+   },
+   "_EnableEmission": {
+    "value": 0,
+    "shaderDefault": 0
+   },
+   "_ZWrite": {
+    "value": 1,
+    "shaderDefault": 1
+   },
+   "_SrcBlend": {
+    "value": 1,
+    "shaderDefault": 1
+   },
+   "_DstBlend": {
+    "value": 0,
+    "shaderDefault": 0
+   },
+   "_AlphaForceOpaque": {
+    "value": 1,
+    "shaderDefault": 1
+   }
+  },
+  "toonRamp": null,
+  "toonRampDefault": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Defaults/T_Default_SR.png",
+  "keywords": [
+   "VIGNETTE_MASKED",
+   "_LIGHTINGMODE_FLAT",
+   "_RIM2STYLE_POIYOMI",
+   "_RIMSTYLE_POIYOMI",
+   "_STOCHASTICMODE_DELIOT_HEITZ",
+   "_STYLIZEDREFLECTIONMODE_UNITYCHAN"
+  ],
+  "fileUnchanged": false
+ },
+ "prefabs": [
+  {
+   "path": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+   "guid": "06377556630787543ae98e30f7aa71f4",
+   "assetType": "Variant",
+   "source": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+   "missingScripts": 0,
+   "objects": [
+    {
+     "path": "AvipackReference",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8517234809007436150,
+     "targetObjectId": 8517234809007436150,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 919132149155446097
+    },
+    {
+     "path": "AvipackReference",
+     "type": "UnityEngine.Transform",
+     "localFileId": 9041146960283347916,
+     "targetObjectId": 9041146960283347916,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -8679921383154817045
+    },
+    {
+     "path": "AvipackReference",
+     "type": "UnityEngine.Animator",
+     "localFileId": 3141462597727383990,
+     "targetObjectId": 3141462597727383990,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 5866666021909216657
+    },
+    {
+     "path": "AvipackReference",
+     "type": "VRC.SDK3.Avatars.Components.VRCAvatarDescriptor",
+     "localFileId": 8634703682990854705,
+     "targetObjectId": 8634703682990854705,
+     "targetPrefabId": 0,
+     "sourceAsset": null,
+     "sourceFileId": 0
+    },
+    {
+     "path": "AvipackReference",
+     "type": "VF.Model.VRCFury",
+     "localFileId": 5866172606044430590,
+     "targetObjectId": 5866172606044430590,
+     "targetPrefabId": 0,
+     "sourceAsset": null,
+     "sourceFileId": 0
+    },
+    {
+     "path": "AvipackReference",
+     "type": "VF.Model.VRCFury",
+     "localFileId": 8424981269958931365,
+     "targetObjectId": 8424981269958931365,
+     "targetPrefabId": 0,
+     "sourceAsset": null,
+     "sourceFileId": 0
+    },
+    {
+     "path": "AvipackReference/Armature",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 1970188782847537432,
+     "targetObjectId": 1970188782847537432,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 7036213049465896255
+    },
+    {
+     "path": "AvipackReference/Armature",
+     "type": "UnityEngine.Transform",
+     "localFileId": 128438423619992402,
+     "targetObjectId": 128438423619992402,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 8879528566716807029
+    },
+    {
+     "path": "AvipackReference/Armature/Hips",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8180928396239702747,
+     "targetObjectId": 8180928396239702747,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 827075974287967996
+    },
+    {
+     "path": "AvipackReference/Armature/Hips",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5268532230682597505,
+     "targetObjectId": 5268532230682597505,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 3742407835892290726
+    },
+    {
+     "path": "AvipackReference/Armature/Hips",
+     "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBoneCollider",
+     "localFileId": 1292569176569655817,
+     "targetObjectId": 1292569176569655817,
+     "targetPrefabId": 0,
+     "sourceAsset": null,
+     "sourceFileId": 0
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 4005456300149521724,
+     "targetObjectId": 4005456300149521724,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -3646755201719406309
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine",
+     "type": "UnityEngine.Transform",
+     "localFileId": 8802974409639604394,
+     "targetObjectId": 8802974409639604394,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -9162484748627739507
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 2566077844343880292,
+     "targetObjectId": 2566077844343880292,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -2779099152873015741
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest",
+     "type": "UnityEngine.Transform",
+     "localFileId": 765223425425682874,
+     "targetObjectId": 765223425425682874,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -1122314837758968419
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8977851249750221660,
+     "targetObjectId": 8977851249750221660,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -8762423664317599877
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck",
+     "type": "UnityEngine.Transform",
+     "localFileId": 4434714851188864848,
+     "targetObjectId": 4434714851188864848,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -4073110492322382985
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 5328380980326549342,
+     "targetObjectId": 5328380980326549342,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -5548412226312336519
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head",
+     "type": "UnityEngine.Transform",
+     "localFileId": 8111950718010898070,
+     "targetObjectId": 8111950718010898070,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 747969231759637169
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 3561657067520072539,
+     "targetObjectId": 3561657067520072539,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 5449265410073220988
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5759040349754794205,
+     "targetObjectId": 5759040349754794205,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -5395846097074557702
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8185948123564785463,
+     "targetObjectId": 8185948123564785463,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -8401335028123077872
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 4410755491305639577,
+     "targetObjectId": 4410755491305639577,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -4052108270035828034
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 5845899487135885753,
+     "targetObjectId": 5845899487135885753,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 3157846473767953822
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6646996057724075512,
+     "targetObjectId": 6646996057724075512,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -6427483785538342433
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8043121489936696154,
+     "targetObjectId": 8043121489936696154,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -7679540758901485699
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5669271788073255852,
+     "targetObjectId": 5669271788073255852,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 3773856612548595595
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 353331409878209351,
+     "targetObjectId": 353331409878209351,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 9085285697772887904
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 4611063928252878012,
+     "targetObjectId": 4611063928252878012,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -4246920798111629157
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 1267508250498950548,
+     "targetObjectId": 1267508250498950548,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -1484716496068662861
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 3628282834266790040,
+     "targetObjectId": 3628282834266790040,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 5235542580789859519
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 4238118225247396183,
+     "targetObjectId": 4238118225247396183,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 4621520244178759024
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1647248816603747201,
+     "targetObjectId": 1647248816603747201,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -1428179647602974810
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 6848379854541050117,
+     "targetObjectId": 6848379854541050117,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -6487304357528494814
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 3855939278610533071,
+     "targetObjectId": 3855939278610533071,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 5724407623402997480
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 1903514367644169848,
+     "targetObjectId": 1903514367644169848,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -2262911460155868577
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 9054020996655303328,
+     "targetObjectId": 9054020996655303328,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 528181330172085895
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7758413622605494391,
+     "targetObjectId": 7758413622605494391,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -7973255722374499248
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1339688592663311909,
+     "targetObjectId": 1339688592663311909,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 7522600799279593986
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Tail",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 4996392943444639572,
+     "targetObjectId": 4996392943444639572,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 4586039736421774195
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Tail",
+     "type": "UnityEngine.Transform",
+     "localFileId": 8537179761464378605,
+     "targetObjectId": 8537179761464378605,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 902978311734085834
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Tail",
+     "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone",
+     "localFileId": 6262975743688282602,
+     "targetObjectId": 6262975743688282602,
+     "targetPrefabId": 0,
+     "sourceAsset": null,
+     "sourceFileId": 0
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 2755301923328451555,
+     "targetObjectId": 2755301923328451555,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 6687545001259741124
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001",
+     "type": "UnityEngine.Transform",
+     "localFileId": 945514100909859101,
+     "targetObjectId": 945514100909859101,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 8641570062914628922
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 5927649644907830173,
+     "targetObjectId": 5927649644907830173,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -6291212237205645382
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002",
+     "type": "UnityEngine.Transform",
+     "localFileId": 401463766163744498,
+     "targetObjectId": 401463766163744498,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -44918261370410283
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 6407680652428020820,
+     "targetObjectId": 6407680652428020820,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 2458549394558566515
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 7511968267687010322,
+     "targetObjectId": 7511968267687010322,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -7868354344384828363
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L",
+     "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBoneCollider",
+     "localFileId": 4542265201123054219,
+     "targetObjectId": 4542265201123054219,
+     "targetPrefabId": 0,
+     "sourceAsset": null,
+     "sourceFileId": 0
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8046910658915955161,
+     "targetObjectId": 8046910658915955161,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -7683566872636506626
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 4422544112250513594,
+     "targetObjectId": 4422544112250513594,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -4066140993138187107
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7372898760429327743,
+     "targetObjectId": 7372898760429327743,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -7159616866586388136
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6248992450053837627,
+     "targetObjectId": 6248992450053837627,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -6031793551388877028
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7946568429821369136,
+     "targetObjectId": 7946568429821369136,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 1492314205592868631
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6335955598792864954,
+     "targetObjectId": 6335955598792864954,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -5971786079282005859
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 6855453694471156010,
+     "targetObjectId": 6855453694471156010,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -6498319400127398643
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 8987567170781411331,
+     "targetObjectId": 8987567170781411331,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 452720090720547876
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 54630591281781263,
+     "targetObjectId": 54630591281781263,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -418777569730521560
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6060402376389951057,
+     "targetObjectId": 6060402376389951057,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 3380230681535722102
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 3946793903974751104,
+     "targetObjectId": 3946793903974751104,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -3731243173257652313
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 3066941366135541798,
+     "targetObjectId": 3066941366135541798,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -3423346138827056127
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8775394140921741404,
+     "targetObjectId": 8775394140921741404,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -8990781048701285253
+    },
+    {
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 2931362104456251328,
+     "targetObjectId": 2931362104456251328,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 5934733251282193383
+    },
+    {
+     "path": "AvipackReference/Body",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8224638372023150671,
+     "targetObjectId": 8224638372023150671,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 635547659545568360
+    },
+    {
+     "path": "AvipackReference/Body",
+     "type": "UnityEngine.Transform",
+     "localFileId": 4838842915699050013,
+     "targetObjectId": 4838842915699050013,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 4167280743394806330
+    },
+    {
+     "path": "AvipackReference/Body",
+     "type": "UnityEngine.SkinnedMeshRenderer",
+     "localFileId": 7805755599530037621,
+     "targetObjectId": 7805755599530037621,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 1630794972795428178
+    },
+    {
+     "path": "AvipackReference/Glasses",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7947555635478556875,
+     "targetObjectId": 7947555635478556875,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -7730075261853647636
+    },
+    {
+     "path": "AvipackReference/Glasses",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6219814688607797264,
+     "targetObjectId": 6219814688607797264,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -6006928074563761097
+    },
+    {
+     "path": "AvipackReference/Glasses",
+     "type": "UnityEngine.SkinnedMeshRenderer",
+     "localFileId": 4772500119566628027,
+     "targetObjectId": 4772500119566628027,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -5131445308505392996
+    },
+    {
+     "path": "AvipackReference/Hat",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 164801027870022489,
+     "targetObjectId": 164801027870022489,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": 8699652204047898494
+    },
+    {
+     "path": "AvipackReference/Hat",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1880297770159434148,
+     "targetObjectId": 1880297770159434148,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -2239965893361130109
+    },
+    {
+     "path": "AvipackReference/Hat",
+     "type": "UnityEngine.SkinnedMeshRenderer",
+     "localFileId": 511490000701606390,
+     "targetObjectId": 511490000701606390,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.fbx",
+     "sourceFileId": -150009337949190703
+    }
+   ]
+  },
+  {
+   "path": "Assets/Avipack/AvipackReference/AvipackReference Variant.prefab",
+   "guid": "b5b6432ca1f8c81469d32f6f245c019d",
+   "assetType": "Variant",
+   "source": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+   "missingScripts": 0,
+   "objects": [
+    {
+     "path": "AvipackReference Variant",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 2503992202629915398,
+     "targetObjectId": 2503992202629915398,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 8517234809007436150
+    },
+    {
+     "path": "AvipackReference Variant",
+     "type": "UnityEngine.Transform",
+     "localFileId": 3023084167948335548,
+     "targetObjectId": 3023084167948335548,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 9041146960283347916
+    },
+    {
+     "path": "AvipackReference Variant",
+     "type": "UnityEngine.Animator",
+     "localFileId": 9156956982439519174,
+     "targetObjectId": 9156956982439519174,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 3141462597727383990
+    },
+    {
+     "path": "AvipackReference Variant",
+     "type": "VRC.SDK3.Avatars.Components.VRCAvatarDescriptor",
+     "localFileId": 2546817521286971457,
+     "targetObjectId": 2546817521286971457,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 8634703682990854705
+    },
+    {
+     "path": "AvipackReference Variant",
+     "type": "VF.Model.VRCFury",
+     "localFileId": 424579357706007182,
+     "targetObjectId": 424579357706007182,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 5866172606044430590
+    },
+    {
+     "path": "AvipackReference Variant",
+     "type": "VF.Model.VRCFury",
+     "localFileId": 2334896063667298773,
+     "targetObjectId": 2334896063667298773,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 8424981269958931365
+    },
+    {
+     "path": "AvipackReference Variant/Armature",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 5754254559857238888,
+     "targetObjectId": 5754254559857238888,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 1970188782847537432
+    },
+    {
+     "path": "AvipackReference Variant/Armature",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6144302261376985378,
+     "targetObjectId": 6144302261376985378,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 128438423619992402
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 2667471570425239723,
+     "targetObjectId": 2667471570425239723,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 8180928396239702747
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips",
+     "type": "UnityEngine.Transform",
+     "localFileId": 2130530745908202225,
+     "targetObjectId": 2130530745908202225,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 5268532230682597505
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips",
+     "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBoneCollider",
+     "localFileId": 5007049078961201273,
+     "targetObjectId": 5007049078961201273,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 1292569176569655817
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7141162008910720844,
+     "targetObjectId": 7141162008910720844,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 4005456300149521724
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine",
+     "type": "UnityEngine.Transform",
+     "localFileId": 3361601630528889562,
+     "targetObjectId": 3361601630528889562,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 8802974409639604394
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8579417207878821908,
+     "targetObjectId": 8579417207878821908,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 2566077844343880292
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6778518786878104522,
+     "targetObjectId": 6778518786878104522,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 765223425425682874
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Neck",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 2889904065293644076,
+     "targetObjectId": 2889904065293644076,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 8977851249750221660
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Neck",
+     "type": "UnityEngine.Transform",
+     "localFileId": 7568292455328687392,
+     "targetObjectId": 7568292455328687392,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 4434714851188864848
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Neck/Head",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 2125287874637042990,
+     "targetObjectId": 2125287874637042990,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 5328380980326549342
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Neck/Head",
+     "type": "UnityEngine.Transform",
+     "localFileId": 2603023927355892966,
+     "targetObjectId": 2603023927355892966,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 8111950718010898070
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7341202129550002475,
+     "targetObjectId": 7341202129550002475,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 3561657067520072539
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1972722759950070445,
+     "targetObjectId": 1972722759950070445,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 5759040349754794205
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 2672578756169362759,
+     "targetObjectId": 2672578756169362759,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 8185948123564785463
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 7618571639545928937,
+     "targetObjectId": 7618571639545928937,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 4410755491305639577
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 408827933226908617,
+     "targetObjectId": 408827933226908617,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 5845899487135885753
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 626673219145887624,
+     "targetObjectId": 626673219145887624,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 6646996057724075512
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 4256557145666654506,
+     "targetObjectId": 4256557145666654506,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 8043121489936696154
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1883051023977697756,
+     "targetObjectId": 1883051023977697756,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 5669271788073255852
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 5794995005343334711,
+     "targetObjectId": 5794995005343334711,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 353331409878209351
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 7742099513086648012,
+     "targetObjectId": 7742099513086648012,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 4611063928252878012
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 4979754421895149540,
+     "targetObjectId": 4979754421895149540,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 1267508250498950548
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 7410387628094049000,
+     "targetObjectId": 7410387628094049000,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 3628282834266790040
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7952352369597657895,
+     "targetObjectId": 7952352369597657895,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 4238118225247396183
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 4778469119386780145,
+     "targetObjectId": 4778469119386780145,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 1647248816603747201
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 830607895815783285,
+     "targetObjectId": 830607895815783285,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 6848379854541050117
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6994002340444297407,
+     "targetObjectId": 6994002340444297407,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 3855939278610533071
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 5685258457123922952,
+     "targetObjectId": 5685258457123922952,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 1903514367644169848
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 2966434451916134608,
+     "targetObjectId": 2966434451916134608,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 9054020996655303328
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 4550835059192752647,
+     "targetObjectId": 4550835059192752647,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 7758413622605494391
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5051697273943532629,
+     "targetObjectId": 5051697273943532629,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 1339688592663311909
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Tail",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 1286477680894111012,
+     "targetObjectId": 1286477680894111012,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 4996392943444639572
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Tail",
+     "type": "UnityEngine.Transform",
+     "localFileId": 2519372051536238237,
+     "targetObjectId": 2519372051536238237,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 8537179761464378605
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Tail",
+     "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone",
+     "localFileId": 172881758340891546,
+     "targetObjectId": 172881758340891546,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 6262975743688282602
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Tail/Tail.001",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8264229332358082963,
+     "targetObjectId": 8264229332358082963,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 2755301923328451555
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Tail/Tail.001",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6454670204201513837,
+     "targetObjectId": 6454670204201513837,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 945514100909859101
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Tail/Tail.001/Tail.002",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 490753514513091053,
+     "targetObjectId": 490753514513091053,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 5927649644907830173
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/Tail/Tail.001/Tail.002",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5845379165766890626,
+     "targetObjectId": 5845379165766890626,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 401463766163744498
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 891743307049066020,
+     "targetObjectId": 891743307049066020,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 6407680652428020820
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 4373948636529029730,
+     "targetObjectId": 4373948636529029730,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 7511968267687010322
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.L",
+     "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBoneCollider",
+     "localFileId": 7747847674190004475,
+     "targetObjectId": 7747847674190004475,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 4542265201123054219
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.L/LowerLeg.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 4260654659038684073,
+     "targetObjectId": 4260654659038684073,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 8046910658915955161
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.L/LowerLeg.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 7632673632829815498,
+     "targetObjectId": 7632673632829815498,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 4422544112250513594
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 3665208892099299087,
+     "targetObjectId": 3665208892099299087,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 7372898760429327743
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 158855021124829515,
+     "targetObjectId": 158855021124829515,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 6248992450053837627
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 4236582854361237824,
+     "targetObjectId": 4236582854361237824,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 7946568429821369136
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 243592706953209546,
+     "targetObjectId": 243592706953209546,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 6335955598792864954
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 842114421277320026,
+     "targetObjectId": 842114421277320026,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 6855453694471156010
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 2897781534155287155,
+     "targetObjectId": 2897781534155287155,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 8987567170781411331
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.R/LowerLeg.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 6074980350723360895,
+     "targetObjectId": 6074980350723360895,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 54630591281781263
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.R/LowerLeg.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 42330719280147489,
+     "targetObjectId": 42330719280147489,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 6060402376389951057
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7082306717340912112,
+     "targetObjectId": 7082306717340912112,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 3946793903974751104
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 9080183354125812310,
+     "targetObjectId": 9080183354125812310,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 3066941366135541798
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 3261954340328247852,
+     "targetObjectId": 3261954340328247852,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 8775394140921741404
+    },
+    {
+     "path": "AvipackReference Variant/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 8944982320193492400,
+     "targetObjectId": 8944982320193492400,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 2931362104456251328
+    },
+    {
+     "path": "AvipackReference Variant/Body",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 2787575678661098047,
+     "targetObjectId": 2787575678661098047,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 8224638372023150671
+    },
+    {
+     "path": "AvipackReference Variant/Body",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1705661067159934061,
+     "targetObjectId": 1705661067159934061,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 4838842915699050013
+    },
+    {
+     "path": "AvipackReference Variant/Body",
+     "type": "UnityEngine.SkinnedMeshRenderer",
+     "localFileId": 4098030568411841285,
+     "targetObjectId": 4098030568411841285,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 7805755599530037621
+    },
+    {
+     "path": "AvipackReference Variant/Hat",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 6252616842161916201,
+     "targetObjectId": 6252616842161916201,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 164801027870022489
+    },
+    {
+     "path": "AvipackReference Variant/Hat",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5662314005946940372,
+     "targetObjectId": 5662314005946940372,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 1880297770159434148
+    },
+    {
+     "path": "AvipackReference Variant/Hat",
+     "type": "UnityEngine.SkinnedMeshRenderer",
+     "localFileId": 6022879748808219526,
+     "targetObjectId": 6022879748808219526,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+     "sourceFileId": 511490000701606390
+    }
+   ]
+  }
+ ],
+ "variantRemoval": {
+  "method": "DestroyImmediate",
+  "glassesInVariant": false,
+  "glassesInBase": true
+ },
+ "gen1Fbx": [
+  {
+   "name": "AvipackReference",
+   "type": "Animator",
+   "classId": 95,
+   "fileId": -6057140222963153312,
+   "path": "AvipackReference"
+  },
+  {
+   "name": "AvipackReferenceAvatar",
+   "type": "Avatar",
+   "classId": 90,
+   "fileId": 9000000,
+   "path": null
+  },
+  {
+   "name": "AvipackReference",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -927199367670048503,
+   "path": "AvipackReference"
+  },
+  {
+   "name": "Armature",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 129350255495253916,
+   "path": "AvipackReference/Armature"
+  },
+  {
+   "name": "Hips",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -3491872099148682982,
+   "path": "AvipackReference/Armature/Hips"
+  },
+  {
+   "name": "Spine",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 9065906238872704453,
+   "path": "AvipackReference/Armature/Hips/Spine"
+  },
+  {
+   "name": "Chest",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -7644368708306251204,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest"
+  },
+  {
+   "name": "Neck",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -2324271141525611035,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck"
+  },
+  {
+   "name": "Head",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 9111962883125049612,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head"
+  },
+  {
+   "name": "Eye.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -323598778832527146,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L"
+  },
+  {
+   "name": "Eye.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -862456799424919927,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R"
+  },
+  {
+   "name": "Shoulder.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 2284783660970445095,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L"
+  },
+  {
+   "name": "UpperArm.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 1425508527506797851,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L"
+  },
+  {
+   "name": "LowerArm.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 2150861608667274183,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L"
+  },
+  {
+   "name": "Hand.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -2451020544304980443,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L"
+  },
+  {
+   "name": "Shoulder.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -449896630628447607,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R"
+  },
+  {
+   "name": "UpperArm.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -3150061720295842502,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R"
+  },
+  {
+   "name": "LowerArm.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 6940957705204908109,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R"
+  },
+  {
+   "name": "Hand.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 2853804845142156546,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R"
+  },
+  {
+   "name": "Tail",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -5295224123996708082,
+   "path": "AvipackReference/Armature/Hips/Tail"
+  },
+  {
+   "name": "Tail.001",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 794500193853713677,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001"
+  },
+  {
+   "name": "Tail.002",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -7169634688997808638,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002"
+  },
+  {
+   "name": "UpperLeg.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 6660400426168879077,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L"
+  },
+  {
+   "name": "LowerLeg.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 2839168916247520423,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L"
+  },
+  {
+   "name": "Foot.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 2955568122471127281,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L"
+  },
+  {
+   "name": "Toes.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 8050508117881122592,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L"
+  },
+  {
+   "name": "UpperLeg.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 7981017781951497565,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R"
+  },
+  {
+   "name": "LowerLeg.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 8644870222572897735,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R"
+  },
+  {
+   "name": "Foot.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 4465750284982864829,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R"
+  },
+  {
+   "name": "Toes.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 3164753052627754460,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R"
+  },
+  {
+   "name": "Body",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 5133913965574556032,
+   "path": "AvipackReference/Body"
+  },
+  {
+   "name": "Glasses",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -9189077360344376169,
+   "path": "AvipackReference/Glasses"
+  },
+  {
+   "name": "Hat",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 8145002436104086619,
+   "path": "AvipackReference/Hat"
+  },
+  {
+   "name": "Body",
+   "type": "Mesh",
+   "classId": 43,
+   "fileId": 2959467708922500008,
+   "path": null
+  },
+  {
+   "name": "Glasses",
+   "type": "Mesh",
+   "classId": 43,
+   "fileId": 8485970674117699935,
+   "path": null
+  },
+  {
+   "name": "Hat",
+   "type": "Mesh",
+   "classId": 43,
+   "fileId": 6657998009922166292,
+   "path": null
+  },
+  {
+   "name": "Body",
+   "type": "SkinnedMeshRenderer",
+   "classId": 137,
+   "fileId": 1651062367082650294,
+   "path": "AvipackReference/Body"
+  },
+  {
+   "name": "Glasses",
+   "type": "SkinnedMeshRenderer",
+   "classId": 137,
+   "fileId": -1573403201569268767,
+   "path": "AvipackReference/Glasses"
+  },
+  {
+   "name": "Hat",
+   "type": "SkinnedMeshRenderer",
+   "classId": 137,
+   "fileId": 5968558125571187817,
+   "path": "AvipackReference/Hat"
+  },
+  {
+   "name": "AvipackReference",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -4216859302048453862,
+   "path": "AvipackReference"
+  },
+  {
+   "name": "Armature",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -444521105353760620,
+   "path": "AvipackReference/Armature"
+  },
+  {
+   "name": "Hips",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 4341065987587142778,
+   "path": "AvipackReference/Armature/Hips"
+  },
+  {
+   "name": "Spine",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -8250042734801592476,
+   "path": "AvipackReference/Armature/Hips/Spine"
+  },
+  {
+   "name": "Chest",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -3107764419183184417,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest"
+  },
+  {
+   "name": "Neck",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -650382798008282385,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck"
+  },
+  {
+   "name": "Head",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 1707243787577406375,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head"
+  },
+  {
+   "name": "Eye.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -3191401944395653065,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L"
+  },
+  {
+   "name": "Eye.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 1987454536966248823,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R"
+  },
+  {
+   "name": "Shoulder.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 7766216440724547685,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L"
+  },
+  {
+   "name": "UpperArm.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -2514634110488404556,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L"
+  },
+  {
+   "name": "LowerArm.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -6985120832421842653,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L"
+  },
+  {
+   "name": "Hand.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 6809147834031868275,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L"
+  },
+  {
+   "name": "Shoulder.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -2738001872585492985,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R"
+  },
+  {
+   "name": "UpperArm.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -7558624035185723453,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R"
+  },
+  {
+   "name": "LowerArm.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 2053152601430424141,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R"
+  },
+  {
+   "name": "Hand.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -5567330030375057852,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R"
+  },
+  {
+   "name": "Tail",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -304430931267821424,
+   "path": "AvipackReference/Armature/Hips/Tail"
+  },
+  {
+   "name": "Tail.001",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -1425093466336628008,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001"
+  },
+  {
+   "name": "Tail.002",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 643835753358809638,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002"
+  },
+  {
+   "name": "UpperLeg.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -7160450302773921088,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L"
+  },
+  {
+   "name": "LowerLeg.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 8326287932448029993,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L"
+  },
+  {
+   "name": "Foot.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -7867366072454323473,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L"
+  },
+  {
+   "name": "Toes.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 7732073615622318288,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L"
+  },
+  {
+   "name": "UpperLeg.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -5420841121406713386,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R"
+  },
+  {
+   "name": "LowerLeg.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 6695049784111057577,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R"
+  },
+  {
+   "name": "Foot.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -3966669564955797088,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R"
+  },
+  {
+   "name": "Toes.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -7412324843228500949,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R"
+  },
+  {
+   "name": "Body",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 5574657383665397177,
+   "path": "AvipackReference/Body"
+  },
+  {
+   "name": "Glasses",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 4789417548736928378,
+   "path": "AvipackReference/Glasses"
+  },
+  {
+   "name": "Hat",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -8469413278564613524,
+   "path": "AvipackReference/Hat"
+  }
+ ],
+ "gen1Prefabs": [
+  {
+   "path": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+   "guid": "61b237f7ead9fc54ca56a470fb168e2c",
+   "assetType": "Variant",
+   "source": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+   "missingScripts": 0,
+   "objects": [
+    {
+     "path": "AvipackReferenceGen1",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7185390796021466241,
+     "targetObjectId": 7185390796021466241,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -927199367670048503
+    },
+    {
+     "path": "AvipackReferenceGen1",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6191599578545813138,
+     "targetObjectId": 6191599578545813138,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -4216859302048453862
+    },
+    {
+     "path": "AvipackReferenceGen1",
+     "type": "UnityEngine.Animator",
+     "localFileId": 4280382010934615016,
+     "targetObjectId": 4280382010934615016,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -6057140222963153312
+    },
+    {
+     "path": "AvipackReferenceGen1",
+     "type": "VRC.SDK3.Avatars.Components.VRCAvatarDescriptor",
+     "localFileId": 6819961789812421052,
+     "targetObjectId": 6819961789812421052,
+     "targetPrefabId": 0,
+     "sourceAsset": null,
+     "sourceFileId": 0
+    },
+    {
+     "path": "AvipackReferenceGen1",
+     "type": "VF.Model.VRCFury",
+     "localFileId": 2205399198338162396,
+     "targetObjectId": 2205399198338162396,
+     "targetPrefabId": 0,
+     "sourceAsset": null,
+     "sourceFileId": 0
+    },
+    {
+     "path": "AvipackReferenceGen1",
+     "type": "VF.Model.VRCFury",
+     "localFileId": 2939003285115184926,
+     "targetObjectId": 2939003285115184926,
+     "targetPrefabId": 0,
+     "sourceAsset": null,
+     "sourceFileId": 0
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 1251372405529596436,
+     "targetObjectId": 1251372405529596436,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 129350255495253916
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature",
+     "type": "UnityEngine.Transform",
+     "localFileId": 7584890415347563804,
+     "targetObjectId": 7584890415347563804,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -444521105353760620
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 6853404538948482194,
+     "targetObjectId": 6853404538948482194,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -3491872099148682982
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips",
+     "type": "UnityEngine.Transform",
+     "localFileId": 3218067440925583858,
+     "targetObjectId": 3218067440925583858,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 4341065987587142778
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips",
+     "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBoneCollider",
+     "localFileId": 662292102795691638,
+     "targetObjectId": 662292102795691638,
+     "targetPrefabId": 0,
+     "sourceAsset": null,
+     "sourceFileId": 0
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7874225628973008973,
+     "targetObjectId": 7874225628973008973,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 9065906238872704453
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine",
+     "type": "UnityEngine.Transform",
+     "localFileId": 2096348774500401900,
+     "targetObjectId": 2096348774500401900,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -8250042734801592476
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 396300157739372468,
+     "targetObjectId": 396300157739372468,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -7644368708306251204
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest",
+     "type": "UnityEngine.Transform",
+     "localFileId": 4920551429322254423,
+     "targetObjectId": 4920551429322254423,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -3107764419183184417
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Neck",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 5704029360963141741,
+     "targetObjectId": 5704029360963141741,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -2324271141525611035
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Neck",
+     "type": "UnityEngine.Transform",
+     "localFileId": 7381170571612442471,
+     "targetObjectId": 7381170571612442471,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -650382798008282385
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Neck/Head",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7990087479032128644,
+     "targetObjectId": 7990087479032128644,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 9111962883125049612
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Neck/Head",
+     "type": "UnityEngine.Transform",
+     "localFileId": 515405835577126447,
+     "targetObjectId": 515405835577126447,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 1707243787577406375
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7715817821042130270,
+     "targetObjectId": 7715817821042130270,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -323598778832527146
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 4837872167825292735,
+     "targetObjectId": 4837872167825292735,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -3191401944395653065
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7246784183461190401,
+     "targetObjectId": 7246784183461190401,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -862456799424919927
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 793359841508410623,
+     "targetObjectId": 793359841508410623,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 1987454536966248823
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 1090822668350215343,
+     "targetObjectId": 1090822668350215343,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 2284783660970445095
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 8886001708171834861,
+     "targetObjectId": 8886001708171834861,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 7766216440724547685
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 242670730509215891,
+     "targetObjectId": 242670730509215891,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 1425508527506797851
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5587971341337083964,
+     "targetObjectId": 5587971341337083964,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -2514634110488404556
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 959032461815481935,
+     "targetObjectId": 959032461815481935,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 2150861608667274183
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1124090458753428651,
+     "targetObjectId": 1124090458753428651,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -6985120832421842653
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 5578400833251541933,
+     "targetObjectId": 5578400833251541933,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -2451020544304980443
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5686001432921167099,
+     "targetObjectId": 5686001432921167099,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 6809147834031868275
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7590793706220345089,
+     "targetObjectId": 7590793706220345089,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -449896630628447607
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5374736093811321743,
+     "targetObjectId": 5374736093811321743,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -2738001872585492985
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 4962672410190020786,
+     "targetObjectId": 4962672410190020786,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -3150061720295842502
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 543828008997333579,
+     "targetObjectId": 543828008997333579,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -7558624035185723453
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8126028163035176389,
+     "targetObjectId": 8126028163035176389,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 6940957705204908109
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 930007222285117381,
+     "targetObjectId": 930007222285117381,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 2053152601430424141
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 3966703355397109898,
+     "targetObjectId": 3966703355397109898,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 2853804845142156546
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 2461939678695562188,
+     "targetObjectId": 2461939678695562188,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -5567330030375057852
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Tail",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 2744339771717271174,
+     "targetObjectId": 2744339771717271174,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -5295224123996708082
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Tail",
+     "type": "UnityEngine.Transform",
+     "localFileId": 7732749158541704472,
+     "targetObjectId": 7732749158541704472,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -304430931267821424
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Tail",
+     "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone",
+     "localFileId": 5895919084411848586,
+     "targetObjectId": 5895919084411848586,
+     "targetPrefabId": 0,
+     "sourceAsset": null,
+     "sourceFileId": 0
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Tail/Tail.001",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 1986349643886686341,
+     "targetObjectId": 1986349643886686341,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 794500193853713677
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Tail/Tail.001",
+     "type": "UnityEngine.Transform",
+     "localFileId": 8984473205845634896,
+     "targetObjectId": 8984473205845634896,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -1425093466336628008
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Tail/Tail.001/Tail.002",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 870911001439009674,
+     "targetObjectId": 870911001439009674,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -7169634688997808638
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/Tail/Tail.001/Tail.002",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1763461590882060206,
+     "targetObjectId": 1763461590882060206,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 643835753358809638
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 5546237004689169005,
+     "targetObjectId": 5546237004689169005,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 6660400426168879077
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 880092738243372872,
+     "targetObjectId": 880092738243372872,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -7160450302773921088
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.L",
+     "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBoneCollider",
+     "localFileId": 7634437287477604021,
+     "targetObjectId": 7634437287477604021,
+     "targetPrefabId": 0,
+     "sourceAsset": null,
+     "sourceFileId": 0
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.L/LowerLeg.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 4030878740588558639,
+     "targetObjectId": 4030878740588558639,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 2839168916247520423
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.L/LowerLeg.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 7141201643262468257,
+     "targetObjectId": 7141201643262468257,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 8326287932448029993
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 4148385086467458425,
+     "targetObjectId": 4148385086467458425,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 2955568122471127281
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 164328544918421351,
+     "targetObjectId": 164328544918421351,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -7867366072454323473
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 9164660002705912488,
+     "targetObjectId": 9164660002705912488,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 8050508117881122592
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 8924894423513396568,
+     "targetObjectId": 8924894423513396568,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 7732073615622318288
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 9102912492224141525,
+     "targetObjectId": 9102912492224141525,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 7981017781951497565
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 2617438510261394526,
+     "targetObjectId": 2617438510261394526,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -5420841121406713386
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.R/LowerLeg.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7453158761318357071,
+     "targetObjectId": 7453158761318357071,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 8644870222572897735
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.R/LowerLeg.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5512361426972907297,
+     "targetObjectId": 5512361426972907297,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 6695049784111057577
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 3274055308652516917,
+     "targetObjectId": 3274055308652516917,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 4465750284982864829
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6369709185701184552,
+     "targetObjectId": 6369709185701184552,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -3966669564955797088
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 4286646121679421524,
+     "targetObjectId": 4286646121679421524,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 3164753052627754460
+    },
+    {
+     "path": "AvipackReferenceGen1/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 699304918765810083,
+     "targetObjectId": 699304918765810083,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -7412324843228500949
+    },
+    {
+     "path": "AvipackReferenceGen1/Body",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 6316611015954584584,
+     "targetObjectId": 6316611015954584584,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 5133913965574556032
+    },
+    {
+     "path": "AvipackReferenceGen1/Body",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6758608465982500913,
+     "targetObjectId": 6758608465982500913,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 5574657383665397177
+    },
+    {
+     "path": "AvipackReferenceGen1/Body",
+     "type": "UnityEngine.SkinnedMeshRenderer",
+     "localFileId": 468250890546825022,
+     "targetObjectId": 468250890546825022,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 1651062367082650294
+    },
+    {
+     "path": "AvipackReferenceGen1/Glasses",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 1220362378238034207,
+     "targetObjectId": 1220362378238034207,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -9189077360344376169
+    },
+    {
+     "path": "AvipackReferenceGen1/Glasses",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5972092166234392562,
+     "targetObjectId": 5972092166234392562,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 4789417548736928378
+    },
+    {
+     "path": "AvipackReferenceGen1/Glasses",
+     "type": "UnityEngine.SkinnedMeshRenderer",
+     "localFileId": 8844060120074126953,
+     "targetObjectId": 8844060120074126953,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -1573403201569268767
+    },
+    {
+     "path": "AvipackReferenceGen1/Hat",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 7034221581246872019,
+     "targetObjectId": 7034221581246872019,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 8145002436104086619
+    },
+    {
+     "path": "AvipackReferenceGen1/Hat",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1936783905736220644,
+     "targetObjectId": 1936783905736220644,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": -8469413278564613524
+    },
+    {
+     "path": "AvipackReferenceGen1/Hat",
+     "type": "UnityEngine.SkinnedMeshRenderer",
+     "localFileId": 4774620668996549089,
+     "targetObjectId": 4774620668996549089,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReference.fbx",
+     "sourceFileId": 5968558125571187817
+    }
+   ]
+  },
+  {
+   "path": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1 Variant.prefab",
+   "guid": "5b6654e32e9c07a4aa5e599a9ecb7d2a",
+   "assetType": "Variant",
+   "source": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+   "missingScripts": 0,
+   "objects": [
+    {
+     "path": "AvipackReferenceGen1 Variant",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8999547939167035016,
+     "targetObjectId": 8999547939167035016,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 7185390796021466241
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5386174259480538267,
+     "targetObjectId": 5386174259480538267,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 6191599578545813138
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant",
+     "type": "UnityEngine.Animator",
+     "localFileId": 2609144606073553377,
+     "targetObjectId": 2609144606073553377,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 4280382010934615016
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant",
+     "type": "VRC.SDK3.Avatars.Components.VRCAvatarDescriptor",
+     "localFileId": 4753035855363271605,
+     "targetObjectId": 4753035855363271605,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 6819961789812421052
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant",
+     "type": "VF.Model.VRCFury",
+     "localFileId": 128446126939325653,
+     "targetObjectId": 128446126939325653,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 2205399198338162396
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant",
+     "type": "VF.Model.VRCFury",
+     "localFileId": 4006545717146549527,
+     "targetObjectId": 4006545717146549527,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 2939003285115184926
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 1012948598097152029,
+     "targetObjectId": 1012948598097152029,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 1251372405529596436
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature",
+     "type": "UnityEngine.Transform",
+     "localFileId": 8507724476003165973,
+     "targetObjectId": 8507724476003165973,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 7584890415347563804
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 4634024721846644379,
+     "targetObjectId": 4634024721846644379,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 6853404538948482194
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips",
+     "type": "UnityEngine.Transform",
+     "localFileId": 3745777426253247483,
+     "targetObjectId": 3745777426253247483,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 3218067440925583858
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips",
+     "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBoneCollider",
+     "localFileId": 1613305543604165759,
+     "targetObjectId": 1613305543604165759,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 662292102795691638
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8220667519361897028,
+     "targetObjectId": 8220667519361897028,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 7874225628973008973
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine",
+     "type": "UnityEngine.Transform",
+     "localFileId": 163477496731457765,
+     "targetObjectId": 163477496731457765,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 2096348774500401900
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 1886026467937244605,
+     "targetObjectId": 1886026467937244605,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 396300157739372468
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6564625948234609246,
+     "targetObjectId": 6564625948234609246,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 4920551429322254423
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Neck",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 5799435151859882596,
+     "targetObjectId": 5799435151859882596,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 5704029360963141741
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Neck",
+     "type": "UnityEngine.Transform",
+     "localFileId": 8735959046308762990,
+     "targetObjectId": 8735959046308762990,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 7381170571612442471
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Neck/Head",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8192344359138459277,
+     "targetObjectId": 8192344359138459277,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 7990087479032128644
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Neck/Head",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1762144476901553190,
+     "targetObjectId": 1762144476901553190,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 515405835577126447
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8378776257802200919,
+     "targetObjectId": 8378776257802200919,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 7715817821042130270
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6661071144707647414,
+     "targetObjectId": 6661071144707647414,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 4837872167825292735
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8917914656115343624,
+     "targetObjectId": 8917914656115343624,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 7246784183461190401
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1464205762907971318,
+     "targetObjectId": 1464205762907971318,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 793359841508410623
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 1184467177448378022,
+     "targetObjectId": 1184467177448378022,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 1090822668350215343
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 7206349332801810404,
+     "targetObjectId": 7206349332801810404,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 8886001708171834861
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 2021360107278578330,
+     "targetObjectId": 2021360107278578330,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 242670730509215891
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5971497835725265461,
+     "targetObjectId": 5971497835725265461,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 5587971341337083964
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 1305015856795376710,
+     "targetObjectId": 1305015856795376710,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 959032461815481935
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1210027534687254178,
+     "targetObjectId": 1210027534687254178,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 1124090458753428651
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 5924773313748228516,
+     "targetObjectId": 5924773313748228516,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 5578400833251541933
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5889529489129344754,
+     "targetObjectId": 5889529489129344754,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 5686001432921167099
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8504090602883124488,
+     "targetObjectId": 8504090602883124488,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 7590793706220345089
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 6180510923892388230,
+     "targetObjectId": 6180510923892388230,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 5374736093811321743
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 6597078232944401083,
+     "targetObjectId": 6597078232944401083,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 4962672410190020786
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1792260311486525506,
+     "targetObjectId": 1792260311486525506,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 543828008997333579
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8040614731126851532,
+     "targetObjectId": 8040614731126851532,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 8126028163035176389
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1421870108783214028,
+     "targetObjectId": 1421870108783214028,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 930007222285117381
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 2909321373012042371,
+     "targetObjectId": 2909321373012042371,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 3966703355397109898
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 4429821197559546309,
+     "targetObjectId": 4429821197559546309,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 2461939678695562188
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Tail",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 4127172526221681807,
+     "targetObjectId": 4127172526221681807,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 2744339771717271174
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Tail",
+     "type": "UnityEngine.Transform",
+     "localFileId": 8359610629099284241,
+     "targetObjectId": 8359610629099284241,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 7732749158541704472
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Tail",
+     "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone",
+     "localFileId": 5657067434349059459,
+     "targetObjectId": 5657067434349059459,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 5895919084411848586
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Tail/Tail.001",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 343291215586273932,
+     "targetObjectId": 343291215586273932,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 1986349643886686341
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Tail/Tail.001",
+     "type": "UnityEngine.Transform",
+     "localFileId": 7204687619877205337,
+     "targetObjectId": 7204687619877205337,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 8984473205845634896
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Tail/Tail.001/Tail.002",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 1388633715170517379,
+     "targetObjectId": 1388633715170517379,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 870911001439009674
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/Tail/Tail.001/Tail.002",
+     "type": "UnityEngine.Transform",
+     "localFileId": 516331802723147175,
+     "targetObjectId": 516331802723147175,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 1763461590882060206
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 6028986035009028196,
+     "targetObjectId": 6028986035009028196,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 5546237004689169005
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1397739167583796545,
+     "targetObjectId": 1397739167583796545,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 880092738243372872
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.L",
+     "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBoneCollider",
+     "localFileId": 8548267169178694844,
+     "targetObjectId": 8548267169178694844,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 7634437287477604021
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.L/LowerLeg.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 2928462544339903270,
+     "targetObjectId": 2928462544339903270,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 4030878740588558639
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.L/LowerLeg.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 8955925727459850920,
+     "targetObjectId": 8955925727459850920,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 7141201643262468257
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 2792642649070575472,
+     "targetObjectId": 2792642649070575472,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 4148385086467458425
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 2095506436268189038,
+     "targetObjectId": 2095506436268189038,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 164328544918421351
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 6952460821169105057,
+     "targetObjectId": 6952460821169105057,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 9164660002705912488
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+     "type": "UnityEngine.Transform",
+     "localFileId": 7244299217462603601,
+     "targetObjectId": 7244299217462603601,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 8924894423513396568
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 6991690391223435996,
+     "targetObjectId": 6991690391223435996,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 9102912492224141525
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 4251522867060016727,
+     "targetObjectId": 4251522867060016727,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 2617438510261394526
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.R/LowerLeg.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 8664225943011082822,
+     "targetObjectId": 8664225943011082822,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 7453158761318357071
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.R/LowerLeg.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5993346020842917160,
+     "targetObjectId": 5993346020842917160,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 5512361426972907297
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 3619966131569806396,
+     "targetObjectId": 3619966131569806396,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 3274055308652516917
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 5131485849214377505,
+     "targetObjectId": 5131485849214377505,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 6369709185701184552
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 2607102731644361309,
+     "targetObjectId": 2607102731644361309,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 4286646121679421524
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+     "type": "UnityEngine.Transform",
+     "localFileId": 1650320700464360362,
+     "targetObjectId": 1650320700464360362,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 699304918765810083
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Body",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 5258638317591989761,
+     "targetObjectId": 5258638317591989761,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 6316611015954584584
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Body",
+     "type": "UnityEngine.Transform",
+     "localFileId": 4798608938894060088,
+     "targetObjectId": 4798608938894060088,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 6758608465982500913
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Body",
+     "type": "UnityEngine.SkinnedMeshRenderer",
+     "localFileId": 1814102121206979895,
+     "targetObjectId": 1814102121206979895,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 468250890546825022
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Hat",
+     "type": "UnityEngine.GameObject",
+     "localFileId": 9137206278031270874,
+     "targetObjectId": 9137206278031270874,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 7034221581246872019
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Hat",
+     "type": "UnityEngine.Transform",
+     "localFileId": 410853701692360173,
+     "targetObjectId": 410853701692360173,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 1936783905736220644
+    },
+    {
+     "path": "AvipackReferenceGen1 Variant/Hat",
+     "type": "UnityEngine.SkinnedMeshRenderer",
+     "localFileId": 6706334572803007464,
+     "targetObjectId": 6706334572803007464,
+     "targetPrefabId": 0,
+     "sourceAsset": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+     "sourceFileId": 4774620668996549089
+    }
+   ]
+  }
+ ],
+ "nameTable": [
+  {
+   "name": "Gen2Table",
+   "fileIdsGeneration": 2,
+   "table": true,
+   "entries": 68,
+   "matched": 3,
+   "metaKeptTable": true,
+   "metaGeneration": "2",
+   "avatarValid": true,
+   "avatarHuman": true,
+   "results": [
+    {
+     "object": "1:AvipackReference",
+     "path": "AvipackReference",
+     "table": 7300000000000001000,
+     "imported": 919132149155446097,
+     "same": false
+    },
+    {
+     "object": "1:Armature",
+     "path": "AvipackReference/Armature",
+     "table": 7300000000000001001,
+     "imported": 7036213049465896255,
+     "same": false
+    },
+    {
+     "object": "1:Hips",
+     "path": "AvipackReference/Armature/Hips",
+     "table": 7300000000000001002,
+     "imported": 827075974287967996,
+     "same": false
+    },
+    {
+     "object": "1:Spine",
+     "path": "AvipackReference/Armature/Hips/Spine",
+     "table": 7300000000000001003,
+     "imported": -3646755201719406309,
+     "same": false
+    },
+    {
+     "object": "1:Chest",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest",
+     "table": 7300000000000001004,
+     "imported": -2779099152873015741,
+     "same": false
+    },
+    {
+     "object": "1:Neck",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck",
+     "table": 7300000000000001005,
+     "imported": -8762423664317599877,
+     "same": false
+    },
+    {
+     "object": "1:Head",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head",
+     "table": 7300000000000001006,
+     "imported": -5548412226312336519,
+     "same": false
+    },
+    {
+     "object": "1:Eye.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+     "table": 7300000000000001007,
+     "imported": 5449265410073220988,
+     "same": false
+    },
+    {
+     "object": "1:Eye.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+     "table": 7300000000000001008,
+     "imported": -8401335028123077872,
+     "same": false
+    },
+    {
+     "object": "1:Shoulder.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L",
+     "table": 7300000000000001009,
+     "imported": 3157846473767953822,
+     "same": false
+    },
+    {
+     "object": "1:UpperArm.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+     "table": 7300000000000001010,
+     "imported": -7679540758901485699,
+     "same": false
+    },
+    {
+     "object": "1:LowerArm.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+     "table": 7300000000000001011,
+     "imported": 9085285697772887904,
+     "same": false
+    },
+    {
+     "object": "1:Hand.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+     "table": 7300000000000001012,
+     "imported": -1484716496068662861,
+     "same": false
+    },
+    {
+     "object": "1:Shoulder.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R",
+     "table": 7300000000000001013,
+     "imported": 4621520244178759024,
+     "same": false
+    },
+    {
+     "object": "1:UpperArm.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+     "table": 7300000000000001014,
+     "imported": -6487304357528494814,
+     "same": false
+    },
+    {
+     "object": "1:LowerArm.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+     "table": 7300000000000001015,
+     "imported": -2262911460155868577,
+     "same": false
+    },
+    {
+     "object": "1:Hand.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+     "table": 7300000000000001016,
+     "imported": -7973255722374499248,
+     "same": false
+    },
+    {
+     "object": "1:Tail",
+     "path": "AvipackReference/Armature/Hips/Tail",
+     "table": 7300000000000001017,
+     "imported": 4586039736421774195,
+     "same": false
+    },
+    {
+     "object": "1:Tail.001",
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001",
+     "table": 7300000000000001018,
+     "imported": 6687545001259741124,
+     "same": false
+    },
+    {
+     "object": "1:Tail.002",
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002",
+     "table": 7300000000000001019,
+     "imported": -6291212237205645382,
+     "same": false
+    },
+    {
+     "object": "1:UpperLeg.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L",
+     "table": 7300000000000001020,
+     "imported": 2458549394558566515,
+     "same": false
+    },
+    {
+     "object": "1:LowerLeg.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L",
+     "table": 7300000000000001021,
+     "imported": -7683566872636506626,
+     "same": false
+    },
+    {
+     "object": "1:Foot.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+     "table": 7300000000000001022,
+     "imported": -7159616866586388136,
+     "same": false
+    },
+    {
+     "object": "1:Toes.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+     "table": 7300000000000001023,
+     "imported": 1492314205592868631,
+     "same": false
+    },
+    {
+     "object": "1:UpperLeg.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R",
+     "table": 7300000000000001024,
+     "imported": -6498319400127398643,
+     "same": false
+    },
+    {
+     "object": "1:LowerLeg.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R",
+     "table": 7300000000000001025,
+     "imported": -418777569730521560,
+     "same": false
+    },
+    {
+     "object": "1:Foot.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+     "table": 7300000000000001026,
+     "imported": -3731243173257652313,
+     "same": false
+    },
+    {
+     "object": "1:Toes.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+     "table": 7300000000000001027,
+     "imported": -8990781048701285253,
+     "same": false
+    },
+    {
+     "object": "1:Body",
+     "path": "AvipackReference/Body",
+     "table": 7300000000000001028,
+     "imported": 635547659545568360,
+     "same": false
+    },
+    {
+     "object": "1:Glasses",
+     "path": "AvipackReference/Glasses",
+     "table": 7300000000000001029,
+     "imported": -7730075261853647636,
+     "same": false
+    },
+    {
+     "object": "1:Hat",
+     "path": "AvipackReference/Hat",
+     "table": 7300000000000001030,
+     "imported": 8699652204047898494,
+     "same": false
+    },
+    {
+     "object": "43:Body",
+     "path": null,
+     "table": 7300000000000043031,
+     "imported": 7300000000000043031,
+     "same": true
+    },
+    {
+     "object": "43:Glasses",
+     "path": null,
+     "table": 7300000000000043032,
+     "imported": 7300000000000043032,
+     "same": true
+    },
+    {
+     "object": "43:Hat",
+     "path": null,
+     "table": 7300000000000043033,
+     "imported": 7300000000000043033,
+     "same": true
+    },
+    {
+     "object": "137:Body",
+     "path": "AvipackReference/Body",
+     "table": 7300000000000137034,
+     "imported": 1630794972795428178,
+     "same": false
+    },
+    {
+     "object": "137:Glasses",
+     "path": "AvipackReference/Glasses",
+     "table": 7300000000000137035,
+     "imported": -5131445308505392996,
+     "same": false
+    },
+    {
+     "object": "137:Hat",
+     "path": "AvipackReference/Hat",
+     "table": 7300000000000137036,
+     "imported": -150009337949190703,
+     "same": false
+    },
+    {
+     "object": "4:AvipackReference",
+     "path": "AvipackReference",
+     "table": 7300000000000004037,
+     "imported": -8679921383154817045,
+     "same": false
+    },
+    {
+     "object": "4:Armature",
+     "path": "AvipackReference/Armature",
+     "table": 7300000000000004038,
+     "imported": 8879528566716807029,
+     "same": false
+    },
+    {
+     "object": "4:Hips",
+     "path": "AvipackReference/Armature/Hips",
+     "table": 7300000000000004039,
+     "imported": 3742407835892290726,
+     "same": false
+    },
+    {
+     "object": "4:Spine",
+     "path": "AvipackReference/Armature/Hips/Spine",
+     "table": 7300000000000004040,
+     "imported": -9162484748627739507,
+     "same": false
+    },
+    {
+     "object": "4:Chest",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest",
+     "table": 7300000000000004041,
+     "imported": -1122314837758968419,
+     "same": false
+    },
+    {
+     "object": "4:Neck",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck",
+     "table": 7300000000000004042,
+     "imported": -4073110492322382985,
+     "same": false
+    },
+    {
+     "object": "4:Head",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head",
+     "table": 7300000000000004043,
+     "imported": 747969231759637169,
+     "same": false
+    },
+    {
+     "object": "4:Eye.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+     "table": 7300000000000004044,
+     "imported": -5395846097074557702,
+     "same": false
+    },
+    {
+     "object": "4:Eye.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+     "table": 7300000000000004045,
+     "imported": -4052108270035828034,
+     "same": false
+    },
+    {
+     "object": "4:Shoulder.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L",
+     "table": 7300000000000004046,
+     "imported": -6427483785538342433,
+     "same": false
+    },
+    {
+     "object": "4:UpperArm.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+     "table": 7300000000000004047,
+     "imported": 3773856612548595595,
+     "same": false
+    },
+    {
+     "object": "4:LowerArm.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+     "table": 7300000000000004048,
+     "imported": -4246920798111629157,
+     "same": false
+    },
+    {
+     "object": "4:Hand.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+     "table": 7300000000000004049,
+     "imported": 5235542580789859519,
+     "same": false
+    },
+    {
+     "object": "4:Shoulder.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R",
+     "table": 7300000000000004050,
+     "imported": -1428179647602974810,
+     "same": false
+    },
+    {
+     "object": "4:UpperArm.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+     "table": 7300000000000004051,
+     "imported": 5724407623402997480,
+     "same": false
+    },
+    {
+     "object": "4:LowerArm.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+     "table": 7300000000000004052,
+     "imported": 528181330172085895,
+     "same": false
+    },
+    {
+     "object": "4:Hand.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+     "table": 7300000000000004053,
+     "imported": 7522600799279593986,
+     "same": false
+    },
+    {
+     "object": "4:Tail",
+     "path": "AvipackReference/Armature/Hips/Tail",
+     "table": 7300000000000004054,
+     "imported": 902978311734085834,
+     "same": false
+    },
+    {
+     "object": "4:Tail.001",
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001",
+     "table": 7300000000000004055,
+     "imported": 8641570062914628922,
+     "same": false
+    },
+    {
+     "object": "4:Tail.002",
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002",
+     "table": 7300000000000004056,
+     "imported": -44918261370410283,
+     "same": false
+    },
+    {
+     "object": "4:UpperLeg.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L",
+     "table": 7300000000000004057,
+     "imported": -7868354344384828363,
+     "same": false
+    },
+    {
+     "object": "4:LowerLeg.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L",
+     "table": 7300000000000004058,
+     "imported": -4066140993138187107,
+     "same": false
+    },
+    {
+     "object": "4:Foot.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+     "table": 7300000000000004059,
+     "imported": -6031793551388877028,
+     "same": false
+    },
+    {
+     "object": "4:Toes.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+     "table": 7300000000000004060,
+     "imported": -5971786079282005859,
+     "same": false
+    },
+    {
+     "object": "4:UpperLeg.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R",
+     "table": 7300000000000004061,
+     "imported": 452720090720547876,
+     "same": false
+    },
+    {
+     "object": "4:LowerLeg.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R",
+     "table": 7300000000000004062,
+     "imported": 3380230681535722102,
+     "same": false
+    },
+    {
+     "object": "4:Foot.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+     "table": 7300000000000004063,
+     "imported": -3423346138827056127,
+     "same": false
+    },
+    {
+     "object": "4:Toes.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+     "table": 7300000000000004064,
+     "imported": 5934733251282193383,
+     "same": false
+    },
+    {
+     "object": "4:Body",
+     "path": "AvipackReference/Body",
+     "table": 7300000000000004065,
+     "imported": 4167280743394806330,
+     "same": false
+    },
+    {
+     "object": "4:Glasses",
+     "path": "AvipackReference/Glasses",
+     "table": 7300000000000004066,
+     "imported": -6006928074563761097,
+     "same": false
+    },
+    {
+     "object": "4:Hat",
+     "path": "AvipackReference/Hat",
+     "table": 7300000000000004067,
+     "imported": -2239965893361130109,
+     "same": false
+    }
+   ]
+  },
+  {
+   "name": "Gen1Table",
+   "fileIdsGeneration": 1,
+   "table": true,
+   "entries": 68,
+   "matched": 66,
+   "metaKeptTable": true,
+   "metaGeneration": "1",
+   "avatarValid": true,
+   "avatarHuman": true,
+   "results": [
+    {
+     "object": "1:AvipackReference",
+     "path": "AvipackReference",
+     "table": 7300000000000001000,
+     "imported": -927199367670048503,
+     "same": false
+    },
+    {
+     "object": "1:Armature",
+     "path": "AvipackReference/Armature",
+     "table": 7300000000000001001,
+     "imported": 7300000000000001001,
+     "same": true
+    },
+    {
+     "object": "1:Hips",
+     "path": "AvipackReference/Armature/Hips",
+     "table": 7300000000000001002,
+     "imported": 7300000000000001002,
+     "same": true
+    },
+    {
+     "object": "1:Spine",
+     "path": "AvipackReference/Armature/Hips/Spine",
+     "table": 7300000000000001003,
+     "imported": 7300000000000001003,
+     "same": true
+    },
+    {
+     "object": "1:Chest",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest",
+     "table": 7300000000000001004,
+     "imported": 7300000000000001004,
+     "same": true
+    },
+    {
+     "object": "1:Neck",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck",
+     "table": 7300000000000001005,
+     "imported": 7300000000000001005,
+     "same": true
+    },
+    {
+     "object": "1:Head",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head",
+     "table": 7300000000000001006,
+     "imported": 7300000000000001006,
+     "same": true
+    },
+    {
+     "object": "1:Eye.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+     "table": 7300000000000001007,
+     "imported": 7300000000000001007,
+     "same": true
+    },
+    {
+     "object": "1:Eye.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+     "table": 7300000000000001008,
+     "imported": 7300000000000001008,
+     "same": true
+    },
+    {
+     "object": "1:Shoulder.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L",
+     "table": 7300000000000001009,
+     "imported": 7300000000000001009,
+     "same": true
+    },
+    {
+     "object": "1:UpperArm.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+     "table": 7300000000000001010,
+     "imported": 7300000000000001010,
+     "same": true
+    },
+    {
+     "object": "1:LowerArm.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+     "table": 7300000000000001011,
+     "imported": 7300000000000001011,
+     "same": true
+    },
+    {
+     "object": "1:Hand.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+     "table": 7300000000000001012,
+     "imported": 7300000000000001012,
+     "same": true
+    },
+    {
+     "object": "1:Shoulder.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R",
+     "table": 7300000000000001013,
+     "imported": 7300000000000001013,
+     "same": true
+    },
+    {
+     "object": "1:UpperArm.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+     "table": 7300000000000001014,
+     "imported": 7300000000000001014,
+     "same": true
+    },
+    {
+     "object": "1:LowerArm.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+     "table": 7300000000000001015,
+     "imported": 7300000000000001015,
+     "same": true
+    },
+    {
+     "object": "1:Hand.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+     "table": 7300000000000001016,
+     "imported": 7300000000000001016,
+     "same": true
+    },
+    {
+     "object": "1:Tail",
+     "path": "AvipackReference/Armature/Hips/Tail",
+     "table": 7300000000000001017,
+     "imported": 7300000000000001017,
+     "same": true
+    },
+    {
+     "object": "1:Tail.001",
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001",
+     "table": 7300000000000001018,
+     "imported": 7300000000000001018,
+     "same": true
+    },
+    {
+     "object": "1:Tail.002",
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002",
+     "table": 7300000000000001019,
+     "imported": 7300000000000001019,
+     "same": true
+    },
+    {
+     "object": "1:UpperLeg.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L",
+     "table": 7300000000000001020,
+     "imported": 7300000000000001020,
+     "same": true
+    },
+    {
+     "object": "1:LowerLeg.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L",
+     "table": 7300000000000001021,
+     "imported": 7300000000000001021,
+     "same": true
+    },
+    {
+     "object": "1:Foot.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+     "table": 7300000000000001022,
+     "imported": 7300000000000001022,
+     "same": true
+    },
+    {
+     "object": "1:Toes.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+     "table": 7300000000000001023,
+     "imported": 7300000000000001023,
+     "same": true
+    },
+    {
+     "object": "1:UpperLeg.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R",
+     "table": 7300000000000001024,
+     "imported": 7300000000000001024,
+     "same": true
+    },
+    {
+     "object": "1:LowerLeg.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R",
+     "table": 7300000000000001025,
+     "imported": 7300000000000001025,
+     "same": true
+    },
+    {
+     "object": "1:Foot.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+     "table": 7300000000000001026,
+     "imported": 7300000000000001026,
+     "same": true
+    },
+    {
+     "object": "1:Toes.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+     "table": 7300000000000001027,
+     "imported": 7300000000000001027,
+     "same": true
+    },
+    {
+     "object": "1:Body",
+     "path": "AvipackReference/Body",
+     "table": 7300000000000001028,
+     "imported": 7300000000000001028,
+     "same": true
+    },
+    {
+     "object": "1:Glasses",
+     "path": "AvipackReference/Glasses",
+     "table": 7300000000000001029,
+     "imported": 7300000000000001029,
+     "same": true
+    },
+    {
+     "object": "1:Hat",
+     "path": "AvipackReference/Hat",
+     "table": 7300000000000001030,
+     "imported": 7300000000000001030,
+     "same": true
+    },
+    {
+     "object": "43:Body",
+     "path": null,
+     "table": 7300000000000043031,
+     "imported": 7300000000000043031,
+     "same": true
+    },
+    {
+     "object": "43:Glasses",
+     "path": null,
+     "table": 7300000000000043032,
+     "imported": 7300000000000043032,
+     "same": true
+    },
+    {
+     "object": "43:Hat",
+     "path": null,
+     "table": 7300000000000043033,
+     "imported": 7300000000000043033,
+     "same": true
+    },
+    {
+     "object": "137:Body",
+     "path": "AvipackReference/Body",
+     "table": 7300000000000137034,
+     "imported": 7300000000000137034,
+     "same": true
+    },
+    {
+     "object": "137:Glasses",
+     "path": "AvipackReference/Glasses",
+     "table": 7300000000000137035,
+     "imported": 7300000000000137035,
+     "same": true
+    },
+    {
+     "object": "137:Hat",
+     "path": "AvipackReference/Hat",
+     "table": 7300000000000137036,
+     "imported": 7300000000000137036,
+     "same": true
+    },
+    {
+     "object": "4:AvipackReference",
+     "path": "AvipackReference",
+     "table": 7300000000000004037,
+     "imported": -4216859302048453862,
+     "same": false
+    },
+    {
+     "object": "4:Armature",
+     "path": "AvipackReference/Armature",
+     "table": 7300000000000004038,
+     "imported": 7300000000000004038,
+     "same": true
+    },
+    {
+     "object": "4:Hips",
+     "path": "AvipackReference/Armature/Hips",
+     "table": 7300000000000004039,
+     "imported": 7300000000000004039,
+     "same": true
+    },
+    {
+     "object": "4:Spine",
+     "path": "AvipackReference/Armature/Hips/Spine",
+     "table": 7300000000000004040,
+     "imported": 7300000000000004040,
+     "same": true
+    },
+    {
+     "object": "4:Chest",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest",
+     "table": 7300000000000004041,
+     "imported": 7300000000000004041,
+     "same": true
+    },
+    {
+     "object": "4:Neck",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck",
+     "table": 7300000000000004042,
+     "imported": 7300000000000004042,
+     "same": true
+    },
+    {
+     "object": "4:Head",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head",
+     "table": 7300000000000004043,
+     "imported": 7300000000000004043,
+     "same": true
+    },
+    {
+     "object": "4:Eye.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+     "table": 7300000000000004044,
+     "imported": 7300000000000004044,
+     "same": true
+    },
+    {
+     "object": "4:Eye.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+     "table": 7300000000000004045,
+     "imported": 7300000000000004045,
+     "same": true
+    },
+    {
+     "object": "4:Shoulder.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L",
+     "table": 7300000000000004046,
+     "imported": 7300000000000004046,
+     "same": true
+    },
+    {
+     "object": "4:UpperArm.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+     "table": 7300000000000004047,
+     "imported": 7300000000000004047,
+     "same": true
+    },
+    {
+     "object": "4:LowerArm.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+     "table": 7300000000000004048,
+     "imported": 7300000000000004048,
+     "same": true
+    },
+    {
+     "object": "4:Hand.L",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+     "table": 7300000000000004049,
+     "imported": 7300000000000004049,
+     "same": true
+    },
+    {
+     "object": "4:Shoulder.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R",
+     "table": 7300000000000004050,
+     "imported": 7300000000000004050,
+     "same": true
+    },
+    {
+     "object": "4:UpperArm.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+     "table": 7300000000000004051,
+     "imported": 7300000000000004051,
+     "same": true
+    },
+    {
+     "object": "4:LowerArm.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+     "table": 7300000000000004052,
+     "imported": 7300000000000004052,
+     "same": true
+    },
+    {
+     "object": "4:Hand.R",
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+     "table": 7300000000000004053,
+     "imported": 7300000000000004053,
+     "same": true
+    },
+    {
+     "object": "4:Tail",
+     "path": "AvipackReference/Armature/Hips/Tail",
+     "table": 7300000000000004054,
+     "imported": 7300000000000004054,
+     "same": true
+    },
+    {
+     "object": "4:Tail.001",
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001",
+     "table": 7300000000000004055,
+     "imported": 7300000000000004055,
+     "same": true
+    },
+    {
+     "object": "4:Tail.002",
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002",
+     "table": 7300000000000004056,
+     "imported": 7300000000000004056,
+     "same": true
+    },
+    {
+     "object": "4:UpperLeg.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L",
+     "table": 7300000000000004057,
+     "imported": 7300000000000004057,
+     "same": true
+    },
+    {
+     "object": "4:LowerLeg.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L",
+     "table": 7300000000000004058,
+     "imported": 7300000000000004058,
+     "same": true
+    },
+    {
+     "object": "4:Foot.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+     "table": 7300000000000004059,
+     "imported": 7300000000000004059,
+     "same": true
+    },
+    {
+     "object": "4:Toes.L",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+     "table": 7300000000000004060,
+     "imported": 7300000000000004060,
+     "same": true
+    },
+    {
+     "object": "4:UpperLeg.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R",
+     "table": 7300000000000004061,
+     "imported": 7300000000000004061,
+     "same": true
+    },
+    {
+     "object": "4:LowerLeg.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R",
+     "table": 7300000000000004062,
+     "imported": 7300000000000004062,
+     "same": true
+    },
+    {
+     "object": "4:Foot.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+     "table": 7300000000000004063,
+     "imported": 7300000000000004063,
+     "same": true
+    },
+    {
+     "object": "4:Toes.R",
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+     "table": 7300000000000004064,
+     "imported": 7300000000000004064,
+     "same": true
+    },
+    {
+     "object": "4:Body",
+     "path": "AvipackReference/Body",
+     "table": 7300000000000004065,
+     "imported": 7300000000000004065,
+     "same": true
+    },
+    {
+     "object": "4:Glasses",
+     "path": "AvipackReference/Glasses",
+     "table": 7300000000000004066,
+     "imported": 7300000000000004066,
+     "same": true
+    },
+    {
+     "object": "4:Hat",
+     "path": "AvipackReference/Hat",
+     "table": 7300000000000004067,
+     "imported": 7300000000000004067,
+     "same": true
+    }
+   ]
+  },
+  {
+   "name": "Gen1",
+   "fileIdsGeneration": 1,
+   "table": false,
+   "entries": 0,
+   "matched": 0,
+   "metaKeptTable": false,
+   "metaGeneration": "1",
+   "avatarValid": true,
+   "avatarHuman": true,
+   "results": [
+    {
+     "name": "AvipackReference",
+     "type": "Animator",
+     "classId": 95,
+     "fileId": -6057140222963153312,
+     "path": "AvipackReference"
+    },
+    {
+     "name": "AvipackReferenceAvatar",
+     "type": "Avatar",
+     "classId": 90,
+     "fileId": 9000000,
+     "path": null
+    },
+    {
+     "name": "AvipackReference",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": -927199367670048503,
+     "path": "AvipackReference"
+    },
+    {
+     "name": "Armature",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 129350255495253916,
+     "path": "AvipackReference/Armature"
+    },
+    {
+     "name": "Hips",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": -3491872099148682982,
+     "path": "AvipackReference/Armature/Hips"
+    },
+    {
+     "name": "Spine",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 9065906238872704453,
+     "path": "AvipackReference/Armature/Hips/Spine"
+    },
+    {
+     "name": "Chest",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": -7644368708306251204,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest"
+    },
+    {
+     "name": "Neck",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": -2324271141525611035,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck"
+    },
+    {
+     "name": "Head",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 9111962883125049612,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head"
+    },
+    {
+     "name": "Eye.L",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": -323598778832527146,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L"
+    },
+    {
+     "name": "Eye.R",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": -862456799424919927,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R"
+    },
+    {
+     "name": "Shoulder.L",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 2284783660970445095,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L"
+    },
+    {
+     "name": "UpperArm.L",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 1425508527506797851,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L"
+    },
+    {
+     "name": "LowerArm.L",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 2150861608667274183,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L"
+    },
+    {
+     "name": "Hand.L",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": -2451020544304980443,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L"
+    },
+    {
+     "name": "Shoulder.R",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": -449896630628447607,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R"
+    },
+    {
+     "name": "UpperArm.R",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": -3150061720295842502,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R"
+    },
+    {
+     "name": "LowerArm.R",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 6940957705204908109,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R"
+    },
+    {
+     "name": "Hand.R",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 2853804845142156546,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R"
+    },
+    {
+     "name": "Tail",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": -5295224123996708082,
+     "path": "AvipackReference/Armature/Hips/Tail"
+    },
+    {
+     "name": "Tail.001",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 794500193853713677,
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001"
+    },
+    {
+     "name": "Tail.002",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": -7169634688997808638,
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002"
+    },
+    {
+     "name": "UpperLeg.L",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 6660400426168879077,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L"
+    },
+    {
+     "name": "LowerLeg.L",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 2839168916247520423,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L"
+    },
+    {
+     "name": "Foot.L",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 2955568122471127281,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L"
+    },
+    {
+     "name": "Toes.L",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 8050508117881122592,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L"
+    },
+    {
+     "name": "UpperLeg.R",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 7981017781951497565,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R"
+    },
+    {
+     "name": "LowerLeg.R",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 8644870222572897735,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R"
+    },
+    {
+     "name": "Foot.R",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 4465750284982864829,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R"
+    },
+    {
+     "name": "Toes.R",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 3164753052627754460,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R"
+    },
+    {
+     "name": "Body",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 5133913965574556032,
+     "path": "AvipackReference/Body"
+    },
+    {
+     "name": "Glasses",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": -9189077360344376169,
+     "path": "AvipackReference/Glasses"
+    },
+    {
+     "name": "Hat",
+     "type": "GameObject",
+     "classId": 1,
+     "fileId": 8145002436104086619,
+     "path": "AvipackReference/Hat"
+    },
+    {
+     "name": "Body",
+     "type": "Mesh",
+     "classId": 43,
+     "fileId": 2959467708922500008,
+     "path": null
+    },
+    {
+     "name": "Glasses",
+     "type": "Mesh",
+     "classId": 43,
+     "fileId": 8485970674117699935,
+     "path": null
+    },
+    {
+     "name": "Hat",
+     "type": "Mesh",
+     "classId": 43,
+     "fileId": 6657998009922166292,
+     "path": null
+    },
+    {
+     "name": "Body",
+     "type": "SkinnedMeshRenderer",
+     "classId": 137,
+     "fileId": 1651062367082650294,
+     "path": "AvipackReference/Body"
+    },
+    {
+     "name": "Glasses",
+     "type": "SkinnedMeshRenderer",
+     "classId": 137,
+     "fileId": -1573403201569268767,
+     "path": "AvipackReference/Glasses"
+    },
+    {
+     "name": "Hat",
+     "type": "SkinnedMeshRenderer",
+     "classId": 137,
+     "fileId": 5968558125571187817,
+     "path": "AvipackReference/Hat"
+    },
+    {
+     "name": "AvipackReference",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -4216859302048453862,
+     "path": "AvipackReference"
+    },
+    {
+     "name": "Armature",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -444521105353760620,
+     "path": "AvipackReference/Armature"
+    },
+    {
+     "name": "Hips",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": 4341065987587142778,
+     "path": "AvipackReference/Armature/Hips"
+    },
+    {
+     "name": "Spine",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -8250042734801592476,
+     "path": "AvipackReference/Armature/Hips/Spine"
+    },
+    {
+     "name": "Chest",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -3107764419183184417,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest"
+    },
+    {
+     "name": "Neck",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -650382798008282385,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck"
+    },
+    {
+     "name": "Head",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": 1707243787577406375,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head"
+    },
+    {
+     "name": "Eye.L",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -3191401944395653065,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L"
+    },
+    {
+     "name": "Eye.R",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": 1987454536966248823,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R"
+    },
+    {
+     "name": "Shoulder.L",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": 7766216440724547685,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L"
+    },
+    {
+     "name": "UpperArm.L",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -2514634110488404556,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L"
+    },
+    {
+     "name": "LowerArm.L",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -6985120832421842653,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L"
+    },
+    {
+     "name": "Hand.L",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": 6809147834031868275,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L"
+    },
+    {
+     "name": "Shoulder.R",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -2738001872585492985,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R"
+    },
+    {
+     "name": "UpperArm.R",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -7558624035185723453,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R"
+    },
+    {
+     "name": "LowerArm.R",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": 2053152601430424141,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R"
+    },
+    {
+     "name": "Hand.R",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -5567330030375057852,
+     "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R"
+    },
+    {
+     "name": "Tail",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -304430931267821424,
+     "path": "AvipackReference/Armature/Hips/Tail"
+    },
+    {
+     "name": "Tail.001",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -1425093466336628008,
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001"
+    },
+    {
+     "name": "Tail.002",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": 643835753358809638,
+     "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002"
+    },
+    {
+     "name": "UpperLeg.L",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -7160450302773921088,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L"
+    },
+    {
+     "name": "LowerLeg.L",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": 8326287932448029993,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L"
+    },
+    {
+     "name": "Foot.L",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -7867366072454323473,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L"
+    },
+    {
+     "name": "Toes.L",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": 7732073615622318288,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L"
+    },
+    {
+     "name": "UpperLeg.R",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -5420841121406713386,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R"
+    },
+    {
+     "name": "LowerLeg.R",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": 6695049784111057577,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R"
+    },
+    {
+     "name": "Foot.R",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -3966669564955797088,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R"
+    },
+    {
+     "name": "Toes.R",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -7412324843228500949,
+     "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R"
+    },
+    {
+     "name": "Body",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": 5574657383665397177,
+     "path": "AvipackReference/Body"
+    },
+    {
+     "name": "Glasses",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": 4789417548736928378,
+     "path": "AvipackReference/Glasses"
+    },
+    {
+     "name": "Hat",
+     "type": "Transform",
+     "classId": 4,
+     "fileId": -8469413278564613524,
+     "path": "AvipackReference/Hat"
+    }
+   ]
+  }
+ ],
+ "hashCandidates": [],
+ "log": [
+  "saved Assets/Avipack/AvipackReference/AvipackReference.prefab: Variant",
+  "removed Glasses with DestroyImmediate",
+  "saved Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab: Variant",
+  "removed Glasses with DestroyImmediate"
+ ],
+ "hashSearch": {
+  "tried": 125430,
+  "hits": [
+   {
+    "string": "Type:Mesh->Body0",
+    "encoding": "utf-8",
+    "hash": "xxh64",
+    "fileId": 2959467708922500008,
+    "object": "Mesh None"
+   },
+   {
+    "string": "Type:Mesh->Body0",
+    "encoding": "utf-8",
+    "hash": "xxh64",
+    "fileId": 2959467708922500008,
+    "object": "Mesh None"
+   },
+   {
+    "string": "Type:Mesh->Glasses0",
+    "encoding": "utf-8",
+    "hash": "xxh64",
+    "fileId": 8485970674117699935,
+    "object": "Mesh None"
+   },
+   {
+    "string": "Type:Mesh->Glasses0",
+    "encoding": "utf-8",
+    "hash": "xxh64",
+    "fileId": 8485970674117699935,
+    "object": "Mesh None"
+   },
+   {
+    "string": "Type:Mesh->Hat0",
+    "encoding": "utf-8",
+    "hash": "xxh64",
+    "fileId": 6657998009922166292,
+    "object": "Mesh None"
+   },
+   {
+    "string": "Type:Mesh->Hat0",
+    "encoding": "utf-8",
+    "hash": "xxh64",
+    "fileId": 6657998009922166292,
+    "object": "Mesh None"
+   }
+  ]
+ },
+ "meshFileIdRule": [
+  {
+   "mesh": "Body",
+   "fileId": 2959467708922500008,
+   "rule": 2959467708922500008,
+   "ok": true
+  },
+  {
+   "mesh": "Glasses",
+   "fileId": 8485970674117699935,
+   "rule": 8485970674117699935,
+   "ok": true
+  },
+  {
+   "mesh": "Hat",
+   "fileId": 6657998009922166292,
+   "rule": 6657998009922166292,
+   "ok": true
+  }
+ ],
+ "gen1FileIdRule": [
+  {
+   "object": "Animator AvipackReference",
+   "fileId": -6057140222963153312,
+   "rule": -6057140222963153312,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference",
+   "fileId": -927199367670048503,
+   "rule": -927199367670048503,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature",
+   "fileId": 129350255495253916,
+   "rule": 129350255495253916,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips",
+   "fileId": -3491872099148682982,
+   "rule": -3491872099148682982,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine",
+   "fileId": 9065906238872704453,
+   "rule": 9065906238872704453,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest",
+   "fileId": -7644368708306251204,
+   "rule": -7644368708306251204,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck",
+   "fileId": -2324271141525611035,
+   "rule": -2324271141525611035,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck/Head",
+   "fileId": 9111962883125049612,
+   "rule": 9111962883125049612,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+   "fileId": -323598778832527146,
+   "rule": -323598778832527146,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+   "fileId": -862456799424919927,
+   "rule": -862456799424919927,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L",
+   "fileId": 2284783660970445095,
+   "rule": 2284783660970445095,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+   "fileId": 1425508527506797851,
+   "rule": 1425508527506797851,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+   "fileId": 2150861608667274183,
+   "rule": 2150861608667274183,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+   "fileId": -2451020544304980443,
+   "rule": -2451020544304980443,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R",
+   "fileId": -449896630628447607,
+   "rule": -449896630628447607,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+   "fileId": -3150061720295842502,
+   "rule": -3150061720295842502,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+   "fileId": 6940957705204908109,
+   "rule": 6940957705204908109,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+   "fileId": 2853804845142156546,
+   "rule": 2853804845142156546,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Tail",
+   "fileId": -5295224123996708082,
+   "rule": -5295224123996708082,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Tail/Tail.001",
+   "fileId": 794500193853713677,
+   "rule": 794500193853713677,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002",
+   "fileId": -7169634688997808638,
+   "rule": -7169634688997808638,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L",
+   "fileId": 6660400426168879077,
+   "rule": 6660400426168879077,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L",
+   "fileId": 2839168916247520423,
+   "rule": 2839168916247520423,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+   "fileId": 2955568122471127281,
+   "rule": 2955568122471127281,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+   "fileId": 8050508117881122592,
+   "rule": 8050508117881122592,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R",
+   "fileId": 7981017781951497565,
+   "rule": 7981017781951497565,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R",
+   "fileId": 8644870222572897735,
+   "rule": 8644870222572897735,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+   "fileId": 4465750284982864829,
+   "rule": 4465750284982864829,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+   "fileId": 3164753052627754460,
+   "rule": 3164753052627754460,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Body",
+   "fileId": 5133913965574556032,
+   "rule": 5133913965574556032,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Glasses",
+   "fileId": -9189077360344376169,
+   "rule": -9189077360344376169,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Hat",
+   "fileId": 8145002436104086619,
+   "rule": 8145002436104086619,
+   "ok": true
+  },
+  {
+   "object": "Mesh Body",
+   "fileId": 2959467708922500008,
+   "rule": 2959467708922500008,
+   "ok": true
+  },
+  {
+   "object": "Mesh Glasses",
+   "fileId": 8485970674117699935,
+   "rule": 8485970674117699935,
+   "ok": true
+  },
+  {
+   "object": "Mesh Hat",
+   "fileId": 6657998009922166292,
+   "rule": 6657998009922166292,
+   "ok": true
+  },
+  {
+   "object": "SkinnedMeshRenderer AvipackReference/Body",
+   "fileId": 1651062367082650294,
+   "rule": 1651062367082650294,
+   "ok": true
+  },
+  {
+   "object": "SkinnedMeshRenderer AvipackReference/Glasses",
+   "fileId": -1573403201569268767,
+   "rule": -1573403201569268767,
+   "ok": true
+  },
+  {
+   "object": "SkinnedMeshRenderer AvipackReference/Hat",
+   "fileId": 5968558125571187817,
+   "rule": 5968558125571187817,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference",
+   "fileId": -4216859302048453862,
+   "rule": -4216859302048453862,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature",
+   "fileId": -444521105353760620,
+   "rule": -444521105353760620,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips",
+   "fileId": 4341065987587142778,
+   "rule": 4341065987587142778,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine",
+   "fileId": -8250042734801592476,
+   "rule": -8250042734801592476,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest",
+   "fileId": -3107764419183184417,
+   "rule": -3107764419183184417,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck",
+   "fileId": -650382798008282385,
+   "rule": -650382798008282385,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck/Head",
+   "fileId": 1707243787577406375,
+   "rule": 1707243787577406375,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+   "fileId": -3191401944395653065,
+   "rule": -3191401944395653065,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+   "fileId": 1987454536966248823,
+   "rule": 1987454536966248823,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L",
+   "fileId": 7766216440724547685,
+   "rule": 7766216440724547685,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+   "fileId": -2514634110488404556,
+   "rule": -2514634110488404556,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+   "fileId": -6985120832421842653,
+   "rule": -6985120832421842653,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+   "fileId": 6809147834031868275,
+   "rule": 6809147834031868275,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R",
+   "fileId": -2738001872585492985,
+   "rule": -2738001872585492985,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+   "fileId": -7558624035185723453,
+   "rule": -7558624035185723453,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+   "fileId": 2053152601430424141,
+   "rule": 2053152601430424141,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+   "fileId": -5567330030375057852,
+   "rule": -5567330030375057852,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Tail",
+   "fileId": -304430931267821424,
+   "rule": -304430931267821424,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Tail/Tail.001",
+   "fileId": -1425093466336628008,
+   "rule": -1425093466336628008,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002",
+   "fileId": 643835753358809638,
+   "rule": 643835753358809638,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L",
+   "fileId": -7160450302773921088,
+   "rule": -7160450302773921088,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L",
+   "fileId": 8326287932448029993,
+   "rule": 8326287932448029993,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+   "fileId": -7867366072454323473,
+   "rule": -7867366072454323473,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+   "fileId": 7732073615622318288,
+   "rule": 7732073615622318288,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R",
+   "fileId": -5420841121406713386,
+   "rule": -5420841121406713386,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R",
+   "fileId": 6695049784111057577,
+   "rule": 6695049784111057577,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+   "fileId": -3966669564955797088,
+   "rule": -3966669564955797088,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+   "fileId": -7412324843228500949,
+   "rule": -7412324843228500949,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Body",
+   "fileId": 5574657383665397177,
+   "rule": 5574657383665397177,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Glasses",
+   "fileId": 4789417548736928378,
+   "rule": 4789417548736928378,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Hat",
+   "fileId": -8469413278564613524,
+   "rule": -8469413278564613524,
+   "ok": true
+  }
+ ],
+ "gen1TableUsed": [
+  {
+   "object": "Animator AvipackReference",
+   "fileId": -6057140222963153312,
+   "table": null,
+   "ok": true
+  },
+  {
+   "object": "Avatar AvipackReferenceAvatar",
+   "fileId": 9000000,
+   "table": null,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference",
+   "fileId": -927199367670048503,
+   "table": null,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature",
+   "fileId": 129350255495253916,
+   "table": 129350255495253916,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips",
+   "fileId": -3491872099148682982,
+   "table": -3491872099148682982,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine",
+   "fileId": 9065906238872704453,
+   "table": 9065906238872704453,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest",
+   "fileId": -7644368708306251204,
+   "table": -7644368708306251204,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck",
+   "fileId": -2324271141525611035,
+   "table": -2324271141525611035,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck/Head",
+   "fileId": 9111962883125049612,
+   "table": 9111962883125049612,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+   "fileId": -323598778832527146,
+   "table": -323598778832527146,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+   "fileId": -862456799424919927,
+   "table": -862456799424919927,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L",
+   "fileId": 2284783660970445095,
+   "table": 2284783660970445095,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+   "fileId": 1425508527506797851,
+   "table": 1425508527506797851,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+   "fileId": 2150861608667274183,
+   "table": 2150861608667274183,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+   "fileId": -2451020544304980443,
+   "table": -2451020544304980443,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R",
+   "fileId": -449896630628447607,
+   "table": -449896630628447607,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+   "fileId": -3150061720295842502,
+   "table": -3150061720295842502,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+   "fileId": 6940957705204908109,
+   "table": 6940957705204908109,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+   "fileId": 2853804845142156546,
+   "table": 2853804845142156546,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Tail",
+   "fileId": -5295224123996708082,
+   "table": -5295224123996708082,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Tail/Tail.001",
+   "fileId": 794500193853713677,
+   "table": 794500193853713677,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002",
+   "fileId": -7169634688997808638,
+   "table": -7169634688997808638,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L",
+   "fileId": 6660400426168879077,
+   "table": 6660400426168879077,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L",
+   "fileId": 2839168916247520423,
+   "table": 2839168916247520423,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+   "fileId": 2955568122471127281,
+   "table": 2955568122471127281,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+   "fileId": 8050508117881122592,
+   "table": 8050508117881122592,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R",
+   "fileId": 7981017781951497565,
+   "table": 7981017781951497565,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R",
+   "fileId": 8644870222572897735,
+   "table": 8644870222572897735,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+   "fileId": 4465750284982864829,
+   "table": 4465750284982864829,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+   "fileId": 3164753052627754460,
+   "table": 3164753052627754460,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Body",
+   "fileId": 5133913965574556032,
+   "table": 5133913965574556032,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Glasses",
+   "fileId": -9189077360344376169,
+   "table": -9189077360344376169,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Hat",
+   "fileId": 8145002436104086619,
+   "table": 8145002436104086619,
+   "ok": true
+  },
+  {
+   "object": "Mesh Body",
+   "fileId": 2959467708922500008,
+   "table": 2959467708922500008,
+   "ok": true
+  },
+  {
+   "object": "Mesh Glasses",
+   "fileId": 8485970674117699935,
+   "table": 8485970674117699935,
+   "ok": true
+  },
+  {
+   "object": "Mesh Hat",
+   "fileId": 6657998009922166292,
+   "table": 6657998009922166292,
+   "ok": true
+  },
+  {
+   "object": "SkinnedMeshRenderer AvipackReference/Body",
+   "fileId": 1651062367082650294,
+   "table": 1651062367082650294,
+   "ok": true
+  },
+  {
+   "object": "SkinnedMeshRenderer AvipackReference/Glasses",
+   "fileId": -1573403201569268767,
+   "table": -1573403201569268767,
+   "ok": true
+  },
+  {
+   "object": "SkinnedMeshRenderer AvipackReference/Hat",
+   "fileId": 5968558125571187817,
+   "table": 5968558125571187817,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference",
+   "fileId": -4216859302048453862,
+   "table": null,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature",
+   "fileId": -444521105353760620,
+   "table": -444521105353760620,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips",
+   "fileId": 4341065987587142778,
+   "table": 4341065987587142778,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine",
+   "fileId": -8250042734801592476,
+   "table": -8250042734801592476,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest",
+   "fileId": -3107764419183184417,
+   "table": -3107764419183184417,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck",
+   "fileId": -650382798008282385,
+   "table": -650382798008282385,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck/Head",
+   "fileId": 1707243787577406375,
+   "table": 1707243787577406375,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+   "fileId": -3191401944395653065,
+   "table": -3191401944395653065,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+   "fileId": 1987454536966248823,
+   "table": 1987454536966248823,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L",
+   "fileId": 7766216440724547685,
+   "table": 7766216440724547685,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+   "fileId": -2514634110488404556,
+   "table": -2514634110488404556,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+   "fileId": -6985120832421842653,
+   "table": -6985120832421842653,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+   "fileId": 6809147834031868275,
+   "table": 6809147834031868275,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R",
+   "fileId": -2738001872585492985,
+   "table": -2738001872585492985,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+   "fileId": -7558624035185723453,
+   "table": -7558624035185723453,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+   "fileId": 2053152601430424141,
+   "table": 2053152601430424141,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+   "fileId": -5567330030375057852,
+   "table": -5567330030375057852,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Tail",
+   "fileId": -304430931267821424,
+   "table": -304430931267821424,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Tail/Tail.001",
+   "fileId": -1425093466336628008,
+   "table": -1425093466336628008,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002",
+   "fileId": 643835753358809638,
+   "table": 643835753358809638,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L",
+   "fileId": -7160450302773921088,
+   "table": -7160450302773921088,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L",
+   "fileId": 8326287932448029993,
+   "table": 8326287932448029993,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+   "fileId": -7867366072454323473,
+   "table": -7867366072454323473,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+   "fileId": 7732073615622318288,
+   "table": 7732073615622318288,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R",
+   "fileId": -5420841121406713386,
+   "table": -5420841121406713386,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R",
+   "fileId": 6695049784111057577,
+   "table": 6695049784111057577,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+   "fileId": -3966669564955797088,
+   "table": -3966669564955797088,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+   "fileId": -7412324843228500949,
+   "table": -7412324843228500949,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Body",
+   "fileId": 5574657383665397177,
+   "table": 5574657383665397177,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Glasses",
+   "fileId": 4789417548736928378,
+   "table": 4789417548736928378,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Hat",
+   "fileId": -8469413278564613524,
+   "table": -8469413278564613524,
+   "ok": true
+  }
+ ],
+ "referencedOutsideAssets": {
+  "07f0a54a3a4e7754eabc8ced70d7b30c": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Distortion/T_DistortionMap0_DM.png",
+  "2a2c05204084d904aa4945ccff20d8e5": "Packages/com.vrchat.base/Runtime/VRCSDK/Plugins/VRC.SDK3.Dynamics.PhysBone.dll",
+  "3f4037ca345c089469c91571f775829e": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Ramps/T_skinColorLUT.png",
+  "61bd594533da4fc42bd46ef93ba5a4f6": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Defaults/T_Default_SR.png",
+  "67cc4cb7839cd3741b63733d5adf0442": "Packages/com.vrchat.avatars/Runtime/VRCSDK/Plugins/VRCSDK3A.dll",
+  "70cd704e7a9550241b8a8b51fffc1a68": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Distortion/T_DistortionMap1_DM.png",
+  "76d65cbce584df7449699fb8406f60ea": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/LUTs/dfg-multiscatter-cloth.exr",
+  "bb52cc9d00ce83f49a4c555ae9ceeb45": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Fonts/T_RobotoBlack_FONT.png",
+  "d13510bb2be49aa40a66a0101efb6a36": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Ramps/SkinLUT.png",
+  "d9e94e501a2d4c95bff3d5601013d923": "Packages/com.vrcfury.vrcfury/Runtime/Model/VRCFury.cs",
+  "e9f30272e2d12c945851329f504df73d": "Packages/com.poiyomi.toon/_PoiyomiShaders/Shaders/10.0/Toon/Poiyomi Toon.shader"
+ }
+}

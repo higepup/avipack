@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use super::decimate::{self, DECIMATE_MODULE, MeshDecimation};
 use super::uv_discard::{self, MeshStats, TileCount};
 use super::{ModelError, SCENE_MODULE, kind_name, kind_of};
-use crate::config::AvatarConfig;
+use crate::config::{AvatarConfig, Platform};
 use crate::derived::{Bone, ModelData, ModelKind, Severity, Subject, Warning};
 use crate::tools::blender::Blender;
 use crate::tools::{RunOptions, Script};
@@ -105,6 +105,19 @@ impl Target {
             Target::Unity => "unity",
             Target::Resonite => "resonite",
         }
+    }
+
+    /// The file `platform` is built from.
+    pub fn of(platform: Platform) -> Self {
+        match platform {
+            Platform::Unity => Target::Unity,
+            Platform::Resonite => Target::Resonite,
+        }
+    }
+
+    /// The files the project's targets need (a target that is off gets none, doc/config.md, targets).
+    pub fn for_config(config: &AvatarConfig) -> Vec<Self> {
+        config.targets.platforms().map(Self::of).collect()
     }
 }
 

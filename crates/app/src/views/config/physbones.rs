@@ -271,9 +271,10 @@ fn colliders_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, bones: &[
                         let l = ui.label(c.tr("config-collider-height"));
                         metres(ui, height).labelled_by(l.id);
                     }
-                    ColliderShape::Plane => {
+                    ColliderShape::Plane if c.resonite() => {
                         ui.colored_label(c.palette.warning, c.tr("config-collider-plane-resonite"));
                     }
+                    ColliderShape::Plane => {}
                 }
                 let l = ui.label(c.tr("config-collider-offset"));
                 for v in &mut collider.offset {
