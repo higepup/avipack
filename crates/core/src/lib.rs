@@ -4,6 +4,7 @@ pub mod derived;
 pub mod identity;
 pub mod model;
 pub mod painter;
+pub mod resonite;
 pub mod rules;
 pub mod storage;
 pub mod targets;
