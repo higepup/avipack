@@ -23,7 +23,7 @@ Other folders:
 - `test/`: dev test workflows, not shipped (doc/testing/unity.md): `test/unity/` (Unity editor check script, the
   test avatar's Blender script, GPL-2.0-or-later like `scripts/blender`), `test/unity2022/` (batchmode workflows:
   import check for Unity 2022.3 and Unity 6, reference avatar)
-- `crates/core/examples/`: dev tools for those workflows (`unity_test_package`, `unity_project_read`)
+- `crates/core/examples/`: dev tools for those workflows (`unity_test_package`, `unity_project_read`, `resonite_test_package`)
 - `references/`: example code only, not shipped
 - `.github/workflows/`: CI (`ci.yml`) and release builds (`release.yml`); `.github/release/`: the packaging script, cargo-about config and helper scripts they run (doc/release.md)
 - `doc/`, `plan/`: specification and tasks

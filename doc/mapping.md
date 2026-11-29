@@ -4,7 +4,7 @@ Resonite type and field names were read live through ResoniteLink (Resonite 2026
 Type names below are short; in the package they are `[FrooxEngine]FrooxEngine.<Name>`.
 
 ## variants
-One `.resonitepackage` per variant built for Resonite. A mesh or clone the variant removes is not in the package at
+One `.resonitepackage` for the base avatar and one per variant built for Resonite. A mesh or clone the variant removes is not in the package at
 all (no slot, no MeshX data, no materials used only by it); a kept clone whose source is removed takes the source's
 place (shown at start, driven by the source's toggles). Toggles that only act on removed meshes are left out of the
 menu. Rules: config.md (variants).
