@@ -164,3 +164,40 @@ Body, in order (per vertex unless noted):
 
 The renderer's `Bones` list maps the MeshX bone indices to slots (same order); `BlendShapeWeights` has one
 float per MeshX blendshape, in MeshX order.
+
+## writer
+Code: `avipack_core::resonite` (task 022): `plan`, `build`, `write_all`; `glb` (reads the export's GLB), `meshx`,
+`record` (the tree, IDs), `bson`, `package` (ZIP, record, data tree). Tests: `crates/core/tests/resonite_writer.rs`
+(a GLB built in the test, written, decoded with the reader above and compared with its source; the structure
+compared with the reference package), `resonite_blender.rs` (a GLB from the real Blender export: bone heads and
+mesh bounds where Blender has them, bind poses the inverse of the bone slots). Dev tool:
+`cargo run -p avipack-core --example resonite_test_package -- <model> <out dir> [--name <avatar>]`.
+
+- **packages**: the base avatar `<avatar>.resonitepackage` and one per variant built for Resonite,
+  `<avatar>-<variant>.resonitepackage` (root slot and record named `<avatar> (<variant>)`); nothing when Resonite is
+  not a target. A variant's package leaves out every mesh and clone `AvatarConfig::removed_for` lists (its own
+  removals and meshes a left-out toggle hides at start); a clone's slot is active when `clone_shown`; shape keys a
+  left-out toggle bakes are the renderer's start `BlendShapeWeights`
+- **hierarchy**, as in the reference: root > `Assets` > `Textures` (one slot per `StaticTexture2D`), `Materials`
+  (one slot per glTF material, a white `PBS_Metallic` placeholder until task 023; a submesh without material uses
+  `Default`); root > `Model` > the armature node (the joints' ancestors and the joints, local rest TRS) and one slot
+  per mesh (`StaticMesh` + `SkinnedMeshRenderer`, `Bones` the joint slots in skin order, one material per submesh).
+  A mesh without skin (a plain child of the armature) gets a renderer without bones and a MeshX without bone
+  bindings. Every member of these components is written, in the reference's order (the test compares the keys)
+- **axes**: glTF (right-handed, Y up, +Z forward) to Resonite (left-handed like Unity): X mirrored (points,
+  normals, deltas, bind poses `S M S`, rotations `(x, -y, -z, w)`), triangle winding reversed, `v' = 1 - v`
+- **MeshX**: version 7, LZ4 body in 1 MiB `LZ4Stream` chunks (flags 3 as in the reference; a chunk that does not
+  shrink is stored with flags 0), positions, normals, tangents (computed from UV 0, `w` with Unity's convention
+  bitangent = cross(normal, tangent) * w; the GLB has none), 4 bone influences sorted by weight (unused: -1, 0),
+  every UV channel (2D), one submesh per glTF primitive, bind poses from the inverse bind matrices, every shape key
+  (also those that move nothing, matched by name anyway) with normal deltas when any is non-zero
+- **record**: `ownerId` is the placeholder `U-<identifier>`, times from the caller (the record's only
+  non-deterministic part), every other field as in the reference; ZIP entries with a fixed time stamp, so the
+  same input gives the same package
+- **templates or code (decided)**: code. On the user's avatar (20 meshes, 336 bones, 270 k triangles, release
+  build) a package took 550 ms: GLB read 200 ms, MeshX encode 235 ms, the rest of the tree 19 ms, BSON 6.5 ms,
+  BSON + Brotli 38 ms. Parsing the reference tree as JSON (what any template needs before filling it in) already
+  takes 0.5 ms, and filling and encoding would stay; the tree is under 5 % of the time either way, so templates
+  can't be meaningfully faster, and code keeps every member typed and the IDs in one place
+- **still to check in Resonite** (task 022's done-when, then 029): that the package loads with the bones and
+  shape keys working, that the placeholder `ownerId` is accepted, that the members left at their defaults load
