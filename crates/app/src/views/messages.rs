@@ -1,18 +1,21 @@
 use avipack_core::derived::{Severity, Subject};
 use avipack_i18n::FluentArgs;
-use eframe::egui;
+use eframe::egui::{self, RichText, Sense, vec2};
 
-use super::View;
+use super::{View, status_line};
 use crate::state::AppState;
+use crate::theme;
+use crate::widgets;
 
-/// The warnings and errors of the last derive, and what the default rules pointed out when they filled the
-/// config. Their text comes from Fluent: each warning's `code` is the key. Warnings that only matter for a platform
+/// The messages drawer at the bottom (doc/ui.md, design: warnings): one bar with the counts per kind (errors,
+/// warnings, notes) and the last status message; opened, the list. It lists the warnings and errors of the last
+/// derive, and what the default rules pointed out when they filled the config. Their text comes from Fluent: each warning's `code` is the key. Warnings that only matter for a platform
 /// the project is not built for are left out (`avipack_core::targets::warning_platform`).
 ///
 /// The list scrolls on its own and only draws the rows in view; the translated rows are kept until the data
 /// or the language changes (see [`AppState::revision`]).
 #[derive(Default)]
-pub struct Warnings {
+pub struct Messages {
     rows: Vec<Row>,
     /// `(revision, language)` the rows were made for.
     made_for: Option<(u64, String)>,
@@ -25,7 +28,7 @@ struct Row {
     subject: String,
 }
 
-impl Warnings {
+impl Messages {
     fn refresh(&mut self, state: &AppState) {
         let key = (state.revision, state.i18n.language().to_owned());
         if self.made_for.as_ref() == Some(&key) {
@@ -63,23 +66,53 @@ impl Warnings {
     }
 }
 
-impl View for Warnings {
+impl View for Messages {
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
         let Some(open) = &state.project else {
             return;
         };
-        ui.heading(state.i18n.tr("warnings-heading"));
-        if open.derived.is_none() {
+        let derived = open.derived.is_some();
+        self.refresh(state);
+        let p = theme::palette(ui);
+        let count = |s: Severity| self.rows.iter().filter(|r| r.severity == s).count();
+        let counts = [
+            (Severity::Error, p.error, "severity-error"),
+            (Severity::Warning, p.warning, "severity-warning"),
+            (Severity::Info, p.info, "severity-info"),
+        ];
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(state.i18n.tr("warnings-heading")).strong());
+            for (s, color, key) in counts {
+                let (rect, r) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
+                ui.painter().circle_filled(rect.center(), 4.0, color);
+                let n = count(s);
+                r.on_hover_text(state.i18n.tr(key));
+                ui.label(n.to_string());
+            }
+            status_line(ui, state);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let key = if state.messages_open {
+                    "warnings-hide"
+                } else {
+                    "warnings-show"
+                };
+                if widgets::ghost(ui, state.i18n.tr(key)).clicked() {
+                    state.messages_open = !state.messages_open;
+                }
+            });
+        });
+        if !state.messages_open {
+            return;
+        }
+        if !derived {
             ui.weak(state.i18n.tr("warnings-not-derived"));
             return;
         }
-        self.refresh(state);
-        let palette = state.theme.palette(ui).clone();
         if self.rows.is_empty() {
-            ui.colored_label(palette.success, state.i18n.tr("warnings-none"));
+            ui.colored_label(p.success, state.i18n.tr("warnings-none"));
             return;
         }
-        let severity_width = state.theme.metrics.severity_width;
+        let severity_width = theme::metrics(ui.ctx()).severity_width;
         let labels = [
             state.i18n.tr("severity-info"),
             state.i18n.tr("severity-warning"),
@@ -92,9 +125,9 @@ impl View for Warnings {
             .show_rows(ui, row_height, self.rows.len(), |ui, range| {
                 for row in &self.rows[range] {
                     let (color, label) = match row.severity {
-                        Severity::Info => (palette.muted, &labels[0]),
-                        Severity::Warning => (palette.warning, &labels[1]),
-                        Severity::Error => (palette.error, &labels[2]),
+                        Severity::Info => (p.info, &labels[0]),
+                        Severity::Warning => (p.warning, &labels[1]),
+                        Severity::Error => (p.error, &labels[2]),
                     };
                     // One line per warning (show_rows needs equal heights); the whole text on hover.
                     ui.horizontal(|ui| {
@@ -103,7 +136,9 @@ impl View for Warnings {
                             egui::Label::new(egui::RichText::new(label).color(color)),
                         );
                         if !row.subject.is_empty() {
-                            ui.add(egui::Label::new(egui::RichText::new(&row.subject).weak()));
+                            ui.add(egui::Label::new(
+                                egui::RichText::new(&row.subject).color(p.muted),
+                            ));
                         }
                         ui.add(egui::Label::new(&row.text).truncate())
                             .on_hover_text(&row.text);

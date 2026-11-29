@@ -5,43 +5,35 @@
 language-name = English
 
 welcome-heading = Welcome to { $app }
-welcome-body = { $app } builds VRChat and Resonite avatar packages from your model and textures.
 settings-language = Language
-welcome-start = Create a project on the left, or open one from the list.
 
 ## projects
-projects-heading = Projects
-projects-empty = No projects yet.
 projects-no-storage = The app folders could not be found, so projects can't be saved.
-project-new-name = New project
 project-default-name = New avatar
-project-create = Create project
 project-close = Close project
-project-none-open = No project open
 
 ## targets (the platforms a project is built for)
-targets-heading = Make the avatar for:
+targets-heading = Make for
 targets-hint = Untick a platform you don't use: nothing is made for it, and its inputs, settings and messages are hidden.
 targets-last-one = At least one platform stays on.
-platform-unity = VRChat (Unity)
+platform-unity = VRChat
 platform-resonite = Resonite
 
 ## inputs
-inputs-heading = Inputs
-inputs-drop-hint = Pick files with the buttons, or drop files and folders anywhere on this window.
+inputs-drop-hint = Pick files with the buttons, or drop files and folders anywhere on this window. Your files are only read, never changed.
 inputs-model = Model
-inputs-required = (required)
-inputs-optional = (optional)
+inputs-required = required
+inputs-optional = optional
 inputs-model-missing = No model yet: add a .blend, FBX, glTF or GLB file.
 inputs-pick-model = Choose model file…
 inputs-textures = Textures
 inputs-textures-hint = Substance Painter projects (.spp), texture images, or folders with textures.
-inputs-pick-texture-files = Add texture files…
-inputs-pick-texture-folder = Add texture folder…
+inputs-pick-texture-files = Add files…
+inputs-pick-texture-folder = Add folder…
 inputs-unity = Unity project
 inputs-unity-hint = Reuses the project's existing asset IDs and settings. Nothing in it is changed.
 inputs-unity-not-project = This folder has no Assets and ProjectSettings folders.
-inputs-pick-unity = Choose Unity project folder…
+inputs-pick-unity = Choose folder…
 inputs-remove = Remove
 inputs-missing = missing
 inputs-missing-hint = This file or folder can no longer be found.
@@ -53,7 +45,7 @@ filter-models = Models
 filter-textures = Textures
 
 ## derive
-derive-run = Read inputs
+derive-run = Read files
 derive-needs-model = Add a model file first.
 derive-outdated = The inputs changed since they were last read.
 derive-done = Inputs read: { $count ->
@@ -84,7 +76,6 @@ job-cancel = Cancel
 job-cancelling = Cancelling…
 job-cancelled = Cancelled. Nothing was changed.
 job-crashed = The step stopped unexpectedly.
-status-ready = Ready
 status-dismiss = Dismiss
 error-storage = Could not save or read the app's files: { $detail }
 

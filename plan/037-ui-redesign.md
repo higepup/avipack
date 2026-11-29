@@ -1,5 +1,5 @@
 # 037 UI redesign from the mockups
-status: todo
+status: done
 depends: 025, 033, 034
 
 ## goal

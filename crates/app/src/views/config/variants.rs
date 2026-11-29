@@ -1,13 +1,583 @@
-//! Variants: the base avatar minus what each one removes (meshes, mesh copies), its toggle start states and the
-//! targets it is built for (doc/config.md; doc/specification.md: Unity prefab variants, one Resonite package
-//! each). Only the project's targets can be chosen; a start state only applies where the toggle is built.
+//! Meshes & variants in one part (doc/ui.md, design): Base first, then the variants. The data model stays as it is
+//! (doc/config.md, variants), the editor maps onto it:
+//! - Base: each mesh is Full, Decimated (the mesh's own `decimation`) or Off (`excludedMeshes`: not part of the
+//!   avatar at all)
+//! - a variant: each mesh is Unchanged, Decimated (the variant removes the mesh and keeps a decimated mesh copy of it,
+//!   which is shown in its place) or Removed (`removed`). The editor makes, names and removes those copies itself:
+//!   every other variant removes a copy it doesn't use, and a copy no variant uses any more is deleted
+//!
+//! Plus each variant's name, platforms and toggle start states.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use avipack_core::config::{AvatarConfig, MeshClone, Platform, Variant};
-use eframe::egui;
+use avipack_core::config::{AvatarConfig, Decimation, MeshClone, Platform, ToggleAction, Variant};
+use eframe::egui::{self, RichText};
 
-use super::{Ctx, choice_combo, remove_button, unique_name};
+use super::{Ctx, Side, error_line, made_for, seg_choice, split, stale_list, unique_name};
+use crate::widgets::{self, Section, Slider};
+
+/// Lowest share of triangles the UI offers.
+const MIN_RATIO: f32 = 0.01;
+/// The share of triangles a mesh gets when it is first decimated.
+const START_RATIO: f32 = 0.5;
+
+/// What a mesh is in the Base.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BaseMode {
+    Full,
+    Decimated,
+    Off,
+}
+
+/// What a mesh is in a variant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VariantMode {
+    Unchanged,
+    Decimated,
+    Removed,
+}
+
+const BASE_MODES: [(BaseMode, &str); 3] = [
+    (BaseMode::Full, "mesh-full"),
+    (BaseMode::Decimated, "mesh-decimated"),
+    (BaseMode::Off, "mesh-off"),
+];
+
+const VARIANT_MODES: [(VariantMode, &str); 3] = [
+    (VariantMode::Unchanged, "mesh-unchanged"),
+    (VariantMode::Decimated, "mesh-decimated"),
+    (VariantMode::Removed, "mesh-removed"),
+];
+
+// ---------------------------------------------------------------- mapping onto the config
+
+/// The Base mode of a mesh and its share of triangles kept.
+pub fn base_mode(config: &AvatarConfig, mesh: &str) -> (BaseMode, f32) {
+    if config.excluded_meshes.iter().any(|m| m == mesh) {
+        (BaseMode::Off, 1.0)
+    } else if let Some(d) = config.decimation.get(mesh) {
+        (BaseMode::Decimated, d.ratio)
+    } else {
+        (BaseMode::Full, 1.0)
+    }
+}
+
+pub fn set_base_mode(config: &mut AvatarConfig, mesh: &str, mode: BaseMode) {
+    match mode {
+        BaseMode::Full => {
+            config.excluded_meshes.retain(|m| m != mesh);
+            config.decimation.remove(mesh);
+        }
+        BaseMode::Decimated => {
+            config.excluded_meshes.retain(|m| m != mesh);
+            config
+                .decimation
+                .entry(mesh.to_owned())
+                .or_insert(Decimation { ratio: START_RATIO });
+        }
+        BaseMode::Off => {
+            if !config.excluded_meshes.iter().any(|m| m == mesh) {
+                config.excluded_meshes.push(mesh.to_owned());
+            }
+            config.decimation.remove(mesh);
+        }
+    }
+}
+
+/// The copy of `mesh` that `variant` shows in its place: a copy of it the variant keeps.
+fn stand_in<'a>(config: &'a AvatarConfig, variant: &Variant, mesh: &str) -> Option<&'a MeshClone> {
+    config
+        .clones
+        .iter()
+        .find(|k| k.source == mesh && variant.keeps(&k.name))
+}
+
+/// The mode of a mesh in variant `index` and the share of triangles its copy keeps.
+pub fn variant_mode(config: &AvatarConfig, index: usize, mesh: &str) -> (VariantMode, f32) {
+    let v = &config.variants[index];
+    if v.keeps(mesh) {
+        (VariantMode::Unchanged, 1.0)
+    } else if let Some(k) = stand_in(config, v, mesh) {
+        (
+            VariantMode::Decimated,
+            k.decimation.as_ref().map_or(1.0, |d| d.ratio),
+        )
+    } else {
+        (VariantMode::Removed, 1.0)
+    }
+}
+
+pub fn set_variant_mode(config: &mut AvatarConfig, index: usize, mesh: &str, mode: VariantMode) {
+    let copies: Vec<String> = config
+        .clones
+        .iter()
+        .filter(|k| k.source == mesh)
+        .map(|k| k.name.clone())
+        .collect();
+    match mode {
+        VariantMode::Unchanged | VariantMode::Removed => {
+            let v = &mut config.variants[index];
+            if mode == VariantMode::Unchanged {
+                v.removed.remove(mesh);
+            } else {
+                v.removed.insert(mesh.to_owned());
+            }
+            // No copy stands in for it any more.
+            v.removed.extend(copies);
+        }
+        VariantMode::Decimated => {
+            config.variants[index].removed.insert(mesh.to_owned());
+            if stand_in(config, &config.variants[index], mesh).is_none() {
+                let base = format!("{mesh}_{}", config.variants[index].name.trim());
+                let name = unique_name(&base, |n| {
+                    n == mesh
+                        || config.clones.iter().any(|k| k.name == n)
+                        || config.excluded_meshes.iter().any(|m| m == n)
+                        || config.decimation.contains_key(n)
+                });
+                config.clones.push(MeshClone {
+                    name: name.clone(),
+                    source: mesh.to_owned(),
+                    decimation: Some(Decimation { ratio: START_RATIO }),
+                    enabled: false,
+                });
+                for (i, v) in config.variants.iter_mut().enumerate() {
+                    if i == index {
+                        v.removed.remove(&name);
+                    } else {
+                        v.removed.insert(name.clone());
+                    }
+                }
+            }
+        }
+    }
+    remove_unused_copies(config);
+}
+
+/// Sets the share of triangles the copy standing in for `mesh` in variant `index` keeps.
+pub fn set_variant_ratio(config: &mut AvatarConfig, index: usize, mesh: &str, ratio: f32) {
+    let v = config.variants[index].clone();
+    if let Some(k) = config
+        .clones
+        .iter_mut()
+        .find(|k| k.source == mesh && v.keeps(&k.name))
+    {
+        k.decimation = Some(Decimation { ratio });
+    }
+}
+
+/// Deletes the mesh copies nothing uses: not shown in the Base, removed from every variant, and named by no
+/// toggle. Their names leave the variants' `removed` too.
+pub fn remove_unused_copies(config: &mut AvatarConfig) {
+    let used_by_toggle = |name: &str, config: &AvatarConfig| {
+        config.toggles.iter().any(|t| {
+            t.actions.iter().any(|a| match a {
+                ToggleAction::Mesh { mesh, .. } => mesh == name,
+                _ => false,
+            })
+        })
+    };
+    let unused: Vec<String> = config
+        .clones
+        .iter()
+        .filter(|k| {
+            !k.enabled
+                && !config.variants.iter().any(|v| v.keeps(&k.name))
+                && !used_by_toggle(&k.name, config)
+        })
+        .map(|k| k.name.clone())
+        .collect();
+    if unused.is_empty() {
+        return;
+    }
+    config.clones.retain(|k| !unused.contains(&k.name));
+    for v in &mut config.variants {
+        for n in &unused {
+            v.removed.remove(n);
+        }
+    }
+}
+
+/// A new variant: removes every copy that is off in the Base (so no other variant's copy sits hidden in it).
+pub fn new_variant(config: &AvatarConfig, name: String) -> Variant {
+    Variant {
+        name,
+        removed: config
+            .clones
+            .iter()
+            .filter(|k| !k.enabled)
+            .map(|k| k.name.clone())
+            .collect(),
+        toggle_defaults: BTreeMap::new(),
+        unity: true,
+        resonite: true,
+    }
+}
+
+/// Triangles of the Base: exported meshes after their decimation, and copies shown in the Base.
+pub fn base_triangles(c: &Ctx, config: &AvatarConfig) -> u32 {
+    let meshes: u32 = c
+        .mesh_names()
+        .iter()
+        .map(|m| match base_mode(config, m) {
+            (BaseMode::Off, _) => 0,
+            (_, ratio) => kept(c.triangles(m), ratio),
+        })
+        .sum();
+    let copies: u32 = config
+        .clones
+        .iter()
+        .filter(|k| config.clone_shown(k, None) && base_mode(config, &k.source).0 != BaseMode::Off)
+        .map(|k| kept(c.triangles(&k.source), copy_ratio(k)))
+        .sum();
+    meshes + copies
+}
+
+/// Triangles of a variant: the meshes it keeps (after the Base's decimation) and the copies it shows.
+pub fn variant_triangles(c: &Ctx, config: &AvatarConfig, v: &Variant) -> u32 {
+    let meshes: u32 = c
+        .mesh_names()
+        .iter()
+        .filter(|m| v.keeps(m))
+        .map(|m| match base_mode(config, m) {
+            (BaseMode::Off, _) => 0,
+            (_, ratio) => kept(c.triangles(m), ratio),
+        })
+        .sum();
+    let copies: u32 = config
+        .clones
+        .iter()
+        .filter(|k| {
+            config.clone_shown(k, Some(v)) && base_mode(config, &k.source).0 != BaseMode::Off
+        })
+        .map(|k| kept(c.triangles(&k.source), copy_ratio(k)))
+        .sum();
+    meshes + copies
+}
+
+fn copy_ratio(k: &MeshClone) -> f32 {
+    k.decimation.as_ref().map_or(1.0, |d| d.ratio)
+}
+
+/// Triangles left of `tris` at `ratio`.
+pub fn kept(tris: u32, ratio: f32) -> u32 {
+    (tris as f32 * ratio).round() as u32
+}
+
+/// A number with thin groups of three digits (`68 412`).
+pub fn grouped(n: u32) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(' ');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+// ---------------------------------------------------------------- editor
+
+/// Which entry of the list is shown: `None` the Base, else a variant.
+#[derive(Default)]
+pub struct State {
+    selected: Option<usize>,
+}
+
+impl State {
+    pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+        if self.selected.is_some_and(|i| i >= config.variants.len()) {
+            self.selected = None;
+        }
+        let mut pick = None;
+        let mut add = false;
+        split(ui, c, |ui, side| match side {
+            Side::List => {
+                let note = format!("{} ▵", grouped(base_triangles(c, config)));
+                if widgets::list_item(ui, &c.tr("variant-base"), &note, self.selected.is_none())
+                    .clicked()
+                {
+                    pick = Some(None);
+                }
+                for (i, v) in config.variants.iter().enumerate() {
+                    let note = format!("{} ▵", grouped(variant_triangles(c, config, v)));
+                    if widgets::list_item(ui, &v.name, &note, self.selected == Some(i)).clicked() {
+                        pick = Some(Some(i));
+                    }
+                }
+                add = widgets::link(ui, true, c.tr("config-variant-add")).clicked();
+            }
+            Side::Detail => match self.selected {
+                None => base_ui(ui, c, config),
+                Some(i) => {
+                    if variant_ui(ui, c, config, i) {
+                        config.variants.remove(i);
+                        remove_unused_copies(config);
+                        self.selected = None;
+                    }
+                }
+            },
+        });
+        if let Some(p) = pick {
+            self.selected = p;
+        }
+        if add {
+            let name = unique_name(&c.tr("config-variant-default-name"), |n| {
+                config.variants.iter().any(|v| v.name == n)
+            });
+            let v = new_variant(config, name);
+            config.variants.push(v);
+            self.selected = Some(config.variants.len() - 1);
+        }
+    }
+}
+
+fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+    Section::new(c.tr("variant-base"))
+        .tip(c.tr("variant-base-hint"))
+        .show(ui, |ui| {
+            egui::Grid::new("base")
+                .spacing(c.metrics.grid_spacing)
+                .show(ui, |ui| {
+                    c.label(ui, "config-built-for");
+                    let mut t = config.targets;
+                    let (mut unity, mut resonite) =
+                        (t.has(Platform::Unity), t.has(Platform::Resonite));
+                    let last = |on: bool| {
+                        (on && t.platforms().count() == 1).then(|| c.tr("targets-last-one"))
+                    };
+                    let mut parts = vec![
+                        widgets::SegToggle {
+                            on: &mut unity,
+                            text: c.tr(super::platform_key(Platform::Unity)),
+                            disabled: last(t.has(Platform::Unity)),
+                        },
+                        widgets::SegToggle {
+                            on: &mut resonite,
+                            text: c.tr(super::platform_key(Platform::Resonite)),
+                            disabled: last(t.has(Platform::Resonite)),
+                        },
+                    ];
+                    if widgets::seg_toggles(ui, &mut parts) {
+                        t.set(Platform::Unity, unity);
+                        t.set(Platform::Resonite, resonite);
+                        config.targets = t;
+                    }
+                    ui.end_row();
+                });
+        });
+    c.gap(ui);
+    let Some(model) = c.model() else {
+        c.muted(ui, c.tr("config-no-model"));
+        return;
+    };
+    Section::new(c.tr("config-meshes-heading"))
+        .tip(c.tr("config-meshes-base-hint"))
+        .show(ui, |ui| {
+            let mut total = (0, 0);
+            egui::Grid::new("base-meshes")
+                .spacing(c.metrics.grid_spacing)
+                .show(ui, |ui| {
+                    header(ui, c, "config-in-avatar");
+                    for mesh in &model.meshes {
+                        let (mut mode, mut ratio) = base_mode(config, &mesh.name);
+                        let r = ui.label(&mesh.name);
+                        if mesh.hidden {
+                            r.on_hover_text(c.tr("config-mesh-hidden-hint"));
+                        }
+                        num(ui, c, mesh.triangles, true);
+                        if seg_choice(ui, c, &mut mode, &BASE_MODES) {
+                            set_base_mode(config, &mesh.name, mode);
+                        }
+                        if mode == BaseMode::Decimated {
+                            if ratio_slider(ui, c, &mut ratio).changed() {
+                                config
+                                    .decimation
+                                    .insert(mesh.name.clone(), Decimation { ratio });
+                            }
+                        } else {
+                            ui.label("");
+                        }
+                        let after = if mode == BaseMode::Off {
+                            None
+                        } else {
+                            Some(kept(mesh.triangles, ratio))
+                        };
+                        after_cell(ui, c, after);
+                        total.0 += mesh.triangles;
+                        total.1 += after.unwrap_or(0);
+                        ui.end_row();
+                    }
+                    total_row(ui, c, total);
+                });
+        });
+    // Names in the config the model no longer has.
+    let names = c.mesh_names();
+    let stale: Vec<String> = config
+        .excluded_meshes
+        .iter()
+        .chain(config.decimation.keys())
+        .filter(|m| !names.contains(m))
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    if let Some(m) = stale_list(ui, c, "config-meshes-stale", &stale) {
+        config.excluded_meshes.retain(|x| x != &m);
+        config.decimation.remove(&m);
+    }
+}
+
+/// The header row of a meshes table.
+fn header(ui: &mut egui::Ui, c: &Ctx, mode_key: &str) {
+    c.label(ui, "config-mesh");
+    c.label(ui, "config-triangles");
+    c.label(ui, mode_key);
+    ui.label("");
+    c.label(ui, "config-triangles-after");
+    ui.end_row();
+}
+
+fn num(ui: &mut egui::Ui, c: &Ctx, n: u32, muted: bool) {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let t = RichText::new(grouped(n));
+        ui.label(if muted { t.color(c.palette.muted) } else { t });
+    });
+}
+
+fn after_cell(ui: &mut egui::Ui, c: &Ctx, after: Option<u32>) {
+    match after {
+        Some(n) => num(ui, c, n, false),
+        None => {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new("—").color(c.palette.disabled));
+            });
+        }
+    }
+}
+
+fn total_row(ui: &mut egui::Ui, c: &Ctx, (before, after): (u32, u32)) {
+    ui.label(RichText::new(c.tr("config-total")).strong());
+    num(ui, c, before, true);
+    ui.label("");
+    ui.label("");
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.label(RichText::new(grouped(after)).strong());
+    });
+    ui.end_row();
+}
+
+fn ratio_slider(ui: &mut egui::Ui, c: &Ctx, ratio: &mut f32) -> egui::Response {
+    Slider::new(ratio, MIN_RATIO..=1.0)
+        .label(c.tr("config-keep"))
+        .show(ui)
+        .on_hover_text(c.tr("config-ratio-hint"))
+}
+
+/// One variant. Returns true when it is to be deleted.
+fn variant_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, index: usize) -> bool {
+    let names: Vec<String> = config.variants.iter().map(|v| v.name.clone()).collect();
+    let toggles = toggle_rows(config);
+    let delete = {
+        let variant = &mut config.variants[index];
+        let r = Section::new(variant.name.clone())
+            .tip(c.tr("config-variants-hint"))
+            .action(c.tr("config-delete"))
+            .show(ui, |ui| {
+                egui::Grid::new("variant")
+                    .spacing(c.metrics.grid_spacing)
+                    .show(ui, |ui| {
+                        let l = c.label(ui, "config-variant-name");
+                        ui.vertical(|ui| {
+                            widgets::text_field(
+                                ui,
+                                &mut variant.name,
+                                "",
+                                c.metrics.field_width,
+                                false,
+                            )
+                            .labelled_by(l.id);
+                            if variant.name.trim().is_empty()
+                                || names.iter().filter(|n| **n == variant.name).count() > 1
+                            {
+                                error_line(ui, c, "config-variant-name-taken");
+                            }
+                        });
+                        ui.end_row();
+                        c.label(ui, "config-built-for");
+                        ui.vertical(|ui| {
+                            made_for(
+                                ui,
+                                c,
+                                &mut variant.unity,
+                                &mut variant.resonite,
+                                false,
+                                [None, None],
+                            );
+                            if !c.targets.platforms().any(|p| variant.wants(p)) {
+                                ui.colored_label(
+                                    c.palette.warning,
+                                    c.tr("config-variant-no-target"),
+                                );
+                            }
+                        });
+                        ui.end_row();
+                    });
+            });
+        r.action_clicked
+    };
+    c.gap(ui);
+    if let Some(model) = c.model() {
+        Section::new(c.tr("config-meshes-heading"))
+            .tip(c.tr("config-meshes-variant-hint"))
+            .show(ui, |ui| {
+                let mut total = (0, 0);
+                egui::Grid::new("variant-meshes")
+                    .spacing(c.metrics.grid_spacing)
+                    .show(ui, |ui| {
+                        header(ui, c, "config-in-variant");
+                        for mesh in &model.meshes {
+                            let base = base_mode(config, &mesh.name);
+                            if base.0 == BaseMode::Off {
+                                continue;
+                            }
+                            let tris = kept(mesh.triangles, base.1);
+                            let (mut mode, mut ratio) = variant_mode(config, index, &mesh.name);
+                            ui.label(&mesh.name);
+                            num(ui, c, tris, true);
+                            if seg_choice(ui, c, &mut mode, &VARIANT_MODES) {
+                                set_variant_mode(config, index, &mesh.name, mode);
+                            }
+                            if mode == VariantMode::Decimated {
+                                if ratio_slider(ui, c, &mut ratio).changed() {
+                                    set_variant_ratio(config, index, &mesh.name, ratio);
+                                }
+                            } else {
+                                ui.label("");
+                            }
+                            // A copy is made from the undecimated mesh.
+                            let after = match mode {
+                                VariantMode::Unchanged => Some(tris),
+                                VariantMode::Decimated => Some(kept(mesh.triangles, ratio)),
+                                VariantMode::Removed => None,
+                            };
+                            after_cell(ui, c, after);
+                            total.0 += tris;
+                            total.1 += after.unwrap_or(0);
+                            ui.end_row();
+                        }
+                        total_row(ui, c, total);
+                    });
+            });
+    }
+    c.gap(ui);
+    let variant = &mut config.variants[index];
+    Section::new(c.tr("config-variant-toggles"))
+        .tip(c.tr("config-variant-toggles-hint"))
+        .show(ui, |ui| toggle_overrides(ui, c, variant, &toggles));
+    delete
+}
 
 /// An override: keep the base state, or force on / off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,32 +589,9 @@ enum Override {
 
 const TOGGLE_CHOICES: [(Override, &str); 3] = [
     (Override::Base, "override-base"),
-    (Override::On, "override-on"),
     (Override::Off, "override-off"),
+    (Override::On, "override-on"),
 ];
-
-/// A tri-state combo over one entry of an override map.
-fn override_row(
-    ui: &mut egui::Ui,
-    c: &Ctx,
-    map: &mut BTreeMap<String, bool>,
-    name: &str,
-    choices: &[(Override, &str)],
-) {
-    let mut o = match map.get(name) {
-        None => Override::Base,
-        Some(true) => Override::On,
-        Some(false) => Override::Off,
-    };
-    ui.label(name);
-    if choice_combo(ui, c, name, &mut o, choices) {
-        match o {
-            Override::Base => map.remove(name),
-            Override::On => map.insert(name.to_owned(), true),
-            Override::Off => map.insert(name.to_owned(), false),
-        };
-    }
-}
 
 /// A toggle a variant can set the start state of.
 struct ToggleRow {
@@ -67,160 +614,169 @@ fn toggle_rows(config: &AvatarConfig) -> Vec<ToggleRow> {
         .collect()
 }
 
-pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
-    c.heading(ui, "config-variants-heading");
-    ui.weak(c.tr("config-variants-hint"));
-    let meshes = c.mesh_names();
-    let clones = config.clones.clone();
-    let toggles = toggle_rows(config);
-    let names: Vec<String> = config.variants.iter().map(|v| v.name.clone()).collect();
-
-    let mut remove = None;
-    for (i, variant) in config.variants.iter_mut().enumerate() {
-        ui.push_id(("variant", i), |ui| {
-            ui.add_space(c.metrics.section_gap / 2.0);
-            ui.group(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let l = ui.label(c.tr("config-variant-name"));
-                    ui.text_edit_singleline(&mut variant.name).labelled_by(l.id);
-                    if c.unity() {
-                        ui.checkbox(&mut variant.unity, c.tr("config-variant-unity"));
-                    }
-                    if c.resonite() {
-                        ui.checkbox(&mut variant.resonite, c.tr("config-variant-resonite"));
-                    }
-                    if remove_button(ui, c) {
-                        remove = Some(i);
-                    }
-                });
-                if variant.name.trim().is_empty()
-                    || names.iter().filter(|n| **n == variant.name).count() > 1
-                {
-                    ui.colored_label(c.palette.error, c.tr("config-variant-name-taken"));
+fn toggle_overrides(ui: &mut egui::Ui, c: &Ctx, variant: &mut Variant, toggles: &[ToggleRow]) {
+    if toggles.is_empty() && variant.toggle_defaults.is_empty() {
+        c.muted(ui, c.tr("config-variant-no-toggles"));
+        return;
+    }
+    let stale: Vec<String> = variant
+        .toggle_defaults
+        .keys()
+        .filter(|t| !toggles.iter().any(|r| r.id == **t))
+        .cloned()
+        .collect();
+    egui::Grid::new("toggles")
+        .spacing(c.metrics.grid_spacing)
+        .show(ui, |ui| {
+            for t in toggles {
+                // Built for none of the variant's platforms: its start state there is the base's.
+                let built = Platform::ALL
+                    .into_iter()
+                    .zip(t.built)
+                    .any(|(p, b)| b && variant.wants(p) && c.targets.has(p));
+                override_row(ui, c, &mut variant.toggle_defaults, &t.id);
+                if !built {
+                    c.muted(ui, c.tr("config-variant-toggle-not-built"));
                 }
-                if !c.targets.platforms().any(|p| variant.wants(p)) {
-                    ui.colored_label(c.palette.warning, c.tr("config-variant-no-target"));
-                }
-                removed_ui(ui, c, variant, &meshes, &clones);
-                toggle_overrides(ui, c, variant, &toggles);
-            });
+                ui.end_row();
+            }
+            for t in &stale {
+                override_row(ui, c, &mut variant.toggle_defaults, t);
+                ui.colored_label(c.palette.warning, c.tr("config-variant-toggle-gone"));
+                ui.end_row();
+            }
         });
-    }
-    if let Some(i) = remove {
-        config.variants.remove(i);
-    }
-    if ui.button(c.tr("config-variant-add")).clicked() {
-        let name = unique_name(&c.tr("config-variant-default-name"), |n| {
-            config.variants.iter().any(|v| v.name == n)
-        });
-        config.variants.push(Variant {
-            name,
-            removed: BTreeSet::new(),
-            toggle_defaults: BTreeMap::new(),
-            unity: true,
-            resonite: true,
-        });
-    }
 }
 
-/// One "remove" checkbox per mesh and copy; a kept copy whose source is removed shows in its place.
-fn removed_ui(
-    ui: &mut egui::Ui,
-    c: &Ctx,
-    variant: &mut Variant,
-    meshes: &[String],
-    clones: &[MeshClone],
-) {
-    egui::CollapsingHeader::new(c.tr_args(
-        "config-variant-removed",
-        &[("count", variant.removed.len().to_string())],
-    ))
-    .id_salt("removed")
-    .default_open(false)
-    .show(ui, |ui| {
-        ui.weak(c.tr("config-variant-removed-hint"));
-        let stale: Vec<String> = variant
-            .removed
-            .iter()
-            .filter(|m| !meshes.contains(m) && !clones.iter().any(|k| &k.name == *m))
-            .cloned()
-            .collect();
-        egui::Grid::new("removed")
-            .spacing(c.metrics.grid_spacing)
-            .show(ui, |ui| {
-                for m in meshes {
-                    remove_row(ui, c, variant, m, None);
-                }
-                for k in clones {
-                    let note = (variant.keeps(&k.name) && !variant.keeps(&k.source)).then(|| {
-                        c.tr_args("config-variant-stands-in", &[("mesh", k.source.clone())])
-                    });
-                    remove_row(ui, c, variant, &k.name, note);
-                }
-            });
-        for m in stale {
-            ui.horizontal(|ui| {
-                ui.label(c.tr_args("config-name-missing", &[("name", m.clone())]));
-                if remove_button(ui, c) {
-                    variant.removed.remove(&m);
-                }
-            });
+fn override_row(ui: &mut egui::Ui, c: &Ctx, map: &mut BTreeMap<String, bool>, name: &str) {
+    let mut o = match map.get(name) {
+        None => Override::Base,
+        Some(true) => Override::On,
+        Some(false) => Override::Off,
+    };
+    ui.label(name);
+    ui.push_id(name, |ui| {
+        if seg_choice(ui, c, &mut o, &TOGGLE_CHOICES) {
+            match o {
+                Override::Base => map.remove(name),
+                Override::On => map.insert(name.to_owned(), true),
+                Override::Off => map.insert(name.to_owned(), false),
+            };
         }
     });
 }
 
-fn remove_row(ui: &mut egui::Ui, c: &Ctx, variant: &mut Variant, name: &str, note: Option<String>) {
-    let mut removed = !variant.keeps(name);
-    ui.label(name);
-    let r = ui.checkbox(&mut removed, c.tr("config-variant-remove"));
-    if r.changed() {
-        if removed {
-            variant.removed.insert(name.to_owned());
-        } else {
-            variant.removed.remove(name);
-        }
-    }
-    match note {
-        Some(n) => ui.weak(n),
-        None => ui.label(String::new()),
-    };
-    ui.end_row();
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn toggle_overrides(ui: &mut egui::Ui, c: &Ctx, variant: &mut Variant, toggles: &[ToggleRow]) {
-    egui::CollapsingHeader::new(c.tr("config-variant-toggles"))
-        .id_salt("toggles")
-        .default_open(false)
-        .show(ui, |ui| {
-            if toggles.is_empty() && variant.toggle_defaults.is_empty() {
-                ui.weak(c.tr("config-variant-no-toggles"));
-                return;
-            }
-            egui::Grid::new("toggles")
-                .spacing(c.metrics.grid_spacing)
-                .show(ui, |ui| {
-                    let stale: Vec<String> = variant
-                        .toggle_defaults
-                        .keys()
-                        .filter(|t| !toggles.iter().any(|r| r.id == **t))
-                        .cloned()
-                        .collect();
-                    for t in toggles {
-                        // Built for none of the variant's platforms: its start state there is the base's.
-                        let built = Platform::ALL
-                            .into_iter()
-                            .zip(t.built)
-                            .any(|(p, b)| b && variant.wants(p) && c.targets.has(p));
-                        override_row(ui, c, &mut variant.toggle_defaults, &t.id, &TOGGLE_CHOICES);
-                        if !built {
-                            ui.weak(c.tr("config-variant-toggle-not-built"));
-                        }
-                        ui.end_row();
-                    }
-                    for t in &stale {
-                        override_row(ui, c, &mut variant.toggle_defaults, t, &TOGGLE_CHOICES);
-                        ui.end_row();
-                    }
-                });
+    fn config() -> AvatarConfig {
+        let mut c = AvatarConfig::default();
+        c.variants.push(new_variant(&c, "Light".into()));
+        c.variants.push(new_variant(&c, "No hair".into()));
+        c
+    }
+
+    #[test]
+    fn base_modes_map_onto_decimation_and_excluded_meshes() {
+        let mut c = config();
+        assert_eq!(base_mode(&c, "Body"), (BaseMode::Full, 1.0));
+        set_base_mode(&mut c, "Body", BaseMode::Decimated);
+        assert_eq!(c.decimation["Body"].ratio, START_RATIO);
+        assert_eq!(base_mode(&c, "Body"), (BaseMode::Decimated, START_RATIO));
+        set_base_mode(&mut c, "Body", BaseMode::Off);
+        assert_eq!(c.excluded_meshes, ["Body"]);
+        assert!(c.decimation.is_empty());
+        assert_eq!(base_mode(&c, "Body").0, BaseMode::Off);
+        set_base_mode(&mut c, "Body", BaseMode::Full);
+        assert!(c.excluded_meshes.is_empty() && c.decimation.is_empty());
+    }
+
+    #[test]
+    fn a_decimated_mesh_in_a_variant_is_a_copy_shown_instead() {
+        let mut c = config();
+        set_variant_mode(&mut c, 0, "Body", VariantMode::Decimated);
+        // The copy: decimated, off in the Base, removed by the other variant, kept by this one.
+        assert_eq!(c.clones.len(), 1);
+        let k = c.clones[0].clone();
+        assert_eq!((k.name.as_str(), k.source.as_str()), ("Body_Light", "Body"));
+        assert_eq!(k.decimation, Some(Decimation { ratio: START_RATIO }));
+        assert!(!k.enabled);
+        assert!(!c.variants[0].keeps("Body") && c.variants[0].keeps("Body_Light"));
+        assert!(c.clone_shown(&k, Some(&c.variants[0])));
+        assert!(!c.variants[1].keeps("Body_Light"));
+        assert!(!c.clone_shown(&k, None));
+        assert_eq!(
+            variant_mode(&c, 0, "Body"),
+            (VariantMode::Decimated, START_RATIO)
+        );
+        assert_eq!(variant_mode(&c, 1, "Body").0, VariantMode::Unchanged);
+
+        set_variant_ratio(&mut c, 0, "Body", 0.3);
+        assert_eq!(c.clones[0].decimation, Some(Decimation { ratio: 0.3 }));
+        assert_eq!(variant_mode(&c, 0, "Body"), (VariantMode::Decimated, 0.3));
+
+        // A variant added later removes the copy too.
+        c.variants.push(new_variant(&c, "Third".into()));
+        assert!(!c.variants[2].keeps("Body_Light"));
+
+        // Removed: the mesh and its copy are gone from the variant; nothing uses the copy, so it is deleted.
+        set_variant_mode(&mut c, 0, "Body", VariantMode::Removed);
+        assert_eq!(variant_mode(&c, 0, "Body").0, VariantMode::Removed);
+        assert!(c.clones.is_empty());
+        assert!(c.variants.iter().all(|v| !v.removed.contains("Body_Light")));
+        assert_eq!(c.variants[0].removed.iter().collect::<Vec<_>>(), ["Body"]);
+
+        // Unchanged again.
+        set_variant_mode(&mut c, 0, "Body", VariantMode::Unchanged);
+        assert!(c.variants[0].removed.is_empty());
+    }
+
+    #[test]
+    fn copies_others_use_are_kept() {
+        let mut c = config();
+        set_variant_mode(&mut c, 0, "Body", VariantMode::Decimated);
+        set_variant_mode(&mut c, 1, "Body", VariantMode::Decimated);
+        assert_eq!(c.clones.len(), 2);
+        assert_eq!(c.clones[1].name, "Body_No hair");
+        // Each variant shows its own copy.
+        assert!(c.variants[0].keeps("Body_Light") && !c.variants[0].keeps("Body_No hair"));
+        assert!(c.variants[1].keeps("Body_No hair") && !c.variants[1].keeps("Body_Light"));
+        set_variant_mode(&mut c, 0, "Body", VariantMode::Unchanged);
+        assert_eq!(c.clones.len(), 1);
+        assert_eq!(c.clones[0].name, "Body_No hair");
+        // A copy a toggle shows is never deleted.
+        c.clones.push(MeshClone {
+            name: "Spare".into(),
+            source: "Hair".into(),
+            decimation: None,
+            enabled: false,
         });
+        for v in &mut c.variants {
+            v.removed.insert("Spare".into());
+        }
+        c.toggles.push(avipack_core::config::Toggle {
+            label: "Spare".into(),
+            menu: String::new(),
+            default_on: false,
+            exclusive_group: String::new(),
+            saved: true,
+            unity: true,
+            resonite: true,
+            actions: vec![ToggleAction::Mesh {
+                mesh: "Spare".into(),
+                on: true,
+            }],
+        });
+        remove_unused_copies(&mut c);
+        assert!(c.clones.iter().any(|k| k.name == "Spare"));
+    }
+
+    #[test]
+    fn numbers_are_grouped() {
+        assert_eq!(grouped(68412), "68 412");
+        assert_eq!(grouped(412), "412");
+        assert_eq!(grouped(1234567), "1 234 567");
+        assert_eq!(kept(1000, 0.35), 350);
+    }
 }
