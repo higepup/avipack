@@ -100,3 +100,4 @@ derived data, nothing is stored besides the config; warnings in `locales/en/rule
 - **unity max size**: 2048 by default, per texture or for all; compressed (Unity default)
 - **EXR / HDR**: clamped to 0-1 and written as 16-bit PNG (colour maps converted to sRGB); a warning in the UI when values above 1 were clipped (mostly emission)
 - **PSD**: the flattened composite image, layers are not read
+- **packing per shader**: generation.md, texture repacking (task 013)

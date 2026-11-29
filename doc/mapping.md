@@ -75,7 +75,9 @@ Texture fields per shader:
 | shadow ramp mask | ShadowRampMask | - | - |
 | height | - | HeightMap (single-sided only) | HeightMap (single-sided only) |
 
-Textures are `StaticTexture2D` providers; normal maps set `IsNormalMap = true`.
+Textures are `StaticTexture2D` providers; normal maps set `IsNormalMap = true`. The packed layouts of these files (which
+channel holds what, PBS Specular's conversion from metallic) are in generation.md, texture repacking. Normal maps are
+OpenGL (Y+), as in Unity.
 
 ## mesh
 Per mesh slot in the package:
