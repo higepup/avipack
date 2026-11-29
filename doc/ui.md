@@ -133,3 +133,14 @@ Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`). Not built int
 - PhysBones: each chain shows where its root bone sits (the path down from the hips, its parent highlighted; "under
   Head" in the list), so a wrongly guessed bone is easy to spot
 - the Unity project input is one line (title, optional, Choose folder…); only one can be chosen
+- PhysBones: Kind and Preset are one field, "Type" (hair, tail, ear, skirt, breast, other): picking a type sets the
+  movement values to its defaults. The app's guess is the default; "Use the guess" puts the type and every value back
+  to it and is greyed out while nothing differs from the guess (ⓘ explains)
+- an "Advanced" section holds what most people don't need (now: also writing the FBX and PNG files next to the
+  packages)
+- texture match text in plain words: "Body in Example.spp · same name", "Hair_1 · similar name, check this"; no
+  percentages. The names compared are the material's (from the model) and the texture set's (Painter texture set, or
+  a file name without its role suffix: `Body_BaseColor.png` -> `Body`)
+- check, textures: per material where its textures come from and, per platform, the shader and which of its texture
+  slots are filled (thumbnails); a map the shader has no slot for, or a slot with no map, is greyed and struck
+  through with the reason on hover

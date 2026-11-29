@@ -250,3 +250,13 @@ table.check td.pcol, table.check th.pcol { min-width: 0; }
 .app.tui .card > .head:only-child { position: static; background: none; }
 .app.tui .card > .head:only-child > * { background: none; }
 .subnav { width: 160px; }
+/* check: texture slots per material and platform */
+.slots { display: inline-flex; flex-wrap: wrap; gap: 3px 10px; white-space: normal; }
+.slot { display: inline-flex; align-items: center; gap: 4px; }
+.slot .thumb { width: 16px; height: 16px; background-size: 6px 6px; }
+.slot.unused { color: #5a5a5a; text-decoration: line-through; cursor: help; }
+table.tex td { white-space: normal; vertical-align: top; padding-top: 5px; padding-bottom: 5px; }
+/* advanced section */
+.adv .ph { color: var(--muted); font-weight: 500; }
+.adv { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.adv .ph { width: 100%; }

@@ -13,16 +13,16 @@ tabs.physbones = { name: "PhysBones", html: `
       <span class="add" style="padding:6px 8px">＋ Add collider</span>
     </div>
     <div class="detail">
-      <div class="card"><div class="head"><b>Hair_Front</b><span class="muted">guessed from bone names</span><span class="spacer"></span><span class="x">Delete</span></div>
+      <div class="card"><div class="head"><b>Hair_Front</b><span class="muted">changed by you</span><span class="spacer"></span><span class="x">Delete</span></div>
         <div class="grid">
           <span class="lbl">Root bone</span>${dd("Hair_Front", "wide")}
           <span class="lbl">Sits under</span><span class="bpath">Hips › Spine › Chest › Neck › <b>Head</b> › <span class="muted">Hair_Front</span></span>
-          <span class="lbl">Kind</span>${seg([["Hair", true], ["Tail", false], ["Ear", false], ["Skirt", false], ["Breast", false], ["Other", false]])}
-          <span class="lbl">Preset</span><span class="row">${dd("Hair")}<span class="btn">Apply</span></span>
+          <span class="lbl">Type</span><span class="row">${seg([["Hair", true], ["Tail", false], ["Ear", false], ["Skirt", false], ["Breast", false], ["Other", false]])}
+            <span class="btn">Use the guess</span>${tip("Picking a type sets the movement values below to that type's defaults. The app guessed Hair from the bone name. Use the guess puts the type and every value back to what was guessed; it is greyed out while nothing differs from the guess.")}</span>
         </div></div>
       <div class="card"><div class="head"><b>Movement</b>${tip("Values for VRChat PhysBones; Resonite dynamic bones are worked out from them.")}</div>
         <div class="cols2">
-          <div class="grid"><span class="lbl">Pull</span>${sl(0.2)}<span class="lbl">Spring</span>${sl(0.2)}<span class="lbl">Stiffness</span>${sl(0.2)}<span class="lbl">Gravity</span>${sl(0.1)}</div>
+          <div class="grid"><span class="lbl">Pull</span>${sl(0.35)}<span class="lbl">Spring</span>${sl(0.2)}<span class="lbl">Stiffness</span>${sl(0.2)}<span class="lbl">Gravity</span>${sl(0.1)}</div>
           <div class="grid"><span class="lbl">Radius (m)</span>${sl(0.02, "", 0.2, 3)}<span class="lbl">Max stretch</span>${sl(0)}
             <span class="lbl">Grabbing</span>${cb(true)}<span class="lbl">Self collision</span>${cb(false)}</div>
         </div></div>
