@@ -1,0 +1,35 @@
+// Avatar setup tab: physbones
+tabs.physbones = { name: "PhysBones", html: `
+  <div class="split">
+    <div class="list card">
+      <div class="it cur">Hair_Front<small>hair</small></div>
+      <div class="it">Hair_Back<small>hair</small></div>
+      <div class="it">Tail_1<small>tail</small></div>
+      <div class="it">Skirt_F<small>skirt</small></div>
+      <span class="add" style="padding:6px 8px">＋ Add chain</span>
+      <div style="border-top:1px solid var(--line);margin:6px 0"></div>
+      <div class="it">Collider: Head<small>sphere</small></div>
+      <div class="it">Collider: Thigh_L<small>capsule</small></div>
+      <span class="add" style="padding:6px 8px">＋ Add collider</span>
+    </div>
+    <div class="detail">
+      <div class="card"><div class="head"><b>Hair_Front</b><span class="muted">guessed from bone names</span><span class="spacer"></span><span class="x">Delete</span></div>
+        <div class="grid">
+          <span class="lbl">Root bone</span>${dd("Hair_Front", "wide")}
+          <span class="lbl">Kind</span>${seg([["Hair", true], ["Tail", false], ["Ear", false], ["Skirt", false], ["Breast", false], ["Other", false]])}
+          <span class="lbl">Preset</span><span class="row">${dd("Hair")}<span class="btn">Apply</span></span>
+        </div></div>
+      <div class="card"><div class="head"><b>Movement</b>${tip("Values for VRChat PhysBones; Resonite dynamic bones are worked out from them.")}</div>
+        <div class="cols2">
+          <div class="grid"><span class="lbl">Pull</span>${sl(0.2)}<span class="lbl">Spring</span>${sl(0.2)}<span class="lbl">Stiffness</span>${sl(0.2)}<span class="lbl">Gravity</span>${sl(0.1)}</div>
+          <div class="grid"><span class="lbl">Radius</span>${sl(0.02, "m", 0.2, 3)}<span class="lbl">Max stretch</span>${sl(0)}
+            <span class="lbl">Grabbing</span>${cb(true)}<span class="lbl">Self collision</span>${cb(false)}</div>
+        </div></div>
+      <div class="cols2">
+        <div class="card"><div class="head"><b>Bones left out</b></div>
+          <div class="row">${cb(false, "Hair_Front.001")}${cb(true, "Hair_Front_end")}</div><span class="muted">▸ 6 more</span></div>
+        <div class="card"><div class="head"><b>Colliders</b></div>
+          <div class="row">${cb(true, "Head")}${cb(false, "Thigh_L")}</div></div>
+      </div>
+    </div>
+  </div>` };
