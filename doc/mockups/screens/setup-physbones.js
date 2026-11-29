@@ -22,7 +22,7 @@ tabs.physbones = { name: "PhysBones", html: `
       <div class="card"><div class="head"><b>Movement</b>${tip("Values for VRChat PhysBones; Resonite dynamic bones are worked out from them.")}</div>
         <div class="cols2">
           <div class="grid"><span class="lbl">Pull</span>${sl(0.2)}<span class="lbl">Spring</span>${sl(0.2)}<span class="lbl">Stiffness</span>${sl(0.2)}<span class="lbl">Gravity</span>${sl(0.1)}</div>
-          <div class="grid"><span class="lbl">Radius</span>${sl(0.02, "m", 0.2, 3)}<span class="lbl">Max stretch</span>${sl(0)}
+          <div class="grid"><span class="lbl">Radius (m)</span>${sl(0.02, "", 0.2, 3)}<span class="lbl">Max stretch</span>${sl(0)}
             <span class="lbl">Grabbing</span>${cb(true)}<span class="lbl">Self collision</span>${cb(false)}</div>
         </div></div>
       <div class="cols2">
