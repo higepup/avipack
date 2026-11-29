@@ -63,6 +63,56 @@
     - only maps with content are used, the first of each role in a set
     - warnings (`locales/en/assign.ftl`): a material without textures `warn-assign-material-no-textures` (info when no texture was given at all); a set nothing uses `warn-assign-set-unused`; a map of a used set or a loose file nothing uses `warn-assign-map-unused` (info) / `warn-assign-file-unused`, unless ingest or Painter already warned about that file; overrides naming a material, set or file that is gone `warn-assign-override-unknown-*`
     - `derived.json` keeps the automatic result (no overrides); the UI and the generation call `assign::apply(derived, &config.textures)`, which replaces `assignments` and every `warn-assign-*` warning
+## texture repacking
+Code: `avipack_core::textures::repack` (`plan`, `run`; pixel rules in `repack/pixels.rs`), task 013. Pure Rust on
+`image`, run off the UI thread by the caller, cancellable between files (`cancel` flag), files made in parallel.
+- input: the assignment with the user's overrides (`assign::assign(derived, &config.textures)`, run by `plan`),
+  i.e. per material role -> image path of loose files and Painter export maps (raw `userN` channels with the role
+  the assignment step gave them). Inputs are only read
+- per material and target shader: Unity gets Poiyomi Toon, Resonite the material's shader (`resonite.materialShaders`,
+  else `resonite.shader`). A platform that is not a target (`config.targets`) gets no slots and no files
+- output: PNG files in `<project cache>/textures/` (`repack::cache_dir`), emptied at the start of each run, named
+  `<material>_<layout>.png` (file-system safe, unique; these are the names `unityMaxSizePerTexture` keys on).
+  The same layout from the same source maps is one file, shared by every material and shader using it (Poiyomi's
+  `_MainTex` and Xiexe's `MainTexture` are one file). The result lists every file (size, channels, bit depth,
+  alpha use) and per material / shader the slots and their file; 017 / 018 / 023 read it
+- slots and layouts (Poiyomi Toon 10.0.31 property names, checked in its `Poiyomi Toon.shader`; Resonite fields from
+  mapping.md):
+
+  | Slot | Poiyomi Toon | XiexeToon | PBS Metallic | PBS Specular | Layout |
+  | --- | --- | --- | --- | --- | --- |
+  | base colour | `_MainTex` | `MainTexture` | `AlbedoTexture` | `AlbedoTexture` | RGB base colour (sRGB), A opacity: the opacity map, else the base colour's alpha when used, else no alpha channel. PBS Specular with a metallic map: base colour x (1 - metallic) in linear space (`BaseColorSpecular`) |
+  | normal | `_BumpMap` | `NormalMap` | `NormalMap` | `NormalMap` | RGB, OpenGL (Y+); DirectX maps get G = 1 - G |
+  | metallic | `_MochieMetallicMaps` | `MetallicGlossMap` | `MetallicMap` | `SpecularMap` | Poiyomi: R metallic, G smoothness, B reflection mask 1, A specular mask 1 (the shader's packer order, default channels R / G); Xiexe and PBS Metallic: R metallic, G 0, B 0, A smoothness; PBS Specular: RGB specular colour (sRGB) = lerp(0.04, base colour, metallic) in linear space (Unity's dielectric value), A smoothness |
+  | emission | `_EmissionMap` | `EmissionMap` | `EmissiveMap` | `EmissiveMap` | RGB (sRGB) |
+  | occlusion | `_LightingAOMaps` (R) | `OcclusionMap` | `OcclusionMap` | `OcclusionMap` | gray |
+  | height | `_HeightMap` | - | `HeightMap` | `HeightMap` | gray; not on a double-sided PBS material (the dual-sided shaders have none, `warn-repack-height-dual-sided`) |
+  | outline mask | `_OutlineMask` (R) | `OutlineMask` | - | - | gray |
+  | shadow ramp mask | - | `ShadowRampMask` | - | - | gray |
+
+  A map the shader has no slot for is not used there (`warn-repack-no-slot`, info). Poiyomi's alpha is in
+  `_MainTex`, so its `_AlphaMask` is not used; its Reflections & Specular, emission, outline and parallax sections
+  are turned on by the material writer (018) when the slot is filled
+- metallic: the metallic map, else R of a metallic/smoothness map, else 0. Smoothness: the smoothness map, else
+  1 - roughness (Painter's roughness is perceptual, as Unity's smoothness is 1 - perceptual roughness), else A of a
+  metallic/smoothness map (1 when it has no alpha), else 0.5 (info `warn-repack-smoothness-default`, once per
+  material)
+- channels: a single-value role (metallic, roughness, masks, AO, height, opacity) reads the first channel (gray, or R
+  of an RGB file). Colour channels (base colour, emission) of a linear source (EXR) are encoded to sRGB; data
+  channels are never converted. EXR values are clamped to 0-1; ingest already warns (`warn-texture-values-clipped`)
+- bit depth: the deepest source of the file, at most 16 (EXR / float -> 16), at least 8; 8-bit sources stay 8-bit
+  and come out bit-exact. Constant channels (Poiyomi's B / A, a default smoothness) don't count
+- size: the largest source of the file; a smaller source packed with it is scaled up (bilinear, info
+  `warn-repack-resized`). Nothing else is resized: Unity's max size is the importer's (017), Resonite gets the full
+  size
+- a source that can't be read is left out of its file (`warn-repack-unreadable`); a file with no readable source is
+  not written and its slots stay empty. A file that can't be written stops the run (`RepackError::Write`)
+- Resonite normal maps: OpenGL (Y+, green up) like Unity. Resonite renders with Unity's shaders (Xiexe is a Unity
+  shader, PBS the Unity Standard shader) and its reference package marks the normal map only with `IsNormalMap`
+  (doc/resonite_package.md); not yet checked in Resonite (023 / 029). Its data maps (metallic, occlusion, masks)
+  should be linear (`StaticTexture2D` colour profile, 023)
+- tests (`textures/repack/tests.rs`): per layout known input pixels -> expected output pixels (Poiyomi, XiexeToon,
+  PBS Metallic, PBS Specular), DirectX normals, roughness, 16-bit and EXR, scaling, overrides, targets, cancel
 ## avatar setup
 - unity: the avatar descriptor is set up automatically, nothing for the user to configure:
     - visemes from shape key names (config.md, default rules), lip sync and eyelids on the face mesh
