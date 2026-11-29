@@ -107,10 +107,12 @@ Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`). Not built int
   text on hover. Statuses that are results stay visible ("✓ read · 4 meshes")
 - **look**: "compact": neutral greys (no blue tint), purple accent `#a259f0`, 12.5 px text, small spacing, 3 px
   corners, sections split by lines (no raised islands). The friendly (large, round) and combined (compact with
-  islands) looks are dropped. Under consideration: a TUI variant of compact (monospace, boxed sections with the title
-  in a plain gap of the top line, `[ … ]` buttons and dropdowns, larger square checkboxes filled inside when on,
-  inverse video for the current tab / choice, square sliders with a plain fill). A real terminal app is not
-  planned: no gain where the app is slow (Blender, Painter), and it would lose thumbnails and file drops
+  islands) looks are dropped. **Decided (2026-11-29): the app uses the TUI look**, built on compact's colours and
+  spacing (mockup `look=tui`): monospace, boxed sections with the title in a plain gap of the top line, `[ … ]`
+  buttons and dropdowns, larger square checkboxes filled inside when on, inverse video for the current tab / choice,
+  square sliders with a plain fill. Where the TUI look and the control notes below differ (round checkboxes,
+  outline-free fields), the TUI look wins. It is only a look: a real terminal app is not planned (no gain where
+  the app is slow, Blender, Painter, and it would lose thumbnails and file drops)
 - a slider being typed into keeps its size and padding; only its inside becomes a text field. A slider without a
   label inside centres its value; with one, label left and value right. TUI dropdowns: `[ name    ▾ ]`
 - **controls** like Blender: flat filled fields without outlines; checkboxes are filled circles (grey off, accent
