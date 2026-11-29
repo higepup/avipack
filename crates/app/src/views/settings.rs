@@ -4,6 +4,7 @@ use eframe::egui;
 
 use super::{View, file_dialog};
 use crate::state::AppState;
+use crate::widgets::{self, Dropdown, MenuEntry};
 
 /// App settings: language, Blender / Painter paths, whether Painter may open, update check. Every change is saved right away.
 #[derive(Default)]
@@ -47,8 +48,7 @@ impl View for SettingsView {
                 ui.label(String::new());
                 ui.vertical(|ui| {
                     let mut never = state.settings.never_launch_painter;
-                    if ui
-                        .checkbox(&mut never, state.i18n.tr("settings-painter-never"))
+                    if widgets::checkbox(ui, &mut never, state.i18n.tr("settings-painter-never"))
                         .on_hover_text(state.i18n.tr("settings-painter-never-hint"))
                         .changed()
                     {
@@ -56,12 +56,13 @@ impl View for SettingsView {
                         state.save_settings();
                     }
                     let mut ask = state.settings.ask_before_painter;
-                    if ui
-                        .add_enabled(
-                            !never,
-                            egui::Checkbox::new(&mut ask, state.i18n.tr("settings-painter-ask")),
-                        )
-                        .changed()
+                    if widgets::checkbox_enabled(
+                        ui,
+                        !never,
+                        &mut ask,
+                        state.i18n.tr("settings-painter-ask"),
+                    )
+                    .changed()
                     {
                         state.settings.ask_before_painter = ask;
                         state.save_settings();
@@ -71,8 +72,7 @@ impl View for SettingsView {
 
                 ui.label(state.i18n.tr("settings-updates"));
                 let mut check = state.settings.check_updates_on_start;
-                if ui
-                    .checkbox(&mut check, state.i18n.tr("settings-updates-on-start"))
+                if widgets::checkbox(ui, &mut check, state.i18n.tr("settings-updates-on-start"))
                     .changed()
                 {
                     state.settings.check_updates_on_start = check;
@@ -92,13 +92,12 @@ fn language_picker(ui: &mut egui::Ui, state: &mut AppState) {
         .find(|l| l.id == current)
         .map_or_else(|| current.clone(), |l| l.name.clone());
     let mut selected = current.clone();
-    egui::ComboBox::from_id_salt("language")
-        .selected_text(current_name)
-        .show_ui(ui, |ui| {
-            for lang in &state.languages {
-                ui.selectable_value(&mut selected, lang.id.clone(), &lang.name);
-            }
-        });
+    let entries: Vec<MenuEntry<String>> = state
+        .languages
+        .iter()
+        .map(|l| MenuEntry::item(l.id.clone(), l.name.clone()))
+        .collect();
+    Dropdown::new("language", current_name).show(ui, &mut selected, &entries);
     if selected != current {
         state.set_language(&selected);
     }
@@ -125,12 +124,13 @@ fn tool_path(ui: &mut egui::Ui, state: &mut AppState, tool: Tool) {
                 ui.weak(state.i18n.tr("settings-tool-auto"));
             }
         }
-        if ui.button(state.i18n.tr("settings-tool-browse")).clicked()
+        if widgets::button(ui, state.i18n.tr("settings-tool-browse")).clicked()
             && let Some(p) = file_dialog(state).pick_file()
         {
             changed = Some(Some(p));
         }
-        if current.is_some() && ui.button(state.i18n.tr("settings-tool-reset")).clicked() {
+        if current.is_some() && widgets::button(ui, state.i18n.tr("settings-tool-reset")).clicked()
+        {
             changed = Some(None);
         }
     });

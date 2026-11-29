@@ -1,22 +1,26 @@
 //! Self-contained pieces of UI. A view draws into whatever `Ui` the layout gives it, reads and changes
-//! [`AppState`], takes its strings from Fluent and its look from the theme (no colour or size literals).
+//! [`AppState`], takes its strings from Fluent and its look from the theme and [`crate::widgets`] (no colour or
+//! size literals).
 //!
 //! Adding a view: a module here, a [`ViewId`] variant (also in [`ViewId::ALL`]), a field in [`Views`],
 //! then place it in `layout.rs`.
 
+mod build;
 mod config;
+mod dialogs;
 mod input_section;
 mod job_question;
 mod job_status;
-mod project_list;
+mod messages;
+mod project_tabs;
 mod settings;
-mod targets;
-mod toolbar;
-mod warnings;
+mod setup_nav;
+mod start;
+mod top_bar;
+mod validation;
 
+use avipack_core::config::Platform;
 use eframe::egui;
-
-pub use targets::platform_key;
 
 use crate::state::AppState;
 
@@ -31,58 +35,82 @@ pub trait View {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ViewId {
-    Toolbar,
-    ProjectList,
-    Targets,
+    TopBar,
+    ProjectTabs,
+    Start,
     Inputs,
+    SetupNav,
     Config,
-    Warnings,
+    Validation,
+    Build,
+    Messages,
     JobStatus,
     JobQuestion,
+    Dialogs,
     Settings,
 }
 
 impl ViewId {
     #[allow(dead_code)] // used by the layout test
     pub const ALL: &[ViewId] = &[
-        ViewId::Toolbar,
-        ViewId::ProjectList,
-        ViewId::Targets,
+        ViewId::TopBar,
+        ViewId::ProjectTabs,
+        ViewId::Start,
         ViewId::Inputs,
+        ViewId::SetupNav,
         ViewId::Config,
-        ViewId::Warnings,
+        ViewId::Validation,
+        ViewId::Build,
+        ViewId::Messages,
         ViewId::JobStatus,
         ViewId::JobQuestion,
+        ViewId::Dialogs,
         ViewId::Settings,
     ];
 }
 
 #[derive(Default)]
 pub struct Views {
-    toolbar: toolbar::Toolbar,
-    project_list: project_list::ProjectList,
-    targets: targets::TargetsView,
+    top_bar: top_bar::TopBar,
+    project_tabs: project_tabs::ProjectTabs,
+    start: start::Start,
     inputs: input_section::InputSection,
+    setup_nav: setup_nav::SetupNav,
     pub config: config::ConfigView,
-    warnings: warnings::Warnings,
+    validation: validation::Validation,
+    build: build::Build,
+    messages: messages::Messages,
     job_status: job_status::JobStatus,
     job_question: job_question::JobQuestion,
+    dialogs: dialogs::Dialogs,
     settings: settings::SettingsView,
 }
 
 impl Views {
     pub fn get_mut(&mut self, id: ViewId) -> &mut dyn View {
         match id {
-            ViewId::Toolbar => &mut self.toolbar,
-            ViewId::ProjectList => &mut self.project_list,
-            ViewId::Targets => &mut self.targets,
+            ViewId::TopBar => &mut self.top_bar,
+            ViewId::ProjectTabs => &mut self.project_tabs,
+            ViewId::Start => &mut self.start,
             ViewId::Inputs => &mut self.inputs,
+            ViewId::SetupNav => &mut self.setup_nav,
             ViewId::Config => &mut self.config,
-            ViewId::Warnings => &mut self.warnings,
+            ViewId::Validation => &mut self.validation,
+            ViewId::Build => &mut self.build,
+            ViewId::Messages => &mut self.messages,
             ViewId::JobStatus => &mut self.job_status,
             ViewId::JobQuestion => &mut self.job_question,
+            ViewId::Dialogs => &mut self.dialogs,
             ViewId::Settings => &mut self.settings,
         }
+    }
+}
+
+/// The Fluent key of a platform's name.
+pub fn platform_key(platform: Platform) -> &'static str {
+    match platform {
+        Platform::Unity => "platform-unity",
+        Platform::Resonite => "platform-resonite",
     }
 }
 
@@ -95,20 +123,31 @@ fn file_dialog(state: &AppState) -> rfd::FileDialog {
     }
 }
 
-/// A path as one line: the file name, with the full path on hover, and a note when it no longer exists.
-fn path_label(ui: &mut egui::Ui, state: &AppState, path: &std::path::Path) -> egui::Response {
-    let name = path.file_name().map_or_else(
+/// The file name of a path (the whole path when it has none).
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name().map_or_else(
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
-    );
-    let missing = !path.exists();
-    let response = ui.label(name).on_hover_text(path.display().to_string());
-    if missing {
-        ui.colored_label(
-            state.theme.palette(ui).error,
-            state.i18n.tr("inputs-missing"),
-        )
-        .on_hover_text(state.i18n.tr("inputs-missing-hint"));
+    )
+}
+
+/// Shows the status message when it is a warning or an error (info is not shown: doc/ui.md, no "done" text),
+/// with a button that dismisses it.
+fn status_line(ui: &mut egui::Ui, state: &mut AppState) {
+    use avipack_core::derived::Severity;
+    let Some(status) = &state.status else {
+        return;
+    };
+    let p = crate::theme::palette(ui);
+    let color = match status.severity {
+        Severity::Info => return,
+        Severity::Warning => p.warning,
+        Severity::Error => p.error,
+    };
+    let text = state.text(&status.message);
+    ui.add(egui::Label::new(egui::RichText::new(&text).color(color)).truncate())
+        .on_hover_text(&text);
+    if crate::widgets::close_button(ui, &state.i18n.tr("status-dismiss")).clicked() {
+        state.status = None;
     }
-    response
 }

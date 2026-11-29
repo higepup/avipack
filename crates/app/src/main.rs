@@ -4,6 +4,7 @@
 //! - [`theme`]: every colour, spacing and size, applied to egui's style in one place
 //! - [`layout`]: which view sits in which screen region, in what order
 //! - [`views`]: self-contained pieces of UI, each drawing itself from [`state::AppState`]
+//! - [`widgets`]: the controls of the TUI look (buttons, checkboxes, dropdowns, sliders, section boxes)
 //! - [`state`]: what the views share (translations, theme, storage, settings, the open project, the running job)
 //! - [`thumbnails`]: texture previews decoded off the UI thread and cached as egui textures
 //!
@@ -19,6 +20,7 @@ mod state;
 mod theme;
 mod thumbnails;
 mod views;
+mod widgets;
 
 use avipack_core::identity;
 use eframe::egui;
@@ -27,7 +29,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(identity::window_title())
-            .with_inner_size([960.0, 640.0])
+            .with_inner_size([1100.0, 720.0])
             .with_min_inner_size([480.0, 320.0]),
         ..Default::default()
     };
@@ -62,6 +64,8 @@ impl AvipackApp {
     fn frame(&mut self, ui: &mut egui::Ui) {
         if self.state.take_theme_changed() {
             self.state.theme.apply(ui.ctx());
+            // This frame's root `Ui` was made with the old style: give it the new one right away.
+            ui.set_style(ui.ctx().global_style());
         }
         self.state.poll_job();
         handle_dropped_files(ui, &mut self.state);
@@ -106,7 +110,7 @@ fn handle_dropped_files(ui: &egui::Ui, state: &mut state::AppState) {
         let hint = if state.project.is_some() {
             jobs::Message::new("drop-files-here")
         } else {
-            jobs::Message::new("inputs-error-no-project")
+            jobs::Message::new("drop-files-new-project")
         };
         painter.text(
             rect.center(),

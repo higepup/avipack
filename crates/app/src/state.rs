@@ -72,11 +72,134 @@ fn inputs_unread(records: &Inputs, inputs: &InputSet, targets: Targets) -> bool 
         .any(|r| r.hash.is_empty() && unity != Some(r.path.as_path()))
 }
 
-/// The line in the status bar.
+/// The last status message (a failed save, a refused file). Warnings and errors show in the messages bar (or on
+/// the start screen); info is not shown (doc/ui.md: no "done" or "saved" text).
 #[derive(Clone, Debug)]
 pub struct Status {
     pub severity: Severity,
     pub message: Message,
+}
+
+/// The tabs of an open project (doc/ui.md, design: layout).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ProjectTab {
+    #[default]
+    Inputs,
+    Setup,
+    Validation,
+    Build,
+}
+
+impl ProjectTab {
+    pub const ALL: [ProjectTab; 4] = [
+        ProjectTab::Inputs,
+        ProjectTab::Setup,
+        ProjectTab::Validation,
+        ProjectTab::Build,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            ProjectTab::Inputs => "tab-inputs",
+            ProjectTab::Setup => "tab-setup",
+            ProjectTab::Validation => "tab-validation",
+            ProjectTab::Build => "tab-build",
+        }
+    }
+}
+
+/// The parts of the Avatar setup tab, listed on its left.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SetupTab {
+    #[default]
+    Variants,
+    ShapeKeys,
+    Toggles,
+    PhysBones,
+    Textures,
+    /// Under "Platforms"; only while the project is built for Resonite.
+    Resonite,
+}
+
+impl SetupTab {
+    pub const ALL: [SetupTab; 6] = [
+        SetupTab::Variants,
+        SetupTab::ShapeKeys,
+        SetupTab::Toggles,
+        SetupTab::PhysBones,
+        SetupTab::Textures,
+        SetupTab::Resonite,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            SetupTab::Variants => "setup-variants",
+            SetupTab::ShapeKeys => "setup-shape-keys",
+            SetupTab::Toggles => "setup-toggles",
+            SetupTab::PhysBones => "setup-physbones",
+            SetupTab::Textures => "setup-textures",
+            SetupTab::Resonite => "setup-resonite",
+        }
+    }
+
+    /// Whether the entry is listed: Resonite only for Resonite.
+    pub fn shown(self, targets: Targets) -> bool {
+        self != SetupTab::Resonite || targets.has(Platform::Resonite)
+    }
+}
+
+/// A modal dialog of the project menu, shown over the window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Dialog {
+    /// Rename the open project (and its avatar), with the name typed so far.
+    Rename(String),
+    /// Put every setting back to what the app guessed (doc/ui.md: "Reset avatar setup…").
+    Reset,
+    /// Delete the open project.
+    Delete,
+}
+
+/// What the start screen shows of a project.
+#[derive(Clone, Debug)]
+pub struct ProjectCard {
+    pub id: ProjectId,
+    pub name: String,
+    /// File name of the model input.
+    pub model: Option<String>,
+    /// Number of texture inputs.
+    pub textures: usize,
+    /// When the inputs were last read (`derived.json` written); none when never.
+    pub read: Option<std::time::SystemTime>,
+    pub targets: Targets,
+}
+
+impl ProjectCard {
+    fn load(storage: &Storage, info: &ProjectInfo) -> Self {
+        let project = storage.open_project(&info.id).ok();
+        let records = project.as_ref().and_then(|p| p.read_inputs().ok());
+        let inputs = records.as_ref().map(InputSet::from_records);
+        let targets = project
+            .as_ref()
+            .and_then(|p| p.read_avatar().ok().flatten())
+            .and_then(|v| AvatarConfig::from_json(&v.to_string()).ok())
+            .map_or(Targets::BOTH, |c| c.targets);
+        let read = project
+            .as_ref()
+            .and_then(|p| std::fs::metadata(p.derived_file()).ok())
+            .and_then(|m| m.modified().ok());
+        Self {
+            id: info.id.clone(),
+            name: info.name.clone(),
+            model: inputs
+                .as_ref()
+                .and_then(|i| i.model.as_ref())
+                .and_then(|m| m.file_name())
+                .map(|n| n.to_string_lossy().into_owned()),
+            textures: inputs.as_ref().map_or(0, |i| i.textures.len()),
+            read,
+            targets,
+        }
+    }
 }
 
 pub struct AppState {
@@ -93,6 +216,16 @@ pub struct AppState {
     pub status: Option<Status>,
     /// Views placed in floating windows that are open.
     pub open_windows: HashSet<ViewId>,
+    /// The tab of the open project.
+    pub tab: ProjectTab,
+    /// The part of the Avatar setup tab shown.
+    pub setup_tab: SetupTab,
+    /// The messages drawer at the bottom is open.
+    pub messages_open: bool,
+    /// The project menu's dialog that is open.
+    pub dialog: Option<Dialog>,
+    /// The start screen's cards, one per project (in the order of [`Self::projects`]).
+    pub cards: Vec<ProjectCard>,
     /// Goes up whenever the open project, its derived data or the rule warnings change, so views can cache what
     /// they draw from them (translated warning rows, texture lists) instead of rebuilding it every frame.
     pub revision: u64,
@@ -125,6 +258,11 @@ impl AppState {
             job: None,
             status: None,
             open_windows: HashSet::new(),
+            tab: ProjectTab::default(),
+            setup_tab: SetupTab::default(),
+            messages_open: false,
+            dialog: None,
+            cards: Vec::new(),
             revision: 0,
             thumbnails: Default::default(),
             deriver: default_deriver(),
@@ -216,9 +354,50 @@ impl AppState {
             return;
         };
         match storage.list_projects() {
-            Ok(list) => self.projects = list,
+            Ok(list) => {
+                self.cards = list.iter().map(|p| ProjectCard::load(storage, p)).collect();
+                self.projects = list;
+            }
             Err(e) => self.report(Severity::Error, storage_error(&e)),
         }
+    }
+
+    /// Renames the open project; the avatar (its config's name: Unity folder, package names) follows. An empty name
+    /// is ignored.
+    pub fn rename_project(&mut self, name: &str) {
+        let name = name.trim();
+        if name.is_empty() || self.job.is_some() {
+            return;
+        }
+        let Some(open) = &mut self.project else {
+            return;
+        };
+        if let Err(e) = open.project.rename(name) {
+            self.report(Severity::Error, storage_error(&e));
+            return;
+        }
+        if let Some(mut config) = open.config.clone() {
+            config.name = name.to_owned();
+            self.set_config(config);
+        }
+        self.refresh_projects();
+    }
+
+    /// Deletes the open project (its folder and cache) and goes back to the start screen.
+    pub fn delete_project(&mut self) {
+        if self.job.is_some() {
+            return;
+        }
+        let (Some(open), Some(storage)) = (&self.project, &self.storage) else {
+            return;
+        };
+        let id = open.project.id().clone();
+        if let Err(e) = storage.delete_project(&id) {
+            self.report(Severity::Error, storage_error(&e));
+            return;
+        }
+        self.close_project();
+        self.refresh_projects();
     }
 
     /// Creates a project and opens it. An empty name gets the default name.
@@ -274,6 +453,13 @@ impl AppState {
                 let inputs = InputSet::from_records(&records);
                 let targets = config.as_ref().map_or(pending_targets, |c| c.targets);
                 let needs_derive = inputs_unread(&records, &inputs, targets);
+                // A project that was set up opens on its setup, a new one on its inputs.
+                self.tab = if config.is_some() {
+                    ProjectTab::Setup
+                } else {
+                    ProjectTab::Inputs
+                };
+                self.dialog = None;
                 self.project = Some(OpenProject {
                     project,
                     inputs,
@@ -306,21 +492,38 @@ impl AppState {
             return;
         }
         self.project = None;
+        self.dialog = None;
         self.revision += 1;
         self.settings.last_project = None;
         self.save_settings();
+        // The start screen shows when each project was last read.
+        self.refresh_projects();
     }
 
     // ------------------------------------------------------------ inputs
 
     /// Adds picked paths in `role` (or by what they are when `role` is `None`, for drag-and-drop) to the open
-    /// project and saves `inputs.json`. Paths that can't be used are reported.
+    /// project and saves `inputs.json`. Paths that can't be used are reported. Files dropped on the start screen
+    /// start a new project, named after the model file.
     pub fn add_inputs(&mut self, role: Option<Role>, paths: Vec<PathBuf>) {
         if self.job.is_some() || paths.is_empty() {
             return;
         }
+        if self.project.is_none() {
+            let model = paths
+                .iter()
+                .find(|p| crate::inputs::classify(p) == Some(Role::Model));
+            if self.storage.is_none() || model.is_none() {
+                self.report(Severity::Warning, Message::new("inputs-error-no-project"));
+                return;
+            }
+            let name = model
+                .and_then(|m| m.file_stem())
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            self.create_project(&name);
+        }
         let Some(open) = &mut self.project else {
-            self.report(Severity::Warning, Message::new("inputs-error-no-project"));
             return;
         };
         let mut rejected = Vec::new();
@@ -480,6 +683,10 @@ impl AppState {
             .is_some_and(|p| p.config.is_none() && p.config_error.is_none());
         if first {
             self.fill_config_from_defaults();
+            // The first read fills the setup: show it.
+            if self.tab == ProjectTab::Inputs {
+                self.tab = ProjectTab::Setup;
+            }
         }
     }
 
