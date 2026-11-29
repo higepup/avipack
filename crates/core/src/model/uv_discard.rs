@@ -416,6 +416,8 @@ mod tests {
                 default_on: false,
                 exclusive_group: String::new(),
                 saved: true,
+                unity: true,
+                resonite: true,
                 actions: vec![
                     action("Body", "a", true),
                     action("Body", "b", true),

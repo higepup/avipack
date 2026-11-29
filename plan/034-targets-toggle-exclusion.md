@@ -1,5 +1,5 @@
 # 034 platform targets and toggle exclusion
-status: todo
+status: done
 depends: 025, 033
 
 ## goal

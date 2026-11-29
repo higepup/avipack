@@ -13,7 +13,9 @@
 //!   and none changed, in which case the earlier loose texture sets, files and `warn-texture-*` warnings are kept
 //! - Unity project folder (optional): [`crate::unity::project::read`]; its `inputs.json` hash is
 //!   [`crate::unity::project::fingerprint`] (only what the reader reads, not `Library/`, `Temp/` or binary
-//!   assets); skipped when that is unchanged, keeping the earlier data and `warn-unity-*` warnings
+//!   assets); skipped when that is unchanged, keeping the earlier data and `warn-unity-*` warnings. Not read at
+//!   all (not hashed, no notice) when the project is not built for Unity ([`Request::targets`]): its
+//!   `inputs.json` record is kept as it was, so it is read again once Unity is turned back on
 //! - earlier results are only reused from a `derived.json` written by this app version
 //! - then texture assignment ([`crate::textures::assign`]): roles of raw Painter channels, and which textures feed
 //!   each material (automatic, without the user's overrides); recomputed on every run
@@ -27,6 +29,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::config::{Platform, Targets};
 use crate::derived::{DerivedData, Severity, Subject, TextureSet, TextureSetSource, Warning};
 use crate::model::{self, ModelError};
 use crate::painter;
@@ -54,6 +57,8 @@ pub struct Request {
     pub textures: Vec<PathBuf>,
     /// Unity project folder.
     pub unity_project: Option<PathBuf>,
+    /// The platforms the project is built for: without Unity, the Unity project is not read.
+    pub targets: Targets,
     /// The avatar's name, to find it in the Unity project (the project's display name).
     pub avatar_name: String,
     /// `inputs.json` from the last derive.
@@ -158,9 +163,14 @@ pub fn run(
         }
     };
     let model_path = req.model.clone().ok_or(DeriveError::NoModel)?;
+    // The Unity project only matters for Unity.
+    let unity_project = req
+        .unity_project
+        .as_ref()
+        .filter(|_| req.targets.has(Platform::Unity));
     let paths: Vec<&PathBuf> = std::iter::once(&model_path)
         .chain(&req.textures)
-        .chain(&req.unity_project)
+        .chain(unity_project)
         .collect();
 
     // Hash first: the hashes decide which inputs are read again.
@@ -169,7 +179,7 @@ pub fn run(
     for (i, path) in paths.iter().enumerate() {
         check()?;
         progress(i as f32 * hash_share, Step::Hashing((*path).clone()));
-        let record = if req.unity_project.as_ref() == Some(*path) {
+        let record = if unity_project == Some(*path) {
             unity_record(path, &req.avatar_name)
         } else {
             InputRecord::from_path(path)
@@ -179,6 +189,14 @@ pub fn run(
             source,
         })?;
         inputs.upsert(record);
+    }
+    // A Unity project that is not read keeps its earlier record (hash included), so the input stays listed.
+    if let Some(root) = req
+        .unity_project
+        .as_ref()
+        .filter(|_| unity_project.is_none())
+    {
+        inputs.upsert(unread_record(&req.previous_inputs, root));
     }
     check()?;
 
@@ -297,12 +315,12 @@ pub fn run(
     }
     check()?;
 
-    let unity_reuse = req.unity_project.as_ref().and_then(|root| {
+    let unity_reuse = unity_project.and_then(|root| {
         let prev = previous?;
         let data = prev.unity_project.as_ref()?;
         same_hash(&inputs, &req.previous_inputs, root).then_some((data, prev))
     });
-    match (&req.unity_project, unity_reuse) {
+    match (unity_project, unity_reuse) {
         (Some(root), Some((data, prev))) => {
             progress(0.9, Step::UnityProjectUnchanged(root.clone()));
             derived.unity_project = Some(data.clone());
@@ -327,12 +345,13 @@ pub fn run(
                 }
             }
         }
-        (None, _) => derived.warnings.push(Warning {
+        (None, _) if req.targets.has(Platform::Unity) => derived.warnings.push(Warning {
             severity: Severity::Info,
             code: WARN_NO_UNITY_PROJECT.into(),
             args: Default::default(),
             subject: None,
         }),
+        (None, _) => {}
     }
     check()?;
 
@@ -539,6 +558,16 @@ fn unity_record(root: &Path, avatar_name: &str) -> Result<InputRecord, StorageEr
         path,
         kind: storage::InputKind::Directory,
         hash,
+    })
+}
+
+/// The `inputs.json` record of a Unity project that is not read: the earlier one, else one without a hash.
+fn unread_record(previous: &Inputs, root: &Path) -> InputRecord {
+    let path = std::path::absolute(root).unwrap_or_else(|_| root.to_owned());
+    previous.get(&path).cloned().unwrap_or(InputRecord {
+        path,
+        kind: storage::InputKind::Directory,
+        hash: String::new(),
     })
 }
 

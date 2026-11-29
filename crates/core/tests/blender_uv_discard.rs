@@ -116,6 +116,8 @@ fn config() -> AvatarConfig {
             default_on: false,
             exclusive_group: String::new(),
             saved: true,
+            unity: true,
+            resonite: true,
             actions: vec![ToggleAction::ShapeKey {
                 mesh: "Grid".into(),
                 key: "Belt".into(),

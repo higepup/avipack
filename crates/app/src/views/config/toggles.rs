@@ -1,12 +1,13 @@
 //! Toggles with several targets, mesh on/off or material swaps, and their exclusive groups (doc/config.md).
-//! Toggles on a single shape key are set on the key in the shape key tab.
+//! Toggles on a single shape key are set on the key in the shape key tab. Per platform the user can set up the
+//! toggles themselves, and per toggle choose the platforms it is built for (doc/config.md, excluding toggles).
 
 use std::collections::BTreeSet;
 
-use avipack_core::config::{AvatarConfig, Toggle, ToggleAction};
+use avipack_core::config::{AvatarConfig, Platform, Toggle, ToggleAction};
 use eframe::egui;
 
-use super::{Ctx, choice_combo, name_combo, remove_button, unique_name, unit_slider};
+use super::{Ctx, built_for, choice_combo, name_combo, remove_button, unique_name, unit_slider};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ActionKind {
@@ -56,9 +57,27 @@ fn new_action(kind: ActionKind, mesh: String) -> ToggleAction {
     }
 }
 
+/// The Fluent key of the "set up toggles myself" switch of a platform.
+fn own_key(p: Platform) -> &'static str {
+    match p {
+        Platform::Unity => "config-own-toggles-unity",
+        Platform::Resonite => "config-own-toggles-resonite",
+    }
+}
+
 pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
     c.heading(ui, "config-toggles-heading");
     ui.weak(c.tr("config-toggles-hint"));
+    for p in c.targets.platforms() {
+        let mut own = config.own_toggles.get(p);
+        if ui
+            .checkbox(&mut own, c.tr(own_key(p)))
+            .on_hover_text(c.tr("config-own-toggles-hint"))
+            .changed()
+        {
+            config.own_toggles.set(p, own);
+        }
+    }
     // Meshes and clones can be turned on and off.
     let mut meshes = c.mesh_names();
     meshes.extend(config.clones.iter().map(|k| k.name.clone()));
@@ -112,6 +131,8 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
             default_on: false,
             exclusive_group: String::new(),
             saved: true,
+            unity: true,
+            resonite: true,
             actions: Vec::new(),
         });
     }
@@ -158,9 +179,12 @@ fn toggle_header(ui: &mut egui::Ui, c: &Ctx, toggle: &mut Toggle, groups: &BTree
         });
     ui.horizontal_wrapped(|ui| {
         ui.checkbox(&mut toggle.default_on, c.tr("config-starts-on"));
-        ui.checkbox(&mut toggle.saved, c.tr("config-saved"))
-            .on_hover_text(c.tr("config-saved-hint"));
+        if c.unity() {
+            ui.checkbox(&mut toggle.saved, c.tr("config-saved"))
+                .on_hover_text(c.tr("config-saved-hint"));
+        }
     });
+    built_for(ui, c, &mut toggle.unity, &mut toggle.resonite);
 }
 
 fn actions_ui(
@@ -204,8 +228,10 @@ fn actions_ui(
                         unit_slider(ui, off_value).labelled_by(l.id);
                         let l = ui.label(c.tr("config-on-value"));
                         unit_slider(ui, on_value).labelled_by(l.id);
-                        ui.checkbox(uv_discard, c.tr("config-uv-discard"))
-                            .on_hover_text(c.tr("config-uv-discard-hint"));
+                        if c.unity() {
+                            ui.checkbox(uv_discard, c.tr("config-uv-discard"))
+                                .on_hover_text(c.tr("config-uv-discard-hint"));
+                        }
                     }
                     ToggleAction::Material {
                         mesh,
