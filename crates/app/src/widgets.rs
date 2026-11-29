@@ -1,0 +1,1327 @@
+//! The controls of the TUI look (doc/ui.md, design), drawn by hand on top of egui:
+//! - [`button`] `[ text ]`, [`primary`] (filled), [`ghost`] (plain text), [`link`] (accent, `+ Add …`),
+//!   [`close_button`] (`✕`)
+//! - [`checkbox`]: a square box, filled inside when on
+//! - [`seg`] / [`seg_toggles`]: a row of joined choices `[ a │ b ]`, the current one in inverse video; the
+//!   toggles version switches each part on its own (the VRChat | Resonite switch)
+//! - [`Dropdown`]: `[ name ▾ ]` with a boxed menu, optional search, groups, notes and greyed items
+//! - [`slider`]: a square slider with a plain fill; drag to change, click to type (keeps its size while typed in)
+//! - [`Section`]: a box with its title set into the top line
+//! - [`tip`] (ⓘ with the text on hover), [`tag`], [`badge`], [`chip`] (● / ○), [`list_item`], [`text_field`]
+//!
+//! Every control reports its role, label and value to AccessKit (screen readers and the kittest UI tests), with
+//! the plain text as label (no brackets or glyphs). Colours and sizes come from the theme ([`crate::theme`]).
+
+use std::ops::RangeInclusive;
+
+use eframe::egui::{
+    self, Align, Align2, Color32, FontId, Layout, Pos2, Rect, Response, RichText, Sense, Shape,
+    Stroke, StrokeKind, TextStyle, Ui, UiBuilder, Vec2, WidgetInfo, WidgetText, accesskit,
+    accesskit::Role, pos2, text::LayoutJob, vec2,
+};
+
+use crate::theme::{self, Palette};
+
+fn font(ui: &Ui) -> FontId {
+    TextStyle::Body.resolve(ui.style())
+}
+
+fn row_height(ui: &Ui) -> f32 {
+    theme::metrics(ui.ctx()).row_height
+}
+
+/// A layout job of `(text, colour)` parts in the body font.
+fn job(ui: &Ui, parts: &[(&str, Color32)]) -> LayoutJob {
+    let font = font(ui);
+    let mut job = LayoutJob::default();
+    for (t, c) in parts {
+        job.append(t, 0.0, egui::TextFormat::simple(font.clone(), *c));
+    }
+    job
+}
+
+/// Text colour of a control in its state.
+fn text_color(p: &Palette, enabled: bool, hovered: bool) -> Color32 {
+    if !enabled {
+        p.disabled
+    } else if hovered {
+        p.accent
+    } else {
+        p.text
+    }
+}
+
+// ---------------------------------------------------------------- buttons
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ButtonKind {
+    Bracketed,
+    Primary,
+    Ghost,
+    Link,
+}
+
+fn button_impl(ui: &mut Ui, text: &str, kind: ButtonKind, enabled: bool) -> Response {
+    let p = theme::palette(ui);
+    let height = row_height(ui);
+    let (pre, post) = match kind {
+        ButtonKind::Bracketed | ButtonKind::Primary => ("[ ", " ]"),
+        ButtonKind::Link => ("+ ", ""),
+        ButtonKind::Ghost => ("", ""),
+    };
+    let measure = ui.painter().layout_job(job(
+        ui,
+        &[
+            (pre, Color32::WHITE),
+            (text, Color32::WHITE),
+            (post, Color32::WHITE),
+        ],
+    ));
+    let pad = if kind == ButtonKind::Primary {
+        6.0
+    } else {
+        2.0
+    };
+    let size = vec2(measure.size().x + 2.0 * pad, height);
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, text));
+    if ui.is_rect_visible(rect) {
+        let hovered = enabled && response.hovered();
+        let (bracket, main) = match kind {
+            ButtonKind::Primary if enabled => {
+                ui.painter().rect_filled(rect, 0.0, p.accent);
+                (p.on_accent, p.on_accent)
+            }
+            ButtonKind::Primary => {
+                ui.painter().rect_filled(rect, 0.0, p.field);
+                (p.disabled, p.disabled)
+            }
+            ButtonKind::Bracketed => (p.muted, text_color(&p, enabled, hovered)),
+            ButtonKind::Ghost => {
+                let c = if !enabled {
+                    p.disabled
+                } else if hovered {
+                    p.text
+                } else {
+                    p.muted
+                };
+                (c, c)
+            }
+            ButtonKind::Link => {
+                let c = if !enabled {
+                    p.disabled
+                } else if hovered {
+                    p.text
+                } else {
+                    p.accent
+                };
+                (c, c)
+            }
+        };
+        let galley = ui
+            .painter()
+            .layout_job(job(ui, &[(pre, bracket), (text, main), (post, bracket)]));
+        let pos = pos2(rect.left() + pad, rect.center().y - galley.size().y / 2.0);
+        ui.painter().galley(pos, galley, main);
+        if response.has_focus() {
+            ui.painter()
+                .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
+        }
+    }
+    response
+}
+
+/// `[ text ]`.
+pub fn button(ui: &mut Ui, text: impl AsRef<str>) -> Response {
+    button_impl(ui, text.as_ref(), ButtonKind::Bracketed, ui.is_enabled())
+}
+
+/// `[ text ]`, greyed out and not clickable when `enabled` is false.
+pub fn button_enabled(ui: &mut Ui, enabled: bool, text: impl AsRef<str>) -> Response {
+    button_impl(
+        ui,
+        text.as_ref(),
+        ButtonKind::Bracketed,
+        enabled && ui.is_enabled(),
+    )
+}
+
+/// The main action of a screen: `[ text ]` on the accent colour.
+pub fn primary(ui: &mut Ui, enabled: bool, text: impl AsRef<str>) -> Response {
+    button_impl(
+        ui,
+        text.as_ref(),
+        ButtonKind::Primary,
+        enabled && ui.is_enabled(),
+    )
+}
+
+/// A quiet button: plain muted text (Settings, Delete, Show).
+pub fn ghost(ui: &mut Ui, text: impl AsRef<str>) -> Response {
+    button_impl(ui, text.as_ref(), ButtonKind::Ghost, ui.is_enabled())
+}
+
+/// An "add" action in the accent colour: `＋ text`.
+pub fn link(ui: &mut Ui, enabled: bool, text: impl AsRef<str>) -> Response {
+    button_impl(
+        ui,
+        text.as_ref(),
+        ButtonKind::Link,
+        enabled && ui.is_enabled(),
+    )
+}
+
+/// `✕`, labelled `label` for screen readers and on hover.
+pub fn close_button(ui: &mut Ui, label: &str) -> Response {
+    let p = theme::palette(ui);
+    let enabled = ui.is_enabled();
+    let size = vec2(row_height(ui) * 0.8, row_height(ui));
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
+    if ui.is_rect_visible(rect) {
+        let c = text_color(&p, enabled, response.hovered());
+        let r = rect.width().min(rect.height()) * 0.2;
+        let c0 = rect.center();
+        let stroke = Stroke::new(1.2, c);
+        ui.painter()
+            .line_segment([c0 + vec2(-r, -r), c0 + vec2(r, r)], stroke);
+        ui.painter()
+            .line_segment([c0 + vec2(-r, r), c0 + vec2(r, -r)], stroke);
+    }
+    response.on_hover_text(label)
+}
+
+// ---------------------------------------------------------------- checkbox
+
+/// A square checkbox, filled inside when on. Returns the response; `changed()` when clicked.
+pub fn checkbox(ui: &mut Ui, on: &mut bool, text: impl AsRef<str>) -> Response {
+    checkbox_enabled(ui, true, on, text)
+}
+
+/// [`checkbox`], greyed out when `enabled` is false.
+pub fn checkbox_enabled(
+    ui: &mut Ui,
+    enabled: bool,
+    on: &mut bool,
+    text: impl AsRef<str>,
+) -> Response {
+    let text = text.as_ref();
+    let p = theme::palette(ui);
+    let m = theme::metrics(ui.ctx());
+    let enabled = enabled && ui.is_enabled();
+    let box_size = m.checkbox_size;
+    let gap = if text.is_empty() { 0.0 } else { 6.0 };
+    // Long labels wrap to the space there is.
+    let wrap = (ui.available_width() - box_size - gap).max(40.0);
+    let galley = (!text.is_empty()).then(|| {
+        ui.painter()
+            .layout(text.to_owned(), font(ui), Color32::PLACEHOLDER, wrap)
+    });
+    let width = box_size + gap + galley.as_ref().map_or(0.0, |g| g.size().x);
+    let height = galley
+        .as_ref()
+        .map_or(m.row_height, |g| g.size().y.max(m.row_height));
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, mut response) = ui.allocate_exact_size(vec2(width, height), sense);
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let value = *on;
+    response.widget_info(|| WidgetInfo::selected(Role::CheckBox, enabled, value, text));
+    if ui.is_rect_visible(rect) {
+        let b = Rect::from_min_size(
+            pos2(rect.left(), rect.top() + (m.row_height - box_size) / 2.0),
+            Vec2::splat(box_size),
+        );
+        let hovered = enabled && response.hovered();
+        let edge = if !enabled {
+            p.disabled
+        } else if value || hovered {
+            p.accent
+        } else {
+            p.muted
+        };
+        ui.painter()
+            .rect_stroke(b, 0.0, Stroke::new(1.0, edge), StrokeKind::Inside);
+        if value {
+            let fill = if enabled { p.accent } else { p.disabled };
+            ui.painter().rect_filled(b.shrink(3.0), 0.0, fill);
+        }
+        if let Some(g) = galley {
+            let color = if enabled { p.text } else { p.disabled };
+            let pos = pos2(b.right() + gap, rect.center().y - g.size().y / 2.0);
+            ui.painter().galley(pos, g, color);
+        }
+    }
+    response
+}
+
+// ---------------------------------------------------------------- segmented choices
+
+/// One part of a segmented choice.
+pub struct SegItem<T> {
+    pub value: T,
+    pub text: String,
+    /// Why the part can't be picked (greyed, struck through, the reason on hover).
+    pub disabled: Option<String>,
+}
+
+impl<T> SegItem<T> {
+    pub fn new(value: T, text: impl Into<String>) -> Self {
+        Self {
+            value,
+            text: text.into(),
+            disabled: None,
+        }
+    }
+}
+
+/// One part of the row: text, on (inverse) or not, greyed with a reason. Returns its response.
+fn seg_part(
+    ui: &mut Ui,
+    p: &Palette,
+    text: &str,
+    on: bool,
+    disabled: Option<&str>,
+    role: Role,
+) -> Response {
+    let enabled = disabled.is_none() && ui.is_enabled();
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font(ui), Color32::PLACEHOLDER);
+    let size = vec2(galley.size().x + 12.0, row_height(ui));
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    response.widget_info(|| WidgetInfo::selected(role, enabled, on, text));
+    if ui.is_rect_visible(rect) {
+        let hovered = enabled && response.hovered();
+        let color = if on && enabled {
+            ui.painter()
+                .rect_filled(rect.shrink2(vec2(0.0, 1.0)), 0.0, p.accent);
+            p.on_accent
+        } else if on {
+            ui.painter()
+                .rect_filled(rect.shrink2(vec2(0.0, 1.0)), 0.0, p.field);
+            p.disabled
+        } else {
+            text_color(p, enabled, hovered)
+        };
+        let pos = pos2(rect.left() + 6.0, rect.center().y - galley.size().y / 2.0);
+        let galley_rect = Rect::from_min_size(pos, galley.size());
+        ui.painter().galley(pos, galley, color);
+        if disabled.is_some() {
+            let y = galley_rect.center().y;
+            ui.painter().line_segment(
+                [pos2(galley_rect.left(), y), pos2(galley_rect.right(), y)],
+                Stroke::new(1.0, p.disabled),
+            );
+        }
+    }
+    match disabled {
+        Some(why) => response.on_hover_text(why),
+        None => response,
+    }
+}
+
+/// Draws `[ … ]` around the parts drawn by `parts`, with a line between them.
+fn seg_row<R>(ui: &mut Ui, parts: impl FnOnce(&mut Ui, &Palette) -> R) -> R {
+    let p = theme::palette(ui);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.label(RichText::new("[").color(p.muted));
+        let r = parts(ui, &p);
+        ui.label(RichText::new("]").color(p.muted));
+        r
+    })
+    .inner
+}
+
+/// A row of joined choices `[ a │ b │ c ]`, the current one in inverse video. Returns true when it changed.
+pub fn seg<T: PartialEq + Clone>(ui: &mut Ui, current: &mut T, items: &[SegItem<T>]) -> bool {
+    let mut changed = false;
+    seg_row(ui, |ui, p| {
+        for (i, item) in items.iter().enumerate() {
+            if i > 0 {
+                separator(ui, p);
+            }
+            let on = *current == item.value;
+            let r = seg_part(
+                ui,
+                p,
+                &item.text,
+                on,
+                item.disabled.as_deref(),
+                Role::RadioButton,
+            );
+            if r.clicked() && !on {
+                *current = item.value.clone();
+                changed = true;
+            }
+        }
+    });
+    changed
+}
+
+/// One part of [`seg_toggles`]: a flag of its own.
+pub struct SegToggle<'a> {
+    pub on: &'a mut bool,
+    pub text: String,
+    pub disabled: Option<String>,
+}
+
+/// Joined parts that each switch on their own (the VRChat | Resonite switch). Returns true when one changed.
+pub fn seg_toggles(ui: &mut Ui, items: &mut [SegToggle<'_>]) -> bool {
+    let mut changed = false;
+    seg_row(ui, |ui, p| {
+        for (i, item) in items.iter_mut().enumerate() {
+            if i > 0 {
+                separator(ui, p);
+            }
+            let r = seg_part(
+                ui,
+                p,
+                &item.text,
+                *item.on,
+                item.disabled.as_deref(),
+                Role::CheckBox,
+            );
+            if r.clicked() {
+                *item.on = !*item.on;
+                changed = true;
+            }
+        }
+    });
+    changed
+}
+
+fn separator(ui: &mut Ui, p: &Palette) {
+    let (rect, _) = ui.allocate_exact_size(vec2(1.0, row_height(ui)), Sense::hover());
+    ui.painter().line_segment(
+        [
+            rect.center_top() + vec2(0.0, 3.0),
+            rect.center_bottom() - vec2(0.0, 3.0),
+        ],
+        Stroke::new(1.0, p.line),
+    );
+}
+
+// ---------------------------------------------------------------- text field
+
+/// A one-line text field: no box, a line under it (accent while typing, warning when `warn`).
+pub fn text_field(ui: &mut Ui, text: &mut String, hint: &str, width: f32, warn: bool) -> Response {
+    let p = theme::palette(ui);
+    let r = ui.add(
+        egui::TextEdit::singleline(text)
+            .hint_text(RichText::new(hint).color(p.muted))
+            .frame(egui::Frame::NONE)
+            .margin(egui::Margin::symmetric(4, 3))
+            .min_size(vec2(width, row_height(ui)))
+            .desired_width(width),
+    );
+    let color = if warn {
+        p.warning
+    } else if r.has_focus() {
+        p.accent
+    } else {
+        p.muted
+    };
+    ui.painter().line_segment(
+        [r.rect.left_bottom(), r.rect.right_bottom()],
+        Stroke::new(1.0, color),
+    );
+    r
+}
+
+// ---------------------------------------------------------------- dropdown
+
+/// An item of a [`Dropdown`] menu.
+pub enum MenuEntry<T> {
+    Item {
+        value: T,
+        text: String,
+        /// Muted text on the right (e.g. which other row already uses the choice).
+        note: Option<String>,
+        /// Why the item can't be picked (greyed, the reason on hover).
+        disabled: Option<String>,
+    },
+    /// A small heading over the next items.
+    Group(String),
+}
+
+impl<T> MenuEntry<T> {
+    pub fn item(value: T, text: impl Into<String>) -> Self {
+        Self::Item {
+            value,
+            text: text.into(),
+            note: None,
+            disabled: None,
+        }
+    }
+
+    pub fn note(mut self, n: Option<String>) -> Self {
+        if let Self::Item { note, .. } = &mut self {
+            *note = n;
+        }
+        self
+    }
+
+    pub fn disabled(mut self, why: Option<String>) -> Self {
+        if let Self::Item { disabled, .. } = &mut self {
+            *disabled = why;
+        }
+        self
+    }
+}
+
+/// A dropdown `[ name ▾ ]`: a field with a line under it that opens a boxed menu. Long lists get a search field
+/// at the top that filters them as you type.
+pub struct Dropdown<'a> {
+    salt: egui::IdSalt,
+    shown: String,
+    width: Option<f32>,
+    warn: bool,
+    hover: Option<&'a str>,
+    search_hint: Option<String>,
+}
+
+/// Lists longer than this get a search field.
+const SEARCH_FROM: usize = 12;
+
+impl<'a> Dropdown<'a> {
+    pub fn new(id_salt: impl egui::AsIdSalt, shown: impl Into<String>) -> Self {
+        Self {
+            salt: egui::IdSalt::new(id_salt),
+            shown: shown.into(),
+            width: None,
+            warn: false,
+            hover: None,
+            search_hint: None,
+        }
+    }
+
+    pub fn width(mut self, w: f32) -> Self {
+        self.width = Some(w);
+        self
+    }
+
+    /// Shows the field in the warning colour.
+    pub fn warn(mut self, warn: bool) -> Self {
+        self.warn = warn;
+        self
+    }
+
+    /// Text on hover over the field.
+    pub fn hover(mut self, text: &'a str) -> Self {
+        self.hover = Some(text);
+        self
+    }
+
+    /// The placeholder of the search field of long lists.
+    pub fn search_hint(mut self, hint: impl Into<String>) -> Self {
+        self.search_hint = Some(hint.into());
+        self
+    }
+
+    /// Draws the field and, while open, the menu. `current` is the selected value; returns true when the user
+    /// picked another one.
+    pub fn show<T: PartialEq + Clone>(
+        self,
+        ui: &mut Ui,
+        current: &mut T,
+        entries: &[MenuEntry<T>],
+    ) -> bool {
+        let p = theme::palette(ui);
+        let m = theme::metrics(ui.ctx());
+        let enabled = ui.is_enabled();
+        let id = ui.make_persistent_id(self.salt);
+        let width = self.width.unwrap_or(m.dropdown_width);
+        // Wide enough for the text.
+        let text_width = ui
+            .painter()
+            .layout_no_wrap(format!("[ {} ▾ ]", self.shown), font(ui), p.text)
+            .size()
+            .x;
+        let size = vec2(width.max(text_width + 4.0), m.row_height);
+        let sense = if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let response = ui.interact(rect, id, sense);
+        let shown = self.shown.clone();
+        response.widget_info(|| {
+            let mut info = WidgetInfo::new(Role::ComboBox);
+            info.enabled = enabled;
+            info.current_text_value = Some(shown.clone());
+            info
+        });
+        let popup_id = id.with("popup");
+        let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+        if ui.is_rect_visible(rect) {
+            let hovered = enabled && response.hovered();
+            let main = if !enabled {
+                p.disabled
+            } else if self.warn {
+                p.warning
+            } else {
+                p.text
+            };
+            let line = if open || hovered {
+                p.accent
+            } else if self.warn {
+                p.warning
+            } else {
+                p.muted
+            };
+            let painter = ui.painter_at(rect.expand(1.0));
+            let font = font(ui);
+            let y = rect.center().y;
+            let left = painter.text(
+                pos2(rect.left() + 2.0, y),
+                Align2::LEFT_CENTER,
+                "[",
+                font.clone(),
+                p.muted,
+            );
+            let right = painter.text(
+                pos2(rect.right() - 2.0, y),
+                Align2::RIGHT_CENTER,
+                "▾ ]",
+                font.clone(),
+                p.muted,
+            );
+            let text_rect =
+                Rect::from_x_y_ranges((left.right() + 6.0)..=(right.left() - 4.0), rect.y_range());
+            let galley = painter.layout(self.shown.clone(), font, main, f32::INFINITY);
+            painter.with_clip_rect(text_rect).galley(
+                pos2(text_rect.left(), y - galley.size().y / 2.0),
+                galley,
+                main,
+            );
+            painter.line_segment(
+                [rect.left_bottom(), rect.right_bottom()],
+                Stroke::new(1.0, line),
+            );
+        }
+        let response = match self.hover {
+            Some(h) => response.on_hover_text(h),
+            None => response,
+        };
+        let mut changed = false;
+        let searchable = entries.len() > SEARCH_FROM;
+        let filter_id = popup_id.with("filter");
+        egui::Popup::menu(&response)
+            .id(popup_id)
+            .width(size.x)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.set_min_width(size.x);
+                ui.spacing_mut().item_spacing.y = 1.0;
+                let mut filter: String = ui.data(|d| d.get_temp(filter_id)).unwrap_or_default();
+                if searchable {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("/").color(p.muted));
+                        let r = text_field(
+                            ui,
+                            &mut filter,
+                            self.search_hint.as_deref().unwrap_or(""),
+                            (size.x - 30.0).max(80.0),
+                            false,
+                        );
+                        if !r.has_focus() && filter.is_empty() {
+                            r.request_focus();
+                        }
+                    });
+                    ui.data_mut(|d| d.insert_temp(filter_id, filter.clone()));
+                }
+                let needle = filter.trim().to_lowercase();
+                egui::ScrollArea::vertical()
+                    .max_height(m.row_height * 14.0)
+                    .show(ui, |ui| {
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                        for e in entries {
+                            match e {
+                                MenuEntry::Group(t) => {
+                                    if needle.is_empty() {
+                                        ui.label(
+                                            RichText::new(t.to_uppercase()).small().color(p.muted),
+                                        );
+                                    }
+                                }
+                                MenuEntry::Item {
+                                    value,
+                                    text,
+                                    note,
+                                    disabled,
+                                } => {
+                                    if !needle.is_empty() && !text.to_lowercase().contains(&needle)
+                                    {
+                                        continue;
+                                    }
+                                    let sel = value == current;
+                                    let r = menu_row(
+                                        ui,
+                                        &p,
+                                        text,
+                                        note.as_deref(),
+                                        sel,
+                                        disabled.as_deref(),
+                                    );
+                                    if r.clicked() {
+                                        if !sel {
+                                            *current = value.clone();
+                                            changed = true;
+                                        }
+                                        ui.close();
+                                    }
+                                }
+                            }
+                        }
+                    });
+            });
+        if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
+            ui.data_mut(|d| d.remove::<String>(filter_id));
+        }
+        changed
+    }
+}
+
+/// A row of a dropdown menu: `▸ text   note`, inverse when selected.
+fn menu_row(
+    ui: &mut Ui,
+    p: &Palette,
+    text: &str,
+    note: Option<&str>,
+    selected: bool,
+    disabled: Option<&str>,
+) -> Response {
+    let enabled = disabled.is_none();
+    let font = font(ui);
+    let main = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font.clone(), Color32::PLACEHOLDER);
+    let note_g = note.map(|n| {
+        ui.painter()
+            .layout_no_wrap(n.to_owned(), font, Color32::PLACEHOLDER)
+    });
+    let prefix = 14.0;
+    let width = (prefix + main.size().x + note_g.as_ref().map_or(0.0, |g| g.size().x + 16.0) + 8.0)
+        .max(ui.available_width());
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, row_height(ui) - 2.0), sense);
+    response.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, enabled, selected, text));
+    if ui.is_rect_visible(rect) {
+        let hovered = enabled && response.hovered();
+        let (fg, muted) = if selected {
+            ui.painter().rect_filled(rect, 0.0, p.accent);
+            (p.on_accent, p.on_accent.gamma_multiply(0.8))
+        } else if hovered {
+            ui.painter().rect_filled(rect, 0.0, p.field);
+            (p.text, p.muted)
+        } else if !enabled {
+            (p.disabled, p.disabled)
+        } else {
+            (p.text, p.muted)
+        };
+        let y = rect.center().y;
+        if selected {
+            ui.painter().text(
+                pos2(rect.left() + 3.0, y),
+                Align2::LEFT_CENTER,
+                "▸",
+                TextStyle::Body.resolve(ui.style()),
+                fg,
+            );
+        }
+        ui.painter().galley(
+            pos2(rect.left() + prefix, y - main.size().y / 2.0),
+            main,
+            fg,
+        );
+        if let Some(g) = note_g {
+            ui.painter().galley(
+                pos2(rect.right() - 6.0 - g.size().x, y - g.size().y / 2.0),
+                g,
+                muted,
+            );
+        }
+    }
+    match disabled {
+        Some(why) => response.on_hover_text(why),
+        None => response,
+    }
+}
+
+// ---------------------------------------------------------------- slider
+
+/// A slider: a square bar filled up to the value, a label inside on the left (or none, then the value is centred),
+/// the value on the right. Drag it to change the value, click it to type one (Enter or leaving sets it, Escape
+/// cancels); while typed in it keeps its size. `drag` is the range the bar shows and dragging covers; a typed
+/// value is clamped to `clamp`. Returns the response (`changed()` when the value changed).
+pub struct Slider<'a> {
+    value: &'a mut f32,
+    drag: RangeInclusive<f32>,
+    clamp: RangeInclusive<f32>,
+    label: String,
+    decimals: usize,
+    width: Option<f32>,
+}
+
+impl<'a> Slider<'a> {
+    pub fn new(value: &'a mut f32, range: RangeInclusive<f32>) -> Self {
+        Self {
+            value,
+            clamp: range.clone(),
+            drag: range,
+            label: String::new(),
+            decimals: 2,
+            width: None,
+        }
+    }
+
+    /// Text inside the bar, on the left (also the accessible name).
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    pub fn decimals(mut self, d: usize) -> Self {
+        self.decimals = d;
+        self
+    }
+
+    pub fn width(mut self, w: f32) -> Self {
+        self.width = Some(w);
+        self
+    }
+
+    /// Typed values may go beyond the dragged range, up to this.
+    pub fn clamp(mut self, range: RangeInclusive<f32>) -> Self {
+        self.clamp = range;
+        self
+    }
+
+    pub fn show(self, ui: &mut Ui) -> Response {
+        let p = theme::palette(ui);
+        let m = theme::metrics(ui.ctx());
+        let enabled = ui.is_enabled();
+        let size = vec2(self.width.unwrap_or(m.slider_width), m.row_height);
+        let id = ui.next_auto_id();
+        let sense = if enabled {
+            Sense::click_and_drag()
+        } else {
+            Sense::hover()
+        };
+        let (rect, mut response) = ui.allocate_exact_size(size, sense);
+        let edit_id = id.with("edit");
+        let mut editing: Option<String> = ui.data(|d| d.get_temp(edit_id));
+        let (lo, hi) = (*self.drag.start(), *self.drag.end());
+        let clamp = |v: f32| v.clamp(*self.clamp.start(), *self.clamp.end());
+        let mut value = *self.value;
+
+        // Screen readers and tests set the value directly.
+        ui.input(|i| {
+            for req in i.accesskit_action_requests(id, accesskit::Action::SetValue) {
+                if let Some(accesskit::ActionData::NumericValue(v)) = req.data {
+                    value = clamp(v as f32);
+                }
+            }
+        });
+
+        if editing.is_none() && enabled {
+            if response.dragged() {
+                let dx = response.drag_delta().x;
+                if dx != 0.0 && hi > lo {
+                    value = (value + dx / rect.width() * (hi - lo)).clamp(lo, hi);
+                    let f = 10f32.powi(self.decimals as i32);
+                    value = (value * f).round() / f;
+                }
+            } else if response.clicked() {
+                editing = Some(format!("{value:.*}", self.decimals));
+                ui.data_mut(|d| d.insert_temp(edit_id.with("focus"), true));
+            }
+        }
+
+        if ui.is_rect_visible(rect) {
+            ui.painter().rect_filled(rect, 0.0, p.field);
+        }
+        if let Some(text) = &mut editing {
+            let te = egui::TextEdit::singleline(text)
+                .id(edit_id)
+                .frame(egui::Frame::NONE)
+                .align(Align2::RIGHT_CENTER)
+                .margin(egui::Margin::symmetric(6, 3))
+                .desired_width(rect.width());
+            let r = ui.put(rect, te);
+            ui.painter()
+                .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
+            if ui
+                .data_mut(|d| d.remove_temp::<bool>(edit_id.with("focus")))
+                .is_some()
+            {
+                r.request_focus();
+                if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), edit_id) {
+                    let all = egui::text::CCursorRange::two(
+                        egui::text::CCursor::new(0),
+                        egui::text::CCursor::new(text.chars().count()),
+                    );
+                    state.cursor.set_char_range(Some(all));
+                    state.store(ui.ctx(), edit_id);
+                }
+            }
+            let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+            if escape {
+                editing = None;
+            } else if r.lost_focus() {
+                if let Ok(v) = text.trim().replace(',', ".").parse::<f32>() {
+                    value = clamp(v);
+                }
+                editing = None;
+            }
+        } else if ui.is_rect_visible(rect) {
+            let frac = if hi > lo {
+                ((value - lo) / (hi - lo)).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let fill = if enabled { p.accent } else { p.disabled };
+            let mut filled = rect;
+            filled.set_width(rect.width() * frac);
+            ui.painter().rect_filled(filled, 0.0, fill);
+            let font = font(ui);
+            let text = format!("{value:.*}", self.decimals);
+            let fg = if enabled { p.on_accent } else { p.text };
+            let y = rect.center().y;
+            if self.label.is_empty() {
+                ui.painter()
+                    .text(rect.center(), Align2::CENTER_CENTER, text, font, fg);
+            } else {
+                ui.painter().text(
+                    pos2(rect.left() + 6.0, y),
+                    Align2::LEFT_CENTER,
+                    &self.label,
+                    font.clone(),
+                    fg.gamma_multiply(0.85),
+                );
+                ui.painter().text(
+                    pos2(rect.right() - 6.0, y),
+                    Align2::RIGHT_CENTER,
+                    text,
+                    font,
+                    fg,
+                );
+            }
+        }
+        match &editing {
+            Some(t) => {
+                ui.data_mut(|d| d.insert_temp(edit_id, t.clone()));
+            }
+            None => ui.data_mut(|d| d.remove::<String>(edit_id)),
+        }
+        if value != *self.value {
+            *self.value = value;
+            response.mark_changed();
+        }
+        let label = self.label.clone();
+        let v = *self.value as f64;
+        response.widget_info(|| {
+            let mut info = WidgetInfo::new(Role::SpinButton);
+            info.enabled = enabled;
+            info.value = Some(v);
+            if !label.is_empty() {
+                info.label = Some(label.clone());
+            }
+            info
+        });
+        let (min, max) = (*self.clamp.start() as f64, *self.clamp.end() as f64);
+        ui.ctx().accesskit_node_builder(id, |b| {
+            b.set_min_numeric_value(min);
+            b.set_max_numeric_value(max);
+            b.add_action(accesskit::Action::SetValue);
+        });
+        if hi > lo && enabled {
+            response = response.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+        }
+        response
+    }
+}
+
+/// A 0-1 slider with an optional label inside.
+pub fn unit_slider(ui: &mut Ui, value: &mut f32, label: impl Into<String>) -> Response {
+    Slider::new(value, 0.0..=1.0).label(label).show(ui)
+}
+
+// ---------------------------------------------------------------- small things
+
+/// ⓘ: the text on hover.
+pub fn tip(ui: &mut Ui, text: impl Into<String>) -> Response {
+    let text = text.into();
+    let p = theme::palette(ui);
+    let h = row_height(ui);
+    let (rect, response) = ui.allocate_exact_size(vec2(14.0, h), Sense::hover());
+    let t = text.clone();
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &t));
+    if ui.is_rect_visible(rect) {
+        let c = if response.hovered() {
+            p.accent
+        } else {
+            p.muted
+        };
+        let center = rect.center();
+        ui.painter().circle_stroke(center, 6.0, Stroke::new(1.0, c));
+        ui.painter().text(
+            center + vec2(0.0, 0.5),
+            Align2::CENTER_CENTER,
+            "i",
+            FontId::monospace(9.0),
+            c,
+        );
+    }
+    response.on_hover_text(text)
+}
+
+/// A small boxed word (`required`, `optional`); `accent` frames it in the accent colour.
+pub fn tag(ui: &mut Ui, text: &str, accent: bool) -> Response {
+    let p = theme::palette(ui);
+    let c = if accent { p.accent } else { p.muted };
+    egui::Frame::NONE
+        .stroke(Stroke::new(1.0, if accent { p.accent } else { p.line }))
+        .inner_margin(egui::Margin::symmetric(4, 0))
+        .show(ui, |ui| ui.label(RichText::new(text).small().color(c)))
+        .inner
+}
+
+/// `!n` on the warning colour: warnings that can be fixed here.
+pub fn badge(ui: &mut Ui, count: usize, hover: &str) -> Response {
+    let p = theme::palette(ui);
+    let text = format!("!{count}");
+    let galley = ui.painter().layout_no_wrap(
+        text.clone(),
+        TextStyle::Small.resolve(ui.style()),
+        Color32::PLACEHOLDER,
+    );
+    let size = galley.size() + vec2(8.0, 2.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    let h = hover.to_owned();
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &h));
+    ui.painter().rect_filled(rect, 0.0, p.warning);
+    ui.painter().galley(
+        rect.center() - galley.size() / 2.0,
+        galley,
+        Color32::from_rgb(0x11, 0x11, 0x11),
+    );
+    response.on_hover_text(hover)
+}
+
+/// A platform chip: `● name` in the accent colour when on, `○ name` muted when off. Clicking switches it.
+pub fn chip(ui: &mut Ui, on: &mut bool, text: &str, enabled: bool, hover: &str) -> Response {
+    let p = theme::palette(ui);
+    let enabled = enabled && ui.is_enabled();
+    let shown = format!("{} {text}", if *on { "●" } else { "○" });
+    let galley = ui
+        .painter()
+        .layout_no_wrap(shown, font(ui), Color32::PLACEHOLDER);
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, mut response) =
+        ui.allocate_exact_size(vec2(galley.size().x + 4.0, row_height(ui)), sense);
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let value = *on;
+    response.widget_info(|| WidgetInfo::selected(Role::CheckBox, enabled, value, text));
+    let c = match (value, enabled && response.hovered()) {
+        (_, true) => p.text,
+        (true, false) => p.accent,
+        (false, false) => p.muted,
+    };
+    ui.painter().galley(
+        pos2(rect.left() + 2.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        c,
+    );
+    response.on_hover_text(hover)
+}
+
+/// A row of a list in a list / detail split: the text, a muted note on the right; the current one in inverse
+/// video with `▸`. Full width.
+pub fn list_item(ui: &mut Ui, text: &str, note: &str, current: bool) -> Response {
+    let p = theme::palette(ui);
+    let font = font(ui);
+    let width = ui.available_width();
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width, row_height(ui) + 3.0), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(Role::Button, true, current, text));
+    if ui.is_rect_visible(rect) {
+        let hovered = response.hovered();
+        let (fg, muted) = if current {
+            ui.painter().rect_filled(rect, 0.0, p.accent);
+            (p.on_accent, p.on_accent.gamma_multiply(0.75))
+        } else {
+            (if hovered { p.accent } else { p.text }, p.muted)
+        };
+        let y = rect.center().y;
+        let mut x = rect.left() + 8.0;
+        if current {
+            ui.painter()
+                .text(pos2(x, y), Align2::LEFT_CENTER, "▸", font.clone(), fg);
+            x += 14.0;
+        }
+        let note_g = ui.painter().layout_no_wrap(
+            note.to_owned(),
+            TextStyle::Small.resolve(ui.style()),
+            muted,
+        );
+        let note_x = rect.right() - 6.0 - note_g.size().x;
+        let main = ui.painter().layout_no_wrap(text.to_owned(), font, fg);
+        let clip = Rect::from_x_y_ranges(x..=(note_x - 6.0), rect.y_range());
+        ui.painter()
+            .with_clip_rect(clip)
+            .galley(pos2(x, y - main.size().y / 2.0), main, fg);
+        ui.painter()
+            .galley(pos2(note_x, y - note_g.size().y / 2.0), note_g, muted);
+    }
+    response
+}
+
+/// Text in the disabled colour, struck through (something not part of the current choice).
+pub fn struck(text: impl Into<String>, p: &Palette) -> RichText {
+    RichText::new(text).color(p.disabled).strikethrough()
+}
+
+/// A thin horizontal line across the available width.
+pub fn rule(ui: &mut Ui) {
+    let p = theme::palette(ui);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 7.0), Sense::hover());
+    ui.painter().line_segment(
+        [rect.left_center(), rect.right_center()],
+        Stroke::new(1.0, p.line),
+    );
+}
+
+// ---------------------------------------------------------------- section box
+
+/// A section: a box whose title sits in its top line (`── Title ⓘ ──────── Delete ─`), or a box with only a
+/// title row inside ([`Section::inline`]), or a plain box ([`Section::untitled`]).
+pub struct Section {
+    title: Option<WidgetText>,
+    tag: Option<(String, bool)>,
+    tip: Option<String>,
+    note: Option<RichText>,
+    action: Option<String>,
+    inline: bool,
+    fill_width: bool,
+}
+
+/// What [`Section::show`] returns.
+pub struct SectionResponse {
+    /// The action on the right of the title line was clicked.
+    pub action_clicked: bool,
+}
+
+impl Section {
+    pub fn new(title: impl Into<WidgetText>) -> Self {
+        Self {
+            title: Some(title.into()),
+            tag: None,
+            tip: None,
+            note: None,
+            action: None,
+            inline: false,
+            fill_width: true,
+        }
+    }
+
+    pub fn untitled() -> Self {
+        Self {
+            title: None,
+            tag: None,
+            tip: None,
+            note: None,
+            action: None,
+            inline: false,
+            fill_width: true,
+        }
+    }
+
+    /// A small boxed word after the title (`required`; accent framed when `accent`).
+    pub fn tag(mut self, text: impl Into<String>, accent: bool) -> Self {
+        self.tag = Some((text.into(), accent));
+        self
+    }
+
+    /// An ⓘ after the title.
+    pub fn tip(mut self, text: impl Into<String>) -> Self {
+        self.tip = Some(text.into());
+        self
+    }
+
+    /// Muted (or coloured) text after the title.
+    pub fn note(mut self, text: impl Into<RichText>) -> Self {
+        self.note = Some(text.into());
+        self
+    }
+
+    /// A quiet button on the right of the title line (e.g. "Delete").
+    pub fn action(mut self, text: impl Into<String>) -> Self {
+        self.action = Some(text.into());
+        self
+    }
+
+    /// The title row sits inside the box, followed on the same row by the content (a one-line section).
+    pub fn inline(mut self) -> Self {
+        self.inline = true;
+        self
+    }
+
+    fn header(&self, ui: &mut Ui) {
+        if let Some(t) = &self.title {
+            ui.label(t.clone().strong());
+        }
+        if let Some((t, accent)) = &self.tag {
+            tag(ui, t, *accent);
+        }
+        if let Some(t) = &self.tip {
+            tip(ui, t.clone());
+        }
+        if let Some(n) = &self.note {
+            ui.label(n.clone());
+        }
+    }
+
+    pub fn show(self, ui: &mut Ui, body: impl FnOnce(&mut Ui)) -> SectionResponse {
+        let p = theme::palette(ui);
+        let m = theme::metrics(ui.ctx());
+        let h = m.row_height;
+        let titled = self.title.is_some() && !self.inline;
+        if titled {
+            ui.add_space(h / 2.0);
+        }
+        let pad = m.section_padding as i8;
+        let top = if titled { (h / 2.0) as i8 + 4 } else { pad - 2 };
+        let fill = self.fill_width;
+        let frame = egui::Frame::NONE
+            .stroke(Stroke::new(1.0, p.line))
+            .inner_margin(egui::Margin {
+                left: pad,
+                right: pad,
+                top,
+                bottom: pad - 2,
+            })
+            .show(ui, |ui| {
+                if fill {
+                    ui.set_min_width(ui.available_width());
+                }
+                if self.inline {
+                    ui.horizontal(|ui| {
+                        self.header(ui);
+                        body(ui)
+                    })
+                    .inner
+                } else {
+                    body(ui)
+                }
+            });
+        let rect = frame.response.rect;
+        let mut action_clicked = false;
+        if titled {
+            let header_rect = Rect::from_min_size(
+                pos2(rect.left() + 8.0, rect.top() - h / 2.0),
+                vec2(rect.width() - 16.0, h),
+            );
+            let mut child = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(header_rect)
+                    .layout(Layout::left_to_right(Align::Center)),
+            );
+            let bg = child.painter().add(Shape::Noop);
+            child.add_space(4.0);
+            self.header(&mut child);
+            let left = child.min_rect().expand2(vec2(4.0, 0.0));
+            child.painter().set(bg, Shape::rect_filled(left, 0.0, p.bg));
+            if let Some(a) = &self.action {
+                let mut right = child.new_child(
+                    UiBuilder::new()
+                        .max_rect(header_rect)
+                        .layout(Layout::right_to_left(Align::Center)),
+                );
+                let bg = right.painter().add(Shape::Noop);
+                right.add_space(4.0);
+                action_clicked = ghost(&mut right, a).clicked();
+                let r = right.min_rect().expand2(vec2(4.0, 0.0));
+                right.painter().set(bg, Shape::rect_filled(r, 0.0, p.bg));
+            }
+        }
+        SectionResponse { action_clicked }
+    }
+}
+
+/// Bold platform heading inside a section (`VRChat`, `Resonite`).
+pub fn heading(ui: &mut Ui, text: impl Into<String>) -> Response {
+    ui.label(RichText::new(text).strong())
+}
+
+/// Two columns of equal width side by side; `split` draws a line between them.
+pub fn columns2<R>(
+    ui: &mut Ui,
+    split: bool,
+    left: impl FnOnce(&mut Ui) -> R,
+    right: impl FnOnce(&mut Ui) -> R,
+) -> (R, R) {
+    let p = theme::palette(ui);
+    let gap = theme::metrics(ui.ctx()).section_gap;
+    let width = ((ui.available_width() - gap) / 2.0).max(0.0);
+    let top = ui.cursor().min;
+    let mut out = None;
+    let r = ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        let a = ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+            ui.set_width(width);
+            left(ui)
+        });
+        let b = ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+            ui.set_width(width);
+            right(ui)
+        });
+        out = Some((a.inner, b.inner));
+    });
+    if split {
+        let x = top.x + width + gap / 2.0;
+        ui.painter().line_segment(
+            [
+                Pos2::new(x, r.response.rect.top()),
+                Pos2::new(x, r.response.rect.bottom()),
+            ],
+            Stroke::new(1.0, p.line),
+        );
+    }
+    out.expect("both columns drawn")
+}

@@ -48,15 +48,21 @@ The UI is split so the layout and the look can be redone later without touching 
   `Palette` of colours with a meaning (accent, success, warning, error, muted) per mode, and `Metrics`
   (spacing, side panel width, zoom). `Theme::apply` writes them into egui's style. Views never use colour
   or size literals: egui's style, or `theme.palette(ui).warning` etc. The style is egui's default for now.
-- `layout.rs`: which view goes in which region (top bar, bottom bar, left, right, centre, a resizable bottom
-  panel under the centre, a floating window shown while the view is in `AppState::open_windows`, or the overlay
-  drawn last for modal dialogs) and in what order. Rearranging the screen means editing `Layout::default` only.
-  Side panels and the centre each scroll on their own; the bottom panel gives its views a fixed height and they
-  scroll their own lists (the warnings use `ScrollArea::show_rows`).
+- `widgets.rs`: the controls of the TUI look (doc/ui.md, design), drawn by hand on egui: buttons, checkbox,
+  joined choices, dropdown, slider, section box, tip, tag, badge, chip, list item, text field. Each reports its role,
+  label and value to AccessKit with the plain text (no brackets), which the UI tests use. Colours and sizes come from
+  the theme, which `Theme::apply` stores in the egui context (`theme::palette`, `theme::metrics`)
+- `layout.rs`: which view goes in which region (top bar, tab bar, bottom bar, left, right, centre, the messages
+  drawer under the centre, a floating window shown while the view is in `AppState::open_windows`, or the overlay
+  drawn last for modal dialogs), when (always, without a project, with one, on a project tab, while a step runs) and
+  in what order. Rearranging the screen means editing `Layout::default` only. Side panels and the centre each
+  scroll on their own; the drawer is one line when closed and gives its views a fixed, resizable height when open
+  (the messages use `ScrollArea::show_rows`).
 - `views/`: one module per piece of UI, implementing `View::ui(ui, state)`. A view does not know where it is
   placed. New view: module, `ViewId` variant (and `ViewId::ALL`), field in `Views`, entry in the layout.
-- `state.rs`: `AppState` shared by the views (translations, theme, storage, settings, project list, the open
-  project with its inputs and derived data, the running job, the status line). Views change it only through
+- `state.rs`: `AppState` shared by the views (translations, theme, storage, settings, project list and start
+  screen cards, the open project with its inputs and derived data, the current tab and setup part, the open dialog,
+  the running job, the last status message). Views change it only through
   its methods, which also save (`settings.json`, `inputs.json`, `derived.json`, `avatar.json`). After changing the theme,
   `mark_theme_changed` re-applies it on the next frame.
 - `jobs.rs`: progress, cancel and questions for long steps. A step can ask the user yes/no (`JobContext::asker`,
@@ -75,11 +81,15 @@ The UI is split so the layout and the look can be redone later without touching 
   crate needs them, then move to `avipack-core`.
 - Keys passed to `Message::new` are checked by a test in `jobs.rs`; keys chosen at run time (warning codes,
   subjects) by tests next to their use.
-- `views/config/`: the config editors, one module per tab. Each frame the view edits a copy of the
+- `views/`: `top_bar` (app name, project menu, Make for chips, Settings), `project_tabs`, `start` (cards),
+  `input_section`, `setup_nav` (setup list and badges), `config/` (the editors), `validation`, `build`,
+  `messages` (the drawer), `job_status`, `job_question`, `dialogs` (the project menu's), `settings`.
+- `views/config/`: the config editors, one module per part of the setup list (`variants` is Meshes & variants, with
+  the functions that map it onto the data model). Each frame the view edits a copy of the
   `AvatarConfig` and hands it back through `AppState::set_config` when it changed (that saves `avatar.json`);
   `AppState::fill_config_from_defaults` runs the default rules. Editors get a `Ctx` (translations, palette, metrics,
-  derived data) and share small widgets (`name_combo` over derived names, `choice_combo` over enum values with
-  Fluent keys from `labels.rs`). Every field is labelled for accessibility (`labelled_by`), which the kittest
+  derived data, targets) and share small helpers (`name_dropdown` over derived names, `choice_dropdown` and
+  `seg_choice` over enum values with Fluent keys from `labels.rs`, `made_for`, `split` for a list / detail part). Every field is labelled for accessibility (`labelled_by`), which the kittest
   accessibility check needs and the tests use to find fields.
 - `thumbnails.rs`: texture previews. `Thumbnails::get` never blocks: it queues the file for a few worker threads
   (newest request first) and answers `Loading` until the decoded image is turned into an egui texture; cached per

@@ -216,28 +216,55 @@ fn work(shared: &Shared, sender: &Sender<Done>, repaint: Option<&egui::Context>)
     }
 }
 
-/// A square thumbnail widget: the image (fitted, aspect kept), a spinner while it loads, an error mark when
-/// the file can't be read. Hovering shows the file and the error.
+/// Paints a checkerboard (behind transparent images and while a preview loads).
+pub fn checkerboard(painter: &egui::Painter, rect: egui::Rect, colors: [egui::Color32; 2]) {
+    painter.rect_filled(rect, 0.0, colors[1]);
+    let cell = (rect.width().min(rect.height()) / 3.0).max(3.0);
+    let mut y = rect.top();
+    let mut row = 0;
+    while y < rect.bottom() {
+        let mut x = rect.left() + if row % 2 == 0 { 0.0 } else { cell };
+        while x < rect.right() {
+            let r = egui::Rect::from_min_max(
+                egui::pos2(x, y),
+                egui::pos2((x + cell).min(rect.right()), (y + cell).min(rect.bottom())),
+            );
+            painter.rect_filled(r, 0.0, colors[0]);
+            x += 2.0 * cell;
+        }
+        y += cell;
+        row += 1;
+    }
+}
+
+/// A square thumbnail widget: the image (fitted, aspect kept) on a checkerboard, the checkerboard alone while it
+/// loads, an error mark when the file can't be read. Hovering shows the file and the error.
 pub fn show(
     ui: &mut egui::Ui,
     thumbs: &Thumbnails,
     path: &Path,
     size: f32,
-    error_color: egui::Color32,
+    palette: &crate::theme::Palette,
     i18n: &avipack_i18n::Localizer,
 ) -> egui::Response {
     let edge = (size * ui.ctx().pixels_per_point()).round().max(1.0) as u32;
     let side = egui::vec2(size, size);
     let name = path.display().to_string();
     match thumbs.get(ui.ctx(), path, edge) {
-        Thumb::Ready(tex) => ui
-            .add(egui::Image::new(&tex).fit_to_exact_size(side))
-            .on_hover_text(name),
+        Thumb::Ready(tex) => {
+            let (rect, response) = ui.allocate_exact_size(side, egui::Sense::hover());
+            checkerboard(ui.painter(), rect, palette.checker);
+            egui::Image::new(&tex)
+                .fit_to_exact_size(side)
+                .paint_at(ui, rect);
+            let label = name.clone();
+            response
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, label.clone()));
+            response.on_hover_text(name)
+        }
         Thumb::Loading => {
             let (rect, response) = ui.allocate_exact_size(side, egui::Sense::hover());
-            egui::Spinner::new()
-                .size(size * 0.5)
-                .paint_at(ui, rect.shrink(size * 0.25));
+            checkerboard(ui.painter(), rect, palette.checker);
             response.on_hover_text(i18n.tr("thumbnail-loading"))
         }
         Thumb::Failed(e) => {
@@ -248,7 +275,7 @@ pub fn show(
             // A crossed-out box (drawn, so it needs no icon font).
             let (rect, response) = ui.allocate_exact_size(side, egui::Sense::hover());
             let r = rect.shrink(size * 0.15);
-            let stroke = egui::Stroke::new((size * 0.06).max(1.0), error_color);
+            let stroke = egui::Stroke::new((size * 0.06).max(1.0), palette.error);
             let p = ui.painter();
             p.rect_stroke(r, 0.0, stroke, egui::StrokeKind::Inside);
             p.line_segment([r.left_top(), r.right_bottom()], stroke);

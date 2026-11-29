@@ -1,4 +1,5 @@
-//! The config editors (doc/ui.md, config): every field of `avatar.json`, one tab per part.
+//! The Avatar setup editors (doc/ui.md, config and design): every field of `avatar.json`, one part per entry of
+//! the setup list on the left ([`crate::state::SetupTab`]).
 //!
 //! Each frame the view edits a copy of the config; when the copy differs it goes back through
 //! [`AppState::set_config`], which saves `avatar.json`. Choices (meshes, shape keys, bones, materials, texture
@@ -6,93 +7,55 @@
 //! marked as missing, so nothing the user set is dropped silently.
 //!
 //! What only one platform uses is shown only while the project is built for it ([`Ctx::targets`], doc/ui.md,
-//! config): the Resonite tab and slider steps for Resonite; UV tile discard, saved parameters, visemes / eyelids
-//! and the Unity texture size for Unity.
+//! config): the Resonite part and slider steps for Resonite; UV tile discard, saved parameters, visemes / eyelids
+//! and the Unity texture size for Unity. Platform-specific settings sit in their own column per platform.
 
 mod labels;
-mod meshes;
 mod physbones;
 mod resonite;
 mod shape_keys;
-mod textures;
+pub(super) mod textures;
 mod toggles;
-mod variants;
+pub(super) mod variants;
 
-use avipack_core::config::{AvatarConfig, Platform, PlatformFlags, Targets};
+use std::sync::Arc;
+
+use avipack_core::config::{Platform, PlatformFlags, Targets};
 use avipack_core::derived::{DerivedData, ModelData};
 use avipack_i18n::{FluentArgs, Localizer};
-use eframe::egui;
+use eframe::egui::{self, RichText};
 
-use super::View;
-use crate::state::AppState;
-use crate::theme::{Metrics, Palette};
+use super::{View, platform_key};
+use crate::state::{AppState, SetupTab};
+use crate::theme::{self, Metrics, Palette};
 use crate::thumbnails::Thumbnails;
+use crate::widgets::{self, Dropdown, MenuEntry, SegItem, SegToggle};
 
-/// The tabs of the config view.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Tab {
-    #[default]
-    Meshes,
-    ShapeKeys,
-    Toggles,
-    Variants,
-    PhysBones,
-    Textures,
-    Resonite,
-}
-
-impl Tab {
-    pub(super) const ALL: [Tab; 7] = [
-        Tab::Meshes,
-        Tab::ShapeKeys,
-        Tab::Toggles,
-        Tab::Variants,
-        Tab::PhysBones,
-        Tab::Textures,
-        Tab::Resonite,
-    ];
-
-    /// Whether the tab is shown: the Resonite tab only for Resonite.
-    fn shown(self, targets: Targets) -> bool {
-        self != Tab::Resonite || targets.has(Platform::Resonite)
-    }
-
-    fn key(self) -> &'static str {
-        match self {
-            Tab::Meshes => "config-tab-meshes",
-            Tab::ShapeKeys => "config-tab-shape-keys",
-            Tab::Toggles => "config-tab-toggles",
-            Tab::Variants => "config-tab-variants",
-            Tab::PhysBones => "config-tab-physbones",
-            Tab::Textures => "config-tab-textures",
-            Tab::Resonite => "config-tab-resonite",
-        }
-    }
-}
-
-/// View-local state: the open tab and what is typed but not applied yet.
+/// View-local state: what is selected in the lists and what is typed but not applied yet.
 #[derive(Default)]
 pub struct ConfigView {
-    pub tab: Tab,
-    /// Filter text of the shape key list.
-    shape_key_filter: String,
-    /// The reset button was clicked once; the second click resets.
-    confirm_reset: bool,
-    /// File name typed for a new per-texture Unity max size.
-    new_texture_size: String,
+    variants: variants::State,
+    shape_keys: shape_keys::State,
+    toggles: toggles::State,
+    physbones: physbones::State,
+    textures: textures::State,
 }
 
 /// What the editors read: translations, look, derived data.
 pub(super) struct Ctx<'a> {
     pub i18n: &'a Localizer,
-    pub palette: Palette,
-    pub metrics: &'a Metrics,
+    pub palette: Arc<Palette>,
+    pub metrics: Arc<Metrics>,
     pub derived: Option<&'a DerivedData>,
     pub thumbs: &'a Thumbnails,
     /// The platforms the project is built for; editors for the others are hidden.
     pub targets: Targets,
     /// The config's "set up toggles myself" switches (as at the start of the frame).
     pub own_toggles: PlatformFlags,
+    /// Goes up when the derived data changes ([`AppState::revision`]), for caches.
+    pub revision: u64,
+    /// The project's display name.
+    pub project_name: String,
 }
 
 impl Ctx<'_> {
@@ -146,14 +109,21 @@ impl Ctx<'_> {
             .unwrap_or_default()
     }
 
+    /// Triangles of a mesh of the model (without modifiers).
+    pub fn triangles(&self, mesh: &str) -> u32 {
+        self.model()
+            .and_then(|m| m.meshes.iter().find(|m| m.name == mesh))
+            .map_or(0, |m| m.triangles)
+    }
+
     /// A texture thumbnail (see [`crate::thumbnails`]).
-    pub fn thumbnail(&self, ui: &mut egui::Ui, path: &str) -> egui::Response {
+    pub fn thumbnail(&self, ui: &mut egui::Ui, path: &str, size: f32) -> egui::Response {
         crate::thumbnails::show(
             ui,
             self.thumbs,
             std::path::Path::new(path),
-            self.metrics.thumbnail_size,
-            self.palette.error,
+            size,
+            &self.palette,
             self.i18n,
         )
     }
@@ -168,9 +138,19 @@ impl Ctx<'_> {
         self.targets.has(Platform::Resonite)
     }
 
-    pub fn heading(&self, ui: &mut egui::Ui, key: &str) {
+    /// A muted label (the left column of a label / value grid).
+    pub fn label(&self, ui: &mut egui::Ui, key: &str) -> egui::Response {
+        ui.label(RichText::new(self.tr(key)).color(self.palette.muted))
+    }
+
+    /// Muted text.
+    pub fn muted(&self, ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
+        ui.label(RichText::new(text.into()).color(self.palette.muted))
+    }
+
+    /// The gap between sections.
+    pub fn gap(&self, ui: &mut egui::Ui) {
         ui.add_space(self.metrics.section_gap);
-        ui.strong(self.tr(key));
     }
 }
 
@@ -179,120 +159,75 @@ impl View for ConfigView {
         let Some(open) = &state.project else {
             return;
         };
-        let gap = state.theme.metrics.section_gap;
-        ui.add_space(gap);
-        ui.heading(state.i18n.tr("config-heading"));
+        let p = theme::palette(ui);
         if let Some(e) = &open.config_error {
-            let palette = state.theme.palette(ui).clone();
             let mut args = FluentArgs::new();
             args.set("detail", e.clone());
-            ui.colored_label(
-                palette.error,
-                state.i18n.tr_args("config-error-read", &args),
-            );
+            ui.colored_label(p.error, state.i18n.tr_args("config-error-read", &args));
             let can_reset = open.derived.is_some();
-            if ui
-                .add_enabled(
-                    can_reset,
-                    egui::Button::new(state.i18n.tr("config-reset-broken")),
-                )
+            if widgets::button_enabled(ui, can_reset, state.i18n.tr("config-reset-broken"))
                 .clicked()
             {
                 state.fill_config_from_defaults();
             }
             return;
         }
-        let Some(original) = &open.config else {
-            ui.weak(state.i18n.tr("config-not-derived"));
+        let Some(original) = open.config.clone() else {
+            ui.label(RichText::new(state.i18n.tr("config-not-derived")).color(p.muted));
             return;
         };
         let mut config = original.clone();
-        let mut reset = false;
+        let tab = state.setup_tab;
         {
             let c = Ctx {
                 i18n: &state.i18n,
-                palette: state.theme.palette(ui).clone(),
-                metrics: &state.theme.metrics,
+                palette: p.clone(),
+                metrics: theme::metrics(ui.ctx()),
                 derived: open.derived.as_ref(),
                 thumbs: &state.thumbnails,
                 targets: original.targets,
                 own_toggles: original.own_toggles,
+                revision: state.revision,
+                project_name: open.project.info().name.clone(),
             };
             let busy = state.job.is_some();
-            if !self.tab.shown(c.targets) {
-                self.tab = Tab::default();
-            }
-            ui.add_enabled_ui(!busy, |ui| {
-                reset = self.header(ui, &c, &mut config);
-                ui.add_space(gap);
-                ui.horizontal_wrapped(|ui| {
-                    for tab in Tab::ALL.into_iter().filter(|t| t.shown(c.targets)) {
-                        ui.selectable_value(&mut self.tab, tab, c.tr(tab.key()));
-                    }
-                });
-                ui.separator();
-                match self.tab {
-                    Tab::Meshes => meshes::ui(ui, &c, &mut config),
-                    Tab::ShapeKeys => {
-                        shape_keys::ui(ui, &c, &mut config, &mut self.shape_key_filter)
-                    }
-                    Tab::Toggles => toggles::ui(ui, &c, &mut config),
-                    Tab::Variants => variants::ui(ui, &c, &mut config),
-                    Tab::PhysBones => physbones::ui(ui, &c, &mut config),
-                    Tab::Textures => textures::ui(ui, &c, &mut config, &mut self.new_texture_size),
-                    Tab::Resonite => resonite::ui(ui, &c, &mut config),
-                }
+            ui.add_enabled_ui(!busy, |ui| match tab {
+                SetupTab::Variants => self.variants.ui(ui, &c, &mut config),
+                SetupTab::ShapeKeys => self.shape_keys.ui(ui, &c, &mut config),
+                SetupTab::Toggles => self.toggles.ui(ui, &c, &mut config),
+                SetupTab::PhysBones => self.physbones.ui(ui, &c, &mut config),
+                SetupTab::Textures => self.textures.ui(ui, &c, &mut config),
+                SetupTab::Resonite => resonite::ui(ui, &c, &mut config),
             });
         }
-        if reset {
-            state.fill_config_from_defaults();
-        } else {
-            state.set_config(config);
-        }
-    }
-}
-
-impl ConfigView {
-    /// Avatar name and the reset button. Returns true when the user confirmed the reset.
-    fn header(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) -> bool {
-        let mut reset = false;
-        ui.horizontal_wrapped(|ui| {
-            let l = ui.label(c.tr("config-avatar-name"));
-            ui.text_edit_singleline(&mut config.name).labelled_by(l.id);
-            if self.confirm_reset {
-                ui.colored_label(c.palette.warning, c.tr("config-reset-confirm"));
-                if ui.button(c.tr("config-reset-yes")).clicked() {
-                    reset = true;
-                    self.confirm_reset = false;
-                }
-                if ui.button(c.tr("config-reset-no")).clicked() {
-                    self.confirm_reset = false;
-                }
-            } else if ui
-                .add_enabled(c.derived.is_some(), egui::Button::new(c.tr("config-reset")))
-                .on_hover_text(c.tr("config-reset-hint"))
-                .clicked()
-            {
-                self.confirm_reset = true;
+        // The Base's "Made for" is the project's targets: switched through the state (it saves and marks inputs).
+        let wanted = config.targets;
+        config.targets = original.targets;
+        state.set_config(config);
+        for platform in Platform::ALL {
+            if wanted.has(platform) != original.targets.has(platform) {
+                state.set_target(platform, wanted.has(platform));
             }
-        });
-        if config.name.trim().is_empty() {
-            ui.colored_label(c.palette.warning, c.tr("config-avatar-name-empty"));
         }
-        reset
     }
 }
 
 // ---------------------------------------------------------------- shared widgets
 
-/// A combo box over names from the derived data. A current name that is not among them stays selected and is
+/// Every texture role the editors name, in their order.
+pub(super) fn labels_roles() -> Vec<avipack_core::derived::TextureRole> {
+    labels::ROLES.iter().map(|(r, _)| *r).collect()
+}
+
+/// A dropdown over names from the derived data. A current name that is not among them stays selected and is
 /// shown as missing. Returns true when the selection changed.
-pub(super) fn name_combo(
+pub(super) fn name_dropdown(
     ui: &mut egui::Ui,
     c: &Ctx,
     id: impl egui::AsIdSalt,
     current: &mut String,
     names: &[String],
+    width: f32,
 ) -> bool {
     let known = current.is_empty() || names.contains(current);
     let shown = if current.is_empty() {
@@ -302,65 +237,105 @@ pub(super) fn name_combo(
     } else {
         c.tr_args("config-name-missing", &[("name", current.clone())])
     };
-    let mut changed = false;
-    let combo = egui::ComboBox::from_id_salt(id)
-        .selected_text(shown)
-        .show_ui(ui, |ui| {
-            for n in names {
-                if ui.selectable_label(current == n, n).clicked() && current != n {
-                    *current = n.clone();
-                    changed = true;
-                }
-            }
-        });
+    let entries: Vec<MenuEntry<String>> = names
+        .iter()
+        .map(|n| MenuEntry::item(n.clone(), n.clone()))
+        .collect();
+    let hint = c.tr("config-name-missing-hint");
+    let mut d = Dropdown::new(id, shown)
+        .width(width)
+        .warn(!known)
+        .search_hint(c.tr("config-search"));
     if !known {
-        combo
-            .response
-            .on_hover_text(c.tr("config-name-missing-hint"));
+        d = d.hover(&hint);
     }
-    changed
+    d.show(ui, current, &entries)
 }
 
-/// A combo box over fixed choices with translated labels (`(value, Fluent key)`).
-pub(super) fn choice_combo<T: PartialEq + Copy>(
+/// A dropdown over fixed choices with translated labels (`(value, Fluent key)`).
+pub(super) fn choice_dropdown<T: PartialEq + Clone>(
     ui: &mut egui::Ui,
     c: &Ctx,
     id: impl egui::AsIdSalt,
     current: &mut T,
     choices: &[(T, &str)],
+    width: f32,
 ) -> bool {
     let shown = choices
         .iter()
         .find(|(v, _)| v == current)
         .map(|(_, k)| c.tr(k))
         .unwrap_or_default();
-    let mut changed = false;
-    egui::ComboBox::from_id_salt(id)
-        .selected_text(shown)
-        .show_ui(ui, |ui| {
-            for (v, k) in choices {
-                if ui.selectable_label(current == v, c.tr(k)).clicked() && current != v {
-                    *current = *v;
-                    changed = true;
-                }
-            }
+    let entries: Vec<MenuEntry<T>> = choices
+        .iter()
+        .map(|(v, k)| MenuEntry::item(v.clone(), c.tr(k)))
+        .collect();
+    Dropdown::new(id, shown)
+        .width(width)
+        .show(ui, current, &entries)
+}
+
+/// Joined choices `[ a │ b ]` with translated labels.
+pub(super) fn seg_choice<T: PartialEq + Clone>(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    current: &mut T,
+    choices: &[(T, &str)],
+) -> bool {
+    let items: Vec<SegItem<T>> = choices
+        .iter()
+        .map(|(v, k)| SegItem::new(v.clone(), c.tr(k)))
+        .collect();
+    widgets::seg(ui, current, &items)
+}
+
+/// The VRChat | Resonite switch of a toggle, slider or variant (doc/config.md, excluding toggles): one part per
+/// target that is on, each switching on its own. A part is greyed out where the user sets up that platform's
+/// toggles themselves (`own`), or with `na` (a reason) where the platform doesn't apply.
+pub(super) fn made_for(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    unity: &mut bool,
+    resonite: &mut bool,
+    own: bool,
+    na: [Option<String>; 2],
+) -> bool {
+    let [unity_na, resonite_na] = na;
+    let own_reason =
+        |p: Platform| (own && c.own_toggles.get(p)).then(|| c.tr("config-built-for-own"));
+    let mut parts = Vec::new();
+    if c.unity() {
+        parts.push(SegToggle {
+            on: unity,
+            text: c.tr(platform_key(Platform::Unity)),
+            disabled: unity_na.or_else(|| own_reason(Platform::Unity)),
         });
-    changed
+    }
+    if c.resonite() {
+        parts.push(SegToggle {
+            on: resonite,
+            text: c.tr(platform_key(Platform::Resonite)),
+            disabled: resonite_na.or_else(|| own_reason(Platform::Resonite)),
+        });
+    }
+    widgets::seg_toggles(ui, &mut parts)
 }
 
-/// A 0-1 value (PhysBone settings, shape key values, decimation ratio).
-pub(super) fn unit_slider(ui: &mut egui::Ui, value: &mut f32) -> egui::Response {
-    ui.add(egui::Slider::new(value, 0.0..=1.0).max_decimals(3))
-}
-
-/// A length in metres.
-pub(super) fn metres(ui: &mut egui::Ui, value: &mut f32) -> egui::Response {
-    ui.add(
-        egui::DragValue::new(value)
-            .speed(0.001)
-            .range(0.0..=10.0)
-            .max_decimals(4),
-    )
+/// The platforms a toggle or slider is left out of (not made for them, or set up by the user there), translated
+/// and joined; empty when it is made for every target.
+pub(super) fn left_out(c: &Ctx, unity: bool, resonite: bool) -> String {
+    c.targets
+        .platforms()
+        .filter(|p| {
+            c.own_toggles.get(*p)
+                || !match p {
+                    Platform::Unity => unity,
+                    Platform::Resonite => resonite,
+                }
+        })
+        .map(|p| c.tr(platform_key(p)))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// `base`, or `base 2`, `base 3`... whichever is not taken yet.
@@ -374,37 +349,61 @@ pub(super) fn unique_name(base: &str, taken: impl Fn(&str) -> bool) -> String {
         .expect("some number is free")
 }
 
-/// A small remove button; true when clicked.
-pub(super) fn remove_button(ui: &mut egui::Ui, c: &Ctx) -> bool {
-    ui.small_button(c.tr("config-remove")).clicked()
+/// An error line under a field.
+pub(super) fn error_line(ui: &mut egui::Ui, c: &Ctx, key: &str) {
+    ui.colored_label(c.palette.error, c.tr(key));
 }
 
-/// The platforms a toggle or slider is built for (doc/config.md, excluding toggles): a checkbox per target that is
-/// on, off where the user sets up that platform's toggles themselves, and a note where it is left out.
-pub(super) fn built_for(ui: &mut egui::Ui, c: &Ctx, unity: &mut bool, resonite: &mut bool) {
-    let mut left_out = Vec::new();
-    ui.horizontal_wrapped(|ui| {
-        ui.label(c.tr("config-built-for"))
-            .on_hover_text(c.tr("config-built-for-hint"));
-        for p in c.targets.platforms() {
-            let flag = match p {
-                Platform::Unity => &mut *unity,
-                Platform::Resonite => &mut *resonite,
-            };
-            let own = c.own_toggles.get(p);
-            ui.add_enabled(
-                !own,
-                egui::Checkbox::new(flag, c.tr(crate::views::platform_key(p))),
-            )
-            .on_disabled_hover_text(c.tr("config-built-for-own"));
-            if own || !*flag {
-                left_out.push(c.tr(crate::views::platform_key(p)));
-            }
+/// Names in the config the model no longer has, each with a remove button. Returns the one to remove.
+pub(super) fn stale_list(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    heading: &str,
+    names: &[String],
+) -> Option<String> {
+    if names.is_empty() {
+        return None;
+    }
+    let mut remove = None;
+    c.gap(ui);
+    widgets::Section::new(RichText::new(c.tr(heading)).color(c.palette.warning)).show(ui, |ui| {
+        for n in names {
+            ui.horizontal(|ui| {
+                ui.label(n);
+                if widgets::close_button(ui, &c.tr("config-remove")).clicked() {
+                    remove = Some(n.clone());
+                }
+            });
         }
     });
-    if !left_out.is_empty() {
-        ui.weak(c.tr_args("config-left-out", &[("platforms", left_out.join(", "))]));
-    }
+    remove
+}
+
+/// The side of a [`split`] being drawn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Side {
+    List,
+    Detail,
+}
+
+/// A list on the left and the detail of its current entry on the right (variants, toggles, PhysBones). `draw` is
+/// called once per side.
+pub(super) fn split(ui: &mut egui::Ui, c: &Ctx, mut draw: impl FnMut(&mut egui::Ui, Side)) {
+    let width = c.metrics.list_width;
+    ui.horizontal_top(|ui| {
+        ui.allocate_ui_with_layout(
+            egui::vec2(width, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_width(width);
+                widgets::Section::untitled().show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    draw(ui, Side::List);
+                });
+            },
+        );
+        ui.vertical(|ui| draw(ui, Side::Detail));
+    });
 }
 
 #[cfg(test)]
@@ -419,11 +418,8 @@ mod tests {
     }
 
     #[test]
-    fn tab_and_label_keys_are_translated() {
+    fn label_keys_are_translated() {
         let i18n = Localizer::new("en");
-        for t in Tab::ALL {
-            assert!(i18n.has(t.key()), "{}", t.key());
-        }
         for k in labels::all_keys() {
             assert!(i18n.has(k), "{k} missing from locales/en");
         }

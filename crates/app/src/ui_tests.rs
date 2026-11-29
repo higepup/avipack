@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use avipack_core::config::{
-    AvatarConfig, ChainOrigin, Platform, ResoniteShader, ShapeKeyPurpose, Targets, ToggleAction,
-    Viseme,
+    AvatarConfig, ChainOrigin, Decimation, Platform, ResoniteShader, ShapeKeyPurpose, Targets,
+    ToggleAction, Viseme,
 };
 use avipack_core::storage::{Folders, Storage};
 use eframe::egui;
@@ -19,7 +19,7 @@ use egui_kittest::kittest::{NodeT, Queryable, by};
 
 use super::AvipackApp;
 use crate::derive::StubDeriver;
-use crate::state::AppState;
+use crate::state::{AppState, ProjectTab};
 use crate::views::ViewId;
 
 #[derive(Debug)]
@@ -52,7 +52,7 @@ fn app(dir: &Path) -> AvipackApp {
 
 fn harness(app: AvipackApp) -> Harness<'static, AvipackApp> {
     Harness::builder()
-        .with_size([1000.0, 700.0])
+        .with_size([1100.0, 760.0])
         .build_ui_state(|ui, app: &mut AvipackApp| app.frame(ui), app)
 }
 
@@ -77,6 +77,129 @@ fn drop_files(h: &mut Harness<'_, AvipackApp>, paths: &[PathBuf]) {
     h.run_steps(2);
 }
 
+/// Waits for the running job to end.
+fn finish_job(h: &mut Harness<'_, AvipackApp>) {
+    let start = Instant::now();
+    while h.state().state.job.is_some() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+    }
+    h.run_steps(2);
+}
+
+/// Clicks the widget labelled `label` (not a plain text with the same words, such as a heading).
+fn click(h: &mut Harness<'_, AvipackApp>, label: &str) {
+    h.get(by().label(label).predicate(|n| n.role() != Role::Label))
+        .click_accesskit();
+    h.run_steps(2);
+}
+
+/// Clicks the `n`-th widget of `role` labelled `label`.
+fn click_nth(h: &mut Harness<'_, AvipackApp>, role: Role, label: &str, n: usize) {
+    h.get_all(by().label(label).role(role))
+        .nth(n)
+        .unwrap_or_else(|| panic!("no {role:?} {n} labelled {label}"))
+        .click_accesskit();
+    h.run_steps(2);
+}
+
+/// Clicks the `n`-th choice (a part of `[ a │ b ]`) labelled `label`.
+fn choose(h: &mut Harness<'_, AvipackApp>, label: &str, n: usize) {
+    click_nth(h, Role::RadioButton, label, n);
+}
+
+/// Clicks the `n`-th checkbox labelled `label` (the platform chips at the top come first).
+fn checkbox_nth(h: &mut Harness<'_, AvipackApp>, label: &str, n: usize) {
+    click_nth(h, Role::CheckBox, label, n);
+}
+
+fn checkboxes(h: &Harness<'_, AvipackApp>, label: &str) -> usize {
+    h.query_all(by().label(label).role(Role::CheckBox)).count()
+}
+
+/// Clicks the `n`-th dropdown showing `value`, then the option `option` in its menu.
+fn pick_nth(h: &mut Harness<'_, AvipackApp>, value: &str, n: usize, option: &str) {
+    h.get_all(by().role(Role::ComboBox).value(value))
+        .nth(n)
+        .unwrap_or_else(|| panic!("no dropdown {n} showing {value}"))
+        .click_accesskit();
+    h.run_steps(2);
+    h.get_all(by().label(option).role(Role::ListBoxOption))
+        .last()
+        .unwrap_or_else(|| panic!("no option {option}"))
+        .click_accesskit();
+    h.run_steps(2);
+}
+
+fn pick(h: &mut Harness<'_, AvipackApp>, value: &str, option: &str) {
+    pick_nth(h, value, 0, option);
+}
+
+/// Opens a project tab.
+fn tab(h: &mut Harness<'_, AvipackApp>, name: &str) {
+    h.get(by().label(name).role(Role::Tab)).click_accesskit();
+    h.run_steps(2);
+}
+
+/// Opens a part of the Avatar setup from the list on the left.
+fn setup(h: &mut Harness<'_, AvipackApp>, name: &str) {
+    if h.state().state.tab != ProjectTab::Setup {
+        tab(h, "Avatar setup");
+    }
+    click_nth(h, Role::Button, name, 0);
+}
+
+/// Whether the setup list has an entry `name`.
+fn has_setup(h: &Harness<'_, AvipackApp>, name: &str) -> bool {
+    h.query_all(by().label(name).role(Role::Button))
+        .next()
+        .is_some()
+}
+
+/// Types into the text field labelled `label`.
+fn type_into(h: &mut Harness<'_, AvipackApp>, label: &str, text: &str) {
+    h.get(by().role(Role::TextInput).label(label)).focus();
+    h.run_steps(1);
+    h.get(by().role(Role::TextInput).label(label))
+        .type_text(text);
+    h.run_steps(2);
+}
+
+/// Opens the project menu and picks `item`.
+fn project_menu(h: &mut Harness<'_, AvipackApp>, item: &str) {
+    let name = h
+        .state()
+        .state
+        .project
+        .as_ref()
+        .unwrap()
+        .project
+        .info()
+        .name
+        .clone();
+    pick(h, &name, item);
+}
+
+/// Reads the inputs from the Inputs tab and waits for it.
+fn read_inputs(h: &mut Harness<'_, AvipackApp>) {
+    tab(h, "Inputs");
+    let label = if h.query_by_label("Read files again").is_some() {
+        "Read files again"
+    } else {
+        "Read files"
+    };
+    click(h, label);
+    h.run_steps(1);
+    finish_job(h);
+}
+
+fn open_messages(h: &mut Harness<'_, AvipackApp>) {
+    if !h.state().state.messages_open {
+        click(h, "Show ▴");
+    }
+}
+
 #[test]
 fn inputs_derive_and_settings_through_the_window() {
     let dir = tempfile::tempdir().unwrap();
@@ -92,97 +215,89 @@ fn inputs_derive_and_settings_through_the_window() {
     let mut h = harness(app(dir.path()));
     h.run_steps(2);
     snapshot(&mut h, "1-start");
-    assert!(h.query_by_label("Projects").is_some());
-    assert!(h.query_by_label("No projects yet.").is_some());
+    assert!(h.query_by_label("New avatar").is_some());
+    assert!(h.state().state.project.is_none());
 
-    // Dropping without a project is refused with a hint.
-    drop_files(&mut h, std::slice::from_ref(&model));
+    // Dropping without a model and without a project is refused with a hint.
+    drop_files(&mut h, std::slice::from_ref(&tex));
     assert_eq!(
         h.state().state.status.as_ref().unwrap().message.key,
         "inputs-error-no-project"
     );
 
-    // Create a project with a name.
-    h.get_by_role(egui::accesskit::Role::TextInput).focus();
-    h.run_steps(1);
-    h.get_by_role(egui::accesskit::Role::TextInput)
-        .type_text("Example");
-    h.run_steps(1);
-    h.get_by_label("Create project").click();
-    h.run_steps(2);
+    // A new avatar from the start screen, renamed through the project menu.
+    click(&mut h, "New avatar");
     assert_eq!(h.state().state.projects.len(), 1);
+    assert_eq!(h.state().state.tab, ProjectTab::Inputs);
+    project_menu(&mut h, "Rename…");
+    type_into(&mut h, "Name", "Example");
+    snapshot(&mut h, "2-rename");
+    click(&mut h, "Rename");
     assert_eq!(h.state().state.projects[0].name, "Example");
-    assert!(h.query_by_label("Inputs").is_some());
-    // The model is required: derive is disabled.
+    // The model is required: reading is not possible yet.
     assert!(!h.state().state.can_derive());
 
     // Drop a model, a texture and an unsupported file.
     drop_files(&mut h, &[model.clone(), tex.clone(), other.clone()]);
-    snapshot(&mut h, "2-dropped");
+    snapshot(&mut h, "3-inputs");
     assert!(h.query_by_label("Avatar.blend").is_some());
     assert!(h.query_by_label("Body_BaseMap.png").is_some());
     assert!(h.query_by_label_contains("readme.txt").is_some());
     assert!(h.state().state.can_derive());
 
-    // Derive: the progress bar and Cancel button show, then the sample warnings.
-    h.get_by_label("Read inputs").click();
+    // Read: the progress bar and Cancel button show, then the setup with the sample warnings.
+    click(&mut h, "Read files");
     h.run_steps(1);
     assert!(h.state().state.job.is_some());
     h.run_steps(1);
-    snapshot(&mut h, "3-running");
+    snapshot(&mut h, "4-running");
     assert!(h.query_by_label("Cancel").is_some());
-    let start = Instant::now();
-    while h.state().state.job.is_some() {
-        assert!(start.elapsed() < Duration::from_secs(10));
-        std::thread::sleep(Duration::from_millis(10));
-        h.step();
-    }
-    h.run_steps(2);
-    snapshot(&mut h, "4-derived");
+    finish_job(&mut h);
+    assert_eq!(h.state().state.tab, ProjectTab::Setup);
+    open_messages(&mut h);
+    snapshot(&mut h, "5-read");
     assert!(
         h.query_by_label("Body_BaseMap.png could not be assigned to a material. Assign it by hand if it belongs to one.")
             .is_some()
     );
     assert!(h.query_all_by_label("Mesh: Body").count() >= 1);
-    assert!(h.query_by_label_contains("Inputs read").is_some());
-
-    // Derive again and cancel.
-    h.get_by_label("Read inputs").click();
-    h.run_steps(2);
-    h.get_by_label("Cancel").click();
-    let start = Instant::now();
-    while h.state().state.job.is_some() {
-        assert!(start.elapsed() < Duration::from_secs(10));
-        std::thread::sleep(Duration::from_millis(10));
-        h.step();
-    }
-    h.run_steps(2);
-    assert!(
-        h.query_by_label("Cancelled. Nothing was changed.")
-            .is_some()
+    // "Done" messages are not shown.
+    assert_eq!(
+        h.state().state.status.as_ref().unwrap().message.key,
+        "derive-done"
     );
+    assert!(h.query_by_label_contains("Inputs read").is_none());
+
+    // Read again and cancel.
+    tab(&mut h, "Inputs");
+    click(&mut h, "Read files again");
+    h.run_steps(1);
+    click(&mut h, "Cancel");
+    finish_job(&mut h);
+    assert_eq!(
+        h.state().state.status.as_ref().unwrap().message.key,
+        "job-cancelled"
+    );
+    // The bar under the window only shows while a step runs.
+    assert!(h.query_by_label("Cancel").is_none());
 
     // Remove the texture.
-    h.get_all_by_label("Remove").nth(1).unwrap().click();
-    h.run_steps(2);
+    click_nth(&mut h, Role::Button, "Remove", 1);
     assert!(h.query_by_label("Body_BaseMap.png").is_none());
 
     // Settings window: turn the update check off; it is saved.
-    h.get_by_label("Settings").click();
-    h.run_steps(2);
+    click(&mut h, "Settings");
     assert!(h.state().state.open_windows.contains(&ViewId::Settings));
-    snapshot(&mut h, "5-settings");
+    snapshot(&mut h, "6-settings");
     assert!(h.query_by_label("Language").is_some());
     assert!(h.query_by_label("Blender").is_some());
-    h.get_by_label("Check for updates on start").click();
-    h.run_steps(2);
+    click(&mut h, "Check for updates on start");
     assert!(!h.state().state.settings.check_updates_on_start);
 
-    // A new start reopens the project with its inputs, derived data and settings.
+    // A new start reopens the project on its setup, with its inputs, derived data and settings.
     drop(h);
     let mut h = harness(app(dir.path()));
     h.run_steps(2);
-    snapshot(&mut h, "6-reopened");
     let state = &h.state().state;
     assert!(!state.settings.check_updates_on_start);
     let open = state.project.as_ref().expect("reopened");
@@ -190,24 +305,35 @@ fn inputs_derive_and_settings_through_the_window() {
     assert_eq!(open.inputs.model.as_deref(), Some(model.as_path()));
     assert!(open.inputs.textures.is_empty());
     assert!(open.derived.is_some());
-    assert_eq!(h.get_all_by_label("Example").count(), 2); // toolbar and project list
+    assert_eq!(state.tab, ProjectTab::Setup);
 
-    // Close the project.
-    h.get_by_label("Close project").click();
-    h.run_steps(2);
+    // Close the project: the start screen shows its card.
+    project_menu(&mut h, "Close project");
     assert!(h.state().state.project.is_none());
-    assert!(h.query_by_label("No project open").is_some());
+    snapshot(&mut h, "7-start-with-project");
+    assert!(h.query_all_by_label("Example").count() >= 1);
+    assert!(h.query_by_label_contains("Avatar.blend").is_some());
+    // Its card opens it again.
+    click_nth(&mut h, Role::Button, "Example", 0);
+    assert!(h.state().state.project.is_some());
+    // Delete it, after confirming.
+    project_menu(&mut h, "Delete project…");
+    click(&mut h, "Delete project");
+    assert!(h.state().state.project.is_none());
+    assert!(h.state().state.projects.is_empty());
 }
 
-/// Waits for the running job to end.
-fn finish_job(h: &mut Harness<'_, AvipackApp>) {
-    let start = Instant::now();
-    while h.state().state.job.is_some() {
-        assert!(start.elapsed() < Duration::from_secs(10));
-        std::thread::sleep(Duration::from_millis(10));
-        h.step();
-    }
+#[test]
+fn dropping_a_model_on_the_start_screen_starts_a_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = dir.path().join("Fox.fbx");
+    std::fs::write(&model, b"x").unwrap();
+    let mut h = harness(app(dir.path()));
     h.run_steps(2);
+    drop_files(&mut h, std::slice::from_ref(&model));
+    let open = h.state().state.project.as_ref().expect("a new project");
+    assert_eq!(open.project.info().name, "Fox");
+    assert_eq!(open.inputs.model.as_deref(), Some(model.as_path()));
 }
 
 /// `avatar.json` as saved on disk.
@@ -215,50 +341,6 @@ fn saved_config(h: &Harness<'_, AvipackApp>) -> AvatarConfig {
     let open = h.state().state.project.as_ref().expect("project open");
     let json = std::fs::read_to_string(open.project.avatar_file()).expect("avatar.json written");
     AvatarConfig::from_json(&json).expect("avatar.json valid")
-}
-
-/// Clicks the `n`-th combo box showing `value`, then the option `option` in its popup.
-fn pick_nth(h: &mut Harness<'_, AvipackApp>, value: &str, n: usize, option: &str) {
-    h.get_all(by().role(Role::ComboBox).value(value))
-        .nth(n)
-        .unwrap_or_else(|| panic!("no combo box {n} showing {value}"))
-        .click_accesskit();
-    h.run_steps(2);
-    h.get_all_by_label(option)
-        .last()
-        .unwrap_or_else(|| panic!("no option {option}"))
-        .click_accesskit();
-    h.run_steps(2);
-}
-
-fn pick(h: &mut Harness<'_, AvipackApp>, value: &str, option: &str) {
-    pick_nth(h, value, 0, option);
-}
-
-/// Clicks the widget labelled `label` (not a plain text with the same words, such as a heading).
-fn click(h: &mut Harness<'_, AvipackApp>, label: &str) {
-    h.get(by().label(label).predicate(|n| n.role() != Role::Label))
-        .click_accesskit();
-    h.run_steps(2);
-}
-
-/// Opens the config tab `name` (the platform switches above have checkboxes with the same names).
-fn tab(h: &mut Harness<'_, AvipackApp>, name: &str) {
-    h.get(
-        by().label(name)
-            .predicate(|n| !matches!(n.role(), Role::Label | Role::CheckBox)),
-    )
-    .click_accesskit();
-    h.run_steps(2);
-}
-
-/// Types into the text field labelled `label`.
-fn type_into(h: &mut Harness<'_, AvipackApp>, label: &str, text: &str) {
-    h.get(by().role(Role::TextInput).label(label)).focus();
-    h.run_steps(1);
-    h.get(by().role(Role::TextInput).label(label))
-        .type_text(text);
-    h.run_steps(2);
 }
 
 #[test]
@@ -270,11 +352,10 @@ fn config_editors_save_avatar_json() {
     h.run_steps(2);
     h.state_mut().state.create_project("Example");
     h.run_steps(1);
+    tab(&mut h, "Avatar setup");
     assert!(h.query_by_label_contains("Read the inputs first").is_some());
     drop_files(&mut h, std::slice::from_ref(&model));
-    h.get_by_label("Read inputs").click();
-    h.run_steps(1);
-    finish_job(&mut h);
+    read_inputs(&mut h);
 
     // There was no avatar.json: the default rules filled it.
     let cfg = saved_config(&h);
@@ -295,51 +376,61 @@ fn config_editors_save_avatar_json() {
     ));
     assert_eq!(cfg.physbones.chains.len(), 1);
     assert_eq!(cfg.physbones.chains[0].root_bone, "Hair_Root");
-    snapshot(&mut h, "config-1-meshes");
+    snapshot(&mut h, "config-1-base");
 
-    // Meshes: leave out Hair, decimate Body, add a decimated copy.
-    click(&mut h, "Hair");
-    h.get_all_by_label("Decimate")
-        .next()
-        .unwrap()
-        .click_accesskit();
-    h.run_steps(2);
-    click(&mut h, "Add mesh copy");
+    // Base: Body decimated, Hair off.
+    assert_eq!(h.state().state.tab, ProjectTab::Setup);
+    choose(&mut h, "Decimated", 0);
+    choose(&mut h, "Off", 1);
     let cfg = saved_config(&h);
     assert_eq!(cfg.excluded_meshes, ["Hair"]);
-    assert_eq!(cfg.decimation["Body"].ratio, 0.5);
-    assert_eq!(cfg.clones.len(), 1);
-    assert_eq!(cfg.clones[0].source, "Body");
-    assert_eq!(cfg.clones[0].name, "Body low");
+    assert_eq!(cfg.decimation["Body"], Decimation { ratio: 0.5 });
+    assert!(h.query_all_by_label("1 000").count() >= 1); // Body's 2000 triangles at 0.5
 
-    // Shape keys: Smile (the only unassigned key) becomes a slider with a Resonite step of 0.25.
-    // The groups start closed: nothing of the list is drawn until the user opens a mesh and a section.
-    tab(&mut h, "Shape keys");
-    assert!(h.query_by_label_contains("Section: Outfit").is_none());
+    // A variant for Resonite only with a decimated Body: a copy shown instead of Body.
+    click(&mut h, "Add variant");
+    checkbox_nth(&mut h, "VRChat", 1); // the chip at the top is the first
+    choose(&mut h, "Decimated", 0); // Hair is off, so Body is the only row
+    snapshot(&mut h, "config-2-variant");
+    let cfg = saved_config(&h);
+    let v = &cfg.variants[0];
+    assert_eq!(v.name, "Variant");
+    assert!(!v.unity && v.resonite);
+    assert_eq!(v.removed.iter().collect::<Vec<_>>(), ["Body"]);
+    assert_eq!(cfg.clones.len(), 1);
+    assert_eq!(cfg.clones[0].name, "Body_Variant");
+    assert_eq!(cfg.clones[0].source, "Body");
+    assert!(cfg.clone_shown(&cfg.clones[0], Some(v)));
+    // Removed: the copy is no longer needed.
+    choose(&mut h, "Removed", 0);
+    assert!(saved_config(&h).clones.is_empty());
+
+    // Shape keys: Smile (unassigned) becomes a slider with a Resonite step of 0.25.
+    // The groups start closed: nothing of the list is drawn until the user opens one.
+    setup(&mut h, "Shape keys");
     assert!(h.query_by_label("Smile").is_none());
-    click(&mut h, "Body (4)");
-    assert!(h.query_by_label("Section: Outfit (1)").is_some());
-    assert!(h.query_by_label("Smile").is_none());
-    click(&mut h, "No section (3)");
+    click(&mut h, "Body (3)");
     assert!(h.query_by_label("Smile").is_some());
     assert!(h.query_by_label("Jacket_off").is_none());
     pick(&mut h, "Not set", "Slider");
-    h.get(by().role(Role::SpinButton).label("Resonite step"))
+    h.get(by().role(Role::SpinButton).label("Step"))
         .set_value_accesskit(0.25);
     h.run_steps(2);
-    snapshot(&mut h, "config-2-shape-keys");
+    snapshot(&mut h, "config-3-shape-keys");
     let Some(ShapeKeyPurpose::Slider(slider)) = purpose(&saved_config(&h), "Smile") else {
         panic!("Smile is not a slider");
     };
     assert_eq!(slider.resonite_step, 0.25);
+    // Its settings show under the table.
+    assert!(h.query_all_by_label("Start value").count() >= 1);
     // A filter opens the groups that have matches.
     type_into(&mut h, "Filter", "jack");
     assert!(h.query_by_label("Jacket_off").is_some());
 
     // Toggles: one in an exclusive group that sets a shape key.
-    tab(&mut h, "Toggles");
+    setup(&mut h, "Toggles");
     click(&mut h, "Add toggle");
-    click(&mut h, "Add change");
+    click(&mut h, "Add action");
     type_into(&mut h, "Exclusive group", "Outfits");
     let cfg = saved_config(&h);
     assert_eq!(cfg.toggles.len(), 1);
@@ -354,70 +445,93 @@ fn config_editors_save_avatar_json() {
     );
     pick(&mut h, "Show / hide mesh", "Set shape key");
     pick(&mut h, "Choose…", "Smile");
+    snapshot(&mut h, "config-4-toggles");
     assert!(matches!(
         &saved_config(&h).toggles[0].actions[0],
         ToggleAction::ShapeKey { mesh, key, .. } if mesh == "Body" && key == "Smile"
     ));
 
-    // Variants: removes Body (so the copy shows in its place) and is built for Resonite only.
-    tab(&mut h, "Variants");
-    click(&mut h, "Add variant");
-    click(&mut h, "Unity");
-    click(&mut h, "Removed meshes (0)");
-    h.get_all(by().label("Remove").role(Role::CheckBox))
-        .next() // Body, Hair, Body low
-        .unwrap()
-        .click_accesskit();
-    h.run_steps(2);
-    let v = &saved_config(&h).variants[0];
-    assert_eq!(v.name, "Variant");
-    assert!(!v.unity && v.resonite);
-    assert_eq!(v.removed.iter().collect::<Vec<_>>(), ["Body"]);
-    assert!(h.query_by_label("shown instead of Body").is_some());
-    assert!(h.query_by_label("Removed meshes (1)").is_some());
-
-    // PhysBones: the guessed chain becomes the user's once edited; add a collider and use it.
-    tab(&mut h, "PhysBones");
+    // PhysBones: the guessed chain becomes the user's once edited; Detect puts the guess back.
+    setup(&mut h, "PhysBones");
     assert!(h.query_by_label("guessed from the bone name").is_some());
-    click(&mut h, "Can be grabbed");
-    click(&mut h, "Add collider");
-    click(&mut h, "Collider");
-    let cfg = saved_config(&h);
-    let chain = &cfg.physbones.chains[0];
+    // Where the root bone sits: the path down to it.
+    assert!(h.query_by_label("Sits under").is_some());
+    assert!(h.query_all_by_label("Head").count() >= 1);
+    let detect = |h: &Harness<'_, AvipackApp>| {
+        !h.get(by().label("Detect").role(Role::Button))
+            .accesskit_node()
+            .is_disabled()
+    };
+    assert!(!detect(&h));
+    checkbox_nth(&mut h, "Grabbing", 0);
+    let chain = &saved_config(&h).physbones.chains[0];
     assert_eq!(chain.origin, ChainOrigin::User);
     assert!(!chain.settings.allow_grabbing);
+    assert!(detect(&h));
+    snapshot(&mut h, "config-5-physbones");
+    click(&mut h, "Detect");
+    let chain = &saved_config(&h).physbones.chains[0];
+    assert_eq!(chain.origin, ChainOrigin::Guessed);
+    assert!(chain.settings.allow_grabbing);
+    // A type sets its values.
+    choose(&mut h, "Tail", 0);
+    assert_eq!(
+        saved_config(&h).physbones.chains[0].settings,
+        avipack_core::rules::preset(avipack_core::config::ChainKind::Tail)
+    );
+    // A collider the chain collides with.
+    click(&mut h, "Add collider");
+    click(&mut h, "Hair_Root");
+    checkbox_nth(&mut h, "Collider", 0);
+    let cfg = saved_config(&h);
     assert_eq!(cfg.physbones.colliders[0].name, "Collider");
-    assert_eq!(chain.colliders, ["Collider"]);
-    snapshot(&mut h, "config-3-physbones");
+    assert_eq!(cfg.physbones.chains[0].colliders, ["Collider"]);
 
     // Textures: Skin gets no textures; max size 1024; loose files on.
-    tab(&mut h, "Textures");
-    pick(&mut h, "Automatic", "No textures");
-    pick(&mut h, "2048 px", "1024 px");
-    click(&mut h, "Also save the loose textures and FBX");
+    setup(&mut h, "Textures");
+    choose(&mut h, "None", 0); // Skin, Cloth, Hair
+    choose(&mut h, "1024", 0);
+    click(
+        &mut h,
+        "Also write the model (FBX) and textures (PNG) as separate files",
+    );
+    snapshot(&mut h, "config-6-textures");
     let t = saved_config(&h).textures;
     assert!(t.assignments["Skin"].none);
     assert_eq!(t.output.unity_max_size, 1024);
     assert!(t.output.write_loose_files);
 
     // Resonite: PBS Metallic for all, PBS Specular for Hair.
-    tab(&mut h, "Resonite");
-    pick(&mut h, "XiexeToon", "PBS Metallic");
-    pick_nth(&mut h, "Same as all", 2, "PBS Specular"); // Skin, Cloth, Hair
+    setup(&mut h, "Resonite");
+    choose(&mut h, "PBS Metallic", 0);
+    choose(&mut h, "PBS Specular", 3); // all, Skin, Cloth, Hair
     let r = saved_config(&h).resonite;
     assert_eq!(r.shader, ResoniteShader::PbsMetallic);
     assert_eq!(r.material_shaders["Hair"], ResoniteShader::PbsSpecular);
-    snapshot(&mut h, "config-4-resonite");
+    snapshot(&mut h, "config-7-resonite");
+
+    // Validation: a box per variant and the texture slots.
+    tab(&mut h, "Validation");
+    snapshot(&mut h, "validation");
+    assert!(h.query_by_label("Base").is_some());
+    assert!(h.query_by_label("Variant").is_some());
+    assert!(h.query_by_label("Not made for VRChat").is_some());
+    assert!(h.query_by_label("Variant.resonitepackage").is_none());
+    assert!(
+        h.query_by_label("Example Variant.resonitepackage")
+            .is_some()
+    );
+    tab(&mut h, "Build");
+    snapshot(&mut h, "build");
+    assert!(h.query_by_label("Build packages").is_some());
 
     // Reading the inputs again keeps the user's config.
     let before = saved_config(&h);
-    h.get_by_label("Read inputs").click();
-    h.run_steps(1);
-    finish_job(&mut h);
+    read_inputs(&mut h);
     assert_eq!(saved_config(&h), before);
 
-    // Start over: back to the guessed config, after confirming.
-    click(&mut h, "Start over");
+    // Reset avatar setup: back to the guessed config, after confirming.
+    project_menu(&mut h, "Reset avatar setup…");
     click(&mut h, "Yes, start over");
     let cfg = saved_config(&h);
     assert!(cfg.toggles.is_empty() && cfg.variants.is_empty() && cfg.clones.is_empty());
@@ -450,6 +564,7 @@ fn a_broken_avatar_json_is_not_overwritten() {
     h.run_steps(2);
     let open = h.state().state.project.as_ref().unwrap();
     assert!(open.config.is_none() && open.config_error.is_some());
+    tab(&mut h, "Avatar setup");
     assert!(h.query_all_by_label_contains("could not be read").count() >= 1);
     h.state_mut().state.set_config(AvatarConfig::default());
     assert_eq!(
@@ -458,7 +573,7 @@ fn a_broken_avatar_json_is_not_overwritten() {
     );
 }
 
-/// A project with a model (and `extra` inputs), read once.
+/// A project with a model (and `extra` inputs), not read yet.
 fn derived_project(dir: &Path, extra: &[PathBuf]) -> Harness<'static, AvipackApp> {
     let model = dir.join("Avatar.blend");
     std::fs::write(&model, b"x").unwrap();
@@ -495,6 +610,18 @@ fn wait_for_question(h: &mut Harness<'_, AvipackApp>) {
     h.run_steps(2);
 }
 
+/// Starts reading from the Inputs tab, without waiting.
+fn start_read(h: &mut Harness<'_, AvipackApp>) {
+    tab(h, "Inputs");
+    let label = if h.query_by_label("Read files again").is_some() {
+        "Read files again"
+    } else {
+        "Read files"
+    };
+    click(h, label);
+    h.run_steps(1);
+}
+
 #[test]
 fn painter_notice_continues_or_skips_and_can_be_turned_off() {
     let dir = tempfile::tempdir().unwrap();
@@ -503,8 +630,7 @@ fn painter_notice_continues_or_skips_and_can_be_turned_off() {
     let mut h = derived_project(dir.path(), std::slice::from_ref(&spp));
 
     // Skip: the .spp gets an info warning, the rest is read.
-    h.get_by_label("Read inputs").click();
-    h.run_steps(1);
+    start_read(&mut h);
     wait_for_question(&mut h);
     assert!(h.query_by_label("Substance 3D Painter will open").is_some());
     assert!(
@@ -521,8 +647,7 @@ fn painter_notice_continues_or_skips_and_can_be_turned_off() {
     );
 
     // Continue: no skip warning.
-    h.get_by_label("Read inputs").click();
-    h.run_steps(1);
+    start_read(&mut h);
     wait_for_question(&mut h);
     click(&mut h, "Open Painter and continue");
     finish_job(&mut h);
@@ -533,8 +658,7 @@ fn painter_notice_continues_or_skips_and_can_be_turned_off() {
     );
 
     // Cancel while asked: the dialog goes away with the job.
-    h.get_by_label("Read inputs").click();
-    h.run_steps(1);
+    start_read(&mut h);
     wait_for_question(&mut h);
     click(&mut h, "Cancel");
     finish_job(&mut h);
@@ -545,8 +669,7 @@ fn painter_notice_continues_or_skips_and_can_be_turned_off() {
     h.run_steps(2);
     click(&mut h, "Never open Substance 3D Painter");
     assert!(h.state().state.settings.never_launch_painter);
-    h.get_by_label("Read inputs").click();
-    h.run_steps(1);
+    start_read(&mut h);
     finish_job(&mut h);
     assert!(
         derived_codes(&h)
@@ -556,12 +679,10 @@ fn painter_notice_continues_or_skips_and_can_be_turned_off() {
 }
 
 #[test]
-fn warnings_scroll_in_their_own_panel() {
+fn messages_scroll_in_their_own_drawer() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = derived_project(dir.path(), &[]);
-    h.get_by_label("Read inputs").click();
-    h.run_steps(1);
-    finish_job(&mut h);
+    read_inputs(&mut h);
     // Many warnings: only those in view are drawn, and the page does not grow.
     {
         let state = &mut h.state_mut().state;
@@ -572,15 +693,21 @@ fn warnings_scroll_in_their_own_panel() {
         state.revision += 1;
     }
     h.run_steps(3);
+    // Closed, the drawer is one line with the counts.
+    assert_eq!(h.query_all_by_label("Warning").count(), 0);
+    open_messages(&mut h);
+    h.run_steps(2);
     let shown = h.query_all_by_label("Warning").count();
     assert!((1..100).contains(&shown), "{shown} rows drawn");
     let heading = h.get_by_label("Messages").rect();
     assert!(
-        heading.bottom() < 700.0,
-        "warnings heading off screen: {heading:?}"
+        heading.bottom() < 760.0,
+        "messages heading off screen: {heading:?}"
     );
-    // The config above still starts at the top of its own scroll area.
-    assert!(h.get_by_label("Inputs").rect().top() < 200.0);
+    // The tabs stay at the top.
+    assert!(h.get(by().label("Inputs").role(Role::Tab)).rect().top() < 100.0);
+    click(&mut h, "Hide ▾");
+    assert!(!h.state().state.messages_open);
 }
 
 #[test]
@@ -612,40 +739,11 @@ fn texture_inputs_show_thumbnails() {
     snapshot(&mut h, "thumbnails");
 }
 
-/// The `n`-th checkbox labelled `label` (the platform switches at the top come first).
-fn checkbox_nth(h: &mut Harness<'_, AvipackApp>, label: &str, n: usize) {
-    h.get_all(by().label(label).role(Role::CheckBox))
-        .nth(n)
-        .unwrap_or_else(|| panic!("no checkbox {n} labelled {label}"))
-        .click_accesskit();
-    h.run_steps(2);
-}
-
-fn checkboxes(h: &Harness<'_, AvipackApp>, label: &str) -> usize {
-    h.query_all(by().label(label).role(Role::CheckBox)).count()
-}
-
-/// Whether a config tab (not a checkbox or text with the same name) is shown.
-fn has_tab(h: &Harness<'_, AvipackApp>, name: &str) -> bool {
-    h.query_all(
-        by().label(name)
-            .predicate(|n| !matches!(n.role(), Role::Label | Role::CheckBox)),
-    )
-    .next()
-    .is_some()
-}
-
 fn unity_project(dir: &Path, name: &str) -> PathBuf {
     let p = dir.join(name);
     std::fs::create_dir_all(p.join("Assets")).unwrap();
     std::fs::create_dir_all(p.join("ProjectSettings")).unwrap();
     p
-}
-
-fn read_inputs(h: &mut Harness<'_, AvipackApp>) {
-    h.get_by_label("Read inputs").click();
-    h.run_steps(1);
-    finish_job(h);
 }
 
 #[test]
@@ -656,40 +754,43 @@ fn a_resonite_only_project_hides_unity() {
     assert!(h.query_by_label("Unity project").is_some());
     assert!(h.query_by_label("UnityProject").is_some());
     read_inputs(&mut h);
+    open_messages(&mut h);
     let unity_notice = "No avatar named Example was found in the Unity project; its PhysBones and materials are not taken over.";
     assert!(h.query_by_label(unity_notice).is_some());
     // What the rules say about the Avatar Descriptor (one viseme of 15).
     assert!(h.query_by_label_contains("of the 15 visemes").is_some());
-    tab(&mut h, "Textures");
-    assert!(h.query_by_label("Unity max size").is_some());
+    setup(&mut h, "Textures");
+    assert!(h.query_by_label("Max size").is_some());
 
-    // Unity off: saved, and the inputs count as changed (the Unity project is no longer read).
-    checkbox_nth(&mut h, "VRChat (Unity)", 0);
+    // VRChat off: saved, and the inputs count as changed (the Unity project is no longer read).
+    checkbox_nth(&mut h, "VRChat", 0);
     snapshot(&mut h, "targets-resonite-only");
     assert_eq!(saved_config(&h).targets, Targets::only(Platform::Resonite));
     assert!(h.state().state.project.as_ref().unwrap().needs_derive);
-    // The Unity project input, the Unity warnings and the Unity editors are gone.
-    assert!(h.query_by_label("Unity project").is_none());
-    assert!(h.query_by_label("UnityProject").is_none());
+    // The Unity warnings and the Unity editors are gone.
     assert!(h.query_by_label(unity_notice).is_none());
     assert!(h.query_by_label_contains("of the 15 visemes").is_none());
     assert!(h.query_by_label("Mesh: Body").is_some()); // the rest stays
-    assert!(h.query_by_label("Unity max size").is_none());
-    assert!(has_tab(&h, "Resonite"));
+    assert!(h.query_by_label("Max size").is_none());
+    assert!(has_setup(&h, "Resonite"));
     // The last platform that is on stays on.
-    checkbox_nth(&mut h, "Resonite", 0);
-    assert_eq!(saved_config(&h).targets, Targets::only(Platform::Resonite));
+    assert!(
+        h.get_all(by().label("Resonite").role(Role::CheckBox))
+            .next()
+            .unwrap()
+            .accesskit_node()
+            .is_disabled()
+    );
 
-    tab(&mut h, "Shape keys");
-    click(&mut h, "Body (4)");
-    click(&mut h, "Section: Outfit (1)");
+    setup(&mut h, "Shape keys");
+    click(&mut h, "Body · Outfit (1)");
     assert!(h.query_by_label("Jacket_off").is_some());
-    assert!(h.query_by_label("Also hide with UV tile discard").is_none());
-    assert!(h.query_by_label("Remembered").is_none());
-    // "Made for" offers Resonite only (the switch at the top is the other VRChat checkbox).
-    assert_eq!(checkboxes(&h, "VRChat (Unity)"), 1);
+    assert!(h.query_by_label("Hide faces").is_none());
+    assert!(h.query_by_label("Saved").is_none());
+    // "Made for" offers Resonite only (the chip at the top is the other VRChat checkbox).
+    assert_eq!(checkboxes(&h, "VRChat"), 1);
     assert_eq!(checkboxes(&h, "Resonite"), 2);
-    tab(&mut h, "Toggles");
+    setup(&mut h, "Toggles");
     assert!(
         h.query_by_label("I set up the toggles in Unity myself")
             .is_none()
@@ -698,10 +799,14 @@ fn a_resonite_only_project_hides_unity() {
         h.query_by_label("I set up the toggles in Resonite myself")
             .is_some()
     );
-    tab(&mut h, "Variants");
+    setup(&mut h, "Meshes & variants");
     click(&mut h, "Add variant");
-    assert_eq!(checkboxes(&h, "Unity"), 0);
+    assert_eq!(checkboxes(&h, "VRChat"), 1);
     assert_eq!(checkboxes(&h, "Resonite"), 2);
+    // The Unity project input is hidden.
+    tab(&mut h, "Inputs");
+    assert!(h.query_by_label("Unity project").is_none());
+    assert!(h.query_by_label("UnityProject").is_none());
 
     // Reading again skips the Unity project; its input is kept, with the hash of the last read.
     let hash = |h: &Harness<'_, AvipackApp>| {
@@ -716,7 +821,7 @@ fn a_resonite_only_project_hides_unity() {
             .all(|c| !c.starts_with("warn-unity-") && c != "warn-no-unity-project")
     );
     assert_eq!(hash(&h), Some(before));
-    // Another Unity project is refused while Unity is off.
+    // Another Unity project is refused while VRChat is off.
     let other = unity_project(dir.path(), "Other");
     drop_files(&mut h, std::slice::from_ref(&other));
     assert_eq!(
@@ -735,13 +840,13 @@ fn a_resonite_only_project_hides_unity() {
         Some(project.as_path())
     );
     assert!(!open.needs_derive);
+    tab(&mut h, "Inputs");
     assert!(h.query_by_label("UnityProject").is_none());
 
-    // Unity on again: the input is back and has to be read.
-    checkbox_nth(&mut h, "VRChat (Unity)", 0);
+    // VRChat on again: the input is back and has to be read.
+    checkbox_nth(&mut h, "VRChat", 0);
     assert!(h.query_by_label("UnityProject").is_some());
     assert!(h.state().state.project.as_ref().unwrap().needs_derive);
-    // The last read had no Unity data; the next one reads the project again.
 }
 
 #[test]
@@ -753,7 +858,7 @@ fn a_unity_only_project_hides_resonite() {
     h.run_steps(2);
     h.state_mut().state.create_project("Example");
     h.run_steps(1);
-    // Chosen before the first derive: kept in a file that holds only the targets.
+    // Chosen before the first read: kept in a file that holds only the targets.
     checkbox_nth(&mut h, "Resonite", 0);
     assert_eq!(saved_config(&h).targets, Targets::only(Platform::Unity));
     assert!(h.state().state.project.as_ref().unwrap().config.is_none());
@@ -763,27 +868,25 @@ fn a_unity_only_project_hides_resonite() {
     let open = h.state().state.project.as_ref().unwrap();
     assert!(open.config.is_none());
     assert_eq!(open.targets(), Targets::only(Platform::Unity));
-    assert!(h.query_by_label_contains("Read the inputs first").is_some());
     assert!(h.query_by_label("Unity project").is_some());
 
-    // The first derive fills the config from the default rules and keeps the targets.
+    // The first read fills the config from the default rules and keeps the targets.
     drop_files(&mut h, std::slice::from_ref(&model));
     read_inputs(&mut h);
     let cfg = saved_config(&h);
     assert_eq!(cfg.targets, Targets::only(Platform::Unity));
     assert!(!cfg.shape_keys.is_empty());
-    assert!(!has_tab(&h, "Resonite"));
-    assert!(has_tab(&h, "Textures"));
+    assert!(!has_setup(&h, "Resonite"));
+    assert!(has_setup(&h, "Textures"));
 
-    // No Resonite step on a slider; the Unity settings are there.
-    tab(&mut h, "Shape keys");
-    click(&mut h, "Body (4)");
-    click(&mut h, "No section (3)");
+    // No Resonite step on a slider; the VRChat settings are there.
+    setup(&mut h, "Shape keys");
+    click(&mut h, "Body (3)");
     pick(&mut h, "Not set", "Slider");
     assert!(h.query_all_by_label("Start value").count() >= 1);
-    assert!(h.query_by_label("Resonite step").is_none());
-    assert!(h.query_all_by_label("Remembered").count() >= 1);
-    tab(&mut h, "Toggles");
+    assert!(h.query_by_label("Step").is_none());
+    assert!(h.query_all_by_label("Saved").count() >= 1);
+    setup(&mut h, "Toggles");
     assert!(
         h.query_by_label("I set up the toggles in Unity myself")
             .is_some()
@@ -792,12 +895,12 @@ fn a_unity_only_project_hides_resonite() {
         h.query_by_label("I set up the toggles in Resonite myself")
             .is_none()
     );
-    tab(&mut h, "Variants");
+    setup(&mut h, "Meshes & variants");
     click(&mut h, "Add variant");
-    assert_eq!(checkboxes(&h, "Unity"), 1);
-    assert_eq!(checkboxes(&h, "Resonite"), 1); // the switch at the top
-    // Start over keeps the targets.
-    click(&mut h, "Start over");
+    assert_eq!(checkboxes(&h, "VRChat"), 2);
+    assert_eq!(checkboxes(&h, "Resonite"), 1); // the chip at the top
+    // Reset keeps the targets.
+    project_menu(&mut h, "Reset avatar setup…");
     click(&mut h, "Yes, start over");
     assert_eq!(saved_config(&h).targets, Targets::only(Platform::Unity));
 }
@@ -819,10 +922,11 @@ fn an_excluded_toggle_keeps_its_start_state() {
     assert!(before.default_on && before.unity && before.resonite);
 
     // Jacket_off left out of VRChat: built for Resonite only, its start state is kept for Unity.
-    tab(&mut h, "Shape keys");
-    click(&mut h, "Body (4)");
-    click(&mut h, "Section: Outfit (1)");
-    checkbox_nth(&mut h, "VRChat (Unity)", 1);
+    setup(&mut h, "Shape keys");
+    click(&mut h, "Body · Outfit (1)");
+    checkbox_nth(&mut h, "VRChat", 1);
+    h.get_by_label("Jacket_off").click_accesskit();
+    h.run_steps(2);
     snapshot(&mut h, "toggle-left-out");
     let cfg = saved_config(&h);
     let Some(ShapeKeyPurpose::Toggle(after)) = jacket(&cfg) else {
@@ -841,14 +945,14 @@ fn an_excluded_toggle_keeps_its_start_state() {
         Some(&0.0)
     );
     assert!(
-        h.query_by_label("Not made for VRChat (Unity): it stays as it starts there.")
+        h.query_by_label_contains("Not made for VRChat: it stays as it starts there.")
             .is_some()
     );
 
     // A toggle that shows Body while on and starts off, left out of Resonite: Body is gone there.
-    tab(&mut h, "Toggles");
+    setup(&mut h, "Toggles");
     click(&mut h, "Add toggle");
-    click(&mut h, "Add change");
+    click(&mut h, "Add action");
     checkbox_nth(&mut h, "Resonite", 1);
     let cfg = saved_config(&h);
     assert!(cfg.toggles[0].unity && !cfg.toggles[0].resonite && !cfg.toggles[0].default_on);
@@ -875,8 +979,8 @@ fn an_excluded_toggle_keeps_its_start_state() {
         .unwrap();
     assert!(resonite.accesskit_node().is_disabled());
 
-    // Start over keeps who sets up the toggles.
-    click(&mut h, "Start over");
+    // Reset keeps who sets up the toggles.
+    project_menu(&mut h, "Reset avatar setup…");
     click(&mut h, "Yes, start over");
     assert!(saved_config(&h).own_toggles.resonite);
 }
