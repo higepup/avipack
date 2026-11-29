@@ -3,6 +3,7 @@
 //! Unity is never launched or connected to (doc/app_control.md, Unity row). The app writes finished asset files
 //! into a package that the user imports; reimports overwrite in place because every asset keeps its GUID.
 
+pub mod fileid;
 pub mod guid;
 pub mod meta;
 pub mod package;

@@ -1,10 +1,10 @@
 //! Variants: the base avatar minus what each one removes (meshes, mesh copies), its toggle start states and the
 //! targets it is built for (doc/config.md; doc/specification.md: Unity prefab variants, one Resonite package
-//! each).
+//! each). Only the project's targets can be chosen; a start state only applies where the toggle is built.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use avipack_core::config::{AvatarConfig, MeshClone, ShapeKeyPurpose, Variant};
+use avipack_core::config::{AvatarConfig, MeshClone, Platform, Variant};
 use eframe::egui;
 
 use super::{Ctx, choice_combo, remove_button, unique_name};
@@ -44,20 +44,27 @@ fn override_row(
             Override::Off => map.insert(name.to_owned(), false),
         };
     }
-    ui.end_row();
 }
 
-/// Toggle ids a variant can set: toggle labels, then shape key toggles as `<mesh>/<key>`.
-fn toggle_ids(config: &AvatarConfig) -> Vec<String> {
-    let mut ids: Vec<String> = config.toggles.iter().map(|t| t.label.clone()).collect();
-    ids.extend(
-        config
-            .shape_keys
-            .iter()
-            .filter(|k| matches!(k.purpose, ShapeKeyPurpose::Toggle(_)))
-            .map(|k| format!("{}/{}", k.mesh, k.key)),
-    );
-    ids
+/// A toggle a variant can set the start state of.
+struct ToggleRow {
+    /// Toggle label, or `<mesh>/<key>` for a shape key toggle.
+    id: String,
+    /// Built for Unity / Resonite (the project's targets and the toggle's own choice).
+    built: [bool; 2],
+}
+
+/// The toggles a variant can set: toggles, then shape key toggles (sliders have a start value, not a state).
+fn toggle_rows(config: &AvatarConfig) -> Vec<ToggleRow> {
+    config
+        .all_toggles()
+        .into_iter()
+        .filter(|t| t.default_on().is_some())
+        .map(|t| ToggleRow {
+            id: t.id(),
+            built: Platform::ALL.map(|p| config.builds(t, p)),
+        })
+        .collect()
 }
 
 pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
@@ -65,7 +72,7 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
     ui.weak(c.tr("config-variants-hint"));
     let meshes = c.mesh_names();
     let clones = config.clones.clone();
-    let toggles = toggle_ids(config);
+    let toggles = toggle_rows(config);
     let names: Vec<String> = config.variants.iter().map(|v| v.name.clone()).collect();
 
     let mut remove = None;
@@ -76,8 +83,12 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
                 ui.horizontal_wrapped(|ui| {
                     let l = ui.label(c.tr("config-variant-name"));
                     ui.text_edit_singleline(&mut variant.name).labelled_by(l.id);
-                    ui.checkbox(&mut variant.unity, c.tr("config-variant-unity"));
-                    ui.checkbox(&mut variant.resonite, c.tr("config-variant-resonite"));
+                    if c.unity() {
+                        ui.checkbox(&mut variant.unity, c.tr("config-variant-unity"));
+                    }
+                    if c.resonite() {
+                        ui.checkbox(&mut variant.resonite, c.tr("config-variant-resonite"));
+                    }
                     if remove_button(ui, c) {
                         remove = Some(i);
                     }
@@ -87,7 +98,7 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
                 {
                     ui.colored_label(c.palette.error, c.tr("config-variant-name-taken"));
                 }
-                if !variant.unity && !variant.resonite {
+                if !c.targets.platforms().any(|p| variant.wants(p)) {
                     ui.colored_label(c.palette.warning, c.tr("config-variant-no-target"));
                 }
                 removed_ui(ui, c, variant, &meshes, &clones);
@@ -176,7 +187,7 @@ fn remove_row(ui: &mut egui::Ui, c: &Ctx, variant: &mut Variant, name: &str, not
     ui.end_row();
 }
 
-fn toggle_overrides(ui: &mut egui::Ui, c: &Ctx, variant: &mut Variant, toggles: &[String]) {
+fn toggle_overrides(ui: &mut egui::Ui, c: &Ctx, variant: &mut Variant, toggles: &[ToggleRow]) {
     egui::CollapsingHeader::new(c.tr("config-variant-toggles"))
         .id_salt("toggles")
         .default_open(false)
@@ -191,11 +202,24 @@ fn toggle_overrides(ui: &mut egui::Ui, c: &Ctx, variant: &mut Variant, toggles: 
                     let stale: Vec<String> = variant
                         .toggle_defaults
                         .keys()
-                        .filter(|t| !toggles.contains(t))
+                        .filter(|t| !toggles.iter().any(|r| r.id == **t))
                         .cloned()
                         .collect();
-                    for t in toggles.iter().chain(&stale) {
+                    for t in toggles {
+                        // Built for none of the variant's platforms: its start state there is the base's.
+                        let built = Platform::ALL
+                            .into_iter()
+                            .zip(t.built)
+                            .any(|(p, b)| b && variant.wants(p) && c.targets.has(p));
+                        override_row(ui, c, &mut variant.toggle_defaults, &t.id, &TOGGLE_CHOICES);
+                        if !built {
+                            ui.weak(c.tr("config-variant-toggle-not-built"));
+                        }
+                        ui.end_row();
+                    }
+                    for t in &stale {
                         override_row(ui, c, &mut variant.toggle_defaults, t, &TOGGLE_CHOICES);
+                        ui.end_row();
                     }
                 });
         });
