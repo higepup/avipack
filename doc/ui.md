@@ -14,6 +14,18 @@
 ## config
 - targets: Unity (VRChat) and Resonite, as two switches at the top of the project (at least one on); a target that is off hides its editors, result views and warnings everywhere
 - toggles: per toggle / slider the platforms it is built for, and per platform a switch "set up toggles myself" that leaves them all out (doc/config.md)
+
+Built (task 034): the target switches are their own view at the top of the centre (`views/targets.rs`), above the
+inputs; the last one that is on can't be turned off. Chosen before the first derive, they are saved in an
+`avatar.json` that holds nothing but the targets; such a file counts as no config yet, so the first derive still
+fills it from the default rules (keeping the targets). Unity off: the Unity project input is hidden but kept (not
+read, its `inputs.json` record unchanged, so it comes back when Unity is turned on; switching Unity with a Unity
+project given marks the inputs as changed), a Unity project dropped meanwhile is refused; the editors hide UV tile
+discard, saved parameters, viseme / eyelid purposes (a key that has one keeps it) and the Unity max sizes. Resonite
+off: no Resonite tab, no slider step, no plane-collider note. Per toggle / slider a "Made for" row with one checkbox
+per target (locked where the user sets up that platform's toggles) and a note where it is left out; variants offer
+only the targets that are on and mark start states of toggles not built for them. Result views (026) follow the
+same rule (`OpenProject::targets`)
 - show the config that the user can edit
 - the meshes picked for export, with a checkbox per mesh to exclude it
 - texture output: unity max size (default 2048), per texture or for all
