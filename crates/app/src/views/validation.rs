@@ -1,5 +1,6 @@
 use avipack_core::config::{AvatarConfig, Platform, Variant};
 use avipack_core::derived::{DerivedData, TextureRole};
+use avipack_core::performance::{self, Estimate, Rank, Stat};
 use avipack_core::textures::repack::{self, Plan, Shader, Slot};
 use avipack_i18n::FluentArgs;
 use eframe::egui::{self, RichText};
@@ -14,7 +15,8 @@ use crate::widgets::{self, Section};
 /// The Validation tab (doc/ui.md, design: validation): one box per variant, the base first, with its meshes (the
 /// ones not in it greyed and struck through) and per platform what it comes out as; then per material where its
 /// textures come from and which texture slots of each platform's shader they fill (`textures::repack::plan`).
-/// Numbers that need unfinished parts (performance rank, Resonite menu items) say "not yet".
+/// VRChat gets the performance rank estimate (`avipack_core::performance`) and the stat that sets it. Numbers that
+/// need unfinished parts (Resonite menu items) say "not yet".
 #[derive(Default)]
 pub struct Validation {
     /// The texture plan, for the revision and config it was made for.
@@ -49,10 +51,56 @@ fn slot_key(shader: Shader, slot: Slot) -> &'static str {
     }
 }
 
+/// Fluent key of a performance rank.
+fn rank_key(r: Rank) -> &'static str {
+    match r {
+        Rank::Excellent => "rank-excellent",
+        Rank::Good => "rank-good",
+        Rank::Medium => "rank-medium",
+        Rank::Poor => "rank-poor",
+        Rank::VeryPoor => "rank-very-poor",
+    }
+}
+
+/// Fluent key of a performance stat.
+fn stat_key(s: Stat) -> &'static str {
+    match s {
+        Stat::Triangles => "stat-triangles",
+        Stat::TextureMemory => "stat-texture-memory",
+        Stat::SkinnedMeshes => "stat-skinned-meshes",
+        Stat::BasicMeshes => "stat-basic-meshes",
+        Stat::MaterialSlots => "stat-material-slots",
+        Stat::PhysBoneComponents => "stat-physbone-components",
+        Stat::PhysBoneTransforms => "stat-physbone-transforms",
+        Stat::PhysBoneColliders => "stat-physbone-colliders",
+        Stat::PhysBoneCollisionChecks => "stat-physbone-collision-checks",
+        Stat::Animators => "stat-animators",
+        Stat::Bones => "stat-bones",
+    }
+}
+
+fn rank_color(r: Rank, p: &Palette) -> egui::Color32 {
+    match r {
+        Rank::Excellent | Rank::Good => p.success,
+        Rank::Medium => p.text,
+        Rank::Poor => p.warning,
+        Rank::VeryPoor => p.error,
+    }
+}
+
+/// A stat's value as shown: texture memory in MB (as VRChat shows it), `≈` before an estimated value.
+fn stat_value(v: &performance::StatValue) -> String {
+    let n = if v.stat == Stat::TextureMemory {
+        format!("{:.2} MB", v.value as f64 / (1024.0 * 1024.0))
+    } else {
+        grouped(u32::try_from(v.value).unwrap_or(u32::MAX))
+    };
+    if v.estimate { format!("≈{n}") } else { n }
+}
+
 /// What a variant (or the base, `None`) comes out as on one platform.
 struct Numbers {
     triangles: u32,
-    materials: usize,
 }
 
 fn numbers(
@@ -62,21 +110,16 @@ fn numbers(
     variant: Option<&Variant>,
 ) -> Numbers {
     let Some(model) = &derived.model else {
-        return Numbers {
-            triangles: 0,
-            materials: 0,
-        };
+        return Numbers { triangles: 0 };
     };
     let removed = config.removed_for(platform, variant);
     let mut triangles = 0;
-    let mut materials = 0;
     for m in &model.meshes {
         let (mode, ratio) = base_mode(config, &m.name);
         if mode == BaseMode::Off || removed.contains(&m.name) {
             continue;
         }
         triangles += kept(m.triangles, ratio);
-        materials += m.material_slots.len();
     }
     for k in &config.clones {
         let Some(src) = model.meshes.iter().find(|m| m.name == k.source) else {
@@ -90,12 +133,8 @@ fn numbers(
         }
         let ratio = k.decimation.as_ref().map_or(1.0, |d| d.ratio);
         triangles += kept(src.triangles, ratio);
-        materials += src.material_slots.len();
     }
-    Numbers {
-        triangles,
-        materials,
-    }
+    Numbers { triangles }
 }
 
 impl View for Validation {
@@ -115,15 +154,6 @@ impl View for Validation {
         } else {
             config.name.clone()
         };
-        let variants: Vec<Option<&Variant>> = std::iter::once(None)
-            .chain(config.variants.iter().map(Some))
-            .collect();
-        for (i, v) in variants.into_iter().enumerate() {
-            ui.push_id(("variant", i), |ui| {
-                self.variant_box(ui, state, &p, derived, config, &name, v);
-            });
-            ui.add_space(gap);
-        }
         let fresh = self
             .plan
             .as_ref()
@@ -136,125 +166,176 @@ impl View for Validation {
             ));
         }
         let plan = &self.plan.as_ref().expect("made above").2;
+        let variants: Vec<Option<&Variant>> = std::iter::once(None)
+            .chain(config.variants.iter().map(Some))
+            .collect();
+        for (i, v) in variants.into_iter().enumerate() {
+            let rank = config
+                .targets
+                .has(Platform::Unity)
+                .then(|| performance::estimate(derived, config, plan, v));
+            ui.push_id(("variant", i), |ui| {
+                variant_box(ui, state, &p, derived, config, &name, v, rank.as_ref());
+            });
+            ui.add_space(gap);
+        }
         textures_box(ui, state, &p, derived, config, plan);
     }
 }
 
-impl Validation {
-    #[allow(clippy::too_many_arguments)]
-    fn variant_box(
-        &self,
-        ui: &mut egui::Ui,
-        state: &AppState,
-        p: &Palette,
-        derived: &DerivedData,
-        config: &AvatarConfig,
-        name: &str,
-        variant: Option<&Variant>,
-    ) {
-        let tr = |k: &str| state.i18n.tr(k);
-        let title = variant.map_or_else(|| tr("variant-base"), |v| v.name.clone());
-        Section::new(title).show(ui, |ui| {
-            // Every mesh and copy; the ones not in this variant greyed and struck through.
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(tr("validation-meshes")).color(p.muted));
-                let meshes: Vec<String> = derived
-                    .model
-                    .as_ref()
-                    .map(|m| {
-                        m.meshes
-                            .iter()
-                            .map(|m| m.name.clone())
-                            .filter(|m| base_mode(config, m).0 != BaseMode::Off)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                for m in &meshes {
-                    let kept = variant.is_none_or(|v| v.keeps(m));
-                    ui.label(if kept {
-                        RichText::new(m)
-                    } else {
-                        widgets::struck(m.clone(), p)
-                    });
+#[allow(clippy::too_many_arguments)]
+fn variant_box(
+    ui: &mut egui::Ui,
+    state: &AppState,
+    p: &Palette,
+    derived: &DerivedData,
+    config: &AvatarConfig,
+    name: &str,
+    variant: Option<&Variant>,
+    rank: Option<&Estimate>,
+) {
+    let tr = |k: &str| state.i18n.tr(k);
+    let title = variant.map_or_else(|| tr("variant-base"), |v| v.name.clone());
+    Section::new(title).show(ui, |ui| {
+        // Every mesh and copy; the ones not in this variant greyed and struck through.
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(tr("validation-meshes")).color(p.muted));
+            let meshes: Vec<String> = derived
+                .model
+                .as_ref()
+                .map(|m| {
+                    m.meshes
+                        .iter()
+                        .map(|m| m.name.clone())
+                        .filter(|m| base_mode(config, m).0 != BaseMode::Off)
+                        .collect()
+                })
+                .unwrap_or_default();
+            for m in &meshes {
+                let kept = variant.is_none_or(|v| v.keeps(m));
+                ui.label(if kept {
+                    RichText::new(m)
+                } else {
+                    widgets::struck(m.clone(), p)
+                });
+            }
+            for k in &config.clones {
+                if !meshes.contains(&k.source) {
+                    continue;
                 }
-                for k in &config.clones {
-                    if !meshes.contains(&k.source) {
-                        continue;
-                    }
-                    let shown = config.clone_shown(k, variant);
-                    ui.label(if shown {
-                        RichText::new(&k.name)
-                    } else {
-                        widgets::struck(k.name.clone(), p)
-                    });
-                }
-            });
-            let platforms: Vec<Platform> = config.targets.platforms().collect();
-            let column = |ui: &mut egui::Ui, platform: Platform| {
-                widgets::heading(ui, tr(platform_key(platform)));
-                let made = variant.is_none_or(|v| config.builds_variant(v, platform));
-                if !made {
-                    let mut args = FluentArgs::new();
-                    args.set("platform", tr(platform_key(platform)));
-                    ui.label(
-                        RichText::new(state.i18n.tr_args("validation-not-made", &args))
-                            .color(p.disabled),
-                    );
-                    return;
-                }
-                let n = numbers(derived, config, platform, variant);
-                let not_yet = RichText::new(tr("validation-not-yet")).color(p.muted);
-                egui::Grid::new(("numbers", platform as u8))
-                    .spacing(theme::metrics(ui.ctx()).grid_spacing)
-                    .show(ui, |ui| {
-                        let row = |ui: &mut egui::Ui, key: &str, value: RichText| {
-                            ui.label(RichText::new(tr(key)).color(p.muted));
-                            ui.label(value);
-                            ui.end_row();
-                        };
-                        match platform {
-                            Platform::Unity => {
-                                row(ui, "validation-rank", not_yet.clone());
-                                row(ui, "validation-triangles", grouped(n.triangles).into());
-                                row(ui, "validation-materials", n.materials.to_string().into());
-                                let chains = config
-                                    .physbones
-                                    .chains
-                                    .iter()
-                                    .filter(|c| !c.root_bone.is_empty())
-                                    .count();
-                                row(ui, "validation-physbones", chains.to_string().into());
-                                row(
-                                    ui,
-                                    "validation-toggles",
-                                    config.built_toggles(platform).len().to_string().into(),
-                                );
-                            }
-                            Platform::Resonite => {
-                                let file = match variant {
-                                    None => format!("{name}.resonitepackage"),
-                                    Some(v) => format!("{name} {}.resonitepackage", v.name),
-                                };
-                                row(ui, "validation-package", file.into());
-                                row(ui, "validation-triangles", grouped(n.triangles).into());
-                                row(ui, "validation-menu-items", not_yet);
-                            }
-                        }
-                    });
-            };
-            ui.add_space(4.0);
-            if platforms.len() == 2 {
-                widgets::columns2(
-                    ui,
-                    true,
-                    |ui| column(ui, Platform::Unity),
-                    |ui| column(ui, Platform::Resonite),
-                );
-            } else {
-                ui.vertical(|ui| column(ui, platforms[0]));
+                let shown = config.clone_shown(k, variant);
+                ui.label(if shown {
+                    RichText::new(&k.name)
+                } else {
+                    widgets::struck(k.name.clone(), p)
+                });
             }
         });
-    }
+        let platforms: Vec<Platform> = config.targets.platforms().collect();
+        let column = |ui: &mut egui::Ui, platform: Platform| {
+            widgets::heading(ui, tr(platform_key(platform)));
+            let made = variant.is_none_or(|v| config.builds_variant(v, platform));
+            if !made {
+                let mut args = FluentArgs::new();
+                args.set("platform", tr(platform_key(platform)));
+                ui.label(
+                    RichText::new(state.i18n.tr_args("validation-not-made", &args))
+                        .color(p.disabled),
+                );
+                return;
+            }
+            let n = numbers(derived, config, platform, variant);
+            let not_yet = RichText::new(tr("validation-not-yet")).color(p.muted);
+            egui::Grid::new(("numbers", platform as u8))
+                .spacing(theme::metrics(ui.ctx()).grid_spacing)
+                .show(ui, |ui| {
+                    let row = |ui: &mut egui::Ui, key: &str, value: RichText| {
+                        ui.label(RichText::new(tr(key)).color(p.muted));
+                        ui.label(value);
+                        ui.end_row();
+                    };
+                    match platform {
+                        Platform::Unity => {
+                            let e = rank.expect("worked out when Unity is a target");
+                            rank_row(ui, state, p, e);
+                            let stat = |s: Stat| stat_value(e.get(s));
+                            row(ui, "validation-triangles", stat(Stat::Triangles).into());
+                            row(ui, "validation-materials", stat(Stat::MaterialSlots).into());
+                            row(
+                                ui,
+                                "validation-physbones",
+                                stat(Stat::PhysBoneComponents).into(),
+                            );
+                            row(
+                                ui,
+                                "validation-toggles",
+                                config.built_toggles(platform).len().to_string().into(),
+                            );
+                        }
+                        Platform::Resonite => {
+                            let file = match variant {
+                                None => format!("{name}.resonitepackage"),
+                                Some(v) => format!("{name} {}.resonitepackage", v.name),
+                            };
+                            row(ui, "validation-package", file.into());
+                            row(ui, "validation-triangles", grouped(n.triangles).into());
+                            row(ui, "validation-menu-items", not_yet);
+                        }
+                    }
+                });
+        };
+        ui.add_space(4.0);
+        if platforms.len() == 2 {
+            widgets::columns2(
+                ui,
+                true,
+                |ui| column(ui, Platform::Unity),
+                |ui| column(ui, Platform::Resonite),
+            );
+        } else {
+            ui.vertical(|ui| column(ui, platforms[0]));
+        }
+    });
+}
+
+/// The rank row of the VRChat column: the rank, the stats that set it, and every stat on hover.
+fn rank_row(ui: &mut egui::Ui, state: &AppState, p: &Palette, e: &Estimate) {
+    let tr = |k: &str| state.i18n.tr(k);
+    ui.label(RichText::new(tr("validation-rank")).color(p.muted));
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(tr(rank_key(e.rank)))
+                .strong()
+                .color(rank_color(e.rank, p)),
+        );
+        let limiting: Vec<String> = e
+            .limiting()
+            .map(|s| format!("{} ({})", tr(stat_key(s.stat)), stat_value(s)))
+            .collect();
+        if !limiting.is_empty() {
+            let mut args = FluentArgs::new();
+            args.set("stats", limiting.join(", "));
+            ui.label(
+                RichText::new(state.i18n.tr_args("validation-rank-set-by", &args)).color(p.muted),
+            );
+        }
+        let mut lines = vec![tr("validation-rank-hint"), String::new()];
+        for s in &e.stats {
+            let mut args = FluentArgs::new();
+            args.set("stat", tr(stat_key(s.stat)));
+            args.set("value", stat_value(s));
+            args.set("rank", tr(rank_key(s.rank)));
+            lines.push(state.i18n.tr_args("validation-stat-line", &args));
+        }
+        widgets::tip(
+            ui,
+            lines.join(
+                "
+",
+            ),
+        );
+    });
+    ui.end_row();
 }
 
 /// The role a `warn-repack-*` warning names (its `role` argument, the role's JSON id).
@@ -421,4 +502,21 @@ fn slots_cell(
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rank_and_stat_keys_are_translated() {
+        let i18n = avipack_i18n::Localizer::new("en");
+        for k in Rank::ALL
+            .map(rank_key)
+            .into_iter()
+            .chain(Stat::ALL.map(stat_key))
+        {
+            assert!(i18n.has(k), "{k} missing from locales/en");
+        }
+    }
 }
