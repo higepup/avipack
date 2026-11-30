@@ -106,6 +106,16 @@ python test/unity2022/import_check.py --project <test project> --unity-version 6
   idle forever. The check script keeps `Run`'s import in `SessionState` and picks it up after a reload
   (`[InitializeOnLoad]`): it waits for `importPackageCompleted` again, or, since that may have fired before the
   reload, for the package's files to be in the project with its GUIDs and bytes while the editor is idle
+- the reference avatar and its performance stats (task 015) run on the same Unity 6 copy:
+  ```
+  python test/unity2022/reference_build.py --project <test project> --unity-version 6 --package <out>/avipack-reference.unitypackage
+  python test/unity2022/performance_check.py --unity-version 6
+  ```
+  `reference_build.py` takes the same `--unity-version` (editor and copy picked as above, `-accept-apiupdate` when
+  the copy is older) and writes a small fixture to `crates/core/tests/fixtures/unity6-reference` (any line but 2022:
+  the generation 1 avatar, materials and `.meta` files, no binaries; its README is kept); `performance_check.py
+  --unity-version 6` uses `<temp>/avipack-unity6/maker_test_6` and writes that folder's `performance.json`. ~10-20 s
+  each on the upgraded copy
 - VRCFury adds `Packages/com.vrcfury.temp` to the copy at runtime (its own temp package); it is outside the root,
   so the report doesn't list it
 
