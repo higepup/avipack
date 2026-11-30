@@ -772,13 +772,40 @@ impl Default for TextureOutput {
 // ---------------------------------------------------------------- resonite
 
 /// Resonite-only settings.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct ResoniteConfig {
     /// Shader for every material not listed in `materialShaders`.
     pub shader: ResoniteShader,
     /// Material name -> shader.
     pub material_shaders: BTreeMap<String, ResoniteShader>,
+    /// Most buttons one context menu page shows, its back button included (doc/mapping.md, toggles); a longer
+    /// menu is split into pages. Values below [`ResoniteConfig::MIN_MENU_PAGE_SIZE`] count as that.
+    pub menu_page_size: u32,
+}
+
+impl ResoniteConfig {
+    /// The default page size.
+    pub const MENU_PAGE_SIZE: u32 = 8;
+    /// The smallest page size that works: a back button and two entries.
+    pub const MIN_MENU_PAGE_SIZE: u32 = 3;
+    /// The largest the UI offers.
+    pub const MAX_MENU_PAGE_SIZE: u32 = 16;
+
+    /// The page size in use (at least [`Self::MIN_MENU_PAGE_SIZE`]).
+    pub fn page_size(&self) -> usize {
+        self.menu_page_size.max(Self::MIN_MENU_PAGE_SIZE) as usize
+    }
+}
+
+impl Default for ResoniteConfig {
+    fn default() -> Self {
+        ResoniteConfig {
+            shader: ResoniteShader::default(),
+            material_shaders: BTreeMap::new(),
+            menu_page_size: Self::MENU_PAGE_SIZE,
+        }
+    }
 }
 
 /// Resonite material shader (doc/mapping.md, materials).

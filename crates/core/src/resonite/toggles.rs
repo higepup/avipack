@@ -3,7 +3,8 @@
 //! ```text
 //! Context menu      ContextMenuItemSource (the avatar's name) + ContextMenuSubmenu + RootContextMenuItem
 //!   <group>         ContextMenuItemSource + ContextMenuSubmenu (a toggle's menu, `a/b` nests; a menu with more
-//!                   than MAX_ENTRIES entries is split into pages "<menu> (1/n)")
+//!                   buttons than `resonite.menuPageSize` is split into pages "<menu> (1/n)")
+//!     Back          first in every submenu: ContextMenuItemSource + ContextMenuSubmenu on the menu it came from
 //!     <toggle>      ContextMenuItemSource + ValueField<bool> (the state) + ButtonToggle, and
 //!                   BooleanValueDriver<colorX> + ValueCopy<bool>: the item is green while on, red while off
 //!     <exclusive>   the same with ButtonValueSet<int> instead of ButtonToggle (sets the group to its index)
@@ -422,8 +423,9 @@ const SLIDER_COLOR: [f32; 4] = [0.9, 0.6, 0.2, 1.0];
 /// A toggle's item colour while it is off / on.
 const OFF_COLOR: [f32; 4] = [0.8, 0.2, 0.2, 1.0];
 const ON_COLOR: [f32; 4] = [0.2, 0.8, 0.3, 1.0];
-/// Most entries a menu shows; a longer menu is split into pages (submenus "<menu> (1/n)").
-pub const MAX_ENTRIES: usize = 8;
+/// The back button's colour and label (as on the user's own avatar menus).
+const BACK_COLOR: [f32; 4] = [1.0, 0.5, 0.0, 1.0];
+pub const BACK_LABEL: &str = "Back";
 
 /// A menu entry: an item (index into the items) or a submenu.
 enum Entry {
@@ -454,15 +456,16 @@ fn menu_tree(items: &[Item]) -> Vec<Entry> {
     root
 }
 
-/// Splits a list of more than [`MAX_ENTRIES`] entries into pages "<label> (k/n)", again as long as needed.
-fn paged(entries: Vec<Entry>, label: &str) -> Vec<Entry> {
-    if entries.len() <= MAX_ENTRIES {
+/// Splits a list that doesn't fit `fits` buttons into pages "<label> (k/n)", each a submenu of `page` entries
+/// (its back button takes the rest of the page), again as long as the pages don't fit.
+fn paged(entries: Vec<Entry>, label: &str, fits: usize, page: usize) -> Vec<Entry> {
+    if entries.len() <= fits {
         return entries;
     }
     let mut pages: Vec<Vec<Entry>> = Vec::new();
     for e in entries {
         match pages.last_mut() {
-            Some(p) if p.len() < MAX_ENTRIES => p.push(e),
+            Some(p) if p.len() < page => p.push(e),
             _ => pages.push(vec![e]),
         }
     }
@@ -472,27 +475,47 @@ fn paged(entries: Vec<Entry>, label: &str) -> Vec<Entry> {
         .enumerate()
         .map(|(k, p)| Entry::Menu(format!("{label} ({}/{n})", k + 1), p))
         .collect();
-    paged(pages, label)
+    paged(pages, label, fits, page)
 }
 
-/// Makes the submenu slots under `parent` and records each item's parent slot.
+/// What [`emit`] lays out the menu with.
+struct MenuLayout<'a> {
+    /// Most buttons per menu, the back button included.
+    size: usize,
+    items: &'a [Item],
+    /// Item index -> its slot, filled by [`emit`].
+    slots: BTreeMap<usize, SlotId>,
+}
+
+/// Makes the menu slots under `parent`: a back button to `back` first (in a submenu), then submenus and item
+/// slots in order; records each item's slot.
 fn emit(
     tree: &mut super::record::Tree,
     parent: SlotId,
     entries: Vec<Entry>,
     label: &str,
-    parents: &mut BTreeMap<usize, SlotId>,
+    back: Option<SlotId>,
+    layout: &mut MenuLayout<'_>,
 ) {
-    for e in paged(entries, label) {
+    let size = layout.size;
+    if let Some(back) = back {
+        let s = tree.add_slot(parent, BACK_LABEL);
+        menu_source(tree, s, BACK_LABEL, BACK_COLOR);
+        let target = tree.fields(back).id.clone();
+        submenu_of(tree, s, &target);
+    }
+    let fits = if back.is_some() { size - 1 } else { size };
+    for e in paged(entries, label, fits, size - 1) {
         match e {
             Entry::Item(i) => {
-                parents.insert(i, parent);
+                let s = tree.add_slot(parent, &layout.items[i].label);
+                layout.slots.insert(i, s);
             }
             Entry::Menu(name, children) => {
                 let s = tree.add_slot(parent, &name);
                 menu_source(tree, s, &name, ROOT_COLOR);
                 submenu(tree, s);
-                emit(tree, s, children, &name, parents);
+                emit(tree, s, children, &name, Some(parent), layout);
             }
         }
     }
@@ -500,7 +523,7 @@ fn emit(
 
 /// Adds the menu and the drivers of `items` to a built package; nothing when there are no items. Every material
 /// a swap shows must be in `built.materials`.
-pub fn add(built: &mut Built, items: &[Item], menu_label: &str) {
+pub fn add(built: &mut Built, items: &[Item], menu_label: &str, page_size: usize) {
     if items.is_empty() {
         return;
     }
@@ -577,8 +600,13 @@ pub fn add(built: &mut Built, items: &[Item], menu_label: &str) {
         c.finish();
     }
     let logic = tree.add_slot(root, "Toggle logic");
-    let mut parents = BTreeMap::new();
-    emit(tree, menu, menu_tree(items), menu_label, &mut parents);
+    let mut layout = MenuLayout {
+        size: page_size.max(3),
+        items,
+        slots: BTreeMap::new(),
+    };
+    emit(tree, menu, menu_tree(items), menu_label, None, &mut layout);
+    let item_slots = layout.slots;
 
     // exclusive groups: the group's index field, each member's index in it
     let mut group_field: BTreeMap<&str, String> = BTreeMap::new();
@@ -609,8 +637,7 @@ pub fn add(built: &mut Built, items: &[Item], menu_label: &str) {
     }
 
     for (i, it) in items.iter().enumerate() {
-        let parent = parents.get(&i).copied().unwrap_or(menu);
-        let slot = tree.add_slot(parent, &it.label);
+        let slot = item_slots[&i];
         match &it.kind {
             ItemKind::Toggle { start } => {
                 let item_color = menu_source(
@@ -796,8 +823,13 @@ fn menu_source(
 /// A `ContextMenuSubmenu` listing the slot's children.
 fn submenu(tree: &mut super::record::Tree, slot: SlotId) {
     let own = tree.fields(slot).id.clone();
+    submenu_of(tree, slot, &own);
+}
+
+/// A `ContextMenuSubmenu` listing the children of the slot `items_root` (a slot ID).
+fn submenu_of(tree: &mut super::record::Tree, slot: SlotId, items_root: &str) {
     let mut c = tree.component(slot, "ContextMenuSubmenu");
-    c.reference("ItemsRoot", Some(&own))
+    c.reference("ItemsRoot", Some(items_root))
         .value("SearchWholeHierarchy", false)
         .value("DisableFlick", false)
         .value("SpeedOverride", Value::Null)
@@ -853,21 +885,24 @@ mod tests {
 
     #[test]
     fn long_menus_are_split_into_pages() {
+        // 8 buttons per menu: the top level shows 8, a page 7 and its back button
         let items: Vec<Item> = (0..20).map(|i| item(&i.to_string(), &[])).collect();
-        let pages = paged(menu_tree(&items), "Avatar");
+        let pages = paged(menu_tree(&items), "Avatar", 8, 7);
         assert_eq!(
             shape(&pages),
             [
-                "Avatar (1/3)[0,1,2,3,4,5,6,7]",
-                "Avatar (2/3)[8,9,10,11,12,13,14,15]",
-                "Avatar (3/3)[16,17,18,19]"
+                "Avatar (1/3)[0,1,2,3,4,5,6]",
+                "Avatar (2/3)[7,8,9,10,11,12,13]",
+                "Avatar (3/3)[14,15,16,17,18,19]"
             ]
         );
-        assert_eq!(paged(menu_tree(&items[..8]), "A").len(), 8);
+        assert_eq!(paged(menu_tree(&items[..8]), "A", 8, 7).len(), 8);
+        // inside a submenu only 7 fit next to the back button
+        assert_eq!(paged(menu_tree(&items[..8]), "A", 7, 7).len(), 2);
         // more pages than fit: the pages are paged again
         let many: Vec<Item> = (0..80).map(|i| item(&i.to_string(), &[])).collect();
-        let top = paged(menu_tree(&many), "A");
+        let top = paged(menu_tree(&many), "A", 8, 7);
         assert_eq!(top.len(), 2);
-        assert!(matches!(&top[0], Entry::Menu(n, c) if n == "A (1/2)" && c.len() == 8));
+        assert!(matches!(&top[0], Entry::Menu(n, c) if n == "A (1/2)" && c.len() == 7));
     }
 }

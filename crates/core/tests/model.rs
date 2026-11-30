@@ -149,6 +149,7 @@ fn full_config() -> AvatarConfig {
         resonite: ResoniteConfig {
             shader: ResoniteShader::XiexeToon,
             material_shaders: BTreeMap::from([("Eyes".into(), ResoniteShader::PbsSpecular)]),
+            menu_page_size: 6,
         },
         ..Default::default()
     }

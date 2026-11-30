@@ -61,6 +61,7 @@
       "$ref": "#/$defs/ResoniteConfig",
       "default": {
         "materialShaders": {},
+        "menuPageSize": 8,
         "shader": "xiexeToon"
       }
     },
@@ -486,6 +487,13 @@
             "$ref": "#/$defs/ResoniteShader"
           },
           "default": {}
+        },
+        "menuPageSize": {
+          "description": "Most buttons one context menu page shows, its back button included (doc/mapping.md, toggles); a longer\nmenu is split into pages. Values below [`ResoniteConfig::MIN_MENU_PAGE_SIZE`] count as that.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 8,
+          "minimum": 0
         },
         "shader": {
           "description": "Shader for every material not listed in `materialShaders`.",
