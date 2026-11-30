@@ -12,6 +12,7 @@ produce the same report, written by the same editor script.
 | `crates/core/examples/unity_project_read.rs` | runs the Unity project reader (015) on a folder and prints the result |
 | `test/unity2022/import_check.py` | the workflow for both editors: copy the project, import in batchmode, report, checks |
 | `crates/core/tests/unity2022_import.rs` | the workflow as opt-in tests: `AVIPACK_UNITY2022_PROJECT` (2022.3), `AVIPACK_UNITY6_PROJECT` (Unity 6) |
+| `test/unity2022/performance_check.py`, `test/unity2022/Editor/AvipackPerformance.cs` | the VRChat SDK's Avatar Performance stats of the reference avatar (task 020), the fixture `performance.json` the rank estimate is tested against |
 | `test/unity2022/reference_build.py`, `test/unity2022/Editor/AvipackReference.cs` | the reference avatar (task 036): Unity builds the prefabs, materials and components 018 / 019 copy their formats from, written as fixtures to `crates/core/tests/fixtures/unity2022-reference` |
 
 ## unity 2022.3 (batchmode)
@@ -59,6 +60,20 @@ python test/unity2022/reference_build.py --project <test project> --package <out
   runner's hash search and id-rule checks). Unity picks new random object ids and material GUIDs on every run, so
   a rebuild changes most lines of the fixtures; the tests don't depend on them
 - what was found: doc/unity_formats.md
+
+## performance stats (2022.3, batchmode)
+```
+python test/unity2022/performance_check.py [--copy <project copy>]
+```
+- runs on the copy `reference_build.py` left (default `<temp>/avipack-unity2022/maker_test`, needs the reference
+  avatar in it), installs `AvipackPerformance.cs` there and runs `AvipackPerformance.Stats.Run` with `-quit` (~20 s)
+- per prefab (base and variant, generation 2 and 1): the SDK's `AvatarPerformance.CalculatePerformanceStats` (PC)
+  with every field of `AvatarPerformanceStats` and the rating of every category, found by reflection like the
+  reference builder; plus the renderers (type, active, triangles, material slots, bones) and the textures
+  (size, format, mipmaps, `Profiler.GetRuntimeMemorySizeLong`) the estimate is built from
+- writes `crates/core/tests/fixtures/unity2022-reference/performance.json`; rerun it after rebuilding the
+  reference avatar, or when the SDK or Poiyomi version changes (then also update
+  `performance::POIYOMI_DEFAULT_TEXTURE_BYTES`, doc/generation.md, performance rank)
 
 ## unity 6 (batchmode)
 Task 027: the same script and report, with `--unity-version`:

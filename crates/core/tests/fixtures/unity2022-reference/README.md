@@ -34,6 +34,7 @@ FBX export and `.meta` files). Rebuilding changes most ids and the material GUID
 | `Packages/com.poiyomi.toon/.../Poiyomi Toon.shader` | a **stub**: only the shipped shader's name line (the real one is 85 000 lines); its `.meta` is the real one (default and non-modifiable textures) |
 | `Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/**.meta` | the shader's default textures the materials reference |
 | `ProjectSettings/ProjectVersion.txt` | the editor version |
+| `performance.json` | the VRChat SDK's Avatar Performance stats and ratings of the four prefabs, with their renderers and textures (`test/unity2022/performance_check.py`, task 020; `tests/performance_reference.rs`) |
 | `reference.json` | the builder's report: every object of the FBX with its file id (both generations), GlobalObjectIds of the prefabs' objects, the name table and minimal material checks, the id rules checked by the runner (`gen1FileIdRule`, `gen1TableUsed`, `meshFileIdRule`), the hash search |
 
 ## script GUIDs and file ids
