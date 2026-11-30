@@ -1,8 +1,8 @@
 /**
  * Avipack task 021: build the Resonite reference item under one root slot "Avipack References".
  * Re-runnable: an existing "Avipack References" slot under Root is removed and rebuilt.
- *   npx tsx src/scripts/avipack-references.ts ws://localhost:<port> <texture folder>
- *   npx tsx src/scripts/avipack-references.ts ws://localhost:<port> --remove     (only removes the root slot)
+ *   npx tsx src/scripts/avipack-references.ts ws://localhost:51823 <texture folder>
+ *   npx tsx src/scripts/avipack-references.ts ws://localhost:51823 --remove     (only removes the root slot)
  *
  * Contents (names / fields per avatar-maker doc/mapping.md):
  *   Model/Body       StaticMesh (imported with importMeshJSON) + SkinnedMeshRenderer, 5 submeshes, 5 materials,
@@ -19,6 +19,14 @@
  *                    (ButtonValueShift<float>, Delta 0.1, 0-1, WrapAround)
  *   Toggle logic     ValueCopy<bool> -> BooleanValueDriver<bool> (Accessory.Active),
  *                    ValueCopy<bool> -> BooleanValueDriver<float> (blendshape driver value), ValueCopy<float> (slider)
+ *   (task 023)       Model/Hat A, Model/Hat B (accessory mesh again); Context menu/Hats submenu with an exclusive group:
+ *                    ValueField<int> group state in Toggle logic, per item ButtonValueSet<int> (sets the group to its
+ *                    index), ValueEqualityDriver<int> (group == index -> the item's ValueField<bool>),
+ *                    BooleanValueDriver<int> on ButtonValueSet.SetValue (index, -1 when on: a second press turns it off).
+ *                    Material swap toggle "Body swap": AssetMultiplexer<Material> on Body Materials[1]
+ *                    (PBS metallic / Xiexe cutout), Index driven by BooleanValueDriver<int> from the toggle state.
+ *                    State colour: on every toggle item a BooleanValueDriver<colorX> on ContextMenuItemSource.Color
+ *                    (red off, green on), its State fed by a ValueCopy<bool> on the item slot
  */
 import { join } from 'path';
 import { v4 as uuidv4 } from 'uuid';
@@ -227,6 +235,8 @@ async function main() {
     };
     const body = await meshSlot('Body', bodyMesh(), [xiexe, pbsMetal, pbsSpec, dsMetal, dsSpec], BONES.map((x) => x.name));
     const acc = await meshSlot('Accessory', accessoryMesh(), [xiexeDouble], ['Chest']);
+    const hatA = await meshSlot('Hat A', accessoryMesh(), [xiexeDouble], ['Chest']);
+    const hatB = await meshSlot('Hat B', accessoryMesh(), [dsSpec], ['Chest']);
 
     // blendshape weights appear once the mesh asset has loaded
     let weights: any[] = [];
@@ -271,11 +281,20 @@ async function main() {
     await upd(cmSub, { ItemsRoot: ref(cm) });
     const rci = await add(cm, 'RootContextMenuItem');
     await upd(rci, { Item: ref(cmSrc) });
-    const item = async (name: string, color: any) => {
-      const it = await slot(cm, name);
+    const item = async (name: string, color: any, parent = cm) => {
+      const it = await slot(parent, name);
       const src = await add(it, 'ContextMenuItemSource');
       await upd(src, { Label: s(name), Color: color });
       return it;
+    };
+    /** red / green item colour from a toggle state */
+    const stateColour = async (it: string, state: string) => {
+      const src = ((await c.getSlot({ slotId: it, depth: 0, includeComponentData: true })) as any).data.components
+        .find((x: any) => /ContextMenuItemSource/.test(x.componentType));
+      const cd = await add(it, 'BooleanValueDriver<colorX>');
+      await upd(cd, { TargetField: ref(src.members.Color.id), FalseValue: col(0.8, 0.2, 0.2), TrueValue: col(0.2, 0.8, 0.3) });
+      const vc = await add(it, 'ValueCopy<bool>');
+      await upd(vc, { Source: ref(state), Target: ref((await members(cd)).State.id), WriteBack: b(false) });
     };
     const toggle = async (name: string, start: boolean) => {
       const it = await item(name, col(0.2, 0.8, 0.3));
@@ -284,6 +303,7 @@ async function main() {
       const bt = await add(it, 'ButtonToggle');
       const v = (await members(vf)).Value.id;
       await upd(bt, { TargetValue: ref(v) });
+      await stateColour(it, v);
       return v;
     };
     const accState = await toggle('Accessory', true);
@@ -293,6 +313,22 @@ async function main() {
     const sv = (await members(sf)).Value.id;
     const shift = await add(sl, 'ButtonValueShift<float>');
     await upd(shift, { TargetValue: ref(sv), Delta: f(0.1), Min: f(0), Max: f(1), WrapAround: b(true) });
+    const swapState = await toggle('Body swap', false);
+    // exclusive group in a submenu
+    const hats = await slot(cm, 'Hats');
+    const hatsSrc = await add(hats, 'ContextMenuItemSource');
+    await upd(hatsSrc, { Label: s('Hats'), Color: col(0.37, 0.25, 0.9) });
+    const hatsSub = await add(hats, 'ContextMenuSubmenu');
+    await upd(hatsSub, { ItemsRoot: ref(hats) });
+    const groupItem = async (name: string) => {
+      const it = await item(name, col(0.2, 0.8, 0.3), hats);
+      const vf = await add(it, 'ValueField<bool>');
+      const set = await add(it, 'ButtonValueSet<int>');
+      const state = (await members(vf)).Value.id as string;
+      await stateColour(it, state);
+      return { state, set };
+    };
+    const hatItems = [await groupItem('Hat A'), await groupItem('Hat B')];
 
     // ---- toggle logic
     const logic = await slot(top, 'Toggle logic');
@@ -308,6 +344,30 @@ async function main() {
     await upd(d2, { TargetField: ref(bsEls[0].members.Value.id), FalseValue: f(0), TrueValue: f(1) });
     await copy('bool', shrinkState, (await members(d2)).State.id);
     await copy('float', sv, bsEls[1].members.Value.id);
+    // material swap
+    const mats = (await members(body.smr)).Materials.elements;
+    const mux = await add(logic, 'AssetMultiplexer<[FrooxEngine]FrooxEngine.Material>');
+    await upd(mux, { Target: ref(mats[1].id), Index: { $type: 'int', value: 0 } });
+    await setRefList(mux, 'Assets', [pbsMetal, xiexe]);
+    const d3 = await add(logic, 'BooleanValueDriver<int>');
+    await upd(d3, { TargetField: ref((await members(mux)).Index.id), FalseValue: { $type: 'int', value: 0 }, TrueValue: { $type: 'int', value: 1 } });
+    await copy('bool', swapState, (await members(d3)).State.id);
+    // exclusive group: Hat A on at start (index 0)
+    const group = await add(logic, 'ValueField<int>');
+    await upd(group, { Value: { $type: 'int', value: 0 } });
+    const groupValue = (await members(group)).Value.id;
+        for (const [i, [h, hat]] of ([[hatItems[0], hatA], [hatItems[1], hatB]] as const).entries()) {
+      await upd(h.set, { TargetValue: ref(groupValue), SetValue: { $type: 'int', value: i } });
+      const eq = await add(logic, 'ValueEqualityDriver<int>');
+      await upd(eq, { TargetValue: ref(groupValue), Reference: { $type: 'int', value: i }, Target: ref(h.state) });
+      const sd = await add(logic, 'BooleanValueDriver<int>');
+      await upd(sd, { TargetField: ref((await members(h.set)).SetValue.id), FalseValue: { $type: 'int', value: i }, TrueValue: { $type: 'int', value: -1 } });
+      await copy('bool', h.state, (await members(sd)).State.id);
+      const active = ((await c.getSlot({ slotId: hat.slot, depth: 0 })) as any).data.isActive.id;
+      const ad = await add(logic, 'BooleanValueDriver<bool>');
+      await upd(ad, { TargetField: ref(active), FalseValue: b(false), TrueValue: b(true) });
+      await copy('bool', h.state, (await members(ad)).State.id);
+    }
 
     console.log(JSON.stringify({ root: top, bodyMesh: body.url, accessoryMesh: acc.url, blendShapeWeights: weights.length,
       materials: 6, textures: Object.keys(tex).length, bones: BONES.length }));

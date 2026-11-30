@@ -1,6 +1,6 @@
 # platform mapping
 How VRChat features are converted for Resonite. These are our own rules, meant to be adjusted.
-Resonite type and field names were read live through ResoniteLink (Resonite 2026.11.25.1420, ResoniteLink 0.13.1.0). The formulas are starting values: tune them by testing.
+Resonite type and field names were read live through ResoniteLink (Resonite 2026.11.25.1420, ResoniteLink 0.13.1.0; reference updated in 2026.11.26.1331). The formulas are starting values: tune them by testing.
 Type names below are short; in the package they are `[FrooxEngine]FrooxEngine.<Name>`.
 
 ## variants
@@ -54,7 +54,7 @@ In Resonite a toggle is a menu item that flips a bool, and drivers that follow t
     - shape key -> `DynamicBlendShapeDriver` (matches blendshapes **by name**, so dropped zero-delta keys don't shift anything), its value driven by `BooleanValueDriver<float>` (FalseValue 0, TrueValue 1)
     - material swap on one slot -> `AssetMultiplexer<Material>` on `Materials[i]`, or `MaterialSet` for the whole list
     - several targets from one state -> `ValueMultiDriver<T>`
-- exclusive groups (one of several outfits) -> `BooleanSwitcher` (ActiveIndex)
+- exclusive groups (one of several outfits) -> an index field with an equality driver per item (built below)
 - UV tile discard (Poiyomi) -> Resonite has no tile discard; the hidden part is hidden with its shape key or by turning off its mesh
 
 Built (task 023, `avipack_core::resonite::toggles`), following the reference package:
@@ -72,9 +72,24 @@ Built (task 023, `avipack_core::resonite::toggles`), following the reference pac
   key the mesh doesn't have is left out (`warn-resonite-key-missing`); a toggle with nothing left to drive (all its
   meshes removed in the variant) is not in the menu. In a variant the start states are the variant's
   (`AvatarConfig::starts_on`), actions on a replaced mesh act on its clone
-- **not built yet**: exclusive groups (`warn-resonite-exclusive-group`, built as plain toggles) and material swaps
-  (`warn-resonite-material-swap`): `BooleanSwitcher` and `AssetMultiplexer<Material>` are not in the reference
-  package, so their member names and encodings are unknown until a reference with them is exported
+- state colour: the item is red while off and green while on, a `BooleanValueDriver<colorX>` on its
+  `ContextMenuItemSource.Color` with a `ValueCopy<bool>` from the state, both on the item slot (asked for after the
+  first try in Resonite: no other sign of the state). Sliders stay orange
+- menu size: a menu with more than 8 entries (items and submenus, `toggles::MAX_ENTRIES`) is split into pages, submenus
+  "<menu> (1/n)" of 8 entries each, paged again when there are more than 8 pages (the default rules gave Example 39
+  items in one list)
+- exclusive groups (not `BooleanSwitcher`, which drives a list of bools from an index and has no "none"): a
+  `ValueField<int>` in `Toggle logic` holds the index of the member that is on (-1 none; the first member that starts
+  on). Each member keeps its `ValueField<bool>` state and drivers; a `ValueEqualityDriver<int>` (group == its index)
+  drives that state, and its button is `ButtonValueSet<int>` (sets the group to its index) whose `SetValue` a
+  `BooleanValueDriver<int>` turns to -1 while it is on, so a second press turns it off, as a VRCFury toggle does
+- material swap: an `AssetMultiplexer<Material>` in `Toggle logic` drives the renderer's `Materials` element
+  (`Assets` = the slot's own material, the swap material; a material only a swap uses is added to `Assets/Materials`),
+  its `Index` from a `BooleanValueDriver<int>` (0 / 1) with a `ValueCopy<bool>` from the state. A slot the mesh
+  doesn't have or a material the model doesn't have: left out (`warn-resonite-material-swap`); one slot swapped by
+  two toggles: `warn-resonite-driven-twice`
+- checked in Resonite 2026.11.26.1331 (2026-11-30) on the reference item: the hats are exclusive (a second press turns
+  the hat off), the swap switches the material, the colours follow the state
 
 ## sliders
 A VRChat radial (float parameter 0-1) becomes a Resonite cycling value: each press steps the value, and after the max it wraps back to the min.
@@ -116,9 +131,16 @@ channel holds what, PBS Specular's conversion from metallic) are in generation.m
 OpenGL (Y+), as in Unity.
 
 Built (task 023, `avipack_core::resonite::materials`):
-- blend: no alpha in the base colour file (`OutputFile::alpha_used`) is opaque; with alpha, Blender's blended render
-  methods (`BLENDED`, legacy `BLEND`) are transparent and everything else (dithered, clip, hashed, unknown from
-  FBX) is cutout (`AlphaClip` / `AlphaCutoff` 0.5)
+- blend (`materials::Blend::of`): no alpha in the base colour file (`OutputFile::alpha_used`) is opaque. With alpha,
+  the Unity project's Poiyomi material decides when there is one (`_Mode` 0 opaque, 1 cutout, 9 trans clipping
+  as cutout, the rest transparent). Else transparent only for Blender's blended render methods (`BLENDED`, legacy
+  `BLEND`) **and** an alpha that is really in between (at least 10 % of the pixels between 0.1 and 0.9,
+  `materials::Alpha`); everything else is cutout (`AlphaClip` / `AlphaCutoff` 0.5). Found on the first try in
+  Resonite (2026-11-30): Blender's default render method is blended, so Example's head and body (alpha 0 / 1 except
+  at edges) came out alpha-blended; with culling off (Blender's default, below) the back faces showed through the
+  front ones and the textures looked scrambled
+- culling: Blender's backface culling is off by default, so most materials come out double-sided (`Culling = Off`);
+  correct, only more expensive. A per-material setting may follow
 - tints white; emission colour white when there is an emission map, else the type's default (black)
 - Xiexe: `Metallic` and `Glossiness` 1 when there is a metallic map (Xiexe multiplies the map by them; 0, the
   default, would cancel it), else 0. An outline mask turns outlines on (`Outline = Lit`, width 0.3, black, the

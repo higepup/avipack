@@ -22,14 +22,60 @@ pub enum Blend {
     Transparent,
 }
 
+/// The base colour file's alpha.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alpha {
+    /// No alpha channel (or it is never used).
+    None,
+    /// Mostly fully opaque or fully clear: holes, edges.
+    Binary,
+    /// At least [`PARTIAL_SHARE`] of the pixels are see-through in between (glass, soft fades).
+    Partial,
+}
+
+/// Share of pixels with an alpha between 0.1 and 0.9 from which a base colour counts as [`Alpha::Partial`].
+pub const PARTIAL_SHARE: f32 = 0.1;
+
+impl Alpha {
+    /// Reads the alpha of a PNG; a file that can't be read counts as [`Alpha::Binary`].
+    pub fn of_file(path: &std::path::Path) -> Self {
+        let Ok(img) = image::open(path) else {
+            return Alpha::Binary;
+        };
+        if !img.color().has_alpha() {
+            return Alpha::None;
+        }
+        let img = img.into_rgba8();
+        let total = img.pixels().len().max(1);
+        let partial = img.pixels().filter(|p| (26..=229).contains(&p[3])).count();
+        if partial as f32 / total as f32 >= PARTIAL_SHARE {
+            Alpha::Partial
+        } else {
+            Alpha::Binary
+        }
+    }
+}
+
 impl Blend {
-    /// The rule: no alpha in the base colour file is opaque; with alpha, Blender's blended render methods are
-    /// transparent and every other (dithered, clip, hashed, unknown) is cutout.
-    pub fn of(render_method: RenderMethod, alpha_used: bool) -> Self {
-        match (alpha_used, render_method) {
-            (false, _) => Blend::Opaque,
-            (true, RenderMethod::Blended | RenderMethod::Blend) => Blend::Transparent,
-            (true, _) => Blend::Cutout,
+    /// The rule: no alpha in the base colour file is opaque. With alpha, the Unity project's Poiyomi material
+    /// decides when there is one (`_Mode` 0 opaque, 1 cutout and 9 trans clipping cutout, the rest transparent);
+    /// else transparent only for Blender's blended render methods with an alpha that is really in between
+    /// ([`Alpha::Partial`]), cutout for everything else. Blender's default render method is blended, so it
+    /// alone says little; alpha blending hides depth and shows back faces through front ones.
+    pub fn of(render_method: RenderMethod, alpha: Alpha, unity_mode: Option<f32>) -> Self {
+        if alpha == Alpha::None {
+            return Blend::Opaque;
+        }
+        if let Some(mode) = unity_mode {
+            return match mode.round() as i32 {
+                0 => Blend::Opaque,
+                1 | 9 => Blend::Cutout,
+                _ => Blend::Transparent,
+            };
+        }
+        match (render_method, alpha) {
+            (RenderMethod::Blended | RenderMethod::Blend, Alpha::Partial) => Blend::Transparent,
+            _ => Blend::Cutout,
         }
     }
 }
@@ -178,11 +224,17 @@ impl Materials for RepackMaterials<'_> {
             .material(name, Platform::Resonite)
             .map(|m| m.slots.clone())
             .unwrap_or_default();
-        let alpha_used = slots
+        let alpha = match slots
             .get(&Slot::BaseColor)
             .and_then(|f| self.repack.file(f))
-            .is_some_and(|f| f.alpha_used);
-        let blend = Blend::of(render_method, alpha_used);
+        {
+            Some(f) if f.alpha_used => Alpha::of_file(&f.path),
+            _ => Alpha::None,
+        };
+        let unity_mode = crate::textures::assign::unity_material(self.derived, name)
+            .filter(|m| m.poiyomi)
+            .and_then(|m| m.floats.get("_Mode").copied());
+        let blend = Blend::of(render_method, alpha, unity_mode);
         let mut tex: BTreeMap<Slot, String> = BTreeMap::new();
         for (s, file) in &slots {
             if let Some(id) = self.texture(b, name, file) {
@@ -403,5 +455,52 @@ fn specular_color(map: bool) -> Value {
         color([1.0, 1.0, 1.0, 1.0])
     } else {
         color([0.2, 0.2, 0.2, 1.0])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blend_rule() {
+        let (blended, dithered) = (RenderMethod::Blended, RenderMethod::Dithered);
+        assert_eq!(Blend::of(blended, Alpha::None, None), Blend::Opaque);
+        // Blender's default (blended) with holes only: cutout; really see-through: transparent
+        assert_eq!(Blend::of(blended, Alpha::Binary, None), Blend::Cutout);
+        assert_eq!(Blend::of(blended, Alpha::Partial, None), Blend::Transparent);
+        assert_eq!(Blend::of(dithered, Alpha::Partial, None), Blend::Cutout);
+        // the Unity project's Poiyomi mode wins
+        assert_eq!(Blend::of(blended, Alpha::Partial, Some(0.0)), Blend::Opaque);
+        assert_eq!(Blend::of(blended, Alpha::Partial, Some(9.0)), Blend::Cutout);
+        assert_eq!(
+            Blend::of(dithered, Alpha::Binary, Some(3.0)),
+            Blend::Transparent
+        );
+        assert_eq!(Blend::of(dithered, Alpha::None, Some(3.0)), Blend::Opaque);
+    }
+
+    #[test]
+    fn alpha_of_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let save = |name: &str, f: &dyn Fn(u32) -> u8| {
+            let p = dir.path().join(name);
+            image::RgbaImage::from_fn(10, 10, |x, y| image::Rgba([0, 0, 0, f(y * 10 + x)]))
+                .save(&p)
+                .unwrap();
+            p
+        };
+        // 5 % in between: holes and edges
+        let edges = save("edges.png", &|i| match i {
+            0..=4 => 128,
+            5..=30 => 0,
+            _ => 255,
+        });
+        assert_eq!(Alpha::of_file(&edges), Alpha::Binary);
+        let glass = save("glass.png", &|i| if i < 20 { 100 } else { 255 });
+        assert_eq!(Alpha::of_file(&glass), Alpha::Partial);
+        let rgb = dir.path().join("rgb.png");
+        image::RgbImage::new(2, 2).save(&rgb).unwrap();
+        assert_eq!(Alpha::of_file(&rgb), Alpha::None);
     }
 }

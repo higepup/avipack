@@ -49,13 +49,12 @@ pub mod codes {
     pub const PREFIX: &str = "warn-resonite-";
     /// A repacked texture file can't be read; the material slot stays empty. Args: `material`, `file`, `detail`.
     pub const TEXTURE_UNREADABLE: &str = "warn-resonite-texture-unreadable";
-    /// A toggle's material swap is not built for Resonite yet. Args: `toggle`, `mesh`.
+    /// A toggle's material swap names a slot the mesh doesn't have or a material that isn't in the model; it is
+    /// left out. Args: `toggle`, `mesh`, `slot`, `material`.
     pub const MATERIAL_SWAP: &str = "warn-resonite-material-swap";
-    /// A toggle's exclusive group is not built for Resonite yet: it is an independent toggle. Args: `toggle`,
-    /// `group`.
-    pub const EXCLUSIVE_GROUP: &str = "warn-resonite-exclusive-group";
-    /// Two toggles drive the same mesh or shape key: only the first is built for it. Args: `toggle`, `mesh`,
-    /// `target` (the key; empty for the mesh itself), `kind` (`mesh` / `key`).
+    /// Two toggles drive the same mesh, shape key or material slot: only the first is built for it. Args:
+    /// `toggle`, `mesh`, `target` (the key or slot number; empty for the mesh itself), `kind` (`mesh` / `key` /
+    /// `material`).
     pub const DRIVEN_TWICE: &str = "warn-resonite-driven-twice";
     /// A toggle's shape key is not on the mesh. Args: `toggle`, `mesh`, `key`.
     pub const KEY_MISSING: &str = "warn-resonite-key-missing";
@@ -72,7 +71,6 @@ pub mod codes {
     pub const ALL: &[&str] = &[
         TEXTURE_UNREADABLE,
         MATERIAL_SWAP,
-        EXCLUSIVE_GROUP,
         DRIVEN_TWICE,
         KEY_MISSING,
         BONE_MISSING,
@@ -524,8 +522,21 @@ pub fn build_avatar(
 ) -> Built {
     let mut mats = materials::RepackMaterials::new(config, sources.derived, sources.repack);
     let mut built = build(model, config, planned, &mut mats);
-    built.warnings.append(&mut mats.warnings);
     let (items, mut w) = toggles::resolve(config, sources.derived, planned.variant, &built);
+    // a material only a swap shows is made here
+    for it in &items {
+        for t in &it.targets {
+            if let toggles::Target::Material { material, .. } = t
+                && !built.materials.contains_key(&Some(material.clone()))
+            {
+                let parent = built.builder.materials_slot();
+                let slot = built.builder.tree.add_slot(parent, material);
+                let id = mats.material(&mut built.builder, slot, Some(material));
+                built.materials.insert(Some(material.clone()), id);
+            }
+        }
+    }
+    built.warnings.append(&mut mats.warnings);
     built.warnings.append(&mut w);
     let label = if config.name.trim().is_empty() {
         "Avatar"
