@@ -19,6 +19,7 @@ use egui_kittest::kittest::{NodeT, Queryable, by};
 
 use super::AvipackApp;
 use crate::derive::StubDeriver;
+use crate::generate::StubGenerator;
 use crate::state::{AppState, ProjectTab};
 use crate::views::ViewId;
 
@@ -46,6 +47,9 @@ fn app(dir: &Path) -> AvipackApp {
     let mut state = AppState::with_storage(Some(storage));
     state.set_deriver(Arc::new(StubDeriver {
         tool_step: Duration::from_millis(5),
+    }));
+    state.set_generator(Arc::new(StubGenerator {
+        step: Duration::from_millis(5),
     }));
     AvipackApp::with_state(state)
 }
@@ -983,4 +987,178 @@ fn an_excluded_toggle_keeps_its_start_state() {
     project_menu(&mut h, "Reset avatar setup…");
     click(&mut h, "Yes, start over");
     assert!(saved_config(&h).own_toggles.resonite);
+}
+
+#[test]
+fn build_tab_writes_the_packages_and_asks_before_replacing() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    let mut h = derived_project(dir.path(), &[]);
+    // Not read yet: nothing to build.
+    tab(&mut h, "Build");
+    assert!(!h.state().state.can_build());
+    read_inputs(&mut h);
+    h.state_mut().state.set_output_dir(out.clone());
+    tab(&mut h, "Build");
+    h.run_steps(2);
+    assert!(h.query_by_label(&out.display().to_string()).is_some());
+    for f in ["Example.unitypackage", "Example.resonitepackage"] {
+        assert!(h.query_by_label(f).is_some(), "{f} listed");
+    }
+    assert!(h.query_by_label("Choose folder…").is_some());
+    snapshot(&mut h, "build-1-ready");
+
+    click(&mut h, "Build packages");
+    assert!(h.state().state.job.is_some());
+    finish_job(&mut h);
+    assert!(out.join("Example.unitypackage").is_file());
+    assert!(out.join("Example.resonitepackage").is_file());
+    assert!(h.query_by_label("Last build").is_some());
+    assert!(h.query_by_label("√ Example.unitypackage").is_some());
+    // The export's counts are saved with the derived data; the build's warnings join the messages.
+    let open = h.state().state.project.as_ref().unwrap();
+    assert!(!open.derived.as_ref().unwrap().exported_meshes.is_empty());
+    let json = std::fs::read_to_string(
+        dir.path()
+            .join("data/projects")
+            .join(open.project.id().as_str())
+            .join("derived.json"),
+    )
+    .unwrap();
+    assert!(json.contains("exportedMeshes"));
+    open_messages(&mut h);
+    assert!(
+        h.query_by_label_contains("Collider Floor is a plane")
+            .is_some(),
+        "the build's warning is listed"
+    );
+    // Both files are there now: marked, and the next build asks first.
+    assert_eq!(h.query_all_by_label("replaced").count(), 2);
+    snapshot(&mut h, "build-2-done");
+    let before = std::fs::metadata(out.join("Example.unitypackage"))
+        .unwrap()
+        .modified()
+        .unwrap();
+    click(&mut h, "Build packages");
+    assert!(h.state().state.job.is_none());
+    assert!(h.query_by_label("Replace 2 files?").is_some());
+    snapshot(&mut h, "build-3-replace");
+    click(&mut h, "Cancel");
+    assert!(h.state().state.dialog.is_none());
+    assert!(h.state().state.job.is_none());
+    std::thread::sleep(Duration::from_millis(20));
+    click(&mut h, "Build packages");
+    click(&mut h, "Replace and build");
+    finish_job(&mut h);
+    let after = std::fs::metadata(out.join("Example.unitypackage"))
+        .unwrap()
+        .modified()
+        .unwrap();
+    assert!(after > before, "replaced after the yes");
+
+    // Validation shows what the build comes out as.
+    tab(&mut h, "Validation");
+    for l in ["Hierarchy", "Context menu", "Dependencies", "Meshes"] {
+        assert!(h.query_all_by_label(l).count() >= 1, "{l}");
+    }
+    assert!(h.query_by_label("not built yet").is_none());
+    snapshot(&mut h, "build-4-validation");
+
+    // Changed inputs: read them again before building.
+    let tex = dir.path().join("Body_BaseColor.png");
+    image::RgbaImage::new(4, 4).save(&tex).unwrap();
+    drop_files(&mut h, &[tex]);
+    tab(&mut h, "Build");
+    assert!(!h.state().state.can_build());
+    assert!(
+        h.query_by_label("The inputs changed: read the files again first.")
+            .is_some()
+    );
+}
+
+/// The whole run on a real model through the window, with the real derive and generation (Blender, no
+/// Painter): `AVIPACK_LIVE_MODEL=<model> [AVIPACK_LIVE_TEXTURES=<file or folder>]
+/// cargo test -p avipack live_full_run -- --ignored --nocapture`. Storage and output in a temp folder; the inputs
+/// are only read.
+#[test]
+#[ignore = "needs Blender and a model (AVIPACK_LIVE_MODEL)"]
+fn live_full_run() {
+    let Some(model) = std::env::var_os("AVIPACK_LIVE_MODEL").map(PathBuf::from) else {
+        eprintln!("skipped: AVIPACK_LIVE_MODEL not set");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    let mut app = app(dir.path());
+    app.state.set_deriver(crate::derive::default_deriver());
+    app.state
+        .set_generator(crate::generate::default_generator());
+    app.state.settings.never_launch_painter = true;
+    let mut h = harness(app);
+    h.run_steps(2);
+    h.state_mut().state.create_project("Live test");
+    h.run_steps(1);
+    let mut files = vec![model];
+    files.extend(std::env::var_os("AVIPACK_LIVE_TEXTURES").map(PathBuf::from));
+    drop_files(&mut h, &files);
+    let read = |h: &mut Harness<'_, AvipackApp>| {
+        tab(h, "Inputs");
+        click(h, "Read files");
+        let start = Instant::now();
+        while h.state().state.job.is_some() {
+            assert!(start.elapsed() < Duration::from_secs(1800));
+            std::thread::sleep(Duration::from_millis(100));
+            h.step();
+        }
+        h.run_steps(2);
+    };
+    let started = Instant::now();
+    read(&mut h);
+    eprintln!("derive: {:?}", started.elapsed());
+    if let Some(s) = &h.state().state.status {
+        eprintln!("status: {:?}", s.message);
+    }
+    h.state_mut().state.set_output_dir(out.clone());
+    tab(&mut h, "Build");
+    let started = Instant::now();
+    click(&mut h, "Build packages");
+    let mut last = String::new();
+    while h.state().state.job.is_some() {
+        assert!(started.elapsed() < Duration::from_secs(3600));
+        std::thread::sleep(Duration::from_millis(200));
+        h.step();
+        if let Some(j) = &h.state().state.job {
+            let t = h.state().state.text(&j.progress.step);
+            if t != last {
+                eprintln!("  {:?} {t}", started.elapsed());
+                last = t;
+            }
+        }
+    }
+    h.run_steps(2);
+    eprintln!("build: {:?}", started.elapsed());
+    let state = &h.state().state;
+    if let Some(s) = &state.status {
+        eprintln!("status: {}", state.text(&s.message));
+    }
+    let r = state
+        .project
+        .as_ref()
+        .unwrap()
+        .last_build
+        .clone()
+        .expect("the build finished");
+    for f in &r.files {
+        eprintln!("{} {}", f.path.display(), f.size);
+    }
+    for w in &r.warnings {
+        eprintln!("warning: {} {:?}", w.code, w.args);
+    }
+    assert!(r.files.iter().all(|f| f.path.is_file() && f.size > 0));
+    let planned = state.build_outputs();
+    assert_eq!(r.files.len(), planned.len());
+    tab(&mut h, "Validation");
+    snapshot(&mut h, "live-validation");
+    tab(&mut h, "Build");
+    snapshot(&mut h, "live-build");
 }

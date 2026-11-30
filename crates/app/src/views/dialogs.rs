@@ -17,6 +17,7 @@ enum Answer {
     Rename(String),
     Reset,
     Delete,
+    Replace,
 }
 
 impl View for Dialogs {
@@ -81,6 +82,35 @@ impl View for Dialogs {
                             }
                         });
                     }
+                    Dialog::Replace(files) => {
+                        let mut args = FluentArgs::new();
+                        args.set("count", files.len());
+                        ui.label(
+                            RichText::new(state.i18n.tr_args("build-replace-title", &args))
+                                .strong(),
+                        );
+                        ui.add_space(m.section_gap / 2.0);
+                        for f in files.iter().take(8) {
+                            ui.label(RichText::new(f.display().to_string()).color(p.muted));
+                        }
+                        if files.len() > 8 {
+                            let mut args = FluentArgs::new();
+                            args.set("count", files.len() - 8);
+                            ui.label(
+                                RichText::new(state.i18n.tr_args("build-replace-more", &args))
+                                    .color(p.muted),
+                            );
+                        }
+                        ui.add_space(m.section_gap);
+                        ui.horizontal(|ui| {
+                            if widgets::primary(ui, true, tr("build-replace-ok")).clicked() {
+                                answer = Some(Answer::Replace);
+                            }
+                            if widgets::button(ui, tr("dialog-cancel")).clicked() {
+                                answer = Some(Answer::Cancel);
+                            }
+                        });
+                    }
                     Dialog::Delete => {
                         let mut args = FluentArgs::new();
                         args.set("name", name.clone());
@@ -118,6 +148,7 @@ impl View for Dialogs {
                     Answer::Rename(n) => state.rename_project(&n),
                     Answer::Reset => state.fill_config_from_defaults(),
                     Answer::Delete => state.delete_project(),
+                    Answer::Replace => state.start_build(Some(ui.ctx().clone()), true),
                 }
             }
         }
