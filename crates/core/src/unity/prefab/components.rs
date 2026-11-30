@@ -1,0 +1,471 @@
+//! The components the prefabs add, written as the VRChat SDK 3.10.6 and VRCFury 1.1526.0 serialize them
+//! (doc/unity_formats.md, components; the field lists are copied from the reference avatar Unity wrote,
+//! `tests/fixtures/unity2022-reference`).
+
+use std::fmt::Write as _;
+
+use super::{Obj, Target, num};
+use crate::config::{ColliderShape, PhysBoneSettings};
+use crate::unity::UnityGuid;
+use crate::unity::meta::yaml_str;
+use crate::unity::poiyomi::MATERIAL_FILE_ID;
+
+/// A MonoBehaviour's script (`m_Script`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Script {
+    pub file_id: i64,
+    pub guid: &'static str,
+}
+
+impl Script {
+    /// `{fileID: .., guid: .., type: 3}`.
+    pub fn reference(&self) -> String {
+        format!("{{fileID: {}, guid: {}, type: 3}}", self.file_id, self.guid)
+    }
+}
+
+/// `VRC.SDK3.Avatars.Components.VRCAvatarDescriptor` in `VRCSDK3A.dll`.
+pub const DESCRIPTOR_SCRIPT: Script = Script {
+    file_id: 542108242,
+    guid: "67cc4cb7839cd3741b63733d5adf0442",
+};
+/// `VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone` in `VRC.SDK3.Dynamics.PhysBone.dll`.
+pub const PHYSBONE_SCRIPT: Script = Script {
+    file_id: 1661641543,
+    guid: "2a2c05204084d904aa4945ccff20d8e5",
+};
+/// `VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBoneCollider`, same DLL.
+pub const COLLIDER_SCRIPT: Script = Script {
+    file_id: -1631200402,
+    guid: "2a2c05204084d904aa4945ccff20d8e5",
+};
+/// `VF.Model.VRCFury` in `VRCFury.cs`.
+pub const VRCFURY_SCRIPT: Script = Script {
+    file_id: 11500000,
+    guid: "d9e94e501a2d4c95bff3d5601013d923",
+};
+/// The VRCFury version the components are written for (`vrcfuryVersion`).
+pub const VRCFURY_VERSION: &str = "1.1526.0";
+/// The Unity version VRCFury records (`unityVersion`); one package serves 2022.3 and Unity 6.
+pub const SCRIPT_UNITY_VERSION: &str = "2022.3.22f1";
+
+/// One component of a prefab, compared between the Base and a variant by its content.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Component {
+    /// What the component is (its id is made from it).
+    pub key: String,
+    /// The GameObject it sits on.
+    pub owner: Obj,
+    pub data: Data,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Data {
+    Descriptor(Box<Descriptor>),
+    PhysBone(PhysBone),
+    Collider(Collider),
+    Toggle(VrcToggle),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Descriptor {
+    /// View position in the root's space.
+    pub view: [f32; 3],
+    /// Face mesh and the 15 viseme keys (`None` = not set).
+    pub visemes: Option<(String, [Option<String>; 15])>,
+    /// Left and right eye bones.
+    pub eyes: Option<(String, String)>,
+    /// Mesh with the eyelid keys and the blendshape indices of blink, looking up, looking down (-1 = none).
+    pub eyelids: Option<(String, [i32; 3])>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PhysBone {
+    pub root: String,
+    pub ignored: Vec<String>,
+    pub settings: PhysBoneSettings,
+    /// Keys of the collider components.
+    pub colliders: Vec<String>,
+    pub endpoint: [f32; 3],
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Collider {
+    pub shape: ColliderShape,
+    pub offset: [f32; 3],
+}
+
+/// A VRCFury Toggle (a slider is a toggle with `slider: 1`).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct VrcToggle {
+    /// Menu path.
+    pub name: String,
+    pub saved: bool,
+    pub slider: bool,
+    pub default_on: bool,
+    pub default_slider: f32,
+    pub exclusive: Option<String>,
+    pub actions: Vec<Action>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Action {
+    /// `ObjectToggleAction`: turn the mesh on (or off) while the toggle is on.
+    Object { mesh: String, on: bool },
+    /// `BlendShapeAction` on one renderer, weight 0-100.
+    BlendShape {
+        mesh: String,
+        key: String,
+        value: f32,
+    },
+    /// `MaterialAction`: swap one slot.
+    Material {
+        mesh: String,
+        index: usize,
+        guid: UnityGuid,
+    },
+    /// `MaterialPropertyAction`, a float (Poiyomi UV tile discard).
+    Property {
+        mesh: String,
+        property: String,
+        value: f32,
+    },
+}
+
+type Refs<'r> = dyn FnMut(&Target) -> String + 'r;
+
+const CURVE_EMPTY: &str = "    serializedVersion: 2\n    m_Curve: []\n    m_PreInfinity: 2\n    m_PostInfinity: 2\n    m_RotationOrder: 4\n";
+
+impl Component {
+    pub fn script(&self) -> Script {
+        match self.data {
+            Data::Descriptor(_) => DESCRIPTOR_SCRIPT,
+            Data::PhysBone(_) => PHYSBONE_SCRIPT,
+            Data::Collider(_) => COLLIDER_SCRIPT,
+            Data::Toggle(_) => VRCFURY_SCRIPT,
+        }
+    }
+
+    /// The fields after `m_EditorClassIdentifier`. `r` gives the `{fileID: ..}` of a target in the file; `rid`
+    /// is the first VRCFury reference id.
+    pub fn yaml(&self, r: &mut Refs<'_>, rid: i64) -> String {
+        match &self.data {
+            Data::Descriptor(d) => descriptor(d, r),
+            Data::PhysBone(p) => physbone(p, r),
+            Data::Collider(c) => collider(c),
+            Data::Toggle(t) => toggle(t, r, rid),
+        }
+    }
+}
+
+fn vec3(v: [f32; 3]) -> String {
+    format!("{{x: {}, y: {}, z: {}}}", num(v[0]), num(v[1]), num(v[2]))
+}
+
+fn bool01(b: bool) -> u8 {
+    u8::from(b)
+}
+
+fn descriptor(d: &Descriptor, r: &mut Refs<'_>) -> String {
+    let mut s = String::new();
+    let (lip_sync, viseme_mesh) = match &d.visemes {
+        Some((mesh, _)) => (3, r(&Target::Renderer(mesh.clone()))),
+        None => (0, "{fileID: 0}".to_owned()),
+    };
+    let _ = write!(
+        s,
+        "  Name: \n  ViewPosition: {}\n  Animations: 0\n  ScaleIPD: 1\n  lipSync: {lip_sync}\n  \
+         lipSyncJawBone: {{fileID: 0}}\n  lipSyncJawClosed: {{x: 0, y: 0, z: 0, w: 1}}\n  \
+         lipSyncJawOpen: {{x: 0, y: 0, z: 0, w: 1}}\n  VisemeSkinnedMesh: {viseme_mesh}\n  \
+         MouthOpenBlendShapeName: Facial_Blends.Jaw_Down\n",
+        vec3(d.view)
+    );
+    match &d.visemes {
+        Some((_, names)) => {
+            s.push_str("  VisemeBlendShapes:\n");
+            for n in names {
+                let _ = writeln!(s, "  - {}", yaml_str(n.as_deref().unwrap_or("-none-")));
+            }
+        }
+        None => s.push_str("  VisemeBlendShapes: []\n"),
+    }
+    let (left, right) = match &d.eyes {
+        Some((l, rr)) => (
+            r(&Target::Transform(Obj::Bone(l.clone()))),
+            r(&Target::Transform(Obj::Bone(rr.clone()))),
+        ),
+        None => ("{fileID: 0}".to_owned(), "{fileID: 0}".to_owned()),
+    };
+    let _ = write!(
+        s,
+        "  unityVersion: \n  portraitCameraPositionOffset: {{x: 0, y: 0, z: 0}}\n  \
+         portraitCameraRotationOffset: {{x: 0, y: 1, z: 0, w: -0.00000004371139}}\n  networkIDs: []\n  \
+         customExpressions: 0\n  expressionsMenu: {{fileID: 0}}\n  expressionParameters: {{fileID: 0}}\n  \
+         enableEyeLook: {}\n  customEyeLookSettings:\n    eyeMovement:\n      confidence: 0.5\n      excitement: 0.5\n    \
+         eyeGazeMode: 0\n    leftEye: {left}\n    rightEye: {right}\n",
+        bool01(d.eyes.is_some())
+    );
+    let pair = "      linked: 1\n      left: {x: 0, y: 0, z: 0, w: 0}\n      right: {x: 0, y: 0, z: 0, w: 0}\n";
+    for k in [
+        "eyesLookingStraight",
+        "eyesLookingUp",
+        "eyesLookingDown",
+        "eyesLookingLeft",
+        "eyesLookingRight",
+    ] {
+        let _ = write!(s, "    {k}:\n{pair}");
+    }
+    let (eyelid_type, eyelid_mesh, packed) = match &d.eyelids {
+        Some((mesh, idx)) => (
+            2,
+            r(&Target::Renderer(mesh.clone())),
+            idx.iter()
+                .map(|i| {
+                    i.to_le_bytes()
+                        .iter()
+                        .map(|b| format!("{b:02x}"))
+                        .collect::<String>()
+                })
+                .collect::<String>(),
+        ),
+        None => (0, "{fileID: 0}".to_owned(), String::new()),
+    };
+    let _ = write!(
+        s,
+        "    eyelidType: {eyelid_type}\n    upperLeftEyelid: {{fileID: 0}}\n    upperRightEyelid: {{fileID: 0}}\n    \
+         lowerLeftEyelid: {{fileID: 0}}\n    lowerRightEyelid: {{fileID: 0}}\n"
+    );
+    let lid = "        linked: 1\n        left: {x: 0, y: 0, z: 0, w: 0}\n        right: {x: 0, y: 0, z: 0, w: 0}\n";
+    for k in [
+        "eyelidsDefault",
+        "eyelidsClosed",
+        "eyelidsLookingUp",
+        "eyelidsLookingDown",
+    ] {
+        let _ = write!(s, "    {k}:\n      upper:\n{lid}      lower:\n{lid}");
+    }
+    let _ = write!(
+        s,
+        "    eyelidsSkinnedMesh: {eyelid_mesh}\n    eyelidsBlendshapes: {packed}\n  customizeAnimationLayers: 0\n  \
+         baseAnimationLayers: []\n  specialAnimationLayers: []\n  AnimationPreset: {{fileID: 0}}\n  \
+         animationHashSet: []\n  autoFootsteps: 1\n  autoLocomotion: 1\n"
+    );
+    for c in [
+        "head",
+        "torso",
+        "footR",
+        "footL",
+        "handR",
+        "handL",
+        "fingerIndexL",
+        "fingerMiddleL",
+        "fingerRingL",
+        "fingerLittleL",
+        "fingerIndexR",
+        "fingerMiddleR",
+        "fingerRingR",
+        "fingerLittleR",
+    ] {
+        let _ = write!(
+            s,
+            "  collider_{c}:\n    isMirrored: 1\n    state: 0\n    transform: {{fileID: 0}}\n    radius: 0\n    \
+             height: 0\n    position: {{x: 0, y: 0, z: 0}}\n    rotation: {{x: 0, y: 0, z: 0, w: 1}}\n"
+        );
+    }
+    s.push_str(
+        "  enableFaceTracking: 0\n  useAllTrackingKeys: 0\n  faceTrackingMeshes: []\n  \
+         faceTrackingBlendshapesSetList: []\n  faceTrackingParameterBehaviors: []\n  visemeDampenMode: 0\n  \
+         visemeDampenAmount: 0\n",
+    );
+    s
+}
+
+fn physbone(p: &PhysBone, r: &mut Refs<'_>) -> String {
+    let v = &p.settings;
+    let mut s = String::from(
+        "  foldout_transforms: 1\n  foldout_forces: 1\n  foldout_collision: 1\n  foldout_stretchsquish: 1\n  \
+         foldout_limits: 1\n  foldout_grabpose: 1\n  foldout_options: 1\n  foldout_gizmos: 0\n  version: 1\n  \
+         integrationType: 0\n",
+    );
+    let _ = writeln!(
+        s,
+        "  rootTransform: {}",
+        r(&Target::Transform(Obj::Bone(p.root.clone())))
+    );
+    if p.ignored.is_empty() {
+        s.push_str("  ignoreTransforms: []\n");
+    } else {
+        s.push_str("  ignoreTransforms:\n");
+        for b in &p.ignored {
+            let _ = writeln!(s, "  - {}", r(&Target::Transform(Obj::Bone(b.clone()))));
+        }
+    }
+    let _ = write!(
+        s,
+        "  ignoreOtherPhysBones: 1\n  endpointPosition: {}\n  multiChildType: 0\n",
+        vec3(p.endpoint)
+    );
+    let value = |s: &mut String, name: &str, x: f32| {
+        let _ = write!(s, "  {name}: {}\n  {name}Curve:\n{CURVE_EMPTY}", num(x));
+    };
+    value(&mut s, "pull", v.pull);
+    value(&mut s, "spring", v.spring);
+    value(&mut s, "stiffness", v.stiffness);
+    value(&mut s, "gravity", v.gravity);
+    value(&mut s, "gravityFalloff", 0.0);
+    s.push_str("  immobileType: 0\n");
+    value(&mut s, "immobile", 0.0);
+    // own hands (and others') may touch the chain only with self collision; colliders always act
+    let (collision, self_filter) = if v.allow_self_collision {
+        (1, 1)
+    } else {
+        (2, 0)
+    };
+    let _ = write!(
+        s,
+        "  allowCollision: {collision}\n  collisionFilter:\n    allowSelf: {self_filter}\n    allowOthers: 1\n    \
+         contentTypes: -1\n"
+    );
+    value(&mut s, "radius", v.radius);
+    if p.colliders.is_empty() {
+        s.push_str("  colliders: []\n");
+    } else {
+        s.push_str("  colliders:\n");
+        for c in &p.colliders {
+            let _ = writeln!(s, "  - {}", r(&Target::Component(c.clone())));
+        }
+    }
+    s.push_str("  limitType: 0\n");
+    value(&mut s, "maxAngleX", 45.0);
+    value(&mut s, "maxAngleZ", 45.0);
+    let _ = write!(
+        s,
+        "  limitRotation: {{x: 0, y: 0, z: 0}}\n  limitRotationXCurve:\n{CURVE_EMPTY}  limitRotationYCurve:\n\
+         {CURVE_EMPTY}  limitRotationZCurve:\n{CURVE_EMPTY}"
+    );
+    let _ = write!(
+        s,
+        "  allowGrabbing: {}\n  grabFilter:\n    allowSelf: 1\n    allowOthers: 1\n    contentTypes: -1\n  \
+         allowPosing: 1\n  poseFilter:\n    allowSelf: 1\n    allowOthers: 1\n    contentTypes: -1\n  \
+         snapToHand: 0\n  grabMovement: 0.5\n",
+        bool01(v.allow_grabbing)
+    );
+    value(&mut s, "maxStretch", v.max_stretch);
+    value(&mut s, "maxSquish", 0.0);
+    value(&mut s, "stretchMotion", 0.0);
+    s.push_str(
+        "  isAnimated: 0\n  resetWhenDisabled: 0\n  parameter: \n  showGizmos: 1\n  boneOpacity: 0.5\n  \
+         limitOpacity: 0.5\n",
+    );
+    s
+}
+
+fn collider(c: &Collider) -> String {
+    let (shape, radius, height) = match c.shape {
+        ColliderShape::Sphere { radius } => (0, radius, 0.0),
+        ColliderShape::Capsule { radius, height } => (1, radius, height),
+        ColliderShape::Plane => (2, 0.0, 0.0),
+    };
+    format!(
+        "  rootTransform: {{fileID: 0}}\n  shapeType: {shape}\n  insideBounds: 0\n  radius: {}\n  height: {}\n  \
+         position: {}\n  rotation: {{x: 0, y: 0, z: 0, w: 1}}\n  bonesAsSpheres: 0\n  globalCollision: 0\n  \
+         globalCollisionAllowSelf: 1\n  globalCollisionAllowOthers: 1\n  globalCollisionFlags: 0\n  \
+         _globalCollisionSerializationVersion: 1\n",
+        num(radius),
+        num(height),
+        vec3(c.offset)
+    )
+}
+
+const ACTION_FLAGS: &str = "        desktopActive: 0\n        androidActive: 0\n        localOnly: 0\n        remoteOnly: 0\n";
+
+fn toggle(t: &VrcToggle, r: &mut Refs<'_>, rid: i64) -> String {
+    let mut s = format!(
+        "  version: 3\n  unityVersion: {SCRIPT_UNITY_VERSION}\n  vrcfuryVersion: {VRCFURY_VERSION}\n  \
+         somethingIsBroken: 0\n  config:\n    features: []\n  content:\n    rid: {rid}\n  references:\n    \
+         version: 2\n    RefIds:\n    - rid: {rid}\n      type: {{class: Toggle, ns: VF.Model.Feature, asm: VRCFury}}\n      \
+         data:\n        version: 3\n        name: {}\n        state:\n          actions:\n",
+        yaml_str(&t.name)
+    );
+    for i in 0..t.actions.len() {
+        let _ = writeln!(s, "          - rid: {}", rid + 1 + i as i64);
+    }
+    let (enable_tag, tag) = match &t.exclusive {
+        Some(tag) => (1, yaml_str(tag)),
+        None => (0, String::new()),
+    };
+    let _ = write!(
+        s,
+        "        saved: {}\n        slider: {}\n        sliderBitWidthOverride: 0\n        sliderInactiveAtZero: 0\n        \
+         securityEnabled: 0\n        defaultOn: {}\n        includeInRest: 0\n        exclusiveOffState: 0\n        \
+         enableExclusiveTag: {enable_tag}\n        exclusiveTag: {tag}\n        resetPhysbones: []\n        \
+         hasExitTime: 0\n        enableIcon: 0\n        icon:\n          version: 1\n          fileID: 0\n          \
+         guid: \n          id: \n          objRef: {{fileID: 0}}\n        enableDriveGlobalParam: 0\n        \
+         driveGlobalParam: \n        separateLocal: 0\n        localState:\n          actions: []\n        \
+         hasTransition: 0\n        transitionStateIn:\n          actions: []\n        transitionStateOut:\n          \
+         actions: []\n        transitionTimeIn: 0\n        transitionTimeOut: 0\n        localTransitionStateIn:\n          \
+         actions: []\n        localTransitionStateOut:\n          actions: []\n        localTransitionTimeIn: 0\n        \
+         localTransitionTimeOut: 0\n        simpleOutTransition: 1\n        defaultSliderValue: {}\n        \
+         useGlobalParam: 0\n        globalParam: \n        holdButton: 0\n        invertRestLogic: 0\n        \
+         expandIntoTransition: 1\n",
+        bool01(t.saved),
+        bool01(t.slider),
+        bool01(t.default_on),
+        num(t.default_slider),
+    );
+    for (i, a) in t.actions.iter().enumerate() {
+        let id = rid + 1 + i as i64;
+        let (class, version, fields) = match a {
+            Action::Object { mesh, on } => (
+                "ObjectToggleAction",
+                1,
+                format!(
+                    "        obj: {}\n        mode: {}\n",
+                    r(&Target::Go(Obj::Mesh(mesh.clone()))),
+                    if *on { 0 } else { 1 }
+                ),
+            ),
+            Action::BlendShape { mesh, key, value } => (
+                "BlendShapeAction",
+                0,
+                format!(
+                    "        blendShape: {}\n        blendShapeValue: {}\n        renderer: {}\n        allRenderers: 0\n",
+                    yaml_str(key),
+                    num(*value),
+                    r(&Target::Renderer(mesh.clone()))
+                ),
+            ),
+            Action::Material { mesh, index, guid } => (
+                "MaterialAction",
+                1,
+                format!(
+                    "        obj: {{fileID: 0}}\n        renderer: {}\n        materialIndex: {index}\n        mat:\n          \
+                     version: 1\n          fileID: 0\n          guid: \n          id: \n          objRef: {{fileID: \
+                     {MATERIAL_FILE_ID}, guid: {guid}, type: 2}}\n",
+                    r(&Target::Renderer(mesh.clone()))
+                ),
+            ),
+            Action::Property {
+                mesh,
+                property,
+                value,
+            } => (
+                "MaterialPropertyAction",
+                2,
+                format!(
+                    "        renderer: {{fileID: 0}}\n        renderer2: {}\n        affectAllMeshes: 0\n        \
+                     propertyName: {property}\n        propertyType: 0\n        value: {}\n        \
+                     valueVector: {{x: 0, y: 0, z: 0, w: 0}}\n        valueColor: {{r: 1, g: 1, b: 1, a: 1}}\n",
+                    r(&Target::Go(Obj::Mesh(mesh.clone()))),
+                    num(*value)
+                ),
+            ),
+        };
+        let _ = write!(
+            s,
+            "    - rid: {id}\n      type: {{class: {class}, ns: VF.Model.StateAction, asm: VRCFury}}\n      data:\n        \
+             version: {version}\n{ACTION_FLAGS}{fields}"
+        );
+    }
+    s
+}

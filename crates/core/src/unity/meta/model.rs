@@ -8,6 +8,7 @@ use super::yaml_str;
 use crate::derived::{ModelData, Severity, Warning};
 use crate::model::export::ExportedArmature;
 use crate::unity::Meta;
+use crate::unity::model_ids::{FbxObject, FbxObjects};
 
 /// fileID of the model prefab inside an imported FBX (`{fileID: 100100000, guid: <fbx>, type: 3}`), the source
 /// of the avatar prefab (task 019).
@@ -32,10 +33,12 @@ pub struct ModelImport {
     pub rig: Rig,
     /// Scale factor on top of the file's units. The FBX is exported in metres (doc/generation.md), so 1.
     pub global_scale: f32,
-    /// Mesh Read/Write enabled (costs memory; nothing in the avatar needs it so far).
+    /// Mesh Read/Write enabled. The VRChat SDK refuses to build an avatar whose meshes are not readable.
     pub readable: bool,
     /// The rest pose (`humanDescription.skeleton`); a humanoid rig needs it ([`Self::with_rest_pose`]).
     pub skeleton: Vec<SkeletonBone>,
+    /// `internalIDToNameTable`: every object of the model but the root with its id ([`Self::with_name_table`]).
+    pub name_table: Vec<FbxObject>,
 }
 
 impl ModelImport {
@@ -61,8 +64,9 @@ impl ModelImport {
             Self {
                 rig,
                 global_scale: 1.0,
-                readable: false,
+                readable: true,
                 skeleton: Vec::new(),
+                name_table: Vec::new(),
             },
             warnings,
         )
@@ -77,14 +81,23 @@ impl ModelImport {
         }
         self
     }
+
+    /// Lists the model's objects in the name table, with the ids the prefabs reference them by
+    /// (`unity::model_ids`).
+    pub fn with_name_table(mut self, objects: &FbxObjects) -> Self {
+        self.name_table = objects.name_table().to_vec();
+        self
+    }
 }
 
 /// The `.meta` importer settings of the FBX.
 ///
 /// - materials: not imported (`materialImportMode: 0`); the prefab sets the Poiyomi materials on the renderers
 /// - blendshapes imported, blendshape normals not (`None`, smaller meshes; the visemes and toggles look the same)
-/// - file units used, no axis baking, hierarchy kept, fileIDs from the object names (`fileIdsGeneration: 2`) so
-///   they stay the same between exports
+/// - file units used, no axis baking, hierarchy kept; fileIDs by Unity's generation 1 rule
+///   (`fileIdsGeneration: 1`, `xxHash64("Type:<class>-><name>0")`), with every object but the root in
+///   `internalIDToNameTable` holding that id ([`ModelImport::with_name_table`]), so the prefabs can reference the
+///   model's objects (doc/unity_formats.md, file ids)
 /// - no animation, cameras or lights; rig: humanoid with the bone mapping, generic or none ([`Rig`]). A humanoid
 ///   rig lists the rest pose in `skeleton` ([`ModelImport::with_rest_pose`]): Unity 2022.3 fails to build the
 ///   avatar from an empty list
@@ -143,13 +156,27 @@ pub fn model_meta(m: &ModelImport) -> Meta {
             );
         }
     }
+    let mut table = String::new();
+    if m.name_table.is_empty() {
+        table.push_str(" []\n");
+    } else {
+        table.push('\n');
+        for o in &m.name_table {
+            let _ = write!(
+                table,
+                "  - first:\n      {}: {}\n    second: {}\n",
+                o.class,
+                o.file_id,
+                yaml_str(&o.name)
+            );
+        }
+    }
     let readable = u8::from(m.readable);
     let scale = m.global_scale;
     Meta::Importer(format!(
         "ModelImporter:
   serializedVersion: 22200
-  internalIDToNameTable: []
-  externalObjects: {{}}
+  internalIDToNameTable:{table}  externalObjects: {{}}
   materials:
     materialImportMode: 0
     materialName: 0
@@ -192,7 +219,7 @@ pub fn model_meta(m: &ModelImport) -> Meta {
     importCameras: 0
     importLights: 0
     nodeNameCollisionStrategy: 1
-    fileIdsGeneration: 2
+    fileIdsGeneration: 1
     swapUVChannels: 0
     generateSecondaryUV: 0
     useFileUnits: 1

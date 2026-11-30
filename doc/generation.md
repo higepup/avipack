@@ -23,7 +23,7 @@
     - UV discard layer (`avipack_core::model::uv_discard`, `scripts/blender/avipack_uv_discard.py`, task 008), Unity FBX only (Resonite has no tile discard, mapping.md):
         - which keys: every shape key toggle with `uvDiscard` (`shapeKeys` first, in order, then the shape key actions of `toggles`), each once per mesh; a key not on the mesh, a separator or a key that moves nothing gets a warning and no tile. Clones of a mesh get the same tiles
         - tiles: worked out in Rust (`plan`), recomputed from `derived.json` + `avatar.json` whenever needed and never stored (it can't go stale when a toggle changes); task 018 calls `plan` for the Poiyomi tile discard settings. Key `i` of a mesh gets tile `i + 1` of Poiyomi's 4 x 4 grid (row `(i + 1) / 4`, column `(i + 1) % 4`); tile (0, 0) is never discarded, so at most 15 keys per mesh (the rest: warning, not hidden this way)
-        - the layer `UVDiscard` is added last (a `UVDiscard` layer the source already has is reused and overwritten), so its UV channel is its index; Poiyomi reads UV0-UV3, a higher channel is an error. The active and render UV layers stay as they were
+        - the layer `UVDiscard` is added last (a `UVDiscard` layer the source already has is reused and overwritten), so its UV channel is its index; Poiyomi reads UV0-UV3, a higher channel is an error. A mesh with no UV map of its own gets a warning (`warn-uv-discard-no-uv`): the layer becomes UV0, which its textures read too, so they sample one texel per face (found in the 019 upload check: the test model had no UVs and its cut-out texture flickered). The active and render UV layers stay as they were
         - faces, on the final mesh in Blender: a face belongs to a key when the key moves every vertex of the face (against the reference key, tolerance 1e-5); a face moved by several keys goes to the key with the fewest faces (the first on a tie); every other face sits in tile (0, 0). Every corner gets the tile's centre
         - order: after decimation, so the faces are the final ones (assigning first would let the collapse interpolate UVs across tile borders). Decimation keeps the shape keys, so membership is just worked out again on the decimated faces; faces a collapse makes only partly moved show up in the partial count
         - statistics as warnings (`warn-uv-discard-*`, `locales/en/model.ftl`): per key the faces in its tile (info) or none (warning), faces moved by several keys and the key they went to (info), faces only partly moved (info: they stay visible)
@@ -156,8 +156,11 @@ and the texture repacking plan (`repack::plan`), recomputed when shown, never st
     - eye look from the eye bones of the humanoid mapping (none when the rig doesn't map)
     - view position from the head / eye position (`avipack_core::rules::avatar_setup`, recomputed, not stored):
       between the eye bones' heads, 3 cm x scale forward (-Y in Blender); without eyes the head bone's head 8 cm
-      x scale up and forward (info); scale = head bone height / 1.5 m. No head: none (warning). Starting values,
-      to check in Unity (019)
+      x scale up and forward (info); scale = head bone height / 1.5 m. No head: none (warning; the descriptor
+      then keeps the SDK's default (0, 1.6, 0.2)). Starting values; the prefab writer (019) puts them into the
+      descriptor; on the test avatar the view position sat right in the 019 upload check
+    - written by `unity::prefab` (task 019, doc/unity_formats.md, the writer): the Base prefab with the descriptor,
+      PhysBones, colliders and one VRCFury component per toggle / slider, and the variant prefabs
     - humanoid rig from the bone names; a non-standard rig gets a notice in the UI, the app does not try to fix it
 - resonite: the package holds everything except the avatar setup (meshes, materials, toggles, sliders, dynamic bones); the user does the avatar setup in Resonite
 # we derive information from blender:

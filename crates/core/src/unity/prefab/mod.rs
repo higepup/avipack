@@ -1,0 +1,1130 @@
+//! The avatar's prefabs: the Base prefab and one prefab variant per variant built for Unity (task 019;
+//! doc/app_control.md, prefab variants; doc/unity_formats.md, prefabs and components).
+//!
+//! Both are finished Unity text YAML; no script runs in Unity.
+//! - **Base** (`<avatar>.prefab`): a prefab variant of the FBX. It adds the Avatar Descriptor (visemes and
+//!   eyelids from the config's shape key purposes, eye look and view position from `rules::avatar_setup`), one
+//!   PhysBone per chain, one collider per collider, and one VRCFury component per toggle or slider built for
+//!   Unity (`targets`), all as added components on stand-ins of the FBX's objects. Its modifications set the
+//!   Poiyomi material of every renderer slot, the rest state of the meshes and the blendshape rest weights.
+//! - **Variants** (`<avatar> <variant>.prefab`): prefab variants of the Base. What the variant removes (and what
+//!   left-out toggles remove there) is in `m_RemovedGameObjects`; a kept clone whose source is removed takes the
+//!   source's place (its rest state, `AvatarConfig::clone_shown`), and the toggles act on it. Every component
+//!   whose content differs from the Base's (toggle start states, actions moved to a clone, the descriptor's face
+//!   mesh) is removed and added again with the variant's content; a toggle with nothing left to act on is removed.
+//!
+//! Rest state: every toggle off (VRCFury applies a toggle's on state through its actions, also for one that
+//! starts on). So a mesh a built toggle turns on is inactive in the prefab, one it turns off is active, and a
+//! shape key a built toggle or slider drives rests at the toggle's off value (a slider at 0); the UV tile discard
+//! of 018 matches (`poiyomi`, tiles hidden at rest). What a toggle left out of Unity leaves behind is baked in
+//! (`AvatarConfig::baked`). A mesh hidden in Blender that no toggle drives stays inactive.
+//!
+//! File ids: the FBX's objects by Unity's generation 1 rule (`model_ids`), stand-ins by
+//! `fileid::prefab_instance_object_id`, the app's own objects (PrefabInstances, components, VRCFury `rid`s) by a
+//! hash of what they are ([`stable_id`]), so every export writes the same ids and a reimport keeps references to
+//! them.
+
+mod components;
+#[cfg(test)]
+mod tests;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+
+use crate::config::{AvatarConfig, MeshClone, Platform, ShapeKeyPurpose, ToggleAction, Variant};
+use crate::derived::{DerivedData, Mesh, ModelData, Severity, Subject, Warning};
+use crate::model::export::Contents;
+use crate::model::{decimate, uv_discard};
+use crate::rules;
+use crate::storage::fsutil;
+use crate::targets::ToggleRef;
+use crate::unity::fileid::{prefab_instance_object_id, xxh64};
+use crate::unity::meta::{MODEL_PREFAB_FILE_ID, yaml_str};
+use crate::unity::model_ids::{FbxObjects, class, unity_names};
+use crate::unity::poiyomi::MATERIAL_FILE_ID;
+use crate::unity::{AvatarPackage, Meta, PackageError, UnityGuid};
+
+use components::{Action, Collider, Component, Data, Descriptor, PhysBone, VrcToggle};
+pub use components::{
+    COLLIDER_SCRIPT, DESCRIPTOR_SCRIPT, PHYSBONE_SCRIPT, SCRIPT_UNITY_VERSION, Script,
+    VRCFURY_SCRIPT, VRCFURY_VERSION,
+};
+
+/// The prefab of the base avatar, or of a variant ([`Prefabs`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Prefab {
+    /// The variant's name; `None` for the Base.
+    pub variant: Option<String>,
+    /// Path relative to the avatar folder (`<name>.prefab`); its file name is also the root's name.
+    pub path: String,
+    /// The prefab file.
+    pub yaml: String,
+}
+
+/// The Base prefab and the variants built for Unity.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Prefabs {
+    pub base: Prefab,
+    pub variants: Vec<Prefab>,
+    pub warnings: Vec<Warning>,
+}
+
+/// What the prefabs are made from.
+pub struct Input<'a> {
+    pub derived: &'a DerivedData,
+    pub config: &'a AvatarConfig,
+    /// The exported scene (`export::Outcome::exported`): which meshes are in the FBX, skinned or not.
+    pub exported: &'a Contents,
+    /// GUID of the avatar FBX in the package.
+    pub fbx_guid: UnityGuid,
+    /// Material name -> its `.mat` GUID (`poiyomi::UnityMaterials::guids`).
+    pub materials: &'a BTreeMap<String, UnityGuid>,
+}
+
+/// Warning codes (`locales/en/unity.ftl`).
+pub mod codes {
+    /// A toggle built for Unity acts on nothing that is in the avatar (`$toggle`): left out.
+    pub const TOGGLE_EMPTY: &str = "warn-unity-toggle-empty";
+    /// A PhysBone chain or collider sits on a bone the model does not have (`$bone`): left out.
+    pub const BONE_MISSING: &str = "warn-unity-physbone-bone-missing";
+    /// Every code.
+    pub const ALL: &[&str] = &[TOGGLE_EMPTY, BONE_MISSING];
+}
+
+/// File name of the Base prefab (without `.prefab`): the avatar name made file-system safe.
+pub fn base_name(config: &AvatarConfig) -> String {
+    let n = fsutil::safe_file_name(&config.name);
+    if config.name.trim().is_empty() || n.is_empty() {
+        "Avatar".to_owned()
+    } else {
+        n
+    }
+}
+
+/// The `.meta` of a prefab.
+pub fn prefab_meta() -> Meta {
+    Meta::Importer(
+        "PrefabImporter:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"
+            .to_owned(),
+    )
+}
+
+/// Path of the Base prefab relative to the avatar folder.
+pub fn base_path(config: &AvatarConfig) -> String {
+    format!("{}.prefab", base_name(config))
+}
+
+/// The prefabs of `input`; `base_guid` is the GUID of the Base prefab (at [`base_path`]), which the variants
+/// reference. `None` when Unity is not a target or there is no model.
+pub fn prefabs(input: &Input<'_>, base_guid: UnityGuid) -> Option<Prefabs> {
+    let model = input.derived.model.as_ref()?;
+    if !input.config.targets.has(Platform::Unity) {
+        return None;
+    }
+    let cx = Cx::new(input, model);
+    let mut warnings = Vec::new();
+    let base_state = cx.state(None, &mut warnings);
+    let base_name = base_name(input.config);
+    let base_path = base_path(input.config);
+    let base = Prefab {
+        variant: None,
+        path: base_path,
+        yaml: cx.base_yaml(&base_name, &base_state),
+    };
+    let mut taken = BTreeSet::from([base_name.to_lowercase()]);
+    let mut variants = Vec::new();
+    for v in input.config.variants_for(Platform::Unity) {
+        let mut ignored = Vec::new();
+        let state = cx.state(Some(v), &mut ignored);
+        let name = unique_name(
+            &format!("{base_name} {}", fsutil::safe_file_name(&v.name)),
+            &mut taken,
+        );
+        variants.push(Prefab {
+            variant: Some(v.name.clone()),
+            path: format!("{name}.prefab"),
+            yaml: cx.variant_yaml(&name, v, &state, &base_state, base_guid),
+        });
+    }
+    Some(Prefabs {
+        base,
+        variants,
+        warnings,
+    })
+}
+
+/// Adds the prefabs to `pkg` (next to the FBX and materials the input names). `None` when [`prefabs`] makes none.
+pub fn add_to_package(
+    pkg: &mut AvatarPackage,
+    input: &Input<'_>,
+) -> Result<Option<Prefabs>, PackageError> {
+    let base_guid = pkg.guid(&base_path(input.config))?;
+    let Some(made) = prefabs(input, base_guid) else {
+        return Ok(None);
+    };
+    for p in std::iter::once(&made.base).chain(&made.variants) {
+        pkg.add_asset(&p.path, p.yaml.clone(), prefab_meta())?;
+    }
+    Ok(Some(made))
+}
+
+fn unique_name(base: &str, taken: &mut BTreeSet<String>) -> String {
+    let mut n = 1;
+    loop {
+        let name = if n == 1 {
+            base.to_owned()
+        } else {
+            format!("{base} {n}")
+        };
+        if taken.insert(name.to_lowercase()) {
+            return name;
+        }
+        n += 1;
+    }
+}
+
+/// A 64-bit id for one of the app's own objects in a prefab, from what it is (`key`): positive, never 0, the
+/// same on every export.
+pub fn stable_id(key: &str) -> i64 {
+    let h = (xxh64(key.as_bytes(), 0x6176_6970_6163_6b21) as i64) & i64::MAX;
+    if h == 0 { 1 } else { h }
+}
+
+/// The key name without a toggle suffix (`Jacket_off` -> `Jacket`): a shape key toggle's label when none is set.
+pub fn toggle_label(key: &str) -> &str {
+    for suffix in ["_off", "_on", "_toggle"] {
+        if key.len() > suffix.len()
+            && key.is_char_boundary(key.len() - suffix.len())
+            && key[key.len() - suffix.len()..].eq_ignore_ascii_case(suffix)
+        {
+            return &key[..key.len() - suffix.len()];
+        }
+    }
+    key
+}
+
+// ---------------------------------------------------------------- objects
+
+/// An object of the FBX, by its Blender name.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Obj {
+    Root,
+    Bone(String),
+    Mesh(String),
+}
+
+/// Something a prefab references or modifies.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Target {
+    Go(Obj),
+    Transform(Obj),
+    Renderer(String),
+    /// One of the app's components, by its key.
+    Component(String),
+}
+
+/// What everything is computed from.
+struct Cx<'a> {
+    model: &'a ModelData,
+    config: &'a AvatarConfig,
+    objects: FbxObjects,
+    fbx_guid: UnityGuid,
+    materials: &'a BTreeMap<String, UnityGuid>,
+    /// Meshes and clones in the FBX, in export order, with the derived mesh (a clone's source).
+    meshes: Vec<(String, &'a Mesh)>,
+    clones: BTreeMap<&'a str, &'a MeshClone>,
+    /// Mesh -> UV tile discard: key -> (row, column). Only meshes whose layer Poiyomi can read.
+    tiles: BTreeMap<String, BTreeMap<String, (u32, u32)>>,
+    setup: rules::AvatarSetup,
+}
+
+/// The rest state and components of one prefab (the Base or a variant).
+struct State {
+    present: BTreeSet<String>,
+    removed: BTreeSet<String>,
+    active: BTreeMap<String, bool>,
+    /// (mesh, blendshape index) -> weight (0-100).
+    weights: BTreeMap<(String, usize), f32>,
+    /// (mesh, FBX material slot) -> material name.
+    materials: BTreeMap<(String, usize), String>,
+    components: Vec<Component>,
+}
+
+impl<'a> Cx<'a> {
+    fn new(input: &Input<'a>, model: &'a ModelData) -> Self {
+        let config = input.config;
+        let names = unity_names(model, config);
+        let objects = FbxObjects::new(input.exported, &names);
+        let in_fbx: BTreeSet<&str> = input
+            .exported
+            .meshes
+            .iter()
+            .map(|m| m.name.as_str())
+            .collect();
+        let meshes = decimate::plan(model, config)
+            .0
+            .exported(model, config)
+            .into_iter()
+            .filter(|(n, _)| in_fbx.contains(n.as_str()))
+            .collect();
+        let tiles = uv_discard::plan(model, config)
+            .0
+            .into_iter()
+            .filter(|p| p.uv_channel <= uv_discard::MAX_UV_CHANNEL)
+            .map(|p| {
+                let t = p
+                    .tiles
+                    .into_iter()
+                    .map(|t| (t.key, (t.row, t.column)))
+                    .collect();
+                (p.mesh, t)
+            })
+            .collect();
+        let face = face_mesh(config);
+        let (setup, _) = rules::avatar_setup(model, face);
+        Self {
+            model,
+            config,
+            objects,
+            fbx_guid: input.fbx_guid,
+            materials: input.materials,
+            meshes,
+            clones: config.clones.iter().map(|c| (c.name.as_str(), c)).collect(),
+            tiles,
+            setup,
+        }
+    }
+
+    fn mesh(&self, name: &str) -> Option<&'a Mesh> {
+        self.meshes.iter().find(|(n, _)| n == name).map(|(_, m)| *m)
+    }
+
+    fn key_index(&self, mesh: &str, key: &str) -> Option<usize> {
+        self.mesh(mesh)?
+            .shape_keys
+            .iter()
+            .position(|k| k.name == key)
+    }
+
+    /// FBX material slot of a Blender slot (empty slots are not in the FBX).
+    fn fbx_slot(&self, mesh: &str, slot: u32) -> Option<usize> {
+        let slots = &self.mesh(mesh)?.material_slots;
+        let slot = slot as usize;
+        slots.get(slot)?.as_ref()?;
+        Some(slots[..slot].iter().filter(|s| s.is_some()).count())
+    }
+
+    /// The meshes present in the prefab an action on `mesh` acts on.
+    fn targets(
+        &self,
+        mesh: &str,
+        variant: Option<&Variant>,
+        present: &BTreeSet<String>,
+    ) -> Vec<String> {
+        self.config
+            .acted_on(mesh, variant)
+            .into_iter()
+            .filter(|m| present.contains(m))
+            .collect()
+    }
+
+    fn state(&self, variant: Option<&Variant>, warnings: &mut Vec<Warning>) -> State {
+        let config = self.config;
+        let removed = config.removed_for(Platform::Unity, variant);
+        let present: BTreeSet<String> = self
+            .meshes
+            .iter()
+            .map(|(n, _)| n.clone())
+            .filter(|n| !removed.contains(n))
+            .collect();
+        let built = config.built_toggles(Platform::Unity);
+
+        // active at rest: built toggles' off state, left-out toggles' start state, else the mesh's own
+        let mut active = BTreeMap::new();
+        for t in &built {
+            if let ToggleRef::Toggle(t) = t {
+                for a in &t.actions {
+                    if let ToggleAction::Mesh { mesh, on } = a {
+                        for m in self.targets(mesh, variant, &present) {
+                            active.entry(m).or_insert(!on);
+                        }
+                    }
+                }
+            }
+        }
+        let driven: BTreeSet<String> = active.keys().cloned().collect();
+        for t in config.all_toggles() {
+            if config.builds(t, Platform::Unity) {
+                continue;
+            }
+            if let ToggleRef::Toggle(t) = t {
+                for a in &t.actions {
+                    if let ToggleAction::Mesh { mesh, on } = a {
+                        let shown = t.default_on == *on;
+                        for m in self.targets(mesh, variant, &present) {
+                            if driven.contains(&m) {
+                                continue;
+                            }
+                            if shown {
+                                active.insert(m, true);
+                            } else {
+                                active.entry(m).or_insert(false);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for name in &present {
+            if active.contains_key(name) {
+                continue;
+            }
+            let hidden = self.mesh(name).is_some_and(|m| m.hidden);
+            let on = match self.clones.get(name.as_str()) {
+                Some(c) => config.clone_shown(c, variant) && !hidden,
+                None => !hidden,
+            };
+            active.insert(name.clone(), on);
+        }
+
+        // blendshape rest weights
+        let mut weights = BTreeMap::new();
+        let set =
+            |weights: &mut BTreeMap<(String, usize), f32>, mesh: &str, key: &str, value: f32| {
+                for m in self.targets(mesh, variant, &present) {
+                    if let Some(i) = self.key_index(&m, key) {
+                        weights.entry((m, i)).or_insert(value * 100.0);
+                    }
+                }
+            };
+        for t in &built {
+            match t {
+                ToggleRef::ShapeKey { mesh, key, toggle } => {
+                    set(&mut weights, mesh, key, toggle.off_value)
+                }
+                ToggleRef::Slider { mesh, key, .. } => set(&mut weights, mesh, key, 0.0),
+                ToggleRef::Toggle(t) => {
+                    for a in &t.actions {
+                        if let ToggleAction::ShapeKey {
+                            mesh,
+                            key,
+                            off_value,
+                            ..
+                        } = a
+                        {
+                            set(&mut weights, mesh, key, *off_value);
+                        }
+                    }
+                }
+            }
+        }
+        let baked = config.baked(Platform::Unity, variant);
+        for ((m, k), value) in &baked.shape_keys {
+            if present.contains(m)
+                && let Some(i) = self.key_index(m, k)
+            {
+                weights.entry((m.clone(), i)).or_insert(value * 100.0);
+            }
+        }
+
+        // materials
+        let mut materials = BTreeMap::new();
+        for name in &present {
+            if let Some(mesh) = self.mesh(name) {
+                for (i, m) in mesh.material_slots.iter().flatten().enumerate() {
+                    materials.insert((name.clone(), i), m.clone());
+                }
+            }
+        }
+        for ((m, slot), material) in &baked.materials {
+            if present.contains(m)
+                && let Some(i) = self.fbx_slot(m, *slot)
+            {
+                materials.insert((m.clone(), i), material.clone());
+            }
+        }
+
+        let mut components = Vec::new();
+        components.push(Component {
+            key: "descriptor".into(),
+            owner: Obj::Root,
+            data: Data::Descriptor(Box::new(self.descriptor(variant, &present))),
+        });
+        let bones: BTreeSet<&str> = self
+            .model
+            .armature
+            .iter()
+            .flat_map(|a| a.bones.iter().map(|b| b.name.as_str()))
+            .collect();
+        let has_bone = |b: &str| bones.contains(b) && self.objects.bone(b).is_some();
+        let colliders: Vec<&crate::config::PhysBoneCollider> = config
+            .physbones
+            .colliders
+            .iter()
+            .filter(|c| {
+                let ok = has_bone(&c.bone);
+                if !ok {
+                    warnings.push(bone_missing(&c.bone));
+                }
+                ok
+            })
+            .collect();
+        for chain in &config.physbones.chains {
+            if !has_bone(&chain.root_bone) {
+                warnings.push(bone_missing(&chain.root_bone));
+                continue;
+            }
+            let ignored: Vec<String> = chain
+                .ignored_bones
+                .iter()
+                .filter(|b| has_bone(b))
+                .cloned()
+                .collect();
+            let has_children = self.model.armature.iter().flat_map(|a| &a.bones).any(|b| {
+                b.parent.as_deref() == Some(chain.root_bone.as_str()) && !ignored.contains(&b.name)
+            });
+            components.push(Component {
+                key: format!("physbone\0{}", chain.root_bone),
+                owner: Obj::Bone(chain.root_bone.clone()),
+                data: Data::PhysBone(PhysBone {
+                    root: chain.root_bone.clone(),
+                    ignored,
+                    settings: chain.settings.clone(),
+                    colliders: chain
+                        .colliders
+                        .iter()
+                        .filter(|n| colliders.iter().any(|c| &c.name == *n))
+                        .map(|n| format!("collider\0{n}"))
+                        .collect(),
+                    // a chain of one bone needs an end point to move; the bone's length is not known, so a
+                    // short one along the bone
+                    endpoint: if has_children {
+                        [0.0; 3]
+                    } else {
+                        [0.0, 0.1, 0.0]
+                    },
+                }),
+            });
+        }
+        for c in &colliders {
+            components.push(Component {
+                key: format!("collider\0{}", c.name),
+                owner: Obj::Bone(c.bone.clone()),
+                data: Data::Collider(Collider {
+                    shape: c.shape.clone(),
+                    offset: c.offset,
+                }),
+            });
+        }
+        for t in &built {
+            let toggle = self.toggle(*t, variant, &present);
+            if toggle.actions.is_empty() {
+                warnings.push(Warning {
+                    severity: Severity::Warning,
+                    code: codes::TOGGLE_EMPTY.into(),
+                    args: BTreeMap::from([("toggle".to_owned(), toggle.name.clone())]),
+                    subject: None,
+                });
+                continue;
+            }
+            let key = match t {
+                ToggleRef::Toggle(t) => format!("toggle\0{}", t.label),
+                _ => format!("key\0{}", t.id()),
+            };
+            components.push(Component {
+                key,
+                owner: Obj::Root,
+                data: Data::Toggle(toggle),
+            });
+        }
+        State {
+            present,
+            removed,
+            active,
+            weights,
+            materials,
+            components,
+        }
+    }
+
+    fn descriptor(&self, variant: Option<&Variant>, present: &BTreeSet<String>) -> Descriptor {
+        let face = face_mesh(self.config);
+        let visemes = face.as_ref().and_then(|face| {
+            let target = self.targets(face, variant, present).into_iter().next()?;
+            let names = crate::config::Viseme::ALL.map(|v| {
+                self.config
+                    .shape_keys
+                    .iter()
+                    .find(|s| {
+                        &s.mesh == face
+                            && matches!(s.purpose, ShapeKeyPurpose::Viseme { viseme } if viseme == v)
+                    })
+                    .map(|s| s.key.clone())
+            });
+            Some((target, names))
+        });
+        let blink = self
+            .config
+            .shape_keys
+            .iter()
+            .filter(|s| {
+                matches!(
+                    s.purpose,
+                    ShapeKeyPurpose::Eyelid {
+                        eyelid: crate::config::Eyelid::Blink
+                    }
+                )
+            })
+            .min_by_key(|s| Some(&s.mesh) != face.as_ref());
+        let eyelids = blink.and_then(|s| {
+            let target = self.targets(&s.mesh, variant, present).into_iter().next()?;
+            let index = self.key_index(&target, &s.key)?;
+            Some((target, [index as i32, -1, -1]))
+        });
+        let eyes = match (&self.setup.eye_left, &self.setup.eye_right) {
+            (Some(l), Some(r))
+                if self.objects.bone(l).is_some() && self.objects.bone(r).is_some() =>
+            {
+                Some((l.clone(), r.clone()))
+            }
+            _ => None,
+        };
+        // armature space, Blender axes (Z up, -Y forward) -> the avatar root in Unity (Y up, +Z forward, X
+        // mirrored by the FBX axis conversion)
+        let view = self
+            .setup
+            .view_position
+            .map_or([0.0, 1.6, 0.2], |[x, y, z]| [-x, z, -y]);
+        Descriptor {
+            view,
+            visemes,
+            eyes,
+            eyelids,
+        }
+    }
+
+    fn toggle(
+        &self,
+        t: ToggleRef<'_>,
+        variant: Option<&Variant>,
+        present: &BTreeSet<String>,
+    ) -> VrcToggle {
+        let mut actions = Vec::new();
+        let shape_key =
+            |actions: &mut Vec<Action>, mesh: &str, key: &str, off: f32, on: f32, discard: bool| {
+                for m in self.targets(mesh, variant, present) {
+                    if self.key_index(&m, key).is_none() {
+                        continue;
+                    }
+                    actions.push(Action::BlendShape {
+                        mesh: m.clone(),
+                        key: key.to_owned(),
+                        value: on * 100.0,
+                    });
+                    if discard
+                        && (on > 0.0) != (off > 0.0)
+                        && let Some((row, column)) = self.tiles.get(&m).and_then(|t| t.get(key))
+                    {
+                        actions.push(Action::Property {
+                            mesh: m.clone(),
+                            property: format!("_UDIMDiscardRow{row}_{column}"),
+                            value: if on > 0.0 { 1.0 } else { 0.0 },
+                        });
+                    }
+                }
+            };
+        let (label, menu, saved, slider, default_on, default_slider, exclusive) = match t {
+            ToggleRef::Toggle(toggle) => {
+                for a in &toggle.actions {
+                    match a {
+                        ToggleAction::Mesh { mesh, on } => {
+                            for m in self.targets(mesh, variant, present) {
+                                actions.push(Action::Object { mesh: m, on: *on });
+                            }
+                        }
+                        ToggleAction::ShapeKey {
+                            mesh,
+                            key,
+                            off_value,
+                            on_value,
+                            uv_discard,
+                        } => shape_key(&mut actions, mesh, key, *off_value, *on_value, *uv_discard),
+                        ToggleAction::Material {
+                            mesh,
+                            slot,
+                            material,
+                        } => {
+                            let Some(guid) = self.materials.get(material) else {
+                                continue;
+                            };
+                            for m in self.targets(mesh, variant, present) {
+                                if let Some(index) = self.fbx_slot(&m, *slot) {
+                                    actions.push(Action::Material {
+                                        mesh: m,
+                                        index,
+                                        guid: *guid,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+                (
+                    toggle.label.clone(),
+                    toggle.menu.clone(),
+                    toggle.saved,
+                    false,
+                    toggle.default_on,
+                    0.0,
+                    (!toggle.exclusive_group.is_empty()).then(|| toggle.exclusive_group.clone()),
+                )
+            }
+            ToggleRef::ShapeKey { mesh, key, toggle } => {
+                shape_key(
+                    &mut actions,
+                    mesh,
+                    key,
+                    toggle.off_value,
+                    toggle.on_value,
+                    toggle.uv_discard,
+                );
+                let label = if toggle.label.is_empty() {
+                    toggle_label(key).to_owned()
+                } else {
+                    toggle.label.clone()
+                };
+                (
+                    label,
+                    self.menu(&toggle.menu, mesh, key),
+                    toggle.saved,
+                    false,
+                    toggle.default_on,
+                    0.0,
+                    None,
+                )
+            }
+            ToggleRef::Slider { mesh, key, slider } => {
+                shape_key(&mut actions, mesh, key, 0.0, 1.0, false);
+                let label = if slider.label.is_empty() {
+                    key.to_owned()
+                } else {
+                    slider.label.clone()
+                };
+                (
+                    label,
+                    self.menu(&slider.menu, mesh, key),
+                    slider.saved,
+                    true,
+                    false,
+                    slider.default_value,
+                    None,
+                )
+            }
+        };
+        let default_on = if slider {
+            default_on
+        } else {
+            self.config
+                .starts_on(t, variant, Platform::Unity)
+                .unwrap_or(default_on)
+        };
+        let name = if menu.is_empty() {
+            label
+        } else {
+            format!("{menu}/{label}")
+        };
+        VrcToggle {
+            name,
+            saved,
+            slider,
+            default_on,
+            default_slider,
+            exclusive,
+            actions,
+        }
+    }
+
+    /// A shape key toggle's menu: the one set, else the key's Blender section.
+    fn menu(&self, menu: &str, mesh: &str, key: &str) -> String {
+        if !menu.is_empty() {
+            return menu.to_owned();
+        }
+        self.model
+            .meshes
+            .iter()
+            .find(|m| m.name == mesh)
+            .and_then(|m| m.shape_keys.iter().find(|k| k.name == key))
+            .and_then(|k| k.section.clone())
+            .unwrap_or_default()
+    }
+
+    /// The FBX object (class, file id) of a target.
+    fn fbx_id(&self, t: &Target) -> Option<(i32, i64)> {
+        let obj_ids = |o: &Obj| -> Option<[i64; 2]> {
+            match o {
+                Obj::Root => Some([FbxObjects::root_game_object(), FbxObjects::root_transform()]),
+                Obj::Bone(b) => self.objects.bone(b),
+                Obj::Mesh(m) => self.objects.mesh(m),
+            }
+        };
+        match t {
+            Target::Go(o) => Some((class::GAME_OBJECT, obj_ids(o)?[0])),
+            Target::Transform(o) => Some((class::TRANSFORM, obj_ids(o)?[1])),
+            Target::Renderer(m) => self.objects.renderer(m).map(|r| (r.class, r.file_id)),
+            Target::Component(_) => None,
+        }
+    }
+
+    fn base_yaml(&self, name: &str, state: &State) -> String {
+        let mut f = File::new(
+            stable_id("PrefabInstance\0base"),
+            self.fbx_guid,
+            MODEL_PREFAB_FILE_ID,
+            "base",
+            Box::new(|t: &Target| self.fbx_id(t)),
+        );
+        f.root_modifications(name);
+        for (m, on) in &state.active {
+            if !on {
+                f.modify(&Target::Go(Obj::Mesh(m.clone())), "m_IsActive", "0", None);
+            }
+        }
+        self.weights_and_materials(&mut f, state, None);
+        for m in &state.removed {
+            if self.objects.mesh(m).is_some() {
+                f.remove_object(&Target::Go(Obj::Mesh(m.clone())));
+            }
+        }
+        for c in &state.components {
+            f.declare(&c.key);
+        }
+        for c in &state.components {
+            f.add(c);
+        }
+        f.yaml()
+    }
+
+    fn variant_yaml(
+        &self,
+        name: &str,
+        variant: &Variant,
+        state: &State,
+        base: &State,
+        base_guid: UnityGuid,
+    ) -> String {
+        let base_instance = stable_id("PrefabInstance\0base");
+        let mut f = File::new(
+            stable_id(&format!("PrefabInstance\0variant\0{}", variant.name)),
+            base_guid,
+            MODEL_PREFAB_FILE_ID,
+            &format!("variant\0{}", variant.name),
+            Box::new(move |t: &Target| match t {
+                Target::Component(key) => Some((114, component_id("base", key))),
+                _ => self
+                    .fbx_id(t)
+                    .map(|(c, id)| (c, prefab_instance_object_id(base_instance, id))),
+            }),
+        );
+        f.root_modifications(name);
+        for (m, on) in &state.active {
+            if base.present.contains(m) && base.active.get(m) != Some(on) {
+                f.modify(
+                    &Target::Go(Obj::Mesh(m.clone())),
+                    "m_IsActive",
+                    if *on { "1" } else { "0" },
+                    None,
+                );
+            }
+        }
+        self.weights_and_materials(&mut f, state, Some(base));
+        for m in state.removed.difference(&base.removed) {
+            if base.present.contains(m) {
+                f.remove_object(&Target::Go(Obj::Mesh(m.clone())));
+            }
+        }
+        for c in &base.components {
+            match state.components.iter().find(|v| v.key == c.key) {
+                Some(v) if v == c => {}
+                Some(v) => {
+                    f.remove_component(&c.key);
+                    f.add(v);
+                }
+                None => f.remove_component(&c.key),
+            }
+        }
+        for v in &state.components {
+            if !base.components.iter().any(|c| c.key == v.key) {
+                f.add(v);
+            }
+        }
+        f.yaml()
+    }
+
+    fn weights_and_materials(&self, f: &mut File<'_>, state: &State, base: Option<&State>) {
+        for ((m, i), w) in &state.weights {
+            if base.is_some_and(|b| {
+                !b.present.contains(m) || b.weights.get(&(m.clone(), *i)) == Some(w)
+            }) {
+                continue;
+            }
+            f.modify(
+                &Target::Renderer(m.clone()),
+                &format!("m_BlendShapeWeights.Array.data[{i}]"),
+                &num(*w),
+                None,
+            );
+        }
+        for ((m, i), material) in &state.materials {
+            if base.is_some_and(|b| {
+                !b.present.contains(m) || b.materials.get(&(m.clone(), *i)) == Some(material)
+            }) {
+                continue;
+            }
+            let Some(guid) = self.materials.get(material) else {
+                continue;
+            };
+            f.modify(
+                &Target::Renderer(m.clone()),
+                &format!("m_Materials.Array.data[{i}]"),
+                "",
+                Some(format!(
+                    "{{fileID: {MATERIAL_FILE_ID}, guid: {guid}, type: 2}}"
+                )),
+            );
+        }
+    }
+}
+
+/// The mesh the config's visemes are on.
+fn face_mesh(config: &AvatarConfig) -> Option<String> {
+    config
+        .shape_keys
+        .iter()
+        .find(|s| matches!(s.purpose, ShapeKeyPurpose::Viseme { .. }))
+        .map(|s| s.mesh.clone())
+}
+
+fn bone_missing(bone: &str) -> Warning {
+    Warning {
+        severity: Severity::Warning,
+        code: codes::BONE_MISSING.into(),
+        args: BTreeMap::from([("bone".to_owned(), bone.to_owned())]),
+        subject: Some(Subject::Bone {
+            name: bone.to_owned(),
+        }),
+    }
+}
+
+fn component_id(scope: &str, key: &str) -> i64 {
+    stable_id(&format!("component\0{scope}\0{key}"))
+}
+
+/// A number as Unity writes it (no `-0`, no exponent).
+pub(crate) fn num(x: f32) -> String {
+    let x = if x == 0.0 { 0.0 } else { x };
+    format!("{x}")
+}
+
+// ---------------------------------------------------------------- one prefab file
+
+type SourceIds<'s> = Box<dyn Fn(&Target) -> Option<(i32, i64)> + 's>;
+
+/// One prefab file: a PrefabInstance of its source with modifications, removals and added components, plus the
+/// stand-ins the added components reference.
+struct File<'s> {
+    instance: i64,
+    source_guid: UnityGuid,
+    source_prefab: i64,
+    scope: String,
+    /// (class, id in the source) of a target.
+    source_ids: SourceIds<'s>,
+    stand_ins: BTreeMap<i64, (i32, i64)>,
+    own: BTreeMap<String, i64>,
+    modifications: Vec<(i64, String, String, Option<String>)>,
+    removed_objects: Vec<i64>,
+    removed_components: Vec<i64>,
+    added: Vec<(i64, i64, String)>,
+}
+
+impl<'s> File<'s> {
+    fn new(
+        instance: i64,
+        source_guid: UnityGuid,
+        source_prefab: i64,
+        scope: &str,
+        source_ids: SourceIds<'s>,
+    ) -> Self {
+        Self {
+            instance,
+            source_guid,
+            source_prefab,
+            scope: scope.to_owned(),
+            source_ids,
+            stand_ins: BTreeMap::new(),
+            own: BTreeMap::new(),
+            modifications: Vec::new(),
+            removed_objects: Vec::new(),
+            removed_components: Vec::new(),
+            added: Vec::new(),
+        }
+    }
+
+    fn source(&self, t: &Target) -> Option<(i32, i64)> {
+        (self.source_ids)(t)
+    }
+
+    /// `{fileID: <id>}` of a target in this file: one of its own components, else a stand-in.
+    fn reference(&mut self, t: &Target) -> String {
+        if let Target::Component(key) = t
+            && let Some(id) = self.own.get(key)
+        {
+            return format!("{{fileID: {id}}}");
+        }
+        match self.source(t) {
+            Some((class, source)) => {
+                let id = prefab_instance_object_id(self.instance, source);
+                self.stand_ins.insert(id, (class, source));
+                format!("{{fileID: {id}}}")
+            }
+            None => "{fileID: 0}".to_owned(),
+        }
+    }
+
+    fn modify(&mut self, t: &Target, path: &str, value: &str, object: Option<String>) {
+        if let Some((_, source)) = self.source(t) {
+            self.modifications
+                .push((source, path.to_owned(), value.to_owned(), object));
+        }
+    }
+
+    fn root_modifications(&mut self, name: &str) {
+        let root = Target::Transform(Obj::Root);
+        for (p, v) in [
+            ("m_LocalPosition.x", "0"),
+            ("m_LocalPosition.y", "0"),
+            ("m_LocalPosition.z", "0"),
+            ("m_LocalRotation.w", "1"),
+            ("m_LocalRotation.x", "0"),
+            ("m_LocalRotation.y", "0"),
+            ("m_LocalRotation.z", "0"),
+            ("m_LocalEulerAnglesHint.x", "0"),
+            ("m_LocalEulerAnglesHint.y", "0"),
+            ("m_LocalEulerAnglesHint.z", "0"),
+        ] {
+            self.modify(&root, p, v, None);
+        }
+        self.modify(&Target::Go(Obj::Root), "m_Name", &yaml_str(name), None);
+    }
+
+    fn remove_object(&mut self, t: &Target) {
+        if let Some((_, id)) = self.source(t) {
+            self.removed_objects.push(id);
+        }
+    }
+
+    fn remove_component(&mut self, key: &str) {
+        if let Some((_, id)) = self.source(&Target::Component(key.to_owned())) {
+            self.removed_components.push(id);
+        }
+    }
+
+    /// Makes references to the component `key` point at this file's own copy (also before it is added).
+    fn declare(&mut self, key: &str) {
+        self.own
+            .insert(key.to_owned(), component_id(&self.scope, key));
+    }
+
+    fn add(&mut self, c: &Component) {
+        self.declare(&c.key);
+        let id = self.own[&c.key];
+        let Some((_, owner_source)) = self.source(&Target::Go(c.owner.clone())) else {
+            return;
+        };
+        let owner = self.reference(&Target::Go(c.owner.clone()));
+        let rid = stable_id(&format!("rid\0{}\0{}", self.scope, c.key)) >> 16;
+        let body = c.yaml(&mut |t: &Target| self.reference(t), rid);
+        let doc = format!(
+            "--- !u!114 &{id}\nMonoBehaviour:\n  m_ObjectHideFlags: 0\n  m_CorrespondingSourceObject: {{fileID: 0}}\n  \
+             m_PrefabInstance: {{fileID: 0}}\n  m_PrefabAsset: {{fileID: 0}}\n  m_GameObject: {owner}\n  m_Enabled: 1\n  \
+             m_EditorHideFlags: 0\n  m_Script: {}\n  m_Name: \n  m_EditorClassIdentifier: \n{body}",
+            c.script().reference()
+        );
+        self.added.push((owner_source, id, doc));
+    }
+
+    fn yaml(&self) -> String {
+        let g = self.source_guid;
+        let mut s = format!(
+            "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!1001 &{}\nPrefabInstance:\n  m_ObjectHideFlags: 0\n  \
+             serializedVersion: 2\n  m_Modification:\n    serializedVersion: 3\n    m_TransformParent: {{fileID: 0}}\n",
+            self.instance
+        );
+        if self.modifications.is_empty() {
+            s.push_str("    m_Modifications: []\n");
+        } else {
+            s.push_str("    m_Modifications:\n");
+            for (target, path, value, object) in &self.modifications {
+                let _ = write!(
+                    s,
+                    "    - target: {{fileID: {target}, guid: {g}, type: 3}}\n      propertyPath: {path}\n      \
+                     value: {value}\n      objectReference: {}\n",
+                    object.as_deref().unwrap_or("{fileID: 0}")
+                );
+            }
+        }
+        let list = |s: &mut String, key: &str, ids: &[i64]| {
+            if ids.is_empty() {
+                let _ = writeln!(s, "    {key}: []");
+            } else {
+                let _ = writeln!(s, "    {key}:");
+                for id in ids {
+                    let _ = writeln!(s, "    - {{fileID: {id}, guid: {g}, type: 3}}");
+                }
+            }
+        };
+        list(&mut s, "m_RemovedComponents", &self.removed_components);
+        list(&mut s, "m_RemovedGameObjects", &self.removed_objects);
+        s.push_str("    m_AddedGameObjects: []\n");
+        if self.added.is_empty() {
+            s.push_str("    m_AddedComponents: []\n");
+        } else {
+            s.push_str("    m_AddedComponents:\n");
+            for (owner, id, _) in &self.added {
+                let _ = write!(
+                    s,
+                    "    - targetCorrespondingSourceObject: {{fileID: {owner}, guid: {g}, type: 3}}\n      \
+                     insertIndex: -1\n      addedObject: {{fileID: {id}}}\n"
+                );
+            }
+        }
+        let _ = writeln!(
+            s,
+            "  m_SourcePrefab: {{fileID: {}, guid: {g}, type: 3}}",
+            self.source_prefab
+        );
+        for (id, (class, source)) in &self.stand_ins {
+            let type_name = match *class {
+                class::GAME_OBJECT => "GameObject",
+                class::TRANSFORM => "Transform",
+                class::SKINNED_MESH_RENDERER => "SkinnedMeshRenderer",
+                class::MESH_RENDERER => "MeshRenderer",
+                _ => "MonoBehaviour",
+            };
+            let class_id = if *class == 114 || type_name == "MonoBehaviour" {
+                114
+            } else {
+                *class
+            };
+            let _ = write!(
+                s,
+                "--- !u!{class_id} &{id} stripped\n{type_name}:\n  m_CorrespondingSourceObject: {{fileID: {source}, \
+                 guid: {g}, type: 3}}\n  m_PrefabInstance: {{fileID: {}}}\n  m_PrefabAsset: {{fileID: 0}}\n",
+                self.instance
+            );
+        }
+        for (_, _, doc) in &self.added {
+            s.push_str(doc);
+        }
+        s
+    }
+}

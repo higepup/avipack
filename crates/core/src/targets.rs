@@ -297,7 +297,7 @@ impl AvatarConfig {
 
     /// The meshes an action on `mesh` acts on: the mesh itself, or in a variant that removes it the kept clones
     /// shown in its place (none when nothing stands in).
-    fn acted_on(&self, mesh: &str, variant: Option<&Variant>) -> Vec<String> {
+    pub fn acted_on(&self, mesh: &str, variant: Option<&Variant>) -> Vec<String> {
         match variant {
             Some(v) if !v.keeps(mesh) => self
                 .clones

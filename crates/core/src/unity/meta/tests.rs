@@ -383,8 +383,8 @@ fn humanoid_model_meta() {
     assert_eq!(m["meshes"]["importBlendShapes"], 1);
     assert_eq!(m["meshes"]["globalScale"], 1);
     assert_eq!(m["meshes"]["useFileScale"], 1);
-    assert_eq!(m["meshes"]["fileIdsGeneration"], 2);
-    assert_eq!(m["animations"]["isReadable"], 0);
+    assert_eq!(m["meshes"]["fileIdsGeneration"], 1);
+    assert_eq!(m["animations"]["isReadable"], 1);
     assert_eq!(m["importAnimation"], 0);
     assert_eq!(m["userData"], Value::Null);
     let human = m["humanDescription"]["human"].as_sequence().unwrap();

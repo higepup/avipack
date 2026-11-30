@@ -52,6 +52,8 @@ pub const WARN_TOO_MANY: &str = "warn-uv-discard-too-many";
 pub const WARN_KEY_MISSING: &str = "warn-uv-discard-key-missing";
 /// The layer would be a UV channel Poiyomi can't read.
 pub const WARN_UV_CHANNEL: &str = "warn-uv-discard-uv-channel";
+/// The mesh has no UV map of its own: the layer becomes UV0, which its textures also read.
+pub const WARN_NO_UV: &str = "warn-uv-discard-no-uv";
 
 /// Every warning code of this module (keys in `locales/en/model.ftl`).
 pub const WARNING_CODES: &[&str] = &[
@@ -62,6 +64,7 @@ pub const WARNING_CODES: &[&str] = &[
     WARN_TOO_MANY,
     WARN_KEY_MISSING,
     WARN_UV_CHANNEL,
+    WARN_NO_UV,
 ];
 
 /// One discard part: a shape key and its tile.
@@ -213,6 +216,14 @@ pub fn plan(derived: &ModelData, config: &AvatarConfig) -> (Vec<MeshPlan>, Vec<W
             .iter()
             .position(|l| l == LAYER)
             .unwrap_or(mesh.uv_layers.len()) as u32;
+        if uv_channel == 0 {
+            warnings.push(warning(
+                Severity::Warning,
+                WARN_NO_UV,
+                mesh_subject(&mesh.name),
+                &[("mesh", mesh.name.clone())],
+            ));
+        }
         if uv_channel > MAX_UV_CHANNEL {
             warnings.push(warning(
                 Severity::Error,
@@ -492,6 +503,19 @@ mod tests {
         assert_eq!(w[3].args["count"], "17");
         assert_eq!(w[4].args["channel"], "4");
         assert_eq!(w[4].severity, Severity::Error);
+    }
+
+    #[test]
+    fn a_mesh_without_uvs_is_reported() {
+        let d = derived(vec![mesh("Body", vec![key("a", true)], &[])]);
+        let config = AvatarConfig {
+            shape_keys: vec![toggle("Body", "a", true)],
+            ..AvatarConfig::default()
+        };
+        let (plans, w) = plan(&d, &config);
+        assert_eq!(plans[0].uv_channel, 0);
+        assert_eq!(codes(&w), [WARN_NO_UV]);
+        assert_eq!(w[0].args["mesh"], "Body");
     }
 
     #[test]
