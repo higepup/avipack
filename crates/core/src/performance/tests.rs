@@ -148,6 +148,7 @@ fn copies_count_in_the_base_and_removals_in_variants() {
         toggle_defaults: Default::default(),
         unity: true,
         resonite: true,
+        quest: false,
     };
     c.variants.push(light.clone());
     // the base holds the disabled copy too: the SDK counts disabled objects
@@ -355,6 +356,7 @@ fn texture_memory_counts_each_file_of_the_kept_materials_once() {
         toggle_defaults: Default::default(),
         unity: true,
         resonite: true,
+        quest: false,
     };
     let v = estimate(&d, &c, &plan, Some(&no_hat))
         .get(Stat::TextureMemory)
@@ -390,4 +392,172 @@ fn texture_memory_counts_each_file_of_the_kept_materials_once() {
             + compressed_bytes(512, 512, 2048, 8)
             + compressed_bytes(1024, 1024, 2048, 8)
     );
+}
+
+#[test]
+fn ranks_follow_the_mobile_limits() {
+    assert_eq!(Stat::Triangles.mobile_rank(7_500), Rank::Excellent);
+    assert_eq!(Stat::Triangles.mobile_rank(7_501), Rank::Good);
+    assert_eq!(Stat::Triangles.mobile_rank(15_001), Rank::Poor);
+    assert_eq!(Stat::Triangles.mobile_rank(20_001), Rank::VeryPoor);
+    assert_eq!(Stat::SkinnedMeshes.mobile_rank(1), Rank::Excellent);
+    assert_eq!(Stat::SkinnedMeshes.mobile_rank(2), Rank::Medium);
+    assert_eq!(Stat::SkinnedMeshes.mobile_rank(3), Rank::VeryPoor);
+    assert_eq!(Stat::MaterialSlots.mobile_rank(4), Rank::Poor);
+    // any PhysBone is Good at best on mobile
+    assert_eq!(Stat::PhysBoneComponents.mobile_rank(0), Rank::Excellent);
+    assert_eq!(Stat::PhysBoneComponents.mobile_rank(1), Rank::Good);
+    assert_eq!(Stat::PhysBoneComponents.mobile_rank(9), Rank::VeryPoor);
+    assert_eq!(Stat::TextureMemory.mobile_rank(10 * MIB + 1), Rank::Good);
+    assert_eq!(Stat::Bones.mobile_rank(150), Rank::Medium);
+    for s in Stat::ALL {
+        let l = s.mobile_limits();
+        assert!(l.windows(2).all(|w| w[0] <= w[1]), "{s:?}");
+        // never above the PC limits
+        assert!(l.iter().zip(s.limits()).all(|(m, p)| *m <= p), "{s:?}");
+    }
+    assert!(Stat::PhysBoneCollisionChecks.mobile_hard_limit());
+    assert!(!Stat::Triangles.mobile_hard_limit());
+}
+
+#[test]
+fn a_quest_variant_is_ranked_for_mobile() {
+    let d = derived(vec![
+        mesh("Body", 9_000, &["Body"]),
+        mesh("Hat", 100, &["Hat"]),
+    ]);
+    let mut c = config();
+    c.physbones.chains.push(PhysBoneChain {
+        root_bone: "Tail".to_owned(),
+        ignored_bones: vec![],
+        kind: Default::default(),
+        origin: Default::default(),
+        settings: Default::default(),
+        colliders: vec![],
+    });
+    let quest = Variant {
+        name: "Quest".to_owned(),
+        removed: Default::default(),
+        toggle_defaults: Default::default(),
+        unity: true,
+        resonite: true,
+        quest: true,
+    };
+    let pc = Variant {
+        quest: false,
+        ..quest.clone()
+    };
+    let e = est(&d, &c, Some(&quest));
+    assert!(e.mobile);
+    // 9 100 triangles: Good on mobile; 2 skinned meshes and 2 material slots: Medium; one PhysBone chain: Good
+    assert_eq!(e.get(Stat::Triangles).rank, Rank::Good);
+    assert_eq!(e.get(Stat::SkinnedMeshes).rank, Rank::Medium);
+    assert_eq!(e.get(Stat::PhysBoneComponents).rank, Rank::Good);
+    assert_eq!(e.get(Stat::MaterialSlots).rank, Rank::Medium);
+    assert_eq!(e.rank, Rank::Medium);
+    // no Poiyomi default textures on Toon Standard
+    assert_eq!(e.get(Stat::TextureMemory).value, 0);
+    let p = est(&d, &c, Some(&pc));
+    assert!(!p.mobile);
+    assert_eq!(p.rank, Rank::Good);
+    assert!(!est(&d, &c, None).mobile);
+}
+
+#[test]
+fn quest_texture_memory_is_the_android_import() {
+    use crate::derived::{ColorSpace, ImageFormat, TextureFile};
+    use crate::textures::repack::{FileJob, MaterialTextures, Slot};
+    // ASTC 6x6: 16 bytes per 6 x 6 block, every mip level
+    assert_eq!(astc_bytes(4, 4, 2048, 6), 16 * 3);
+    assert_eq!(
+        astc_bytes(1024, 1024, 2048, 6),
+        (0..=10u32)
+            .map(|i| u64::from((1024u32 >> i).div_ceil(6)).pow(2) * 16)
+            .sum::<u64>()
+    );
+    assert_eq!(
+        astc_bytes(2048, 2048, 1024, 6),
+        astc_bytes(1024, 1024, 2048, 6)
+    );
+    assert_eq!(astc_bytes(0, 0, 1024, 6), 0);
+
+    let image = |path: &str, size: u32| TextureImage {
+        path: path.to_owned(),
+        format: ImageFormat::Png,
+        width: size,
+        height: size,
+        bit_depth: 8,
+        color_space: ColorSpace::Srgb,
+        has_content: true,
+        alpha_used: false,
+        values_above_one: false,
+    };
+    let mut d = derived(vec![mesh("Body", 100, &["Body"])]);
+    d.texture_files = vec![
+        TextureFile {
+            role: Some(TextureRole::BaseColor),
+            image: image("a.png", 2048),
+        },
+        TextureFile {
+            role: Some(TextureRole::Height),
+            image: image("h.png", 2048),
+        },
+    ];
+    let job = |name: &str, layout: Layout, role: TextureRole, path: &str| FileJob {
+        file_name: name.to_owned(),
+        layout,
+        sources: [(role, path.to_owned())].into(),
+        material: "Body".to_owned(),
+    };
+    let plan = Plan {
+        files: vec![
+            job(
+                "Body_BaseColor.png",
+                Layout::BaseColor,
+                TextureRole::BaseColor,
+                "a.png",
+            ),
+            job(
+                "Body_Height.png",
+                Layout::Height,
+                TextureRole::Height,
+                "h.png",
+            ),
+        ],
+        materials: vec![MaterialTextures {
+            material: "Body".to_owned(),
+            shader: Shader::Poiyomi,
+            slots: [
+                (Slot::BaseColor, "Body_BaseColor.png".to_owned()),
+                (Slot::Height, "Body_Height.png".to_owned()),
+            ]
+            .into(),
+        }],
+        warnings: vec![],
+    };
+    let mut c = config();
+    let quest = Variant {
+        name: "Quest".to_owned(),
+        removed: Default::default(),
+        toggle_defaults: Default::default(),
+        unity: true,
+        resonite: false,
+        quest: true,
+    };
+    // the height map has no slot on Toon Standard; the base colour at Android's 1024
+    let mem = |c: &AvatarConfig| {
+        estimate(&d, c, &plan, Some(&quest))
+            .get(Stat::TextureMemory)
+            .value
+    };
+    assert_eq!(mem(&c), astc_bytes(1024, 1024, 1024, 6));
+    c.textures.output.quest_max_size = 512;
+    assert_eq!(mem(&c), astc_bytes(512, 512, 512, 6));
+    // the PC max size caps it too
+    c.textures.output.quest_max_size = 1024;
+    c.textures
+        .output
+        .unity_max_size_per_texture
+        .insert("Body_BaseColor.png".to_owned(), 256);
+    assert_eq!(mem(&c), astc_bytes(256, 256, 256, 6));
 }

@@ -172,7 +172,11 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   one; each variant gets its own copy. A copy no variant keeps, off in the Base and named by no toggle is deleted
   (after a mode change or a deleted variant). A new variant removes every copy that is off in the Base. Meshes that
   are Off in the Base are not listed in variants. The list shows the triangles of each entry, the tables before /
-  after per mesh and a total
+  after per mesh and a total. **Quest** (task 032, shown while Unity is a target): one checkbox "Quest (Android)
+  variant" under Made for, with a tip. Turning it on runs `set_quest` (`quest::apply_preset`: Decimated copies of
+  every kept mesh, ~10 000 triangles in all, which the mesh table then shows and the user can change), and Made
+  for's Resonite part is greyed out with "A Quest variant is made for VRChat only"; turning it off only clears the
+  flag (the copies stay)
 - **shape keys**: one table grouped by mesh and section, columns VRChat / Resonite only for targets that are on;
   clicking a key's name shows its label, menu, start and values under the table (a key that becomes a toggle or a
   slider is picked automatically). The label hint is the key's name without `_off` / `_on` / `_toggle`
@@ -184,7 +188,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - **textures**: a material's "Chosen" starts from the set that was found; "Single maps (n)…" opens its maps editor in
   the table. Unused files are the loose texture files no material uses (with "Use for…" when their role is known).
   VRChat max size: 512 / 1024 / 2048 / 4096 as joined choices plus a dropdown with every Unity size
-- **validation**: per variant the meshes (Off ones left out), and per platform: VRChat rank (PC), triangles, material
+- **validation**: per variant the meshes (Off ones left out), and per platform: VRChat rank (PC; "Rank (Quest)" with
+  the mobile limits for a Quest variant), triangles, material
   slots, PhysBone components (as the rank counts them: copies that are off count too), toggles built for it;
   Resonite package name and triangles (platform-specific removals of left-out toggles counted). The rank (task 020,
   generation.md, performance rank) is coloured by how good it is, followed by "set by <stat> (<value>)" for the

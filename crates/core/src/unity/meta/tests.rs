@@ -436,7 +436,8 @@ fn texture_metas() {
         TextureImport {
             kind: TextureKind::Color,
             max_size: 2048,
-            alpha_is_transparency: true
+            alpha_is_transparency: true,
+            android_max_size: None,
         }
     );
     let normal = TextureImport::new(TextureRole::NormalDirectX, "Body_Normal.png", &out, true);
@@ -466,6 +467,50 @@ fn texture_metas() {
         assert_eq!(p["textureCompression"], 1);
         assert_eq!(p["crunchedCompression"], 0);
     }
+}
+
+#[test]
+fn android_override_for_quest() {
+    let mut out = TextureOutput::default();
+    let base = TextureImport::new(TextureRole::BaseColor, "Body_BaseMap.png", &out, true);
+    // no override without Quest variants
+    let y = yaml(&texture_meta(&base));
+    assert_eq!(
+        y["TextureImporter"]["platformSettings"]
+            .as_sequence()
+            .unwrap()
+            .len(),
+        1
+    );
+    let quest = base.with_android(&out);
+    assert_eq!(quest.android_max_size, Some(1024));
+    let y = yaml(&texture_meta(&quest));
+    let ti = &y["TextureImporter"];
+    // the default platform is unchanged (PC keeps its size)
+    assert_eq!(ti["maxTextureSize"], 2048);
+    assert_eq!(
+        ti["platformSettings"][0]["buildTarget"],
+        "DefaultTexturePlatform"
+    );
+    assert_eq!(ti["platformSettings"][0]["maxTextureSize"], 2048);
+    let a = &ti["platformSettings"][1];
+    assert_eq!(a["serializedVersion"], 3);
+    assert_eq!(a["buildTarget"], "Android");
+    assert_eq!(a["maxTextureSize"], 1024);
+    assert_eq!(a["overridden"], 1);
+    assert_eq!(a["textureFormat"], 50);
+    assert_eq!(a["textureCompression"], 1);
+    assert_eq!(a["crunchedCompression"], 0);
+    assert!(ti["spriteSheet"].is_mapping());
+    // never above the texture's own max size; rounded down to a Unity size
+    out.unity_max_size_per_texture
+        .insert("small.png".into(), 256);
+    let small = TextureImport::new(TextureRole::Mask, "small.png", &out, false).with_android(&out);
+    assert_eq!(small.android_max_size, Some(256));
+    out.quest_max_size = 700;
+    assert_eq!(android_max_size(&out, 2048), 512);
+    out.quest_max_size = 1;
+    assert_eq!(android_max_size(&out, 2048), 32);
 }
 
 #[test]

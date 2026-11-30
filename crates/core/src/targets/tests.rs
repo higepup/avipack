@@ -47,6 +47,7 @@ fn variant(name: &str, removed: &[&str], defaults: &[(&str, bool)]) -> Variant {
             .collect(),
         unity: true,
         resonite: true,
+        quest: false,
     }
 }
 

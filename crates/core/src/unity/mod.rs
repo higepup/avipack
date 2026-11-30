@@ -11,6 +11,7 @@ pub mod package;
 pub mod poiyomi;
 pub mod prefab;
 pub mod project;
+pub mod quest;
 
 pub use guid::{GuidError, UnityGuid};
 pub use package::{AvatarPackage, Meta, PackageEntry, PackageError, read_package};

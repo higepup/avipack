@@ -204,6 +204,7 @@ fn sample_config() -> AvatarConfig {
             toggle_defaults: BTreeMap::new(),
             unity: true,
             resonite: true,
+            quest: false,
         }],
         ..AvatarConfig::default()
     }

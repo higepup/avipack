@@ -45,6 +45,9 @@ pub struct TextureImport {
     /// The alpha channel is transparency (a base colour map whose alpha is used): Unity then fills the colour of
     /// transparent pixels from their neighbours, so mipmaps don't get dark edges.
     pub alpha_is_transparency: bool,
+    /// Max size on Android (Quest variants, doc/app_control.md, import settings): an Android platform override
+    /// with this size and ASTC 6x6; none = no override (Unity's defaults, the same as every platform).
+    pub android_max_size: Option<u32>,
 }
 
 impl TextureImport {
@@ -61,8 +64,25 @@ impl TextureImport {
             kind,
             max_size: unity_max_size(output, file_name),
             alpha_is_transparency: kind == TextureKind::Color && alpha_used,
+            android_max_size: None,
         }
     }
+
+    /// With the Android override of a project that builds Quest variants: the smaller of the max size and the
+    /// config's `questMaxSize` (a Unity size, see [`unity_max_size`]).
+    pub fn with_android(mut self, output: &TextureOutput) -> Self {
+        self.android_max_size = Some(android_max_size(output, self.max_size));
+        self
+    }
+}
+
+/// Unity's ASTC 6x6 format (`TextureImporterFormat.ASTC_6x6`), the Android override's format.
+pub const ANDROID_FORMAT_ASTC_6X6: i32 = 50;
+
+/// Max size of a texture on Android: `questMaxSize` rounded down to a Unity size, never above `max_size`.
+pub fn android_max_size(output: &TextureOutput, max_size: u32) -> u32 {
+    let size = output.quest_max_size.clamp(MIN_SIZE, MAX_SIZE);
+    (1 << (31 - size.leading_zeros())).min(max_size)
 }
 
 /// Smallest and largest max size Unity offers.
@@ -85,11 +105,31 @@ pub fn unity_max_size(output: &TextureOutput, file_name: &str) -> u32 {
 ///
 /// Mipmaps on with streaming (the VRChat SDK asks for streaming mipmaps on avatar textures), compression "Normal
 /// quality" with Unity's automatic format per platform, no crunch, not readable, wrap repeat, bilinear filter.
+/// With [`TextureImport::android_max_size`] an Android override follows the default platform: that size, ASTC 6x6
+/// (VRChat's usual choice for Quest; Unity's automatic format would depend on the project's Android settings).
 pub fn texture_meta(t: &TextureImport) -> Meta {
     let srgb = u8::from(t.kind == TextureKind::Color);
     let texture_type = u8::from(t.kind == TextureKind::Normal);
     let alpha_transparency = u8::from(t.alpha_is_transparency);
     let max = t.max_size;
+    let android = t.android_max_size.map_or(String::new(), |size| {
+        format!(
+            "  - serializedVersion: 3
+    buildTarget: Android
+    maxTextureSize: {size}
+    resizeAlgorithm: 0
+    textureFormat: {ANDROID_FORMAT_ASTC_6X6}
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 1
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+"
+        )
+    });
     Meta::Importer(format!(
         "TextureImporter:
   internalIDToNameTable: []
@@ -171,7 +211,7 @@ pub fn texture_meta(t: &TextureImport) -> Meta {
     ignorePlatformSupport: 0
     androidETC2FallbackOverride: 0
     forceMaximumCompressionQuality_BC6H_BC7: 0
-  spriteSheet:
+{android}  spriteSheet:
     serializedVersion: 2
     sprites: []
     outline: []

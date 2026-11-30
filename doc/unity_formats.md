@@ -284,6 +284,40 @@ Code: `avipack_core::unity::poiyomi` (`materials`, `PoiyomiMaterial::to_yaml`, `
   render queue, `RenderType`, keywords, textures and every written float as written (the check reads every
   float property of the material)
 
+## Quest materials
+Task 032. Code: `avipack_core::unity::quest` (`QuestMaterial`, `materials`, `add_to_package`); tests
+`unity/quest/tests.rs`. Read from the VRChat Base SDK 3.10.6 in the test project
+(`Packages/com.vrchat.base/Runtime/VRCSDK/Sample Assets/Shaders/Mobile/`): Toon Standard's properties, keywords and
+editor (`GUI/ToonStandardEditor.cs`).
+- shader **VRChat/Mobile/Toon Standard** (`ToonStandard/ToonStandard.shader`, GUID
+  `e765db0afa7ecfc44ade2e4e2491f65a`), VRChat's mobile toon shader and the closest to Poiyomi among the allowed ones
+  (Toon Lit has only `_MainTex`; Standard Lite is PBR). Opaque only (its blend modes are commented out), `RenderType
+  Opaque`, queue 2000; its editor turns sections on with local keywords
+- one `.mat` per Poiyomi material when a Quest variant is built, at `Materials/Quest/<the Poiyomi file name>.mat`,
+  `NativeFormatImporter` like the others; written only with what differs from the defaults, like the Poiyomi ones.
+  The textures are the Poiyomi material's repacked files (no new files): base colour `_MainTex`; normal `_BumpMap` +
+  `USE_NORMAL_MAPS`; Poiyomi's packed metallic map as `_MetallicMap` (`_MetallicMapChannel` 0, R) and `_GlossMap`
+  (`_GlossMapChannel` 1, G smoothness), `_MetallicStrength` / `_GlossStrength` 1, + `USE_SPECULAR`; emission
+  `_EmissionMap` with `_EmissionColor` white (its default black would hide the map; emission is always compiled
+  in); occlusion `_OcclusionMap` (`_OcclusionMapChannel` 0) + `USE_OCCLUSION_MAP`; `_Culling` 0 double-sided, else 2
+  (ShaderLab's `Int`, like the channels, is a float property: written in `m_Floats`; in `m_Ints` Unity ignored
+  them, found in the Android import check); `_Ramp` = the SDK's `ShadowRampRealisticSoft.png` (GUID
+  `636cf1b5dfca6f54b94ca3d2ff8216c9`), the ramp its editor's reset sets (the shader default is white, i.e. no
+  shading); `m_EnableInstancingVariants: 1` (VRChat asks for GPU instancing on mobile materials)
+- lost on Quest: transparency (a Cutout / Fade Poiyomi material is opaque: `warn-unity-quest-transparency`), height and
+  outline mask (`warn-unity-quest-maps-dropped`, info; the outline version of Toon Standard is PC only), UV tile
+  discard (Poiyomi only: the Quest variant's toggles have no material property action, `warn-unity-quest-uv-discard`,
+  info; the shape key still moves)
+- the Quest prefab variant (`prefab`, the same writer as the other variants): a modification
+  `m_Materials.Array.data[<slot>]` with the Quest material on every slot of every renderer it keeps (also where the
+  material name is the Base's), and every toggle with a material swap re-added with the Quest material
+- checked in Unity 2022.3.22 on Android (import check `--quest --android --build`, 285 checks, VRChat SDK 3.10.6,
+  VRCFury 1.1526.0, Poiyomi 10.0.31): the Quest materials load with the shader supported and every texture, keyword
+  and float as written; the Quest prefab imports as a variant of the Base with the Quest materials on its renderers;
+  the upload's preprocessing builds it with VRCFury's menu, only `VRChat/Mobile/Toon Standard` on the built copy and
+  no "Invalid Mobile Materials" dialog, while the Base and the PC variant get that dialog on Android (as they
+  should). Not checked: a real upload to VRChat from Android, Unity 6 on Android, the SDK's mobile performance stats
+
 ## Unity 6
 The same reference avatar built by Unity 6000.0.85f2 (task 015: `reference_build.py --unity-version 6` on the
 Unity 6 copy of the test project, same SDK / VRCFury / Poiyomi versions; small fixture
