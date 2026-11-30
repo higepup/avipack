@@ -99,10 +99,14 @@ export function fromWorld(w) {
   const member = (x) => {
     if (!x || typeof x !== 'object') return { kind: 'value', value: x };
     if (x.$type === 'empty') return null;
+    // a dictionary (BipedRig.Bones) comes as an object of entries; the package keeps it as one too
+    if ('elements' in x && x.elements && !Array.isArray(x.elements))
+      return { kind: 'object', id: x.id, $type: x.$type, members: members(x.elements) };
     if ('elements' in x) return { kind: 'list', id: x.id, $type: x.$type, elements: (x.elements ?? []).map(member) };
     if ('members' in x) return { kind: 'object', id: x.id, $type: x.$type, members: members(x.members) };
     if ('targetId' in x || x.$type === 'reference') return { kind: 'ref', id: x.id, $type: x.$type, target: x.targetId ?? null };
-    return { kind: 'value', id: x.id, $type: x.$type, value: x.value };
+    // an array value (VRIK's `defaultLocalPositions`, `float3[]`) comes as `values`
+    return { kind: 'value', id: x.id, $type: x.$type, value: Array.isArray(x.values) ? x.values : x.value };
   };
   const members = (o) => {
     const out = {};
@@ -200,6 +204,10 @@ export const EXPECTED_DIFFS = [
   { re: /^\/[^/]+\.@(position|rotation|scale)$/, why: 'the dropped item is placed by Resonite' },
   // asset URLs become local / resdb URLs once imported
   { re: /\.URL$/, pkg: /^@?packdb:/, why: 'asset URLs are rewritten on import (packdb -> local / resdb)' },
+  // the avatar setup (038): the importing user becomes the owner (`ReassignUserOnPackageImport`)
+  { re: /#CommonAvatar\.SimpleAvatarProtection\.User\.(User|_userId)$/, why: 'avatar protection is reassigned to the importing user' },
+  // Resonite keeps the avatar's VRIKAvatar off while nobody wears it
+  { re: /#FinalIK\.VRIKAvatar\.Enabled$/, why: 'VRIKAvatar is off until the avatar is equipped' },
 ];
 
 export function compare(pkgRoot, worldRoot) {
@@ -207,6 +215,16 @@ export function compare(pkgRoot, worldRoot) {
   // a reference to an id the package doesn't hold (Resonite's own assets, e.g. Xiexe's default shadow ramp)
   const pkgOutside = (v) => (typeof v === 'string' && GUID.test(v) && !P.byId.has(v) ? 'outside' : null);
   const failures = [], expected = [], info = [];
+  // the slots a DynamicBoneChain moves: their transforms are run-time state
+  const boneSlots = new Set();
+  const refsIn = (m) => {
+    if (!m) return;
+    if (m.kind === 'ref') { const l = refLoc(P, m.target); if (l && l !== 'outside') boneSlots.add(l.includes('#') ? l.split('#')[0] : l.replace(/\.@\w+$/, '')); }
+    for (const e of m.elements ?? []) refsIn(e);
+    for (const e of Object.values(m.members ?? {})) refsIn(e);
+  };
+  for (const { loc, comp } of P.comps) if (/#DynamicBoneChain/.test(loc)) for (const m of Object.values(comp.members)) refsIn(m);
+  const dynamicBoneSlot = (loc) => /\.@(position|rotation)$/.test(loc) && boneSlots.has(loc.replace(/\.@\w+$/, ''));
   // slots
   for (const { loc } of P.slots) if (!W.slotAt.has(loc)) failures.push({ what: 'slot missing', at: loc });
   for (const { loc } of W.slots) if (!P.slotAt.has(loc)) info.push({ what: 'slot added by Resonite', at: loc });
@@ -230,11 +248,16 @@ export function compare(pkgRoot, worldRoot) {
     if (m.kind === 'ref' || w.kind === 'ref') {
       const a = m.kind === 'ref' ? refLoc(P, m.target) : m.value == null ? null : pkgOutside(m.value) ?? `value ${show(m.value)}`;
       const b = w.kind === 'ref' ? refLoc(W, w.target) : w.value == null ? null : `value ${show(w.value)}`;
-      if (a !== b && !(a === 'outside' && b === 'outside')) failures.push({ what: 'reference differs', at: loc, package: a, world: b });
+      if (a !== b && !(a === 'outside' && b === 'outside')) {
+        const rule = EXPECTED_DIFFS.find((r) => !r.pkg && r.re.test(loc));
+        if (rule) expected.push({ at: loc, package: a, world: b, why: rule.why });
+        else failures.push({ what: 'reference differs', at: loc, package: a, world: b });
+      }
       continue;
     }
     if (!same(m.value, w.value)) {
-      const rule = EXPECTED_DIFFS.find((r) => r.re.test(loc) && (!r.pkg || r.pkg.test(String(m.value))));
+      const rule = EXPECTED_DIFFS.find((r) => r.re.test(loc) && (!r.pkg || r.pkg.test(String(m.value))))
+        ?? (dynamicBoneSlot(loc) ? { why: 'a dynamic bone moves its slot' } : null);
       const d = { at: loc, package: show(m.value), world: show(w.value) };
       if (rule) expected.push({ ...d, why: rule.why });
       else failures.push({ what: 'value differs', ...d });

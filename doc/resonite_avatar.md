@@ -144,4 +144,37 @@ Like the package format (021), the setup must follow what Resonite writes. Task 
    reference (`crates/core/tests/fixtures/`)
 3. compare with the worn new puppy: what is run-time state (filled on equip) and what is saved
 
-That answers every **to check** above.
+That answers every **to check** above. The reference is in `crates/core/tests/fixtures/resonite/avatar/`
+(`humanoid.glb`, the importer's `humanoid-import.resonitepackage`, the creator's `humanoid-creator.resonitepackage`,
+the user id replaced); `crates/core/tests/resonite_avatar.rs` compares the written package with it.
+
+## what Resonite needs saved (live tests of task 038, Resonite 2026.11.26.1331, 2026-11-30)
+The package must be saved the way the Avatar Creator saves it. Resonite does not finish a half set-up avatar on
+load or on equip:
+- **type versions**: every component type is written with the creator's version (`TypeVersions`; `VRIKAvatar` 25,
+  `BipedRig` 2, `Grabbable` 2, ..., and VRIK's nested `IKSolverVR+Spine` 1). Without them Resonite runs every upgrade
+  since version 0 on load: for `VRIKAvatar` those set the avatar up a second time (a second set of proxies, a second
+  head override) and removed the `Model` subtree
+- **`VRIKAvatar`'s links**: the pose node and the `Target` of every proxy, the default knee targets (`KneeTarget`
+  under the foot targets), the VRIK solver fields it drives (head / pelvis / chest / hand / elbow / foot / knee
+  targets, the weights, the foot and locomotion offsets), the simplified collider (`Model`'s disabled capsule) and
+  the body colliders it switches (`_rigCollidersEnabledStates`: head sphere, hips, chest, per arm upper / lower /
+  hand box, per leg upper / lower / foot). Left empty, `VRIKAvatar.OnStart` fails on load, Resonite disables it and
+  the worn avatar keeps its rest pose
+- **VRIK started**: `_initiated` and `componentInitiated` true, with the solver state VRIK's start-up computes from
+  the rest pose (root space): head target and height, the spine's relative rotations and forward axes, per arm the
+  wrist-to-palm and palm-to-thumb axes (the hand's local axis nearest the direction), the chest axes, the forearm
+  twist axis (towards the hand) and its cross axis in the upper arm's and hand's frames (FinalIK's twist relaxer),
+  per leg the calf bend normal, and the footsteps at the leg's last bone (the toes when mapped: their rotation and
+  ground height). A VRIK saved un-started is not started on equip: the avatar follows the user but stays in its
+  rest pose. The targets `VRIKAvatar` drives every frame (pelvis, chest goal, hands, feet) only need to be sane;
+  the creator saves them in world space
+- set on load, not saved: `VRIKAvatar` is off while nobody wears it; `SimpleAvatarProtection.User` becomes the
+  importing user (`ReassignUserOnPackageImport`)
+- **first person**: the head's `RenderTransformOverride` gets `ScaleOverride` (0, 0, 0), which scales the head bone
+  to nothing in the wearer's own view (`Context` UserView) for the meshes it lists. The creator leaves it unset; the
+  head then stays in front of the camera (on the test humanoid the eye point is inside the glasses, double-sided
+  like most Blender materials, and the wearer sees nothing)
+- test in a fresh world: in the world of the first tries (broken drops, several test avatars) the worn avatar's left
+  hand stayed put and its legs did not step, also with the creator's own package; in a new world the same package
+  (`Avipack Avatar Test 4`) tracks both hands and walks
