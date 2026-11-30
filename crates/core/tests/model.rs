@@ -100,6 +100,7 @@ fn full_config() -> AvatarConfig {
             toggle_defaults: BTreeMap::from([("Hat".into(), true)]),
             unity: true,
             resonite: false,
+            quest: false,
         }],
         physbones: PhysBoneConfig {
             chains: vec![PhysBoneChain {
@@ -144,6 +145,7 @@ fn full_config() -> AvatarConfig {
                 unity_max_size: 1024,
                 unity_max_size_per_texture: BTreeMap::from([("Body_BaseMap.png".into(), 4096)]),
                 write_loose_files: true,
+                quest_max_size: 1024,
             },
         },
         resonite: ResoniteConfig {

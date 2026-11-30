@@ -167,6 +167,7 @@ fn inputs(perf: &Value) -> (DerivedData, AvatarConfig) {
         toggle_defaults: Default::default(),
         unity: true,
         resonite: true,
+        quest: false,
     });
     (derived, config)
 }

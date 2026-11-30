@@ -234,6 +234,7 @@ fn config() -> AvatarConfig {
             toggle_defaults: BTreeMap::new(),
             unity: true,
             resonite: true,
+            quest: false,
         }],
         physbones: crate::config::PhysBoneConfig {
             chains: vec![
@@ -323,6 +324,19 @@ struct Made {
 }
 
 fn make(d: &DerivedData, c: &AvatarConfig) -> Made {
+    make_with(d, c, &BTreeMap::new())
+}
+
+/// The Quest materials' GUIDs of [`make_quest`].
+fn quest_guids() -> BTreeMap<String, UnityGuid> {
+    ["Body", "Skin", "Hat", "Glasses", "HatGold"]
+        .iter()
+        .enumerate()
+        .map(|(i, n)| ((*n).to_owned(), guid(30 + i as u8)))
+        .collect()
+}
+
+fn make_with(d: &DerivedData, c: &AvatarConfig, quest: &BTreeMap<String, UnityGuid>) -> Made {
     let e = exported(d, c);
     let materials: BTreeMap<String, UnityGuid> = ["Body", "Skin", "Hat", "Glasses", "HatGold"]
         .iter()
@@ -335,6 +349,7 @@ fn make(d: &DerivedData, c: &AvatarConfig) -> Made {
         exported: &e,
         fbx_guid: guid(1),
         materials: &materials,
+        quest_materials: quest,
     };
     let prefabs = prefabs(&input, guid(2)).unwrap();
     let names = unity_names(d.model.as_ref().unwrap(), c);
@@ -766,6 +781,121 @@ fn a_variant_removes_and_moves_toggles_to_the_clone() {
     }
 }
 
+/// `m_Modifications` setting materials: (target fileID, propertyPath) -> material GUID.
+fn material_modifications(f: &UnityFile) -> BTreeMap<(i64, String), String> {
+    instance(f).body["m_Modification"]["m_Modifications"]
+        .as_vec()
+        .unwrap()
+        .iter()
+        .filter(|m| {
+            m["propertyPath"]
+                .as_str()
+                .unwrap()
+                .starts_with("m_Materials")
+        })
+        .map(|m| {
+            (
+                (
+                    m["target"]["fileID"].as_i64().unwrap(),
+                    m["propertyPath"].as_str().unwrap().to_owned(),
+                ),
+                m["objectReference"]["guid"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_quest_variant_sets_the_mobile_materials() {
+    let mut c = config();
+    let v = &mut c.variants[0];
+    v.name = "Quest".into();
+    v.quest = true;
+    // the Sock toggle hides faces with UV tile discard (Poiyomi only)
+    for s in &mut c.shape_keys {
+        if let ShapeKeyPurpose::Toggle(t) = &mut s.purpose {
+            t.uv_discard = true;
+        }
+    }
+    let quest = quest_guids();
+    let m = make_with(&derived(), &c, &quest);
+    let base = parse(&m.prefabs.base.yaml);
+    let f = parse(&m.prefabs.variants[0].yaml);
+    let base_instance = stable_id("PrefabInstance\0base");
+    let fbx = |c: &str, n: &str| crate::unity::fileid::model_file_id(c, n, 0);
+    let in_base = |c: &str, n: &str| prefab_instance_object_id(base_instance, fbx(c, n));
+    let g = |n: u8| guid(n).to_string();
+
+    // the Base keeps Poiyomi's; every slot of every renderer in the variant gets its Quest version
+    let base_mats = material_modifications(&base);
+    assert_eq!(
+        base_mats[&(
+            fbx("SkinnedMeshRenderer", "Hat"),
+            "m_Materials.Array.data[0]".into()
+        )],
+        g(12)
+    );
+    let mats = material_modifications(&f);
+    let slot = |mesh: &str, i: usize| {
+        mats.get(&(
+            in_base("SkinnedMeshRenderer", mesh),
+            format!("m_Materials.Array.data[{i}]"),
+        ))
+        .cloned()
+    };
+    assert_eq!(slot("Body_Light", 0), Some(g(30)), "Body");
+    assert_eq!(slot("Body_Light", 1), Some(g(31)), "Skin (FBX slot 1)");
+    assert_eq!(slot("Hat", 0), Some(g(32)));
+    assert_eq!(slot("Tail_mesh", 0), Some(g(30)));
+    assert_eq!(slot("Body", 0), None, "removed");
+    assert_eq!(mats.len(), 4);
+    assert!(
+        mats.values()
+            .all(|v| quest.values().any(|q| q.to_string() == *v))
+    );
+
+    // the Hat toggle's material swap uses the Quest HatGold; no tile discard property anywhere
+    let hat = f
+        .docs
+        .iter()
+        .find(|d| {
+            d.class_id == 114
+                && !d.stripped
+                && d.body["references"]["RefIds"][0]["data"]["name"].as_str() == Some("Clothes/Hat")
+        })
+        .expect("the Hat toggle is added again");
+    let refs = hat.body["references"]["RefIds"].as_vec().unwrap();
+    let mat = refs
+        .iter()
+        .find(|r| r["type"]["class"].as_str() == Some("MaterialAction"))
+        .unwrap();
+    assert_eq!(
+        mat["data"]["mat"]["objRef"]["guid"].as_str(),
+        Some(g(34).as_str())
+    );
+    assert!(!m.prefabs.variants[0].yaml.contains("_UDIMDiscard"));
+    assert!(m.prefabs.base.yaml.contains("_UDIMDiscard"));
+    assert!(
+        m.prefabs
+            .warnings
+            .iter()
+            .any(|w| w.code == crate::unity::quest::codes::UV_DISCARD
+                && w.args["variant"] == "Quest")
+    );
+
+    // without UV tile discard no note; a PC variant keeps Poiyomi's materials
+    let mut pc = config();
+    pc.variants[0].removed.clear();
+    let m = make_with(&derived(), &pc, &quest);
+    assert!(material_modifications(&parse(&m.prefabs.variants[0].yaml)).is_empty());
+    assert!(
+        m.prefabs
+            .warnings
+            .iter()
+            .all(|w| w.code != crate::unity::quest::codes::UV_DISCARD)
+    );
+}
+
 #[test]
 fn a_variant_that_changes_nothing_only_renames() {
     let mut c = config();
@@ -838,6 +968,7 @@ fn nothing_without_unity() {
         exported: &e,
         fbx_guid: guid(1),
         materials: &materials,
+        quest_materials: &BTreeMap::new(),
     };
     assert!(prefabs(&input, guid(2)).is_none());
 }

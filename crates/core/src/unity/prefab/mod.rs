@@ -12,6 +12,9 @@
 //!   source's place (its rest state, `AvatarConfig::clone_shown`), and the toggles act on it. Every component
 //!   whose content differs from the Base's (toggle start states, actions moved to a clone, the descriptor's face
 //!   mesh) is removed and added again with the variant's content; a toggle with nothing left to act on is removed.
+//! - **Quest variants** (task 032): the same kind of prefab variant, with every renderer slot set to its material's
+//!   Quest version (`unity::quest`, VRChat's mobile Toon Standard); toggles that swap materials swap in the Quest
+//!   versions, and UV tile discard (Poiyomi only) is left out of their actions.
 //!
 //! Rest state: every toggle off (VRCFury applies a toggle's on state through its actions, also for one that
 //! starts on). So a mesh a built toggle turns on is inactive in the prefab, one it turns off is active, and a
@@ -79,6 +82,8 @@ pub struct Input<'a> {
     pub fbx_guid: UnityGuid,
     /// Material name -> its `.mat` GUID (`poiyomi::UnityMaterials::guids`).
     pub materials: &'a BTreeMap<String, UnityGuid>,
+    /// Material name -> its Quest version's GUID (`quest::QuestMaterials::guids`); empty without Quest variants.
+    pub quest_materials: &'a BTreeMap<String, UnityGuid>,
 }
 
 /// Warning codes (`locales/en/unity.ftl`).
@@ -134,6 +139,14 @@ pub fn prefabs(input: &Input<'_>, base_guid: UnityGuid) -> Option<Prefabs> {
     let mut taken = BTreeSet::from([base_name.to_lowercase()]);
     let mut variants = Vec::new();
     for v in input.config.variants_for(Platform::Unity) {
+        if v.quest && !cx.tiles.is_empty() {
+            warnings.push(Warning {
+                severity: Severity::Info,
+                code: crate::unity::quest::codes::UV_DISCARD.into(),
+                args: BTreeMap::from([("variant".to_owned(), v.name.clone())]),
+                subject: None,
+            });
+        }
         let mut ignored = Vec::new();
         let state = cx.state(Some(v), &mut ignored);
         let name = unique_name(
@@ -230,6 +243,7 @@ struct Cx<'a> {
     objects: FbxObjects,
     fbx_guid: UnityGuid,
     materials: &'a BTreeMap<String, UnityGuid>,
+    quest_materials: &'a BTreeMap<String, UnityGuid>,
     /// Meshes and clones in the FBX, in export order, with the derived mesh (a clone's source).
     meshes: Vec<(String, &'a Mesh)>,
     clones: BTreeMap<&'a str, &'a MeshClone>,
@@ -248,6 +262,8 @@ struct State {
     /// (mesh, FBX material slot) -> material name.
     materials: BTreeMap<(String, usize), String>,
     components: Vec<Component>,
+    /// A Quest variant: its materials are the Quest versions.
+    quest: bool,
 }
 
 impl<'a> Cx<'a> {
@@ -288,10 +304,20 @@ impl<'a> Cx<'a> {
             objects,
             fbx_guid: input.fbx_guid,
             materials: input.materials,
+            quest_materials: input.quest_materials,
             meshes,
             clones: config.clones.iter().map(|c| (c.name.as_str(), c)).collect(),
             tiles,
             setup,
+        }
+    }
+
+    /// The `.mat` GUID of a material, its Quest version in a Quest variant.
+    fn material_guid(&self, name: &str, quest: bool) -> Option<UnityGuid> {
+        if quest {
+            self.quest_materials.get(name).copied()
+        } else {
+            self.materials.get(name).copied()
         }
     }
 
@@ -544,6 +570,7 @@ impl<'a> Cx<'a> {
             weights,
             materials,
             components,
+            quest: variant.is_some_and(|v| v.quest),
         }
     }
 
@@ -610,6 +637,7 @@ impl<'a> Cx<'a> {
         present: &BTreeSet<String>,
     ) -> VrcToggle {
         let mut actions = Vec::new();
+        let quest = variant.is_some_and(|v| v.quest);
         let shape_key =
             |actions: &mut Vec<Action>, mesh: &str, key: &str, off: f32, on: f32, discard: bool| {
                 for m in self.targets(mesh, variant, present) {
@@ -622,6 +650,7 @@ impl<'a> Cx<'a> {
                         value: on * 100.0,
                     });
                     if discard
+                        && !quest
                         && (on > 0.0) != (off > 0.0)
                         && let Some((row, column)) = self.tiles.get(&m).and_then(|t| t.get(key))
                     {
@@ -654,7 +683,7 @@ impl<'a> Cx<'a> {
                             slot,
                             material,
                         } => {
-                            let Some(guid) = self.materials.get(material) else {
+                            let Some(guid) = self.material_guid(material, quest) else {
                                 continue;
                             };
                             for m in self.targets(mesh, variant, present) {
@@ -662,7 +691,7 @@ impl<'a> Cx<'a> {
                                     actions.push(Action::Material {
                                         mesh: m,
                                         index,
-                                        guid: *guid,
+                                        guid,
                                     });
                                 }
                             }
@@ -876,11 +905,13 @@ impl<'a> Cx<'a> {
         }
         for ((m, i), material) in &state.materials {
             if base.is_some_and(|b| {
-                !b.present.contains(m) || b.materials.get(&(m.clone(), *i)) == Some(material)
+                !b.present.contains(m)
+                    || (b.quest == state.quest
+                        && b.materials.get(&(m.clone(), *i)) == Some(material))
             }) {
                 continue;
             }
-            let Some(guid) = self.materials.get(material) else {
+            let Some(guid) = self.material_guid(material, state.quest) else {
                 continue;
             };
             f.modify(

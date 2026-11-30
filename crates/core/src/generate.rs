@@ -454,12 +454,15 @@ pub fn unity_package(
 
     let mats = poiyomi::add_to_package(&mut pkg, derived, config, repacked)?;
     warnings.extend(mats.warnings.iter().cloned());
+    let quest = crate::unity::quest::add_to_package(&mut pkg, config, &mats)?;
+    warnings.extend(quest.warnings.iter().cloned());
     let input = prefab::Input {
         derived,
         config,
         exported: &exported.exported,
         fbx_guid,
         materials: &mats.guids,
+        quest_materials: &quest.guids,
     };
     if let Some(made) = prefab::add_to_package(&mut pkg, &input)? {
         warnings.extend(made.warnings);

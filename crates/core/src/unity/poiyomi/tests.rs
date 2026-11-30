@@ -666,6 +666,33 @@ fn adds_textures_and_materials_to_the_package() {
     assert_eq!(floats(&body)["_Mode"], 1.0);
     assert_eq!(floats(&body)["_Cull"], 0.0);
 
+    // no Android override without a Quest variant; with one every texture gets it
+    assert!(!base.meta.contains("buildTarget: Android"));
+    let mut quest = config.clone();
+    quest.variants.push(crate::config::Variant {
+        name: "Quest".into(),
+        removed: Default::default(),
+        toggle_defaults: Default::default(),
+        unity: true,
+        resonite: false,
+        quest: true,
+    });
+    let mut qpkg = AvatarPackage::new("Avatar");
+    add_to_package(&mut qpkg, &d, &quest, &r).unwrap();
+    let qentries = qpkg.entries().unwrap();
+    let textures: Vec<_> = qentries
+        .iter()
+        .filter(|e| e.pathname.ends_with(".png"))
+        .collect();
+    assert_eq!(textures.len(), 2);
+    for t in textures {
+        assert!(
+            t.meta
+                .contains("buildTarget: Android\n    maxTextureSize: 1024")
+        );
+        assert!(t.meta.contains("overridden: 1"));
+    }
+
     // a texture that is gone is an error, not a silent hole
     std::fs::remove_file(dir.path().join("Body_Normal.png")).unwrap();
     let mut pkg = AvatarPackage::new("Avatar");

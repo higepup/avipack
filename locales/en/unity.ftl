@@ -24,3 +24,9 @@ warn-unity-material-discard-shared = The material { $material } is used by { $me
 
 warn-unity-toggle-empty = The toggle { $toggle } acts on nothing that is in the avatar, so it is left out of the VRChat menu.
 warn-unity-physbone-bone-missing = The bone { $bone } is not in the model; the PhysBone or collider on it is left out.
+
+# Unity output: the Quest (Android) variants (avipack_core::unity::quest).
+
+warn-unity-quest-transparency = The material { $material } is see-through on PC; VRChat's mobile shader is opaque, so it is solid on Quest.
+warn-unity-quest-maps-dropped = VRChat's mobile shader has no place for these maps of { $material }, so they are left out on Quest: { $maps }.
+warn-unity-quest-uv-discard = The Quest variant { $variant } can't hide parts with UV tile discard (Poiyomi only); the shape keys still move.

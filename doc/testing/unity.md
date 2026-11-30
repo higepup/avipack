@@ -52,6 +52,32 @@ python test/unity2022/import_check.py --project <test project> --package <out>/a
   Thry dialog aside), every toggle in VRCFury's menu, an FX controller, no VRCFury component left (but its
   `VRCFuryTest` mark). It changes the copy only (VRCFury's generated assets)
 
+## Quest variant (2022.3, Android, batchmode)
+Task 032:
+```
+cargo run -p avipack-core --example unity_test_package -- <out> --quest
+python test/unity2022/import_check.py --project <test project> --copy <temp>/avipack-unity2022/maker_test_android --android --build --package <out>/avipack-test-v1.unitypackage --expected <out>/avipack-test-v1.expected.json --report android.json
+```
+- `--quest` adds a variant `Quest` (the same removals as `Light`, `quest` on) to the example's avatar: the Quest
+  materials (`Materials/Quest/*.mat`) are in `expected.json` with their shader, keywords, every `Int` / `Float` they
+  set and their textures; the textures carry an `android` expectation (override on, max size, `ASTC_6x6`); the
+  Quest prefab expects the Quest materials on `Body_Light` and `Hat`, the Blink toggle without the tile discard
+  property, and `mobile: true`
+- `--android` adds `-buildTarget Android` to Unity's arguments: the copy is opened (and on the first run fully
+  reimported) for Android. Use its own `--copy`, so the PC copy keeps its Standalone target. The report has the
+  active `buildTarget` and each texture's `android` platform settings; on Android the check also wants every
+  package texture imported as ASTC 6x6 within the Android max size, and with `--build` every renderer of the Quest
+  prefab's built copy to use only `VRChat/Mobile/` shaders
+- needs Unity's Android Build Support module for the editor (Unity Hub)
+- with `--build` on Android the SDK's build shows "Invalid Mobile Materials" for prefabs with PC shaders (the Base,
+  `Light`): batchmode cancels the dialog, so it is not a failure there; for a Quest prefab (`mobile`) it is a
+  failed check
+- found in 2022.3.22 (2026-12-01): the first run on a fresh copy took ~4.5 min (copy 141 s, Unity 113 s), later
+  runs ~15 s; 285/285 checks pass. Every package texture imports as `ASTC_RGB_6x6` with the override (the loose
+  `Body_Mask.png`, which no material uses and so has no override, too: the project's Android default is ASTC). The
+  Toon Standard `Int` properties (`_Culling`, the map channels) are read from `m_Floats` only: the first run wrote
+  them in `m_Ints` and Unity kept the defaults
+
 ## reference avatar (2022.3, batchmode)
 ```
 cargo run -p avipack-core --example unity_test_package -- <out> --reference
@@ -133,11 +159,11 @@ JSON, `formatVersion` 1. Paths are project paths (`Assets/...`), GUIDs 32 hex di
 
 | Field | Content |
 | --- | --- |
-| `formatVersion`, `unityVersion`, `root` | report version, `Application.unityVersion`, the folder the report covers |
+| `formatVersion`, `unityVersion`, `buildTarget`, `root` | report version, `Application.unityVersion`, the active build target (`StandaloneWindows64`, `Android`), the folder the report covers |
 | `assets[]` | every asset and folder under `root`: `path`, `guid`, `folder`, `type` (main asset type), `importer`, `md5` of the file |
 | `duplicates[]` | paths Unity renamed because the name was taken (`Body 1.png` next to `Body.png`): a reimport that didn't overwrite in place |
 | `models[]` | per ModelImporter asset: `path`, `guid`; `importer` (animationType, avatarSetup, humanBones, skeletonBones, importBlendShapes, importBlendShapeNormals, materialImportMode, globalScale, useFileScale, fileScale, useFileUnits, bakeAxisConversion, isReadable, importAnimation, importCameras, importLights); `human[]` (`human`, `bone`) as the importer holds it; `avatar` (`name`, `fileId`, `isValid`, `isHuman`, `human[]`, `skeletonBones`) or null; `rootFileId` (the root GameObject); `prefabFileId` (what a prefab variant of the model writes in `m_SourcePrefab`, from a temporary variant that is deleted again); `subAssets[]` (`name`, `type`, `fileId`); `meshes[]` (`name`, `vertices`, `triangles`, `subMeshes`, `blendShapes[]`, `bounds`); `hierarchy` |
-| `textures[]` | per TextureImporter asset: `path`, `guid`; `importer` (textureType, sRGB, maxTextureSize, mipmapEnabled, streamingMipmaps, alphaSource, alphaIsTransparency, isReadable, textureCompression, crunchedCompression, compressionQuality, wrapMode, filterMode, npotScale, `defaultPlatform`); `texture` (width, height, format, graphicsFormat, mipmapCount) as imported |
+| `textures[]` | per TextureImporter asset: `path`, `guid`; `importer` (textureType, sRGB, maxTextureSize, mipmapEnabled, streamingMipmaps, alphaSource, alphaIsTransparency, isReadable, textureCompression, crunchedCompression, compressionQuality, wrapMode, filterMode, npotScale, `defaultPlatform`, `android` (the Android platform settings: maxTextureSize, format, overridden)); `texture` (width, height, format, graphicsFormat, mipmapCount) as imported |
 | `materials[]` | `path`, `guid`, `shader` name, `shaderSupported`, `shaderMissing`, `keywords[]`, `textures` (property -> `path`, `guid`) |
 | `prefabs[]` | `path`, `guid`, `missingScripts`, `assetType` (`Variant` for a prefab variant), `source` (the asset it is a variant of), `hierarchy` |
 | `hierarchy` | flat list in depth-first order: `path` (names joined by `/`), `active`, local `position` / `rotation` (Euler) / `scale`, `components[]` (`type` full name or null when the script is missing, `missing`; renderers: `materials[]`, `enabled`, skinned: `mesh`, `bones`, `rootBone`, `blendShapeWeights` (name -> weight); script components: `properties` (every serialized property path -> value, managed references included; a reference to an object of the prefab is `<path below the root>|<type>`, to an asset its path); Animator: `avatar`, `isHuman`; other behaviours: `enabled`) |
