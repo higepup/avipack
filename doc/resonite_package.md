@@ -3,7 +3,8 @@ What a `.resonitepackage` holds, learned from a package exported from Resonite (
 serializers in Resonite's own assemblies (`Elements.Core.DataTreeConverter`, `Elements.Assets.MeshX`, read
 with .NET reflection, nothing decompiled into the repo). The writer (task 022) follows this; the reader in
 `crates/core/tests/resonite/mod.rs` decodes every part and `crates/core/tests/resonite_reference.rs` checks the
-reference package against it.
+reference package against it. What makes the package a wearable avatar (the Avatar Creator's components) is in
+[resonite_avatar.md](resonite_avatar.md).
 
 ## reference package
 `crates/core/tests/fixtures/resonite/`:
