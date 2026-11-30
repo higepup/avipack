@@ -9,7 +9,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::config::{Eyelid, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Viseme};
+use crate::config::{
+    Eyelid, FaceExpression, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Viseme,
+};
 use crate::derived::{ModelData, Severity, Subject, Warning};
 
 use super::{codes, warning};
@@ -104,10 +106,10 @@ pub fn eyelid_match(name: &str) -> Option<(Eyelid, u8)> {
         .collect();
     let eyelid = match squashed.as_str() {
         "blink" | "まばたき" => Eyelid::Blink,
-        "blinkleft" | "blinkl" | "wink" | "winkleft" | "winkl" | "ウィンク" => {
-            Eyelid::BlinkLeft
-        }
-        "blinkright" | "blinkr" | "winkright" | "winkr" | "ウィンク右" => Eyelid::BlinkRight,
+        "blinkleft" | "blinkl" | "wink" | "winkleft" | "winkl" | "ウィンク" | "eyeblinkleft"
+        | "eyeblinkl" | "eyeclosedleft" | "eyeclosedl" => Eyelid::BlinkLeft,
+        "blinkright" | "blinkr" | "winkright" | "winkr" | "ウィンク右" | "eyeblinkright"
+        | "eyeblinkr" | "eyeclosedright" | "eyeclosedr" => Eyelid::BlinkRight,
         "lowerlidleft" | "lowerlidl" => Eyelid::LowerLidLeft,
         "lowerlidright" | "lowerlidr" => Eyelid::LowerLidRight,
         _ => return None,
@@ -135,6 +137,106 @@ fn toggle_for(name: &str) -> Option<ShapeKeyToggle> {
         on_value: if inverted { 0.0 } else { 1.0 },
         default_on: inverted,
         ..ShapeKeyToggle::default()
+    })
+}
+
+/// Face tracking shape key names (ARKit and Unified Expressions, squashed: lower case, without `_ . -` and spaces)
+/// and the Resonite expression that drives each. Eye and brow keys have no Resonite expression (the eyes are the
+/// Eye Manager's); keys whose movement has no clear Resonite counterpart (`mouthFunnel`, `mouthClose`) are left
+/// out. Starting values, tune by testing (doc/config.md, default rules, face tracking).
+const EXPRESSION_NAMES: &[(&str, FaceExpression)] = {
+    use FaceExpression as F;
+    &[
+        // ARKit (and Unified Expressions where the names are the same)
+        ("jawopen", F::JawOpen),
+        ("jawforward", F::JawForward),
+        ("jawleft", F::JawLeft),
+        ("jawright", F::JawRight),
+        ("mouthsmileleft", F::SmileLeft),
+        ("mouthsmileright", F::SmileRight),
+        ("mouthfrownleft", F::FrownLeft),
+        ("mouthfrownright", F::FrownRight),
+        ("mouthdimpleleft", F::MouthDimpleLeft),
+        ("mouthdimpleright", F::MouthDimpleRight),
+        ("mouthstretchleft", F::LipStretchLeft),
+        ("mouthstretchright", F::LipStretchRight),
+        ("mouthpressleft", F::LipsPressLeft),
+        ("mouthpressright", F::LipsPressRight),
+        ("mouthpucker", F::Pout),
+        ("mouthrollupper", F::LipUnderlayUpper),
+        ("mouthrolllower", F::LipUnderlayLower),
+        ("mouthshrugupper", F::ChinRaiseTop),
+        ("mouthshruglower", F::ChinRaiseBottom),
+        ("mouthupperupleft", F::LipRaiseUpperLeft),
+        ("mouthupperupright", F::LipRaiseUpperRight),
+        ("mouthlowerdownleft", F::LipRaiseLowerLeft),
+        ("mouthlowerdownright", F::LipRaiseLowerRight),
+        ("cheekpuff", F::CheekPuff),
+        ("cheeksquintleft", F::CheekRaiseLeft),
+        ("cheeksquintright", F::CheekRaiseRight),
+        ("nosesneerleft", F::NoseWrinkleLeft),
+        ("nosesneerright", F::NoseWrinkleRight),
+        ("tongueout", F::TongueOut),
+        // Unified Expressions
+        ("mouthcornerpullleft", F::SmileLeft),
+        ("mouthcornerpullright", F::SmileRight),
+        ("mouthcornerslantleft", F::SmirkLeft),
+        ("mouthcornerslantright", F::SmirkRight),
+        ("mouthsadleft", F::FrownLeft),
+        ("mouthsadright", F::FrownRight),
+        ("mouthraiserupper", F::ChinRaiseTop),
+        ("mouthraiserlower", F::ChinRaiseBottom),
+        ("mouthtightenerleft", F::LipTightenLeft),
+        ("mouthtightenerright", F::LipTightenRight),
+        ("mouthupperleft", F::LipMoveLeftUpper),
+        ("mouthupperright", F::LipMoveRightUpper),
+        ("mouthlowerleft", F::LipMoveLeftLower),
+        ("mouthlowerright", F::LipMoveRightLower),
+        ("lipsuckupper", F::LipUnderlayUpper),
+        ("lipsucklower", F::LipUnderlayLower),
+        ("lipsuckupperleft", F::LipUnderlayUpperLeft),
+        ("lipsuckupperright", F::LipUnderlayUpperRight),
+        ("lipsucklowerleft", F::LipUnderlayLowerLeft),
+        ("lipsucklowerright", F::LipUnderlayLowerRight),
+        ("lippucker", F::Pout),
+        ("lippuckerleft", F::PoutLeft),
+        ("lippuckerright", F::PoutRight),
+        ("cheekpuffleft", F::CheekPuffLeft),
+        ("cheekpuffright", F::CheekPuffRight),
+        ("cheeksuck", F::CheekSuck),
+        ("cheeksuckleft", F::CheekSuckLeft),
+        ("cheeksuckright", F::CheekSuckRight),
+        ("nosesneer", F::NoseWrinkle),
+        ("tongueup", F::TongueUp),
+        ("tonguedown", F::TongueDown),
+        ("tongueleft", F::TongueLeft),
+        ("tongueright", F::TongueRight),
+        ("tongueroll", F::TongueRoll),
+    ]
+};
+
+/// The Resonite face expression a face tracking shape key name (ARKit, Unified Expressions) stands for. Case,
+/// `_`, `.`, `-` and spaces are ignored, and a last `L` / `R` stands for `Left` / `Right` (`mouthSmile_L`).
+pub fn expression_match(name: &str) -> Option<FaceExpression> {
+    let squashed: String = name
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter(|c| !matches!(c, '_' | '.' | '-' | ' '))
+        .collect();
+    let find = |n: &str| {
+        EXPRESSION_NAMES
+            .iter()
+            .find(|(k, _)| *k == n)
+            .map(|(_, e)| *e)
+    };
+    find(&squashed).or_else(|| {
+        let side = match squashed.chars().last()? {
+            'l' => "left",
+            'r' => "right",
+            _ => return None,
+        };
+        find(&format!("{}{side}", &squashed[..squashed.len() - 1]))
     })
 }
 
@@ -240,9 +342,10 @@ pub fn shape_keys(model: &ModelData) -> ShapeKeyRules {
                     viseme: Viseme::ALL[i],
                 },
                 Some((Slot::Eyelid(i), _)) => ShapeKeyPurpose::Eyelid { eyelid: EYELIDS[i] },
-                None => match toggle_for(&key.name) {
-                    Some(t) => ShapeKeyPurpose::Toggle(t),
-                    None => ShapeKeyPurpose::Unassigned,
+                None => match (toggle_for(&key.name), expression_match(&key.name)) {
+                    (Some(t), _) => ShapeKeyPurpose::Toggle(t),
+                    (None, Some(expression)) => ShapeKeyPurpose::Expression { expression },
+                    (None, None) => ShapeKeyPurpose::Unassigned,
                 },
             };
             out.push(ShapeKeyConfig {

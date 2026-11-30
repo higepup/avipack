@@ -13,10 +13,10 @@ Details, fields and what is still to check: [resonite_avatar.md](resonite_avatar
 | view position | Head Proxy `Target` (`AvatarPoseNode` Head), `AvatarUserViewHeadOverride` | `rules::avatar_setup` |
 | lip sync (viseme blend shapes) | `DirectVisemeDriver` on the face mesh, `VisemeAnalyzer` on the Head Proxy | config visemes |
 | eyelids (blink) | `EyeLinearDriver` `OpenCloseTarget` per eye | config eyelids |
-| eye look (eye bones) | `EyeManager`, `EyeRotationDriver` with an eye pivot slot per eye | humanoid eye bones |
+| eye look (eye bones) | `EyeManager`, `EyeRotationDriver` turning an eye pivot slot per eye | humanoid eye bones |
 | - | hand and foot proxies, `HandPoser`, tool anchors, body colliders, haptics, voice output | bones |
 | - | `SimpleAvatarProtection`, `SimpleAwayIndicator` per mesh | always (protection can be turned off) |
-| - | `AvatarExpressionDriver` (face tracking) | shape key names |
+| - | `AvatarExpressionDriver` (face tracking) | config `expression` shape keys (default from ARKit / Unified Expressions names) |
 
 ## variants
 One `.resonitepackage` for the base avatar and one per variant built for Resonite. A mesh or clone the variant removes is not in the package at
