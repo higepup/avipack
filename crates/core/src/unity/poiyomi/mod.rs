@@ -70,6 +70,10 @@ pub struct TileDiscard {
     /// on through its actions), so a tile is hidden at rest when its key is above 0 with the toggle off, or when
     /// a toggle left out of Unity keeps it above 0 (`targets`, baked start state).
     pub discarded: BTreeSet<(u32, u32)>,
+    /// Tiles a toggle built for Unity shows or hides (the prefab's VRCFury toggles animate
+    /// `_UDIMDiscardRow<r>_<c>`): marked as animated for Thry's shader optimizer (`<property>Animated` tag), which
+    /// locks the material at upload and would otherwise bake the property in.
+    pub animated: BTreeSet<(u32, u32)>,
 }
 
 /// One Poiyomi material.
@@ -185,12 +189,21 @@ Material:
   m_CustomRenderQueue: {}
   stringTagMap:
     RenderType: {}
-  disabledShaderPasses: []
+{}  disabledShaderPasses: []
   m_LockedProperties:\x20
   m_SavedProperties:
     serializedVersion: 3
 ",
-            values.render_queue, values.render_type
+            values.render_queue,
+            values.render_type,
+            self.discard
+                .iter()
+                .flat_map(|d| &d.animated)
+                .map(|(row, column)| format!(
+                    "    _UDIMDiscardRow{row}_{column}Animated: 1
+"
+                ))
+                .collect::<String>()
         );
         let textures: BTreeMap<&str, UnityGuid> = self
             .slots
@@ -355,9 +368,19 @@ fn discard_settings(
             })
             .map(|t| (t.row, t.column))
             .collect();
+        let animated = plan
+            .tiles
+            .iter()
+            .filter(|t| {
+                discard_toggle(config, source, &t.key)
+                    .is_some_and(|(off, on)| (off > 0.0) != (on > 0.0))
+            })
+            .map(|t| (t.row, t.column))
+            .collect();
         let d = TileDiscard {
             uv_channel: plan.uv_channel,
             discarded,
+            animated,
         };
         let names: BTreeSet<&String> = mesh.material_slots.iter().flatten().collect();
         for name in names {
@@ -371,7 +394,10 @@ fn discard_settings(
     let out = per_material
         .into_iter()
         .map(|(material, list)| {
-            if list.iter().any(|(_, d)| *d != list[0].1) {
+            let same = |a: &TileDiscard, b: &TileDiscard| {
+                a.uv_channel == b.uv_channel && a.discarded == b.discarded
+            };
+            if list.iter().any(|(_, d)| !same(d, &list[0].1)) {
                 let meshes: Vec<&str> = list.iter().map(|(m, _)| m.as_str()).collect();
                 warnings.push(Warning {
                     severity: Severity::Warning,
@@ -385,7 +411,12 @@ fn discard_settings(
                     }),
                 });
             }
-            let first = list.into_iter().next().map(|(_, d)| d).unwrap_or_default();
+            let animated = list
+                .iter()
+                .flat_map(|(_, d)| d.animated.iter().copied())
+                .collect();
+            let mut first = list.into_iter().next().map(|(_, d)| d).unwrap_or_default();
+            first.animated = animated;
             (material, first)
         })
         .collect();
@@ -409,6 +440,35 @@ fn hidden_while_off(config: &AvatarConfig, mesh: &str, key: &str) -> bool {
                     if m == mesh && k == key && *off_value > 0.0)
             }),
             ToggleRef::Slider { .. } => false,
+        }
+    })
+}
+
+/// The off and on values of the first toggle built for Unity that drives `key` on `mesh` with UV tile discard.
+pub(crate) fn discard_toggle(config: &AvatarConfig, mesh: &str, key: &str) -> Option<(f32, f32)> {
+    config.all_toggles().into_iter().find_map(|t| {
+        if !config.builds(t, Platform::Unity) {
+            return None;
+        }
+        match t {
+            ToggleRef::ShapeKey {
+                mesh: m,
+                key: k,
+                toggle,
+            } if m == mesh && k == key && toggle.uv_discard => {
+                Some((toggle.off_value, toggle.on_value))
+            }
+            ToggleRef::Toggle(t) => t.actions.iter().find_map(|a| match a {
+                ToggleAction::ShapeKey {
+                    mesh: m,
+                    key: k,
+                    off_value,
+                    on_value,
+                    uv_discard: true,
+                } if m == mesh && k == key => Some((*off_value, *on_value)),
+                _ => None,
+            }),
+            _ => None,
         }
     })
 }

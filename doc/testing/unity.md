@@ -42,6 +42,15 @@ python test/unity2022/import_check.py --project <test project> --package <out>/a
   the run failed
 - reimport check: build `--variant 2` (same paths, other text and pixels) and import it after variant 1 with
   `--previous v1.json`
+- prefabs (task 019): the example's avatar has visemes, a UV-discard toggle, a slider, two mesh toggles, a PhysBone
+  with a collider, a decimated copy of Body and a variant `Light`; `expected.json` lists per prefab what Unity must
+  show (`prefab_expectation` in the example: objects and their active state, removed objects, blendshape weights,
+  materials, components with serialized values), written from the config's meaning, not from the writer
+- `--build` also runs the upload's preprocessing on a copy of every avatar prefab (`-avipackBuild`: the SDK's
+  `VRCBuildPipelineCallbacks.OnPreprocessAvatar`, which runs VRCFury's build, Thry and the SDK's own callbacks, as
+  VRCFury's "Build an Editor Test Copy" does) and checks it: no errors (batchmode's "No graphic device" and a cancelled
+  Thry dialog aside), every toggle in VRCFury's menu, an FX controller, no VRCFury component left (but its
+  `VRCFuryTest` mark). It changes the copy only (VRCFury's generated assets)
 
 ## reference avatar (2022.3, batchmode)
 ```
@@ -120,9 +129,10 @@ JSON, `formatVersion` 1. Paths are project paths (`Assets/...`), GUIDs 32 hex di
 | `models[]` | per ModelImporter asset: `path`, `guid`; `importer` (animationType, avatarSetup, humanBones, skeletonBones, importBlendShapes, importBlendShapeNormals, materialImportMode, globalScale, useFileScale, fileScale, useFileUnits, bakeAxisConversion, isReadable, importAnimation, importCameras, importLights); `human[]` (`human`, `bone`) as the importer holds it; `avatar` (`name`, `fileId`, `isValid`, `isHuman`, `human[]`, `skeletonBones`) or null; `rootFileId` (the root GameObject); `prefabFileId` (what a prefab variant of the model writes in `m_SourcePrefab`, from a temporary variant that is deleted again); `subAssets[]` (`name`, `type`, `fileId`); `meshes[]` (`name`, `vertices`, `triangles`, `subMeshes`, `blendShapes[]`, `bounds`); `hierarchy` |
 | `textures[]` | per TextureImporter asset: `path`, `guid`; `importer` (textureType, sRGB, maxTextureSize, mipmapEnabled, streamingMipmaps, alphaSource, alphaIsTransparency, isReadable, textureCompression, crunchedCompression, compressionQuality, wrapMode, filterMode, npotScale, `defaultPlatform`); `texture` (width, height, format, graphicsFormat, mipmapCount) as imported |
 | `materials[]` | `path`, `guid`, `shader` name, `shaderSupported`, `shaderMissing`, `keywords[]`, `textures` (property -> `path`, `guid`) |
-| `prefabs[]` | `path`, `guid`, `missingScripts`, `hierarchy` |
-| `hierarchy` | flat list in depth-first order: `path` (names joined by `/`), `active`, local `position` / `rotation` (Euler) / `scale`, `components[]` (`type` full name or null when the script is missing, `missing`; renderers: `materials[]`, `enabled`, skinned: `mesh`, `bones`, `rootBone`; Animator: `avatar`, `isHuman`; other behaviours: `enabled`) |
+| `prefabs[]` | `path`, `guid`, `missingScripts`, `assetType` (`Variant` for a prefab variant), `source` (the asset it is a variant of), `hierarchy` |
+| `hierarchy` | flat list in depth-first order: `path` (names joined by `/`), `active`, local `position` / `rotation` (Euler) / `scale`, `components[]` (`type` full name or null when the script is missing, `missing`; renderers: `materials[]`, `enabled`, skinned: `mesh`, `bones`, `rootBone`, `blendShapeWeights` (name -> weight); script components: `properties` (every serialized property path -> value, managed references included; a reference to an object of the prefab is `<path below the root>|<type>`, to an asset its path); Animator: `avatar`, `isHuman`; other behaviours: `enabled`) |
 | `textAssets[]` | `path`, `guid`, `text` |
+| `builds[]` | with `--build`: per avatar prefab `path`, `ok` (what the preprocessing returned), `errors[]` (errors logged meanwhile), `menu` (VRCFury's expressions menu: `name`, `type`, `parameter`, `subMenu`), `parameters[]` (`name`, `valueType`, `saved`, `defaultValue`), `animationLayers[]` (`type`, `isDefault`, the controller's `layers`), `renderers[]` (`path`, `active`, `shaders`), `remaining` (the script components left on the built copy) |
 | `missingScripts` | missing scripts in all prefabs under `root` |
 | `checkLog[]` | warnings and errors Unity logged while the report was made (`type`, `message`) |
 | `dependencies` | what Unity loaded of the VRChat SDK, VRCFury and Poiyomi: `assemblies[]` (`name`, `version`), `types` (key type -> its assembly, null when missing), `shaders` (Poiyomi Toon: `supported`, `hasErrors`, `path`) |
