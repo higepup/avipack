@@ -1,11 +1,13 @@
 """The VRChat SDK's own Avatar Performance stats of the reference avatar (task 020), for the estimate's test.
 
-  python test/unity2022/performance_check.py [--copy <project copy>] [--unity <Unity.exe>]
+  python test/unity2022/performance_check.py [--copy <project copy>] [--unity <Unity.exe>] [--unity-version 6]
 
 Runs on the project copy reference_build.py left (default <temp>/avipack-unity2022/maker_test, with the reference
 avatar under Assets/Avipack/AvipackReference): installs test/unity2022/Editor/AvipackPerformance.cs there, runs
 AvipackPerformance.Stats.Run in batchmode on the base prefab and its variant (the generation 1 ones too) and writes
 the report to crates/core/tests/fixtures/unity2022-reference/performance.json (tests/performance_reference.rs).
+With --unity-version 6 the defaults are the Unity 6 copy (<temp>/avipack-unity6/maker_test_6) and
+fixtures/unity6-reference/performance.json.
 The copy is the only thing changed; the test project itself is never touched.
 """
 import argparse
@@ -26,18 +28,24 @@ SCRIPT_DEST = os.path.join("Assets", "AvipackPerformance", "Editor", "AvipackPer
 ROOT = "Assets/Avipack/AvipackReference"
 PREFABS = [f"{ROOT}/AvipackReference.prefab", f"{ROOT}/AvipackReference Variant.prefab",
            f"{ROOT}/Gen1/AvipackReferenceGen1.prefab", f"{ROOT}/Gen1/AvipackReferenceGen1 Variant.prefab"]
-DEFAULT_OUT = os.path.join(HERE, "..", "..", "crates", "core", "tests", "fixtures", "unity2022-reference",
-                           "performance.json")
+FIXTURES = os.path.join(HERE, "..", "..", "crates", "core", "tests", "fixtures")
+DEFAULTS = {"2022": ("maker_test", "unity2022-reference"), "6": ("maker_test_6", "unity6-reference")}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--copy", default=os.path.join(tempfile.gettempdir(), "avipack-unity2022", "maker_test"))
+    ap.add_argument("--copy")
     ap.add_argument("--unity")
-    ap.add_argument("--out", default=DEFAULT_OUT)
+    ap.add_argument("--unity-version", default="2022", help="2022 (default) or 6: picks the default copy and out")
+    ap.add_argument("--out")
     ap.add_argument("--timeout", type=int, default=1800)
     a = ap.parse_args()
-    copy = os.path.abspath(a.copy)
+    line = ic.version_line(a.unity_version) or "2022"
+    if line not in DEFAULTS:
+        ic.fail(f"no defaults for Unity {a.unity_version}: pass --copy and --out")
+    name, fixtures = DEFAULTS[line]
+    copy = os.path.abspath(a.copy or os.path.join(tempfile.gettempdir(), f"avipack-unity{line}", name))
+    a.out = a.out or os.path.join(FIXTURES, fixtures, "performance.json")
     if not os.path.exists(os.path.join(copy, *ROOT.split("/"), "AvipackReference.prefab")):
         ic.fail(f"no reference avatar in {copy}: run reference_build.py first")
     unity = a.unity or ic.find_unity(ic.project_version(copy))

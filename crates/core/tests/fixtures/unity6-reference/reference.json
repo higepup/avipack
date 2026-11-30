@@ -1,0 +1,2025 @@
+{
+ "unityVersion": "6000.0.85f2",
+ "runner": {
+  "editorVersion": "6000.0.85f2",
+  "projectVersion": "6000.0.85f2"
+ },
+ "fbx": [
+  {
+   "name": "AvipackReference",
+   "type": "Animator",
+   "classId": 95,
+   "fileId": 5866666021909216657,
+   "path": "AvipackReference"
+  },
+  {
+   "name": "AvipackReferenceAvatar",
+   "type": "Avatar",
+   "classId": 90,
+   "fileId": 9000000,
+   "path": null
+  },
+  {
+   "name": "AvipackReference",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 919132149155446097,
+   "path": "AvipackReference"
+  },
+  {
+   "name": "Armature",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 7036213049465896255,
+   "path": "AvipackReference/Armature"
+  },
+  {
+   "name": "Hips",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 827075974287967996,
+   "path": "AvipackReference/Armature/Hips"
+  },
+  {
+   "name": "Spine",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -3646755201719406309,
+   "path": "AvipackReference/Armature/Hips/Spine"
+  },
+  {
+   "name": "Chest",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -2779099152873015741,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest"
+  },
+  {
+   "name": "Neck",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -8762423664317599877,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck"
+  },
+  {
+   "name": "Head",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -5548412226312336519,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head"
+  },
+  {
+   "name": "Eye.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 5449265410073220988,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L"
+  },
+  {
+   "name": "Eye.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -8401335028123077872,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R"
+  },
+  {
+   "name": "Shoulder.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 3157846473767953822,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L"
+  },
+  {
+   "name": "UpperArm.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -7679540758901485699,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L"
+  },
+  {
+   "name": "LowerArm.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 9085285697772887904,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L"
+  },
+  {
+   "name": "Hand.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -1484716496068662861,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L"
+  },
+  {
+   "name": "Shoulder.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 4621520244178759024,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R"
+  },
+  {
+   "name": "UpperArm.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -6487304357528494814,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R"
+  },
+  {
+   "name": "LowerArm.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -2262911460155868577,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R"
+  },
+  {
+   "name": "Hand.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -7973255722374499248,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R"
+  },
+  {
+   "name": "Tail",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 4586039736421774195,
+   "path": "AvipackReference/Armature/Hips/Tail"
+  },
+  {
+   "name": "Tail.001",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 6687545001259741124,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001"
+  },
+  {
+   "name": "Tail.002",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -6291212237205645382,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002"
+  },
+  {
+   "name": "UpperLeg.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 2458549394558566515,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L"
+  },
+  {
+   "name": "LowerLeg.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -7683566872636506626,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L"
+  },
+  {
+   "name": "Foot.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -7159616866586388136,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L"
+  },
+  {
+   "name": "Toes.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 1492314205592868631,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L"
+  },
+  {
+   "name": "UpperLeg.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -6498319400127398643,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R"
+  },
+  {
+   "name": "LowerLeg.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -418777569730521560,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R"
+  },
+  {
+   "name": "Foot.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -3731243173257652313,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R"
+  },
+  {
+   "name": "Toes.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -8990781048701285253,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R"
+  },
+  {
+   "name": "Body",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 635547659545568360,
+   "path": "AvipackReference/Body"
+  },
+  {
+   "name": "Glasses",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -7730075261853647636,
+   "path": "AvipackReference/Glasses"
+  },
+  {
+   "name": "Hat",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 8699652204047898494,
+   "path": "AvipackReference/Hat"
+  },
+  {
+   "name": "Body",
+   "type": "Mesh",
+   "classId": 43,
+   "fileId": 2959467708922500008,
+   "path": null
+  },
+  {
+   "name": "Glasses",
+   "type": "Mesh",
+   "classId": 43,
+   "fileId": 8485970674117699935,
+   "path": null
+  },
+  {
+   "name": "Hat",
+   "type": "Mesh",
+   "classId": 43,
+   "fileId": 6657998009922166292,
+   "path": null
+  },
+  {
+   "name": "Body",
+   "type": "SkinnedMeshRenderer",
+   "classId": 137,
+   "fileId": 1630794972795428178,
+   "path": "AvipackReference/Body"
+  },
+  {
+   "name": "Glasses",
+   "type": "SkinnedMeshRenderer",
+   "classId": 137,
+   "fileId": -5131445308505392996,
+   "path": "AvipackReference/Glasses"
+  },
+  {
+   "name": "Hat",
+   "type": "SkinnedMeshRenderer",
+   "classId": 137,
+   "fileId": -150009337949190703,
+   "path": "AvipackReference/Hat"
+  },
+  {
+   "name": "AvipackReference",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -8679921383154817045,
+   "path": "AvipackReference"
+  },
+  {
+   "name": "Armature",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 8879528566716807029,
+   "path": "AvipackReference/Armature"
+  },
+  {
+   "name": "Hips",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 3742407835892290726,
+   "path": "AvipackReference/Armature/Hips"
+  },
+  {
+   "name": "Spine",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -9162484748627739507,
+   "path": "AvipackReference/Armature/Hips/Spine"
+  },
+  {
+   "name": "Chest",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -1122314837758968419,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest"
+  },
+  {
+   "name": "Neck",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -4073110492322382985,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck"
+  },
+  {
+   "name": "Head",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 747969231759637169,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head"
+  },
+  {
+   "name": "Eye.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -5395846097074557702,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L"
+  },
+  {
+   "name": "Eye.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -4052108270035828034,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R"
+  },
+  {
+   "name": "Shoulder.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -6427483785538342433,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L"
+  },
+  {
+   "name": "UpperArm.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 3773856612548595595,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L"
+  },
+  {
+   "name": "LowerArm.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -4246920798111629157,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L"
+  },
+  {
+   "name": "Hand.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 5235542580789859519,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L"
+  },
+  {
+   "name": "Shoulder.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -1428179647602974810,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R"
+  },
+  {
+   "name": "UpperArm.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 5724407623402997480,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R"
+  },
+  {
+   "name": "LowerArm.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 528181330172085895,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R"
+  },
+  {
+   "name": "Hand.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 7522600799279593986,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R"
+  },
+  {
+   "name": "Tail",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 902978311734085834,
+   "path": "AvipackReference/Armature/Hips/Tail"
+  },
+  {
+   "name": "Tail.001",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 8641570062914628922,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001"
+  },
+  {
+   "name": "Tail.002",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -44918261370410283,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002"
+  },
+  {
+   "name": "UpperLeg.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -7868354344384828363,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L"
+  },
+  {
+   "name": "LowerLeg.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -4066140993138187107,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L"
+  },
+  {
+   "name": "Foot.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -6031793551388877028,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L"
+  },
+  {
+   "name": "Toes.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -5971786079282005859,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L"
+  },
+  {
+   "name": "UpperLeg.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 452720090720547876,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R"
+  },
+  {
+   "name": "LowerLeg.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 3380230681535722102,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R"
+  },
+  {
+   "name": "Foot.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -3423346138827056127,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R"
+  },
+  {
+   "name": "Toes.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 5934733251282193383,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R"
+  },
+  {
+   "name": "Body",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 4167280743394806330,
+   "path": "AvipackReference/Body"
+  },
+  {
+   "name": "Glasses",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -6006928074563761097,
+   "path": "AvipackReference/Glasses"
+  },
+  {
+   "name": "Hat",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -2239965893361130109,
+   "path": "AvipackReference/Hat"
+  }
+ ],
+ "gen1Fbx": [
+  {
+   "name": "AvipackReference",
+   "type": "Animator",
+   "classId": 95,
+   "fileId": -6057140222963153312,
+   "path": "AvipackReference"
+  },
+  {
+   "name": "AvipackReferenceAvatar",
+   "type": "Avatar",
+   "classId": 90,
+   "fileId": 9000000,
+   "path": null
+  },
+  {
+   "name": "AvipackReference",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -927199367670048503,
+   "path": "AvipackReference"
+  },
+  {
+   "name": "Armature",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 129350255495253916,
+   "path": "AvipackReference/Armature"
+  },
+  {
+   "name": "Hips",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -3491872099148682982,
+   "path": "AvipackReference/Armature/Hips"
+  },
+  {
+   "name": "Spine",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 9065906238872704453,
+   "path": "AvipackReference/Armature/Hips/Spine"
+  },
+  {
+   "name": "Chest",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -7644368708306251204,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest"
+  },
+  {
+   "name": "Neck",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -2324271141525611035,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck"
+  },
+  {
+   "name": "Head",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 9111962883125049612,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head"
+  },
+  {
+   "name": "Eye.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -323598778832527146,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L"
+  },
+  {
+   "name": "Eye.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -862456799424919927,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R"
+  },
+  {
+   "name": "Shoulder.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 2284783660970445095,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L"
+  },
+  {
+   "name": "UpperArm.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 1425508527506797851,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L"
+  },
+  {
+   "name": "LowerArm.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 2150861608667274183,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L"
+  },
+  {
+   "name": "Hand.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -2451020544304980443,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L"
+  },
+  {
+   "name": "Shoulder.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -449896630628447607,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R"
+  },
+  {
+   "name": "UpperArm.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -3150061720295842502,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R"
+  },
+  {
+   "name": "LowerArm.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 6940957705204908109,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R"
+  },
+  {
+   "name": "Hand.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 2853804845142156546,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R"
+  },
+  {
+   "name": "Tail",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -5295224123996708082,
+   "path": "AvipackReference/Armature/Hips/Tail"
+  },
+  {
+   "name": "Tail.001",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 794500193853713677,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001"
+  },
+  {
+   "name": "Tail.002",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -7169634688997808638,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002"
+  },
+  {
+   "name": "UpperLeg.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 6660400426168879077,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L"
+  },
+  {
+   "name": "LowerLeg.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 2839168916247520423,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L"
+  },
+  {
+   "name": "Foot.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 2955568122471127281,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L"
+  },
+  {
+   "name": "Toes.L",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 8050508117881122592,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L"
+  },
+  {
+   "name": "UpperLeg.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 7981017781951497565,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R"
+  },
+  {
+   "name": "LowerLeg.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 8644870222572897735,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R"
+  },
+  {
+   "name": "Foot.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 4465750284982864829,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R"
+  },
+  {
+   "name": "Toes.R",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 3164753052627754460,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R"
+  },
+  {
+   "name": "Body",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 5133913965574556032,
+   "path": "AvipackReference/Body"
+  },
+  {
+   "name": "Glasses",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": -9189077360344376169,
+   "path": "AvipackReference/Glasses"
+  },
+  {
+   "name": "Hat",
+   "type": "GameObject",
+   "classId": 1,
+   "fileId": 8145002436104086619,
+   "path": "AvipackReference/Hat"
+  },
+  {
+   "name": "Body",
+   "type": "Mesh",
+   "classId": 43,
+   "fileId": 2959467708922500008,
+   "path": null
+  },
+  {
+   "name": "Glasses",
+   "type": "Mesh",
+   "classId": 43,
+   "fileId": 8485970674117699935,
+   "path": null
+  },
+  {
+   "name": "Hat",
+   "type": "Mesh",
+   "classId": 43,
+   "fileId": 6657998009922166292,
+   "path": null
+  },
+  {
+   "name": "Body",
+   "type": "SkinnedMeshRenderer",
+   "classId": 137,
+   "fileId": 1651062367082650294,
+   "path": "AvipackReference/Body"
+  },
+  {
+   "name": "Glasses",
+   "type": "SkinnedMeshRenderer",
+   "classId": 137,
+   "fileId": -1573403201569268767,
+   "path": "AvipackReference/Glasses"
+  },
+  {
+   "name": "Hat",
+   "type": "SkinnedMeshRenderer",
+   "classId": 137,
+   "fileId": 5968558125571187817,
+   "path": "AvipackReference/Hat"
+  },
+  {
+   "name": "AvipackReference",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -4216859302048453862,
+   "path": "AvipackReference"
+  },
+  {
+   "name": "Armature",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -444521105353760620,
+   "path": "AvipackReference/Armature"
+  },
+  {
+   "name": "Hips",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 4341065987587142778,
+   "path": "AvipackReference/Armature/Hips"
+  },
+  {
+   "name": "Spine",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -8250042734801592476,
+   "path": "AvipackReference/Armature/Hips/Spine"
+  },
+  {
+   "name": "Chest",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -3107764419183184417,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest"
+  },
+  {
+   "name": "Neck",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -650382798008282385,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck"
+  },
+  {
+   "name": "Head",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 1707243787577406375,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head"
+  },
+  {
+   "name": "Eye.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -3191401944395653065,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L"
+  },
+  {
+   "name": "Eye.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 1987454536966248823,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R"
+  },
+  {
+   "name": "Shoulder.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 7766216440724547685,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L"
+  },
+  {
+   "name": "UpperArm.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -2514634110488404556,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L"
+  },
+  {
+   "name": "LowerArm.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -6985120832421842653,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L"
+  },
+  {
+   "name": "Hand.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 6809147834031868275,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L"
+  },
+  {
+   "name": "Shoulder.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -2738001872585492985,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R"
+  },
+  {
+   "name": "UpperArm.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -7558624035185723453,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R"
+  },
+  {
+   "name": "LowerArm.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 2053152601430424141,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R"
+  },
+  {
+   "name": "Hand.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -5567330030375057852,
+   "path": "AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R"
+  },
+  {
+   "name": "Tail",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -304430931267821424,
+   "path": "AvipackReference/Armature/Hips/Tail"
+  },
+  {
+   "name": "Tail.001",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -1425093466336628008,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001"
+  },
+  {
+   "name": "Tail.002",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 643835753358809638,
+   "path": "AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002"
+  },
+  {
+   "name": "UpperLeg.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -7160450302773921088,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L"
+  },
+  {
+   "name": "LowerLeg.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 8326287932448029993,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L"
+  },
+  {
+   "name": "Foot.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -7867366072454323473,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L"
+  },
+  {
+   "name": "Toes.L",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 7732073615622318288,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L"
+  },
+  {
+   "name": "UpperLeg.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -5420841121406713386,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R"
+  },
+  {
+   "name": "LowerLeg.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 6695049784111057577,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R"
+  },
+  {
+   "name": "Foot.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -3966669564955797088,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R"
+  },
+  {
+   "name": "Toes.R",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -7412324843228500949,
+   "path": "AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R"
+  },
+  {
+   "name": "Body",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 5574657383665397177,
+   "path": "AvipackReference/Body"
+  },
+  {
+   "name": "Glasses",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": 4789417548736928378,
+   "path": "AvipackReference/Glasses"
+  },
+  {
+   "name": "Hat",
+   "type": "Transform",
+   "classId": 4,
+   "fileId": -8469413278564613524,
+   "path": "AvipackReference/Hat"
+  }
+ ],
+ "materials": [
+  {
+   "path": "Assets/Avipack/AvipackReference/Materials/Body.mat",
+   "guid": "1f4d89b361185fe42815770f0708266f",
+   "shader": ".poiyomi/Poiyomi Toon",
+   "renderQueue": 2450,
+   "renderType": "TransparentCutout",
+   "keywords": [
+    "VIGNETTE_MASKED",
+    "_EMISSION",
+    "_LIGHTINGMODE_FLAT",
+    "_RIM2STYLE_POIYOMI",
+    "_RIMSTYLE_POIYOMI",
+    "_STOCHASTICMODE_DELIOT_HEITZ",
+    "_STYLIZEDREFLECTIONMODE_UNITYCHAN"
+   ],
+   "savedFloats": 3902,
+   "savedTextures": 147
+  },
+  {
+   "path": "Assets/Avipack/AvipackReference/Materials/Hat.mat",
+   "guid": "1113b680bb727ce43a90968dac0a5a06",
+   "shader": ".poiyomi/Poiyomi Toon",
+   "renderQueue": 2000,
+   "renderType": "Opaque",
+   "keywords": [
+    "VIGNETTE_MASKED",
+    "_LIGHTINGMODE_FLAT",
+    "_RIM2STYLE_POIYOMI",
+    "_RIMSTYLE_POIYOMI",
+    "_STOCHASTICMODE_DELIOT_HEITZ",
+    "_STYLIZEDREFLECTIONMODE_UNITYCHAN"
+   ],
+   "savedFloats": 3902,
+   "savedTextures": 147
+  },
+  {
+   "path": "Assets/Avipack/AvipackReference/Materials/Glasses.mat",
+   "guid": "aaec2e464ed39e348a9971b580dab06d",
+   "shader": ".poiyomi/Poiyomi Toon",
+   "renderQueue": 3000,
+   "renderType": "Transparent",
+   "keywords": [
+    "VIGNETTE_MASKED",
+    "_LIGHTINGMODE_FLAT",
+    "_RIM2STYLE_POIYOMI",
+    "_RIMSTYLE_POIYOMI",
+    "_STOCHASTICMODE_DELIOT_HEITZ",
+    "_STYLIZEDREFLECTIONMODE_UNITYCHAN"
+   ],
+   "savedFloats": 3902,
+   "savedTextures": 147
+  }
+ ],
+ "minimalMaterial": {
+  "loaded": true,
+  "shader": ".poiyomi/Poiyomi Toon",
+  "shaderSupported": true,
+  "renderQueue": 2450,
+  "renderType": "TransparentCutout",
+  "mainTex": "Assets/Avipack/AvipackReference/Textures/Body_BaseColor.png",
+  "color": [
+   1,
+   0.5,
+   0.5,
+   1
+  ],
+  "floats": {
+   "_Mode": {
+    "value": 1,
+    "shaderDefault": 0
+   },
+   "_Cull": {
+    "value": 0,
+    "shaderDefault": 2
+   },
+   "_Cutoff": {
+    "value": 0.4000000059604645,
+    "shaderDefault": 0.5
+   },
+   "_BumpScale": {
+    "value": 1,
+    "shaderDefault": 1
+   },
+   "_EnableEmission": {
+    "value": 0,
+    "shaderDefault": 0
+   },
+   "_ZWrite": {
+    "value": 1,
+    "shaderDefault": 1
+   },
+   "_SrcBlend": {
+    "value": 1,
+    "shaderDefault": 1
+   },
+   "_DstBlend": {
+    "value": 0,
+    "shaderDefault": 0
+   },
+   "_AlphaForceOpaque": {
+    "value": 1,
+    "shaderDefault": 1
+   }
+  },
+  "toonRamp": null,
+  "toonRampDefault": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Defaults/T_Default_SR.png",
+  "keywords": [
+   "VIGNETTE_MASKED",
+   "_LIGHTINGMODE_FLAT",
+   "_RIM2STYLE_POIYOMI",
+   "_RIMSTYLE_POIYOMI",
+   "_STOCHASTICMODE_DELIOT_HEITZ",
+   "_STYLIZEDREFLECTIONMODE_UNITYCHAN"
+  ],
+  "fileUnchanged": false
+ },
+ "variantRemoval": {
+  "method": "DestroyImmediate",
+  "glassesInVariant": false,
+  "glassesInBase": true
+ },
+ "nameTable": [
+  {
+   "name": "Gen2Table",
+   "fileIdsGeneration": 2,
+   "table": true,
+   "entries": 68,
+   "matched": 3,
+   "metaKeptTable": true,
+   "metaGeneration": "2",
+   "avatarValid": true,
+   "avatarHuman": true
+  },
+  {
+   "name": "Gen1Table",
+   "fileIdsGeneration": 1,
+   "table": true,
+   "entries": 68,
+   "matched": 66,
+   "metaKeptTable": true,
+   "metaGeneration": "1",
+   "avatarValid": true,
+   "avatarHuman": true
+  },
+  {
+   "name": "Gen1",
+   "fileIdsGeneration": 1,
+   "table": false,
+   "entries": 0,
+   "matched": 0,
+   "metaKeptTable": false,
+   "metaGeneration": "1",
+   "avatarValid": true,
+   "avatarHuman": true
+  }
+ ],
+ "meshFileIdRule": [
+  {
+   "mesh": "Body",
+   "fileId": 2959467708922500008,
+   "rule": 2959467708922500008,
+   "ok": true
+  },
+  {
+   "mesh": "Glasses",
+   "fileId": 8485970674117699935,
+   "rule": 8485970674117699935,
+   "ok": true
+  },
+  {
+   "mesh": "Hat",
+   "fileId": 6657998009922166292,
+   "rule": 6657998009922166292,
+   "ok": true
+  }
+ ],
+ "gen1FileIdRule": [
+  {
+   "object": "Animator AvipackReference",
+   "fileId": -6057140222963153312,
+   "rule": -6057140222963153312,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference",
+   "fileId": -927199367670048503,
+   "rule": -927199367670048503,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature",
+   "fileId": 129350255495253916,
+   "rule": 129350255495253916,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips",
+   "fileId": -3491872099148682982,
+   "rule": -3491872099148682982,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine",
+   "fileId": 9065906238872704453,
+   "rule": 9065906238872704453,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest",
+   "fileId": -7644368708306251204,
+   "rule": -7644368708306251204,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck",
+   "fileId": -2324271141525611035,
+   "rule": -2324271141525611035,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck/Head",
+   "fileId": 9111962883125049612,
+   "rule": 9111962883125049612,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+   "fileId": -323598778832527146,
+   "rule": -323598778832527146,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+   "fileId": -862456799424919927,
+   "rule": -862456799424919927,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L",
+   "fileId": 2284783660970445095,
+   "rule": 2284783660970445095,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+   "fileId": 1425508527506797851,
+   "rule": 1425508527506797851,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+   "fileId": 2150861608667274183,
+   "rule": 2150861608667274183,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+   "fileId": -2451020544304980443,
+   "rule": -2451020544304980443,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R",
+   "fileId": -449896630628447607,
+   "rule": -449896630628447607,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+   "fileId": -3150061720295842502,
+   "rule": -3150061720295842502,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+   "fileId": 6940957705204908109,
+   "rule": 6940957705204908109,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+   "fileId": 2853804845142156546,
+   "rule": 2853804845142156546,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Tail",
+   "fileId": -5295224123996708082,
+   "rule": -5295224123996708082,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Tail/Tail.001",
+   "fileId": 794500193853713677,
+   "rule": 794500193853713677,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002",
+   "fileId": -7169634688997808638,
+   "rule": -7169634688997808638,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L",
+   "fileId": 6660400426168879077,
+   "rule": 6660400426168879077,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L",
+   "fileId": 2839168916247520423,
+   "rule": 2839168916247520423,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+   "fileId": 2955568122471127281,
+   "rule": 2955568122471127281,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+   "fileId": 8050508117881122592,
+   "rule": 8050508117881122592,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R",
+   "fileId": 7981017781951497565,
+   "rule": 7981017781951497565,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R",
+   "fileId": 8644870222572897735,
+   "rule": 8644870222572897735,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+   "fileId": 4465750284982864829,
+   "rule": 4465750284982864829,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+   "fileId": 3164753052627754460,
+   "rule": 3164753052627754460,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Body",
+   "fileId": 5133913965574556032,
+   "rule": 5133913965574556032,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Glasses",
+   "fileId": -9189077360344376169,
+   "rule": -9189077360344376169,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Hat",
+   "fileId": 8145002436104086619,
+   "rule": 8145002436104086619,
+   "ok": true
+  },
+  {
+   "object": "Mesh Body",
+   "fileId": 2959467708922500008,
+   "rule": 2959467708922500008,
+   "ok": true
+  },
+  {
+   "object": "Mesh Glasses",
+   "fileId": 8485970674117699935,
+   "rule": 8485970674117699935,
+   "ok": true
+  },
+  {
+   "object": "Mesh Hat",
+   "fileId": 6657998009922166292,
+   "rule": 6657998009922166292,
+   "ok": true
+  },
+  {
+   "object": "SkinnedMeshRenderer AvipackReference/Body",
+   "fileId": 1651062367082650294,
+   "rule": 1651062367082650294,
+   "ok": true
+  },
+  {
+   "object": "SkinnedMeshRenderer AvipackReference/Glasses",
+   "fileId": -1573403201569268767,
+   "rule": -1573403201569268767,
+   "ok": true
+  },
+  {
+   "object": "SkinnedMeshRenderer AvipackReference/Hat",
+   "fileId": 5968558125571187817,
+   "rule": 5968558125571187817,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference",
+   "fileId": -4216859302048453862,
+   "rule": -4216859302048453862,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature",
+   "fileId": -444521105353760620,
+   "rule": -444521105353760620,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips",
+   "fileId": 4341065987587142778,
+   "rule": 4341065987587142778,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine",
+   "fileId": -8250042734801592476,
+   "rule": -8250042734801592476,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest",
+   "fileId": -3107764419183184417,
+   "rule": -3107764419183184417,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck",
+   "fileId": -650382798008282385,
+   "rule": -650382798008282385,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck/Head",
+   "fileId": 1707243787577406375,
+   "rule": 1707243787577406375,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+   "fileId": -3191401944395653065,
+   "rule": -3191401944395653065,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+   "fileId": 1987454536966248823,
+   "rule": 1987454536966248823,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L",
+   "fileId": 7766216440724547685,
+   "rule": 7766216440724547685,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+   "fileId": -2514634110488404556,
+   "rule": -2514634110488404556,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+   "fileId": -6985120832421842653,
+   "rule": -6985120832421842653,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+   "fileId": 6809147834031868275,
+   "rule": 6809147834031868275,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R",
+   "fileId": -2738001872585492985,
+   "rule": -2738001872585492985,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+   "fileId": -7558624035185723453,
+   "rule": -7558624035185723453,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+   "fileId": 2053152601430424141,
+   "rule": 2053152601430424141,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+   "fileId": -5567330030375057852,
+   "rule": -5567330030375057852,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Tail",
+   "fileId": -304430931267821424,
+   "rule": -304430931267821424,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Tail/Tail.001",
+   "fileId": -1425093466336628008,
+   "rule": -1425093466336628008,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002",
+   "fileId": 643835753358809638,
+   "rule": 643835753358809638,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L",
+   "fileId": -7160450302773921088,
+   "rule": -7160450302773921088,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L",
+   "fileId": 8326287932448029993,
+   "rule": 8326287932448029993,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+   "fileId": -7867366072454323473,
+   "rule": -7867366072454323473,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+   "fileId": 7732073615622318288,
+   "rule": 7732073615622318288,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R",
+   "fileId": -5420841121406713386,
+   "rule": -5420841121406713386,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R",
+   "fileId": 6695049784111057577,
+   "rule": 6695049784111057577,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+   "fileId": -3966669564955797088,
+   "rule": -3966669564955797088,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+   "fileId": -7412324843228500949,
+   "rule": -7412324843228500949,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Body",
+   "fileId": 5574657383665397177,
+   "rule": 5574657383665397177,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Glasses",
+   "fileId": 4789417548736928378,
+   "rule": 4789417548736928378,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Hat",
+   "fileId": -8469413278564613524,
+   "rule": -8469413278564613524,
+   "ok": true
+  }
+ ],
+ "gen1TableUsed": [
+  {
+   "object": "Animator AvipackReference",
+   "fileId": -6057140222963153312,
+   "table": null,
+   "ok": true
+  },
+  {
+   "object": "Avatar AvipackReferenceAvatar",
+   "fileId": 9000000,
+   "table": null,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference",
+   "fileId": -927199367670048503,
+   "table": null,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature",
+   "fileId": 129350255495253916,
+   "table": 129350255495253916,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips",
+   "fileId": -3491872099148682982,
+   "table": -3491872099148682982,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine",
+   "fileId": 9065906238872704453,
+   "table": 9065906238872704453,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest",
+   "fileId": -7644368708306251204,
+   "table": -7644368708306251204,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck",
+   "fileId": -2324271141525611035,
+   "table": -2324271141525611035,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck/Head",
+   "fileId": 9111962883125049612,
+   "table": 9111962883125049612,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+   "fileId": -323598778832527146,
+   "table": -323598778832527146,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+   "fileId": -862456799424919927,
+   "table": -862456799424919927,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L",
+   "fileId": 2284783660970445095,
+   "table": 2284783660970445095,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+   "fileId": 1425508527506797851,
+   "table": 1425508527506797851,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+   "fileId": 2150861608667274183,
+   "table": 2150861608667274183,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+   "fileId": -2451020544304980443,
+   "table": -2451020544304980443,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R",
+   "fileId": -449896630628447607,
+   "table": -449896630628447607,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+   "fileId": -3150061720295842502,
+   "table": -3150061720295842502,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+   "fileId": 6940957705204908109,
+   "table": 6940957705204908109,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+   "fileId": 2853804845142156546,
+   "table": 2853804845142156546,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Tail",
+   "fileId": -5295224123996708082,
+   "table": -5295224123996708082,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Tail/Tail.001",
+   "fileId": 794500193853713677,
+   "table": 794500193853713677,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002",
+   "fileId": -7169634688997808638,
+   "table": -7169634688997808638,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L",
+   "fileId": 6660400426168879077,
+   "table": 6660400426168879077,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L",
+   "fileId": 2839168916247520423,
+   "table": 2839168916247520423,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+   "fileId": 2955568122471127281,
+   "table": 2955568122471127281,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+   "fileId": 8050508117881122592,
+   "table": 8050508117881122592,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R",
+   "fileId": 7981017781951497565,
+   "table": 7981017781951497565,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R",
+   "fileId": 8644870222572897735,
+   "table": 8644870222572897735,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+   "fileId": 4465750284982864829,
+   "table": 4465750284982864829,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+   "fileId": 3164753052627754460,
+   "table": 3164753052627754460,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Body",
+   "fileId": 5133913965574556032,
+   "table": 5133913965574556032,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Glasses",
+   "fileId": -9189077360344376169,
+   "table": -9189077360344376169,
+   "ok": true
+  },
+  {
+   "object": "GameObject AvipackReference/Hat",
+   "fileId": 8145002436104086619,
+   "table": 8145002436104086619,
+   "ok": true
+  },
+  {
+   "object": "Mesh Body",
+   "fileId": 2959467708922500008,
+   "table": 2959467708922500008,
+   "ok": true
+  },
+  {
+   "object": "Mesh Glasses",
+   "fileId": 8485970674117699935,
+   "table": 8485970674117699935,
+   "ok": true
+  },
+  {
+   "object": "Mesh Hat",
+   "fileId": 6657998009922166292,
+   "table": 6657998009922166292,
+   "ok": true
+  },
+  {
+   "object": "SkinnedMeshRenderer AvipackReference/Body",
+   "fileId": 1651062367082650294,
+   "table": 1651062367082650294,
+   "ok": true
+  },
+  {
+   "object": "SkinnedMeshRenderer AvipackReference/Glasses",
+   "fileId": -1573403201569268767,
+   "table": -1573403201569268767,
+   "ok": true
+  },
+  {
+   "object": "SkinnedMeshRenderer AvipackReference/Hat",
+   "fileId": 5968558125571187817,
+   "table": 5968558125571187817,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference",
+   "fileId": -4216859302048453862,
+   "table": null,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature",
+   "fileId": -444521105353760620,
+   "table": -444521105353760620,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips",
+   "fileId": 4341065987587142778,
+   "table": 4341065987587142778,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine",
+   "fileId": -8250042734801592476,
+   "table": -8250042734801592476,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest",
+   "fileId": -3107764419183184417,
+   "table": -3107764419183184417,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck",
+   "fileId": -650382798008282385,
+   "table": -650382798008282385,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck/Head",
+   "fileId": 1707243787577406375,
+   "table": 1707243787577406375,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.L",
+   "fileId": -3191401944395653065,
+   "table": -3191401944395653065,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Neck/Head/Eye.R",
+   "fileId": 1987454536966248823,
+   "table": 1987454536966248823,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L",
+   "fileId": 7766216440724547685,
+   "table": 7766216440724547685,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L",
+   "fileId": -2514634110488404556,
+   "table": -2514634110488404556,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L",
+   "fileId": -6985120832421842653,
+   "table": -6985120832421842653,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.L/UpperArm.L/LowerArm.L/Hand.L",
+   "fileId": 6809147834031868275,
+   "table": 6809147834031868275,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R",
+   "fileId": -2738001872585492985,
+   "table": -2738001872585492985,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R",
+   "fileId": -7558624035185723453,
+   "table": -7558624035185723453,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R",
+   "fileId": 2053152601430424141,
+   "table": 2053152601430424141,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Spine/Chest/Shoulder.R/UpperArm.R/LowerArm.R/Hand.R",
+   "fileId": -5567330030375057852,
+   "table": -5567330030375057852,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Tail",
+   "fileId": -304430931267821424,
+   "table": -304430931267821424,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Tail/Tail.001",
+   "fileId": -1425093466336628008,
+   "table": -1425093466336628008,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/Tail/Tail.001/Tail.002",
+   "fileId": 643835753358809638,
+   "table": 643835753358809638,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L",
+   "fileId": -7160450302773921088,
+   "table": -7160450302773921088,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L",
+   "fileId": 8326287932448029993,
+   "table": 8326287932448029993,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L",
+   "fileId": -7867366072454323473,
+   "table": -7867366072454323473,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.L/LowerLeg.L/Foot.L/Toes.L",
+   "fileId": 7732073615622318288,
+   "table": 7732073615622318288,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R",
+   "fileId": -5420841121406713386,
+   "table": -5420841121406713386,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R",
+   "fileId": 6695049784111057577,
+   "table": 6695049784111057577,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R",
+   "fileId": -3966669564955797088,
+   "table": -3966669564955797088,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Armature/Hips/UpperLeg.R/LowerLeg.R/Foot.R/Toes.R",
+   "fileId": -7412324843228500949,
+   "table": -7412324843228500949,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Body",
+   "fileId": 5574657383665397177,
+   "table": 5574657383665397177,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Glasses",
+   "fileId": 4789417548736928378,
+   "table": 4789417548736928378,
+   "ok": true
+  },
+  {
+   "object": "Transform AvipackReference/Hat",
+   "fileId": -8469413278564613524,
+   "table": -8469413278564613524,
+   "ok": true
+  }
+ ],
+ "log": [
+  "saved Assets/Avipack/AvipackReference/AvipackReference.prefab: Variant",
+  "removed Glasses with DestroyImmediate",
+  "saved Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab: Variant",
+  "removed Glasses with DestroyImmediate"
+ ],
+ "referencedOutsideAssets": {
+  "07f0a54a3a4e7754eabc8ced70d7b30c": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Distortion/T_DistortionMap0_DM.png",
+  "2a2c05204084d904aa4945ccff20d8e5": "Packages/com.vrchat.base/Runtime/VRCSDK/Plugins/VRC.SDK3.Dynamics.PhysBone.dll",
+  "3f4037ca345c089469c91571f775829e": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Ramps/T_skinColorLUT.png",
+  "61bd594533da4fc42bd46ef93ba5a4f6": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Defaults/T_Default_SR.png",
+  "67cc4cb7839cd3741b63733d5adf0442": "Packages/com.vrchat.avatars/Runtime/VRCSDK/Plugins/VRCSDK3A.dll",
+  "70cd704e7a9550241b8a8b51fffc1a68": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Distortion/T_DistortionMap1_DM.png",
+  "76d65cbce584df7449699fb8406f60ea": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/LUTs/dfg-multiscatter-cloth.exr",
+  "bb52cc9d00ce83f49a4c555ae9ceeb45": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Fonts/T_RobotoBlack_FONT.png",
+  "d13510bb2be49aa40a66a0101efb6a36": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Ramps/SkinLUT.png",
+  "d9e94e501a2d4c95bff3d5601013d923": "Packages/com.vrcfury.vrcfury/Runtime/Model/VRCFury.cs",
+  "e9f30272e2d12c945851329f504df73d": "Packages/com.poiyomi.toon/_PoiyomiShaders/Shaders/10.0/Toon/Poiyomi Toon.shader"
+ }
+}
