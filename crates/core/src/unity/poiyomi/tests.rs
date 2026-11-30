@@ -100,6 +100,7 @@ fn properties_and_keywords_are_the_shaders() {
                 .flat_map(|r| (0..4).map(move |c| (r, c)))
                 .filter(|t| *t != (0, 0))
                 .collect(),
+            animated: BTreeSet::from([(0, 1)]),
         }),
     };
     for p in all.floats().keys() {
@@ -585,6 +586,19 @@ fn tile_discard_settings() {
     assert_eq!(f["_UDIMDiscardRow0_1"], 1.0);
     assert!(!f.contains_key("_UDIMDiscardRow0_2"));
     assert!(skin.keywords().contains("POI_UDIMDISCARD"));
+    // the built toggles animate Sock_off (tile 1) and Shoe_hide (tile 2); Belt is left out of Unity
+    assert_eq!(
+        dd.animated.iter().copied().collect::<Vec<_>>(),
+        [(0, 1), (0, 2)]
+    );
+    let yaml = skin.to_yaml(|_| None);
+    assert!(yaml.contains(
+        "  stringTagMap:
+    RenderType: Opaque
+    _UDIMDiscardRow0_1Animated: 1
+    _UDIMDiscardRow0_2Animated: 1
+  disabledShaderPasses"
+    ));
     // Coat (channel 2) and Pants (channel 1) share Cloth: the first wins, with a warning
     let cloth = ms.iter().find(|m| m.name == "Cloth").unwrap();
     assert_eq!(cloth.discard.as_ref().unwrap().uv_channel, 2);

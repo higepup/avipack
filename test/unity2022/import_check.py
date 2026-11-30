@@ -355,6 +355,8 @@ def checks(report, expected, previous):
         if model:
             imp = model["importer"]
             check("model animationType", imp["animationType"] == em["animationType"], imp["animationType"])
+            # the VRChat SDK builder refuses meshes without Read/Write
+            check("model isReadable", imp.get("isReadable") is True, imp.get("isReadable"))
             av = model["avatar"] or {}
             check("avatar valid", av.get("isValid"), av)
             check("avatar human", av.get("isHuman"), av.get("isHuman"))
@@ -423,6 +425,10 @@ def checks(report, expected, previous):
                    if floats.get(k) is None or abs(floats[k] - v) > 1e-5}
             check(f"material {name} floats", not off, off)
 
+        prefab_checks(report, expected.get("prefabs", []), check)
+        if "builds" in report:
+            build_checks(report["builds"], expected.get("prefabs", []), check)
+
         text = next((t for t in report["textAssets"] if t["path"] == expected["text"]["path"]), None)
         check("text asset contents", text and text["text"] == expected["text"]["contents"],
               text and text["text"])
@@ -437,6 +443,122 @@ def checks(report, expected, previous):
                          and before[p]["md5"] != a["md5"])
         check("reimport overwrote contents", bool(changed), changed)
     return out
+
+
+def value_matches(got, want):
+    """A reported property value against an expected one: numbers within 1e-4, object references
+    (`<path>|<type>`) by their end when the expected one starts with "/"."""
+    if isinstance(want, bool) or isinstance(got, bool):
+        return got == want
+    if isinstance(want, (int, float)) and isinstance(got, (int, float)):
+        return abs(got - want) < 1e-4
+    if isinstance(want, list) and isinstance(got, list):
+        return len(got) == len(want) and all(value_matches(g, w) for g, w in zip(got, want))
+    if isinstance(want, str) and isinstance(got, str) and want.startswith("/"):
+        return got.endswith(want)
+    return got == want
+
+
+def props_match(props, want):
+    """Every expected property is in `props`; a key starting with "*" matches the end of any property path."""
+    off = {}
+    for key, value in want.items():
+        if key.startswith("*"):
+            hits = [v for p, v in props.items() if p.endswith(key[1:])]
+            if not any(value_matches(v, value) for v in hits):
+                off[key] = {"expected": value, "got": hits[:6]}
+        elif not value_matches(props.get(key), value):
+            off[key] = {"expected": value, "got": props.get(key)}
+    return off
+
+
+def prefab_checks(report, expected, check):
+    """The prefabs (task 019): asset type and source, objects and their active state, removed objects, blendshape
+    weights, materials, components and their serialized values (`prefab_expectation` in the example)."""
+    prefabs = {p["path"]: p for p in report.get("prefabs", [])}
+    for ep in expected:
+        name = os.path.basename(ep["path"])
+        p = prefabs.get(ep["path"])
+        check(f"prefab {name} imported", p is not None and p["hierarchy"] is not None)
+        if not p or not p["hierarchy"]:
+            continue
+        check(f"prefab {name} guid", p["guid"] == ep["guid"], p["guid"])
+        check(f"prefab {name} is a prefab variant", p.get("assetType") == "Variant", p.get("assetType"))
+        check(f"prefab {name} source", p.get("source") == ep["source"], p.get("source"))
+        check(f"prefab {name} no missing scripts", p["missingScripts"] == 0, p["missingScripts"])
+        root = p["hierarchy"][0]
+        by_name = {h["path"].split("/")[-1]: h for h in p["hierarchy"][1:]}
+        off = {o: [a, by_name.get(o, {}).get("active")] for o, a in ep["objects"].items()
+               if o not in by_name or by_name[o]["active"] != a}
+        check(f"prefab {name} objects active", not off, off)
+        present = [o for o in ep["removed"] if o in by_name]
+        check(f"prefab {name} removed objects", not present, present)
+
+        def components(obj):
+            h = root if obj == "" else by_name.get(obj)
+            return [c for c in (h or {}).get("components", []) if c.get("type")]
+
+        def renderer(obj):
+            return next((c for c in components(obj) if c["type"].endswith("MeshRenderer")), None)
+
+        for obj, weights in ep["weights"].items():
+            r = renderer(obj) or {}
+            got = r.get("blendShapeWeights", {})
+            off = {k: [v, got.get(k)] for k, v in weights.items()
+                   if got.get(k) is None or abs(got[k] - v) > 1e-3}
+            check(f"prefab {name} {obj} blendshape weights", r and not off, off)
+        for obj, mats in ep["materials"].items():
+            if obj not in by_name:
+                continue
+            r = renderer(obj) or {}
+            check(f"prefab {name} {obj} materials", r.get("materials") == mats,
+                  {"expected": mats, "got": r.get("materials")})
+        for i, ec in enumerate(ep["components"]):
+            cands = [c for c in components(ec["object"]) if c["type"] == ec["type"]]
+            misses = [props_match(c.get("properties", {}), ec["properties"]) for c in cands]
+            ok = any(not m for m in misses)
+            label = ec["properties"].get("*.name") or ec["type"].split(".")[-1]
+            check(f"prefab {name} component {label} on '{ec['object']}'", ok,
+                  None if ok else {"candidates": len(cands), "closest": min(misses, key=len, default=None)})
+        counts = {}
+        for h in p["hierarchy"]:
+            for c in h["components"]:
+                if c.get("type"):
+                    counts[c["type"]] = counts.get(c["type"], 0) + 1
+        off = {t: [n, counts.get(t, 0)] for t, n in ep["componentCounts"].items() if counts.get(t, 0) != n}
+        check(f"prefab {name} component counts", not off, off)
+
+
+def menu_paths(menu, prefix=""):
+    for c in menu or []:
+        path = prefix + c["name"]
+        yield path
+        yield from menu_paths(c.get("subMenu"), path + "/")
+
+
+def build_checks(builds, expected, check):
+    """The upload's preprocessing on each avatar prefab (--build): it succeeded without errors, VRCFury built a menu
+    with every toggle of the prefab and an FX controller, and left none of its components behind."""
+    by_path = {b["path"]: b for b in builds}
+    for ep in expected:
+        name = os.path.basename(ep["path"])
+        b = by_path.get(ep["path"])
+        check(f"build {name} ran", b is not None)
+        if not b:
+            continue
+        # batchmode only: progress windows without a graphics device, Thry's first-run dialog cancelled
+        errors = [e for e in b["errors"] if not e["message"].startswith("No graphic device")
+                  and not e["message"].startswith("Cancelling DisplayDialog")]
+        check(f"build {name} succeeded", b["ok"] is True and not errors, errors[:10])
+        paths = set(menu_paths(b.get("menu")))
+        toggles = [c["properties"]["*.name"] for c in ep["components"] if c["type"] == "VF.Model.VRCFury"]
+        missing = [t for t in toggles if t not in paths]
+        check(f"build {name} menu has every toggle", not missing, {"missing": missing, "menu": sorted(paths)})
+        fx = [l for l in b.get("animationLayers", []) if l["type"] == "FX"]
+        check(f"build {name} FX controller", fx and fx[0]["layers"], fx)
+        # VRCFuryTest is VRCFury's own mark on a built copy
+        left = [t for t in b.get("remaining", []) if t.startswith("VF.Model.") and t != "VF.Model.VRCFuryTest"]
+        check(f"build {name} no VRCFury components left", not left, left)
 
 
 def main():
@@ -458,6 +580,9 @@ def main():
     ap.add_argument("--unity-version", help="editor version to run, or its start (6000.0.85f2, 6000, 6, 2022.3; "
                                             "default: the project's)")
     ap.add_argument("--root", default="Assets/Avipack", help="the folder the report covers")
+    ap.add_argument("--build", action="store_true",
+                    help="also run the upload's preprocessing (VRCFury, Thry, the SDK) on a copy of every avatar "
+                         "prefab and report what it made (task 019)")
     ap.add_argument("--timeout", type=int, default=3600)
     a = ap.parse_args()
 
@@ -485,6 +610,8 @@ def main():
     extra = unity_args(copy, ed_version)
     if extra:
         print(f"the copy is a {before} project: Unity {ed_version} upgrades it on this open", file=sys.stderr)
+    if a.build:
+        extra = list(extra) + ["-avipackBuild", "1"]
     code = run_unity(unity, copy, a.package, raw, a.root, log, a.timeout, extra)
     errors = compile_errors(log)
     if not os.path.exists(raw):

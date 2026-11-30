@@ -295,6 +295,13 @@ pub fn export(
         Default::default()
     };
     args["uvDiscard"] = serde_json::json!(plans);
+    // names unique per Unity class in the FBX (doc/unity_formats.md, file ids)
+    let unity_names = if req.targets.contains(&Target::Unity) {
+        crate::unity::model_ids::unity_names(req.derived, req.config)
+    } else {
+        Default::default()
+    };
+    args["unityNames"] = serde_json::json!(unity_names);
     let blend = (kind == ModelKind::Blend).then_some(model.as_path());
     let out = blender.run_with_modules::<_, Outcome>(
         &EXPORT_SCRIPT,
@@ -305,6 +312,27 @@ pub fn export(
         options,
     )?;
     let mut outcome = out.result;
+    // the FBX holds the renamed objects under their FBX names; the check compares Blender names
+    let back: BTreeMap<&str, &str> = unity_names
+        .iter()
+        .map(|(k, v)| (v.as_str(), k.as_str()))
+        .collect();
+    for f in outcome
+        .files
+        .iter_mut()
+        .filter(|f| f.target == Target::Unity)
+    {
+        for m in &mut f.reimport.meshes {
+            if let Some(n) = back.get(m.name.as_str()) {
+                m.name = (*n).to_owned();
+            }
+        }
+        if let Some(a) = &mut f.reimport.armature
+            && let Some(n) = back.get(a.name.as_str())
+        {
+            a.name = (*n).to_owned();
+        }
+    }
     outcome.warnings.splice(0..0, decimation_warnings);
     outcome.warnings.extend(discard_warnings);
     let stats = uv_discard::warnings(&plans, &outcome.uv_discard);
