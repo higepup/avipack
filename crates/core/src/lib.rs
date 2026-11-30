@@ -1,6 +1,7 @@
 pub mod config;
 pub mod derive;
 pub mod derived;
+pub mod generate;
 pub mod identity;
 pub mod model;
 pub mod painter;

@@ -168,6 +168,66 @@ validation-from = From
 validation-none-chosen = none (chosen)
 validation-no-textures = no textures
 validation-slot-empty = No map fills this slot.
+
+## validation: what the build comes out as
+results-meshes = Meshes
+results-meshes-hint = Each mesh as read from the model, and as the last build exported it: modifiers applied, decimated, copies made. Crossed-out meshes are off.
+results-mesh = Mesh
+results-original = In the model
+results-exported = Exported
+results-counts = { $vertices } vertices · { $triangles } triangles
+results-copy-of = copy of { $mesh }
+results-off = off
+results-not-built = not built yet
+results-not-built-hint = The exported numbers show after the first build.
+results-unity = VRChat · Unity package
+results-unity-hint = What the Base prefab holds once Unity imports the package: every object with its components and materials, and the toggles VRCFury turns into the menu.
+results-hierarchy = Hierarchy
+results-root = Avatar Descriptor · { $toggles ->
+    [0] no VRCFury toggles
+    [one] 1 VRCFury toggle
+   *[other] { $toggles } VRCFury toggles
+}
+results-bones = { $count } bones
+results-physbone = PhysBone ({ $count } bones)
+results-collider = PhysBone collider { $name }
+results-toggled-by = toggled by { $toggles }
+results-copy-off = copy, off in the base
+results-toggles = Toggles
+results-no-toggles = No toggles.
+results-starts-on = starts on
+results-starts-off = starts off
+results-slider-start = slider, starts at { $value }
+results-step = step { $step }
+results-group = one of { $group }
+results-resonite = Resonite · base package
+results-resonite-hint = What the base avatar's package holds: the context menu items, the dynamic bone chains and each material's shader.
+results-menu = Context menu
+results-dynamic-bones = Dynamic bones
+results-no-chains = No dynamic bones.
+results-chain = { $bone }: { $count ->
+    [one] 1 bone swings
+   *[other] { $count } bones swing
+}
+results-shaders = Shaders
+results-dependencies = Dependencies
+results-dependencies-hint = The Unity package is made for these versions. Install them in your Unity project (the VRChat SDK through the VRChat Creator Companion). Other versions may work; an older one may miss what the package uses.
+results-dep-name = Package
+results-dep-built-against = Made for
+results-dep-installed = In your Unity project
+results-dep-get = Get it
+results-dep-no-project = no Unity project given
+results-dep-missing = not installed
+results-dep-same = same
+results-dep-older = older
+results-dep-newer = newer
+results-dep-unknown = version unknown
+dep-vrchat-avatars = VRChat Avatars SDK
+dep-vrchat-base = VRChat Base SDK
+dep-vrcfury = VRCFury
+dep-poiyomi-toon = Poiyomi Toon
+dep-poiyomi-pro = Poiyomi Pro
+dep-unknown = unknown package
 shader-poiyomi = Poiyomi Toon
 slot-main = Main
 slot-albedo = Albedo
@@ -202,14 +262,48 @@ stat-bones = bones
 
 ## build
 build-output = Output
-build-output-hint = Where the packages are written. You pick the folder when you build.
+build-output-hint = Where the packages are written. Files already there are only replaced after you agree. Nothing is written next to your input files.
 build-folder = Folder
-build-folder-none = chosen when you build
+build-folder-none = no folder chosen
+build-choose = Choose folder…
+build-open-folder = Open folder
 build-files = Files
-build-variants = { $variants ->
-    [0] No variants: only the base avatar.
-    [one] 1 variant: in the Unity package as a prefab variant, for Resonite in its own package.
-   *[other] { $variants } variants: in the Unity package as prefab variants, for Resonite each in its own package.
+build-no-files = Nothing to write.
+build-kind-unity = VRChat · Unity package
+build-kind-resonite = Resonite · base avatar
+build-kind-resonite-variant = Resonite · { $variant }
+build-kind-model = model file
+build-kind-texture = textures
+build-textures-count = { $count ->
+    [one] 1 PNG file
+   *[other] { $count } PNG files
 }
+build-exists = replaced
+build-exists-hint = A file of this name is already in the folder. You are asked before it is replaced.
 build-run = Build packages
-build-not-yet = Writing the packages comes in a later version.
+build-busy = A step is running.
+build-needs-derive = The inputs changed: read the files again first.
+build-no-folder = Choose an output folder first.
+build-not-ready = Read the files first.
+build-replace-title = { $count ->
+    [one] Replace 1 file?
+   *[other] Replace { $count } files?
+}
+build-replace-more = and { $count } more
+build-replace-ok = Replace and build
+build-result = Last build
+build-result-summary = √ { $count } files · { $size }
+build-result-warnings = { $count ->
+    [one] 1 warning, listed in the messages below.
+   *[other] { $count } warnings, listed in the messages below.
+}
+build-step-export = Exporting the model in Blender
+build-step-textures = Packing the textures
+build-step-unity = Writing the Unity package
+build-step-resonite = Writing the Resonite packages
+build-step-loose = Copying the model and texture files
+build-step-cleaning = Cleaning up
+build-error = The packages could not be built: { $detail }
+build-error-no-model = The model has not been read yet.
+build-error-exists = { $count } files in the output folder would be replaced.
+build-error-write = Could not write { $file }: { $detail }

@@ -12,6 +12,7 @@
 //! [`jobs`] (progress / cancel for long steps), [`derive`] (the seam where the derive step plugs in).
 
 mod derive;
+mod generate;
 mod inputs;
 mod jobs;
 mod layout;

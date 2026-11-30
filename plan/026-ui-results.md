@@ -1,5 +1,5 @@
 # 026 UI results and warnings
-status: todo
+status: done
 depends: 025, 019, 023
 
 ## goal
