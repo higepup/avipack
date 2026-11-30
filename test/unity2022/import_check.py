@@ -401,6 +401,28 @@ def checks(report, expected, previous):
             check(f"texture {os.path.basename(et['path'])} size <= max",
                   max(tex.get("width", 0), tex.get("height", 0)) <= et["maxTextureSize"], tex)
 
+        mats = {m["path"]: m for m in report.get("materials", [])}
+        for em in expected.get("materials", []):
+            name = os.path.basename(em["path"])
+            m = mats.get(em["path"])
+            check(f"material {name} imported", m is not None)
+            if not m:
+                continue
+            check(f"material {name} shader", m["shader"] == em["shader"] and m["shaderSupported"]
+                  and not m["shaderMissing"], {k: m[k] for k in ("shader", "shaderSupported", "shaderMissing")})
+            check(f"material {name} render queue", m.get("renderQueue") == em["renderQueue"], m.get("renderQueue"))
+            check(f"material {name} RenderType", m.get("renderType") == em["renderType"], m.get("renderType"))
+            # Unity adds the keywords of the shader's enum defaults itself
+            missing = sorted(set(em["keywords"]) - set(m["keywords"]))
+            check(f"material {name} keywords", not missing, {"missing": missing, "got": m["keywords"]})
+            got = {k: v["guid"] for k, v in m["textures"].items()}
+            off = {k: [v, got.get(k)] for k, v in em["textures"].items() if got.get(k) != v}
+            check(f"material {name} textures", not off, off)
+            floats = m.get("floats", {})
+            off = {k: [v, floats.get(k)] for k, v in em["floats"].items()
+                   if floats.get(k) is None or abs(floats[k] - v) > 1e-5}
+            check(f"material {name} floats", not off, off)
+
         text = next((t for t in report["textAssets"] if t["path"] == expected["text"]["path"]), None)
         check("text asset contents", text and text["text"] == expected["text"]["contents"],
               text and text["text"])

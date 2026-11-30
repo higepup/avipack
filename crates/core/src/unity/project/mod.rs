@@ -11,7 +11,7 @@
 mod avatar;
 mod index;
 mod packages;
-mod yaml;
+pub(crate) mod yaml;
 
 use std::collections::BTreeMap;
 use std::fs;
