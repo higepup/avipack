@@ -402,6 +402,37 @@ fn json_uses_camel_case_and_type_tags() {
   }"#
     ));
     assert!(json.contains(r#""ownToggles": {"#));
+    // fields of tagged enum variants (ToggleAction::ShapeKey) are camelCase too
+    assert!(json.contains(r#""offValue":"#));
+    assert!(json.contains(r#""onValue":"#));
+    assert!(json.contains(r#""uvDiscard":"#));
+    assert!(
+        !json.contains("off_value") && !json.contains("on_value") && !json.contains("uv_discard")
+    );
+    let derived = serde_json::to_string(&full_derived()).unwrap();
+    assert!(derived.contains(r#""exportPreset":"#));
+    assert!(derived.contains(r#""exportPresetInstalled":"#));
+    assert!(!derived.contains("export_preset"));
+}
+
+#[test]
+fn shape_key_action_reads_camel_case() {
+    let json = r#"{"formatVersion": 1, "toggles": [{"label": "Hat", "actions": [
+        {"type": "shapeKey", "mesh": "Body", "key": "Hat_off", "offValue": 1, "onValue": 0, "uvDiscard": true}
+    ]}]}"#;
+    let config = AvatarConfig::from_json(json).unwrap();
+    assert_eq!(
+        config.toggles[0].actions[0],
+        ToggleAction::ShapeKey {
+            mesh: "Body".into(),
+            key: "Hat_off".into(),
+            off_value: 1.0,
+            on_value: 0.0,
+            uv_discard: true,
+        }
+    );
+    let old = json.replace("offValue", "off_value");
+    assert!(AvatarConfig::from_json(&old).is_err());
 }
 
 fn check_schema(file: &str, schema: schemars::Schema) {

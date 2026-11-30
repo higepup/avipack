@@ -250,7 +250,12 @@ pub struct ShapeKeyConfig {
 
 /// What a shape key is used for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
 pub enum ShapeKeyPurpose {
     /// Listed in the UI, not used.
     Unassigned,
@@ -455,7 +460,12 @@ fn yes() -> bool {
 
 /// One target of a [`Toggle`], described by its "on" state; "off" is the opposite / the base state.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
 pub enum ToggleAction {
     /// Turn a mesh object on or off.
     Mesh {
@@ -690,7 +700,12 @@ pub struct PhysBoneCollider {
 
 /// Collider shape. Resonite only has spheres (doc/mapping.md).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
 pub enum ColliderShape {
     /// Sphere.
     Sphere {

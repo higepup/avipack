@@ -4,7 +4,11 @@ collect what Unity wrote as fixtures (doc/unity_formats.md).
   cargo run -p avipack-core --example unity_test_package -- <out> --reference
   python test/unity2022/reference_build.py --project <test project> --package <out>/avipack-reference.unitypackage
          [--fixtures crates/core/tests/fixtures/unity2022-reference] [--copy <folder>] [--sync] [--no-library]
-         [--unity <Unity.exe>]
+         [--unity <Unity.exe>] [--unity-version <version>]
+
+--unity-version picks another editor than the project's (6 for Unity 6, as import_check.py): the copy is then
+<temp>/avipack-unity6/<project name> (the one import_check.py upgrades) and the fixtures default to
+crates/core/tests/fixtures/unity6-reference.
 
 The project is only read and copied like import_check.py does (same copy, same rules). In the copy, Assets/Avipack
 is replaced by the package's files (extracted, so Unity imports them on start), test/unity2022/Editor/
@@ -36,7 +40,8 @@ import import_check as ic  # noqa: E402
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 BUILDER = os.path.join(HERE, "Editor", "AvipackReference.cs")
 BUILDER_DEST = os.path.join("Assets", "AvipackReferenceBuilder", "Editor", "AvipackReference.cs")
-DEFAULT_FIXTURES = os.path.join(REPO, "crates", "core", "tests", "fixtures", "unity2022-reference")
+FIXTURES = os.path.join(REPO, "crates", "core", "tests", "fixtures")
+DEFAULT_FIXTURES = os.path.join(FIXTURES, "unity2022-reference")
 PACKAGES = ["com.vrchat.base", "com.vrchat.avatars", "com.vrcfury.vrcfury", "com.poiyomi.toon"]
 GUID_RE = re.compile(r"guid: ([0-9a-f]{32})")
 
@@ -377,9 +382,39 @@ def meta_index(copy):
     return out
 
 
-def collect(copy, fixtures, report):
+SMALL_KEYS = ["unityVersion", "runner", "fbx", "gen1Fbx", "materials", "minimalMaterial", "variantRemoval", "nameTable",
+              "meshFileIdRule", "gen1FileIdRule", "gen1TableUsed", "log", "referencedOutsideAssets"]
+
+
+def small_skip(rel):
+    """Files the small fixture (Unity 6) leaves out: the binaries (FBX, PNG; the 2022.3 fixture has the same bytes,
+    their .meta files are kept), the generation 2 avatar, the name table copies and the notes. Kept: the generation
+    1 avatar, the materials, the textures' and the FBX's .meta files."""
+    parts = rel.replace(os.sep, "/").split("/")
+    inner = parts[3:]  # below Assets/Avipack/AvipackReference
+    if not inner:
+        return False
+    if rel.endswith((".fbx", ".png")):
+        return True
+    name = inner[0][:-5] if inner[0].endswith(".meta") else inner[0]
+    if name.startswith(("NameTable", "notes.txt")):
+        return True
+    return len(inner) == 1 and name.endswith(".prefab")
+
+
+def collect(copy, fixtures, report, small=False):
+    """Rewrites the fixtures folder (its README.md is kept). `small` (Unity 6): only what small_skip keeps, and a
+    reference.json with the SMALL_KEYS (name table results left out)."""
+    readme = None
+    if os.path.exists(os.path.join(fixtures, "README.md")):
+        with open(os.path.join(fixtures, "README.md"), "rb") as f:
+            readme = f.read()
     if os.path.exists(fixtures):
         shutil.rmtree(fixtures)
+    os.makedirs(fixtures)
+    if readme is not None:
+        with open(os.path.join(fixtures, "README.md"), "wb") as f:
+            f.write(readme)
     src_root = os.path.join(copy, "Assets", "Avipack")
     for folder, _, files in os.walk(src_root):
         for n in files:
@@ -389,10 +424,16 @@ def collect(copy, fixtures, report):
                 continue  # the same bytes as the main FBX; only its .meta matters
             if n.startswith("Minimal.mat"):
                 continue  # written by this script (MINIMAL_MAT); Unity saved it again in full (see reference.json)
+            if small and small_skip(rel):
+                continue
             dst = os.path.join(fixtures, rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copyfile(src, dst)
     shutil.copyfile(os.path.join(copy, "Assets", "Avipack.meta"), os.path.join(fixtures, "Assets", "Avipack.meta"))
+    src_root = os.path.join(fixtures, "Assets", "Avipack")
+    if small:
+        report = {k: report[k] for k in SMALL_KEYS if k in report}
+        report["nameTable"] = [{k: v for k, v in t.items() if k != "results"} for t in report.get("nameTable", [])]
 
     # what the prefabs and materials reference outside Assets/: keep only those .meta files
     index = meta_index(copy)
@@ -435,25 +476,23 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--project", required=True, help="the Unity 2022.3 test project (only read)")
     ap.add_argument("--package", required=True, help="avipack-reference.unitypackage from unity_test_package")
-    ap.add_argument("--fixtures", default=DEFAULT_FIXTURES)
+    ap.add_argument("--fixtures", help="default: fixtures/unity2022-reference, fixtures/unity6-reference for Unity 6")
     ap.add_argument("--copy")
     ap.add_argument("--sync", action="store_true")
     ap.add_argument("--no-library", action="store_true")
     ap.add_argument("--quiet", type=int, default=120)
     ap.add_argument("--unity")
+    ap.add_argument("--unity-version", help="editor version to run, or its start (6000.0.85f2, 6, 2022.3; default: "
+                                            "the project's)")
     ap.add_argument("--timeout", type=int, default=3600)
     a = ap.parse_args()
 
     project = os.path.abspath(a.project)
-    copy = os.path.abspath(a.copy or os.path.join(tempfile.gettempdir(), "avipack-unity2022",
-                                                   os.path.basename(project.rstrip("\\/"))))
-    pc, cc = ic.norm(project), ic.norm(copy)
-    if cc == pc or cc.startswith(pc + os.sep) or pc.startswith(cc + os.sep):
-        ic.fail("the copy must be outside the project (Unity never runs on the project itself)")
-    unity = a.unity or ic.find_unity(ic.project_version(project))
-    if not unity or not os.path.exists(unity):
-        ic.fail("no Unity editor found (pass --unity or set AVIPACK_UNITY_2022)")
-    ic.copy_project(project, copy, a.sync, not a.no_library, a.quiet)
+    unity, ed_version, copy, library = ic.setup(project, a.unity, a.unity_version, a.copy, a.no_library)
+    line = ic.version_line(ed_version) or "2022"
+    fixtures = a.fixtures or (DEFAULT_FIXTURES if line == "2022" else os.path.join(FIXTURES, f"unity{line}-reference"))
+    ic.copy_project(project, copy, a.sync, library, a.quiet)
+    extra = ic.unity_args(copy, ed_version)
 
     avipack = os.path.join(copy, "Assets", "Avipack")
     shutil.rmtree(avipack, ignore_errors=True)
@@ -470,7 +509,7 @@ def main():
     out = os.path.join(work, f"{stamp}-reference.json")
     log = os.path.join(work, f"{stamp}-reference-unity.log")
     cmd = [unity, "-batchmode", "-nographics", "-projectPath", copy, "-executeMethod",
-           "AvipackReference.Builder.Run", "-avipackOut", out, "-quit", "-logFile", log]
+           "AvipackReference.Builder.Run", "-avipackOut", out, "-quit", "-logFile", log] + extra
     print("running " + " ".join(cmd), file=sys.stderr)
     t = time.time()
     r = subprocess.run(cmd, timeout=a.timeout)
@@ -507,8 +546,9 @@ def main():
                                     "table": table.get((o["classId"], o["name"])),
                                     "ok": table.get((o["classId"], o["name"])) in (None, o["fileId"])}
                                    for o in report["gen1Fbx"]]
-    collect(copy, os.path.abspath(a.fixtures), report)
-    print(f"fixtures written to {a.fixtures}; project copy at {copy}", file=sys.stderr)
+    report["runner"] = {"editorVersion": ed_version, "projectVersion": ic.project_version(copy)}
+    collect(copy, os.path.abspath(fixtures), report, small=line != "2022")
+    print(f"fixtures written to {fixtures}; project copy at {copy}", file=sys.stderr)
 
 
 if __name__ == "__main__":

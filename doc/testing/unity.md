@@ -8,10 +8,11 @@ produce the same report, written by the same editor script.
 | --- | --- |
 | `test/unity/Editor/AvipackCheck.cs` | editor script that writes the report (shared by 027 and 028); copied into the test project's `Assets/AvipackCheck/Editor/` |
 | `test/unity/make_humanoid.py` | Blender script (GPL, like `scripts/blender`): a small humanoid test avatar |
-| `crates/core/examples/unity_test_package.rs` | builds the test package with the app's own code: Blender derive + export (005/006), `.meta` writers (017), package writer (016) |
+| `crates/core/examples/unity_test_package.rs` | builds the test package with the app's own code: Blender derive + export (005/006), texture ingest / assignment / repacking (011-013), Poiyomi materials (018), `.meta` writers (017), package writer (016) |
 | `crates/core/examples/unity_project_read.rs` | runs the Unity project reader (015) on a folder and prints the result |
 | `test/unity2022/import_check.py` | the workflow for both editors: copy the project, import in batchmode, report, checks |
 | `crates/core/tests/unity2022_import.rs` | the workflow as opt-in tests: `AVIPACK_UNITY2022_PROJECT` (2022.3), `AVIPACK_UNITY6_PROJECT` (Unity 6) |
+| `test/unity2022/performance_check.py`, `test/unity2022/Editor/AvipackPerformance.cs` | the VRChat SDK's Avatar Performance stats of the reference avatar (task 020), the fixture `performance.json` the rank estimate is tested against |
 | `test/unity2022/reference_build.py`, `test/unity2022/Editor/AvipackReference.cs` | the reference avatar (task 036): Unity builds the prefabs, materials and components 018 / 019 copy their formats from, written as fixtures to `crates/core/tests/fixtures/unity2022-reference` |
 
 ## unity 2022.3 (batchmode)
@@ -36,11 +37,20 @@ python test/unity2022/import_check.py --project <test project> --package <out>/a
   and `-quit` imports nothing (no error, the method ran on the project without the package), and
   `ImportPackage` only queues the import even when not interactive, so `-quit` would end Unity before it runs. The editor is the project's version from Unity
   Hub's folder, `--unity` or `AVIPACK_UNITY_2022`. Run files land in `<temp>/avipack-unity2022/runs/`
-- `--expected` (written next to the package by the example) checks the import; `--previous <earlier report>` checks
+- `--expected` (written next to the package by the example) checks the import (also each material: shader found and supported, render queue, `RenderType`, the app's keywords, textures by GUID, and every float it wrote against the material's value in Unity); `--previous <earlier report>` checks
   a reimport into the same copy (same paths and GUIDs, contents replaced). Exit code 1 when a check failed, 2 when
   the run failed
 - reimport check: build `--variant 2` (same paths, other text and pixels) and import it after variant 1 with
   `--previous v1.json`
+- prefabs (task 019): the example's avatar has visemes, a UV-discard toggle, a slider, two mesh toggles, a PhysBone
+  with a collider, a decimated copy of Body and a variant `Light`; `expected.json` lists per prefab what Unity must
+  show (`prefab_expectation` in the example: objects and their active state, removed objects, blendshape weights,
+  materials, components with serialized values), written from the config's meaning, not from the writer
+- `--build` also runs the upload's preprocessing on a copy of every avatar prefab (`-avipackBuild`: the SDK's
+  `VRCBuildPipelineCallbacks.OnPreprocessAvatar`, which runs VRCFury's build, Thry and the SDK's own callbacks, as
+  VRCFury's "Build an Editor Test Copy" does) and checks it: no errors (batchmode's "No graphic device" and a cancelled
+  Thry dialog aside), every toggle in VRCFury's menu, an FX controller, no VRCFury component left (but its
+  `VRCFuryTest` mark). It changes the copy only (VRCFury's generated assets)
 
 ## reference avatar (2022.3, batchmode)
 ```
@@ -59,6 +69,20 @@ python test/unity2022/reference_build.py --project <test project> --package <out
   runner's hash search and id-rule checks). Unity picks new random object ids and material GUIDs on every run, so
   a rebuild changes most lines of the fixtures; the tests don't depend on them
 - what was found: doc/unity_formats.md
+
+## performance stats (2022.3, batchmode)
+```
+python test/unity2022/performance_check.py [--copy <project copy>]
+```
+- runs on the copy `reference_build.py` left (default `<temp>/avipack-unity2022/maker_test`, needs the reference
+  avatar in it), installs `AvipackPerformance.cs` there and runs `AvipackPerformance.Stats.Run` with `-quit` (~20 s)
+- per prefab (base and variant, generation 2 and 1): the SDK's `AvatarPerformance.CalculatePerformanceStats` (PC)
+  with every field of `AvatarPerformanceStats` and the rating of every category, found by reflection like the
+  reference builder; plus the renderers (type, active, triangles, material slots, bones) and the textures
+  (size, format, mipmaps, `Profiler.GetRuntimeMemorySizeLong`) the estimate is built from
+- writes `crates/core/tests/fixtures/unity2022-reference/performance.json`; rerun it after rebuilding the
+  reference avatar, or when the SDK or Poiyomi version changes (then also update
+  `performance::POIYOMI_DEFAULT_TEXTURE_BYTES`, doc/generation.md, performance rank)
 
 ## unity 6 (batchmode)
 Task 027: the same script and report, with `--unity-version`:
@@ -91,6 +115,16 @@ python test/unity2022/import_check.py --project <test project> --unity-version 6
   idle forever. The check script keeps `Run`'s import in `SessionState` and picks it up after a reload
   (`[InitializeOnLoad]`): it waits for `importPackageCompleted` again, or, since that may have fired before the
   reload, for the package's files to be in the project with its GUIDs and bytes while the editor is idle
+- the reference avatar and its performance stats (task 015) run on the same Unity 6 copy:
+  ```
+  python test/unity2022/reference_build.py --project <test project> --unity-version 6 --package <out>/avipack-reference.unitypackage
+  python test/unity2022/performance_check.py --unity-version 6
+  ```
+  `reference_build.py` takes the same `--unity-version` (editor and copy picked as above, `-accept-apiupdate` when
+  the copy is older) and writes a small fixture to `crates/core/tests/fixtures/unity6-reference` (any line but 2022:
+  the generation 1 avatar, materials and `.meta` files, no binaries; its README is kept); `performance_check.py
+  --unity-version 6` uses `<temp>/avipack-unity6/maker_test_6` and writes that folder's `performance.json`. ~10-20 s
+  each on the upgraded copy
 - VRCFury adds `Packages/com.vrcfury.temp` to the copy at runtime (its own temp package); it is outside the root,
   so the report doesn't list it
 
@@ -105,9 +139,10 @@ JSON, `formatVersion` 1. Paths are project paths (`Assets/...`), GUIDs 32 hex di
 | `models[]` | per ModelImporter asset: `path`, `guid`; `importer` (animationType, avatarSetup, humanBones, skeletonBones, importBlendShapes, importBlendShapeNormals, materialImportMode, globalScale, useFileScale, fileScale, useFileUnits, bakeAxisConversion, isReadable, importAnimation, importCameras, importLights); `human[]` (`human`, `bone`) as the importer holds it; `avatar` (`name`, `fileId`, `isValid`, `isHuman`, `human[]`, `skeletonBones`) or null; `rootFileId` (the root GameObject); `prefabFileId` (what a prefab variant of the model writes in `m_SourcePrefab`, from a temporary variant that is deleted again); `subAssets[]` (`name`, `type`, `fileId`); `meshes[]` (`name`, `vertices`, `triangles`, `subMeshes`, `blendShapes[]`, `bounds`); `hierarchy` |
 | `textures[]` | per TextureImporter asset: `path`, `guid`; `importer` (textureType, sRGB, maxTextureSize, mipmapEnabled, streamingMipmaps, alphaSource, alphaIsTransparency, isReadable, textureCompression, crunchedCompression, compressionQuality, wrapMode, filterMode, npotScale, `defaultPlatform`); `texture` (width, height, format, graphicsFormat, mipmapCount) as imported |
 | `materials[]` | `path`, `guid`, `shader` name, `shaderSupported`, `shaderMissing`, `keywords[]`, `textures` (property -> `path`, `guid`) |
-| `prefabs[]` | `path`, `guid`, `missingScripts`, `hierarchy` |
-| `hierarchy` | flat list in depth-first order: `path` (names joined by `/`), `active`, local `position` / `rotation` (Euler) / `scale`, `components[]` (`type` full name or null when the script is missing, `missing`; renderers: `materials[]`, `enabled`, skinned: `mesh`, `bones`, `rootBone`; Animator: `avatar`, `isHuman`; other behaviours: `enabled`) |
+| `prefabs[]` | `path`, `guid`, `missingScripts`, `assetType` (`Variant` for a prefab variant), `source` (the asset it is a variant of), `hierarchy` |
+| `hierarchy` | flat list in depth-first order: `path` (names joined by `/`), `active`, local `position` / `rotation` (Euler) / `scale`, `components[]` (`type` full name or null when the script is missing, `missing`; renderers: `materials[]`, `enabled`, skinned: `mesh`, `bones`, `rootBone`, `blendShapeWeights` (name -> weight); script components: `properties` (every serialized property path -> value, managed references included; a reference to an object of the prefab is `<path below the root>|<type>`, to an asset its path); Animator: `avatar`, `isHuman`; other behaviours: `enabled`) |
 | `textAssets[]` | `path`, `guid`, `text` |
+| `builds[]` | with `--build`: per avatar prefab `path`, `ok` (what the preprocessing returned), `errors[]` (errors logged meanwhile), `menu` (VRCFury's expressions menu: `name`, `type`, `parameter`, `subMenu`), `parameters[]` (`name`, `valueType`, `saved`, `defaultValue`), `animationLayers[]` (`type`, `isDefault`, the controller's `layers`), `renderers[]` (`path`, `active`, `shaders`), `remaining` (the script components left on the built copy) |
 | `missingScripts` | missing scripts in all prefabs under `root` |
 | `checkLog[]` | warnings and errors Unity logged while the report was made (`type`, `message`) |
 | `dependencies` | what Unity loaded of the VRChat SDK, VRCFury and Poiyomi: `assemblies[]` (`name`, `version`), `types` (key type -> its assembly, null when missing), `shaders` (Poiyomi Toon: `supported`, `hasErrors`, `path`) |

@@ -922,13 +922,13 @@
               "description": "Mesh the key is on.",
               "type": "string"
             },
-            "off_value": {
+            "offValue": {
               "description": "Key value while off.",
               "type": "number",
               "format": "float",
               "default": 0.0
             },
-            "on_value": {
+            "onValue": {
               "description": "Key value while on.",
               "type": "number",
               "format": "float",
@@ -938,7 +938,7 @@
               "type": "string",
               "const": "shapeKey"
             },
-            "uv_discard": {
+            "uvDiscard": {
               "description": "Also hide the faces the key moves with Poiyomi UV tile discard while applied (Unity only).",
               "type": "boolean",
               "default": false
