@@ -1,0 +1,873 @@
+//! Toggles and sliders of a package (task 023; doc/mapping.md, toggles and sliders), as in the reference package:
+//!
+//! ```text
+//! Context menu      ContextMenuItemSource (the avatar's name) + ContextMenuSubmenu + RootContextMenuItem
+//!   <group>         ContextMenuItemSource + ContextMenuSubmenu (a toggle's menu, `a/b` nests; a menu with more
+//!                   than MAX_ENTRIES entries is split into pages "<menu> (1/n)")
+//!     <toggle>      ContextMenuItemSource + ValueField<bool> (the state) + ButtonToggle, and
+//!                   BooleanValueDriver<colorX> + ValueCopy<bool>: the item is green while on, red while off
+//!     <exclusive>   the same with ButtonValueSet<int> instead of ButtonToggle (sets the group to its index)
+//!     <slider>      ContextMenuItemSource + ValueField<float> + ButtonValueShift<float> (step, 0-1, wraps)
+//! Toggle logic      per target: a driver and a ValueCopy from the state to the driver
+//!                   mesh on / off: BooleanValueDriver<bool> on the mesh slot's Active
+//!                   shape key: BooleanValueDriver<float> on a DynamicBlendShapeDriver value (by name)
+//!                   material swap: AssetMultiplexer<Material> (own, swap) on the renderer's Materials element,
+//!                   its Index from a BooleanValueDriver<int>
+//!                   slider: ValueCopy<float> straight to the DynamicBlendShapeDriver value
+//!                   exclusive group: ValueField<int> (index of the item that is on, -1 none); per item a
+//!                   ValueEqualityDriver<int> (group == index) on its state and a BooleanValueDriver<int> on its
+//!                   ButtonValueSet's SetValue (index, -1 while on: a second press turns it off)
+//! ```
+//!
+//! What gets built is worked out by [`resolve`] without the GLB, so the UI counts the menu items the same way
+//! ([`menu_items`]). Only toggles built for Resonite ([`AvatarConfig::built_toggles`]); in a variant, actions on
+//! removed meshes do nothing and actions on a mesh a clone replaces act on the clone; a toggle left with nothing
+//! to do is not in the menu.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::bson::Value;
+use super::record::SlotId;
+use super::{Built, codes, color, warning};
+use crate::config::{AvatarConfig, Platform, ToggleAction, Variant};
+use crate::derived::{DerivedData, Severity, Subject, Warning};
+use crate::targets::{ToggleRef, action_mesh};
+
+/// One thing a menu item drives.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Target {
+    /// The mesh slot's `Active`: `on` is whether it is shown while the toggle is on.
+    Active { mesh: String, on: bool },
+    /// A shape key, `off` / `on` its values.
+    Key {
+        mesh: String,
+        key: String,
+        off: f32,
+        on: f32,
+    },
+    /// A shape key following a slider's value.
+    SliderKey { mesh: String, key: String },
+    /// Material slot `slot` shows `material` while the toggle is on, its own material while off.
+    Material {
+        mesh: String,
+        slot: usize,
+        material: String,
+    },
+}
+
+/// A menu item's kind and start state.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ItemKind {
+    Toggle { start: bool },
+    Slider { start: f32, step: f32 },
+}
+
+/// One menu item.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Item {
+    pub label: String,
+    /// Submenu path, outermost first; empty = the top level.
+    pub menu: Vec<String>,
+    pub kind: ItemKind,
+    pub targets: Vec<Target>,
+    /// Exclusive group: turning this item on turns the others of the group off.
+    pub group: Option<String>,
+}
+
+/// What the meshes of a package look like, for [`resolve`].
+pub trait Meshes {
+    /// Whether the mesh (or clone) is in the package.
+    fn has_mesh(&self, mesh: &str) -> bool;
+    /// Whether the mesh has the shape key.
+    fn has_key(&self, mesh: &str, key: &str) -> bool;
+    /// How many material slots the mesh has.
+    fn material_slots(&self, mesh: &str) -> usize;
+}
+
+/// The menu items of the base avatar (`variant` none) or a variant, and what was left out (warnings).
+pub fn resolve(
+    config: &AvatarConfig,
+    derived: &DerivedData,
+    variant: Option<&Variant>,
+    meshes: &dyn Meshes,
+) -> (Vec<Item>, Vec<Warning>) {
+    let mut items = Vec::new();
+    let mut warnings = Vec::new();
+    let mut driven_active = BTreeSet::new();
+    let mut driven_keys = BTreeSet::new();
+    let mut driven_materials = BTreeSet::new();
+    let model_materials: BTreeSet<&str> = derived
+        .model
+        .as_ref()
+        .map(|m| m.materials.iter().map(|x| x.name.as_str()).collect())
+        .unwrap_or_default();
+    for t in config.built_toggles(Platform::Resonite) {
+        let start_on = config.starts_on(t, variant, Platform::Resonite);
+        let label = toggle_label(&t);
+        let toggle_warning = |code: &str, extra: &[(&str, &str)], severity: Severity| {
+            let mut args = vec![("toggle", label.as_str())];
+            args.extend_from_slice(extra);
+            warning(severity, code, &args, None)
+        };
+        let mut targets = Vec::new();
+        // a shape key target, checked: on the mesh, driven once
+        let mut key_target = |targets: &mut Vec<Target>,
+                              warnings: &mut Vec<Warning>,
+                              mesh: String,
+                              key: &str,
+                              values: Option<(f32, f32)>| {
+            if !meshes.has_key(&mesh, key) {
+                let mut w = toggle_warning(
+                    codes::KEY_MISSING,
+                    &[("mesh", &mesh), ("key", key)],
+                    Severity::Warning,
+                );
+                w.subject = Some(Subject::ShapeKey {
+                    mesh: mesh.clone(),
+                    key: key.to_owned(),
+                });
+                warnings.push(w);
+                return;
+            }
+            if !driven_keys.insert((mesh.clone(), key.to_owned())) {
+                warnings.push(toggle_warning(
+                    codes::DRIVEN_TWICE,
+                    &[("mesh", &mesh), ("target", key), ("kind", "key")],
+                    Severity::Warning,
+                ));
+                return;
+            }
+            targets.push(match values {
+                Some((off, on)) => Target::Key {
+                    mesh,
+                    key: key.to_owned(),
+                    off,
+                    on,
+                },
+                None => Target::SliderKey {
+                    mesh,
+                    key: key.to_owned(),
+                },
+            });
+        };
+        let mut group = None;
+        let kind = match t {
+            ToggleRef::Toggle(toggle) => {
+                if !toggle.exclusive_group.trim().is_empty() {
+                    group = Some(toggle.exclusive_group.trim().to_owned());
+                }
+                for a in &toggle.actions {
+                    for mesh in config.acted_on(action_mesh(a), variant) {
+                        if !meshes.has_mesh(&mesh) {
+                            continue;
+                        }
+                        match a {
+                            ToggleAction::Mesh { on, .. } => {
+                                if driven_active.insert(mesh.clone()) {
+                                    targets.push(Target::Active { mesh, on: *on });
+                                } else {
+                                    let w = toggle_warning(
+                                        codes::DRIVEN_TWICE,
+                                        &[("mesh", &mesh), ("target", ""), ("kind", "mesh")],
+                                        Severity::Warning,
+                                    );
+                                    warnings.push(w);
+                                }
+                            }
+                            ToggleAction::ShapeKey {
+                                key,
+                                off_value,
+                                on_value,
+                                ..
+                            } => key_target(
+                                &mut targets,
+                                &mut warnings,
+                                mesh,
+                                key,
+                                Some((*off_value, *on_value)),
+                            ),
+                            ToggleAction::Material { slot, material, .. } => {
+                                let slot_no = slot.to_string();
+                                let slot = *slot as usize;
+                                if slot >= meshes.material_slots(&mesh)
+                                    || !model_materials.contains(material.as_str())
+                                {
+                                    warnings.push(toggle_warning(
+                                        codes::MATERIAL_SWAP,
+                                        &[
+                                            ("mesh", &mesh),
+                                            ("slot", &slot_no),
+                                            ("material", material),
+                                        ],
+                                        Severity::Warning,
+                                    ));
+                                } else if !driven_materials.insert((mesh.clone(), slot)) {
+                                    warnings.push(toggle_warning(
+                                        codes::DRIVEN_TWICE,
+                                        &[
+                                            ("mesh", &mesh),
+                                            ("target", &slot_no),
+                                            ("kind", "material"),
+                                        ],
+                                        Severity::Warning,
+                                    ));
+                                } else {
+                                    targets.push(Target::Material {
+                                        mesh,
+                                        slot,
+                                        material: material.clone(),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+                ItemKind::Toggle {
+                    start: start_on.unwrap_or(false),
+                }
+            }
+            ToggleRef::ShapeKey { mesh, key, toggle } => {
+                for m in config.acted_on(mesh, variant) {
+                    if meshes.has_mesh(&m) {
+                        key_target(
+                            &mut targets,
+                            &mut warnings,
+                            m,
+                            key,
+                            Some((toggle.off_value, toggle.on_value)),
+                        );
+                    }
+                }
+                ItemKind::Toggle {
+                    start: start_on.unwrap_or(false),
+                }
+            }
+            ToggleRef::Slider { mesh, key, slider } => {
+                for m in config.acted_on(mesh, variant) {
+                    if meshes.has_mesh(&m) {
+                        key_target(&mut targets, &mut warnings, m, key, None);
+                    }
+                }
+                ItemKind::Slider {
+                    start: slider.default_value.clamp(0.0, 1.0),
+                    step: if slider.resonite_step > 0.0 && slider.resonite_step <= 1.0 {
+                        slider.resonite_step
+                    } else {
+                        0.1
+                    },
+                }
+            }
+        };
+        if targets.is_empty() {
+            continue;
+        }
+        items.push(Item {
+            label,
+            menu: menu_path(&t, derived),
+            kind,
+            targets,
+            group,
+        });
+    }
+    // in an exclusive group only the first item that starts on does
+    let mut on_groups = BTreeSet::new();
+    for it in &mut items {
+        if let (Some(g), ItemKind::Toggle { start }) = (&it.group, &mut it.kind)
+            && *start
+            && !on_groups.insert(g.clone())
+        {
+            *start = false;
+        }
+    }
+    (items, warnings)
+}
+
+/// The label a menu item shows: the toggle's label, else (on a shape key) the key name without its
+/// `_off` / `_on` / `_toggle` suffix.
+fn toggle_label(t: &ToggleRef<'_>) -> String {
+    let (label, key) = match t {
+        ToggleRef::Toggle(t) => return t.label.clone(),
+        ToggleRef::ShapeKey { key, toggle, .. } => (&toggle.label, *key),
+        ToggleRef::Slider { key, slider, .. } => (&slider.label, *key),
+    };
+    if !label.trim().is_empty() {
+        return label.clone();
+    }
+    let lower = key.to_lowercase();
+    for suffix in ["_off", "_on", "_toggle"] {
+        if lower.ends_with(suffix) && key.len() > suffix.len() {
+            return key[..key.len() - suffix.len()].to_owned();
+        }
+    }
+    key.to_owned()
+}
+
+/// The submenu path: the toggle's `menu` split at `/`, else (on a shape key) the key's Blender section.
+fn menu_path(t: &ToggleRef<'_>, derived: &DerivedData) -> Vec<String> {
+    let (menu, mesh, key) = match t {
+        ToggleRef::Toggle(t) => (&t.menu, None, None),
+        ToggleRef::ShapeKey {
+            mesh, key, toggle, ..
+        } => (&toggle.menu, Some(*mesh), Some(*key)),
+        ToggleRef::Slider {
+            mesh, key, slider, ..
+        } => (&slider.menu, Some(*mesh), Some(*key)),
+    };
+    let menu = if menu.trim().is_empty() {
+        let section = derived.model.as_ref().and_then(|m| {
+            let mesh = m.meshes.iter().find(|x| Some(x.name.as_str()) == mesh)?;
+            let k = mesh
+                .shape_keys
+                .iter()
+                .find(|k| Some(k.name.as_str()) == key)?;
+            k.section.clone()
+        });
+        section.unwrap_or_default()
+    } else {
+        menu.clone()
+    };
+    menu.split('/')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The meshes of a package as derived (for the UI): the exported meshes and clones minus what the variant (and
+/// left-out toggles) remove; a clone has its source's shape keys.
+pub struct DerivedMeshes<'a> {
+    derived: &'a DerivedData,
+    config: &'a AvatarConfig,
+    removed: BTreeSet<String>,
+}
+
+impl<'a> DerivedMeshes<'a> {
+    pub fn new(
+        config: &'a AvatarConfig,
+        derived: &'a DerivedData,
+        variant: Option<&Variant>,
+    ) -> Self {
+        DerivedMeshes {
+            derived,
+            config,
+            removed: config.removed_for(Platform::Resonite, variant),
+        }
+    }
+
+    fn source(&self, mesh: &str) -> Option<&'a crate::derived::Mesh> {
+        let name = self
+            .config
+            .clones
+            .iter()
+            .find(|c| c.name == mesh)
+            .map_or(mesh, |c| c.source.as_str());
+        let model = self.derived.model.as_ref()?;
+        if self.config.excluded_meshes.iter().any(|m| m == name) {
+            return None;
+        }
+        model.meshes.iter().find(|m| m.name == name)
+    }
+}
+
+impl Meshes for DerivedMeshes<'_> {
+    fn has_mesh(&self, mesh: &str) -> bool {
+        !self.removed.contains(mesh) && self.source(mesh).is_some()
+    }
+
+    fn has_key(&self, mesh: &str, key: &str) -> bool {
+        self.source(mesh)
+            .is_some_and(|m| m.shape_keys.iter().any(|k| k.name == key && !k.separator))
+    }
+
+    fn material_slots(&self, mesh: &str) -> usize {
+        self.source(mesh).map_or(0, |m| m.material_slots.len())
+    }
+}
+
+/// How many menu items (toggles and sliders, not counting submenus) the base avatar's or a variant's package
+/// has.
+pub fn menu_items(
+    config: &AvatarConfig,
+    derived: &DerivedData,
+    variant: Option<&Variant>,
+) -> usize {
+    if !config.targets.has(Platform::Resonite) {
+        return 0;
+    }
+    let meshes = DerivedMeshes::new(config, derived, variant);
+    resolve(config, derived, variant, &meshes).0.len()
+}
+
+impl Meshes for Built {
+    fn has_mesh(&self, mesh: &str) -> bool {
+        self.meshes.iter().any(|m| m.name == mesh)
+    }
+
+    fn has_key(&self, mesh: &str, key: &str) -> bool {
+        self.meshes
+            .iter()
+            .any(|m| m.name == mesh && m.blendshapes.iter().any(|k| k == key))
+    }
+
+    fn material_slots(&self, mesh: &str) -> usize {
+        self.meshes
+            .iter()
+            .find(|m| m.name == mesh)
+            .map_or(0, |m| m.materials.len())
+    }
+}
+
+const ROOT_COLOR: [f32; 4] = [0.37, 0.25, 0.9, 1.0];
+const SLIDER_COLOR: [f32; 4] = [0.9, 0.6, 0.2, 1.0];
+/// A toggle's item colour while it is off / on.
+const OFF_COLOR: [f32; 4] = [0.8, 0.2, 0.2, 1.0];
+const ON_COLOR: [f32; 4] = [0.2, 0.8, 0.3, 1.0];
+/// Most entries a menu shows; a longer menu is split into pages (submenus "<menu> (1/n)").
+pub const MAX_ENTRIES: usize = 8;
+
+/// A menu entry: an item (index into the items) or a submenu.
+enum Entry {
+    Item(usize),
+    Menu(String, Vec<Entry>),
+}
+
+/// The menu tree of `items`, entries in first-use order.
+fn menu_tree(items: &[Item]) -> Vec<Entry> {
+    let mut root = Vec::new();
+    for (i, it) in items.iter().enumerate() {
+        let mut list = &mut root;
+        for name in &it.menu {
+            let pos = list
+                .iter()
+                .position(|e| matches!(e, Entry::Menu(n, _) if n == name))
+                .unwrap_or_else(|| {
+                    list.push(Entry::Menu(name.clone(), Vec::new()));
+                    list.len() - 1
+                });
+            let Entry::Menu(_, children) = &mut list[pos] else {
+                unreachable!()
+            };
+            list = children;
+        }
+        list.push(Entry::Item(i));
+    }
+    root
+}
+
+/// Splits a list of more than [`MAX_ENTRIES`] entries into pages "<label> (k/n)", again as long as needed.
+fn paged(entries: Vec<Entry>, label: &str) -> Vec<Entry> {
+    if entries.len() <= MAX_ENTRIES {
+        return entries;
+    }
+    let mut pages: Vec<Vec<Entry>> = Vec::new();
+    for e in entries {
+        match pages.last_mut() {
+            Some(p) if p.len() < MAX_ENTRIES => p.push(e),
+            _ => pages.push(vec![e]),
+        }
+    }
+    let n = pages.len();
+    let pages = pages
+        .into_iter()
+        .enumerate()
+        .map(|(k, p)| Entry::Menu(format!("{label} ({}/{n})", k + 1), p))
+        .collect();
+    paged(pages, label)
+}
+
+/// Makes the submenu slots under `parent` and records each item's parent slot.
+fn emit(
+    tree: &mut super::record::Tree,
+    parent: SlotId,
+    entries: Vec<Entry>,
+    label: &str,
+    parents: &mut BTreeMap<usize, SlotId>,
+) {
+    for e in paged(entries, label) {
+        match e {
+            Entry::Item(i) => {
+                parents.insert(i, parent);
+            }
+            Entry::Menu(name, children) => {
+                let s = tree.add_slot(parent, &name);
+                menu_source(tree, s, &name, ROOT_COLOR);
+                submenu(tree, s);
+                emit(tree, s, children, &name, parents);
+            }
+        }
+    }
+}
+
+/// Adds the menu and the drivers of `items` to a built package; nothing when there are no items. Every material
+/// a swap shows must be in `built.materials`.
+pub fn add(built: &mut Built, items: &[Item], menu_label: &str) {
+    if items.is_empty() {
+        return;
+    }
+    // one DynamicBlendShapeDriver per mesh with every key it drives, in first-use order
+    let mut keys_per_mesh: Vec<(String, Vec<(String, f32)>)> = Vec::new();
+    for it in items {
+        for t in &it.targets {
+            let (mesh, key, start) = match (t, &it.kind) {
+                (Target::Key { mesh, key, off, on }, ItemKind::Toggle { start }) => {
+                    (mesh, key, if *start { *on } else { *off })
+                }
+                (Target::SliderKey { mesh, key }, ItemKind::Slider { start, .. }) => {
+                    (mesh, key, *start)
+                }
+                _ => continue,
+            };
+            match keys_per_mesh.iter_mut().find(|(m, _)| m == mesh) {
+                Some((_, keys)) => keys.push((key.clone(), start)),
+                None => keys_per_mesh.push((mesh.clone(), vec![(key.clone(), start)])),
+            }
+        }
+    }
+    // (mesh, key) -> the driver element's Value member
+    let mut key_value: BTreeMap<(String, String), String> = BTreeMap::new();
+    for (mesh, keys) in &keys_per_mesh {
+        let Some(m) = built.meshes.iter().find(|m| &m.name == mesh) else {
+            continue;
+        };
+        let weights = m.renderer.elements("BlendShapeWeights").to_vec();
+        let (slot, renderer, shapes) = (m.slot, m.renderer.id.clone(), m.blendshapes.clone());
+        let mut c = built
+            .builder
+            .tree
+            .component(slot, "DynamicBlendShapeDriver");
+        c.reference("Renderer", Some(&renderer));
+        let elements = c.sync_list(
+            "BlendShapes",
+            keys.iter()
+                .map(|(k, start)| {
+                    let drive = shapes
+                        .iter()
+                        .position(|s| s == k)
+                        .and_then(|i| weights.get(i))
+                        .map(String::as_str);
+                    vec![
+                        ("BlendShapeName", Value::str(k.as_str())),
+                        ("Value", Value::float(*start)),
+                        ("_drive", Value::reference(drive)),
+                    ]
+                })
+                .collect(),
+        );
+        c.reference("_lastRenderer", Some(&renderer));
+        c.finish();
+        for ((k, _), ids) in keys.iter().zip(elements) {
+            if let Some((_, id)) = ids.into_iter().find(|(n, _)| n == "Value") {
+                key_value.insert((mesh.clone(), k.clone()), id);
+            }
+        }
+    }
+
+    let tree = &mut built.builder.tree;
+    let root = tree.root();
+    let menu = tree.add_slot(root, "Context menu");
+    let source = menu_source(tree, menu, menu_label, ROOT_COLOR).id;
+    submenu(tree, menu);
+    {
+        let mut c = tree.component(menu, "RootContextMenuItem");
+        c.value("OnlyForSide", Value::Null)
+            .value("ExcludeOnTools", false)
+            .value("ExcludePrimaryHand", false)
+            .value("ExcludeSecondaryHand", false)
+            .reference("Item", Some(&source));
+        c.finish();
+    }
+    let logic = tree.add_slot(root, "Toggle logic");
+    let mut parents = BTreeMap::new();
+    emit(tree, menu, menu_tree(items), menu_label, &mut parents);
+
+    // exclusive groups: the group's index field, each member's index in it
+    let mut group_field: BTreeMap<&str, String> = BTreeMap::new();
+    let mut group_index: BTreeMap<usize, i32> = BTreeMap::new();
+    let mut group_sizes: BTreeMap<&str, i32> = BTreeMap::new();
+    for (i, it) in items.iter().enumerate() {
+        if let (Some(g), ItemKind::Toggle { .. }) = (&it.group, &it.kind) {
+            let n = group_sizes.entry(g.as_str()).or_default();
+            group_index.insert(i, *n);
+            *n += 1;
+        }
+    }
+    for (i, it) in items.iter().enumerate() {
+        let Some(g) = it.group.as_deref() else {
+            continue;
+        };
+        if group_field.contains_key(g) || !group_index.contains_key(&i) {
+            continue;
+        }
+        let on = items.iter().enumerate().find_map(|(j, x)| {
+            (x.group.as_deref() == Some(g) && matches!(x.kind, ItemKind::Toggle { start: true }))
+                .then(|| group_index[&j])
+        });
+        let mut c = tree.component(logic, "ValueField<int>");
+        c.value("Value", on.unwrap_or(-1));
+        let id = c.finish().member("Value").unwrap_or_default().to_owned();
+        group_field.insert(g, id);
+    }
+
+    for (i, it) in items.iter().enumerate() {
+        let parent = parents.get(&i).copied().unwrap_or(menu);
+        let slot = tree.add_slot(parent, &it.label);
+        match &it.kind {
+            ItemKind::Toggle { start } => {
+                let item_color = menu_source(
+                    tree,
+                    slot,
+                    &it.label,
+                    if *start { ON_COLOR } else { OFF_COLOR },
+                )
+                .member("Color")
+                .unwrap_or_default()
+                .to_owned();
+                let state = {
+                    let mut c = tree.component(slot, "ValueField<bool>");
+                    c.value("Value", *start);
+                    c.finish().member("Value").unwrap_or_default().to_owned()
+                };
+                let group = it
+                    .group
+                    .as_deref()
+                    .and_then(|g| Some((group_field.get(g)?.clone(), *group_index.get(&i)?)));
+                let set_value = match &group {
+                    Some((field, index)) => {
+                        let mut c = tree.component(slot, "ButtonValueSet<int>");
+                        c.reference("TargetValue", Some(field))
+                            .value("SetValue", if *start { -1 } else { *index });
+                        Some(c.finish().member("SetValue").unwrap_or_default().to_owned())
+                    }
+                    None => {
+                        let mut c = tree.component(slot, "ButtonToggle");
+                        c.reference("TargetValue", Some(&state));
+                        c.finish();
+                        None
+                    }
+                };
+                // green while on, red while off
+                let color_state = {
+                    let mut c = tree.component(slot, "BooleanValueDriver<colorX>");
+                    c.value("State", *start)
+                        .reference("TargetField", Some(&item_color))
+                        .value("FalseValue", color(OFF_COLOR))
+                        .value("TrueValue", color(ON_COLOR));
+                    c.finish().member("State").unwrap_or_default().to_owned()
+                };
+                value_copy(tree, slot, "bool", &state, &color_state);
+                if let (Some((field, index)), Some(set_value)) = (&group, &set_value) {
+                    {
+                        let mut c = tree.component(logic, "ValueEqualityDriver<int>");
+                        c.reference("TargetValue", Some(field))
+                            .value("Reference", *index)
+                            .reference("Target", Some(&state))
+                            .value("Invert", false)
+                            .value("UseApproximateComparison", true);
+                        c.finish();
+                    }
+                    let set_state = {
+                        let mut c = tree.component(logic, "BooleanValueDriver<int>");
+                        c.value("State", *start)
+                            .reference("TargetField", Some(set_value))
+                            .value("FalseValue", *index)
+                            .value("TrueValue", -1);
+                        c.finish().member("State").unwrap_or_default().to_owned()
+                    };
+                    value_copy(tree, logic, "bool", &state, &set_state);
+                }
+                for t in &it.targets {
+                    let driver_state = match t {
+                        Target::Active { mesh, on } => {
+                            let Some(m) = built.meshes.iter().find(|m| &m.name == mesh) else {
+                                continue;
+                            };
+                            let active = tree.fields(m.slot).active.clone();
+                            tree.set_active(m.slot, *start == *on);
+                            let mut c = tree.component(logic, "BooleanValueDriver<bool>");
+                            c.value("State", *start)
+                                .reference("TargetField", Some(&active))
+                                .value("FalseValue", !*on)
+                                .value("TrueValue", *on);
+                            c.finish().member("State").unwrap_or_default().to_owned()
+                        }
+                        Target::Key { mesh, key, off, on } => {
+                            let Some(value) = key_value.get(&(mesh.clone(), key.clone())) else {
+                                continue;
+                            };
+                            let mut c = tree.component(logic, "BooleanValueDriver<float>");
+                            c.value("State", *start)
+                                .reference("TargetField", Some(value))
+                                .value("FalseValue", *off)
+                                .value("TrueValue", *on);
+                            c.finish().member("State").unwrap_or_default().to_owned()
+                        }
+                        Target::Material {
+                            mesh,
+                            slot: index,
+                            material,
+                        } => {
+                            let Some(m) = built.meshes.iter().find(|m| &m.name == mesh) else {
+                                continue;
+                            };
+                            let (Some(element), Some(own), Some(swap)) = (
+                                m.renderer.elements("Materials").get(*index),
+                                m.materials.get(*index).and_then(|n| built.materials.get(n)),
+                                built.materials.get(&Some(material.clone())),
+                            ) else {
+                                continue;
+                            };
+                            let index_member = {
+                                let mut c = tree.component(
+                                    logic,
+                                    "AssetMultiplexer<[FrooxEngine]FrooxEngine.Material>",
+                                );
+                                c.reference("Target", Some(element))
+                                    .value("Index", i32::from(*start))
+                                    .list(
+                                        "Assets",
+                                        vec![
+                                            Value::reference(Some(own)),
+                                            Value::reference(Some(swap)),
+                                        ],
+                                    );
+                                c.finish().member("Index").unwrap_or_default().to_owned()
+                            };
+                            let mut c = tree.component(logic, "BooleanValueDriver<int>");
+                            c.value("State", *start)
+                                .reference("TargetField", Some(&index_member))
+                                .value("FalseValue", 0)
+                                .value("TrueValue", 1);
+                            c.finish().member("State").unwrap_or_default().to_owned()
+                        }
+                        Target::SliderKey { .. } => continue,
+                    };
+                    value_copy(tree, logic, "bool", &state, &driver_state);
+                }
+            }
+            ItemKind::Slider { start, step } => {
+                menu_source(tree, slot, &it.label, SLIDER_COLOR);
+                let state = {
+                    let mut c = tree.component(slot, "ValueField<float>");
+                    c.value("Value", *start);
+                    c.finish().member("Value").unwrap_or_default().to_owned()
+                };
+                {
+                    let mut c = tree.component(slot, "ButtonValueShift<float>");
+                    c.reference("TargetValue", Some(&state))
+                        .value("Delta", *step)
+                        .value("Min", 0.0f32)
+                        .value("Max", 1.0f32)
+                        .value("WrapAround", true)
+                        .value("MaxIsExclusive", false);
+                    c.finish();
+                }
+                for t in &it.targets {
+                    if let Target::SliderKey { mesh, key } = t
+                        && let Some(value) = key_value.get(&(mesh.clone(), key.clone()))
+                    {
+                        value_copy(tree, logic, "float", &state, value);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A `ContextMenuItemSource`.
+fn menu_source(
+    tree: &mut super::record::Tree,
+    slot: SlotId,
+    label: &str,
+    c: [f32; 4],
+) -> super::record::ComponentIds {
+    let mut b = tree.component(slot, "ContextMenuItemSource");
+    b.value("Label", label)
+        .value("Color", color(c))
+        .reference("Sprite", None)
+        .value("ButtonEnabled", true)
+        .value("AllowDrag", false)
+        .value("CloseMenuOnPress", false)
+        .delegate("Pressed")
+        .delegate("Pressing")
+        .delegate("Released");
+    b.finish()
+}
+
+/// A `ContextMenuSubmenu` listing the slot's children.
+fn submenu(tree: &mut super::record::Tree, slot: SlotId) {
+    let own = tree.fields(slot).id.clone();
+    let mut c = tree.component(slot, "ContextMenuSubmenu");
+    c.reference("ItemsRoot", Some(&own))
+        .value("SearchWholeHierarchy", false)
+        .value("DisableFlick", false)
+        .value("SpeedOverride", Value::Null)
+        .value("CounterClockwise", false)
+        .value("KeepPosition", false)
+        .value("Hidden", false);
+    c.finish();
+}
+
+fn value_copy(tree: &mut super::record::Tree, slot: SlotId, ty: &str, source: &str, target: &str) {
+    let mut c = tree.component(slot, &format!("ValueCopy<{ty}>"));
+    c.reference("Source", Some(source))
+        .reference("Target", Some(target))
+        .value("WriteBack", false);
+    c.finish();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(label: &str, menu: &[&str]) -> Item {
+        Item {
+            label: label.to_owned(),
+            menu: menu.iter().map(|s| (*s).to_owned()).collect(),
+            kind: ItemKind::Toggle { start: false },
+            targets: vec![],
+            group: None,
+        }
+    }
+
+    /// (name, children) of a paged list, items as their index
+    fn shape(entries: &[Entry]) -> Vec<String> {
+        entries
+            .iter()
+            .map(|e| match e {
+                Entry::Item(i) => i.to_string(),
+                Entry::Menu(n, c) => format!("{n}[{}]", shape(c).join(",")),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn menus_nest_in_first_use_order() {
+        let items = [
+            item("a", &["X"]),
+            item("b", &[]),
+            item("c", &["X", "Y"]),
+            item("d", &["X"]),
+        ];
+        assert_eq!(shape(&menu_tree(&items)), ["X[0,Y[2],3]", "1"]);
+    }
+
+    #[test]
+    fn long_menus_are_split_into_pages() {
+        let items: Vec<Item> = (0..20).map(|i| item(&i.to_string(), &[])).collect();
+        let pages = paged(menu_tree(&items), "Avatar");
+        assert_eq!(
+            shape(&pages),
+            [
+                "Avatar (1/3)[0,1,2,3,4,5,6,7]",
+                "Avatar (2/3)[8,9,10,11,12,13,14,15]",
+                "Avatar (3/3)[16,17,18,19]"
+            ]
+        );
+        assert_eq!(paged(menu_tree(&items[..8]), "A").len(), 8);
+        // more pages than fit: the pages are paged again
+        let many: Vec<Item> = (0..80).map(|i| item(&i.to_string(), &[])).collect();
+        let top = paged(menu_tree(&many), "A");
+        assert_eq!(top.len(), 2);
+        assert!(matches!(&top[0], Entry::Menu(n, c) if n == "A (1/2)" && c.len() == 8));
+    }
+}

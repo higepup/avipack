@@ -159,7 +159,6 @@ validation-physbones = PhysBones
 validation-toggles = Toggles
 validation-package = Package
 validation-menu-items = Menu items
-validation-not-yet = not worked out yet
 validation-rank-set-by = set by { $stats }
 validation-rank-hint = VRChat's Avatar Performance Rank on PC, worked out before Unity sees the files: every stat against VRChat's limits, the worst one sets the rank. Copies that are off still count, as in VRChat. ≈ marks a value that is estimated.
 validation-stat-line = { $stat }: { $value } · { $rank }

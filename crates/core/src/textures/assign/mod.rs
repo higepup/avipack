@@ -376,7 +376,10 @@ fn unity_role(property: &str) -> Option<TextureRole> {
 
 /// The Unity project's material for a model material: the model's remap for it, else the material on a renderer
 /// slot that holds it (renderer named like the mesh), else a project material of the same name.
-fn unity_material<'a>(derived: &'a DerivedData, material: &str) -> Option<&'a UnityMaterial> {
+pub(crate) fn unity_material<'a>(
+    derived: &'a DerivedData,
+    material: &str,
+) -> Option<&'a UnityMaterial> {
     let avatar = derived.unity_project.as_ref()?.avatar.as_ref()?;
     let by_guid = |guid: &str| avatar.materials.iter().find(|m| m.guid == guid);
     if let Some(m) = avatar

@@ -245,7 +245,6 @@ fn variant_box(
                 return;
             }
             let n = numbers(derived, config, platform, variant);
-            let not_yet = RichText::new(tr("validation-not-yet")).color(p.muted);
             egui::Grid::new(("numbers", platform as u8))
                 .spacing(theme::metrics(ui.ctx()).grid_spacing)
                 .show(ui, |ui| {
@@ -273,13 +272,16 @@ fn variant_box(
                             );
                         }
                         Platform::Resonite => {
-                            let file = match variant {
-                                None => format!("{name}.resonitepackage"),
-                                Some(v) => format!("{name} {}.resonitepackage", v.name),
-                            };
+                            let file = avipack_core::resonite::plan(config)
+                                .into_iter()
+                                .find(|p| p.variant.map(|v| &v.name) == variant.map(|v| &v.name))
+                                .map_or_else(|| format!("{name}.resonitepackage"), |p| p.file_name);
                             row(ui, "validation-package", file.into());
                             row(ui, "validation-triangles", grouped(n.triangles).into());
-                            row(ui, "validation-menu-items", not_yet);
+                            let items = avipack_core::resonite::toggles::menu_items(
+                                config, derived, variant,
+                            );
+                            row(ui, "validation-menu-items", items.to_string().into());
                         }
                     }
                 });
