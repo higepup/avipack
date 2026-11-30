@@ -113,6 +113,43 @@ Code: `avipack_core::textures::repack` (`plan`, `run`; pixel rules in `repack/pi
   should be linear (`StaticTexture2D` colour profile, 023)
 - tests (`textures/repack/tests.rs`): per layout known input pixels -> expected output pixels (Poiyomi, XiexeToon,
   PBS Metallic, PBS Specular), DirectX normals, roughness, 16-bit and EXR, scaling, overrides, targets, cancel
+## performance rank
+Code: `avipack_core::performance` (`estimate`, `unity_meshes`), task 020. Pure Rust on the derived data, the config
+and the texture repacking plan (`repack::plan`), recomputed when shown, never stored. VRChat PC only (Quest: 032).
+- limits: VRChat's "Performance Ranks" page, creators.vrchat.com/avatars/avatar-performance-ranking-system ("Last
+  updated on Oct 21, 2026", read 2026-11-29), PC table, shipped in `Stat::limits`. A value above a rank's limit
+  moves to the next rank, above Poor is Very Poor; the overall rank is the worst stat's, and the stats with that rank
+  are the ones that "set" it (none when Excellent). When VRChat changes the table, update `Stat::limits` and the
+  date here
+- what counts: every object of the Unity prefab, **disabled ones included** (the page: all GameObjects and
+  components, also disabled ones, count). So the base avatar counts every mesh copy (they are in the base prefab,
+  off), a variant only the copies it keeps. Removals of the variant and of left-out toggles (`removed_for`) are gone
+- stats: triangles (the export's count per mesh / copy from `derived.decimation` when its ratio is the config's,
+  else triangles x ratio: an estimate), skinned meshes (every mesh when there is an armature; without one, the
+  meshes with shape keys), basic meshes (the rest), material slots (non-empty slots, the FBX keeps no empty ones),
+  PhysBone components (chains on a bone of the model), PhysBone transforms (root and everything below it, ignored
+  bones and their children left out), PhysBone colliders (config colliders on a bone of the model; 019 writes one
+  component each), collision checks (per chain: (transforms - 1) x its colliders; the root does not move),
+  animators (1: the model's root Animator; VRCFury adds none), bones (every bone of the armature, as Unity's skinned
+  renderers list them), texture memory. Everything else in VRChat's table (lights, particles, cloth, contacts,
+  constraints, audio, raycasts, ...) is 0 in the app's output. Bounds are not estimated (they never block an avatar)
+- texture memory: the files of the Poiyomi slots of the materials on the prefab's renderers (a slot a left-out toggle
+  swaps at start counts the swapped material), each file once, as Unity imports it (`.meta`, 017): the largest source
+  map's size, each side to the nearest power of two (`nPOTScale` ToNearest), scaled to the max size, full mip chain,
+  DXT5 (16 bytes per 4 x 4 block) for normal maps and base colour with alpha used, DXT1 (8 bytes) for the rest (an
+  alpha that is 1 everywhere, as in Poiyomi's packed map, is dropped). Plus `POIYOMI_DEFAULT_TEXTURE_BYTES`
+  (5 046 864 bytes, ~4.8 MB): Poiyomi Toon 10.0.31's default textures (text glyphs 1024 x 1024 RGBA32, LUTs, ramps,
+  distortion maps), on every Poiyomi material and counted once; measured, so re-measure with a new Poiyomi version
+- marked as estimates (`≈` in the UI): texture memory, PhysBone transforms and collision checks (rules that matched
+  the SDK on the reference avatar, not the SDK's code), bones, and triangles while a decimation was not exported yet
+- checked against the SDK (test `tests/performance_reference.rs`, fixture
+  `tests/fixtures/unity2022-reference/performance.json` from `test/unity2022/performance_check.py`, VRChat SDK
+  3.10.6, Unity 2022.3.22): the reference avatar's base prefab and variant give the SDK's value and rating for every
+  stat and the SDK's overall rank (base Medium, set by its 3 skinned meshes; the variant without Glasses Good, set
+  by 2), texture memory within 0.01 MB (the SDK's Profiler sizes add a few hundred
+  bytes per texture). Found there: disabled meshes count (Hat is off), all 26 bones are in every renderer, the Tail
+  chain (Tail, Tail.001; Tail.002 ignored) is 2 transforms with 2 colliders and 2 collision checks
+
 ## avatar setup
 - unity: the avatar descriptor is set up automatically, nothing for the user to configure:
     - visemes from shape key names (config.md, default rules), lip sync and eyelids on the face mesh
