@@ -1505,3 +1505,560 @@ pub fn tag_haptic_point_mapper() -> Members {
         ],
     )
 }
+
+/// `DirectVisemeDriver` as the Avatar Creator writes it (UpdateOrder 0).
+pub fn direct_viseme_driver() -> Members {
+    Members::new(
+        0,
+        true,
+        vec![
+            ("Source", v(n())),
+            ("MouthTrackingSource", v(n())),
+            ("StrengthMultiplier", v(fv(1.0))),
+            ("VoiceMouthSupressWeight", v(fv(0.9))),
+            ("LaughThreshold", v(fv(0.75))),
+            ("LaughBeginSpeed", v(fv(4.0))),
+            ("LaughEndSpeed", v(fv(1.0))),
+            ("Silence", v(n())),
+            ("PP", v(n())),
+            ("FF", v(n())),
+            ("TH", v(n())),
+            ("DD", v(n())),
+            ("kk", v(n())),
+            ("CH", v(n())),
+            ("SS", v(n())),
+            ("nn", v(n())),
+            ("RR", v(n())),
+            ("aa", v(n())),
+            ("E", v(n())),
+            ("ih", v(n())),
+            ("oh", v(n())),
+            ("ou", v(n())),
+            ("Laugh", v(n())),
+        ],
+    )
+}
+
+/// `EyeManager` as the Avatar Creator writes it (UpdateOrder 0).
+pub fn eye_manager() -> Members {
+    Members::new(
+        0,
+        true,
+        vec![
+            ("TargetPoint", v(n())),
+            ("LeftEyeTargetPoint", v(n())),
+            ("RightEyeTargetPoint", v(n())),
+            ("LeftEyeClose", v(n())),
+            ("RightEyeClose", v(n())),
+            ("CombinedEyeClose", v(n())),
+            ("LeftEyePupilSizeMillimeters", v(n())),
+            ("RightEyePupilSizeMillimeters", v(n())),
+            ("CombinedEyePupilSizeMillimeters", v(n())),
+            ("LeftEyeWiden", v(n())),
+            ("RightEyeWiden", v(n())),
+            ("CombinedEyeWiden", v(n())),
+            ("LeftEyeSqueeze", v(n())),
+            ("RightEyeSqueeze", v(n())),
+            ("CombinedEyeSqueeze", v(n())),
+            ("LeftEyeFrown", v(n())),
+            ("RightEyeFrown", v(n())),
+            ("CombinedEyeFrown", v(n())),
+            ("LeftEyeInnerBrowVertical", v(n())),
+            ("RightEyeInnerBrowVertical", v(n())),
+            ("CombinedEyeInnerBrowVertical", v(n())),
+            ("LeftEyeOuterBrowVertical", v(n())),
+            ("RightEyeOuterBrowVertical", v(n())),
+            ("CombinedEyeOuterBrowVertical", v(n())),
+            ("EyeDataSource", v(n())),
+            ("SimulatingUser", v(n())),
+            ("SimulateOnHost", v(b(false))),
+            ("IgnoreLocalUserHead", v(b(true))),
+            ("UserHeadWeight", v(fv(1.0))),
+            ("UserHandWeight", v(fv(0.5))),
+            ("GrippingHandWeight", v(fv(1.5))),
+            ("CameraWeight", v(fv(1.0))),
+            ("ForcedCameraWeight", v(fv(10.0))),
+            ("EyeReference", v(n())),
+            ("EyeSeparation", v(fv(0.065))),
+            ("SaccadeSpeed", v(fv(25.0))),
+            ("LookTargetRoot", v(n())),
+            ("LookTargetLocalPoint", v(fa(&[0.0, 0.0, 0.0]))),
+            ("LeftEyeTargetOffset", v(fa(&[0.0, 0.0, 0.0]))),
+            ("RightEyeTargetOffset", v(fa(&[0.0, 0.0, 0.0]))),
+            ("LookTargetOffset", v(fa(&[0.0, 0.0, 0.0]))),
+            ("MinRandomSaccadeInterval", v(fv(0.25))),
+            ("MaxRandomSaccadeInterval", v(fv(2.0))),
+            ("MinTargetSaccadeInterval", v(fv(2.0))),
+            ("MaxTargetSaccadeInterval", v(fv(5.0))),
+            ("MaxRandomSaccadeOffset", v(fv(0.1))),
+            ("DefaultAcceptAngle", v(fv(15.0))),
+            ("DefaultBreakAngle", v(fv(20.0))),
+            ("HeadAcceptAngle", v(fv(60.0))),
+            ("HeadBreakAngle", v(fv(75.0))),
+            ("CameraAcceptAngle", v(fv(60.0))),
+            ("CameraBreakAngle", v(fv(75.0))),
+            ("HandAcceptAngle", v(fv(30.0))),
+            ("HandBreakAngle", v(fv(40.0))),
+            ("DistanceCompensationExp", v(fv(1.0))),
+            ("LeftEyeCloseOverride", v(fv(0.0))),
+            ("RightEyeCloseOverride", v(fv(0.0))),
+            ("MinBlinkInterval", v(fv(2.0))),
+            ("MaxBlinkInterval", v(fv(8.0))),
+            ("BlinkMinSpeed", v(fv(15.0))),
+            ("BlinkMaxSpeed", v(fv(20.0))),
+            ("BlinkSpeedSpread", v(fv(0.5))),
+            ("MinPupilSize", v(fv(2.0))),
+            ("MaxPupilSize", v(fv(8.0))),
+            ("PupilSizeNoiseSpeed", v(fv(0.2))),
+            ("PupilSizeNoiseOffset", v(fv(0.05))),
+            ("EyeTrackingPupilSizeSmoothSpeed", v(fv(5.0))),
+            ("MiniExpressionProbability", v(fv(0.02))),
+            ("MiniExpressionInterval", v(fv(0.25))),
+            (
+                "MiniExpressions",
+                list(vec![
+                    obj(vec![
+                        ("Weight", v(fv(2.0))),
+                        ("Direction", v(fa(&[-1.0, 1.0, 1.0]))),
+                        ("MinDuration", v(fv(0.5))),
+                        ("MaxDuration", v(fv(2.0))),
+                    ]),
+                    obj(vec![
+                        ("Weight", v(fv(0.5))),
+                        ("Direction", v(fa(&[1.0, 1.0, 1.0]))),
+                        ("MinDuration", v(fv(0.5))),
+                        ("MaxDuration", v(fv(2.0))),
+                    ]),
+                    obj(vec![
+                        ("Weight", v(fv(1.0))),
+                        ("Direction", v(fa(&[1.0, -1.0, 1.0]))),
+                        ("MinDuration", v(fv(0.5))),
+                        ("MaxDuration", v(fv(2.0))),
+                    ]),
+                ]),
+            ),
+        ],
+    )
+}
+
+/// `AvatarEyeDataSourceAssigner` as the Avatar Creator writes it (UpdateOrder 0).
+pub fn avatar_eye_data_source_assigner() -> Members {
+    Members::new(0, true, vec![("TargetReference", v(n()))])
+}
+
+/// `EyeRotationDriver` as the Avatar Creator writes it (UpdateOrder 0).
+pub fn eye_rotation_driver() -> Members {
+    Members::new(
+        0,
+        true,
+        vec![
+            ("EyeManager", v(n())),
+            ("EyeMotionScale", v(fv(1.0))),
+            ("EyeMotionExp", v(fv(1.0))),
+            ("MaxSwing", v(fv(15.0))),
+            (
+                "Eyes",
+                list(vec![
+                    obj(vec![
+                        ("Side", v(s("Left"))),
+                        ("Root", v(n())),
+                        ("Up", v(fa(&[-7.719138e-07, 0.9925379, 0.12193654]))),
+                        (
+                            "ForwardDirection",
+                            v(fa(&[-3.5303055e-06, -0.12193654, 0.9925379])),
+                        ),
+                        ("Rotation", v(n())),
+                    ]),
+                    obj(vec![
+                        ("Side", v(s("Right"))),
+                        ("Root", v(n())),
+                        ("Up", v(fa(&[-7.719138e-07, 0.9925379, 0.12193654]))),
+                        (
+                            "ForwardDirection",
+                            v(fa(&[-3.5303055e-06, -0.12193654, 0.9925379])),
+                        ),
+                        ("Rotation", v(n())),
+                    ]),
+                ]),
+            ),
+        ],
+    )
+}
+
+/// `EyeLinearDriver` as the Avatar Creator writes it (UpdateOrder 0).
+pub fn eye_linear_driver() -> Members {
+    Members::new(
+        0,
+        true,
+        vec![
+            ("EyeManager", v(n())),
+            ("ProjectionPlaneSize", v(fa(&[0.05, 0.05]))),
+            ("ProjectionPointDistance", v(fv(0.025))),
+            ("PositionOffsetCenter", v(fa(&[0.5, 0.5]))),
+            ("PositionOffsetRange", v(fa(&[0.5, 0.5]))),
+            ("MinimumTargetPointDistance", v(fv(0.05))),
+            ("PositionClampMode", v(s("Circle"))),
+            ("LeftCloseSubtractLimits", list(vec![])),
+            ("RightCloseSubtractLimits", list(vec![])),
+            ("CombinedCloseSubtractLimits", list(vec![])),
+            (
+                "Eyes",
+                list(vec![obj(vec![
+                    ("Side", v(s("Combined"))),
+                    ("ProjectionPlanePoint", v(n())),
+                    ("PositionOffset", v(n())),
+                    ("LookLeft", v(n())),
+                    ("LookUp", v(n())),
+                    ("LookRight", v(n())),
+                    ("LookDown", v(n())),
+                    ("OpenCloseTarget", v(n())),
+                    ("PupilSizeTarget", v(n())),
+                    ("WidenTarget", v(n())),
+                    ("SqueezeTarget", v(n())),
+                    ("FrownTarget", v(n())),
+                    ("InnerBrowRaiseTarget", v(n())),
+                    ("InnerBrowLowerTarget", v(n())),
+                    ("OuterBrowRaiseTarget", v(n())),
+                    ("OuterBrowLowerTarget", v(n())),
+                    ("MinInputCloseness", v(fv(0.0))),
+                    ("MaxInputCloseness", v(fv(1.0))),
+                    ("OpenState", v(fv(0.0))),
+                    ("ClosedState", v(fv(1.0))),
+                    ("MinInputPupilSize", v(fv(2.0))),
+                    ("MaxInputPupilSize", v(fv(8.0))),
+                    ("MinOutputPupilSize", v(fv(0.0))),
+                    ("MaxOutputPupilSize", v(fv(1.0))),
+                    ("MinInputWiden", v(fv(0.0))),
+                    ("MaxInputWiden", v(fv(1.0))),
+                    ("MinOutputWiden", v(fv(0.0))),
+                    ("MaxOutputWiden", v(fv(1.0))),
+                    ("MinInputSqueeze", v(fv(0.0))),
+                    ("MaxInputSqueeze", v(fv(1.0))),
+                    ("MinOutputSqueeze", v(fv(0.0))),
+                    ("MaxOutputSqueeze", v(fv(1.0))),
+                    ("MinInputFrown", v(fv(0.0))),
+                    ("MaxInputFrown", v(fv(1.0))),
+                    ("MinOutputFrown", v(fv(0.0))),
+                    ("MaxOutputFrown", v(fv(1.0))),
+                    ("MinInputInnerBrowRaise", v(fv(0.0))),
+                    ("MaxInputInnerBrowRaise", v(fv(1.0))),
+                    ("MinOutputInnerBrowRaise", v(fv(0.0))),
+                    ("MaxOutputInnerBrowRaise", v(fv(1.0))),
+                    ("MinInputInnerBrowLower", v(fv(0.0))),
+                    ("MaxInputInnerBrowLower", v(fv(1.0))),
+                    ("MinOutputInnerBrowLower", v(fv(0.0))),
+                    ("MaxOutputInnerBrowLower", v(fv(1.0))),
+                    ("MinInputOuterBrowRaise", v(fv(0.0))),
+                    ("MaxInputOuterBrowRaise", v(fv(1.0))),
+                    ("MinOutputOuterBrowRaise", v(fv(0.0))),
+                    ("MaxOutputOuterBrowRaise", v(fv(1.0))),
+                    ("MinInputOuterBrowLower", v(fv(0.0))),
+                    ("MaxInputOuterBrowLower", v(fv(1.0))),
+                    ("MinOutputOuterBrowLower", v(fv(0.0))),
+                    ("MaxOutputOuterBrowLower", v(fv(1.0))),
+                    ("LookMultiply", v(fv(1.0))),
+                    ("LookPower", v(fv(1.0))),
+                ])]),
+            ),
+        ],
+    )
+}
+
+/// `AvatarVoiceSourceAssigner` as the Avatar Creator writes it (UpdateOrder 0).
+pub fn avatar_voice_source_assigner() -> Members {
+    Members::new(0, true, vec![("TargetReference", v(n()))])
+}
+
+/// `AvatarAudioOutputManager` as the Avatar Creator writes it (UpdateOrder 0).
+pub fn avatar_audio_output_manager() -> Members {
+    Members::new(
+        0,
+        true,
+        vec![
+            ("AudioOutput", v(n())),
+            ("IsViewVoice", v(b(false))),
+            (
+                "WhisperConfig",
+                obj(vec![
+                    ("Volume", v(fv(0.75))),
+                    ("MinDistance", v(fv(1.125))),
+                    ("MaxDistance", v(fv(1.25))),
+                    ("RollOffMode", v(s("Linear"))),
+                    ("DistanceSpace", v(s("Global"))),
+                    ("MinScale", v(fv(1.0))),
+                    ("MaxScale", v(n())),
+                    ("Spatialize", v(b(true))),
+                    ("SpatialBlend", v(fv(1.0))),
+                    ("Doppler", v(fv(0.0))),
+                    ("IgnoreAudioEffects", v(b(false))),
+                    ("AllowLocallyIgnoringAudioEffects", v(b(true))),
+                ]),
+            ),
+            (
+                "NormalConfig",
+                obj(vec![
+                    ("Volume", v(fv(1.0))),
+                    ("MinDistance", v(fv(1.0))),
+                    ("MaxDistance", v(fv(500.0))),
+                    ("RollOffMode", v(s("LogarithmicFadeOff"))),
+                    ("DistanceSpace", v(s("Local"))),
+                    ("MinScale", v(fv(1.0))),
+                    ("MaxScale", v(n())),
+                    ("Spatialize", v(b(true))),
+                    ("SpatialBlend", v(fv(1.0))),
+                    ("Doppler", v(fv(0.0))),
+                    ("IgnoreAudioEffects", v(b(false))),
+                    ("AllowLocallyIgnoringAudioEffects", v(b(true))),
+                ]),
+            ),
+            (
+                "ShoutConfig",
+                obj(vec![
+                    ("Volume", v(fv(1.0))),
+                    ("MinDistance", v(fv(1.0))),
+                    ("MaxDistance", v(fv(100.0))),
+                    ("RollOffMode", v(s("Linear"))),
+                    ("DistanceSpace", v(s("Local"))),
+                    ("MinScale", v(fv(1.0))),
+                    ("MaxScale", v(n())),
+                    ("Spatialize", v(b(true))),
+                    ("SpatialBlend", v(fv(1.0))),
+                    ("Doppler", v(fv(0.0))),
+                    ("IgnoreAudioEffects", v(b(false))),
+                    ("AllowLocallyIgnoringAudioEffects", v(b(true))),
+                ]),
+            ),
+            (
+                "BroadcastConfig",
+                obj(vec![
+                    ("Volume", v(fv(1.0))),
+                    ("MinDistance", v(fv(100000.0))),
+                    ("MaxDistance", v(fv(100000.0))),
+                    ("RollOffMode", v(s("Linear"))),
+                    ("DistanceSpace", v(s("Global"))),
+                    ("MinScale", v(fv(1.0))),
+                    ("MaxScale", v(n())),
+                    ("Spatialize", v(b(false))),
+                    ("SpatialBlend", v(fv(0.0))),
+                    ("Doppler", v(fv(0.0))),
+                    ("IgnoreAudioEffects", v(b(false))),
+                    ("AllowLocallyIgnoringAudioEffects", v(b(true))),
+                ]),
+            ),
+            ("__legacyWhisperVolume", np()),
+            ("__legacyNormalVolume", np()),
+            ("__legacyShoutVolume", np()),
+            ("__legacyBroadcastVolume", np()),
+            ("__legacyNormalDopplerLevel", np()),
+            ("__legacyShoutDopplerLevel", np()),
+            ("__legacyWhisperRange", np()),
+            ("_activeUser", v(n())),
+            ("_enabled", v(n())),
+            ("_volume", v(n())),
+            ("_doppler", v(n())),
+            ("_spatialize", v(n())),
+            ("_spatialBlend", v(n())),
+            ("_ignoreAudioEffects", v(n())),
+            ("_minDistance", v(n())),
+            ("_maxDistance", v(n())),
+            ("_rollOffMode", v(n())),
+            ("_distanceSpace", v(n())),
+            ("_minScale", v(n())),
+            ("_maxScale", v(n())),
+            ("_scaleCompensation", v(fv(0.0))),
+            ("_audioConfiguration", v(n())),
+        ],
+    )
+}
+
+/// `AudioOutput` as the Avatar Creator writes it (UpdateOrder 0).
+pub fn audio_output() -> Members {
+    Members::new(
+        0,
+        true,
+        vec![
+            ("Volume", v(fv(1.0))),
+            ("Source", v(n())),
+            ("SpatialBlend", v(fv(1.0))),
+            ("Spatialize", v(b(true))),
+            ("SpatializationStartDistance", v(fv(0.01))),
+            ("SpatializationTransitionRange", v(fv(0.01))),
+            ("DopplerLevel", v(fv(1.0))),
+            ("Pitch", v(fv(1.0))),
+            ("Global", v(n())),
+            ("RolloffMode", v(s("LogarithmicFadeOff"))),
+            ("MinDistance", v(fv(1.0))),
+            ("MaxDistance", v(fv(500.0))),
+            ("Priority", v(i(128))),
+            ("AudioTypeGroup", v(s("Voice"))),
+            ("DistanceSpace", v(s("Local"))),
+            ("MinScale", v(fv(0.0))),
+            ("MaxScale", v(n())),
+            ("IgnoreAudioEffects", v(b(false))),
+            ("ExcludedListeners", list(vec![])),
+            ("excludedUsers", list(vec![])),
+        ],
+    )
+}
+
+/// `AvatarVoiceRangeVisualizer` as the Avatar Creator writes it (UpdateOrder 0).
+pub fn avatar_voice_range_visualizer() -> Members {
+    Members::new(
+        0,
+        true,
+        vec![
+            ("VolumeSource", v(n())),
+            ("AudioOutput", v(n())),
+            ("WhisperColorMin", v(col([0.05, 0.0, 0.1, 1.0], "sRGB"))),
+            ("WhisperColorMax", v(col([0.125, 0.0, 0.25, 1.0], "sRGB"))),
+            (
+                "WhisperColorRecordingMessage",
+                v(col([0.0, 0.0, 0.0, 1.0], "sRGB")),
+            ),
+            ("VisualRoot", v(n())),
+            ("_activeUser", v(n())),
+            ("_visualSize", v(n())),
+            ("_visualColor", v(n())),
+        ],
+    )
+}
+
+/// `VisemeAnalyzer` as the Avatar Creator writes it (UpdateOrder 0).
+pub fn viseme_analyzer() -> Members {
+    Members::new(
+        0,
+        true,
+        vec![
+            ("Source", v(n())),
+            ("RemoteSource", v(n())),
+            ("PreferredAnalyzer", v(s("OVRLipSync"))),
+            ("Smoothing", v(fv(0.7))),
+            ("Silence", v(n())),
+            ("PP", v(n())),
+            ("FF", v(n())),
+            ("TH", v(n())),
+            ("DD", v(n())),
+            ("kk", v(n())),
+            ("CH", v(n())),
+            ("SS", v(n())),
+            ("nn", v(n())),
+            ("RR", v(n())),
+            ("aa", v(n())),
+            ("E", v(n())),
+            ("ih", v(n())),
+            ("oh", v(n())),
+            ("ou", v(n())),
+            ("LaughterProbability", v(n())),
+        ],
+    )
+}
+
+/// `MeshRenderer` as the Avatar Creator writes it (UpdateOrder 0).
+pub fn mesh_renderer() -> Members {
+    Members::new(
+        0,
+        true,
+        vec![
+            ("Mesh", v(n())),
+            ("Materials", list(vec![v(n())])),
+            ("MaterialPropertyBlocks", list(vec![])),
+            ("ShadowCastMode", v(s("On"))),
+            ("MotionVectorMode", v(s("Object"))),
+            ("SortingOrder", v(i(0))),
+        ],
+    )
+}
+
+/// `PBS_IntersectMetallic` as the Avatar Creator writes it (UpdateOrder 0).
+pub fn pbs_intersect_metallic() -> Members {
+    Members::new(
+        0,
+        true,
+        vec![
+            ("HighPriorityIntegration", v(b(false))),
+            ("_shader", np()),
+            ("BeginTransitionStart", v(fv(0.0))),
+            ("BeginTransitionEnd", v(fv(0.0))),
+            ("EndTransitionStart", v(fv(0.01))),
+            ("EndTransitionEnd", v(fv(0.01))),
+            ("TextureScale", v(fa(&[1.0, 1.0]))),
+            ("TextureOffset", v(fa(&[0.0, 0.0]))),
+            ("AlbedoColor", v(col([0.0, 0.0, 0.0, 0.0], "sRGB"))),
+            ("IntersectAlbedoColor", v(col([1.0, 1.0, 1.0, 1.0], "sRGB"))),
+            ("AlbedoTexture", v(n())),
+            ("EmissiveColor", v(col([0.0, 0.0, 0.0, 1.0], "sRGB"))),
+            (
+                "IntersectEmissiveColor",
+                v(col([1.0, 0.5, 1.5, 1.5], "sRGB")),
+            ),
+            ("EmissiveMap", v(n())),
+            ("NormalMap", v(n())),
+            ("NormalScale", v(fv(1.0))),
+            ("OcclusionMap", v(n())),
+            ("Culling", v(s("Off"))),
+            ("OffsetFactor", v(fv(0.0))),
+            ("OffsetUnits", v(fv(0.0))),
+            ("RenderQueue", v(i(-1))),
+            ("Metallic", v(fv(0.0))),
+            ("Smoothness", v(fv(0.0))),
+            ("MetallicMap", v(n())),
+        ],
+    )
+}
+
+/// `SphereMesh` as the Avatar Creator writes it (UpdateOrder 0).
+pub fn sphere_mesh() -> Members {
+    Members::new(
+        0,
+        true,
+        vec![
+            ("HighPriorityIntegration", v(b(false))),
+            ("OverrideBoundingBox", v(b(false))),
+            (
+                "OverridenBoundingBox",
+                v(doc(vec![
+                    ("Min", fa(&[0.0, 0.0, 0.0])),
+                    ("Max", fa(&[0.0, 0.0, 0.0])),
+                ])),
+            ),
+            ("Profile", v(s("Linear"))),
+            ("Radius", v(fv(1.0))),
+            ("Segments", v(i(32))),
+            ("Rings", v(i(16))),
+            ("Shading", v(s("Smooth"))),
+            ("UVScale", v(fa(&[2.0, 1.0]))),
+            ("DualSided", v(b(false))),
+        ],
+    )
+}
+
+/// `AvatarExpressionDriver`: not in the reference (the Avatar Creator adds none to a model without face tracking
+/// keys). Members from the Resonite wiki (Component:AvatarExpressionDriver, 2026-05); the values are guesses: no
+/// data source (filled at run time, like `DirectVisemeDriver.MouthTrackingSource`), strength 1, no volume or
+/// silence source, the entries from [`expression_entry`].
+pub fn avatar_expression_driver() -> Members {
+    Members::new(
+        0,
+        true,
+        vec![
+            ("DataSource", v(n())),
+            ("StrengthMultiplier", v(fv(1.0))),
+            ("VolumeSource", v(n())),
+            ("SilenceSource", v(n())),
+            ("ExpressionDrivers", list(vec![])),
+        ],
+    )
+}
+
+/// One `AvatarExpressionDriver.ExpressionDrivers` entry: `target` drives the blend shape weight with `expression`
+/// over 0-1, not estimated when the expression is not tracked, not suppressed while speaking.
+pub fn expression_entry(target: &str, expression: &str) -> M {
+    obj(vec![
+        ("Target", v(s(target))),
+        ("Expression", v(s(expression))),
+        ("EstimateIfNotTracked", v(b(false))),
+        ("Min", v(fv(0.0))),
+        ("Max", v(fv(1.0))),
+        ("VolumeSupressionStrength", v(fv(0.0))),
+    ])
+}

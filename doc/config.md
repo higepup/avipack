@@ -17,7 +17,7 @@ Choices made where the docs left things open (change freely, the schema follows 
 - JSON keys are camelCase, also the fields of tagged enum variants (`onValue`, `offValue`, `uvDiscard`); enums with data are tagged with `"type"`
 - every config field has a default, so a hand-edited `avatar.json` may leave fields out; unknown config fields are an error (typos are not ignored). `derived.json` ignores unknown fields and unknown enum values (`renderMethod` -> `unknown`)
 - meshes, materials, shape keys and bones are referenced by name; maps keyed by name use JSON objects (sorted)
-- shape key purposes (`shapeKeys`): unassigned, ignored, viseme, eyelid, toggle, slider. A toggle or slider on a single key is set right on the key (what the default rules produce); toggles with several targets, mesh on/off or material swaps are in `toggles`, each with `actions`. Toggles with the same `exclusiveGroup` exclude each other
+- shape key purposes (`shapeKeys`): unassigned, ignored, viseme, eyelid, toggle, slider, expression. Visemes and eyelids are used by both platforms (Unity: the Avatar Descriptor; Resonite: lip sync and blinking, task 039); `expression` (`{"type": "expression", "expression": "JawOpen"}`, Resonite's `AvatarExpression` names, `config::FaceExpression`) is Resonite only: face tracking drives the key, Unity leaves it alone. A toggle or slider on a single key is set right on the key (what the default rules produce); toggles with several targets, mesh on/off or material swaps are in `toggles`, each with `actions`. Toggles with the same `exclusiveGroup` exclude each other
 - the slider's Resonite step (`resoniteStep`, default 0.1) is stored per slider
 - `uvDiscard` on a shape key toggle / action: also hide the moved faces with Poiyomi UV tile discard (Unity only); the tiles are not stored, see generation.md (UV discard layer)
 - decimation is a share of triangles kept (`ratio`, 0-1, 0 excluded); clones are extra meshes with their own optional decimation, off in the base avatar; `derived.json` keeps the triangle counts before / after of the last export (`decimation`)
@@ -59,6 +59,21 @@ derived data, nothing is stored besides the config; warnings in `locales/en/rule
   `blink_left`, `blink_l`, `wink`, `wink_left`, `wink_l`, `ウィンク` -> left; `blink_right`, `blink_r`,
   `wink_right`, `wink_r`, `ウィンク右` -> right; `lowerlid_left/_l`, `lowerlid_right/_r` -> lower lids. A plain
   `wink` is the left eye, as MMD's `ウィンク`
+- **face tracking** (Resonite, task 039): a key that is not a viseme, eyelid or toggle and is named after a face
+  tracking standard gets the `expression` purpose, on any mesh (several meshes may follow the same expression: a
+  tongue on a teeth mesh). Case, `_ . -` and spaces ignored, a last `L` / `R` is `Left` / `Right`. ARKit: `jawOpen`
+  `jawForward` `jawLeft` `jawRight` -> `Jaw*`; `mouthSmile*` -> `Smile*`; `mouthFrown*` -> `Frown*`; `mouthDimple*`
+  -> `MouthDimple*`; `mouthStretch*` -> `LipStretch*`; `mouthPress*` -> `LipsPress*`; `mouthPucker` -> `Pout`;
+  `mouthRollUpper/Lower` -> `LipUnderlayUpper/Lower`; `mouthShrugUpper/Lower` -> `ChinRaiseTop/Bottom`;
+  `mouthUpperUp*` -> `LipRaiseUpper*`; `mouthLowerDown*` -> `LipRaiseLower*`; `cheekPuff` -> `CheekPuff`;
+  `cheekSquint*` -> `CheekRaise*`; `noseSneer*` -> `NoseWrinkle*`; `tongueOut` -> `TongueOut`. Unified
+  Expressions adds: `MouthCornerPull*` -> `Smile*`, `MouthCornerSlant*` -> `Smirk*`, `MouthSad*` -> `Frown*`,
+  `MouthRaiserUpper/Lower` -> `ChinRaiseTop/Bottom`, `MouthTightener*` -> `LipTighten*`, `MouthUpper/Lower Left/Right`
+  -> `LipMove*`, `LipSuck*` -> `LipUnderlay*`, `LipPucker*` -> `Pout*`, `CheekPuff*`, `CheekSuck*`, `NoseSneer` ->
+  `NoseWrinkle`, `TongueUp/Down/Left/Right/Roll`. Eye, brow, `mouthFunnel` and `mouthClose` keys have no Resonite
+  expression and stay unassigned (the eyes are the Eye Manager's). Plain names (`Smile`, `Angry`) are not face
+  tracking keys. ARKit `eyeBlinkLeft/Right` and Unified Expressions `EyeClosedLeft/Right` are eyelid aliases
+  (`blink_left` / `blink_right`). Starting values (rules `shape_keys::expression_match`), tune by testing
 - **toggles**: only shape keys whose name ends in `_off`, `_on` or `_toggle` (case-insensitive, with a name
   before it), one toggle per shape key, on any mesh. `_on` and `_toggle`: off 0, on 1, starts off; `_off`: off 1,
   on 0, starts on, so the avatar always starts with the key at 0 as modelled. Label and menu are left empty

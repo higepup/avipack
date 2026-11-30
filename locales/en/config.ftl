@@ -53,6 +53,7 @@ purpose-viseme = Viseme (lip sync)
 purpose-eyelid = Eyelid
 purpose-toggle = Toggle
 purpose-slider = Slider
+purpose-expression = Face tracking
 
 ## toggles
 config-toggles-hint = A menu item that turns things on and off together. A toggle for one shape key is set in Shape keys.
