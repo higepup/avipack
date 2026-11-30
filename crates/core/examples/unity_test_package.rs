@@ -1,7 +1,7 @@
 //! Dev tool: builds the `.unitypackage` the Unity import checks use (doc/testing/unity.md).
 //!
 //! ```text
-//! cargo run -p avipack-core --example unity_test_package -- <out dir> [--variant 1|2] [--reference]
+//! cargo run -p avipack-core --example unity_test_package -- <out dir> [--variant 1|2] [--reference] [--quest]
 //! ```
 //!
 //! Makes a small humanoid model in Blender (`test/unity/make_humanoid.py`), derives and exports it like the app
@@ -16,6 +16,9 @@
 //! `--reference` builds the input of the Unity reference avatar instead (task 036,
 //! `test/unity2022/reference_build.py`): avatar `AvipackReference`, the model with a tail chain, all visemes, eyelid
 //! keys and a Glasses mesh, small textures incl. an emission map; `<out>/avipack-reference.unitypackage`.
+//!
+//! `--quest` adds a Quest variant (task 032) next to `Light`: the same removals, VRChat's mobile Toon Standard
+//! materials, and the textures' Android override; for the import check with `--android`.
 
 use std::path::PathBuf;
 
@@ -37,7 +40,7 @@ use avipack_core::unity::meta::{
 };
 use avipack_core::unity::model_ids::{FbxObjects, unity_names};
 use avipack_core::unity::{AvatarPackage, Meta, UnityGuid};
-use avipack_core::unity::{poiyomi, prefab};
+use avipack_core::unity::{poiyomi, prefab, quest};
 use image::{GrayImage, Luma, Rgb, RgbImage, Rgba, RgbaImage};
 use serde_json::json;
 
@@ -63,16 +66,18 @@ fn run() -> Result<(), Error> {
     let mut out = None;
     let mut variant = 1u32;
     let mut reference = false;
+    let mut with_quest = false;
     while let Some(a) = args.next() {
         match a.as_str() {
             "--reference" => reference = true,
+            "--quest" => with_quest = true,
             "--variant" => variant = args.next().ok_or("--variant needs a value")?.parse()?,
             _ if out.is_none() => out = Some(PathBuf::from(a)),
             _ => return Err(format!("unexpected argument {a}").into()),
         }
     }
     let out = std::path::absolute(
-        out.ok_or("usage: unity_test_package <out dir> [--variant 1|2] [--reference]")?,
+        out.ok_or("usage: unity_test_package <out dir> [--variant 1|2] [--reference] [--quest]")?,
     )?;
     let avatar = if reference { REFERENCE_AVATAR } else { AVATAR };
     if !(1..=2).contains(&variant) {
@@ -123,7 +128,7 @@ fn run() -> Result<(), Error> {
     };
     config.textures.output = output.clone();
     if !reference {
-        prefab_config(&mut config);
+        prefab_config(&mut config, with_quest);
     }
     let outcome = export::export(
         &blender,
@@ -253,7 +258,10 @@ fn run() -> Result<(), Error> {
         print_warnings("materials", &mats.warnings);
         for (file, guid) in &mats.textures {
             let f = repacked.file(file).ok_or("repacked file missing")?;
-            let t = TextureImport::new(f.layout.role(), file, &output, f.alpha_used);
+            let mut t = TextureImport::new(f.layout.role(), file, &output, f.alpha_used);
+            if config.builds_quest() {
+                t = t.with_android(&output);
+            }
             let path = pkg.unity_path(&format!("{}/{file}", poiyomi::TEXTURES_FOLDER))?;
             expected_textures.push(texture_expectation(path, *guid, &t));
         }
@@ -284,12 +292,53 @@ fn run() -> Result<(), Error> {
         if hat.is_none_or(|m| m.slots.len() < 6 || !m.slots.contains_key(&Slot::Height)) {
             return Err(format!("the Hat material misses slots: {hat:?}").into());
         }
+        let quest_mats = quest::add_to_package(&mut pkg, &config, &mats)?;
+        print_warnings("quest materials", &quest_mats.warnings);
+        for m in &quest_mats.materials {
+            let mut textures = serde_json::Map::new();
+            textures.insert("_Ramp".into(), json!(quest::RAMP_GUID));
+            for (slot, file) in &m.slots {
+                let guid = mats
+                    .textures
+                    .get(file)
+                    .ok_or("quest texture missing")?
+                    .to_string();
+                let prop = match slot {
+                    Slot::BaseColor => "_MainTex",
+                    Slot::Normal => "_BumpMap",
+                    Slot::Metallic => {
+                        textures.insert("_GlossMap".into(), json!(guid));
+                        "_MetallicMap"
+                    }
+                    Slot::Emission => "_EmissionMap",
+                    Slot::Occlusion => "_OcclusionMap",
+                    _ => continue,
+                };
+                textures.insert(prop.into(), json!(guid));
+            }
+            let floats: BTreeMap<String, f32> = m
+                .floats()
+                .into_iter()
+                .map(|(k, v)| (k.to_owned(), v))
+                .collect();
+            expected_materials.push(json!({
+                "path": pkg.unity_path(&m.path())?,
+                "guid": quest_mats.guids[&m.name].to_string(),
+                "shader": quest::SHADER_NAME,
+                "renderQueue": 2000,
+                "renderType": "Opaque",
+                "keywords": m.keywords(),
+                "floats": floats,
+                "textures": textures,
+            }));
+        }
         let input = prefab::Input {
             derived: &d,
             config: &config,
             exported: &outcome.exported,
             fbx_guid,
             materials: &mats.guids,
+            quest_materials: &quest_mats.guids,
         };
         let made = prefab::add_to_package(&mut pkg, &input)?.ok_or("no prefabs made")?;
         print_warnings("prefabs", &made.warnings);
@@ -317,6 +366,23 @@ fn run() -> Result<(), Error> {
             Some("Light"),
             &materials,
         ));
+        if with_quest {
+            let q = made.variants.get(1).ok_or("no Quest variant prefab")?;
+            let material = |name: &str| -> Result<String, Error> {
+                Ok(pkg.unity_path(&format!("{}/{name}.mat", quest::FOLDER))?)
+            };
+            let materials = json!({
+                "Body_Light": [material("Body")?],
+                "Hat": [material("Hat")?],
+            });
+            expected_prefabs.push(prefab_expectation(
+                &pkg.unity_path(&q.path)?,
+                pkg.guid(&q.path)?,
+                &base_path,
+                Some("Quest"),
+                &materials,
+            ));
+        }
     }
     let text = format!("Avipack import check, variant {variant}.\n");
     let text_guid = pkg.add_asset("notes.txt", text.clone(), Meta::Default)?;
@@ -364,7 +430,7 @@ fn run() -> Result<(), Error> {
 /// The import check's avatar setup (task 019): the viseme `aa` on Body, the UV-discard toggle on `Blink`, a
 /// slider, a mesh toggle and an exclusive one, a PhysBone on the tail with a collider, a decimated copy of Body and
 /// a variant "Light" that removes Body (the copy takes its place) and the Tail mesh, with the Hat on at start.
-fn prefab_config(config: &mut AvatarConfig) {
+fn prefab_config(config: &mut AvatarConfig, with_quest: bool) {
     let key = |key: &str, purpose| ShapeKeyConfig {
         mesh: "Body".into(),
         key: key.into(),
@@ -433,7 +499,19 @@ fn prefab_config(config: &mut AvatarConfig) {
         toggle_defaults: BTreeMap::from([("Hat".to_owned(), true)]),
         unity: true,
         resonite: true,
+        quest: false,
     }];
+    if with_quest {
+        // the same removals as Light, built for Android with the mobile materials
+        config.variants.push(Variant {
+            name: "Quest".into(),
+            removed: BTreeSet::from(["Body".to_owned(), "Tail".to_owned()]),
+            toggle_defaults: BTreeMap::new(),
+            unity: true,
+            resonite: false,
+            quest: true,
+        });
+    }
     config.physbones.chains = vec![PhysBoneChain {
         root_bone: "Tail".into(),
         ignored_bones: vec!["Tail.002".into()],
@@ -466,7 +544,10 @@ fn prefab_expectation(
     variant: Option<&str>,
     materials: &serde_json::Value,
 ) -> serde_json::Value {
-    let light = variant == Some("Light");
+    // Light and Quest remove Body and the Tail mesh, Light starts with the Hat on, Quest has no UV tile discard
+    let light = variant.is_some();
+    let hat_on = variant == Some("Light");
+    let mobile = variant == Some("Quest");
     let face = if light { "Body_Light" } else { "Body" };
     let renderer = format!("{face}|SkinnedMeshRenderer");
     let mut objects = json!({"Hat": false, "Body_Light": light});
@@ -489,15 +570,21 @@ fn prefab_expectation(
         json!({"object": "Hips", "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBoneCollider", "properties": {
             "shapeType": 0, "radius": 0.12, "position": [0.0, 0.02, -0.05],
         }}),
-        json!({"object": "", "type": "VF.Model.VRCFury", "properties": {
-            "*.name": "Blink", "*.blendShape": "Blink", "*.renderer": renderer, "*.saved": true,
-            "*.propertyName": "_UDIMDiscardRow0_1", "*.renderer2": format!("{face}|GameObject"),
-        }}),
+        if mobile {
+            json!({"object": "", "type": "VF.Model.VRCFury", "properties": {
+                "*.name": "Blink", "*.blendShape": "Blink", "*.renderer": renderer, "*.saved": true,
+            }})
+        } else {
+            json!({"object": "", "type": "VF.Model.VRCFury", "properties": {
+                "*.name": "Blink", "*.blendShape": "Blink", "*.renderer": renderer, "*.saved": true,
+                "*.propertyName": "_UDIMDiscardRow0_1", "*.renderer2": format!("{face}|GameObject"),
+            }})
+        },
         json!({"object": "", "type": "VF.Model.VRCFury", "properties": {
             "*.name": "Face/Smile", "*.slider": true, "*.defaultSliderValue": 0.25, "*.renderer": renderer,
         }}),
         json!({"object": "", "type": "VF.Model.VRCFury", "properties": {
-            "*.name": "Clothes/Hat", "*.defaultOn": light, "*.obj": "Hat|GameObject", "*.mode": 0,
+            "*.name": "Clothes/Hat", "*.defaultOn": hat_on, "*.obj": "Hat|GameObject", "*.mode": 0,
         }}),
     ];
     if !light {
@@ -516,6 +603,7 @@ fn prefab_expectation(
         "removed": if light { json!(["Body", "Tail_mesh"]) } else { json!([]) },
         "weights": {face: {"Blink": 100.0, "Smile": 0.0}},
         "materials": materials,
+        "mobile": mobile,
         "components": components,
         "componentCounts": {
             "VF.Model.VRCFury": if light { 3 } else { 4 },
@@ -537,6 +625,10 @@ fn texture_expectation(path: String, guid: UnityGuid, t: &TextureImport) -> serd
         "streamingMipmaps": true,
         "crunchedCompression": false,
         "isReadable": false,
+        "android": t.android_max_size.map(|size| json!({
+            "maxTextureSize": size,
+            "format": "ASTC_6x6",
+        })),
     })
 }
 

@@ -19,7 +19,10 @@ mod texture;
 pub use humanoid::{Finger, HumanBone, HumanoidMap, Limb, Side, map_humanoid};
 pub use model::{MODEL_AVATAR_FILE_ID, MODEL_PREFAB_FILE_ID, ModelImport, Rig, model_meta};
 pub use skeleton::{SkeletonBone, rest_pose};
-pub use texture::{TextureImport, TextureKind, texture_meta, unity_max_size};
+pub use texture::{
+    ANDROID_FORMAT_ASTC_6X6, TextureImport, TextureKind, android_max_size, texture_meta,
+    unity_max_size,
+};
 
 /// A YAML scalar for a name the user controls (bone names): plain when that reads back as the same string,
 /// otherwise double-quoted with escapes (non-ASCII as `\u`, which Unity reads like any YAML parser).

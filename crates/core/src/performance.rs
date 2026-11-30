@@ -1,8 +1,10 @@
-//! VRChat Avatar Performance Rank estimate, PC (task 020, doc/generation.md, performance rank).
+//! VRChat Avatar Performance Rank estimate, PC (task 020) and mobile for Quest variants (task 032;
+//! doc/generation.md, performance rank).
 //!
 //! Pure Rust on the derived data, the config and the texture repacking plan: what the Unity prefab of the base
 //! avatar or a variant will hold (every mesh and copy in its hierarchy, disabled ones included, as the SDK counts
-//! them), each stat ranked against VRChat's PC limits ([`Stat::limits`]); the overall rank is the worst stat's.
+//! them), each stat ranked against VRChat's PC limits ([`Stat::limits`]), or the mobile ones for a Quest variant
+//! ([`Stat::mobile_limits`]); the overall rank is the worst stat's.
 //! Checked against the SDK's own numbers for the reference avatar (`tests/performance_reference.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::config::{AvatarConfig, Platform, Variant};
 use crate::derived::{DerivedData, Mesh, TextureImage, TextureRole};
 use crate::textures::repack::{FileJob, Layout, Plan, Shader};
-use crate::unity::meta::unity_max_size;
+use crate::unity::meta::{android_max_size, unity_max_size};
 
 /// One performance rank, best first (`Ord`: a worse rank is greater).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -118,13 +120,53 @@ impl Stat {
         }
     }
 
-    /// The rank of a value: the best rank whose limit it does not go above.
-    pub fn rank(self, value: u64) -> Rank {
-        self.limits()
-            .iter()
-            .position(|l| value <= *l)
-            .map_or(Rank::VeryPoor, |i| Rank::ALL[i])
+    /// The highest value of Excellent, Good, Medium and Poor on mobile (Android, Quest; the page's "Mobile
+    /// Limits", same page and date as [`Stat::limits`]). Above Poor the avatar is Very Poor; for the PhysBone stats
+    /// that is also VRChat's hard limit: above it every PhysBone of the avatar is removed on mobile.
+    pub fn mobile_limits(self) -> [u64; 4] {
+        match self {
+            Stat::Triangles => [7_500, 10_000, 15_000, 20_000],
+            Stat::TextureMemory => [10 * MIB, 18 * MIB, 25 * MIB, 40 * MIB],
+            Stat::SkinnedMeshes => [1, 1, 2, 2],
+            Stat::BasicMeshes => [1, 1, 2, 2],
+            Stat::MaterialSlots => [1, 1, 2, 4],
+            Stat::PhysBoneComponents => [0, 4, 6, 8],
+            Stat::PhysBoneTransforms => [0, 16, 32, 64],
+            Stat::PhysBoneColliders => [0, 4, 8, 16],
+            Stat::PhysBoneCollisionChecks => [0, 16, 32, 64],
+            Stat::Animators => [1, 1, 1, 2],
+            Stat::Bones => [75, 90, 150, 150],
+        }
     }
+
+    /// Whether going above Poor removes something on mobile instead of only ranking the avatar Very Poor:
+    /// the PhysBone stats (all PhysBones are removed).
+    pub fn mobile_hard_limit(self) -> bool {
+        matches!(
+            self,
+            Stat::PhysBoneComponents
+                | Stat::PhysBoneTransforms
+                | Stat::PhysBoneColliders
+                | Stat::PhysBoneCollisionChecks
+        )
+    }
+
+    /// The rank of a value on PC: the best rank whose limit it does not go above.
+    pub fn rank(self, value: u64) -> Rank {
+        rank_in(self.limits(), value)
+    }
+
+    /// The rank of a value on mobile.
+    pub fn mobile_rank(self, value: u64) -> Rank {
+        rank_in(self.mobile_limits(), value)
+    }
+}
+
+fn rank_in(limits: [u64; 4], value: u64) -> Rank {
+    limits
+        .iter()
+        .position(|l| value <= *l)
+        .map_or(Rank::VeryPoor, |i| Rank::ALL[i])
 }
 
 /// One stat of an estimate.
@@ -146,6 +188,8 @@ pub struct Estimate {
     pub stats: Vec<StatValue>,
     /// The overall rank: the worst stat's.
     pub rank: Rank,
+    /// Ranked against the mobile limits (a Quest variant).
+    pub mobile: bool,
 }
 
 impl Estimate {
@@ -258,7 +302,8 @@ pub fn unity_meshes(
 }
 
 /// The estimate for the Unity (VRChat PC) output of the base avatar (`variant` none) or a variant. `plan` is
-/// the texture repacking plan of the config (`textures::repack::plan`).
+/// the texture repacking plan of the config (`textures::repack::plan`). A Quest variant is ranked against the
+/// mobile limits, with the texture memory of its Quest materials as Android imports them.
 pub fn estimate(
     derived: &DerivedData,
     config: &AvatarConfig,
@@ -267,6 +312,7 @@ pub fn estimate(
 ) -> Estimate {
     let meshes = unity_meshes(derived, config, variant);
     let baked = config.baked(Platform::Unity, variant);
+    let mobile = variant.is_some_and(|v| v.quest);
     let mut values: BTreeMap<Stat, (u64, bool)> = BTreeMap::new();
     let mut set = |s: Stat, v: u64, estimate: bool| {
         values.insert(s, (v, estimate));
@@ -304,7 +350,11 @@ pub fn estimate(
     }
     set(
         Stat::TextureMemory,
-        texture_memory(derived, config, plan, &materials),
+        if mobile {
+            quest_texture_memory(derived, config, plan, &materials)
+        } else {
+            texture_memory(derived, config, plan, &materials)
+        },
         true,
     );
 
@@ -373,7 +423,11 @@ pub fn estimate(
             StatValue {
                 stat: *s,
                 value,
-                rank: s.rank(value),
+                rank: if mobile {
+                    s.mobile_rank(value)
+                } else {
+                    s.rank(value)
+                },
                 estimate,
             }
         })
@@ -383,7 +437,11 @@ pub fn estimate(
         .map(|s| s.rank)
         .max()
         .unwrap_or(Rank::Excellent);
-    Estimate { stats, rank }
+    Estimate {
+        stats,
+        rank,
+        mobile,
+    }
 }
 
 /// Texture memory of the Poiyomi materials `materials` (each written file once), plus Poiyomi's own default
@@ -419,6 +477,81 @@ fn texture_memory(
             .sum::<u64>()
 }
 
+/// Texture memory of the Quest materials of `materials` (`unity::quest`: the Poiyomi files of the slots Toon
+/// Standard takes over, each once), as Android imports them: the Android max size (`questMaxSize`), ASTC 6x6
+/// (16 bytes per 6 x 6 block, with or without alpha), full mip chain. The shader's shadow ramp (256 x 32, a few
+/// KB) is not counted.
+fn quest_texture_memory(
+    derived: &DerivedData,
+    config: &AvatarConfig,
+    plan: &Plan,
+    materials: &BTreeSet<&str>,
+) -> u64 {
+    let files: BTreeSet<&str> = plan
+        .materials
+        .iter()
+        .filter(|m| m.shader == Shader::Poiyomi && materials.contains(m.material.as_str()))
+        .flat_map(|m| {
+            m.slots
+                .iter()
+                .filter(|(s, _)| crate::unity::quest::carries_over(**s))
+                .map(|(_, f)| f.as_str())
+        })
+        .collect();
+    let images = images_by_path(derived);
+    plan.files
+        .iter()
+        .filter(|f| files.contains(f.file_name.as_str()))
+        .map(|f| {
+            let (w, h) = file_size(f, &images);
+            let max = unity_max_size(&config.textures.output, &f.file_name);
+            let max = android_max_size(&config.textures.output, max);
+            astc_bytes(w, h, max, 6)
+        })
+        .sum()
+}
+
+/// The largest source's size of a file.
+fn file_size(file: &FileJob, images: &BTreeMap<&str, &TextureImage>) -> (u32, u32) {
+    let sources: Vec<&TextureImage> = file
+        .sources
+        .values()
+        .filter_map(|p| images.get(p.as_str()).copied())
+        .collect();
+    (
+        sources.iter().map(|i| i.width).max().unwrap_or(0),
+        sources.iter().map(|i| i.height).max().unwrap_or(0),
+    )
+}
+
+/// Bytes of an ASTC texture (`block` x `block` pixels per 16 bytes) with every mip level, after Unity's
+/// power-of-two and max-size scaling.
+pub fn astc_bytes(width: u32, height: u32, max_size: u32, block: u32) -> u64 {
+    if width == 0 || height == 0 {
+        return 0;
+    }
+    let (mut w, mut h) = scaled(width, height, max_size);
+    let mut total = 0;
+    loop {
+        total += u64::from(w.div_ceil(block)) * u64::from(h.div_ceil(block)) * 16;
+        if w == 1 && h == 1 {
+            return total;
+        }
+        w = (w / 2).max(1);
+        h = (h / 2).max(1);
+    }
+}
+
+/// Unity's import size: each side to the nearest power of two, then halved until it fits the max size.
+fn scaled(width: u32, height: u32, max_size: u32) -> (u32, u32) {
+    let (mut w, mut h) = (nearest_power_of_two(width), nearest_power_of_two(height));
+    while w.max(h) > max_size {
+        w = (w / 2).max(1);
+        h = (h / 2).max(1);
+    }
+    (w, h)
+}
+
 fn images_by_path(derived: &DerivedData) -> BTreeMap<&str, &TextureImage> {
     let mut out = BTreeMap::new();
     for s in &derived.texture_sets {
@@ -436,13 +569,7 @@ fn images_by_path(derived: &DerivedData) -> BTreeMap<&str, &TextureImage> {
 /// size, each side to the nearest power of two (`nPOTScale: ToNearest`), scaled down to the max size, full mip
 /// chain, compressed with 4 x 4 blocks of 8 bytes (DXT1: no alpha) or 16 bytes (DXT5: alpha used, normal maps).
 fn file_memory(file: &FileJob, images: &BTreeMap<&str, &TextureImage>, max_size: u32) -> u64 {
-    let sources: Vec<&TextureImage> = file
-        .sources
-        .values()
-        .filter_map(|p| images.get(p.as_str()).copied())
-        .collect();
-    let w = sources.iter().map(|i| i.width).max().unwrap_or(0);
-    let h = sources.iter().map(|i| i.height).max().unwrap_or(0);
+    let (w, h) = file_size(file, images);
     if w == 0 || h == 0 {
         return 0;
     }
@@ -481,11 +608,7 @@ fn nearest_power_of_two(v: u32) -> u32 {
 
 /// Bytes of a block-compressed texture with every mip level, after Unity's power-of-two and max-size scaling.
 pub fn compressed_bytes(width: u32, height: u32, max_size: u32, block_bytes: u64) -> u64 {
-    let (mut w, mut h) = (nearest_power_of_two(width), nearest_power_of_two(height));
-    while w.max(h) > max_size {
-        w = (w / 2).max(1);
-        h = (h / 2).max(1);
-    }
+    let (mut w, mut h) = scaled(width, height, max_size);
     let mut total = 0;
     loop {
         total += u64::from(w.div_ceil(4)) * u64::from(h.div_ceil(4)) * block_bytes;

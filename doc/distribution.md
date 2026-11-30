@@ -58,3 +58,13 @@ Assessment: medium effort, mostly reusing existing parts. Could be added as a va
     - limits: much stricter triangles, materials, texture memory and PhysBones; the UI shows which ones fail
     - unity: the same `.unitypackage` contains the Quest prefab variant; the user switches the project to Android to upload it (VRChat expects PC and Quest from the same project)
 - the shader list and limits must be checked against the VRChat docs when this is picked up
+- **built in task 032** (checked against creators.vrchat.com on 2026-11-30: "Performance Ranks", updated
+  2026-10-21; "Android Content Limitations", updated 2025-10-08; "Quest Content Optimization", updated 2026-10-07):
+  a variant type (doc/config.md, Quest variants) with VRChat's `Toon Standard` mobile shader (doc/unity_formats.md,
+  Quest materials), the mobile rank limits (doc/generation.md, performance rank), the textures' Android override
+  (doc/app_control.md, import settings) and a decimation preset of about 10 000 triangles. Allowed avatar shaders
+  on Android are the SDK's `VRChat/Mobile` ones only (Toon Standard, Standard Lite, Bumped Diffuse, Bumped Mapped
+  Specular, Diffuse, Matcap Lit, Toon Lit, Particles Additive / Multiply; Toon Standard's outline version is PC
+  only). Limits to keep in mind: an avatar above 10 MB after build compression can't be uploaded or worn on
+  Android (5-8 MB advised; not estimated by the app); above the Poor PhysBone / contact / constraint limits all of
+  them are removed; Poor and Very Poor avatars are hidden by default on mobile
