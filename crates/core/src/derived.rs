@@ -346,7 +346,11 @@ pub struct TextureImage {
 
 /// Where a texture set came from.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum TextureSetSource {
     /// A Painter project's texture set.
     Painter {
@@ -507,7 +511,11 @@ pub struct Warning {
 
 /// The thing a warning is about.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Subject {
     /// A mesh.
     Mesh {
