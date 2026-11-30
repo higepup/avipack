@@ -402,6 +402,16 @@ def checks(report, expected, previous):
             tex = t.get("texture") or {}
             check(f"texture {os.path.basename(et['path'])} size <= max",
                   max(tex.get("width", 0), tex.get("height", 0)) <= et["maxTextureSize"], tex)
+            if et.get("android"):
+                # Quest variants (task 032): the Android override, and on Android the texture as imported
+                ea, got = et["android"], imp.get("android") or {}
+                check(f"texture {os.path.basename(et['path'])} android override",
+                      got.get("overridden") is True and got.get("maxTextureSize") == ea["maxTextureSize"]
+                      and got.get("format") == ea["format"], {"expected": ea, "got": got})
+                if report.get("buildTarget") == "Android":
+                    check(f"texture {os.path.basename(et['path'])} android import",
+                          max(tex.get("width", 0), tex.get("height", 0)) <= ea["maxTextureSize"]
+                          and "ASTC" in str(tex.get("format")) and "6x6" in str(tex.get("format")), tex)
 
         mats = {m["path"]: m for m in report.get("materials", [])}
         for em in expected.get("materials", []):
@@ -559,6 +569,14 @@ def build_checks(builds, expected, check):
         # VRCFuryTest is VRCFury's own mark on a built copy
         left = [t for t in b.get("remaining", []) if t.startswith("VF.Model.") and t != "VF.Model.VRCFuryTest"]
         check(f"build {name} no VRCFury components left", not left, left)
+        if ep.get("mobile"):
+            # a Quest variant: Android takes only VRChat's mobile shaders on avatars
+            other = sorted({s for r in b.get("renderers", []) for s in r.get("shaders") or []
+                            if s is None or not s.startswith("VRChat/Mobile/")}, key=str)
+            check(f"build {name} only mobile shaders", not other, other)
+            # the dialog the build shows for PC shaders on Android (cancelled in batchmode, so not an error above)
+            invalid = [e["message"][:200] for e in b["errors"] if "Invalid Mobile Materials" in e["message"]]
+            check(f"build {name} no invalid mobile materials", not invalid, invalid)
 
 
 def main():
@@ -583,6 +601,9 @@ def main():
     ap.add_argument("--build", action="store_true",
                     help="also run the upload's preprocessing (VRCFury, Thry, the SDK) on a copy of every avatar "
                          "prefab and report what it made (task 019)")
+    ap.add_argument("--android", action="store_true",
+                    help="open the copy with the Android build target (Quest variants, task 032; the first run "
+                         "reimports every asset for Android)")
     ap.add_argument("--timeout", type=int, default=3600)
     a = ap.parse_args()
 
@@ -612,6 +633,8 @@ def main():
         print(f"the copy is a {before} project: Unity {ed_version} upgrades it on this open", file=sys.stderr)
     if a.build:
         extra = list(extra) + ["-avipackBuild", "1"]
+    if a.android:
+        extra = list(extra) + ["-buildTarget", "Android"]
     code = run_unity(unity, copy, a.package, raw, a.root, log, a.timeout, extra)
     errors = compile_errors(log)
     if not os.path.exists(raw):

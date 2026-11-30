@@ -681,6 +681,10 @@ pub struct Variant {
     /// Produce this variant for Resonite (only when the project's targets have Resonite).
     #[serde(default = "yes")]
     pub resonite: bool,
+    /// A Quest (Android) variant: Unity only, VRChat's mobile materials instead of Poiyomi, ranked against
+    /// VRChat's mobile limits (doc/config.md, Quest variants).
+    #[serde(default)]
+    pub quest: bool,
 }
 
 impl Variant {
@@ -694,7 +698,8 @@ impl Variant {
     pub fn wants(&self, platform: Platform) -> bool {
         match platform {
             Platform::Unity => self.unity,
-            Platform::Resonite => self.resonite,
+            // a Quest variant is a Unity prefab variant only
+            Platform::Resonite => self.resonite && !self.quest,
         }
     }
 }
@@ -885,6 +890,9 @@ pub struct TextureOutput {
     pub unity_max_size_per_texture: BTreeMap<String, u32>,
     /// Also write the loose PNG textures (and FBX) to the output folder.
     pub write_loose_files: bool,
+    /// Unity import max size of every texture when the project is built for Android (Quest variants): the
+    /// textures' Android override, written only when a Quest variant is built.
+    pub quest_max_size: u32,
 }
 
 impl Default for TextureOutput {
@@ -893,6 +901,7 @@ impl Default for TextureOutput {
             unity_max_size: 2048,
             unity_max_size_per_texture: BTreeMap::new(),
             write_loose_files: false,
+            quest_max_size: 1024,
         }
     }
 }

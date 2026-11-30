@@ -56,6 +56,13 @@ Code: `avipack_core::unity::meta` (`model`, `texture`, `humanoid`).
 - rig: humanoid with the bone mapping (`humanDescription.human`, default limits), and the rest pose in `humanDescription.skeleton` (`meta::rest_pose`, from the export's bone rest matrices: `<file name>(Clone)`, the armature with the FBX axis conversion of -90° about X, every bone relative to its parent, all mirrored on X into Unity's space). Found in 2022.3: an empty skeleton fails the avatar (`Transform 'Armature' not found in HumanDescription`); names with identity poses give a "valid" humanoid with a broken reference pose; the model's own rest pose gives Unity's T-pose muscles. Mesh objects need not be listed. The check compares every skeleton entry with the transforms Unity imported (1e-4). A rig that can't be mapped imports as Generic (avatar from this model) with warnings; no armature: no rig
 - humanoid mapping from bone names only: side and rig prefixes (`mixamorig:`, `J_Bip_C_`, `ValveBiped.Bip01_`, `DEF-`) removed, then known names per bone (Unity/VRM, Mixamo, Unreal, Rigify, MMD/Cats); numbered spine bones in a chain fill Spine, Chest, UpperChest; fingers by number (first three) or proximal/intermediate/distal; then checked against Unity's bone hierarchy. A required bone missing, matched by several bones or not below its parent leaves the rig unmapped; an optional one is left out (info). Warnings: `warn-humanoid-*`, `warn-model-no-armature` in `locales/en/unity.ftl`
 - textures: sRGB for base colour and emission, linear for data maps, texture type Normal map for normals (DirectX maps are flipped when repacked), max size from the config (per file, else for all, 2048) rounded down to Unity's powers of two (32-16384), mipmaps with streaming (the VRChat SDK asks for it), compression Normal quality with the automatic format, no crunch, alpha is transparency for a base colour map whose alpha is used
+- Android override (task 032, only when a Quest variant is built for Unity): every texture's `platformSettings`
+  gets a second entry `buildTarget: Android`, `overridden: 1`, `maxTextureSize` = `textures.output.questMaxSize`
+  (default 1024, VRChat's advice for Quest; rounded down to a Unity size and never above the texture's own max size),
+  `textureFormat: 50` (ASTC 6x6, `ANDROID_FORMAT_ASTC_6X6`; with Unity's automatic format the result would depend
+  on the project's Android texture compression setting), compression Normal quality, no crunch. PC builds keep
+  using the default platform entry, so one package and one project serve both: the user switches the project to
+  Android to upload the Quest variant, as VRChat expects PC and Quest from the same project
 
 ## finding the apps and running scripts
 Code: `avipack_core::tools` (task 004).

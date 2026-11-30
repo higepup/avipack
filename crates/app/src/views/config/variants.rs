@@ -198,6 +198,20 @@ pub fn remove_unused_copies(config: &mut AvatarConfig) {
     }
 }
 
+/// Makes variant `index` a Quest variant: Unity only, every mesh it keeps decimated to Quest's triangle target
+/// (`avipack_core::quest::apply_preset`, copies named as this editor names them). Without a model only the flag.
+pub fn set_quest(
+    config: &mut AvatarConfig,
+    model: Option<&avipack_core::derived::ModelData>,
+    index: usize,
+) {
+    match model {
+        Some(m) => avipack_core::quest::apply_preset(config, m, index),
+        None => config.variants[index].quest = true,
+    }
+    remove_unused_copies(config);
+}
+
 /// A new variant: removes every copy that is off in the Base (so no other variant's copy sits hidden in it).
 pub fn new_variant(config: &AvatarConfig, name: String) -> Variant {
     Variant {
@@ -211,6 +225,7 @@ pub fn new_variant(config: &AvatarConfig, name: String) -> Variant {
         toggle_defaults: BTreeMap::new(),
         unity: true,
         resonite: true,
+        quest: false,
     }
 }
 
@@ -479,6 +494,7 @@ fn ratio_slider(ui: &mut egui::Ui, c: &Ctx, ratio: &mut f32) -> egui::Response {
 fn variant_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, index: usize) -> bool {
     let names: Vec<String> = config.variants.iter().map(|v| v.name.clone()).collect();
     let toggles = toggle_rows(config);
+    let mut quest_changed = None;
     let delete = {
         let variant = &mut config.variants[index];
         let r = Section::new(variant.name.clone())
@@ -507,13 +523,15 @@ fn variant_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, index: usiz
                         ui.end_row();
                         c.label(ui, "config-built-for");
                         ui.vertical(|ui| {
+                            let quest_only =
+                                variant.quest.then(|| c.tr("config-variant-quest-resonite"));
                             made_for(
                                 ui,
                                 c,
                                 &mut variant.unity,
                                 &mut variant.resonite,
                                 false,
-                                [None, None],
+                                [None, quest_only],
                             );
                             if !c.targets.platforms().any(|p| variant.wants(p)) {
                                 ui.colored_label(
@@ -523,10 +541,33 @@ fn variant_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, index: usiz
                             }
                         });
                         ui.end_row();
+                        if c.unity() {
+                            let l = c.label(ui, "config-variant-quest");
+                            ui.horizontal(|ui| {
+                                let mut quest = variant.quest;
+                                if widgets::checkbox(
+                                    ui,
+                                    &mut quest,
+                                    c.tr("config-variant-quest-check"),
+                                )
+                                .labelled_by(l.id)
+                                .changed()
+                                {
+                                    quest_changed = Some(quest);
+                                }
+                                widgets::tip(ui, c.tr("config-variant-quest-hint"));
+                            });
+                            ui.end_row();
+                        }
                     });
             });
         r.action_clicked
     };
+    match quest_changed {
+        Some(true) => set_quest(config, c.model(), index),
+        Some(false) => config.variants[index].quest = false,
+        None => {}
+    }
     c.gap(ui);
     if let Some(model) = c.model() {
         Section::new(c.tr("config-meshes-heading"))
@@ -730,6 +771,43 @@ mod tests {
         // Unchanged again.
         set_variant_mode(&mut c, 0, "Body", VariantMode::Unchanged);
         assert!(c.variants[0].removed.is_empty());
+    }
+
+    #[test]
+    fn a_quest_variant_gets_decimated_copies_the_editor_shows() {
+        use avipack_core::derived::{Mesh, ModelData, ModelKind};
+        let mesh = |name: &str, triangles| Mesh {
+            name: name.into(),
+            parent: None,
+            hidden: false,
+            material_slots: vec![],
+            shape_keys: vec![],
+            uv_layers: vec![],
+            vertices: 0,
+            triangles,
+        };
+        let model = ModelData {
+            kind: ModelKind::Blend,
+            armature: None,
+            meshes: vec![mesh("Body", 40_000)],
+            materials: vec![],
+            skipped_objects: vec![],
+        };
+        let mut c = config();
+        set_quest(&mut c, Some(&model), 1);
+        assert!(c.variants[1].quest);
+        assert!(!c.variants[1].wants(Platform::Resonite));
+        // the preset's copy reads as Decimated in the editor, at a quarter of Body
+        assert_eq!(variant_mode(&c, 1, "Body"), (VariantMode::Decimated, 0.25));
+        assert_eq!(variant_mode(&c, 0, "Body").0, VariantMode::Unchanged);
+        assert!(!c.variants[0].keeps("Body_No hair"));
+        // turning it off keeps the copies (the user may still want them)
+        c.variants[1].quest = false;
+        assert_eq!(c.clones.len(), 1);
+        // without a model only the flag
+        let mut c = config();
+        set_quest(&mut c, None, 0);
+        assert!(c.variants[0].quest && c.clones.is_empty());
     }
 
     #[test]

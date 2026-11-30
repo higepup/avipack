@@ -8,6 +8,7 @@ fn variant(name: &str, resonite: bool) -> Variant {
         toggle_defaults: Default::default(),
         unity: true,
         resonite,
+        quest: false,
     }
 }
 

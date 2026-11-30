@@ -30,8 +30,22 @@ Choices made where the docs left things open (change freely, the schema follows 
     - "Reset avatar setup…" (was "Start over") keeps `targets` and `ownToggles`: they are choices, not guesses
 - warnings of a platform that is off are not shown (`targets::warning_platform`, by code: no subject is platform-specific). Unity: `warn-unity-*`, `warn-no-unity-project`, `warn-humanoid-*`, `warn-model-no-armature`, `warn-uv-discard-*`, `warn-export-uv-discard`, and the rules' Avatar Descriptor notes (visemes, duplicate viseme / eyelid keys, eye bones, view position). Resonite: `warn-resonite-*` (the package writer's, task 023). The PhysBone notes stay: the chains are used by both
 - the base avatar is not a variant; a variant lists what it **removes** (`removed`: meshes and clones), its toggle start states, and whether it is built for Unity and/or Resonite. Decided 2026-11-28 (task 033) instead of shown/hidden overrides: a removed mesh is gone from the variant completely (not in its Resonite package, removed from its Unity prefab variant, see app_control.md, prefab variants), so it costs nothing in the variant's performance rank. A kept clone whose source the variant removes is shown in its place and takes over the source's toggle actions (same shape keys and material slots); any other kept clone keeps its base state (`enabled`). `AvatarConfig::clone_shown` gives the rule. Toggle actions on a removed mesh do nothing in that variant (019 / 023 leave them out). No format migration: nothing had shipped, `formatVersion` stays 1 and the old `meshes` map is an unknown field
+- **Quest variants** (task 032, code `avipack_core::quest`): `quest: true` on a variant (default false, so older
+  files read unchanged) makes it a Quest (Android) variant: built for Unity only (`Variant::wants(Resonite)` is
+  false whatever `resonite` says), a prefab variant of the same Base in the same `.unitypackage`, with VRChat's mobile
+  materials on every renderer slot (unity_formats.md, Quest materials) and ranked against VRChat's mobile limits
+  (generation.md, performance rank). `AvatarConfig::builds_quest` (a Quest variant built for Unity) switches on the
+  Quest materials and the textures' Android override (`textures.output.questMaxSize`, default 1024; app_control.md,
+  import settings). The heavier decimation default is `quest::apply_preset`, applied when the UI turns a variant
+  into a Quest variant: every mesh the variant keeps (after the Base's decimation) is replaced by a copy
+  `<mesh>_<variant>` (off in the Base, removed by every other variant, as the variants editor makes them) so the
+  variant has about 10 000 triangles (`TRIANGLE_TARGET`, VRChat's mobile Good limit and its "under 10 000" advice);
+  copies the variant already shows count towards it and are left alone; nothing is decimated under the target. Not
+  done: merging meshes or materials (mobile Excellent / Good allow one skinned mesh and one material slot; the rank
+  shows it), trimming PhysBones to the mobile limits (above Poor VRChat removes every PhysBone on mobile; the rank
+  shows it)
 - physbones: chains (root bone, ignored bones, kind, origin, PhysBone values) and named colliders the chains refer to
-- texture overrides per material: a texture set, single maps by role, or no textures. Output: Unity max size for all (2048) and per output file, and whether to write the loose files
+- texture overrides per material: a texture set, single maps by role, or no textures. Output: Unity max size for all (2048) and per output file, the Android max size for Quest variants (`questMaxSize`, 1024), and whether to write the loose files
 - Resonite shader: one for all materials plus per-material overrides
 - Resonite context menu: `resonite.menuPageSize`, the most buttons one menu shows, its back button included (default 8, at least 3; doc/mapping.md, toggles)
 - derived warnings hold a Fluent key, its arguments and the thing they are about, never display text

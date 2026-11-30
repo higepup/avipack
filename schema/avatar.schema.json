@@ -87,6 +87,7 @@
       "default": {
         "assignments": {},
         "output": {
+          "questMaxSize": 1024,
           "unityMaxSize": 2048,
           "unityMaxSizePerTexture": {},
           "writeLooseFiles": false
@@ -922,6 +923,7 @@
           "description": "Output settings.",
           "$ref": "#/$defs/TextureOutput",
           "default": {
+            "questMaxSize": 1024,
             "unityMaxSize": 2048,
             "unityMaxSizePerTexture": {},
             "writeLooseFiles": false
@@ -934,6 +936,13 @@
       "description": "Texture output settings.",
       "type": "object",
       "properties": {
+        "questMaxSize": {
+          "description": "Unity import max size of every texture when the project is built for Android (Quest variants): the\ntextures' Android override, written only when a Quest variant is built.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 1024,
+          "minimum": 0
+        },
         "unityMaxSize": {
           "description": "Unity import max size for every texture, in pixels.",
           "type": "integer",
@@ -1119,6 +1128,11 @@
         "name": {
           "description": "Variant name (prefab / package name), unique.",
           "type": "string"
+        },
+        "quest": {
+          "description": "A Quest (Android) variant: Unity only, VRChat's mobile materials instead of Poiyomi, ranked against\nVRChat's mobile limits (doc/config.md, Quest variants).",
+          "type": "boolean",
+          "default": false
         },
         "removed": {
           "description": "Meshes and clones removed from this variant: they are gone from it completely (not in its Resonite\npackage, removed from the Unity prefab variant). A clone whose source is removed is shown in its place.",

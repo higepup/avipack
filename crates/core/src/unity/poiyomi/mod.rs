@@ -519,12 +519,16 @@ pub fn add_to_package(
             path: out.path.clone(),
             source,
         })?;
-        let import = TextureImport::new(
+        let mut import = TextureImport::new(
             out.layout.role(),
             &out.file_name,
             &config.textures.output,
             out.alpha_used,
         );
+        if config.builds_quest() {
+            // the Quest materials (`unity::quest`) use the same files
+            import = import.with_android(&config.textures.output);
+        }
         let guid = pkg.add_asset(
             &format!("{TEXTURES_FOLDER}/{}", out.file_name),
             bytes,

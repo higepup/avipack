@@ -142,6 +142,7 @@ fn full_generation() {
         toggle_defaults: BTreeMap::new(),
         unity: true,
         resonite: true,
+        quest: false,
     });
     config.textures.output.write_loose_files = true;
 

@@ -88,7 +88,8 @@ Code: `avipack_core::textures::repack` (`plan`, `run`; pixel rules in `repack/pi
 - input: the assignment with the user's overrides (`assign::assign(derived, &config.textures)`, run by `plan`),
   i.e. per material role -> image path of loose files and Painter export maps (raw `userN` channels with the role
   the assignment step gave them). Inputs are only read
-- per material and target shader: Unity gets Poiyomi Toon, Resonite the material's shader (`resonite.materialShaders`,
+- per material and target shader: Unity gets Poiyomi Toon (Quest variants reuse its files for VRChat's Toon
+  Standard, unity_formats.md, Quest materials: no extra files), Resonite the material's shader (`resonite.materialShaders`,
   else `resonite.shader`). A platform that is not a target (`config.targets`) gets no slots and no files
 - output: PNG files in `<project cache>/textures/` (`repack::cache_dir`), emptied at the start of each run, named
   `<material>_<layout>.png` (file-system safe, unique; these are the names `unityMaxSizePerTexture` keys on).
@@ -134,7 +135,8 @@ Code: `avipack_core::textures::repack` (`plan`, `run`; pixel rules in `repack/pi
   PBS Metallic, PBS Specular), DirectX normals, roughness, 16-bit and EXR, scaling, overrides, targets, cancel
 ## performance rank
 Code: `avipack_core::performance` (`estimate`, `unity_meshes`), task 020. Pure Rust on the derived data, the config
-and the texture repacking plan (`repack::plan`), recomputed when shown, never stored. VRChat PC only (Quest: 032).
+and the texture repacking plan (`repack::plan`), recomputed when shown, never stored. VRChat PC, and mobile for a
+Quest variant (task 032, below).
 - limits: VRChat's "Performance Ranks" page, creators.vrchat.com/avatars/avatar-performance-ranking-system ("Last
   updated on Oct 21, 2026", read 2026-11-29), PC table, shipped in `Stat::limits`. A value above a rank's limit
   moves to the next rank, above Poor is Very Poor; the overall rank is the worst stat's, and the stats with that rank
@@ -168,6 +170,14 @@ and the texture repacking plan (`repack::plan`), recomputed when shown, never st
   by 2), texture memory within 0.01 MB (the SDK's Profiler sizes add a few hundred
   bytes per texture). Found there: disabled meshes count (Hat is off), all 26 bones are in every renderer, the Tail
   chain (Tail, Tail.001; Tail.002 ignored) is 2 transforms with 2 colliders and 2 collision checks
+- **Quest variants** (task 032): the same stats, ranked against the page's "Mobile Limits" (`Stat::mobile_limits`,
+  same page and date; `Estimate::mobile`). The UI labels it "Rank (Quest)". Texture memory: the files of the slots
+  the Quest materials take over (base colour, normal, metallic, emission, occlusion; unity_formats.md, Quest
+  materials), each once, as Android imports them: the Android max size (`questMaxSize`, never above the PC max size),
+  ASTC 6x6 (16 bytes per 6 x 6 block, alpha or not), full mip chain; no Poiyomi default textures (Toon Standard's
+  shadow ramp, 256 x 32, is not counted). Above Poor on a PhysBone stat VRChat removes every PhysBone on mobile
+  (`Stat::mobile_hard_limit`). Not checked against the SDK's mobile numbers yet (`performance_check.py` runs the PC
+  stats)
 
 ## avatar setup
 - unity: the avatar descriptor is set up automatically, nothing for the user to configure:

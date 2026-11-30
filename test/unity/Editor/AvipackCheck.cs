@@ -236,6 +236,7 @@ namespace AvipackCheck
             return Obj(
                 "formatVersion", FormatVersion,
                 "unityVersion", Application.unityVersion,
+                "buildTarget", EditorUserBuildSettings.activeBuildTarget.ToString(),
                 "root", root,
                 "assets", assets,
                 "duplicates", Duplicates(paths),
@@ -372,6 +373,7 @@ namespace AvipackCheck
         {
             var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             var p = ti.GetDefaultPlatformTextureSettings();
+            var android = ti.GetPlatformTextureSettings("Android");
             return Obj(
                 "path", path, "guid", guid,
                 "importer", Obj(
@@ -390,7 +392,9 @@ namespace AvipackCheck
                     "filterMode", ti.filterMode.ToString(),
                     "npotScale", ti.npotScale.ToString(),
                     "defaultPlatform", Obj("maxTextureSize", p.maxTextureSize, "format", p.format.ToString(),
-                        "textureCompression", p.textureCompression.ToString(), "overridden", p.overridden)),
+                        "textureCompression", p.textureCompression.ToString(), "overridden", p.overridden),
+                    "android", Obj("maxTextureSize", android.maxTextureSize, "format", android.format.ToString(),
+                        "overridden", android.overridden)),
                 "texture", tex == null ? null : Obj(
                     "width", tex.width, "height", tex.height, "format", tex.format.ToString(),
                     "graphicsFormat", tex.graphicsFormat.ToString(), "mipmapCount", tex.mipmapCount));

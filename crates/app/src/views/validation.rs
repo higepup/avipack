@@ -331,7 +331,12 @@ fn variant_box(
 /// The rank row of the VRChat column: the rank, the stats that set it, and every stat on hover.
 fn rank_row(ui: &mut egui::Ui, state: &AppState, p: &Palette, e: &Estimate) {
     let tr = |k: &str| state.i18n.tr(k);
-    ui.label(RichText::new(tr("validation-rank")).color(p.muted));
+    let (label, hint) = if e.mobile {
+        ("validation-rank-quest", "validation-rank-hint-quest")
+    } else {
+        ("validation-rank", "validation-rank-hint")
+    };
+    ui.label(RichText::new(tr(label)).color(p.muted));
     ui.horizontal(|ui| {
         ui.label(
             RichText::new(tr(rank_key(e.rank)))
@@ -349,7 +354,7 @@ fn rank_row(ui: &mut egui::Ui, state: &AppState, p: &Palette, e: &Estimate) {
                 RichText::new(state.i18n.tr_args("validation-rank-set-by", &args)).color(p.muted),
             );
         }
-        let mut lines = vec![tr("validation-rank-hint"), String::new()];
+        let mut lines = vec![tr(hint), String::new()];
         for s in &e.stats {
             let mut args = FluentArgs::new();
             args.set("stat", tr(stat_key(s.stat)));
