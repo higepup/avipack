@@ -66,5 +66,11 @@ changes of each step, and what was not restored), `cleanup`, `failures`.
 - a package from the test humanoid (`test/unity/make_humanoid.py` with `reference: true`, task 022's writer: meshes
   and placeholder materials, no menu): 38 slots, 9 components, no failures; Body has 26 bones and its 20
   blendshape weights, every renderer its material
-- packages with task 023's components (materials with textures, toggles, sliders, dynamic bones) use the same
-  component types as the reference package, so the check handles them as they are; to run once 023 is merged
+- task 023's writer (its in-progress commit `f5f8a54`, before the merge), the test humanoid with test textures
+  (`--textures`) and, set by hand, toggles Hat (mesh, starts on), Glasses (mesh + shape key `LookUp`), Smile
+  (shape key), slider Cheeks, a material swap (not built, `warn-resonite-material-swap`) and two colliders on the
+  Tail chain: 56 slots, 51 components, no failures. Every toggle and the slider drive the right slot / blendshape
+  by name and go back; three XiexeToon materials (Body cutout with normal and metallic-gloss maps, Hat opaque with
+  emission, Glasses cutout), normal map `IsNormalMap`, data maps linear; the Tail `DynamicBoneChain` (2 bones,
+  values per mapping.md) with the sphere on Hips and the capsule as 3 spheres. The look (textures, shading) is not
+  checked by the script: run with `--keep` and look at it
