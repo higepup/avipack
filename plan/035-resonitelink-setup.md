@@ -1,6 +1,9 @@
 # 035 live toggle setup through ResoniteLink (later)
-status: todo
+status: dropped
 depends: 023
+
+## decision
+Dropped 2026-11-30: not built. The package already delivers the same toggles, sliders and dynamic bones; ResoniteLink is an unauthenticated beta protocol that needs the user to host as Builder and switch it on each session. The research below is kept in case this is reconsidered.
 
 ## goal
 An optional, separate mode that sets up toggles, sliders and dynamic bones on an avatar that is already in the user's Resonite world, through ResoniteLink, instead of a package.
