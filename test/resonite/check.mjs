@@ -454,7 +454,9 @@ async function live(url) {
       await sleep(1000);
       const root = await link.slot('Root', 1, false);
       const fresh = root.children.filter((c) => !before.includes(c.id));
-      const hit = fresh.find((c) => c.name?.value === dump.name);
+      const hits = fresh.filter((c) => c.name?.value === dump.name);
+      if (hits.length > 1) throw new Error(`${hits.length} new slots "${dump.name}" under Root: not touching any of them`);
+      const hit = hits[0];
       if (hit) itemId = hit.id;
       report.otherNewRootChildren = fresh.filter((c) => c !== hit).map((c) => ({ id: c.id, name: c.name?.value }));
     }
@@ -478,9 +480,17 @@ async function live(url) {
     report.summary = summary(cmp.P, cmp.W);
     report.expectedDiffs = cmp.expected;
     report.info = cmp.info;
-    const st = states(cmp.W);
-    report.exercise = await exercise(link, itemId, cmp.P, st);
-    report.failures = checks(cmp, report.exercise);
+    // Only an item with exactly the package's slots is treated as the dropped package: something else with the
+    // same name (another tool rebuilding a slot of that name meanwhile) is neither written to nor removed.
+    const missing = cmp.P.slots.filter((x) => !cmp.W.slotAt.has(x.loc)).length;
+    const extra = cmp.W.slots.filter((x) => !cmp.P.slotAt.has(x.loc)).length;
+    if (missing || extra) {
+      report.failures = [...checks(cmp, null), { what: 'new slot does not match the package: not exercised, not removed', at: itemId, missingSlots: missing, extraSlots: extra }];
+      itemId = null;
+    } else {
+      report.exercise = await exercise(link, itemId, cmp.P, states(cmp.W));
+      report.failures = checks(cmp, report.exercise);
+    }
   } catch (e) {
     report.failures = [...(report.failures ?? []), { what: 'run failed', error: String(e.message ?? e) }];
   } finally {

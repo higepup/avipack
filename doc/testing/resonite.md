@@ -22,7 +22,10 @@ node test/resonite/check.mjs --url ws://localhost:<port> --dump test.dump.json -
   (`importTexture2DFile`, `importMeshRawData`, ...), nothing loads a `.resonitepackage` or a model file. So the
   script asks the user to drop the package into the world, which is also what users do and the real test of
   Resonite's loader. It waits (`--timeout`, default 600 s) for a new child of Root with the package's record name,
-  then waits until the item has the package's slot count
+  then waits until the item has the package's slot count. Only an item with exactly the package's slots is
+  written to and removed; two new slots of that name, or one that doesn't match (another tool rebuilding a slot of
+  the same name meanwhile, e.g. `Avipack References` from the 021 / 023 script), are left alone and reported.
+  Don't run it with a package whose name a slot in the world already has while something rebuilds that slot
 - then it compares, exercises, writes the report and removes the item (`--keep` leaves it). It only reads the
   world, writes the item's own menu state fields (set back afterwards) and removes the slot it waited for, never
   anything else. Exit code 0 when nothing failed, 1 with failures, 2 when the run itself failed
@@ -61,8 +64,12 @@ changes of each step, and what was not restored), `cleanup`, `failures`.
 ## results (Resonite 2026.11.25.1420, ResoniteLink 0.13.1.0, 2026-11-30)
 - reference package (`tests/fixtures/resonite/avipack-references.resonitepackage`): 39 slots, 45 components, every
   reference and value as in the package. Accessory hides its slot, Chest shrink sets `Chest_Shrink_toggle` to 1,
-  Belly bulge sets `Belly_Bulge` to 1 / 0.5 (through `DynamicBlendShapeDriver`, by name); all restored, the world
-  left as it was
+  Belly bulge sets `Belly_Bulge` to 1 / 0.5 (through `DynamicBlendShapeDriver`, by name); all restored. The slot
+  removed was the dropped package (exactly its 39 slots, without the `Hat A` / `Body swap` slots of the item 023's
+  script builds under the same name). Root had 15 children before and 12 after: three others went away during the
+  run, not through the script (its only `removeSlot` is the item), and that first version did not record their
+  names; another session reported `Avipack References` and `Example 022 test` missing around then. Since then the
+  report lists every Root child that came or went
 - a package from the test humanoid (`test/unity/make_humanoid.py` with `reference: true`, task 022's writer: meshes
   and placeholder materials, no menu): 38 slots, 9 components, no failures; Body has 26 bones and its 20
   blendshape weights, every renderer its material
