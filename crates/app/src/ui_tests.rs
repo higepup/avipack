@@ -518,7 +518,7 @@ fn config_editors_save_avatar_json() {
     assert!(h.query_by_label("Not made for VRChat").is_some());
     assert!(h.query_by_label("Variant.resonitepackage").is_none());
     assert!(
-        h.query_by_label("Example Variant.resonitepackage")
+        h.query_by_label("Example-Variant.resonitepackage")
             .is_some()
     );
     tab(&mut h, "Build");

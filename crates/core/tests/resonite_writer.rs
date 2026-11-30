@@ -9,8 +9,10 @@ use std::io::Cursor;
 use std::path::PathBuf;
 
 use avipack_core::config::{AvatarConfig, MeshClone, Targets, Variant};
+use avipack_core::derived::DerivedData;
 use avipack_core::resonite::package::RecordInfo;
 use avipack_core::resonite::{self as writer, ColorProfile, PlaceholderMaterials, glb};
+use avipack_core::textures::repack::Repack;
 use resonite::{Bson, decode_data_tree, decode_meshx, read_package, sha256_hex};
 use serde_json::{Value as Json, json};
 
@@ -213,8 +215,23 @@ fn write_sample(config: &AvatarConfig) -> BTreeMap<String, resonite::Package> {
     let glb_path = dir.path().join("avatar.glb");
     std::fs::write(&glb_path, sample_glb()).unwrap();
     let out = dir.path().join("out");
-    let paths = writer::write_all(&glb_path, config, &out, "2026-11-29T00:00:00.0000000Z").unwrap();
-    paths
+    let derived = DerivedData::default();
+    let repack = Repack::default();
+    let sources = writer::Sources {
+        derived: &derived,
+        repack: &repack,
+    };
+    let written = writer::write_all(
+        &glb_path,
+        config,
+        sources,
+        &out,
+        "2026-11-29T00:00:00.0000000Z",
+        None,
+    )
+    .unwrap();
+    written
+        .paths
         .iter()
         .map(|p| {
             (
@@ -324,6 +341,7 @@ fn round_trip_matches_the_source_mesh() {
             "Test Avatar",
             "Test Avatar/Assets",
             "Test Avatar/Assets/Textures",
+            "Test Avatar/Assets/Textures/ShadowRamp",
             "Test Avatar/Assets/Materials",
             "Test Avatar/Assets/Materials/Skin",
             "Test Avatar/Assets/Materials/Cloth",
@@ -382,8 +400,8 @@ fn round_trip_matches_the_source_mesh() {
     assert_eq!(
         mats,
         [
-            id(component(&skin, &tree.types, "PBS_Metallic")),
-            id(component(&cloth, &tree.types, "PBS_Metallic"))
+            id(component(&skin, &tree.types, "XiexeToonMaterial")),
+            id(component(&cloth, &tree.types, "XiexeToonMaterial"))
         ]
     );
     assert_eq!(smr.at("BlendShapeWeights").data().arr().len(), 2);
@@ -683,4 +701,586 @@ fn textures_are_packed_unchanged() {
         tex.at("URL").data().str(),
         format!("@packdb:///{}", sha256_hex(&png))
     );
+}
+
+// ---------------------------------------------------------------- task 023: materials, toggles, bones
+
+/// `ours` has the same object keys as `theirs` at every level (lists: their first elements).
+fn assert_same_shape(ours: &Bson, theirs: &Bson, path: &str) {
+    match (ours, theirs) {
+        (Bson::Object(_), Bson::Object(_)) => {
+            assert_eq!(ours.keys(), theirs.keys(), "{path}");
+            for k in ours.keys() {
+                assert_same_shape(ours.at(k), theirs.at(k), &format!("{path}.{k}"));
+            }
+        }
+        (Bson::Array(a), Bson::Array(b)) if !a.is_empty() && !b.is_empty() => {
+            assert_same_shape(&a[0], &b[0], &format!("{path}[0]"))
+        }
+        _ => {}
+    }
+}
+
+/// Every component in `tree`: type, slot path, data.
+fn components(tree: &Tree) -> Vec<(String, String, Bson)> {
+    let mut all = Vec::new();
+    slots(&tree.root, "", &mut all);
+    let mut out = Vec::new();
+    for (path, s) in all {
+        for c in s.at("Components").data().arr() {
+            out.push((
+                type_name(&tree.types, c),
+                path.clone(),
+                c.at("Data").clone(),
+            ));
+        }
+    }
+    out
+}
+
+fn png(dir: &std::path::Path, name: &str, rgba: [u8; 4]) -> PathBuf {
+    let p = dir.join(name);
+    image::RgbaImage::from_pixel(4, 4, image::Rgba(rgba))
+        .save(&p)
+        .unwrap();
+    p
+}
+
+fn num(v: &Bson) -> f64 {
+    match v {
+        Bson::Double(d) => *d,
+        Bson::Int32(i) => f64::from(*i),
+        other => panic!("not a number: {other:?}"),
+    }
+}
+
+/// The sample with textures (Skin: Xiexe with base colour + alpha, normal, metallic, outline mask; Cloth: PBS
+/// Specular, double-sided, blended), toggles, a slider and two chains with colliders.
+fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
+    use avipack_core::config::{
+        ColliderShape, PhysBoneChain, PhysBoneCollider, ResoniteShader, ShapeKeyConfig,
+        ShapeKeyPurpose, ShapeKeyToggle, Slider, Toggle, ToggleAction,
+    };
+    use avipack_core::derived::{Material, Mesh, ModelData, ModelKind, RenderMethod, ShapeKey};
+    use avipack_core::textures::repack::{Layout, MaterialTextures, OutputFile, Shader, Slot};
+    let mut config = sample_config();
+    config.resonite.material_shaders = [("Cloth".to_owned(), ResoniteShader::PbsSpecular)].into();
+    config.shape_keys = vec![
+        ShapeKeyConfig {
+            mesh: "Body".into(),
+            key: "Smile".into(),
+            purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle::default()),
+        },
+        ShapeKeyConfig {
+            mesh: "Body".into(),
+            key: "Sparse".into(),
+            purpose: ShapeKeyPurpose::Slider(Slider {
+                resonite_step: 0.25,
+                default_value: 0.5,
+                ..Slider::default()
+            }),
+        },
+    ];
+    config.toggles = vec![Toggle {
+        label: "Hat".into(),
+        menu: "Clothes/Head".into(),
+        default_on: true,
+        exclusive_group: "hats".into(),
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions: vec![
+            ToggleAction::Mesh {
+                mesh: "Hat".into(),
+                on: true,
+            },
+            ToggleAction::Material {
+                mesh: "Body".into(),
+                slot: 0,
+                material: "Cloth".into(),
+            },
+        ],
+    }];
+    let chain = |root: &str, colliders: &[&str]| PhysBoneChain {
+        root_bone: root.into(),
+        ignored_bones: vec![],
+        kind: Default::default(),
+        origin: Default::default(),
+        settings: Default::default(),
+        colliders: colliders.iter().map(|c| (*c).to_owned()).collect(),
+    };
+    config.physbones.chains = vec![
+        chain("Hips", &["Ball", "Pill", "Floor"]),
+        chain("Spine", &["Ball"]),
+    ];
+    config.physbones.colliders = vec![
+        PhysBoneCollider {
+            name: "Ball".into(),
+            bone: "Hips".into(),
+            shape: ColliderShape::Sphere { radius: 0.1 },
+            offset: [0.0; 3],
+        },
+        PhysBoneCollider {
+            name: "Pill".into(),
+            bone: "Spine".into(),
+            shape: ColliderShape::Capsule {
+                radius: 0.05,
+                height: 0.3,
+            },
+            offset: [0.0, 0.1, 0.0],
+        },
+        PhysBoneCollider {
+            name: "Floor".into(),
+            bone: "Hips".into(),
+            shape: ColliderShape::Plane,
+            offset: [0.0; 3],
+        },
+    ];
+    let key = |n: &str, section: Option<&str>| ShapeKey {
+        name: n.into(),
+        separator: false,
+        section: section.map(str::to_owned),
+        moves_vertices: true,
+    };
+    let mesh = |name: &str, keys: Vec<ShapeKey>| Mesh {
+        name: name.into(),
+        parent: None,
+        hidden: false,
+        material_slots: vec![Some("Skin".into()), Some("Cloth".into())],
+        shape_keys: keys,
+        uv_layers: vec![],
+        vertices: 8,
+        triangles: 4,
+    };
+    let derived = DerivedData {
+        model: Some(ModelData {
+            meshes: vec![
+                mesh(
+                    "Body",
+                    vec![key("Smile", Some("Face")), key("Sparse", None)],
+                ),
+                mesh("Hat", vec![]),
+            ],
+            materials: vec![
+                Material {
+                    name: "Skin".into(),
+                    double_sided: false,
+                    render_method: RenderMethod::Dithered,
+                },
+                Material {
+                    name: "Cloth".into(),
+                    double_sided: true,
+                    render_method: RenderMethod::Blended,
+                },
+            ],
+            kind: ModelKind::Blend,
+            armature: None,
+            skipped_objects: vec![],
+        }),
+        ..Default::default()
+    };
+    let file = |name: &str, layout: Layout, alpha: bool, rgba: [u8; 4]| OutputFile {
+        file_name: name.into(),
+        path: png(dir, name, rgba),
+        layout,
+        width: 4,
+        height: 4,
+        channels: 4,
+        bit_depth: 8,
+        alpha_used: alpha,
+    };
+    let repack = Repack {
+        dir: dir.to_owned(),
+        files: vec![
+            file(
+                "Skin_BaseColor.png",
+                Layout::BaseColor,
+                true,
+                [200, 100, 50, 128],
+            ),
+            file(
+                "Skin_Normal.png",
+                Layout::Normal,
+                false,
+                [128, 128, 255, 255],
+            ),
+            file(
+                "Skin_MetallicGloss.png",
+                Layout::MetallicGloss,
+                false,
+                [10, 0, 0, 200],
+            ),
+            file(
+                "Skin_OutlineMask.png",
+                Layout::OutlineMask,
+                false,
+                [255, 255, 255, 255],
+            ),
+            file(
+                "Cloth_BaseColor.png",
+                Layout::BaseColor,
+                true,
+                [20, 30, 40, 100],
+            ),
+        ],
+        materials: vec![
+            MaterialTextures {
+                material: "Skin".into(),
+                shader: Shader::XiexeToon,
+                slots: [
+                    (Slot::BaseColor, "Skin_BaseColor.png".to_owned()),
+                    (Slot::Normal, "Skin_Normal.png".to_owned()),
+                    (Slot::Metallic, "Skin_MetallicGloss.png".to_owned()),
+                    (Slot::OutlineMask, "Skin_OutlineMask.png".to_owned()),
+                ]
+                .into(),
+            },
+            MaterialTextures {
+                material: "Cloth".into(),
+                shader: Shader::PbsSpecular,
+                slots: [(Slot::BaseColor, "Cloth_BaseColor.png".to_owned())].into(),
+            },
+        ],
+        warnings: vec![],
+    };
+    (config, derived, repack)
+}
+
+fn write_full(dir: &std::path::Path) -> (BTreeMap<String, resonite::Package>, Vec<String>) {
+    let (config, derived, repack) = full_sample(dir);
+    let glb_path = dir.join("avatar.glb");
+    std::fs::write(&glb_path, sample_glb()).unwrap();
+    let written = writer::write_all(
+        &glb_path,
+        &config,
+        writer::Sources {
+            derived: &derived,
+            repack: &repack,
+        },
+        &dir.join("out"),
+        "2026-11-29T00:00:00.0000000Z",
+        None,
+    )
+    .unwrap();
+    let pkgs = written
+        .paths
+        .iter()
+        .map(|p| {
+            (
+                p.file_name().unwrap().to_string_lossy().into_owned(),
+                read_package(p),
+            )
+        })
+        .collect();
+    (
+        pkgs,
+        written.warnings.iter().map(|w| w.code.clone()).collect(),
+    )
+}
+
+/// Every component type the full sample writes is in the reference, with the same members at every level.
+#[test]
+fn components_follow_the_reference_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full(dir.path());
+    let pkg = &pkgs["Test Avatar.resonitepackage"];
+    let ours = Tree::of(pkg);
+    let theirs = Tree::of(&reference());
+    let their_components = components(&theirs);
+    let mut types: Vec<String> = Vec::new();
+    for (ty, path, data) in components(&ours) {
+        let their = their_components
+            .iter()
+            .find(|(t, ..)| *t == ty)
+            .unwrap_or_else(|| panic!("{ty} (at {path}) is not in the reference package"));
+        assert_same_shape(&data, &their.2, &format!("{ty} at {path}"));
+        if !types.contains(&ty) {
+            types.push(ty);
+        }
+    }
+    for ty in [
+        "XiexeToonMaterial",
+        "PBS_DualSidedSpecular",
+        "StaticTexture2D",
+        "DynamicBoneChain",
+        "DynamicBoneSphereCollider",
+        "DynamicBlendShapeDriver",
+        "RootContextMenuItem",
+        "ContextMenuSubmenu",
+        "ContextMenuItemSource",
+        "ValueField<bool>",
+        "ValueField<float>",
+        "ButtonToggle",
+        "ButtonValueShift<float>",
+        "BooleanValueDriver<bool>",
+        "BooleanValueDriver<float>",
+        "ValueCopy<bool>",
+        "ValueCopy<float>",
+    ] {
+        assert!(types.iter().any(|t| t == ty), "{ty} written");
+    }
+    // Xiexe's type version, as in the reference
+    let (_, _, doc) = decode_data_tree(&pkg.assets[&pkg.main_hash]);
+    assert_eq!(
+        doc.at("TypeVersions")
+            .at("[FrooxEngine]FrooxEngine.XiexeToonMaterial"),
+        &Bson::Int32(2)
+    );
+}
+
+/// References point at what they should, by ID.
+#[test]
+fn materials_toggles_and_bones_are_wired() {
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, warnings) = write_full(dir.path());
+    let pkg = &pkgs["Test Avatar.resonitepackage"];
+    let tree = Tree::of(pkg);
+    let comp = |path: &str, ty: &str| component(&tree.slot(path), &tree.types, ty).clone();
+    let member_id = |c: &Bson, m: &str| c.at(m).at("ID").str().to_owned();
+
+    // materials: Skin Xiexe cutout (alpha, dithered) with its textures; Cloth PBS dual-sided specular, blended
+    let skin = comp("Test Avatar/Assets/Materials/Skin", "XiexeToonMaterial");
+    assert_eq!(skin.at("BlendMode").data().str(), "Cutout");
+    assert_eq!(skin.at("Culling").data().str(), "Back");
+    assert_eq!(skin.at("Outline").data().str(), "Lit");
+    let tex = |name: &str| {
+        comp(
+            &format!("Test Avatar/Assets/Textures/{name}"),
+            "StaticTexture2D",
+        )
+    };
+    let base = tex("Skin_BaseColor");
+    assert_eq!(skin.at("MainTexture").data().str(), id(&base));
+    assert_eq!(base.at("PreferredProfile").data().str(), "sRGB");
+    let normal = tex("Skin_Normal");
+    assert_eq!(skin.at("NormalMap").data().str(), id(&normal));
+    assert_eq!(normal.at("IsNormalMap").data(), &Bson::Bool(true));
+    assert_eq!(normal.at("PreferredProfile").data().str(), "Linear");
+    let metal = tex("Skin_MetallicGloss");
+    assert_eq!(skin.at("MetallicGlossMap").data().str(), id(&metal));
+    assert_eq!(metal.at("PreferredProfile").data().str(), "Linear");
+    let ramp = tex("ShadowRamp");
+    assert_eq!(skin.at("ShadowRamp").data().str(), id(&ramp));
+    assert_eq!(ramp.at("WrapModeU").data().str(), "Clamp");
+    let png = std::fs::read(dir.path().join("Skin_BaseColor.png")).unwrap();
+    assert_eq!(
+        base.at("URL").data().str(),
+        format!("@packdb:///{}", sha256_hex(&png))
+    );
+    let cloth = comp(
+        "Test Avatar/Assets/Materials/Cloth",
+        "PBS_DualSidedSpecular",
+    );
+    assert_eq!(cloth.at("AlphaHandling").data().str(), "AlphaBlend");
+    assert_eq!(
+        cloth.at("AlbedoTexture").data().str(),
+        id(&tex("Cloth_BaseColor"))
+    );
+    let body = tree.slot("Test Avatar/Model/Body");
+    let smr = component(&body, &tree.types, "SkinnedMeshRenderer");
+    let mats: Vec<&str> = smr
+        .at("Materials")
+        .data()
+        .arr()
+        .iter()
+        .map(|m| m.data().str())
+        .collect();
+    assert_eq!(mats, [id(&skin), id(&cloth)]);
+
+    // shape keys: one DynamicBlendShapeDriver on Body, driving the renderer's weights by name
+    let bsd = component(&body, &tree.types, "DynamicBlendShapeDriver");
+    assert_eq!(bsd.at("Renderer").data().str(), id(smr));
+    let weights: Vec<&str> = smr
+        .at("BlendShapeWeights")
+        .data()
+        .arr()
+        .iter()
+        .map(id)
+        .collect();
+    let shapes = bsd.at("BlendShapes").data().arr();
+    let names: Vec<&str> = shapes
+        .iter()
+        .map(|s| s.at("BlendShapeName").data().str())
+        .collect();
+    assert_eq!(names, ["Smile", "Sparse"]);
+    assert_eq!(shapes[0].at("_drive").data().str(), weights[0]);
+    assert_eq!(shapes[1].at("_drive").data().str(), weights[1]);
+    assert_eq!(num(shapes[1].at("Value").data()), 0.5);
+
+    // menu: the root item, the Face section for Smile, Clothes/Head for the hat
+    let menu = "Test Avatar/Context menu";
+    let root_item = comp(menu, "RootContextMenuItem");
+    assert_eq!(
+        root_item.at("Item").data().str(),
+        id(&comp(menu, "ContextMenuItemSource"))
+    );
+    assert_eq!(
+        comp(menu, "ContextMenuSubmenu")
+            .at("ItemsRoot")
+            .data()
+            .str(),
+        id(&tree.slot(menu))
+    );
+    let hat_item = format!("{menu}/Clothes/Head/Hat");
+    let hat_state = comp(&hat_item, "ValueField<bool>");
+    assert_eq!(hat_state.at("Value").data(), &Bson::Bool(true));
+    assert_eq!(
+        comp(&hat_item, "ButtonToggle")
+            .at("TargetValue")
+            .data()
+            .str(),
+        member_id(&hat_state, "Value")
+    );
+    let smile_state = comp(&format!("{menu}/Face/Smile"), "ValueField<bool>");
+    let slider = format!("{menu}/Sparse");
+    let slider_state = comp(&slider, "ValueField<float>");
+    let shift = comp(&slider, "ButtonValueShift<float>");
+    assert_eq!(
+        shift.at("TargetValue").data().str(),
+        member_id(&slider_state, "Value")
+    );
+    assert_eq!(num(shift.at("Delta").data()), 0.25);
+    assert_eq!(shift.at("WrapAround").data(), &Bson::Bool(true));
+
+    // logic: hat state -> Active driver on the Hat slot; smile state -> float driver on the Smile value; the
+    // slider copied straight to the Sparse value
+    let logic = tree.slot("Test Avatar/Toggle logic");
+    let all: Vec<(String, &Bson)> = logic
+        .at("Components")
+        .data()
+        .arr()
+        .iter()
+        .map(|c| (type_name(&tree.types, c), c.at("Data")))
+        .collect();
+    let copies = |ty: &str| -> Vec<(String, String)> {
+        all.iter()
+            .filter(|(t, _)| t == ty)
+            .map(|(_, c)| {
+                (
+                    c.at("Source").data().str().to_owned(),
+                    c.at("Target").data().str().to_owned(),
+                )
+            })
+            .collect()
+    };
+    let first = |ty: &str| all.iter().find(|(t, _)| t == ty).unwrap().1;
+    let hat = tree.slot("Test Avatar/Model/Hat");
+    let active_driver = first("BooleanValueDriver<bool>");
+    assert_eq!(
+        active_driver.at("TargetField").data().str(),
+        hat.at("Active").at("ID").str()
+    );
+    let key_driver = first("BooleanValueDriver<float>");
+    assert_eq!(
+        key_driver.at("TargetField").data().str(),
+        shapes[0].at("Value").at("ID").str()
+    );
+    let bools = copies("ValueCopy<bool>");
+    assert!(bools.contains(&(
+        member_id(&hat_state, "Value"),
+        member_id(active_driver, "State")
+    )));
+    assert!(bools.contains(&(
+        member_id(&smile_state, "Value"),
+        member_id(key_driver, "State")
+    )));
+    assert_eq!(
+        copies("ValueCopy<float>"),
+        [(
+            member_id(&slider_state, "Value"),
+            shapes[1].at("Value").at("ID").str().to_owned()
+        )]
+    );
+
+    // bones: Hips' chain over Spine; Spine (no bones below) on Hips with Spine itself
+    let hips = tree.slot("Test Avatar/Model/Armature/Hips");
+    let spine = tree.slot("Test Avatar/Model/Armature/Hips/Spine");
+    let chains: Vec<&Bson> = hips
+        .at("Components")
+        .data()
+        .arr()
+        .iter()
+        .filter(|c| type_name(&tree.types, c) == "DynamicBoneChain")
+        .map(|c| c.at("Data"))
+        .collect();
+    assert_eq!(chains.len(), 2);
+    for c in &chains {
+        let bones = c.at("Bones").data().arr();
+        assert_eq!(bones.len(), 1);
+        assert_eq!(bones[0].at("BoneSlot").data().str(), id(&spine));
+        assert_eq!(
+            f64s(bones[0].at("OrigPosition").data()),
+            f64s(spine.at("Position").data())
+        );
+    }
+    // default settings: pull 0.2 -> elasticity 40, spring 0.2 -> damping 8, inertia 0.08
+    let v = |c: &Bson, k: &str| num(c.at(k).data());
+    assert!((v(chains[0], "Elasticity") - 40.0).abs() < 1e-4);
+    assert!((v(chains[0], "Damping") - 8.0).abs() < 1e-4);
+    assert!((v(chains[0], "Inertia") - 0.08).abs() < 1e-4);
+    // colliders: Ball on Hips (shared by both chains), Pill as spheres on child slots of Spine, Floor dropped
+    let ball = component(&hips, &tree.types, "DynamicBoneSphereCollider");
+    let statics = |c: &Bson| -> Vec<String> {
+        c.at("StaticColliders")
+            .data()
+            .arr()
+            .iter()
+            .map(|s| s.data().str().to_owned())
+            .collect()
+    };
+    let first_statics = statics(chains[0]);
+    assert_eq!(first_statics[0], id(ball));
+    assert_eq!(statics(chains[1]), [id(ball).to_owned()]);
+    let pills: Vec<String> = tree
+        .paths()
+        .into_iter()
+        .filter(|p| p.contains("/Spine/Pill "))
+        .collect();
+    assert_eq!(first_statics.len(), 1 + pills.len());
+    assert!(pills.len() >= 3, "{pills:?}");
+
+    // left out with warnings: the material swap, the exclusive group, the plane
+    for code in [
+        "warn-resonite-material-swap",
+        "warn-resonite-exclusive-group",
+        "warn-resonite-collider-plane",
+    ] {
+        assert!(warnings.iter().any(|w| w == code), "{code} in {warnings:?}");
+    }
+
+    // the Light variant: Body removed, its clone stands in and takes the shape key toggles
+    let light = Tree::of(&pkgs["Test Avatar-Light.resonitepackage"]);
+    let clone = light.slot("Test Avatar (Light)/Model/Body Light");
+    assert_eq!(clone.at("Active").data(), &Bson::Bool(true));
+    let bsd = component(&clone, &light.types, "DynamicBlendShapeDriver");
+    assert_eq!(bsd.at("BlendShapes").data().arr().len(), 2);
+}
+
+/// The UI's count matches what the writer builds.
+#[test]
+fn menu_item_count_matches_the_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let (config, derived, _) = full_sample(dir.path());
+    // the hat toggle, Smile, Sparse
+    assert_eq!(writer::toggles::menu_items(&config, &derived, None), 3);
+    let light = &config.variants[0];
+    assert_eq!(
+        writer::toggles::menu_items(&config, &derived, Some(light)),
+        3
+    );
+    let mut own = config.clone();
+    own.own_toggles.resonite = true;
+    assert_eq!(writer::toggles::menu_items(&own, &derived, None), 0);
+}
+
+#[test]
+fn warning_keys_are_translated() {
+    let ftl = include_str!("../../../locales/en/resonite.ftl");
+    for key in writer::codes::ALL {
+        assert!(key.starts_with(writer::codes::PREFIX));
+        assert!(
+            ftl.lines().any(|l| l.starts_with(&format!("{key} ="))),
+            "{key} missing from locales/en/resonite.ftl"
+        );
+    }
 }

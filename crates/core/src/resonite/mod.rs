@@ -7,26 +7,34 @@
 //! <avatar>                      root
 //!   Assets
 //!     Textures                  StaticTexture2D per texture (PackageBuilder::texture)
-//!     Materials                 one material per glTF material ([`Materials`]; a placeholder until task 023)
+//!     Materials                 one material per glTF material ([`materials`])
 //!   Model
-//!     <armature>                bone slots, the glTF joint hierarchy with its rest transforms
-//!     <mesh> ...                StaticMesh (MeshX asset) + SkinnedMeshRenderer
+//!     <armature>                bone slots, the glTF joint hierarchy with its rest transforms;
+//!                               DynamicBoneChain / DynamicBoneSphereCollider ([`bones`])
+//!     <mesh> ...                StaticMesh (MeshX asset) + SkinnedMeshRenderer (+ DynamicBlendShapeDriver)
+//!   Context menu                the toggles and sliders ([`toggles`])
+//!   Toggle logic                their drivers
 //! ```
 //!
-//! Task 023 adds its components (menus, toggles, dynamic bones, real materials) on top through [`Built`], which
-//! holds every slot and the renderers' member IDs.
+//! [`build_avatar`] makes the whole package: [`build`] (task 022) with the real materials, then the toggles and
+//! the dynamic bones (task 023) on top through [`Built`], which holds every slot and the renderers' member IDs.
 
+pub mod bones;
 pub mod bson;
 pub mod glb;
+pub mod materials;
 pub mod meshx;
 pub mod package;
 pub mod record;
+pub mod toggles;
 
 use std::collections::BTreeMap;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 use crate::config::{AvatarConfig, Platform, Variant};
+use crate::derived::{DerivedData, Severity, Subject, Warning};
+use crate::textures::repack::Repack;
 use bson::{Doc, Value};
 use package::{Assets, RecordInfo};
 use record::{ComponentIds, SlotId, Tree};
@@ -34,8 +42,67 @@ use record::{ComponentIds, SlotId, Tree};
 /// The package file extension.
 pub const EXTENSION: &str = "resonitepackage";
 
+/// Fluent keys of the writer's warnings (`locales/en/resonite.ftl`); all Resonite-only
+/// ([`crate::targets::RESONITE_WARNINGS`]).
+pub mod codes {
+    /// Every Resonite warning starts with this.
+    pub const PREFIX: &str = "warn-resonite-";
+    /// A repacked texture file can't be read; the material slot stays empty. Args: `material`, `file`, `detail`.
+    pub const TEXTURE_UNREADABLE: &str = "warn-resonite-texture-unreadable";
+    /// A toggle's material swap is not built for Resonite yet. Args: `toggle`, `mesh`.
+    pub const MATERIAL_SWAP: &str = "warn-resonite-material-swap";
+    /// A toggle's exclusive group is not built for Resonite yet: it is an independent toggle. Args: `toggle`,
+    /// `group`.
+    pub const EXCLUSIVE_GROUP: &str = "warn-resonite-exclusive-group";
+    /// Two toggles drive the same mesh or shape key: only the first is built for it. Args: `toggle`, `mesh`,
+    /// `target` (the key; empty for the mesh itself), `kind` (`mesh` / `key`).
+    pub const DRIVEN_TWICE: &str = "warn-resonite-driven-twice";
+    /// A toggle's shape key is not on the mesh. Args: `toggle`, `mesh`, `key`.
+    pub const KEY_MISSING: &str = "warn-resonite-key-missing";
+    /// A chain or collider bone is not in the model. Args: `bone`.
+    pub const BONE_MISSING: &str = "warn-resonite-bone-missing";
+    /// A chain whose root bone has neither bones below it nor a parent bone. Args: `bone`.
+    pub const CHAIN_EMPTY: &str = "warn-resonite-chain-empty";
+    /// A chain names a collider that is not set up. Args: `collider`.
+    pub const COLLIDER_MISSING: &str = "warn-resonite-collider-missing";
+    /// A plane collider: Resonite has none, it is left out. Args: `collider`.
+    pub const COLLIDER_PLANE: &str = "warn-resonite-collider-plane";
+
+    /// Every key, for the translation test.
+    pub const ALL: &[&str] = &[
+        TEXTURE_UNREADABLE,
+        MATERIAL_SWAP,
+        EXCLUSIVE_GROUP,
+        DRIVEN_TWICE,
+        KEY_MISSING,
+        BONE_MISSING,
+        CHAIN_EMPTY,
+        COLLIDER_MISSING,
+        COLLIDER_PLANE,
+    ];
+}
+
+fn warning(
+    severity: Severity,
+    code: &str,
+    args: &[(&str, &str)],
+    subject: Option<Subject>,
+) -> Warning {
+    Warning {
+        severity,
+        code: code.to_owned(),
+        args: args
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+        subject,
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum ResoniteError {
+    #[error("cancelled")]
+    Cancelled,
     #[error(transparent)]
     Glb(#[from] glb::GlbError),
     #[error("cannot write {path}: {source}")]
@@ -95,6 +162,17 @@ pub enum ColorProfile {
     Linear,
 }
 
+/// How a texture is imported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TextureOptions {
+    pub profile: ColorProfile,
+    pub normal_map: bool,
+    /// Clamp instead of repeat (a ramp).
+    pub clamp: bool,
+    /// Keep it uncompressed (a ramp).
+    pub uncompressed: bool,
+}
+
 /// The tree being built and its assets; task 023 adds to it.
 pub struct PackageBuilder {
     pub tree: Tree,
@@ -148,6 +226,22 @@ impl PackageBuilder {
         profile: ColorProfile,
         normal_map: bool,
     ) -> String {
+        self.texture_with(
+            name,
+            png,
+            &TextureOptions {
+                profile,
+                normal_map,
+                clamp: false,
+                uncompressed: false,
+            },
+        )
+    }
+
+    /// [`Self::texture`] with every option.
+    pub fn texture_with(&mut self, name: &str, png: Vec<u8>, o: &TextureOptions) -> String {
+        let (profile, normal_map) = (o.profile, o.normal_map);
+        let wrap = if o.clamp { "Clamp" } else { "Repeat" };
         let url = self.assets.add(png);
         let parent = self.textures_slot();
         let slot = self.tree.add_slot(parent, name);
@@ -155,7 +249,7 @@ impl PackageBuilder {
         c.value("URL", url)
             .value("FilterMode", Value::Null)
             .value("AnisotropicLevel", Value::Null)
-            .value("Uncompressed", false)
+            .value("Uncompressed", o.uncompressed)
             .value("DirectLoad", false)
             .value("ForceExactVariant", false)
             .value("PreferredFormat", Value::Null)
@@ -168,8 +262,8 @@ impl PackageBuilder {
             )
             .value("MipMapBias", 0.0f32)
             .value("IsNormalMap", normal_map)
-            .value("WrapModeU", "Repeat")
-            .value("WrapModeV", "Repeat")
+            .value("WrapModeU", wrap)
+            .value("WrapModeV", wrap)
             .value("PowerOfTwoAlignThreshold", 0.05f32)
             .value("CrunchCompressed", true)
             .value("MinSize", Value::Null)
@@ -191,13 +285,13 @@ impl PackageBuilder {
     }
 }
 
-/// Makes the material components the renderers use, one per material name. Task 023 replaces the placeholder.
+/// Makes the material components the renderers use, one per material name ([`materials::RepackMaterials`]).
 pub trait Materials {
     /// Adds the material `name` (`None`: a submesh without material) to `slot` and returns its component ID.
     fn material(&mut self, b: &mut PackageBuilder, slot: SlotId, name: Option<&str>) -> String;
 }
 
-/// A plain white `PBS_Metallic` per material (task 022's placeholder).
+/// A plain white `PBS_Metallic` per material (task 022's placeholder; also a submesh without material).
 pub struct PlaceholderMaterials;
 
 impl Materials for PlaceholderMaterials {
@@ -263,6 +357,10 @@ pub struct Built {
     pub meshes: Vec<BuiltMesh>,
     /// Material name (`None` for a submesh without one) -> material component ID.
     pub materials: BTreeMap<Option<String>, String>,
+    /// What [`build_avatar`] left out or could not do (`warn-resonite-*`).
+    pub warnings: Vec<Warning>,
+    /// The menu items (toggles and sliders) [`build_avatar`] added.
+    pub menu_items: usize,
 }
 
 /// Builds one package: every mesh of `model` that the variant keeps (doc/config.md, variants), the bones, the
@@ -403,20 +501,66 @@ pub fn build(
         bones,
         meshes: built_meshes,
         materials: material_ids,
+        warnings: Vec::new(),
+        menu_items: 0,
     }
 }
 
+/// What a package is made from besides the GLB: the derived data (materials' sides and blend, shape key sections)
+/// and the repacked textures (`Repack::default()` for none).
+#[derive(Clone, Copy)]
+pub struct Sources<'a> {
+    pub derived: &'a DerivedData,
+    pub repack: &'a Repack,
+}
+
+/// The whole package: meshes and bones ([`build`]), materials with their textures, toggles and sliders, dynamic
+/// bones.
+pub fn build_avatar(
+    model: &glb::Model,
+    config: &AvatarConfig,
+    planned: &Planned<'_>,
+    sources: Sources<'_>,
+) -> Built {
+    let mut mats = materials::RepackMaterials::new(config, sources.derived, sources.repack);
+    let mut built = build(model, config, planned, &mut mats);
+    built.warnings.append(&mut mats.warnings);
+    let (items, mut w) = toggles::resolve(config, sources.derived, planned.variant, &built);
+    built.warnings.append(&mut w);
+    let label = if config.name.trim().is_empty() {
+        "Avatar"
+    } else {
+        config.name.trim()
+    };
+    toggles::add(&mut built, &items, label);
+    built.menu_items = items.len();
+    let mut w = bones::add(&mut built, config);
+    built.warnings.append(&mut w);
+    built
+}
+
+/// The written packages and the writer's warnings (each once, in order).
+#[derive(Debug, Default)]
+pub struct Written {
+    pub paths: Vec<PathBuf>,
+    pub warnings: Vec<Warning>,
+}
+
 /// Writes every planned package of `config` from the GLB into `out_dir` (through a temp file and a rename) and
-/// returns the written paths. Nothing when Resonite is not a target.
+/// returns the written paths and warnings. Nothing when Resonite is not a target. `cancel` is checked between
+/// packages.
 pub fn write_all(
     glb_path: &Path,
     config: &AvatarConfig,
+    sources: Sources<'_>,
     out_dir: &Path,
     time: &str,
-) -> Result<Vec<PathBuf>, ResoniteError> {
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<Written, ResoniteError> {
     let planned = plan(config);
+    let mut out = Written::default();
     if planned.is_empty() {
-        return Ok(Vec::new());
+        return Ok(out);
     }
     let model = glb::Model::read(glb_path)?;
     let io = |path: &Path| {
@@ -424,9 +568,16 @@ pub fn write_all(
         move |source| ResoniteError::Write { path, source }
     };
     std::fs::create_dir_all(out_dir).map_err(io(out_dir))?;
-    let mut written = Vec::new();
     for p in &planned {
-        let built = build(&model, config, p, &mut PlaceholderMaterials);
+        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
+            return Err(ResoniteError::Cancelled);
+        }
+        let built = build_avatar(&model, config, p, sources);
+        for w in &built.warnings {
+            if !out.warnings.contains(w) {
+                out.warnings.push(w.clone());
+            }
+        }
         let path = out_dir.join(&p.file_name);
         let tmp = path.with_extension(format!("{EXTENSION}.tmp"));
         let file = std::fs::File::create(&tmp).map_err(io(&tmp))?;
@@ -438,9 +589,9 @@ pub fn write_all(
         w.flush().map_err(io(&tmp))?;
         drop(w);
         std::fs::rename(&tmp, &path).map_err(io(&path))?;
-        written.push(path);
+        out.paths.push(path);
     }
-    Ok(written)
+    Ok(out)
 }
 
 #[cfg(test)]

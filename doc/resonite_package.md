@@ -166,12 +166,14 @@ The renderer's `Bones` list maps the MeshX bone indices to slots (same order); `
 float per MeshX blendshape, in MeshX order.
 
 ## writer
-Code: `avipack_core::resonite` (task 022): `plan`, `build`, `write_all`; `glb` (reads the export's GLB), `meshx`,
+Code: `avipack_core::resonite` (task 022): `plan`, `build`, `build_avatar` (023), `write_all`; `glb` (reads the export's GLB), `meshx`,
 `record` (the tree, IDs), `bson`, `package` (ZIP, record, data tree). Tests: `crates/core/tests/resonite_writer.rs`
 (a GLB built in the test, written, decoded with the reader above and compared with its source; the structure
 compared with the reference package), `resonite_blender.rs` (a GLB from the real Blender export: bone heads and
 mesh bounds where Blender has them, bind poses the inverse of the bone slots). Dev tool:
-`cargo run -p avipack-core --example resonite_test_package -- <model> <out dir> [--name <avatar>]`.
+`cargo run -p avipack-core --example resonite_test_package -- <model> <out dir> [--name <avatar>] [--textures
+<file or folder>]... [--shader xiexe|metallic|specular] [--config <avatar.json>]` (derive, repack, export and
+write, like the app will).
 
 - **packages**: the base avatar `<avatar>.resonitepackage` and one per variant built for Resonite,
   `<avatar>-<variant>.resonitepackage` (root slot and record named `<avatar> (<variant>)`); nothing when Resonite is
@@ -179,8 +181,8 @@ mesh bounds where Blender has them, bind poses the inverse of the bone slots). D
   removals and meshes a left-out toggle hides at start); a clone's slot is active when `clone_shown`; shape keys a
   left-out toggle bakes are the renderer's start `BlendShapeWeights`
 - **hierarchy**, as in the reference: root > `Assets` > `Textures` (one slot per `StaticTexture2D`), `Materials`
-  (one slot per glTF material, a white `PBS_Metallic` placeholder until task 023; a submesh without material uses
-  `Default`); root > `Model` > the armature node (the joints' ancestors and the joints, local rest TRS) and one slot
+  (one slot per glTF material, see components below; a submesh without material uses `Default`, a white
+  `PBS_Metallic`); root > `Model` > the armature node (the joints' ancestors and the joints, local rest TRS) and one slot
   per mesh (`StaticMesh` + `SkinnedMeshRenderer`, `Bones` the joint slots in skin order, one material per submesh).
   A mesh without skin (a plain child of the armature) gets a renderer without bones and a MeshX without bone
   bindings. Every member of these components is written, in the reference's order (the test compares the keys).
@@ -204,3 +206,27 @@ mesh bounds where Blender has them, bind poses the inverse of the bone slots). D
   can't be meaningfully faster, and code keeps every member typed and the IDs in one place
 - **still to check in Resonite** (task 022's done-when, then 029): that the package loads with the bones and
   shape keys working, that the placeholder `ownerId` is accepted, that the members left at their defaults load
+
+### components (task 023)
+`build_avatar` = `build` with `materials::RepackMaterials`, then `toggles` and `bones` (rules in mapping.md). Every
+component type written is in the reference package, with every member in the reference's order and its default
+unless set; `resonite_writer.rs` checks the members at every level (nested sync objects and list elements too) and
+the wiring by ID. `write_all(glb, config, Sources { derived, repack }, out, time, cancel)` returns the paths and the
+writer's warnings (`warn-resonite-*`, `locales/en/resonite.ftl`, Resonite-only in `targets::RESONITE_WARNINGS`).
+- **materials**: one per material, the shader from `resonite.materialShaders` / `resonite.shader` (the repack
+  result's when it has the material). Textures: one `StaticTexture2D` per repacked file (shared files once), named
+  after the file, `sRGB` for colour layouts (`Layout::srgb`), else `Linear`, `IsNormalMap` for the normal map, PNG
+  bytes unchanged. Xiexe's `ShadowRamp`: the reference points it at Resonite's default ramp, a component in the
+  top-level `Assets` list holding a texture Resonite made; the writer makes its own similar ramp
+  (`materials::shadow_ramp_png`, 256 x 16 gray, dark half 0.5, soft edge, up to white; clamped, uncompressed) as a
+  slot under `Assets/Textures`, so no Resonite asset is shipped
+- **TypeVersions**: `XiexeToonMaterial: 2` whenever the type is written (record::TYPE_VERSIONS)
+- **toggles**: `Context menu` and `Toggle logic` slots under the root as in the reference (not on the avatar root
+  slot itself); the root item is labelled with the avatar's name
+- **dynamic bones**: on the bone slots; colliders with an offset or several spheres get child slots of the bone
+- **not in the reference, not built yet** (warnings): exclusive groups (mapping.md names `BooleanSwitcher`) and
+  material swaps (`AssetMultiplexer<Material>`); they need a reference export first (extend
+  `source/avipack-references.ts`, export by hand, regenerate the dump)
+- **still to check in Resonite** (023 done-when, 029): toggles and sliders from the context menu, materials
+  (blend, culling, the metallic multipliers, the ramp), dynamic bones and colliders; a package for an older
+  Resonite version

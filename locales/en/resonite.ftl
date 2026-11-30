@@ -1,0 +1,15 @@
+# Resonite package warnings (avipack_core::resonite::codes). $toggle is a toggle's label, $mesh a mesh, $key a
+# shape key, $bone a bone, $collider a collider's name.
+
+warn-resonite-texture-unreadable = { $file } could not be read for material { $material } in the Resonite package, so the material is made without it.
+warn-resonite-material-swap = Toggle { $toggle } swaps a material on { $mesh }; Resonite packages can't do that yet, so the swap is left out there.
+warn-resonite-exclusive-group = Toggle { $toggle } is in the group { $group }; in Resonite it is an ordinary toggle for now, so turning it on does not turn the others off.
+warn-resonite-driven-twice = { $kind ->
+        [mesh] Mesh { $mesh }
+       *[key] Shape key { $target } on { $mesh }
+    } is already switched by another toggle, so toggle { $toggle } leaves it alone in Resonite.
+warn-resonite-key-missing = Toggle { $toggle } uses shape key { $key }, which { $mesh } doesn't have, so it is left out in Resonite.
+warn-resonite-bone-missing = Bone { $bone } is not in the model, so its dynamic bones or collider are left out in Resonite.
+warn-resonite-chain-empty = Bone { $bone } has no bones below or above it to move, so it gets no dynamic bones in Resonite.
+warn-resonite-collider-missing = A PhysBone uses the collider { $collider }, which isn't set up, so it is left out in Resonite.
+warn-resonite-collider-plane = Collider { $collider } is a plane; Resonite only has sphere colliders, so it is left out there.

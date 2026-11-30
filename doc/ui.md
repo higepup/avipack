@@ -185,7 +185,7 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   VRChat max size: 512 / 1024 / 2048 / 4096 as joined choices plus a dropdown with every Unity size
 - **validation**: per variant the meshes (Off ones left out), and per platform: VRChat triangles, material slots,
   PhysBone chains, toggles built for it; Resonite package name and triangles (platform-specific removals of left-out
-  toggles counted). Rank (PC) and Resonite menu items say "not worked out yet" (tasks 020, 023). Textures: the
+  toggles counted). Rank (PC) says "not worked out yet" (task 020); Resonite menu items are the toggles and sliders the package gets (`resonite::toggles::menu_items`, the writer's own rule, task 023). Textures: the
   source in plain words and per shader every slot (filled with a thumbnail of its source map, empty ones struck
   through), plus the maps the shader has no slot for
 - **build**: a placeholder that lists the files the targets and variants give, the default output folder and a

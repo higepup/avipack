@@ -296,8 +296,8 @@ impl AvatarConfig {
     }
 
     /// The meshes an action on `mesh` acts on: the mesh itself, or in a variant that removes it the kept clones
-    /// shown in its place (none when nothing stands in).
-    fn acted_on(&self, mesh: &str, variant: Option<&Variant>) -> Vec<String> {
+    /// shown in its place (none when nothing stands in). The Resonite writer's toggles use the same rule.
+    pub fn acted_on(&self, mesh: &str, variant: Option<&Variant>) -> Vec<String> {
         match variant {
             Some(v) if !v.keeps(mesh) => self
                 .clones
@@ -310,7 +310,8 @@ impl AvatarConfig {
     }
 }
 
-fn action_mesh(a: &ToggleAction) -> &str {
+/// The mesh a toggle action is on.
+pub fn action_mesh(a: &ToggleAction) -> &str {
     match a {
         ToggleAction::Mesh { mesh, .. }
         | ToggleAction::ShapeKey { mesh, .. }
@@ -336,8 +337,7 @@ pub const UNITY_WARNINGS: &[&str] = &[
     crate::rules::codes::NO_VIEW_POSITION,
 ];
 
-/// Warning codes (and prefixes) that only matter for Resonite. None are made yet; the Resonite writers (022, 023)
-/// use the `warn-resonite-` prefix.
+/// Warning codes (and prefixes) that only matter for Resonite: the Resonite writer's (`resonite::codes`).
 pub const RESONITE_WARNINGS: &[&str] = &["warn-resonite-"];
 
 /// The platform a warning only matters for, by its code ([`UNITY_WARNINGS`], [`RESONITE_WARNINGS`]); `None` for
