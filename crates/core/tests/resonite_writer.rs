@@ -1124,14 +1124,30 @@ fn materials_toggles_and_bones_are_wired() {
     let hat_item = format!("{menu}/Clothes/Head/Hat");
     let hat_state = comp(&hat_item, "ValueField<bool>");
     assert_eq!(hat_state.at("Value").data(), &Bson::Bool(true));
+    // the hat is in an exclusive group: its button sets the group's index
+    let hat_set = comp(&hat_item, "ButtonValueSet<int>");
+    // red / green from the state
+    let hat_colour = comp(&hat_item, "BooleanValueDriver<colorX>");
     assert_eq!(
-        comp(&hat_item, "ButtonToggle")
-            .at("TargetValue")
-            .data()
-            .str(),
+        hat_colour.at("TargetField").data().str(),
+        member_id(&comp(&hat_item, "ContextMenuItemSource"), "Color")
+    );
+    let item_copy = comp(&hat_item, "ValueCopy<bool>");
+    assert_eq!(
+        item_copy.at("Source").data().str(),
         member_id(&hat_state, "Value")
     );
-    let smile_state = comp(&format!("{menu}/Face/Smile"), "ValueField<bool>");
+    assert_eq!(
+        item_copy.at("Target").data().str(),
+        member_id(&hat_colour, "State")
+    );
+    let smile_item = format!("{menu}/Face/Smile");
+    assert!(
+        comp(&smile_item, "ButtonToggle")
+            .get("TargetValue")
+            .is_some()
+    );
+    let smile_state = comp(&smile_item, "ValueField<bool>");
     let slider = format!("{menu}/Sparse");
     let slider_state = comp(&slider, "ValueField<float>");
     let shift = comp(&slider, "ButtonValueShift<float>");
@@ -1191,6 +1207,56 @@ fn materials_toggles_and_bones_are_wired() {
             shapes[1].at("Value").at("ID").str().to_owned()
         )]
     );
+    // exclusive group: the group's field (the hat, index 0, starts on), the hat's state follows it, its button
+    // sets 0, or -1 while on
+    let group = first("ValueField<int>");
+    assert_eq!(group.at("Value").data(), &Bson::Int32(0));
+    assert_eq!(
+        hat_set.at("TargetValue").data().str(),
+        member_id(group, "Value")
+    );
+    let eq = first("ValueEqualityDriver<int>");
+    assert_eq!(eq.at("TargetValue").data().str(), member_id(group, "Value"));
+    assert_eq!(eq.at("Reference").data(), &Bson::Int32(0));
+    assert_eq!(eq.at("Target").data().str(), member_id(&hat_state, "Value"));
+    let int_drivers: Vec<&Bson> = all
+        .iter()
+        .filter(|(t, _)| t == "BooleanValueDriver<int>")
+        .map(|(_, c)| *c)
+        .collect();
+    let set_driver = int_drivers
+        .iter()
+        .find(|d| d.at("TargetField").data().str() == member_id(&hat_set, "SetValue"))
+        .expect("SetValue driver");
+    assert_eq!(set_driver.at("FalseValue").data(), &Bson::Int32(0));
+    assert_eq!(set_driver.at("TrueValue").data(), &Bson::Int32(-1));
+    assert!(bools.contains(&(
+        member_id(&hat_state, "Value"),
+        member_id(set_driver, "State")
+    )));
+    // material swap: Body's slot 0 between Skin and Cloth, its index from the hat's state
+    let mux = first("AssetMultiplexer<[FrooxEngine]FrooxEngine.Material>");
+    assert_eq!(
+        mux.at("Target").data().str(),
+        smr.at("Materials").data().arr()[0].at("ID").str()
+    );
+    let assets: Vec<&str> = mux
+        .at("Assets")
+        .data()
+        .arr()
+        .iter()
+        .map(|a| a.data().str())
+        .collect();
+    assert_eq!(assets, [id(&skin), id(&cloth)]);
+    assert_eq!(mux.at("Index").data(), &Bson::Int32(1));
+    let index_driver = int_drivers
+        .iter()
+        .find(|d| d.at("TargetField").data().str() == member_id(mux, "Index"))
+        .expect("Index driver");
+    assert!(bools.contains(&(
+        member_id(&hat_state, "Value"),
+        member_id(index_driver, "State")
+    )));
 
     // bones: Hips' chain over Spine; Spine (no bones below) on Hips with Spine itself
     let hips = tree.slot("Test Avatar/Model/Armature/Hips");
@@ -1239,14 +1305,13 @@ fn materials_toggles_and_bones_are_wired() {
     assert_eq!(first_statics.len(), 1 + pills.len());
     assert!(pills.len() >= 3, "{pills:?}");
 
-    // left out with warnings: the material swap, the exclusive group, the plane
-    for code in [
-        "warn-resonite-material-swap",
-        "warn-resonite-exclusive-group",
-        "warn-resonite-collider-plane",
-    ] {
-        assert!(warnings.iter().any(|w| w == code), "{code} in {warnings:?}");
-    }
+    // left out with a warning: the plane; the swap and the group are built
+    assert!(warnings.iter().any(|w| w == "warn-resonite-collider-plane"));
+    assert!(
+        !warnings
+            .iter()
+            .any(|w| w == "warn-resonite-material-swap" || w == "warn-resonite-exclusive-group")
+    );
 
     // the Light variant: Body removed, its clone stands in and takes the shape key toggles
     let light = Tree::of(&pkgs["Test Avatar-Light.resonitepackage"]);

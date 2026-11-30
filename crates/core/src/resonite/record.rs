@@ -10,7 +10,7 @@
 use super::bson::{Doc, Value};
 
 /// The Resonite version whose format the tree follows (the reference package's).
-pub const RESONITE_VERSION: &str = "2026.11.25.1420";
+pub const RESONITE_VERSION: &str = "2026.11.26.1331";
 
 /// `FeatureFlags` as the reference writes them.
 const FEATURE_FLAGS: &[&str] = &[
