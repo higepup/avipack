@@ -14,6 +14,7 @@ use avipack_i18n::{FALLBACK_LANGUAGE, FluentArgs, Language, Localizer, available
 use eframe::egui;
 
 use crate::derive::{DeriveRequest, DeriveResult, Deriver, default_deriver};
+use crate::generate::{GenerateRequest, GenerateResult, Generator, default_generator};
 use crate::inputs::{InputSet, Role};
 use crate::jobs::{Job, JobError, Message};
 use crate::settings::Settings;
@@ -39,6 +40,8 @@ pub struct OpenProject {
     pub rule_warnings: Vec<Warning>,
     /// The targets chosen before the first derive, while there is no config yet (see [`Self::targets`]).
     pub pending_targets: Targets,
+    /// The last build of this session (the Build tab shows it).
+    pub last_build: Option<GenerateResult>,
 }
 
 impl OpenProject {
@@ -157,6 +160,8 @@ pub enum Dialog {
     Reset,
     /// Delete the open project.
     Delete,
+    /// Building would replace these files in the output folder: ask first (doc/storage.md).
+    Replace(Vec<PathBuf>),
 }
 
 /// What the start screen shows of a project.
@@ -212,7 +217,7 @@ pub struct AppState {
     pub settings: Settings,
     pub projects: Vec<ProjectInfo>,
     pub project: Option<OpenProject>,
-    pub job: Option<Job<DeriveResult>>,
+    pub job: Option<Job<JobOutput>>,
     pub status: Option<Status>,
     /// Views placed in floating windows that are open.
     pub open_windows: HashSet<ViewId>,
@@ -232,6 +237,13 @@ pub struct AppState {
     /// Texture previews, shared by every view that lists textures.
     pub thumbnails: crate::thumbnails::Thumbnails,
     deriver: Arc<dyn Deriver>,
+    generator: Arc<dyn Generator>,
+}
+
+/// What a finished job hands back.
+pub enum JobOutput {
+    Derive(Box<DeriveResult>),
+    Build(GenerateResult),
 }
 
 impl AppState {
@@ -266,6 +278,7 @@ impl AppState {
             revision: 0,
             thumbnails: Default::default(),
             deriver: default_deriver(),
+            generator: default_generator(),
         };
         if let Some(s) = storage {
             state.attach_storage(s);
@@ -291,6 +304,11 @@ impl AppState {
     #[cfg(test)]
     pub fn set_deriver(&mut self, deriver: Arc<dyn Deriver>) {
         self.deriver = deriver;
+    }
+
+    #[cfg(test)]
+    pub fn set_generator(&mut self, generator: Arc<dyn Generator>) {
+        self.generator = generator;
     }
 
     // ------------------------------------------------------------ theme
@@ -470,6 +488,7 @@ impl AppState {
                     config_error,
                     rule_warnings: Vec::new(),
                     pending_targets,
+                    last_build: None,
                 });
                 self.revision += 1;
                 if let Some(e) = self.project.as_ref().and_then(|p| p.config_error.clone()) {
@@ -618,7 +637,11 @@ impl AppState {
         self.job = Some(Job::spawn(
             Message::new("job-derive"),
             repaint,
-            move |ctx| deriver.derive(&req, ctx),
+            move |ctx| {
+                deriver
+                    .derive(&req, ctx)
+                    .map(|r| JobOutput::Derive(Box::new(r)))
+            },
         ));
     }
 
@@ -645,7 +668,8 @@ impl AppState {
         };
         self.job = None;
         match result {
-            Ok(r) => self.finish_derive(r),
+            Ok(JobOutput::Derive(r)) => self.finish_derive(*r),
+            Ok(JobOutput::Build(r)) => self.finish_build(r),
             Err(JobError::Cancelled) => {
                 self.report(Severity::Info, Message::new("job-cancelled"));
             }
@@ -687,6 +711,128 @@ impl AppState {
             if self.tab == ProjectTab::Inputs {
                 self.tab = ProjectTab::Setup;
             }
+        }
+    }
+
+    // ------------------------------------------------------------ build
+
+    /// The output folder of the open project: the one picked for it, else `Documents/<app>/<avatar>`.
+    pub fn output_dir(&self) -> Option<PathBuf> {
+        let open = self.project.as_ref()?;
+        if let Some(d) = self.settings.output_dirs.get(open.project.id().as_str()) {
+            return Some(d.clone());
+        }
+        let name = open
+            .config
+            .as_ref()
+            .map_or_else(|| open.project.info().name.clone(), |c| c.name.clone());
+        self.storage.as_ref()?.default_output_dir(&name)
+    }
+
+    /// Remembers the output folder the user picked for the open project.
+    pub fn set_output_dir(&mut self, dir: PathBuf) {
+        let Some(open) = &self.project else {
+            return;
+        };
+        let id = open.project.id().as_str().to_owned();
+        if self.settings.output_dirs.get(&id) == Some(&dir) {
+            return;
+        }
+        self.settings.output_dirs.insert(id, dir);
+        self.save_settings();
+    }
+
+    /// Whether "Build packages" can run: nothing running, a setup that can be read, and derived data that matches
+    /// the inputs (a build after the inputs changed would mix old and new data).
+    pub fn can_build(&self) -> bool {
+        self.job.is_none()
+            && self.output_dir().is_some()
+            && self.project.as_ref().is_some_and(|p| {
+                p.config.is_some()
+                    && p.config_error.is_none()
+                    && !p.needs_derive
+                    && p.inputs.model.is_some()
+                    && p.derived.as_ref().is_some_and(|d| d.model.is_some())
+            })
+    }
+
+    /// The files a build writes, relative to the output folder.
+    pub fn build_outputs(&self) -> Vec<avipack_core::generate::Output> {
+        match &self.project {
+            Some(OpenProject {
+                derived: Some(d),
+                config: Some(c),
+                ..
+            }) => avipack_core::generate::outputs(d, c),
+            _ => Vec::new(),
+        }
+    }
+
+    /// "Build packages": asks first when files in the output folder would be replaced, else builds.
+    pub fn request_build(&mut self, repaint: Option<egui::Context>) {
+        if !self.can_build() {
+            return;
+        }
+        let Some(dir) = self.output_dir() else {
+            return;
+        };
+        let existing = avipack_core::generate::existing(&dir, &self.build_outputs());
+        if existing.is_empty() {
+            self.start_build(repaint, false);
+        } else {
+            self.dialog = Some(Dialog::Replace(existing));
+        }
+    }
+
+    /// Starts the generation on a worker thread (see [`crate::generate`]); `replace`: the user agreed to replace
+    /// existing files.
+    pub fn start_build(&mut self, repaint: Option<egui::Context>, replace: bool) {
+        if !self.can_build() {
+            return;
+        }
+        let out_dir = self.output_dir();
+        let (Some(open), Some(storage), Some(out_dir)) = (&self.project, &self.storage, out_dir)
+        else {
+            return;
+        };
+        let (Some(model), Some(derived), Some(config)) =
+            (&open.inputs.model, &open.derived, &open.config)
+        else {
+            return;
+        };
+        let req = GenerateRequest {
+            model: model.clone(),
+            derived: derived.clone(),
+            config: config.clone(),
+            out_dir,
+            cache_dir: storage.project_cache_dir(open.project.id()),
+            blender: self.settings.blender_path.clone(),
+            replace,
+        };
+        let generator = self.generator.clone();
+        self.status = None;
+        self.job = Some(Job::spawn(Message::new("job-build"), repaint, move |ctx| {
+            generator.generate(&req, ctx).map(JobOutput::Build)
+        }));
+    }
+
+    fn finish_build(&mut self, r: GenerateResult) {
+        let Some(open) = &mut self.project else {
+            return;
+        };
+        let mut saved = Ok(());
+        if let Some(d) = &mut open.derived {
+            // The export's counts: exact triangles in the performance rank and the mesh table.
+            d.decimation = r.decimation.clone();
+            d.exported_meshes = r.exported_meshes.clone();
+            let json: serde_json::Value =
+                serde_json::from_str(&d.to_json()).expect("derived data is JSON");
+            saved = open.project.write_derived(&json);
+        }
+        open.last_build = Some(r);
+        self.revision += 1;
+        if let Err(e) = saved {
+            self.report(Severity::Error, storage_error(&e));
         }
     }
 

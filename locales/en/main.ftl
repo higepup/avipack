@@ -71,6 +71,7 @@ derive-error-cache = Could not prepare the cache folder: { $detail }
 
 ## jobs and status
 job-derive = Reading inputs
+job-build = Building packages
 job-starting = Starting…
 job-cancel = Cancel
 job-cancelling = Cancelling…

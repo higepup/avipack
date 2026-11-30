@@ -43,6 +43,25 @@
     - before collapsing, boundary vertices that coincide in the reference shape **and every shape key** are welded (glTF and some FBX files split vertices at seams and sharp edges; the collapse would tear those open). Vertices that only touch in the reference shape (lips) and vertices inside a surface (duplicated double-sided shells) stay apart, and no weld that would remove a face is done. After collapsing, vertices and edges without a face are removed (FBX would keep them, glTF drops them)
     - triangle counts before (after the modifiers) and after for every decimated mesh and every clone: `Outcome::decimation`, stored as `decimation` in `derived.json` (`MeshDecimation`); the re-import check compares each clone with its source's derived data (shape keys, UV layers, materials)
 - targets (doc/config.md): the export writes only the files of the targets that are on (`export::Target::for_config`); the UV discard layer only with Unity
+## generation (task 026)
+Code: `avipack_core::generate` (`outputs`, `run`); the UI runs it as a job (`crates/app/src/generate.rs`).
+- `outputs(derived, config)`: the files a run writes, relative to the output folder, before running it: the
+  `.unitypackage` (Unity on), one `.resonitepackage` per `resonite::plan` entry (Resonite on), and with
+  `textures.output.writeLooseFiles` the export's model files (`<avatar>.fbx` / `.glb`) and the repacking plan's PNGs
+  in `Textures/`
+- `run`: Blender (settings, else auto-detect), the export (006-008) into the cache, repacking (013) with the user's
+  texture overrides, then the Unity package (FBX with its `.meta`: rig, rest pose, name table; Poiyomi materials and
+  textures; Base and variant prefabs, 016-019; GUIDs from the Unity project win), the Resonite packages (022/023),
+  the loose files. Only the targets that are on. Every file through a temp file and a rename; existing files only
+  with `replace`. Cancel between steps (a running Blender is killed, repacking and the Resonite writer stop between
+  files). The run's cache files are removed at the end (storage.md)
+- the result has every written file with its size, the warnings of the export, repacking and writers (each once),
+  and the triangle counts: `decimation` and `exportedMeshes` (every exported mesh and copy, vertices and triangles
+  after modifiers and decimation) are saved into `derived.json`, so the performance rank uses the exported counts
+  and Validation shows them against the model's
+- test: `crates/core/tests/generate.rs` (the test humanoid with textures: every planned file and nothing else,
+  the package contents, decimation, the cache cleaned, the inputs untouched, the refusal to replace, Unity only)
+
 ## image gathering
 - substance painter files
     - export images from it without any changes

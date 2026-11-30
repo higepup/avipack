@@ -21,10 +21,12 @@ use crate::widgets::{self, Section};
 pub struct Validation {
     /// The texture plan, for the revision and config it was made for.
     plan: Option<(u64, AvatarConfig, Plan)>,
+    /// What the result boxes show, for the revision and config it was made for.
+    details: Option<(u64, AvatarConfig, super::results::Details)>,
 }
 
 /// Fluent key of a shader's name.
-fn shader_key(s: Shader) -> &'static str {
+pub(super) fn shader_key(s: Shader) -> &'static str {
     match s {
         Shader::Poiyomi => "shader-poiyomi",
         Shader::XiexeToon => "shader-xiexe",
@@ -179,7 +181,33 @@ impl View for Validation {
             });
             ui.add_space(gap);
         }
+        let fresh = self
+            .details
+            .as_ref()
+            .is_some_and(|(r, c, _)| *r == state.revision && c == config);
+        if !fresh {
+            self.details = Some((
+                state.revision,
+                config.clone(),
+                super::results::Details::new(derived, config),
+            ));
+        }
+        let details = &self.details.as_ref().expect("made above").2;
+        super::results::meshes_box(ui, state, &p, details);
+        ui.add_space(gap);
+        if config.targets.has(Platform::Unity) {
+            super::results::unity_box(ui, state, &p, details);
+            ui.add_space(gap);
+        }
+        if config.targets.has(Platform::Resonite) {
+            super::results::resonite_box(ui, state, &p, details);
+            ui.add_space(gap);
+        }
         textures_box(ui, state, &p, derived, config, plan);
+        if config.targets.has(Platform::Unity) {
+            ui.add_space(gap);
+            super::results::dependencies_box(ui, state, &p, details);
+        }
     }
 }
 

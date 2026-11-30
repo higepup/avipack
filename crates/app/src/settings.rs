@@ -25,6 +25,8 @@ pub struct Settings {
     pub last_folder: Option<PathBuf>,
     /// Project opened again on start.
     pub last_project: Option<ProjectId>,
+    /// Output folder per project id, once the user picked one (else `Documents/<app>/<avatar>`).
+    pub output_dirs: std::collections::BTreeMap<String, PathBuf>,
     /// Fields written by other parts of the app (or a newer version) are kept as they are.
     #[serde(flatten)]
     pub other: serde_json::Map<String, serde_json::Value>,
@@ -41,6 +43,7 @@ impl Default for Settings {
             check_updates_on_start: true,
             last_folder: None,
             last_project: None,
+            output_dirs: Default::default(),
             other: serde_json::Map::new(),
         }
     }

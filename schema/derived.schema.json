@@ -25,6 +25,14 @@
         "$ref": "#/$defs/MeshDecimation"
       }
     },
+    "exportedMeshes": {
+      "description": "Every exported mesh (clones included) with its counts after the modifiers and decimation, from the last\ngeneration (`avipack_core::generate`); empty until one ran.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ExportedMeshCount"
+      }
+    },
     "formatVersion": {
       "description": "File format version, for migrations.",
       "type": "integer",
@@ -274,6 +282,33 @@
           "type": "string",
           "const": "assets"
         }
+      ]
+    },
+    "ExportedMeshCount": {
+      "description": "A mesh as the last generation exported it.",
+      "type": "object",
+      "properties": {
+        "mesh": {
+          "description": "The exported mesh (a clone's name for a clone).",
+          "type": "string"
+        },
+        "triangles": {
+          "description": "Triangles after the modifiers and decimation.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "vertices": {
+          "description": "Vertices after the modifiers and decimation.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "mesh",
+        "vertices",
+        "triangles"
       ]
     },
     "ImageFormat": {
