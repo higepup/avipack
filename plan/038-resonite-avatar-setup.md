@@ -1,5 +1,5 @@
 # 038 resonite avatar setup: root, rig, IK, proxies, body
-status: todo
+status: done
 depends: 023, 029
 
 ## goal

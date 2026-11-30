@@ -3,12 +3,13 @@
 //! ```text
 //! cargo run -p avipack-core --example resonite_test_package -- <model> <out dir> [--name <avatar>]
 //!     [--textures <file or folder>]... [--shader xiexe|metallic|specular] [--config <avatar.json>]
+//!     [--glb <path>]
 //! ```
 //!
 //! Derives the model and the texture inputs like the app (Blender for the model; `.spp` files need Painter, plain
 //! images and folders don't), fills the config from the default rules (or reads `--config`), repacks the
 //! textures, exports the Resonite GLB (all in a temp folder; the inputs are only read) and writes the packages
-//! into `<out dir>`. Prints each package with its meshes, menu items and warnings. Needs Blender 5.x
+//! into `<out dir>` (`--glb` also keeps a copy of the exported GLB, e.g. to import it with Resonite's own importer). Prints each package with its meshes, menu items and warnings. Needs Blender 5.x
 //! (`AVIPACK_BLENDER` to pick one).
 
 use std::path::PathBuf;
@@ -33,8 +34,8 @@ fn main() {
 
 fn run() -> Result<(), Error> {
     let mut args = std::env::args().skip(1);
-    let (mut input, mut out, mut name, mut shader, mut config_path) =
-        (None, None, None, None, None);
+    let (mut input, mut out, mut name, mut shader, mut config_path, mut keep_glb) =
+        (None, None, None, None, None, None);
     let mut textures = Vec::new();
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -42,6 +43,7 @@ fn run() -> Result<(), Error> {
             "--textures" => {
                 textures.push(PathBuf::from(args.next().ok_or("--textures needs a path")?))
             }
+            "--glb" => keep_glb = Some(PathBuf::from(args.next().ok_or("--glb needs a path")?)),
             "--config" => {
                 config_path = Some(PathBuf::from(args.next().ok_or("--config needs a path")?))
             }
@@ -134,6 +136,9 @@ fn run() -> Result<(), Error> {
         .file(export::Target::Resonite)
         .ok_or("no GLB written")?
         .path;
+    if let Some(keep) = &keep_glb {
+        std::fs::copy(glb_path, keep)?;
+    }
     let started = std::time::Instant::now();
     let time = resonite::package::iso_time(std::time::SystemTime::now());
     let written = resonite::write_all(

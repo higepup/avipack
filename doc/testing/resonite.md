@@ -41,7 +41,9 @@ Both trees are turned into one form and every slot, component and member gets a 
   default shadow ramp, must point outside the item in the world too)
 - every value is the same (vectors and colours as arrays, floats to 1e-4), list lengths are the same. Expected
   differences (`EXPECTED_DIFFS`, listed in the report): the item root's position / rotation / scale (Resonite places
-  the dropped item) and asset URLs (`@packdb:///<sha256>` becomes `local://...`)
+  the dropped item) and asset URLs (`@packdb:///<sha256>` becomes `local://...`); for an avatar (task 038) also the
+  protection's user (the importing user), `VRIKAvatar.Enabled` (off until worn) and the transforms of slots a
+  `DynamicBoneChain` moves
 - members ResoniteLink doesn't return are counted as info (`ExplicitLocalBounds`, `ContextMenuItemSource`'s
   `Pressed` / `Pressing` / `Released`, `DynamicBoneChain.CurrentStretchRatio`)
 - **menu states**: the `Value` of every `ValueField<bool|float|int>` a `Button*` component targets (`ButtonToggle`,
@@ -74,3 +76,11 @@ changes of each step, and what was not restored), `cleanup`, `failures`.
   emission, Glasses cutout), normal map `IsNormalMap`, data maps linear; the Tail `DynamicBoneChain` (2 bones,
   values per mapping.md) with the sphere on Hips and the capsule as 3 spheres. The look (textures, shading) is not
   checked by the script: run with `--keep` and look at it
+- task 038's avatar setup, the test humanoid (`humanoid.glb` of the 038 fixtures, `Avipack Avatar Test 4`): 116
+  slots, 100 components, no failures; VRIK started, `VRIKAvatar` on when worn, one head override. Worn on desktop
+  in a fresh world: follows the user, both hands and walking work; first person needs the head's scale override
+  (doc/resonite_avatar.md). In a world with earlier broken drops the left hand and the legs did not work, also with
+  the Avatar Creator's package: test avatars in a fresh world
+- task 038 on Example (`SmaoyedMale.fbx`, no textures, `Example 038b`): 18 meshes, 39 menu items, 8 dynamic bone
+  chains, the avatar setup from the humanoid mapping. Worn on desktop in a fresh world: both hands follow, the legs
+  step, the head is hidden in first person. Not yet tried in VR

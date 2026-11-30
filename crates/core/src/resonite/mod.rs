@@ -17,8 +17,10 @@
 //! ```
 //!
 //! [`build_avatar`] makes the whole package: [`build`] (task 022) with the real materials, then the toggles and
-//! the dynamic bones (task 023) on top through [`Built`], which holds every slot and the renderers' member IDs.
+//! the dynamic bones (task 023) on top through [`Built`], which holds every slot and the renderers' member IDs,
+//! and last the avatar setup that makes it wearable ([`avatar`], task 038).
 
+pub mod avatar;
 pub mod bones;
 pub mod bson;
 pub mod glb;
@@ -66,6 +68,9 @@ pub mod codes {
     pub const COLLIDER_MISSING: &str = "warn-resonite-collider-missing";
     /// A plane collider: Resonite has none, it is left out. Args: `collider`.
     pub const COLLIDER_PLANE: &str = "warn-resonite-collider-plane";
+    /// The rig doesn't map to a humanoid (or a mapped bone is not in the export): the package gets no avatar
+    /// setup and is not wearable as it is. No args.
+    pub const NO_HUMANOID: &str = "warn-resonite-no-humanoid";
 
     /// Every key, for the translation test.
     pub const ALL: &[&str] = &[
@@ -77,6 +82,7 @@ pub mod codes {
         CHAIN_EMPTY,
         COLLIDER_MISSING,
         COLLIDER_PLANE,
+        NO_HUMANOID,
     ];
 }
 
@@ -343,6 +349,8 @@ pub struct BuiltMesh {
     pub blendshapes: Vec<String>,
     /// The material names of the submeshes, in `Materials` order.
     pub materials: Vec<Option<String>>,
+    /// The bone slots of the renderer's `Bones`, in order.
+    pub bones: Vec<SlotId>,
 }
 
 /// What [`build`] made, for task 023 to add to.
@@ -491,6 +499,7 @@ pub fn build(
             renderer,
             blendshapes: m.mesh.blendshapes.iter().map(|s| s.name.clone()).collect(),
             materials: m.materials.clone(),
+            bones: m.joints.iter().map(|j| node_slot[j]).collect(),
         });
     }
     Built {
@@ -546,6 +555,8 @@ pub fn build_avatar(
     toggles::add(&mut built, &items, label, config.resonite.page_size());
     built.menu_items = items.len();
     let mut w = bones::add(&mut built, config);
+    built.warnings.append(&mut w);
+    let mut w = avatar::add(&mut built, sources.derived);
     built.warnings.append(&mut w);
     built
 }

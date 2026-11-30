@@ -26,8 +26,73 @@ const FEATURE_FLAGS: &[&str] = &[
     "RESONITE_LINK",
 ];
 
-/// Types written with a version above 0 (`TypeVersions`), as in the reference package.
-const TYPE_VERSIONS: &[(&str, i32)] = &[("[FrooxEngine]FrooxEngine.XiexeToonMaterial", 2)];
+/// Types written with a version above 0 (`TypeVersions`), as in the reference packages (021's and the Avatar
+/// Creator's, task 038): `(type, version, written when this type is in the tree)`. A type missing here loads as
+/// version 0, and Resonite then runs every upgrade since: for `VRIKAvatar` those set the avatar up again and
+/// removed the model (found in the first try of task 038). `IKSolverVR+Spine` is VRIK's nested solver part.
+const TYPE_VERSIONS: &[(&str, i32, &str)] = &[
+    ("FinalIK.VRIK", 1, "FinalIK.VRIK"),
+    ("FinalIK.IKSolverVR+Spine", 1, "FinalIK.VRIK"),
+    ("Rig", 1, "Rig"),
+    ("MeshRendererMaterialRelay", 1, "MeshRendererMaterialRelay"),
+    ("BipedRig", 2, "BipedRig"),
+    ("FinalIK.VRIKAvatar", 25, "FinalIK.VRIKAvatar"),
+    ("Grabbable", 2, "Grabbable"),
+    (
+        "CommonAvatar.AvatarUserPositioner",
+        1,
+        "CommonAvatar.AvatarUserPositioner",
+    ),
+    ("CommonAvatar.AvatarGroup", 1, "CommonAvatar.AvatarGroup"),
+    ("FresnelMaterial", 1, "FresnelMaterial"),
+    ("CapsuleCollider", 2, "CapsuleCollider"),
+    ("DirectVisemeDriver", 3, "DirectVisemeDriver"),
+    ("SimpleAwayIndicator", 1, "SimpleAwayIndicator"),
+    ("SphereCollider", 1, "SphereCollider"),
+    ("CommonAvatar.EyeManager", 2, "CommonAvatar.EyeManager"),
+    (
+        "CommonAvatar.EyeRotationDriver",
+        1,
+        "CommonAvatar.EyeRotationDriver",
+    ),
+    (
+        "CommonAvatar.AvatarHandDataAssigner",
+        1,
+        "CommonAvatar.AvatarHandDataAssigner",
+    ),
+    (
+        "CommonAvatar.AvatarToolAnchor",
+        1,
+        "CommonAvatar.AvatarToolAnchor",
+    ),
+    ("BoxCollider", 1, "BoxCollider"),
+    (
+        "CommonAvatar.AvatarPoseNode",
+        2,
+        "CommonAvatar.AvatarPoseNode",
+    ),
+    (
+        "CommonAvatar.AvatarAudioOutputManager",
+        5,
+        "CommonAvatar.AvatarAudioOutputManager",
+    ),
+    (
+        "CommonAvatar.AvatarVoiceRangeVisualizer",
+        1,
+        "CommonAvatar.AvatarVoiceRangeVisualizer",
+    ),
+    ("SphereMesh", 1, "SphereMesh"),
+    ("XiexeToonMaterial", 2, "XiexeToonMaterial"),
+];
+
+/// `[FrooxEngine]FrooxEngine.<name>` for a short name.
+fn full_type(name: &str) -> String {
+    if name.starts_with('[') {
+        name.to_owned()
+    } else {
+        format!("[FrooxEngine]FrooxEngine.{name}")
+    }
+}
 
 /// A slot of the tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -204,6 +269,24 @@ impl Tree {
             .collect()
     }
 
+    /// The index of a type in `Types` (added when new): what components and delegates (`Grabbable`'s
+    /// `CustomCanGrabCheck.Type`) refer to.
+    pub fn type_index(&mut self, type_name: &str) -> usize {
+        let full = full_type(type_name);
+        match self.types.iter().position(|t| *t == full) {
+            Some(i) => i,
+            None => {
+                self.types.push(full);
+                self.types.len() - 1
+            }
+        }
+    }
+
+    /// How many components the slot has so far.
+    pub fn component_count(&self, slot: SlotId) -> usize {
+        self.slots[slot.0].components.len()
+    }
+
     /// The full type names used so far (`Types`).
     pub fn types(&self) -> &[String] {
         &self.types
@@ -211,19 +294,19 @@ impl Tree {
 
     /// Starts a component of `type_name` (short, `StaticMesh`, or a full `[Assembly]Namespace.Type`) on `slot`.
     pub fn component(&mut self, slot: SlotId, type_name: &str) -> ComponentBuilder<'_> {
-        let full = if type_name.starts_with('[') {
-            type_name.to_owned()
-        } else {
-            format!("[FrooxEngine]FrooxEngine.{type_name}")
-        };
-        let ty = match self.types.iter().position(|t| *t == full) {
-            Some(i) => i,
-            None => {
-                self.types.push(full);
-                self.types.len() - 1
-            }
-        };
         let id = self.id();
+        self.component_with_id(slot, type_name, id)
+    }
+
+    /// [`Self::component`] with an ID taken from [`Self::id`] before, so components that refer to each other
+    /// (`VRIK` and `VRIKAvatar`) can be built one after the other.
+    pub fn component_with_id(
+        &mut self,
+        slot: SlotId,
+        type_name: &str,
+        id: String,
+    ) -> ComponentBuilder<'_> {
+        let ty = self.type_index(type_name);
         let mut data = Doc::new();
         data.push("ID", id.as_str());
         data.push("persistent-ID", self.id());
@@ -264,9 +347,10 @@ impl Tree {
             )
             .with("TypeVersions", {
                 let mut v = Doc::new();
-                for (ty, version) in TYPE_VERSIONS {
-                    if self.types.iter().any(|t| t == ty) {
-                        v.push(*ty, *version);
+                for (ty, version, when) in TYPE_VERSIONS {
+                    let when = full_type(when);
+                    if self.types.contains(&when) {
+                        v.push(full_type(ty), *version);
                     }
                 }
                 v
@@ -434,6 +518,159 @@ impl ComponentBuilder<'_> {
             .components
             .push(Component { ty: self.ty, data });
         std::mem::take(&mut self.ids)
+    }
+
+    /// [`Self::finish`], but the component goes in at `index` of its slot's components (a component whose members
+    /// others on the slot refer to can be built first and still be written after them).
+    pub fn finish_at(&mut self, index: usize) -> ComponentIds {
+        let data = std::mem::take(&mut self.data);
+        let list = &mut self.tree.slots[self.slot.0].components;
+        list.insert(index.min(list.len()), Component { ty: self.ty, data });
+        std::mem::take(&mut self.ids)
+    }
+
+    /// Replaces the value of a member added before (`UpdateOrder`, `Enabled`).
+    pub fn set(&mut self, name: &str, v: impl Into<Value>) -> &mut Self {
+        if let Some((_, Value::Document(d))) = self.data.0.iter_mut().find(|(k, _)| k == name)
+            && let Some(slot) = d.0.iter_mut().find(|(k, _)| k == "Data")
+        {
+            slot.1 = v.into();
+        }
+        self
+    }
+
+    /// A member of any shape ([`M`]). Every part's ID is recorded under its path: `Solver.spine.Initiated`,
+    /// list elements as `Gaits[0]` (and in [`ComponentIds::elements`]), dictionary entries as `Bones[Hips]`.
+    pub fn m(&mut self, name: &str, m: M) -> &mut Self {
+        if let M::NonPersistent = m {
+            return self.non_persistent(name);
+        }
+        let v = self.encode(name, m);
+        self.data.push(name, v);
+        self
+    }
+
+    /// Adds every member of `members` in order.
+    pub fn members(&mut self, members: Members) -> &mut Self {
+        self.set("UpdateOrder", members.update_order);
+        self.set("Enabled", members.enabled);
+        for (n, m) in members.members {
+            self.m(&n, m);
+        }
+        self
+    }
+
+    fn encode(&mut self, path: &str, m: M) -> Value {
+        let id = self.tree.id();
+        self.ids.members.push((path.to_owned(), id.clone()));
+        let mut doc = Doc::new().with("ID", id.as_str());
+        match m {
+            M::V(v) => doc.push("Data", v),
+            M::Obj(members) => {
+                for (n, m) in members {
+                    if let M::NonPersistent = m {
+                        let np = self.tree.id();
+                        self.ids.members.push((format!("{path}.{n}"), np.clone()));
+                        doc.push(format!("{n}-ID"), np);
+                    } else {
+                        let v = self.encode(&format!("{path}.{n}"), m);
+                        doc.push(n, v);
+                    }
+                }
+            }
+            M::List(items) => {
+                let mut elements = Vec::with_capacity(items.len());
+                let mut ids = Vec::with_capacity(items.len());
+                for (i, m) in items.into_iter().enumerate() {
+                    let e = self.encode(&format!("{path}[{i}]"), m);
+                    if let Value::Document(d) = &e
+                        && let Some(Value::String(id)) = d.get("ID")
+                    {
+                        ids.push(id.clone());
+                    }
+                    elements.push(e);
+                }
+                doc.push("Data", Value::Array(elements));
+                self.ids.elements.push((path.to_owned(), ids));
+            }
+            M::Dict(entries) => {
+                let mut d = Doc::new();
+                for (k, m) in entries {
+                    let v = self.encode(&format!("{path}[{k}]"), m);
+                    d.push(k, v);
+                }
+                doc.push("Data", d);
+            }
+            M::NonPersistent => unreachable!("handled by the caller"),
+        }
+        Value::Document(doc)
+    }
+}
+
+/// A member of any shape, for [`ComponentBuilder::m`]: each part gets its own ID as Resonite writes it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum M {
+    /// `{"ID", "Data": v}`.
+    V(Value),
+    /// A sync object: `{"ID", <member>: …}` (`VRIK.Solver`, a `HandPoser` finger).
+    Obj(Vec<(String, M)>),
+    /// `{"ID", "Data": [<element>, …]}`, each element itself an [`M`].
+    List(Vec<M>),
+    /// `{"ID", "Data": {<key>: <entry>, …}}` (`BipedRig.Bones`).
+    Dict(Vec<(String, M)>),
+    /// A non-persistent member: only `"<name>-ID"`.
+    NonPersistent,
+}
+
+/// A component's members in order, with its `UpdateOrder` and `Enabled`. [`Members::set`] changes one by path
+/// before the component is built.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Members {
+    pub update_order: i32,
+    pub enabled: bool,
+    pub members: Vec<(String, M)>,
+}
+
+impl Members {
+    pub fn new(update_order: i32, enabled: bool, members: Vec<(&str, M)>) -> Self {
+        Members {
+            update_order,
+            enabled,
+            members: members
+                .into_iter()
+                .map(|(n, m)| (n.to_owned(), m))
+                .collect(),
+        }
+    }
+
+    /// Replaces the member at `path` (`Solver.spine.Initiated`; `.` steps into sync objects). Panics when the
+    /// path is not there: the member lists are fixed, so that is a bug.
+    pub fn set(&mut self, path: &str, m: M) -> &mut Self {
+        let mut parts = path.split('.');
+        let first = parts.next().unwrap_or_default();
+        let mut cur = self
+            .members
+            .iter_mut()
+            .find(|(n, _)| n == first)
+            .map(|(_, m)| m)
+            .unwrap_or_else(|| panic!("no member {path}"));
+        for p in parts {
+            let M::Obj(list) = cur else {
+                panic!("{path}: not a sync object")
+            };
+            cur = list
+                .iter_mut()
+                .find(|(n, _)| n == p)
+                .map(|(_, m)| m)
+                .unwrap_or_else(|| panic!("no member {path}"));
+        }
+        *cur = m;
+        self
+    }
+
+    /// [`Self::set`] with a plain value.
+    pub fn val(&mut self, path: &str, v: impl Into<Value>) -> &mut Self {
+        self.set(path, M::V(v.into()))
     }
 }
 
