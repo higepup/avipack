@@ -1,0 +1,147 @@
+# resonite avatar setup
+What makes a Resonite item a wearable avatar, and what the app will write for it (tasks 038-040). Decided on
+2026-11-30: the `.resonitepackage` is a ready-to-wear avatar. The user drops it in and equips it, with no Avatar
+Creator step. This reverses the earlier rule that the user does the avatar setup in Resonite.
+
+## how this was found
+Two items in the user's world were compared through ResoniteLink (Resonite 2026.11.26.1331, 2026-11-30). The
+comparison only read the world. Script: `resolink-mcp/src/scripts/avipack-dump-avatar.ts <url> <out dir> <name>...`,
+which writes each named slot's subtree with component data to JSON.
+- **Example**: the package the app wrote (task 023), lying in the world under `Root`. It has 487 slots and 426
+  components: meshes, materials, the context menu, toggle logic and dynamic bones.
+- **new puppy**: the same avatar, set up by hand through Resonite's Avatar Creator, then edited. The user was
+  wearing it (under `User …/new puppy`). It has 588 slots and 493 components.
+
+new puppy was worn while it was read, so some fields hold run-time state, such as proxy positions, the user's
+references and VRIK's solver state. Those can't be told apart from saved values here. Its `RootNode` (the model)
+has scale 1.8 and `AvatarRoot.Scale` is 0.61, because the user resized it. Its hierarchy is the Avatar Creator's:
+`new puppy` > `CenteredRoot` > `RootNode` > `Armature` and the meshes, with the proxies next to `CenteredRoot`. The
+app's package has `Example` > `Model` > `Armature` and the meshes, plus `Assets`, `Context menu` and `Toggle logic`.
+
+The open questions are marked **to check**. The first step of task 038 answers them with a reference made by
+Resonite itself (see "reference" below).
+
+## what new puppy has that Example lacks
+Component names are short; in the package they are `[FrooxEngine]FrooxEngine.<Name>`. The avatar components are
+`FrooxEngine.CommonAvatar.<Name>`, and VRIK is `FrooxEngine.FinalIK.<Name>`.
+
+### avatar root (on the item's root slot)
+| Component | Fields that matter | App can derive |
+| --- | --- | --- |
+| `ObjectRoot` | none | yes |
+| `Grabbable` | `Scalable` false, `ReparentOnRelease`, `PreserveUserSpace` true, the rest defaults | yes (defaults) |
+| `AvatarRoot` (twice: one with `Scale` 0.61 and `_originalParent`, one with 1 / null) | `Scale` | yes, 1. **To check**: why there are two (probably one from equipping, one from the creator) |
+| `AvatarGroup` | `OriginalParent` (null) | yes |
+| `AvatarUserPositioner` | `PositionNode` / `RotationNode` `Feet`, `RotationReference` the Head Proxy's `Target`, `PreserveUp`, `OnManualEquipOnly` true | yes |
+| `Rig` | `Bones`: every bone slot | yes (every bone) |
+| `BipedRig` | `Bones`: dictionary `BodyNode` -> bone slot (Hips, Spine, Chest, Neck, Head, LeftEye/RightEye, shoulders, arms, hands, every finger phalanx, legs, feet, toes), `ForwardAxis` (the model's forward, here (0, 0.16, -0.99)) | yes: the humanoid mapping (`unity::meta::humanoid`) gives every bone. Unity bone names map onto `BodyNode` names (`LeftUpperArm`, `LeftIndexFinger_Proximal`, ...): **to check** the exact enum names |
+| `VRIK` | `Solver.BoneReferences`: root (the `CenteredRoot` slot), pelvis, spine, chest, neck, head, shoulders, upper arms, forearms, hands, thighs, calves, feet, toes. The rest is solver state (`_initiated`, IK positions, axes) and `_drives` | the references yes; the solver state is computed by Resonite when VRIK starts. **To check**: whether a VRIK with `_initiated` false and only the references set starts on equip |
+| `VRIKAvatar` | `IK` the VRIK, `AvatarHeight` (2.40, model height x scale), `HeightCompensation` 0.95, `Gaits` (two walk cycles, defaults), `FeetCalibrated` / `PelvisCalibrated`, foot float offsets (run-time) | height yes (head height from the bones); the rest defaults |
+| `LocomotionAnimationFeetMetrics` | `FeetSeparation` (0.31) | yes (foot bone distance) |
+| `LocomotionAnimationHandMetrics` | `ShoulderSeparation`, `ShoulderHeight`, `ShoulderOffset`, `ArmLength`, `HandOffset` 0.1 | yes (from the bones) |
+| `SimpleAvatarProtection` | `User` (the owner), `ReassignUserOnPackageImport` true | yes. With the reassign flag, whoever imports the package becomes the owner, so the app writes no user. Also on every mesh slot (below). User setting: on / off (default on) |
+| `MeshRendererMaterialRelay` | `Renderers`: every mesh renderer | yes |
+| `FresnelMaterial` | the away material (`FarColor` 0.1 grey, `NearColor` black) | yes (fixed values) |
+| `DynamicVariableSpace` | `SpaceName` `Avatar` | yes. new puppy's toggles use it (see toggles below) |
+
+`CenteredRoot` (a slot between the root and the model) has a disabled `CapsuleCollider` (height 3.2, radius 0.81)
+around the whole avatar. **To check**: whether the creator adds it.
+
+### proxies (children of the root)
+One slot per body node with `AvatarPoseNode` (`Node` = `Head`, `Hips`, `Chest`, `LeftHand`, `RightHand`,
+`LeftLowerArm`, `RightLowerArm`, `LeftFoot`, `RightFoot`, `LeftLowerLeg`, `RightLowerLeg`) and a child `Target`. The
+`Target` offset places the tracked point relative to the bone: Head `Target` (0, -0.154, -0.161) sits between the
+eyes, Hips `Target` (0, 0.101, 0), the feet (0, 0, 0.091). The `_objectSlot` / `_source` / `_position` /
+`_rotation` fields are filled when the avatar is equipped. The hand proxies also have `AvatarObjectComponentProxy`
+(`Target` = the hand bone).
+- the app can derive: the proxy slots at the bones' rest positions, and the Head `Target` at the view position
+  (`rules::avatar_setup`, the same point the VRChat view position uses). **To check**: how the creator places
+  each `Target` (head: the headset's position in the creator; hands: the controllers' position)
+- **Head Proxy** also holds the voice: `AudioOutput` (`AudioTypeGroup` Voice), `AvatarAudioOutputManager`
+  (whisper / normal / shout / broadcast configs, defaults), `VolumeMeter`, `VisemeAnalyzer` (`PreferredAnalyzer`
+  `OVRLipSync`, `Smoothing` 0.7), three `AvatarVoiceSourceAssigner` (they point the output, meter and analyser at the
+  user's voice on equip), `AvatarVoiceRangeVisualizer` with a `Voice Range Visual` child (MeshRenderer,
+  `PBS_IntersectMetallic`), and `AvatarUserReferenceAssigner` (`References`: every `SimpleAwayIndicator.User`). All
+  of these are fixed setup with default values: the app can write them without user input
+- `Tag Haptics` (`TagHapticPointMapper`, no points)
+
+### bones
+- **hands** (on `Hand.L` / `Hand.R`): `HandPoser` (`Side`; per finger and phalanx the bone, `OriginalRotation` and
+  `CoordinateCompensation`; `HandForward`, `HandUp`, `HandRight`), `AvatarHandDataAssigner` (`TargetReference` the
+  poser's `PoseSource`, the index tip's `TipTouchSource` and `VibrationDeviceRelay`, `Chirality`),
+  `LocomotionAnimationColliderBlock`, a `Collider` child (`BoxCollider`), `Facet Anchor Top` / `Bottom` children
+  (`AvatarFacetAnchor`, also on the forearms), and anchors for the user's tools: `Tool Anchor`, `GrabArea Anchor`
+  and `Toolshelf Anchor` (`AvatarToolAnchor`, `AnchorPoint` Tool / GrabArea / Toolshelf).
+    - the anchors' contents (`Tooltip Root` with laser, `Grabber`, `Shelf`: `InteractionLaser`, `Grabber`,
+      `ItemShelf` and their meshes) look like the user's own tools moved in on equip, not part of the item.
+      **To check**
+    - index finger tip (`Left Index Distal.end`): `TipTouchSource`, `AvatarUserReferenceAssigner`,
+      `VibrationDeviceRelay`. The model needs a tip bone. When the model has none, the app adds one: a slot past the
+      last phalanx, along its direction
+    - the app can derive: the finger bones from the humanoid mapping (fingers by number, Unity's three phalanges;
+      thumb metacarpal = the thumb's first bone), the rest rotations, and the hand axes from the bone directions. The
+      compensations follow from those. **To check**: the formula, by comparing with the reference
+- **head** (`Head`): `SphereCollider` (radius 0.12, offset up and back), `AvatarUserViewHeadOverride` with two
+  `RenderTransformOverride`s (`Context` UserView). One shifts the head slightly for the user's own view, the other
+  scales the head bone to 0 for the user's own view on the meshes it lists. That hides the head in first person.
+  The app can derive the override. Which meshes it lists needs a rule (meshes weighted to the head bone) or a user
+  setting
+- **eyes**: an `Eye Manager` slot under the head at the eyes (`EyeManager` with blink and saccade timings,
+  `LookTargetOffset`, `EyeSeparation` 0.065; `AvatarEyeDataSourceAssigner`; `AvatarUserReferenceAssigner`),
+  `EyeRotationDriver` (per eye a pivot slot `Left Eye Pivot` / `Right Eye Pivot` added under the head, at the eye,
+  with `Up` / `ForwardDirection` and the eye bone under it), and `EyeLinearDriver` (per eye `OpenCloseTarget` = a
+  blend shape weight of the face mesh, `ClosedState` 1). The app can derive: the eye bones (humanoid), the pivots
+  (rest position of the eye bones, forward = the model's forward), the blink keys (config eyelids: `blinkLeft` /
+  `blinkRight`, else `blink` for both)
+- **colliders**: a `CapsuleCollider` per hips, chest, upper and lower arm, upper and lower leg and foot (`Offset`
+  half the bone length along it, `Height` the bone length, `Radius` a share of it), the hips and upper arms with
+  `LocomotionAnimationBodyCollider` (`IgnoreForLeftHand` / `IgnoreForRightHand` on the arm's own side). The app can
+  derive these from the bone lengths. **To check**: the radius ratios (new puppy: hips 0.5, chest 0.5, upper arm
+  0.15, lower arm 0.15, upper leg 0.15, lower leg 0.15, foot 0.25 of the bone length)
+- **haptics**: `TorsoHapticPointMapper` (hips to neck), `ArmHapticPointMapper` per upper arm (upper arm, forearm,
+  hand), `LegHapticPointMapper` per upper leg (thigh, calf, foot), `HeadHapticPointMapper` (`HeadSize`,
+  `HeadCenter`), each on its own child slot. The app can derive these from the bones; the sizes are defaults
+
+### meshes
+- every mesh slot: `SimpleAvatarProtection` and `SimpleAwayIndicator` (`AwayMaterial` the root's `FresnelMaterial`,
+  `Renderer` the mesh). The app can derive both
+- the face mesh (`Body`): `DirectVisemeDriver` (`Source` the Head Proxy's `VisemeAnalyzer`; one field per viseme
+  `Silence PP FF TH DD kk CH SS nn RR aa E ih oh ou` + `Laugh`, each the `BlendShapeWeights` element of the key).
+  The app can derive these: config visemes (the same 15 VRChat visemes; the names line up, VRChat's `sil` is
+  `Silence`, `I` is `ih`, `O` is `oh`, `U` is `ou`)
+- `AvatarExpressionDriver` (`ExpressionDrivers`: a list of `{Target, Expression, EstimateIfNotTracked, Min, Max}`,
+  the expressions being Resonite's face tracking names such as `SmileLeft`, `JawOpen`, `TongueOut`,
+  `LipRaiseUpperLeft`, `NoseWrinkle`, ...; new puppy has 30 or so). The app can derive these when the shape keys are
+  named after a face tracking standard (ARKit, Unified Expressions). That needs a name rule and a new shape key
+  purpose; the user picks or edits the expression in the UI
+- a `MeshCollider` (`Type` NoCollision) on one mesh: not needed
+
+### toggles (context menu)
+These are not part of the avatar setup, but they differ in how they are built:
+- each toggle state is a `DynamicValueVariable<bool>` (`Avatar/<name>`) in the root's `Avatar` space, not a
+  `ValueField<bool>`. The drivers in `toggle_logic` read it through `DynamicValueVariableDriver<bool>`, so other
+  items (and ProtoFlux) can read or set the states. mapping.md already names this as the alternative
+- the item label shows the state as text (`StringConcatenationDriver` + `BooleanValueDriver<string>` +
+  `ValueCopy<string>`); the app shows it as colour (023)
+- a `DynamicReferenceVariable<Slot>` on the menu root, the user's own `Multitool` item and a `Settings` submenu
+  (Hide Snoot in VR / Desktop): the user's own additions, not for the app
+
+## what needs a new user setting
+Nothing is required: every part above has a default the app can derive. Settings worth offering (task 040):
+- avatar protection on / off (default on)
+- which meshes hide in first person (default: meshes mostly weighted to the head bone and its children)
+- eye look on / off (default on when the eye bones map) and the blink keys (default the config eyelids)
+- face tracking: which shape key drives which expression (default from names, none when nothing matches)
+- avatar height / scale: none. The model's height at scale 1 is what Resonite uses; the user scales in Resonite
+- the head view point: the view position (`rules::avatar_setup`) already decides it; the user can move it in
+  Resonite
+
+## reference
+Like the package format (021), the setup must follow what Resonite writes. Task 038 starts by making a reference:
+1. drop the app's package (one with a mapped humanoid) in Resonite, run the Avatar Creator on it with default
+   settings, then export the result as a `.resonitepackage` by hand without equipping it
+2. read the saved item through ResoniteLink (read only) and put both (the exported package, a dump) next to the 021
+   reference (`crates/core/tests/fixtures/`)
+3. compare with the worn new puppy: what is run-time state (filled on equip) and what is saved
+
+That answers every **to check** above.

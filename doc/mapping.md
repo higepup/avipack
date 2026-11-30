@@ -3,6 +3,21 @@ How VRChat features are converted for Resonite. These are our own rules, meant t
 Resonite type and field names were read live through ResoniteLink (Resonite 2026.11.25.1420, ResoniteLink 0.13.1.0; reference updated in 2026.11.26.1331). The formulas are starting values: tune them by testing.
 Type names below are short; in the package they are `[FrooxEngine]FrooxEngine.<Name>`.
 
+## avatar setup
+The package is a wearable avatar (decided 2026-11-30). The Avatar Descriptor's parts map to Resonite like this.
+Details, fields and what is still to check: [resonite_avatar.md](resonite_avatar.md).
+
+| VRChat (Unity) | Resonite | From |
+| --- | --- | --- |
+| humanoid rig (`.meta`) | `Rig`, `BipedRig` (bone per `BodyNode`), `VRIK` bone references, `VRIKAvatar` | humanoid mapping |
+| view position | Head Proxy `Target` (`AvatarPoseNode` Head), `AvatarUserViewHeadOverride` | `rules::avatar_setup` |
+| lip sync (viseme blend shapes) | `DirectVisemeDriver` on the face mesh, `VisemeAnalyzer` on the Head Proxy | config visemes |
+| eyelids (blink) | `EyeLinearDriver` `OpenCloseTarget` per eye | config eyelids |
+| eye look (eye bones) | `EyeManager`, `EyeRotationDriver` with an eye pivot slot per eye | humanoid eye bones |
+| - | hand and foot proxies, `HandPoser`, tool anchors, body colliders, haptics, voice output | bones |
+| - | `SimpleAvatarProtection`, `SimpleAwayIndicator` per mesh | always (protection can be turned off) |
+| - | `AvatarExpressionDriver` (face tracking) | shape key names |
+
 ## variants
 One `.resonitepackage` for the base avatar and one per variant built for Resonite. A mesh or clone the variant removes is not in the package at
 all (no slot, no MeshX data, no materials used only by it); a kept clone whose source is removed takes the source's
