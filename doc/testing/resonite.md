@@ -1,0 +1,76 @@
+# resonite checks
+Dev testing only (testing.md, task 029): load a generated `.resonitepackage` in the user's running Resonite and get
+a JSON report of what Resonite made of it, through ResoniteLink. The app itself never connects to Resonite.
+
+## files
+| File | What |
+| --- | --- |
+| `crates/core/examples/resonite_test_package.rs` | builds packages from a model with the app's own code (022 / 023) |
+| `crates/core/examples/resonite_package_dump.rs` | decodes a package into the JSON the check compares against (`tests/resonite/dump.rs`, with the test-only reader `tests/resonite/mod.rs`): the data tree, its type table, and per MeshX asset the vertex / submesh counts, bone and blendshape names |
+| `test/resonite/check.mjs` | the workflow: Node 22 or newer, no dependencies (Node's built-in `WebSocket`) |
+| `crates/core/tests/resonite_check.rs` | offline: the dump of the reference package, and `check.mjs --self-test` on it when `node` is installed |
+
+## run
+```
+cargo run -p avipack-core --example resonite_test_package -- <model> <out> --name "Avipack Test"
+cargo run -p avipack-core --example resonite_package_dump -- "<out>/Avipack Test.resonitepackage" test.dump.json
+node test/resonite/check.mjs --url ws://localhost:<port> --dump test.dump.json --report test.report.json
+```
+- the port is the one Resonite shows when ResoniteLink is turned on; it changes between sessions, so ask the user
+  (testing.md). Before a first live run, tell the user what the package adds to the world
+- **ResoniteLink can't import a package**: its protocol (0.13) only imports textures, cubemaps, meshes and audio
+  (`importTexture2DFile`, `importMeshRawData`, ...), nothing loads a `.resonitepackage` or a model file. So the
+  script asks the user to drop the package into the world, which is also what users do and the real test of
+  Resonite's loader. It waits (`--timeout`, default 600 s) for a new child of Root with the package's record name,
+  then waits until the item has the package's slot count
+- then it compares, exercises, writes the report and removes the item (`--keep` leaves it). It only reads the
+  world, writes the item's own menu state fields (set back afterwards) and removes the slot it waited for, never
+  anything else. Exit code 0 when nothing failed, 1 with failures, 2 when the run itself failed
+- `<report>.world.json` keeps the item as ResoniteLink returned it; `--world <file>` (instead of `--url`) runs the
+  comparison again on it without Resonite. `--self-test` compares the package with itself (the parser and the
+  menu state finder, no world)
+- the `resonite-world` skill / resolink-mcp project is not needed: the script speaks the ResoniteLink protocol
+  itself (`getSlot`, `updateComponent`, `removeSlot`)
+
+## what is checked
+Both trees are turned into one form and every slot, component and member gets a location by path
+(`/Item/Model/Body#SkinnedMeshRenderer.Materials[1]`; siblings with the same name `~n`, components of the same type
+`[n]`), so ids don't matter:
+- every slot and component of the package is in the world (extra ones: info)
+- every reference points at the same location (a reference to an id the package doesn't hold, e.g. Xiexe's
+  default shadow ramp, must point outside the item in the world too)
+- every value is the same (vectors and colours as arrays, floats to 1e-4), list lengths are the same. Expected
+  differences (`EXPECTED_DIFFS`, listed in the report): the item root's position / rotation / scale (Resonite places
+  the dropped item) and asset URLs (`@packdb:///<sha256>` becomes `local://...`)
+- members ResoniteLink doesn't return are counted as info (`ExplicitLocalBounds`, `ContextMenuItemSource`'s
+  `Pressed` / `Pressing` / `Released`, `DynamicBoneChain.CurrentStretchRatio`)
+- **menu states**: the `Value` of every `ValueField<bool|float|int>` a `Button*` component targets (`ButtonToggle`,
+  `ButtonValueShift`, `ButtonValueSet` of an exclusive group). Bool: flipped; float: max and middle; int: every
+  `SetValue` of its buttons and -1. After each step the whole item is read again and diffed against the start
+  (slot transforms left out: dynamic bones move them); blendshape weight changes carry the blendshape's name from
+  the package's MeshX. A bool / float state that changes nothing, a weight index without a name, or a state that
+  isn't back at the start afterwards is a failure
+- **cleanup**: the item is gone and Root's other children are the same; children that came or went on their own and
+  are not persistent (Resonite's import `ProgressBar`) are listed, not failures
+
+The report (`--report`): `summary` (hierarchy with each slot's components, meshes with their materials, bone and
+blendshape counts and the package mesh's blendshape names, materials with their textures and blend / culling
+settings, textures, dynamic bone chains, colliders, menu items), `expectedDiffs`, `info`, `exercise` (per state the
+changes of each step, and what was not restored), `cleanup`, `failures`.
+
+## results (Resonite 2026.11.25.1420, ResoniteLink 0.13.1.0, 2026-11-30)
+- reference package (`tests/fixtures/resonite/avipack-references.resonitepackage`): 39 slots, 45 components, every
+  reference and value as in the package. Accessory hides its slot, Chest shrink sets `Chest_Shrink_toggle` to 1,
+  Belly bulge sets `Belly_Bulge` to 1 / 0.5 (through `DynamicBlendShapeDriver`, by name); all restored, the world
+  left as it was
+- a package from the test humanoid (`test/unity/make_humanoid.py` with `reference: true`, task 022's writer: meshes
+  and placeholder materials, no menu): 38 slots, 9 components, no failures; Body has 26 bones and its 20
+  blendshape weights, every renderer its material
+- task 023's writer (its in-progress commit `f5f8a54`, before the merge), the test humanoid with test textures
+  (`--textures`) and, set by hand, toggles Hat (mesh, starts on), Glasses (mesh + shape key `LookUp`), Smile
+  (shape key), slider Cheeks, a material swap (not built, `warn-resonite-material-swap`) and two colliders on the
+  Tail chain: 56 slots, 51 components, no failures. Every toggle and the slider drive the right slot / blendshape
+  by name and go back; three XiexeToon materials (Body cutout with normal and metallic-gloss maps, Hat opaque with
+  emission, Glasses cutout), normal map `IsNormalMap`, data maps linear; the Tail `DynamicBoneChain` (2 bones,
+  values per mapping.md) with the sphere on Hips and the capsule as 3 spheres. The look (textures, shading) is not
+  checked by the script: run with `--keep` and look at it
