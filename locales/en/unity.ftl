@@ -18,3 +18,4 @@ warn-humanoid-not-mapped = The bones of { $armature } could not be matched to Un
 warn-humanoid-missing-bone = No bone found for the humanoid bone { $bone }.
 warn-humanoid-ambiguous-bone = Several bones could be the humanoid bone { $bone }: { $names }. None of them is used.
 warn-humanoid-wrong-parent = The bone { $name } looks like the humanoid bone { $bone }, but it is not below { $parent }, so it is not used.
+warn-unity-material-discard-shared = The material { $material } is used by { $meshes }, which hide different parts with UV tile discard; its tile settings follow the first one. Give each mesh its own material.

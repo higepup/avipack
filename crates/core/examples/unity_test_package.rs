@@ -6,8 +6,10 @@
 //!
 //! Makes a small humanoid model in Blender (`test/unity/make_humanoid.py`), derives and exports it like the app
 //! (005 / 006), and packs the FBX with its ModelImporter `.meta`, three textures with TextureImporter `.meta`s and
-//! a text file with a default `.meta` (016 / 017). Variant 2 has the same paths with other contents (other text,
-//! other pixels), for the reimport check. Writes `<out>/avipack-test-v<variant>.unitypackage` and
+//! a text file with a default `.meta` (016 / 017). The textures go through the app's texture steps (ingest,
+//! assignment, repacking: 011-013) into Poiyomi materials for Body (cutout, UV tile discard on `Blink`) and Hat
+//! (opaque, every texture section), task 018; a mask texture is added as it is. Variant 2 has the same paths with
+//! other contents (other text, other pixels), for the reimport check. Writes `<out>/avipack-test-v<variant>.unitypackage` and
 //! `<out>/avipack-test-v<variant>.expected.json` (every asset's project path and GUID, the expected fileIDs and
 //! texture settings) and prints the package path. Needs Blender 5.x (`AVIPACK_BLENDER` to pick one).
 //!
@@ -17,15 +19,20 @@
 
 use std::path::PathBuf;
 
-use avipack_core::config::{AvatarConfig, TextureOutput};
-use avipack_core::derived::TextureRole;
+use avipack_core::config::{
+    AvatarConfig, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, TextureOutput,
+};
+use avipack_core::derived::{DerivedData, TextureRole};
 use avipack_core::model::{self, export};
+use avipack_core::textures::repack::{self, Shader, Slot};
+use avipack_core::textures::{self, assign};
 use avipack_core::tools::blender::Blender;
 use avipack_core::tools::{RunOptions, Script, SearchEnv, Support, Tool, discover};
 use avipack_core::unity::meta::{
     self, MODEL_AVATAR_FILE_ID, MODEL_PREFAB_FILE_ID, ModelImport, Rig, TextureImport,
 };
-use avipack_core::unity::{AvatarPackage, Meta};
+use avipack_core::unity::poiyomi;
+use avipack_core::unity::{AvatarPackage, Meta, UnityGuid};
 use image::{GrayImage, Luma, Rgb, RgbImage, Rgba, RgbaImage};
 use serde_json::json;
 
@@ -101,7 +108,28 @@ fn run() -> Result<(), Error> {
 
     let derived = model::derive(&blender, &blend, &work, &opts)?;
     print_warnings("derive", &derived.warnings);
-    let config = AvatarConfig::default();
+    let mut output = TextureOutput::default();
+    output
+        .unity_max_size_per_texture
+        .insert("Body_Mask.png".into(), 512);
+    let mut config = AvatarConfig {
+        name: avatar.to_owned(),
+        ..Default::default()
+    };
+    config.textures.output = output.clone();
+    if !reference {
+        // hidden by UV tile discard while the toggle is off (key at 1): tile (0, 1) discarded at rest
+        config.shape_keys.push(ShapeKeyConfig {
+            mesh: "Body".into(),
+            key: "Blink".into(),
+            purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
+                off_value: 1.0,
+                on_value: 0.0,
+                uv_discard: true,
+                ..Default::default()
+            }),
+        });
+    }
     let outcome = export::export(
         &blender,
         &export::Request {
@@ -137,56 +165,122 @@ fn run() -> Result<(), Error> {
     let fbx_rel = format!("{avatar}.fbx");
     let fbx_guid = pkg.add_asset(&fbx_rel, std::fs::read(fbx)?, meta::model_meta(&import))?;
 
-    let mut output = TextureOutput::default();
-    output
-        .unity_max_size_per_texture
-        .insert("Body_Mask.png".into(), 512);
     let size = if reference { 64 } else { 256 };
-    let mut textures = vec![
-        (
-            "Body_BaseColor.png",
-            TextureRole::BaseColor,
-            base_color(variant, size),
-            true,
-        ),
-        (
-            "Body_Normal.png",
-            TextureRole::Normal,
-            normal(variant, size),
-            false,
-        ),
-        (
+    let mut expected_textures = Vec::new();
+    let mut expected_materials = Vec::new();
+    let mut add_texture = |pkg: &mut AvatarPackage,
+                           name: &str,
+                           role: TextureRole,
+                           png: Vec<u8>,
+                           alpha: bool|
+     -> Result<(), Error> {
+        let t = TextureImport::new(role, name, &output, alpha);
+        let rel = format!("Textures/{name}");
+        let guid = pkg.add_asset(&rel, png, meta::texture_meta(&t))?;
+        expected_textures.push(texture_expectation(pkg.unity_path(&rel)?, guid, &t));
+        Ok(())
+    };
+    if reference {
+        let textures = [
+            (
+                "Body_BaseColor.png",
+                TextureRole::BaseColor,
+                base_color(variant, size),
+                true,
+            ),
+            (
+                "Body_Normal.png",
+                TextureRole::Normal,
+                normal(variant, size),
+                false,
+            ),
+            (
+                "Body_Mask.png",
+                TextureRole::Mask,
+                mask(variant, size * 4),
+                false,
+            ),
+            (
+                "Body_Emission.png",
+                TextureRole::Emission,
+                emission(size),
+                false,
+            ),
+        ];
+        for (name, role, png, alpha) in textures {
+            add_texture(&mut pkg, name, role, png, alpha)?;
+        }
+    } else {
+        add_texture(
+            &mut pkg,
             "Body_Mask.png",
             TextureRole::Mask,
             mask(variant, size * 4),
             false,
-        ),
-    ];
-    if reference {
-        textures.push((
-            "Body_Emission.png",
-            TextureRole::Emission,
-            emission(size),
-            false,
-        ));
-    }
-    let mut expected_textures = Vec::new();
-    for (name, role, png, alpha) in textures {
-        let t = TextureImport::new(role, name, &output, alpha);
-        let rel = format!("Textures/{name}");
-        let guid = pkg.add_asset(&rel, png, meta::texture_meta(&t))?;
-        expected_textures.push(json!({
-            "path": pkg.unity_path(&rel)?,
-            "guid": guid.to_string(),
-            "sRGB": t.kind == meta::TextureKind::Color,
-            "textureType": if t.kind == meta::TextureKind::Normal { "NormalMap" } else { "Default" },
-            "maxTextureSize": t.max_size,
-            "alphaIsTransparency": t.alpha_is_transparency,
-            "mipmapEnabled": true,
-            "streamingMipmaps": true,
-            "crunchedCompression": false,
-            "isReadable": false,
-        }));
+        )?;
+        let src = work.join("textures");
+        std::fs::create_dir_all(&src)?;
+        let sources = [
+            ("Body_BaseColor.png", base_color(variant, size)),
+            ("Body_Normal.png", normal(variant, size)),
+            ("Hat_BaseColor.png", gradient(size, [200, 60, 60])),
+            ("Hat_Metallic.png", gray(size, 200)),
+            ("Hat_Roughness.png", gray(size, 80)),
+            ("Hat_AO.png", gray(size, 180)),
+            ("Hat_Height.png", gray(size, 128)),
+            ("Hat_OutlineMask.png", gray(size, 255)),
+            ("Hat_Emission.png", emission(size)),
+        ];
+        for (name, png) in sources {
+            std::fs::write(src.join(name), png)?;
+        }
+        let ing = textures::ingest(&[&src]);
+        print_warnings("ingest", &ing.warnings);
+        let mut d = DerivedData {
+            model: Some(derived.model.clone()),
+            texture_sets: ing.texture_sets,
+            texture_files: ing.texture_files,
+            ..Default::default()
+        };
+        assign::apply(&mut d, &config.textures);
+        let plan = repack::plan(&d, &config);
+        let repacked = repack::run(&plan, &work.join("repacked"), None, &mut |_| {})?;
+        print_warnings("repack", &repacked.warnings);
+        let mats = poiyomi::add_to_package(&mut pkg, &d, &config, &repacked)?;
+        print_warnings("materials", &mats.warnings);
+        for (file, guid) in &mats.textures {
+            let f = repacked.file(file).ok_or("repacked file missing")?;
+            let t = TextureImport::new(f.layout.role(), file, &output, f.alpha_used);
+            let path = pkg.unity_path(&format!("{}/{file}", poiyomi::TEXTURES_FOLDER))?;
+            expected_textures.push(texture_expectation(path, *guid, &t));
+        }
+        for m in &mats.materials {
+            let textures: serde_json::Map<_, _> = m
+                .slots
+                .iter()
+                .filter_map(|(slot, file)| {
+                    Some((
+                        Shader::Poiyomi.property(*slot)?.to_owned(),
+                        json!(mats.textures.get(file)?.to_string()),
+                    ))
+                })
+                .collect();
+            let values = m.preset.values();
+            expected_materials.push(json!({
+                "path": pkg.unity_path(&format!("{}/{}.mat", poiyomi::MATERIALS_FOLDER, m.file_stem))?,
+                "guid": mats.guids[&m.name].to_string(),
+                "shader": poiyomi::SHADER_NAME,
+                "renderQueue": values.render_queue,
+                "renderType": values.render_type,
+                "keywords": m.keywords(),
+                "floats": m.floats(),
+                "textures": textures,
+            }));
+        }
+        let hat = mats.materials.iter().find(|m| m.name == "Hat");
+        if hat.is_none_or(|m| m.slots.len() < 6 || !m.slots.contains_key(&Slot::Height)) {
+            return Err(format!("the Hat material misses slots: {hat:?}").into());
+        }
     }
     let text = format!("Avipack import check, variant {variant}.\n");
     let text_guid = pkg.add_asset("notes.txt", text.clone(), Meta::Default)?;
@@ -218,6 +312,7 @@ fn run() -> Result<(), Error> {
             "human": human,
         },
         "textures": expected_textures,
+        "materials": expected_materials,
         "text": {"path": pkg.unity_path("notes.txt")?, "guid": text_guid.to_string(), "contents": text},
     });
     std::fs::write(
@@ -227,6 +322,21 @@ fn run() -> Result<(), Error> {
     let _ = std::fs::remove_dir_all(&work);
     println!("{}", package.display());
     Ok(())
+}
+
+fn texture_expectation(path: String, guid: UnityGuid, t: &TextureImport) -> serde_json::Value {
+    json!({
+        "path": path,
+        "guid": guid.to_string(),
+        "sRGB": t.kind == meta::TextureKind::Color,
+        "textureType": if t.kind == meta::TextureKind::Normal { "NormalMap" } else { "Default" },
+        "maxTextureSize": t.max_size,
+        "alphaIsTransparency": t.alpha_is_transparency,
+        "mipmapEnabled": true,
+        "streamingMipmaps": true,
+        "crunchedCompression": false,
+        "isReadable": false,
+    })
 }
 
 fn print_warnings(step: &str, warnings: &[avipack_core::derived::Warning]) {
@@ -282,6 +392,23 @@ fn normal(variant: u32, size: u32) -> Vec<u8> {
 fn mask(variant: u32, size: u32) -> Vec<u8> {
     let img = GrayImage::from_fn(size, size, |x, y| {
         Luma([((x ^ y) as u8).wrapping_mul(variant as u8)])
+    });
+    encode(img)
+}
+
+/// RGB with a horizontal gradient.
+fn gradient(size: u32, tint: [u8; 3]) -> Vec<u8> {
+    let img = RgbImage::from_fn(size, size, |x, _| {
+        let f = x * 255 / size.max(1);
+        Rgb(tint.map(|c| ((c as u32 * (128 + f / 2)) / 255) as u8))
+    });
+    encode(img)
+}
+
+/// Gray around `value`, with a small pattern so it is not a single colour (single-colour maps are not used).
+fn gray(size: u32, value: u8) -> Vec<u8> {
+    let img = GrayImage::from_fn(size, size, |x, y| {
+        Luma([value.saturating_sub(((x + y) % 16) as u8)])
     });
     encode(img)
 }

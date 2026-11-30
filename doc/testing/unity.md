@@ -8,7 +8,7 @@ produce the same report, written by the same editor script.
 | --- | --- |
 | `test/unity/Editor/AvipackCheck.cs` | editor script that writes the report (shared by 027 and 028); copied into the test project's `Assets/AvipackCheck/Editor/` |
 | `test/unity/make_humanoid.py` | Blender script (GPL, like `scripts/blender`): a small humanoid test avatar |
-| `crates/core/examples/unity_test_package.rs` | builds the test package with the app's own code: Blender derive + export (005/006), `.meta` writers (017), package writer (016) |
+| `crates/core/examples/unity_test_package.rs` | builds the test package with the app's own code: Blender derive + export (005/006), texture ingest / assignment / repacking (011-013), Poiyomi materials (018), `.meta` writers (017), package writer (016) |
 | `crates/core/examples/unity_project_read.rs` | runs the Unity project reader (015) on a folder and prints the result |
 | `test/unity2022/import_check.py` | the workflow for both editors: copy the project, import in batchmode, report, checks |
 | `crates/core/tests/unity2022_import.rs` | the workflow as opt-in tests: `AVIPACK_UNITY2022_PROJECT` (2022.3), `AVIPACK_UNITY6_PROJECT` (Unity 6) |
@@ -36,7 +36,7 @@ python test/unity2022/import_check.py --project <test project> --package <out>/a
   and `-quit` imports nothing (no error, the method ran on the project without the package), and
   `ImportPackage` only queues the import even when not interactive, so `-quit` would end Unity before it runs. The editor is the project's version from Unity
   Hub's folder, `--unity` or `AVIPACK_UNITY_2022`. Run files land in `<temp>/avipack-unity2022/runs/`
-- `--expected` (written next to the package by the example) checks the import; `--previous <earlier report>` checks
+- `--expected` (written next to the package by the example) checks the import (also each material: shader found and supported, render queue, `RenderType`, the app's keywords, textures by GUID, and every float it wrote against the material's value in Unity); `--previous <earlier report>` checks
   a reimport into the same copy (same paths and GUIDs, contents replaced). Exit code 1 when a check failed, 2 when
   the run failed
 - reimport check: build `--variant 2` (same paths, other text and pixels) and import it after variant 1 with

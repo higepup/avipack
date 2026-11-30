@@ -178,3 +178,41 @@ by their serialized names, and VRCFury through its public API (`com.vrcfury.api.
   `_OutlineMask` (+ `_EnableOutlines`), `_EmissionMap` (+ `_EnableEmission`, `_EmissionColor` HDR,
   `_EmissionStrength`); double-sided is `_Cull: 0` (2 = back, the default)
 - materials are not locked (Thry's shader optimizer runs at upload; `_ShaderOptimizerEnabled: 0`)
+
+### the writer (task 018)
+Code: `avipack_core::unity::poiyomi` (`materials`, `PoiyomiMaterial::to_yaml`, `add_to_package`; preset table in
+`presets.rs`). Tests check the table and every property / keyword against an excerpt of the 10.0.31 shader
+(`crates/core/tests/fixtures/poiyomi-10.0.31`) and the written values against Unity's own Body / Hat / Glasses.
+- one `.mat` per material a slot of an exported mesh holds or a toggle swaps in, at `Materials/<name>.mat`
+  (file-system safe, unique ignoring case; `m_Name` is that file name, as Unity keeps it), `.meta`
+  `NativeFormatImporter`; its textures (the repacking result, generation.md) at `Textures/<file>` with their
+  TextureImporter `.meta`. GUIDs are the package's (derived, or the Unity project's for the same path)
+- written: the header and lists as Unity writes them, `m_ValidKeywords` (only the app's, sorted), the preset's
+  render queue and `RenderType`, `m_TexEnvs` of the filled slots (scale 1, offset 0), `m_Floats` sorted, no
+  colours (`_Color` stays white)
+- preset: Opaque; with the base colour's alpha used (`OutputFile::alpha_used`) Fade when Blender blends the
+  material (`BLENDED` / legacy `BLEND`), else Cutout with the preset's `_Cutoff` 0.5. `_Cull` 0 double-sided, 2
+  otherwise (written also when it is the default)
+- sections turned on by their slot: packed metallic map -> `_MochieBRDF` 1 + `MOCHIE_PBR`, and
+  `_MochieMetallicMultiplier` 1 (its default 0 multiplies the map away; the smoothness multiplier is already 1);
+  emission map -> `_EnableEmission` 1 + `_EMISSION`, `_EmissionStrength` 1 (default 0); height map ->
+  `_PoiParallax` 1 + `POI_PARALLAX` (strength stays at the default 0.005); outline mask -> `_EnableOutlines` 1
+  (width and colour defaults); AO map -> keyword `PROP_LIGHTINGAOMAPS` (its property is a `TextureKeyword`, and
+  unlike the other `PROP_*` keywords the shader samples it only with the keyword, also unlocked). The packed
+  map's channel defaults (R metallic, G smoothness, B reflection, A specular) and AO's R strength 1 match the
+  repacked layouts
+- UV tile discard (008): a material of a mesh (or clone) with a discard layer gets `_EnableUDIMDiscardOptions` 1 +
+  `POI_UDIMDISCARD`, `_UDIMDiscardUV` the layer's channel, mode vertex (default), and `_UDIMDiscardRow<r>_<c>` 1
+  for the tiles hidden **at rest**. Decision for 019: the prefab's rest state is every toggle off (VRCFury
+  applies a toggle's on state through its actions, also for `defaultOn`), so a tile is hidden at rest when a
+  toggle built for Unity has its key's off value above 0, or a toggle left out of Unity keeps the key above 0
+  (`Baked::discarded`). 019 sets the blendshape rest weights to the off values the same way and animates the tile
+  properties next to the blendshape (VRCFury material property action). Meshes with different channels or rest
+  tiles sharing a material: the first mesh's settings and `warn-unity-material-discard-shared`. Per variant the
+  rest tiles are the base avatar's (a material can't differ per prefab variant without its own copy)
+- not done: taking over settings of the Unity project's existing materials (the reader has them, 015), colour /
+  strength choices in the UI, Poiyomi Pro
+- checked in Unity 2022.3.22 and Unity 6000.0.85f2 with Poiyomi 10.0.31 (the import check's test package has Body: cutout, normal,
+  tile discard; Hat: opaque, packed metallic, emission, AO, height, outline mask): shader found and supported,
+  render queue, `RenderType`, keywords, textures and every written float as written (the check reads every
+  float property of the material)

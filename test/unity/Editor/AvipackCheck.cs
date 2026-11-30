@@ -406,12 +406,27 @@ namespace AvipackCheck
                 texs[name] = Obj("path", tp, "guid", AssetDatabase.AssetPathToGUID(tp));
             }
             var shader = mat.shader;
+            // every float / range / int property with its value (what the material holds, or the shader's default)
+            var floats = new SortedDictionary<string, object>(StringComparer.Ordinal);
+            if (shader != null)
+                for (var i = 0; i < shader.GetPropertyCount(); i++)
+                {
+                    var type = shader.GetPropertyType(i);
+                    if (type != UnityEngine.Rendering.ShaderPropertyType.Float
+                        && type != UnityEngine.Rendering.ShaderPropertyType.Range
+                        && type != UnityEngine.Rendering.ShaderPropertyType.Int) continue;
+                    var name = shader.GetPropertyName(i);
+                    floats[name] = (double)mat.GetFloat(name);
+                }
             return Obj("path", path, "guid", guid,
                 "shader", shader == null ? null : shader.name,
                 "shaderSupported", shader != null && shader.isSupported,
                 "shaderMissing", shader == null || shader.name == "Hidden/InternalErrorShader",
+                "renderQueue", mat.renderQueue,
+                "renderType", mat.GetTag("RenderType", false),
                 "keywords", mat.shaderKeywords.OrderBy(k => k, StringComparer.Ordinal).Cast<object>().ToList(),
-                "textures", texs);
+                "textures", texs,
+                "floats", floats);
         }
 
         // --- hierarchy ---
