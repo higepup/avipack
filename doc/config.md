@@ -14,7 +14,7 @@ Types in `avipack-core`: `config` (`avatar.json`, the user's decisions) and `der
 
 Choices made where the docs left things open (change freely, the schema follows the types):
 - both files carry `formatVersion` (now 1); a file from a newer app is refused, older versions get migrated in `versioned.rs` once a version 2 exists
-- JSON keys are camelCase; enums with data are tagged with `"type"`
+- JSON keys are camelCase, also the fields of tagged enum variants (`onValue`, `offValue`, `uvDiscard`); enums with data are tagged with `"type"`
 - every config field has a default, so a hand-edited `avatar.json` may leave fields out; unknown config fields are an error (typos are not ignored). `derived.json` ignores unknown fields and unknown enum values (`renderMethod` -> `unknown`)
 - meshes, materials, shape keys and bones are referenced by name; maps keyed by name use JSON objects (sorted)
 - shape key purposes (`shapeKeys`): unassigned, ignored, viseme, eyelid, toggle, slider. A toggle or slider on a single key is set right on the key (what the default rules produce); toggles with several targets, mesh on/off or material swaps are in `toggles`, each with `actions`. Toggles with the same `exclusiveGroup` exclude each other

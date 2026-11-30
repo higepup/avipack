@@ -2,8 +2,8 @@
 What the Poiyomi material writer (task 018) and the prefab writer (019) must write, copied from files Unity 2022.3.22
 wrote itself (task 036). The reference files are in `crates/core/tests/fixtures/unity2022-reference/` (README there:
 versions, what each file shows); they are rebuilt with `test/unity2022/reference_build.py` (doc/testing/unity.md).
-Built against VRChat Avatars / Base SDK 3.10.6, VRCFury 1.1526.0, Poiyomi Toon 10.0.31. Unity 6 is still to check
-(027).
+Built against VRChat Avatars / Base SDK 3.10.6, VRCFury 1.1526.0, Poiyomi Toon 10.0.31. Unity 6 writes the same,
+with the few differences under Unity 6 at the end.
 
 All files are Unity text YAML: `%YAML 1.1`, `%TAG !u! tag:unity3d.com,2011:`, then one document per object,
 `--- !u!<class id> &<file id>` (` stripped` appended for a stand-in). References are `{fileID: <id>}` inside the file,
@@ -279,3 +279,28 @@ Code: `avipack_core::unity::poiyomi` (`materials`, `PoiyomiMaterial::to_yaml`, `
   tile discard; Hat: opaque, packed metallic, emission, AO, height, outline mask): shader found and supported,
   render queue, `RenderType`, keywords, textures and every written float as written (the check reads every
   float property of the material)
+
+## Unity 6
+The same reference avatar built by Unity 6000.0.85f2 (task 015: `reference_build.py --unity-version 6` on the
+Unity 6 copy of the test project, same SDK / VRCFury / Poiyomi versions; small fixture
+`crates/core/tests/fixtures/unity6-reference`, test `unity6_reference.rs`). Compared with the 2022.3 files, with
+Unity's random object ids and GUIDs mapped onto each other:
+- **the same**: every component document and field (descriptor, PhysBone, colliders, VRCFury with its
+  `[SerializeReference]` data), the `m_Script` GUIDs and fileIDs, the stand-ins and their id rule, the variant's
+  overrides and `m_RemovedGameObjects`; the model ids of both generations (all 68 objects, also the hashed
+  generation 2 ids), the generation 1 rule, the name table cases (generation 2 + table: only Meshes; generation 1:
+  every entry but the root); the package's `.meta` files (also the generation 1 one with its table) stay as
+  written; a minimal hand-written material loads with the same values; the VRChat SDK's performance stats and
+  ratings of all four prefabs (the Profiler's runtime size of each texture is 216 bytes larger, the SDK's texture
+  memory is the same)
+- **property paths with brackets are quoted**: `propertyPath: 'm_Materials.Array.data[0]'`,
+  `'m_BlendShapeWeights.Array.data[18]'` (2022.3: plain). Both are the same YAML string; Unity 2022.3 and 6 read
+  either, the reader parses YAML, so a writer can keep the plain form
+- **VRCFury's `unityVersion`** is the editor that saved the component (`6000.0.85f2`); a writer keeps
+  `2022.3.22f1` (VRCFury only records it)
+- **materials** end with `m_AllowLocking: 1` after `m_BuildTextureStacks` (new in Unity 6, material variant
+  locking); every other key, value, keyword, render queue and tag is the same. A material without it loads in
+  Unity 6 with the default (checked with the minimal material), so the writer leaves it out
+
+Nothing in the reader or the writers' formats changes for Unity 6: one package keeps serving both editors.
+
