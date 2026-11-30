@@ -1,0 +1,899 @@
+{
+ "unityVersion": "6000.0.85f2",
+ "prefabs": [
+  {
+   "path": "Assets/Avipack/AvipackReference/AvipackReference.prefab",
+   "stats": {
+    "aabb": {
+     "center": [
+      0,
+      0.9034615159034729,
+      -0.13952669501304626
+     ],
+     "size": [
+      1.559999942779541,
+      1.9930763244628906,
+      0.7390528321266174
+     ]
+    },
+    "animatorCount": 1,
+    "audioSourceCount": 0,
+    "avatarName": "AvipackReference",
+    "boneCount": 26,
+    "clothCount": 0,
+    "clothMaxVertices": 0,
+    "constraintDepth": 0,
+    "constraintsCount": 0,
+    "contactCompleteCount": 0,
+    "contactCount": 0,
+    "downloadSizeBytes": null,
+    "faceTrackingOperations": 0,
+    "forwardedParametersCount": 0,
+    "lightCount": 0,
+    "lineRendererCount": 0,
+    "materialCount": 3,
+    "meshCount": 0,
+    "particleCollisionEnabled": false,
+    "particleMaxMeshPolyCount": 0,
+    "particleSystemCount": 0,
+    "particleTotalCount": 0,
+    "particleTrailsEnabled": false,
+    "physBone": {
+     "colliderCount": 2,
+     "collisionCheckCount": 2,
+     "componentCount": 1,
+     "transformCount": 2
+    },
+    "physicsColliderCount": 0,
+    "physicsRigidbodyCount": 0,
+    "polyCount": 312,
+    "raycastCount": 0,
+    "skinnedMeshCount": 3,
+    "textureMegabytes": 4.867828369140625,
+    "trailRendererCount": 0,
+    "uncompressedSizeBytes": null
+   },
+   "ratings": {
+    "AABB": "Excellent",
+    "AnimatorCount": "Excellent",
+    "AudioSourceCount": "Excellent",
+    "BoneCount": "Excellent",
+    "ClothCount": "Excellent",
+    "ClothMaxVertices": "Excellent",
+    "ConstraintDepth": "Excellent",
+    "ConstraintsCount": "Excellent",
+    "ContactCount": "Excellent",
+    "DownloadSize": "None",
+    "FaceTrackingOperations": "Excellent",
+    "ForwardedParametersCount": "Excellent",
+    "LightCount": "Excellent",
+    "LineRendererCount": "Excellent",
+    "MaterialCount": "Excellent",
+    "MeshCount": "Excellent",
+    "None": "None",
+    "Overall": "Medium",
+    "ParticleCollisionEnabled": "Excellent",
+    "ParticleMaxMeshPolyCount": "Excellent",
+    "ParticleSystemCount": "Excellent",
+    "ParticleTotalCount": "Excellent",
+    "ParticleTrailsEnabled": "Excellent",
+    "PhysBoneColliderCount": "Excellent",
+    "PhysBoneCollisionCheckCount": "Excellent",
+    "PhysBoneComponentCount": "Excellent",
+    "PhysBoneTransformCount": "Excellent",
+    "PhysicsColliderCount": "Excellent",
+    "PhysicsRigidbodyCount": "Excellent",
+    "PolyCount": "Excellent",
+    "RaycastCount": "Excellent",
+    "SkinnedMeshCount": "Medium",
+    "TextureMegabytes": "Excellent",
+    "TrailRendererCount": "Excellent",
+    "UncompressedSize": "None"
+   },
+   "text": "Avatar Name: AvipackReference\nOverall Performance: Medium\nPoly Count: 312\nBounds: Center: (0.00, 0.90, -0.14), Extents: (0.78, 1.00, 0.37)\nSkinned Mesh Count: 3\nMesh Count: 0\nMaterial Count: 3\nAnimator Count: 1\nBone Count: 26\nLight Count: 0\nParticle System Count: 0\nParticle Total Count: 0\nParticle Max Mesh Poly Count: 0\nParticle Trails Enabled: False\nParticle Collision Enabled: False\nTrail Renderer Count: 0\nLine Renderer Count: 0\nPhysBone Component Count: 1\nPhysBone Transform Count: 2\nPhysBone Collider Count: 2\nPhysBone Collision Check Count: 2\nCloth Count: 0\nCloth Max Vertices: 0\nPhysics Collider Count: 0\nPhysics Rigidbody Count: 0\nConstraint Count: 0\nConstraint Depth: 0\nRaycast Count: 0\nForwarded Parameters Count: 0\nFace Tracking Operations: 0\n",
+   "renderers": [
+    {
+     "path": "Body",
+     "type": "SkinnedMeshRenderer",
+     "active": true,
+     "triangles": 288,
+     "materialSlots": 1,
+     "bones": 26,
+     "materials": [
+      "Body"
+     ]
+    },
+    {
+     "path": "Glasses",
+     "type": "SkinnedMeshRenderer",
+     "active": true,
+     "triangles": 12,
+     "materialSlots": 1,
+     "bones": 26,
+     "materials": [
+      "Glasses"
+     ]
+    },
+    {
+     "path": "Hat",
+     "type": "SkinnedMeshRenderer",
+     "active": false,
+     "triangles": 12,
+     "materialSlots": 1,
+     "bones": 26,
+     "materials": [
+      "Hat"
+     ]
+    }
+   ],
+   "uniqueSkinBones": 26,
+   "transforms": 31,
+   "textures": [
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_BaseColor.png",
+     "property": "_MainTex",
+     "width": 64,
+     "height": 64,
+     "format": "DXT5",
+     "mipmaps": 7,
+     "runtimeMemory": 6384
+    },
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_Normal.png",
+     "property": "_BumpMap",
+     "width": 64,
+     "height": 64,
+     "format": "DXT5",
+     "mipmaps": 7,
+     "runtimeMemory": 6384
+    },
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_Emission.png",
+     "property": "_EmissionMap",
+     "width": 64,
+     "height": 64,
+     "format": "DXT1",
+     "mipmaps": 7,
+     "runtimeMemory": 3640
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Defaults/T_Default_SR.png",
+     "property": "_ToonRamp",
+     "width": 128,
+     "height": 1,
+     "format": "RGB24",
+     "mipmaps": 8,
+     "runtimeMemory": 1661
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Ramps/SkinLUT.png",
+     "property": "_SkinLUT",
+     "width": 128,
+     "height": 128,
+     "format": "RGB24",
+     "mipmaps": 8,
+     "runtimeMemory": 66431
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/LUTs/dfg-multiscatter-cloth.exr",
+     "property": "_ClothDFG",
+     "width": 128,
+     "height": 128,
+     "format": "RGB24",
+     "mipmaps": 1,
+     "runtimeMemory": 50048
+    },
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_Mask.png",
+     "property": "_OutlineMask",
+     "width": 256,
+     "height": 256,
+     "format": "DXT1",
+     "mipmaps": 9,
+     "runtimeMemory": 44600
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Fonts/T_RobotoBlack_FONT.png",
+     "property": "_TextGlyphs",
+     "width": 1024,
+     "height": 1024,
+     "format": "RGBA32",
+     "mipmaps": 1,
+     "runtimeMemory": 4195200
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Distortion/T_DistortionMap0_DM.png",
+     "property": "_DistortionFlowTexture",
+     "width": 256,
+     "height": 256,
+     "format": "RGB24",
+     "mipmaps": 9,
+     "runtimeMemory": 263039
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Distortion/T_DistortionMap1_DM.png",
+     "property": "_DistortionFlowTexture1",
+     "width": 512,
+     "height": 512,
+     "format": "DXT1",
+     "mipmaps": 10,
+     "runtimeMemory": 175672
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Ramps/T_skinColorLUT.png",
+     "property": "_PoiSkinLUT",
+     "width": 512,
+     "height": 64,
+     "format": "RGB24",
+     "mipmaps": 10,
+     "runtimeMemory": 131981
+    }
+   ]
+  },
+  {
+   "path": "Assets/Avipack/AvipackReference/AvipackReference Variant.prefab",
+   "stats": {
+    "aabb": {
+     "center": [
+      0,
+      0.9034613966941833,
+      -0.13952669501304626
+     ],
+     "size": [
+      1.559999942779541,
+      1.9930760860443115,
+      0.7390528321266174
+     ]
+    },
+    "animatorCount": 1,
+    "audioSourceCount": 0,
+    "avatarName": "AvipackReference Variant",
+    "boneCount": 26,
+    "clothCount": 0,
+    "clothMaxVertices": 0,
+    "constraintDepth": 0,
+    "constraintsCount": 0,
+    "contactCompleteCount": 0,
+    "contactCount": 0,
+    "downloadSizeBytes": null,
+    "faceTrackingOperations": 0,
+    "forwardedParametersCount": 0,
+    "lightCount": 0,
+    "lineRendererCount": 0,
+    "materialCount": 2,
+    "meshCount": 0,
+    "particleCollisionEnabled": false,
+    "particleMaxMeshPolyCount": 0,
+    "particleSystemCount": 0,
+    "particleTotalCount": 0,
+    "particleTrailsEnabled": false,
+    "physBone": {
+     "colliderCount": 2,
+     "collisionCheckCount": 2,
+     "componentCount": 1,
+     "transformCount": 2
+    },
+    "physicsColliderCount": 0,
+    "physicsRigidbodyCount": 0,
+    "polyCount": 300,
+    "raycastCount": 0,
+    "skinnedMeshCount": 2,
+    "textureMegabytes": 4.867828369140625,
+    "trailRendererCount": 0,
+    "uncompressedSizeBytes": null
+   },
+   "ratings": {
+    "AABB": "Excellent",
+    "AnimatorCount": "Excellent",
+    "AudioSourceCount": "Excellent",
+    "BoneCount": "Excellent",
+    "ClothCount": "Excellent",
+    "ClothMaxVertices": "Excellent",
+    "ConstraintDepth": "Excellent",
+    "ConstraintsCount": "Excellent",
+    "ContactCount": "Excellent",
+    "DownloadSize": "None",
+    "FaceTrackingOperations": "Excellent",
+    "ForwardedParametersCount": "Excellent",
+    "LightCount": "Excellent",
+    "LineRendererCount": "Excellent",
+    "MaterialCount": "Excellent",
+    "MeshCount": "Excellent",
+    "None": "None",
+    "Overall": "Good",
+    "ParticleCollisionEnabled": "Excellent",
+    "ParticleMaxMeshPolyCount": "Excellent",
+    "ParticleSystemCount": "Excellent",
+    "ParticleTotalCount": "Excellent",
+    "ParticleTrailsEnabled": "Excellent",
+    "PhysBoneColliderCount": "Excellent",
+    "PhysBoneCollisionCheckCount": "Excellent",
+    "PhysBoneComponentCount": "Excellent",
+    "PhysBoneTransformCount": "Excellent",
+    "PhysicsColliderCount": "Excellent",
+    "PhysicsRigidbodyCount": "Excellent",
+    "PolyCount": "Excellent",
+    "RaycastCount": "Excellent",
+    "SkinnedMeshCount": "Good",
+    "TextureMegabytes": "Excellent",
+    "TrailRendererCount": "Excellent",
+    "UncompressedSize": "None"
+   },
+   "text": "Avatar Name: AvipackReference Variant\nOverall Performance: Good\nPoly Count: 300\nBounds: Center: (0.00, 0.90, -0.14), Extents: (0.78, 1.00, 0.37)\nSkinned Mesh Count: 2\nMesh Count: 0\nMaterial Count: 2\nAnimator Count: 1\nBone Count: 26\nLight Count: 0\nParticle System Count: 0\nParticle Total Count: 0\nParticle Max Mesh Poly Count: 0\nParticle Trails Enabled: False\nParticle Collision Enabled: False\nTrail Renderer Count: 0\nLine Renderer Count: 0\nPhysBone Component Count: 1\nPhysBone Transform Count: 2\nPhysBone Collider Count: 2\nPhysBone Collision Check Count: 2\nCloth Count: 0\nCloth Max Vertices: 0\nPhysics Collider Count: 0\nPhysics Rigidbody Count: 0\nConstraint Count: 0\nConstraint Depth: 0\nRaycast Count: 0\nForwarded Parameters Count: 0\nFace Tracking Operations: 0\n",
+   "renderers": [
+    {
+     "path": "Body",
+     "type": "SkinnedMeshRenderer",
+     "active": true,
+     "triangles": 288,
+     "materialSlots": 1,
+     "bones": 26,
+     "materials": [
+      "Body"
+     ]
+    },
+    {
+     "path": "Hat",
+     "type": "SkinnedMeshRenderer",
+     "active": true,
+     "triangles": 12,
+     "materialSlots": 1,
+     "bones": 26,
+     "materials": [
+      "Glasses"
+     ]
+    }
+   ],
+   "uniqueSkinBones": 26,
+   "transforms": 30,
+   "textures": [
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_BaseColor.png",
+     "property": "_MainTex",
+     "width": 64,
+     "height": 64,
+     "format": "DXT5",
+     "mipmaps": 7,
+     "runtimeMemory": 6384
+    },
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_Normal.png",
+     "property": "_BumpMap",
+     "width": 64,
+     "height": 64,
+     "format": "DXT5",
+     "mipmaps": 7,
+     "runtimeMemory": 6384
+    },
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_Emission.png",
+     "property": "_EmissionMap",
+     "width": 64,
+     "height": 64,
+     "format": "DXT1",
+     "mipmaps": 7,
+     "runtimeMemory": 3640
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Defaults/T_Default_SR.png",
+     "property": "_ToonRamp",
+     "width": 128,
+     "height": 1,
+     "format": "RGB24",
+     "mipmaps": 8,
+     "runtimeMemory": 1661
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Ramps/SkinLUT.png",
+     "property": "_SkinLUT",
+     "width": 128,
+     "height": 128,
+     "format": "RGB24",
+     "mipmaps": 8,
+     "runtimeMemory": 66431
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/LUTs/dfg-multiscatter-cloth.exr",
+     "property": "_ClothDFG",
+     "width": 128,
+     "height": 128,
+     "format": "RGB24",
+     "mipmaps": 1,
+     "runtimeMemory": 50048
+    },
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_Mask.png",
+     "property": "_OutlineMask",
+     "width": 256,
+     "height": 256,
+     "format": "DXT1",
+     "mipmaps": 9,
+     "runtimeMemory": 44600
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Fonts/T_RobotoBlack_FONT.png",
+     "property": "_TextGlyphs",
+     "width": 1024,
+     "height": 1024,
+     "format": "RGBA32",
+     "mipmaps": 1,
+     "runtimeMemory": 4195200
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Distortion/T_DistortionMap0_DM.png",
+     "property": "_DistortionFlowTexture",
+     "width": 256,
+     "height": 256,
+     "format": "RGB24",
+     "mipmaps": 9,
+     "runtimeMemory": 263039
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Distortion/T_DistortionMap1_DM.png",
+     "property": "_DistortionFlowTexture1",
+     "width": 512,
+     "height": 512,
+     "format": "DXT1",
+     "mipmaps": 10,
+     "runtimeMemory": 175672
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Ramps/T_skinColorLUT.png",
+     "property": "_PoiSkinLUT",
+     "width": 512,
+     "height": 64,
+     "format": "RGB24",
+     "mipmaps": 10,
+     "runtimeMemory": 131981
+    }
+   ]
+  },
+  {
+   "path": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1.prefab",
+   "stats": {
+    "aabb": {
+     "center": [
+      0,
+      0.9034615159034729,
+      -0.13952669501304626
+     ],
+     "size": [
+      1.559999942779541,
+      1.9930763244628906,
+      0.7390528321266174
+     ]
+    },
+    "animatorCount": 1,
+    "audioSourceCount": 0,
+    "avatarName": "AvipackReferenceGen1",
+    "boneCount": 26,
+    "clothCount": 0,
+    "clothMaxVertices": 0,
+    "constraintDepth": 0,
+    "constraintsCount": 0,
+    "contactCompleteCount": 0,
+    "contactCount": 0,
+    "downloadSizeBytes": null,
+    "faceTrackingOperations": 0,
+    "forwardedParametersCount": 0,
+    "lightCount": 0,
+    "lineRendererCount": 0,
+    "materialCount": 3,
+    "meshCount": 0,
+    "particleCollisionEnabled": false,
+    "particleMaxMeshPolyCount": 0,
+    "particleSystemCount": 0,
+    "particleTotalCount": 0,
+    "particleTrailsEnabled": false,
+    "physBone": {
+     "colliderCount": 2,
+     "collisionCheckCount": 2,
+     "componentCount": 1,
+     "transformCount": 2
+    },
+    "physicsColliderCount": 0,
+    "physicsRigidbodyCount": 0,
+    "polyCount": 312,
+    "raycastCount": 0,
+    "skinnedMeshCount": 3,
+    "textureMegabytes": 4.867828369140625,
+    "trailRendererCount": 0,
+    "uncompressedSizeBytes": null
+   },
+   "ratings": {
+    "AABB": "Excellent",
+    "AnimatorCount": "Excellent",
+    "AudioSourceCount": "Excellent",
+    "BoneCount": "Excellent",
+    "ClothCount": "Excellent",
+    "ClothMaxVertices": "Excellent",
+    "ConstraintDepth": "Excellent",
+    "ConstraintsCount": "Excellent",
+    "ContactCount": "Excellent",
+    "DownloadSize": "None",
+    "FaceTrackingOperations": "Excellent",
+    "ForwardedParametersCount": "Excellent",
+    "LightCount": "Excellent",
+    "LineRendererCount": "Excellent",
+    "MaterialCount": "Excellent",
+    "MeshCount": "Excellent",
+    "None": "None",
+    "Overall": "Medium",
+    "ParticleCollisionEnabled": "Excellent",
+    "ParticleMaxMeshPolyCount": "Excellent",
+    "ParticleSystemCount": "Excellent",
+    "ParticleTotalCount": "Excellent",
+    "ParticleTrailsEnabled": "Excellent",
+    "PhysBoneColliderCount": "Excellent",
+    "PhysBoneCollisionCheckCount": "Excellent",
+    "PhysBoneComponentCount": "Excellent",
+    "PhysBoneTransformCount": "Excellent",
+    "PhysicsColliderCount": "Excellent",
+    "PhysicsRigidbodyCount": "Excellent",
+    "PolyCount": "Excellent",
+    "RaycastCount": "Excellent",
+    "SkinnedMeshCount": "Medium",
+    "TextureMegabytes": "Excellent",
+    "TrailRendererCount": "Excellent",
+    "UncompressedSize": "None"
+   },
+   "text": "Avatar Name: AvipackReferenceGen1\nOverall Performance: Medium\nPoly Count: 312\nBounds: Center: (0.00, 0.90, -0.14), Extents: (0.78, 1.00, 0.37)\nSkinned Mesh Count: 3\nMesh Count: 0\nMaterial Count: 3\nAnimator Count: 1\nBone Count: 26\nLight Count: 0\nParticle System Count: 0\nParticle Total Count: 0\nParticle Max Mesh Poly Count: 0\nParticle Trails Enabled: False\nParticle Collision Enabled: False\nTrail Renderer Count: 0\nLine Renderer Count: 0\nPhysBone Component Count: 1\nPhysBone Transform Count: 2\nPhysBone Collider Count: 2\nPhysBone Collision Check Count: 2\nCloth Count: 0\nCloth Max Vertices: 0\nPhysics Collider Count: 0\nPhysics Rigidbody Count: 0\nConstraint Count: 0\nConstraint Depth: 0\nRaycast Count: 0\nForwarded Parameters Count: 0\nFace Tracking Operations: 0\n",
+   "renderers": [
+    {
+     "path": "Body",
+     "type": "SkinnedMeshRenderer",
+     "active": true,
+     "triangles": 288,
+     "materialSlots": 1,
+     "bones": 26,
+     "materials": [
+      "Body"
+     ]
+    },
+    {
+     "path": "Glasses",
+     "type": "SkinnedMeshRenderer",
+     "active": true,
+     "triangles": 12,
+     "materialSlots": 1,
+     "bones": 26,
+     "materials": [
+      "Glasses"
+     ]
+    },
+    {
+     "path": "Hat",
+     "type": "SkinnedMeshRenderer",
+     "active": false,
+     "triangles": 12,
+     "materialSlots": 1,
+     "bones": 26,
+     "materials": [
+      "Hat"
+     ]
+    }
+   ],
+   "uniqueSkinBones": 26,
+   "transforms": 31,
+   "textures": [
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_BaseColor.png",
+     "property": "_MainTex",
+     "width": 64,
+     "height": 64,
+     "format": "DXT5",
+     "mipmaps": 7,
+     "runtimeMemory": 6384
+    },
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_Normal.png",
+     "property": "_BumpMap",
+     "width": 64,
+     "height": 64,
+     "format": "DXT5",
+     "mipmaps": 7,
+     "runtimeMemory": 6384
+    },
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_Emission.png",
+     "property": "_EmissionMap",
+     "width": 64,
+     "height": 64,
+     "format": "DXT1",
+     "mipmaps": 7,
+     "runtimeMemory": 3640
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Defaults/T_Default_SR.png",
+     "property": "_ToonRamp",
+     "width": 128,
+     "height": 1,
+     "format": "RGB24",
+     "mipmaps": 8,
+     "runtimeMemory": 1661
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Ramps/SkinLUT.png",
+     "property": "_SkinLUT",
+     "width": 128,
+     "height": 128,
+     "format": "RGB24",
+     "mipmaps": 8,
+     "runtimeMemory": 66431
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/LUTs/dfg-multiscatter-cloth.exr",
+     "property": "_ClothDFG",
+     "width": 128,
+     "height": 128,
+     "format": "RGB24",
+     "mipmaps": 1,
+     "runtimeMemory": 50048
+    },
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_Mask.png",
+     "property": "_OutlineMask",
+     "width": 256,
+     "height": 256,
+     "format": "DXT1",
+     "mipmaps": 9,
+     "runtimeMemory": 44600
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Fonts/T_RobotoBlack_FONT.png",
+     "property": "_TextGlyphs",
+     "width": 1024,
+     "height": 1024,
+     "format": "RGBA32",
+     "mipmaps": 1,
+     "runtimeMemory": 4195200
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Distortion/T_DistortionMap0_DM.png",
+     "property": "_DistortionFlowTexture",
+     "width": 256,
+     "height": 256,
+     "format": "RGB24",
+     "mipmaps": 9,
+     "runtimeMemory": 263039
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Distortion/T_DistortionMap1_DM.png",
+     "property": "_DistortionFlowTexture1",
+     "width": 512,
+     "height": 512,
+     "format": "DXT1",
+     "mipmaps": 10,
+     "runtimeMemory": 175672
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Ramps/T_skinColorLUT.png",
+     "property": "_PoiSkinLUT",
+     "width": 512,
+     "height": 64,
+     "format": "RGB24",
+     "mipmaps": 10,
+     "runtimeMemory": 131981
+    }
+   ]
+  },
+  {
+   "path": "Assets/Avipack/AvipackReference/Gen1/AvipackReferenceGen1 Variant.prefab",
+   "stats": {
+    "aabb": {
+     "center": [
+      0,
+      0.9034613966941833,
+      -0.13952669501304626
+     ],
+     "size": [
+      1.559999942779541,
+      1.9930760860443115,
+      0.7390528321266174
+     ]
+    },
+    "animatorCount": 1,
+    "audioSourceCount": 0,
+    "avatarName": "AvipackReferenceGen1 Variant",
+    "boneCount": 26,
+    "clothCount": 0,
+    "clothMaxVertices": 0,
+    "constraintDepth": 0,
+    "constraintsCount": 0,
+    "contactCompleteCount": 0,
+    "contactCount": 0,
+    "downloadSizeBytes": null,
+    "faceTrackingOperations": 0,
+    "forwardedParametersCount": 0,
+    "lightCount": 0,
+    "lineRendererCount": 0,
+    "materialCount": 2,
+    "meshCount": 0,
+    "particleCollisionEnabled": false,
+    "particleMaxMeshPolyCount": 0,
+    "particleSystemCount": 0,
+    "particleTotalCount": 0,
+    "particleTrailsEnabled": false,
+    "physBone": {
+     "colliderCount": 2,
+     "collisionCheckCount": 2,
+     "componentCount": 1,
+     "transformCount": 2
+    },
+    "physicsColliderCount": 0,
+    "physicsRigidbodyCount": 0,
+    "polyCount": 300,
+    "raycastCount": 0,
+    "skinnedMeshCount": 2,
+    "textureMegabytes": 4.867828369140625,
+    "trailRendererCount": 0,
+    "uncompressedSizeBytes": null
+   },
+   "ratings": {
+    "AABB": "Excellent",
+    "AnimatorCount": "Excellent",
+    "AudioSourceCount": "Excellent",
+    "BoneCount": "Excellent",
+    "ClothCount": "Excellent",
+    "ClothMaxVertices": "Excellent",
+    "ConstraintDepth": "Excellent",
+    "ConstraintsCount": "Excellent",
+    "ContactCount": "Excellent",
+    "DownloadSize": "None",
+    "FaceTrackingOperations": "Excellent",
+    "ForwardedParametersCount": "Excellent",
+    "LightCount": "Excellent",
+    "LineRendererCount": "Excellent",
+    "MaterialCount": "Excellent",
+    "MeshCount": "Excellent",
+    "None": "None",
+    "Overall": "Good",
+    "ParticleCollisionEnabled": "Excellent",
+    "ParticleMaxMeshPolyCount": "Excellent",
+    "ParticleSystemCount": "Excellent",
+    "ParticleTotalCount": "Excellent",
+    "ParticleTrailsEnabled": "Excellent",
+    "PhysBoneColliderCount": "Excellent",
+    "PhysBoneCollisionCheckCount": "Excellent",
+    "PhysBoneComponentCount": "Excellent",
+    "PhysBoneTransformCount": "Excellent",
+    "PhysicsColliderCount": "Excellent",
+    "PhysicsRigidbodyCount": "Excellent",
+    "PolyCount": "Excellent",
+    "RaycastCount": "Excellent",
+    "SkinnedMeshCount": "Good",
+    "TextureMegabytes": "Excellent",
+    "TrailRendererCount": "Excellent",
+    "UncompressedSize": "None"
+   },
+   "text": "Avatar Name: AvipackReferenceGen1 Variant\nOverall Performance: Good\nPoly Count: 300\nBounds: Center: (0.00, 0.90, -0.14), Extents: (0.78, 1.00, 0.37)\nSkinned Mesh Count: 2\nMesh Count: 0\nMaterial Count: 2\nAnimator Count: 1\nBone Count: 26\nLight Count: 0\nParticle System Count: 0\nParticle Total Count: 0\nParticle Max Mesh Poly Count: 0\nParticle Trails Enabled: False\nParticle Collision Enabled: False\nTrail Renderer Count: 0\nLine Renderer Count: 0\nPhysBone Component Count: 1\nPhysBone Transform Count: 2\nPhysBone Collider Count: 2\nPhysBone Collision Check Count: 2\nCloth Count: 0\nCloth Max Vertices: 0\nPhysics Collider Count: 0\nPhysics Rigidbody Count: 0\nConstraint Count: 0\nConstraint Depth: 0\nRaycast Count: 0\nForwarded Parameters Count: 0\nFace Tracking Operations: 0\n",
+   "renderers": [
+    {
+     "path": "Body",
+     "type": "SkinnedMeshRenderer",
+     "active": true,
+     "triangles": 288,
+     "materialSlots": 1,
+     "bones": 26,
+     "materials": [
+      "Body"
+     ]
+    },
+    {
+     "path": "Hat",
+     "type": "SkinnedMeshRenderer",
+     "active": true,
+     "triangles": 12,
+     "materialSlots": 1,
+     "bones": 26,
+     "materials": [
+      "Glasses"
+     ]
+    }
+   ],
+   "uniqueSkinBones": 26,
+   "transforms": 30,
+   "textures": [
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_BaseColor.png",
+     "property": "_MainTex",
+     "width": 64,
+     "height": 64,
+     "format": "DXT5",
+     "mipmaps": 7,
+     "runtimeMemory": 6384
+    },
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_Normal.png",
+     "property": "_BumpMap",
+     "width": 64,
+     "height": 64,
+     "format": "DXT5",
+     "mipmaps": 7,
+     "runtimeMemory": 6384
+    },
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_Emission.png",
+     "property": "_EmissionMap",
+     "width": 64,
+     "height": 64,
+     "format": "DXT1",
+     "mipmaps": 7,
+     "runtimeMemory": 3640
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Defaults/T_Default_SR.png",
+     "property": "_ToonRamp",
+     "width": 128,
+     "height": 1,
+     "format": "RGB24",
+     "mipmaps": 8,
+     "runtimeMemory": 1661
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Ramps/SkinLUT.png",
+     "property": "_SkinLUT",
+     "width": 128,
+     "height": 128,
+     "format": "RGB24",
+     "mipmaps": 8,
+     "runtimeMemory": 66431
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/LUTs/dfg-multiscatter-cloth.exr",
+     "property": "_ClothDFG",
+     "width": 128,
+     "height": 128,
+     "format": "RGB24",
+     "mipmaps": 1,
+     "runtimeMemory": 50048
+    },
+    {
+     "path": "Assets/Avipack/AvipackReference/Textures/Body_Mask.png",
+     "property": "_OutlineMask",
+     "width": 256,
+     "height": 256,
+     "format": "DXT1",
+     "mipmaps": 9,
+     "runtimeMemory": 44600
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Fonts/T_RobotoBlack_FONT.png",
+     "property": "_TextGlyphs",
+     "width": 1024,
+     "height": 1024,
+     "format": "RGBA32",
+     "mipmaps": 1,
+     "runtimeMemory": 4195200
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Distortion/T_DistortionMap0_DM.png",
+     "property": "_DistortionFlowTexture",
+     "width": 256,
+     "height": 256,
+     "format": "RGB24",
+     "mipmaps": 9,
+     "runtimeMemory": 263039
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Distortion/T_DistortionMap1_DM.png",
+     "property": "_DistortionFlowTexture1",
+     "width": 512,
+     "height": 512,
+     "format": "DXT1",
+     "mipmaps": 10,
+     "runtimeMemory": 175672
+    },
+    {
+     "path": "Packages/com.poiyomi.toon/_PoiyomiShaders/Textures/Ramps/T_skinColorLUT.png",
+     "property": "_PoiSkinLUT",
+     "width": 512,
+     "height": 64,
+     "format": "RGB24",
+     "mipmaps": 10,
+     "runtimeMemory": 131981
+    }
+   ]
+  }
+ ]
+}
