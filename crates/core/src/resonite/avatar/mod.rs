@@ -17,10 +17,11 @@
 //! Every component has every member the Avatar Creator wrote ([`members`]); what is not derived keeps the
 //! creator's value. The rules and what is still to tune are in doc/resonite_avatar.md.
 
+pub mod face;
 pub mod math;
 pub mod members;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use math::{
     IDENTITY, Pose, Q, V3, cross, distance, from_axes, inverse, look_rotation, mul, normalize,
@@ -31,6 +32,7 @@ use members::{Members, doc, list, n, obj, s, v};
 use super::bson::Value;
 use super::record::{ComponentIds, M, SlotId, Tree};
 use super::{Built, codes, warning};
+use crate::config::{AvatarConfig, Variant};
 use crate::derived::{DerivedData, Severity, Warning};
 use crate::unity::meta::{Finger, HumanBone, HumanoidMap, Limb, Side, map_humanoid};
 
@@ -260,8 +262,15 @@ fn hand_frame(rig: &Rig, side: Side, avatar_scale: f32) -> Option<HandFrame> {
 }
 
 /// Adds the avatar setup to a built package; returns its warnings. Nothing (and `warn-resonite-no-humanoid`)
-/// when the rig doesn't map to a humanoid.
-pub fn add(built: &mut Built, derived: &DerivedData) -> Vec<Warning> {
+/// when the rig doesn't map to a humanoid. The face ([`face`]) takes the config's visemes, blink keys and face
+/// tracking keys, without the keys `driven` (mesh, key) by a toggle or slider.
+pub fn add(
+    built: &mut Built,
+    config: &AvatarConfig,
+    variant: Option<&Variant>,
+    derived: &DerivedData,
+    driven: &BTreeSet<(String, String)>,
+) -> Vec<Warning> {
     let no_humanoid = || vec![warning(Severity::Warning, codes::NO_HUMANOID, &[], None)];
     let Some(model) = derived.model.as_ref() else {
         return Vec::new();
@@ -306,7 +315,8 @@ pub fn add(built: &mut Built, derived: &DerivedData) -> Vec<Warning> {
         head[1] + 0.08,
         head[2] + 0.08,
     ]);
-    Writer::new(built, rig, view).write();
+    let keys = face::FaceKeys::of(config, variant, built, driven);
+    Writer::new(built, rig, view, keys).write();
     Vec::new()
 }
 
@@ -324,6 +334,10 @@ struct Writer<'a> {
     avatar_scale: f32,
     /// The body colliders' `Enabled` IDs by the bone they belong to (`VRIKAvatar._rigCollidersEnabledStates`).
     colliders: BTreeMap<SlotId, String>,
+    /// The blend shape weights the face drives.
+    face: face::FaceKeys,
+    /// The voice parts' IDs.
+    voice: face::Voice,
 }
 
 fn reference(id: &str) -> M {
@@ -339,15 +353,18 @@ fn floats(f: &[f32]) -> Value {
 }
 
 impl<'a> Writer<'a> {
-    fn new(built: &'a mut Built, rig: Rig, view: V3) -> Self {
+    fn new(built: &'a mut Built, rig: Rig, view: V3, face: face::FaceKeys) -> Self {
         // the reference humanoid's view height
         let avatar_scale = (view[1] / 1.66).max(0.05);
+        let analyzer = built.builder.tree.id();
         Writer {
             built,
             rig,
             view,
             avatar_scale,
             colliders: BTreeMap::new(),
+            face,
+            voice: face::Voice::new(analyzer),
         }
     }
 
@@ -576,11 +593,13 @@ impl<'a> Writer<'a> {
                 self.built.meshes[i].renderer.id.clone(),
             );
             self.comp(slot, "CommonAvatar.SimpleAvatarProtection", protection());
+            self.viseme_driver(i);
             let mut m = members::simple_away_indicator();
             m.set("AwayMaterial", reference(&fresnel.id))
                 .set("Renderer", reference(&renderer));
             let ids = self.comp(slot, "SimpleAwayIndicator", m);
             away_users.push(ids.member("User").unwrap_or_default().to_owned());
+            self.expression_driver(i);
         }
 
         // ---- bones
@@ -593,6 +612,15 @@ impl<'a> Writer<'a> {
             self.leg(side);
         }
         self.torso_haptics();
+
+        // ---- the voice range visual under the head proxy (its away indicator's user is assigned like the meshes')
+        let head_proxy_slot = proxies
+            .iter()
+            .find(|p| p.node == "Head")
+            .map(|p| p.slot)
+            .expect("the head proxy");
+        let user = self.voice_visual(head_proxy_slot, &fresnel.id);
+        away_users.push(user);
 
         // ---- proxy components
         let mut pose_nodes = BTreeMap::new();
@@ -621,6 +649,7 @@ impl<'a> Writer<'a> {
                 _ => {}
             }
         }
+        self.voice(head_proxy_slot);
         self.comp(
             tag_haptics,
             "TagHapticPointMapper",
@@ -1086,6 +1115,7 @@ impl<'a> Writer<'a> {
             .component(head, "CommonAvatar.AvatarUserViewHeadOverride")
             .members(m)
             .finish_at(index);
+        self.eyes(head);
         let haptics = self.child_at(head, "Head Haptics", pose);
         self.comp(
             haptics,

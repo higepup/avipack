@@ -9,7 +9,10 @@ mod resonite;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use avipack_core::config::AvatarConfig;
+use avipack_core::config::{
+    AvatarConfig, Eyelid, FaceExpression, ShapeKeyConfig, ShapeKeyPurpose, Toggle, ToggleAction,
+    Viseme,
+};
 use avipack_core::derived::{Armature, Bone, DerivedData, ModelData, ModelKind};
 use avipack_core::resonite::avatar::math::{Pose, Q};
 use avipack_core::resonite::package::RecordInfo;
@@ -66,7 +69,7 @@ impl Item {
         let path = format!("{parent}/{}", slot.at("Name").data().str());
         self.ids
             .insert(slot.at("ID").str().to_owned(), path.clone());
-        for k in ["Position", "Rotation", "Active"] {
+        for k in ["Position", "Rotation", "Scale", "Active"] {
             self.ids
                 .insert(slot.at(k).at("ID").str().to_owned(), format!("{path}.{k}"));
         }
@@ -295,16 +298,53 @@ fn derived(model: &glb::Model) -> DerivedData {
     }
 }
 
+/// The test humanoid's config as the default rules leave it: the `vrc.v_*` keys are the visemes and `Blink` the
+/// eyelid shape, on `Body` (the creator found the same keys by name).
 fn config() -> AvatarConfig {
+    let key = |key: &str, purpose: ShapeKeyPurpose| ShapeKeyConfig {
+        mesh: "Body".into(),
+        key: key.into(),
+        purpose,
+    };
+    let codes = [
+        "sil", "pp", "ff", "th", "dd", "kk", "ch", "ss", "nn", "rr", "aa", "e", "ih", "oh", "ou",
+    ];
+    let mut shape_keys: Vec<ShapeKeyConfig> = Viseme::ALL
+        .iter()
+        .zip(codes)
+        .map(|(v, c)| {
+            key(
+                &format!("vrc.v_{c}"),
+                ShapeKeyPurpose::Viseme { viseme: *v },
+            )
+        })
+        .collect();
+    shape_keys.push(key(
+        "Blink",
+        ShapeKeyPurpose::Eyelid {
+            eyelid: Eyelid::Blink,
+        },
+    ));
     AvatarConfig {
         name: "Avipack Humanoid".into(),
+        shape_keys,
         ..Default::default()
     }
 }
 
 /// Writes the base package of `model` and reads it back; also returns the writer's warnings.
 fn write(model: &glb::Model, derived: &DerivedData, dir: &Path) -> (Item, Vec<String>) {
-    let config = config();
+    write_with(model, derived, &config(), dir)
+}
+
+/// [`write`] with another config.
+fn write_with(
+    model: &glb::Model,
+    derived: &DerivedData,
+    config: &AvatarConfig,
+    dir: &Path,
+) -> (Item, Vec<String>) {
+    let config = config.clone();
     let planned = writer::plan(&config);
     let repack = Repack::default();
     let built = writer::build_avatar(
@@ -335,31 +375,9 @@ fn humanoid() -> glb::Model {
     glb::Model::read(&fixture("humanoid.glb")).unwrap()
 }
 
-/// Component types of the reference that are task 039's (voice, visemes, eyes) or that the creator's export
-/// holds for them.
-const FACE_TYPES: &[&str] = &[
-    "DirectVisemeDriver",
-    "EyeManager",
-    "AvatarEyeDataSourceAssigner",
-    "EyeRotationDriver",
-    "EyeLinearDriver",
-    "AvatarVoiceSourceAssigner",
-    "AvatarAudioOutputManager",
-    "AudioOutput",
-    "AvatarVoiceRangeVisualizer",
-    "VisemeAnalyzer",
-    "MeshRenderer",
-    "PBS_IntersectMetallic",
-    "SphereMesh",
-    "StaticTexture2D",
-];
-const FACE_SLOTS: &[&str] = &[
-    "Eye Manager",
-    "Left Eye Pivot",
-    "Right Eye Pivot",
-    "Voice Range Visual",
-];
-
+/// Component types only the creator's export or only ours has: the creator keeps the voice range visual's sphere
+/// and texture with the package's assets, ours sits on the visual's slot (doc/resonite_avatar.md, face).
+const ASSET_TYPES: &[&str] = &["SphereMesh", "StaticTexture2D"];
 #[test]
 fn components_have_the_creators_members() {
     let dir = tempfile::tempdir().unwrap();
@@ -383,7 +401,7 @@ fn components_have_the_creators_members() {
         }
     }
     for t in their_first.keys() {
-        if FACE_TYPES.contains(&t.as_str()) || t == "PBS_Metallic" {
+        if ASSET_TYPES.contains(&t.as_str()) || t == "PBS_Metallic" {
             continue;
         }
         assert!(written.contains(t), "{t} written");
@@ -424,7 +442,7 @@ fn setup_matches_the_creators() {
         let face = |item: &Item, s: &Bson| -> Vec<String> {
             names(item, s)
                 .into_iter()
-                .filter(|t| !FACE_TYPES.contains(&t.as_str()))
+                .filter(|t| !ASSET_TYPES.contains(&t.as_str()))
                 .collect()
         };
         assert_eq!(face(&ours, a), face(&theirs, b), "{p}");
@@ -454,14 +472,14 @@ fn setup_matches_the_creators() {
             names(&ours, a),
             names(&theirs, b)
                 .into_iter()
-                .filter(|t| !FACE_TYPES.contains(&t.as_str()))
+                .filter(|t| !ASSET_TYPES.contains(&t.as_str()))
                 .collect::<Vec<_>>(),
             "{bone}"
         );
         let helpers = |s: &Bson| -> Vec<String> {
             children(s)
                 .into_iter()
-                .filter(|n| !bones.contains(n) && !FACE_SLOTS.contains(&n.as_str()))
+                .filter(|n| !bones.contains(n))
                 .collect()
         };
         assert_eq!(helpers(a), helpers(b), "{bone}");
@@ -777,7 +795,7 @@ fn setup_matches_the_creators() {
         .collect();
     assert_eq!(
         users,
-        ["Body", "Glasses", "Hat"]
+        ["Body", "Glasses", "Hat", "Voice Range Visual"]
             .map(|m| format!("{m}#SimpleAwayIndicator.User"))
             .into_iter()
             .collect()
@@ -899,7 +917,6 @@ fn no_humanoid_no_setup() {
     assert!(ours.slots.iter().all(|(p, _)| !p.contains("Proxy")));
 }
 
-#[allow(dead_code)]
 fn q(v: &[f32]) -> Q {
     [v[0], v[1], v[2], v[3]]
 }
@@ -1051,4 +1068,300 @@ fn vrik_starts_like_the_creators() {
         "VRIK start-up differs:\n{}",
         wrong.join("\n")
     );
+}
+
+/// Every reference of a component (any member, nested or in a list) by its member path, as the place it points at
+/// (the last slot name, `#Type.member`).
+fn component_refs(item: &Item, c: &Bson) -> BTreeMap<String, String> {
+    let mut ids = Vec::new();
+    fn walk(v: &Bson, path: &str, out: &mut Vec<(String, String)>) {
+        match v {
+            Bson::Object(_) => {
+                for k in v.keys() {
+                    if k == "ID" || k.ends_with("-ID") {
+                        continue;
+                    }
+                    let p = if k == "Data" {
+                        path.to_owned()
+                    } else if path.is_empty() {
+                        k.to_owned()
+                    } else {
+                        format!("{path}.{k}")
+                    };
+                    walk(v.at(k), &p, out);
+                }
+            }
+            Bson::Array(a) => {
+                for (i, e) in a.iter().enumerate() {
+                    walk(e, &format!("{path}[{i}]"), out);
+                }
+            }
+            Bson::String(s) if s.ends_with("-0000-0000-0000-000000000000") => {
+                out.push((path.to_owned(), s.clone()))
+            }
+            _ => {}
+        }
+    }
+    walk(c, "", &mut ids);
+    ids.into_iter()
+        .map(|(p, id)| {
+            let target = match item.ids.get(&id) {
+                Some(t) => t.rsplit('/').next().unwrap_or(t).to_owned(),
+                None => "outside".to_owned(),
+            };
+            (p, target)
+        })
+        .collect()
+}
+
+/// Lip sync, voice and eyes (task 039): the Head Proxy's voice parts, the face mesh's `DirectVisemeDriver`, the
+/// `Eye Manager` with its drivers and the eye pivots are the creator's, wired to the same places.
+#[test]
+fn face_matches_the_creators() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = humanoid();
+    let (ours, warnings) = write(&model, &derived(&model), dir.path());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let theirs = Item::of(&fixture("humanoid-creator.resonitepackage"));
+    let names = |item: &Item, s: &Bson| -> Vec<String> {
+        item.components(s)
+            .into_iter()
+            .map(|(t, _)| t)
+            .filter(|t| !ASSET_TYPES.contains(&t.as_str()))
+            .collect()
+    };
+    let mut wrong = Vec::new();
+    // the face mesh: only the viseme driver (its mesh and materials are 022's / 023's)
+    let only = |item: &Item, s: &Bson, all: bool| -> Vec<(String, Bson)> {
+        item.components(s)
+            .into_iter()
+            .filter(|(t, _)| !ASSET_TYPES.contains(&t.as_str()))
+            .filter(|(t, _)| all || t == "DirectVisemeDriver")
+            .map(|(t, c)| (t, c.clone()))
+            .collect()
+    };
+    for (slot, all) in [
+        ("Head Proxy", true),
+        ("Voice Range Visual", true),
+        ("Eye Manager", true),
+        ("Model/Body", false),
+    ] {
+        let their_slot = slot.replace("Model/", "Armature/");
+        let (a, b) = (ours.slot(slot), theirs.slot(&their_slot));
+        if all {
+            assert_eq!(names(&ours, a), names(&theirs, b), "{slot}");
+            assert_eq!(a.at("Active").data(), b.at("Active").data(), "{slot}");
+        }
+        // the same component twice (the voice source assigners): compare them in order
+        let (ca, cb) = (only(&ours, a, all), only(&theirs, b, all));
+        assert_eq!(ca.len(), cb.len(), "{slot}");
+        for ((t, x), (_, y)) in ca.iter().zip(cb.iter()) {
+            let (rx, ry) = (component_refs(&ours, x), component_refs(&theirs, y));
+            let ry: BTreeMap<String, String> = ry
+                .into_iter()
+                .map(|(k, v)| (k, v.replace("Avipack Humanoid.glb", "Avipack Humanoid")))
+                .collect();
+            for (k, want) in &ry {
+                let got = rx.get(k).map_or("missing", String::as_str);
+                // the creator's sphere and ring texture are assets outside the slots; ours: the sphere on the
+                // visual's slot, no texture
+                let asset = matches!(
+                    (t.as_str(), k.as_str()),
+                    ("MeshRenderer", "Mesh") | ("PBS_IntersectMetallic", "EmissiveMap")
+                );
+                if asset {
+                    continue;
+                }
+                if got != want {
+                    wrong.push(format!("{slot}#{t}.{k}: ours {got}, creator {want}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "face links differ:\n{}", wrong.join("\n"));
+
+    // the visual's sphere is on its own slot
+    let visual = ours.slot("Voice Range Visual");
+    assert_eq!(
+        ours.target(ours.component(visual, "MeshRenderer").at("Mesh")),
+        "Voice Range Visual#SphereMesh"
+    );
+
+    // the eye pivots sit at the eyes, the eye bones under them, keeping their pose
+    let imported = Item::of(&fixture("humanoid-import.resonitepackage"));
+    for (side, eye) in [("Left", "Eye.L"), ("Right", "Eye.R")] {
+        let pivot = format!("{side} Eye Pivot");
+        let (a, b) = (ours.slot(&pivot), theirs.slot(&pivot));
+        assert!(
+            close(&floats(a.at("Position")), &floats(b.at("Position")), 1e-3),
+            "{pivot}: {:?} vs {:?}",
+            floats(a.at("Position")),
+            floats(b.at("Position"))
+        );
+        let child = a.at("Children").arr()[0].at("Name").data().str().to_owned();
+        assert_eq!(child, eye);
+        // the pivot is turned like the head, so the eye keeps its rest rotation in the head (the imported model's,
+        // before the creator: the creator's pivot was saved turned by the look of the moment)
+        let eye_local = floats(ours.slot(eye).at("Rotation"));
+        let their_eye = floats(imported.slot(eye).at("Rotation"));
+        let ours_in_head = {
+            let p = q(&floats(a.at("Rotation")));
+            avipack_core::resonite::avatar::math::mul(p, q(&eye_local)).to_vec()
+        };
+        let d = angle(&ours_in_head, &their_eye);
+        assert!(d < 0.5, "{eye} rotation {d} degrees off");
+    }
+    // the rotation driver looks along the avatar's forward in the pivot's frame
+    let driver = ours.component(ours.slot("Eye Manager"), "EyeRotationDriver");
+    for e in driver.at("Eyes").data().arr() {
+        let forward = floats(e.at("ForwardDirection"));
+        let up = floats(e.at("Up"));
+        assert!(close(&forward, &[0.0, 0.0, 1.0], 1e-3), "{forward:?}");
+        assert!(close(&up, &[0.0, 1.0, 0.0], 1e-3), "{up:?}");
+    }
+}
+
+/// The face takes the config's keys: per-eye blink keys give an entry per eye, a key a toggle drives is left out
+/// of the viseme driver, and a face tracking key gets an `AvatarExpressionDriver` entry (Resonite's names).
+#[test]
+fn face_follows_the_config() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = humanoid();
+    let mut config = config();
+    for k in &mut config.shape_keys {
+        if k.key == "Blink" {
+            k.key = "LookUp".into();
+            k.purpose = ShapeKeyPurpose::Eyelid {
+                eyelid: Eyelid::BlinkLeft,
+            };
+        }
+    }
+    config.shape_keys.push(ShapeKeyConfig {
+        mesh: "Body".into(),
+        key: "LookDown".into(),
+        purpose: ShapeKeyPurpose::Eyelid {
+            eyelid: Eyelid::BlinkRight,
+        },
+    });
+    config.shape_keys.push(ShapeKeyConfig {
+        mesh: "Body".into(),
+        key: "Smile".into(),
+        purpose: ShapeKeyPurpose::Expression {
+            expression: FaceExpression::SmileLeft,
+        },
+    });
+    config.shape_keys.push(ShapeKeyConfig {
+        mesh: "Body".into(),
+        key: "Cheeks".into(),
+        purpose: ShapeKeyPurpose::Expression {
+            expression: FaceExpression::CheekPuff,
+        },
+    });
+    config.toggles.push(Toggle {
+        label: "Open mouth".into(),
+        menu: String::new(),
+        default_on: false,
+        exclusive_group: String::new(),
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions: vec![ToggleAction::ShapeKey {
+            mesh: "Body".into(),
+            key: "vrc.v_aa".into(),
+            off_value: 0.0,
+            on_value: 1.0,
+            uv_discard: false,
+        }],
+    });
+    let (ours, warnings) = write_with(&model, &derived(&model), &config, dir.path());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let body = ours.slot("Model/Body");
+    let weight = |i: usize| format!("Body#SkinnedMeshRenderer.BlendShapeWeights[{i}]");
+    // vrc.v_aa (index 10) is the toggle's: no viseme drives it
+    let visemes = ours.component(body, "DirectVisemeDriver");
+    assert_eq!(ours.target(visemes.at("aa")), "null");
+    assert_eq!(ours.target(visemes.at("oh")), weight(13));
+    assert_eq!(
+        ours.target(visemes.at("Source")),
+        "Head Proxy#VisemeAnalyzer"
+    );
+    // blink per eye: LookUp (16) left, LookDown (17) right
+    let linear = ours.component(ours.slot("Eye Manager"), "EyeLinearDriver");
+    let eyes = linear.at("Eyes").data().arr();
+    assert_eq!(eyes.len(), 2);
+    for (e, (side, i)) in eyes.iter().zip([("Left", 16), ("Right", 17)]) {
+        assert_eq!(e.at("Side").data().str(), side);
+        assert_eq!(ours.target(e.at("OpenCloseTarget")), weight(i));
+        assert_eq!(num(e.at("ClosedState").data()), 1.0);
+    }
+    // face tracking: Smile (18) and Cheeks (19)
+    let names: Vec<String> = ours.components(body).into_iter().map(|(t, _)| t).collect();
+    assert_eq!(
+        names,
+        [
+            "StaticMesh",
+            "SkinnedMeshRenderer",
+            "DynamicBlendShapeDriver",
+            "SimpleAvatarProtection",
+            "DirectVisemeDriver",
+            "SimpleAwayIndicator",
+            "AvatarExpressionDriver"
+        ]
+    );
+    let expressions = ours.component(body, "AvatarExpressionDriver");
+    let entries = expressions.at("ExpressionDrivers").data().arr();
+    let got: Vec<(String, String)> = entries
+        .iter()
+        .map(|e| {
+            (
+                ours.target(e.at("Target")),
+                e.at("Expression").data().str().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (weight(18), "SmileLeft".to_owned()),
+            (weight(19), "CheekPuff".to_owned())
+        ]
+    );
+    for e in entries {
+        assert_eq!(num(e.at("Min").data()), 0.0);
+        assert_eq!(num(e.at("Max").data()), 1.0);
+        assert_eq!(e.at("EstimateIfNotTracked").data(), &Bson::Bool(false));
+    }
+    // no face tracking keys, no driver on the other meshes
+    assert!(
+        ours.components(ours.slot("Model/Hat"))
+            .iter()
+            .all(|(t, _)| t != "AvatarExpressionDriver")
+    );
+}
+
+/// Without eye bones and blink keys there is no Eye Manager; without visemes no viseme driver, but the voice stays.
+#[test]
+fn no_face_keys_no_face_drivers() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = humanoid();
+    let mut d = derived(&model);
+    if let Some(a) = d.model.as_mut().and_then(|m| m.armature.as_mut()) {
+        a.bones.retain(|b| !b.name.starts_with("Eye"));
+    }
+    let mut config = config();
+    config.shape_keys.clear();
+    let (ours, _) = write_with(&model, &d, &config, dir.path());
+    assert!(ours.slots.iter().all(|(p, _)| !p.contains("Eye Manager")));
+    assert!(ours.slots.iter().all(|(p, _)| !p.contains("Eye Pivot")));
+    assert!(
+        ours.components(ours.slot("Model/Body"))
+            .iter()
+            .all(|(t, _)| t != "DirectVisemeDriver")
+    );
+    let head_proxy: Vec<String> = ours
+        .components(ours.slot("Head Proxy"))
+        .into_iter()
+        .map(|(t, _)| t)
+        .collect();
+    assert!(head_proxy.contains(&"VisemeAnalyzer".to_owned()));
 }

@@ -130,8 +130,8 @@ These are not part of the avatar setup, but they differ in how they are built:
 Nothing is required: every part above has a default the app can derive. Settings worth offering (task 040):
 - avatar protection on / off (default on)
 - which meshes hide in first person (default: meshes mostly weighted to the head bone and its children)
-- eye look on / off (default on when the eye bones map) and the blink keys (default the config eyelids)
-- face tracking: which shape key drives which expression (default from names, none when nothing matches)
+- eye look on / off (default on when the eye bones map; written whenever they map, task 039) and the blink keys (the config eyelids, already editable as shape key purposes)
+- face tracking: which shape key drives which expression (the `expression` shape key purpose, default from names; the UI only shows it, picking one is task 040)
 - avatar height / scale: none. The model's height at scale 1 is what Resonite uses; the user scales in Resonite
 - the head view point: the view position (`rules::avatar_setup`) already decides it; the user can move it in
   Resonite
@@ -178,3 +178,50 @@ load or on equip:
 - test in a fresh world: in the world of the first tries (broken drops, several test avatars) the worn avatar's left
   hand stayed put and its legs did not step, also with the creator's own package; in a new world the same package
   (`Avipack Avatar Test 4`) tracks both hands and walks
+
+## the face (task 039)
+What the package gets for voice, lip sync, eyes and face tracking, compared with the creator's reference
+(`crates/core/tests/resonite_avatar.rs`, `face_matches_the_creators`; code `resonite::avatar::face`):
+- **voice** (on the Head Proxy, the creator's order and values): `AvatarVoiceSourceAssigner` (-> `AudioOutput.Source`),
+  `AvatarAudioOutputManager`, `AudioOutput`, `AvatarVoiceRangeVisualizer`, `VisemeAnalyzer`, a second
+  `AvatarVoiceSourceAssigner` (-> `VisemeAnalyzer.Source`), then the `AvatarUserReferenceAssigner`, which also
+  assigns the visual's away indicator. The creator writes no `VolumeMeter` (new puppy's was the user's addition).
+  The `Voice Range Visual` child is inactive (the visualizer shows it) with `MeshRenderer`, `PBS_IntersectMetallic`
+  and `SimpleAwayIndicator`; the visualizer drives the slot's `Scale` and the material's `EmissiveColor`. The
+  creator keeps the sphere (`SphereMesh`) and a ring texture (`StaticTexture2D`, a 512² grey PNG from Resonite's
+  own assets, the material's `EmissiveMap`) with the package's assets; the app puts the `SphereMesh` on the visual's
+  slot and writes no texture (`EmissiveMap` null: the range shows as a plain tint), so no Resonite asset is copied
+  into the package
+- **lip sync**: a `DirectVisemeDriver` per mesh with viseme keys (normally the face mesh), between its
+  `SimpleAvatarProtection` and `SimpleAwayIndicator`, `Source` the Head Proxy's `VisemeAnalyzer`, each viseme field
+  the `BlendShapeWeights` element of the config's key (`sil` -> `Silence`, `I` -> `ih`, `O` -> `oh`, `U` -> `ou`, the
+  rest by code). `Laugh` stays null (VRChat has no laugh viseme)
+- **eyes**: `Eye Manager` under the head (before `Head Haptics`) at the Head Proxy's pose, scale 1 (the creator's
+  1.13 is the headset's scale during set-up): `EyeManager` (`EyeReference` its own slot, the creator's timings and
+  `EyeSeparation` 0.065), `AvatarEyeDataSourceAssigner` (-> `EyeDataSource`), `AvatarUserReferenceAssigner`
+  (-> `SimulatingUser`), `EyeRotationDriver` and `EyeLinearDriver`. Written when the rig maps an eye bone or the
+  config has a blink key
+    - `EyeRotationDriver`: per mapped eye bone a pivot (`Left Eye Pivot` / `Right Eye Pivot`) under the head at the
+      eye, the eye bone moved under it keeping its rest pose. The driver turns the **pivot** (`Rotation` is the
+      pivot's), from `ForwardDirection` / `Up`, the Head Proxy's axes in the head's frame. The app's pivot rests
+      turned like the head (local rotation identity); the creator's pivots were saved turned by the look of the
+      moment (driven), so their rotation is no rest value
+    - `EyeLinearDriver`: the config's eyelids. `blinkLeft` and `blinkRight` both set: one entry per eye (`Left`,
+      `Right`); else `blink`: one `Combined` entry (the creator's); else whichever side there is. `ClosedState` 1.
+      Lower lids are not used
+- **face tracking**: per mesh with `expression` keys (doc/config.md) an `AvatarExpressionDriver` after the away
+  indicator, one `ExpressionDrivers` entry per key: `Target` the key's weight, `Expression` Resonite's name. The
+  creator's reference has none (its model has no face tracking keys), so members and values come from the Resonite
+  wiki (Component:AvatarExpressionDriver, 2026-05; the `AvatarExpression` names from its table, which is longer than
+  the Type:AvatarExpression page) and are guesses: `DataSource` null (like `DirectVisemeDriver.MouthTrackingSource`,
+  which the creator also leaves null), `StrengthMultiplier` 1, no volume or silence source, per entry
+  `EstimateIfNotTracked` false (without face tracking hardware the keys stay at 0; the visemes move the mouth),
+  `Min` 0, `Max` 1, `VolumeSupressionStrength` 0. **To check** in Resonite with face tracking: that the driver
+  picks up the wearer's mouth tracking with `DataSource` null; if not, find the assigner the creator would add
+- keys a toggle or slider drives are left out of every face driver (one driver per value). In a variant, a key on a
+  removed mesh acts on the clones shown in its place (`AvatarConfig::acted_on`), like toggles
+- **not verified in Resonite yet** (task 039 ran where Resonite was not installed): the mouth following the voice,
+  blinking, the eyes looking at other users, face tracking. The writer's components and links are checked against
+  the creator's reference; the in-Resonite check (doc/testing/resonite.md) needs, as expected differences, the
+  driven values that move at run time (the eye pivots' rotation, the driven blend shape weights, the visual's scale
+  and colour)

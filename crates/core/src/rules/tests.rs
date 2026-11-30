@@ -541,3 +541,65 @@ fn warning_keys_are_translated() {
         );
     }
 }
+
+/// Face tracking keys (ARKit, Unified Expressions) get the Resonite expression that drives them, on any mesh;
+/// ARKit / Unified Expressions blink keys are the eyelids; plain names stay unassigned.
+#[test]
+fn face_tracking_names() {
+    use crate::config::FaceExpression as F;
+    let d = defaults(
+        "Avatar",
+        &derived(model(
+            Some(rig(&[])),
+            vec![
+                mesh(
+                    "Face",
+                    &[
+                        "vrc.v_aa",
+                        "jawOpen",
+                        "mouthSmileLeft",
+                        "MouthCornerPullRight",
+                        "noseSneer_L",
+                        "eyeBlinkLeft",
+                        "EyeClosedRight",
+                        "browInnerUp",
+                        "Smile",
+                        "TongueOut_on",
+                    ],
+                ),
+                mesh("Teeth", &["tongueOut"]),
+            ],
+        )),
+    );
+    let e = |expression| ShapeKeyPurpose::Expression { expression };
+    assert_eq!(purpose(&d, "Face", "jawOpen"), &e(F::JawOpen));
+    assert_eq!(purpose(&d, "Face", "mouthSmileLeft"), &e(F::SmileLeft));
+    assert_eq!(
+        purpose(&d, "Face", "MouthCornerPullRight"),
+        &e(F::SmileRight)
+    );
+    assert_eq!(purpose(&d, "Face", "noseSneer_L"), &e(F::NoseWrinkleLeft));
+    assert_eq!(purpose(&d, "Teeth", "tongueOut"), &e(F::TongueOut));
+    assert_eq!(
+        purpose(&d, "Face", "eyeBlinkLeft"),
+        &ShapeKeyPurpose::Eyelid {
+            eyelid: Eyelid::BlinkLeft
+        }
+    );
+    assert_eq!(
+        purpose(&d, "Face", "EyeClosedRight"),
+        &ShapeKeyPurpose::Eyelid {
+            eyelid: Eyelid::BlinkRight
+        }
+    );
+    // no Resonite expression for the brows; a plain name is no face tracking key; a toggle suffix wins
+    assert_eq!(
+        purpose(&d, "Face", "browInnerUp"),
+        &ShapeKeyPurpose::Unassigned
+    );
+    assert_eq!(purpose(&d, "Face", "Smile"), &ShapeKeyPurpose::Unassigned);
+    assert!(matches!(
+        purpose(&d, "Face", "TongueOut_on"),
+        ShapeKeyPurpose::Toggle(_)
+    ));
+}
