@@ -32,7 +32,10 @@ Built (task 023, `avipack_core::resonite::bones`; starting values, to tune in Re
 - the chain sits on the root bone; `Bones` are the bones below it, depth first (branches included), without the
   root, as in the reference (the root stays put, its children swing). A root with no bone below it (a single breast
   bone) gets its chain on its parent bone with the root as the only bone. `OrigPosition` / `OrigRotation` are the
-  bone slot's rest transform
+  bone slot's rest transform; `_posDrive` / `_rotDrive` point at the bone slot's own `Position` / `Rotation`. The
+  chain moves a bone only through these drives and Resonite does not link them by itself: the first Example package
+  left them null and nothing swung; with them set, a test chain built through ResoniteLink swings and settles
+  (Resonite 2026.11.26.1331, 2026-11-30)
 - `Gravity = (0, -Gravity * 9.81, 0)` (`bones::GRAVITY_SCALE`: PhysBone gravity 1 = one earth gravity);
   `InertiaForce` 2 as in the reference; the radius in metres (the export is in metres at scale 1)
 - colliders: one `DynamicBoneSphereCollider` per sphere, shared by every chain that names the collider. On the bone
@@ -75,9 +78,16 @@ Built (task 023, `avipack_core::resonite::toggles`), following the reference pac
 - state colour: the item is red while off and green while on, a `BooleanValueDriver<colorX>` on its
   `ContextMenuItemSource.Color` with a `ValueCopy<bool>` from the state, both on the item slot (asked for after the
   first try in Resonite: no other sign of the state). Sliders stay orange
-- menu size: a menu with more than 8 entries (items and submenus, `toggles::MAX_ENTRIES`) is split into pages, submenus
-  "<menu> (1/n)" of 8 entries each, paged again when there are more than 8 pages (the default rules gave Example 39
-  items in one list)
+- back buttons: every submenu, pages included, starts with a `Back` item (`ContextMenuItemSource` labelled `Back`,
+  orange, + `ContextMenuSubmenu` whose `ItemsRoot` is the menu it came from), the way the user's own avatar menus go
+  back (read over ResoniteLink: the same two components, there with a sprite and an empty `ItemsRoot`; the writer
+  names the parent menu instead, so pressing it opens that menu's items). Only types the reference already has, so
+  no new export was needed. The top menu has none. The label is fixed English text in the package (`toggles::BACK_LABEL`)
+- menu size: `resonite.menuPageSize` (avatar.json, default 8, 3-16 in the UI, Platforms > Resonite) is the most
+  buttons one menu shows, **the back button included**: the top menu shows up to that many entries, a submenu or page
+  one fewer next to its back button. A longer menu is split into pages, submenus "<menu> (1/n)", paged again when
+  the pages don't fit (the default rules gave Example 39 items in one list). Entries keep their order (submenus and
+  items as first used)
 - exclusive groups (not `BooleanSwitcher`, which drives a list of bools from an index and has no "none"): a
   `ValueField<int>` in `Toggle logic` holds the index of the member that is on (-1 none; the first member that starts
   on). Each member keeps its `ValueField<bool>` state and drivers; a `ValueEqualityDriver<int>` (group == its index)

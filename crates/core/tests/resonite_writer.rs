@@ -1121,6 +1121,32 @@ fn materials_toggles_and_bones_are_wired() {
             .str(),
         id(&tree.slot(menu))
     );
+    // every submenu starts with a Back button that opens the menu it came from
+    for (sub, parent) in [
+        (format!("{menu}/Clothes"), menu.to_owned()),
+        (format!("{menu}/Clothes/Head"), format!("{menu}/Clothes")),
+        (format!("{menu}/Face"), menu.to_owned()),
+    ] {
+        let children = tree.slot(&sub).at("Children").arr().to_vec();
+        assert_eq!(children[0].at("Name").data().str(), "Back", "{sub}");
+        let back = format!("{sub}/Back");
+        assert_eq!(
+            comp(&back, "ContextMenuItemSource")
+                .at("Label")
+                .data()
+                .str(),
+            "Back"
+        );
+        assert_eq!(
+            comp(&back, "ContextMenuSubmenu")
+                .at("ItemsRoot")
+                .data()
+                .str(),
+            id(&tree.slot(&parent)),
+            "{back}"
+        );
+    }
+    assert!(!tree.paths().contains(&format!("{menu}/Back")));
     let hat_item = format!("{menu}/Clothes/Head/Hat");
     let hat_state = comp(&hat_item, "ValueField<bool>");
     assert_eq!(hat_state.at("Value").data(), &Bson::Bool(true));
@@ -1277,6 +1303,15 @@ fn materials_toggles_and_bones_are_wired() {
         assert_eq!(
             f64s(bones[0].at("OrigPosition").data()),
             f64s(spine.at("Position").data())
+        );
+        // the chain moves the bone through drives on its slot's Position and Rotation
+        assert_eq!(
+            bones[0].at("_posDrive").data().str(),
+            spine.at("Position").at("ID").str()
+        );
+        assert_eq!(
+            bones[0].at("_rotDrive").data().str(),
+            spine.at("Rotation").at("ID").str()
         );
     }
     // default settings: pull 0.2 -> elasticity 40, spring 0.2 -> damping 8, inertia 0.08

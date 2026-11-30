@@ -1,11 +1,12 @@
-//! Resonite settings: the material shader for all materials and per material (doc/mapping.md, materials).
+//! Resonite settings: the material shader for all materials and per material (doc/mapping.md, materials), and the
+//! context menu's page size (doc/mapping.md, toggles).
 
-use avipack_core::config::{AvatarConfig, ResoniteShader};
+use avipack_core::config::{AvatarConfig, ResoniteConfig, ResoniteShader};
 use eframe::egui;
 
 use super::labels::SHADERS;
 use super::{Ctx, seg_choice, stale_list};
-use crate::widgets::Section;
+use crate::widgets::{self, Section};
 
 pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
     let r = &mut config.resonite;
@@ -47,6 +48,24 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
                 }
             });
     });
+    c.gap(ui);
+    Section::new(c.tr("config-resonite-menu"))
+        .tip(c.tr("config-menu-page-size-hint"))
+        .show(ui, |ui| {
+            let mut size = r.page_size() as f32;
+            let range = ResoniteConfig::MIN_MENU_PAGE_SIZE as f32
+                ..=ResoniteConfig::MAX_MENU_PAGE_SIZE as f32;
+            widgets::Slider::new(&mut size, range.clone())
+                .clamp(range)
+                .decimals(0)
+                .label(c.tr("config-menu-page-size"))
+                .show(ui);
+            let size = size.round() as u32;
+            if size != r.menu_page_size {
+                r.menu_page_size = size;
+            }
+        });
+    c.gap(ui);
     let stale: Vec<String> = r
         .material_shaders
         .keys()
