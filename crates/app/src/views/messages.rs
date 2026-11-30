@@ -39,10 +39,13 @@ impl Messages {
             && let Some(derived) = &open.derived
         {
             let targets = open.targets();
-            // What was read, then what the default rules guessed when they filled the config.
-            for w in derived
-                .warnings
+            // Then what was read, then what the default rules guessed when they filled the config.
+            // What the last build pointed out (export, textures, the writers) first.
+            for w in open
+                .last_build
                 .iter()
+                .flat_map(|b| &b.warnings)
+                .chain(&derived.warnings)
                 .chain(&open.rule_warnings)
                 .filter(|w| targets.shows_warning(w))
             {

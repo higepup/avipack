@@ -77,6 +77,9 @@ The UI is split so the layout and the look can be redone later without touching 
   folder; `DeriveResult` out: derived data and input hashes). `CoreDeriver` (the one `default_deriver`
   returns) runs `avipack_core::derive::run` with the job's cancel flag and maps its steps and errors to
   Fluent messages; `StubDeriver` is a test-only fake that needs no Blender.
+- `generate.rs`: the same seam for the generation step (`Generator`, `GenerateRequest` / `GenerateResult`;
+  `CoreGenerator` runs `avipack_core::generate::run`, `StubGenerator` is the test fake that writes stand-in files).
+  `AppState::job` holds either step (`JobOutput`); `finish_build` saves the export's counts into `derived.json`.
 - `inputs.rs` (input roles from extensions / Unity project folders, `inputs.json` records) and `settings.rs`
   (`settings.json`, keeping fields it doesn't know) are not UI; they stay in the app crate until another
   crate needs them, then move to `avipack-core`.
@@ -84,7 +87,7 @@ The UI is split so the layout and the look can be redone later without touching 
   subjects) by tests next to their use.
 - `views/`: `top_bar` (app name, project menu, Make for chips, Settings), `project_tabs`, `start` (cards),
   `input_section`, `setup_nav` (setup list and badges), `config/` (the editors), `validation`, `build`,
-  `messages` (the drawer), `job_status`, `job_question`, `dialogs` (the project menu's), `settings`.
+  `results` (the result boxes of Validation), `messages` (the drawer), `job_status`, `job_question`, `dialogs` (the project menu's), `settings`.
 - `views/config/`: the config editors, one module per part of the setup list (`variants` is Meshes & variants, with
   the functions that map it onto the data model). Each frame the view edits a copy of the
   `AvatarConfig` and hands it back through `AppState::set_config` when it changed (that saves `avatar.json`);

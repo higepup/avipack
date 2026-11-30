@@ -25,12 +25,21 @@ All names come from the app identity constants (see Naming in distribution.md), 
     - the `.spp` copy that Painter opens (`painter/session/project/`, with Painter's log and script runs), removed after the derive step
     - Painter's texture export, `painter/export/<stem>-<path hash>/<set>/<map>.png`, kept until the cache is cleared (an export that is gone is made again)
     - intermediate FBX files and Blender script arguments/results (JSON)
-    - deleted when the app finishes a generation, or can be cleared from the UI
-- **outputs**: `.unitypackage`, one `.resonitepackage` per variant, and optionally the loose FBX and PNG textures.
+    - what a generation makes there (`generate/` work folder, `export/` FBX / GLB, `textures/` repacked PNGs) is
+      deleted when it finishes, also when it fails or is cancelled (`generate::clean_cache`). The Painter export
+      stays: derive reuses it while the `.spp` is unchanged, and the stored texture paths point into it. The whole
+      cache can be cleared from the UI
+- **outputs**: `.unitypackage`, one `.resonitepackage` per variant, and optionally the loose model files (FBX for
+  Unity, GLB for Resonite) and the repacked PNG textures in `Textures/` (`avipack_core::generate::outputs` lists
+  them). The folder picked per project is kept in `settings.json` (`outputDirs`, by project id); without one the
+  default is used
 
 ## rules
 - never write into an input file's folder, including the Unity project folder (the user imports the `.unitypackage` themselves)
-- an output folder is only written to after the user picks it; existing files there are replaced only after asking
+- an output folder is only written to after the user picks it (or builds into the default one shown in the Build
+  tab); existing files there are replaced only after asking: the Build tab asks before it starts, and
+  `generate::run` refuses (`GenerateError::WouldReplace`, before writing anything) unless the request says the
+  user agreed
 - the cache can be deleted at any time without losing the user's config
 - app files are written through a temp file and a rename, so a crash never leaves half a file
 - after a rename of the app, the folders of each previous identifier are moved once on start, only when the current folder does not exist yet (never merged). Only the old identifier is kept, so on Windows the old folder is found by the identifier; this works because Windows paths ignore case, as long as the old display name only differed from its identifier in case

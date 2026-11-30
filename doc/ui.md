@@ -193,7 +193,31 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   023). Textures: the
   source in plain words and per shader every slot (filled with a thumbnail of its source map, empty ones struck
   through), plus the maps the shader has no slot for
-- **build**: a placeholder that lists the files the targets and variants give, the default output folder and a
-  disabled "Build packages" (writing comes with 019 / 023)
-- **not shown any more**: "done" / "saved" / "cancelled" status messages (kept in `AppState::status`, not drawn), the
+- **build**: see "built (task 026)" below
+- **not shown any more** (037): "done" / "saved" / "cancelled" status messages (kept in `AppState::status`, not drawn), the
   welcome text, the separate mesh copies editor (copies are made by the variants editor)
+
+### built (task 026)
+- **Build tab** (`views/build.rs`): the output folder (the one picked for the project, kept in `settings.json`,
+  else `Documents/Avipack/<avatar>`) with "Choose folder…" and "Open folder"; the files a build writes
+  (`generate::outputs`; loose PNGs as one line with their count), each one already in the folder marked "replaced";
+  "Build packages", greyed with the reason while a step runs, the inputs changed since the last read or no folder
+  is chosen. When files would be replaced a dialog lists them first ("Replace and build" / Cancel). The build runs
+  as a job (progress, Cancel); its result: every file written with its size, the total, "Open folder", and how many
+  warnings it gave. The build's warnings are listed first in the messages drawer
+- **Validation** (`views/results.rs`, below the variant boxes, worked out once per revision and config):
+    - Meshes: every mesh and copy with vertices and triangles in the model and as the last build exported them
+      ("not built yet" before one); meshes that are off struck through
+    - VRChat · Unity package: the Base prefab's hierarchy (root with the descriptor and the number of VRCFury
+      toggles, the armature with its bone count, the bones that carry a PhysBone or collider, every mesh and copy
+      with its materials and the toggles that switch it), and the toggles with their menu path and start state
+    - Resonite · base package: the context menu items (menu path, start state, slider step, exclusive group;
+      `resonite::toggles::resolve`, the writer's own rule), the dynamic bone chains with how many bones swing, and
+      each material's shader
+    - Dependencies (Unity on): Poiyomi Toon, VRCFury, the VRChat Avatars and Base SDK with the versions the package
+      is built for (`unity::project::BUILT_AGAINST`), the version in the Unity project with same / older / newer /
+      missing (or "no Unity project given"), and a link where to get each; the reader's mismatch warnings stay in
+      the messages
+    - the Resonite menu items in the variant boxes come from the writer (023); the performance rank uses the
+      exported triangle counts once a build ran
+

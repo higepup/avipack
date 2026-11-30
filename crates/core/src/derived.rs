@@ -40,6 +40,9 @@ pub struct DerivedData {
     /// Triangle counts of the decimated meshes and the clones, from the last export
     /// (`avipack_core::model::export::Outcome::decimation`); empty until a model was exported.
     pub decimation: Vec<MeshDecimation>,
+    /// Every exported mesh (clones included) with its counts after the modifiers and decimation, from the last
+    /// generation (`avipack_core::generate`); empty until one ran.
+    pub exported_meshes: Vec<ExportedMeshCount>,
 }
 
 impl Default for DerivedData {
@@ -54,6 +57,7 @@ impl Default for DerivedData {
             warnings: Vec::new(),
             unity_project: None,
             decimation: Vec::new(),
+            exported_meshes: Vec::new(),
         }
     }
 }
@@ -122,6 +126,18 @@ pub struct MeshDecimation {
     pub triangles_before: u32,
     /// Triangles in the exported mesh.
     pub triangles_after: u32,
+}
+
+/// A mesh as the last generation exported it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedMeshCount {
+    /// The exported mesh (a clone's name for a clone).
+    pub mesh: String,
+    /// Vertices after the modifiers and decimation.
+    pub vertices: u32,
+    /// Triangles after the modifiers and decimation.
+    pub triangles: u32,
 }
 
 /// An armature and its bones.
