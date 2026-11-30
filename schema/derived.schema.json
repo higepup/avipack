@@ -1336,7 +1336,7 @@
           "description": "A Painter project's texture set.",
           "type": "object",
           "properties": {
-            "export_preset": {
+            "exportPreset": {
               "description": "The project's export preset as Painter names it (`alg.mapexport.getProjectExportPreset()`); none when\nthe project has none or it could not be read.",
               "type": [
                 "string",
@@ -1344,7 +1344,7 @@
               ],
               "default": null
             },
-            "export_preset_installed": {
+            "exportPresetInstalled": {
               "description": "The export preset is still installed, so its map rules ([`PainterChannel::preset_maps`]) are known.",
               "type": "boolean",
               "default": false
