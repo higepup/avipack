@@ -454,6 +454,7 @@ dependencies = [
  "egui_kittest",
  "image",
  "rfd",
+ "semver",
  "serde",
  "serde_json",
  "tempfile",

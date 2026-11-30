@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use avipack_core::config::{
@@ -21,6 +22,7 @@ use super::AvipackApp;
 use crate::derive::StubDeriver;
 use crate::generate::StubGenerator;
 use crate::state::{AppState, ProjectTab};
+use crate::update::{Phase, StubUpdates};
 use crate::views::ViewId;
 
 #[derive(Debug)]
@@ -51,6 +53,8 @@ fn app(dir: &Path) -> AvipackApp {
     state.set_generator(Arc::new(StubGenerator {
         step: Duration::from_millis(5),
     }));
+    // Never the real network: nothing newer by default.
+    state.set_updates(Arc::new(StubUpdates::none()));
     AvipackApp::with_state(state)
 }
 
@@ -85,6 +89,17 @@ fn drop_files(h: &mut Harness<'_, AvipackApp>, paths: &[PathBuf]) {
 fn finish_job(h: &mut Harness<'_, AvipackApp>) {
     let start = Instant::now();
     while h.state().state.job.is_some() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+    }
+    h.run_steps(2);
+}
+
+/// Waits for the running update check or download to end.
+fn finish_update(h: &mut Harness<'_, AvipackApp>) {
+    let start = Instant::now();
+    while h.state().state.updates.busy() {
         assert!(start.elapsed() < Duration::from_secs(10));
         std::thread::sleep(Duration::from_millis(10));
         h.step();
@@ -1161,4 +1176,123 @@ fn live_full_run() {
     snapshot(&mut h, "live-validation");
     tab(&mut h, "Build");
     snapshot(&mut h, "live-build");
+}
+
+#[test]
+fn an_update_found_on_start_shows_its_notes_and_installs() {
+    let dir = tempfile::tempdir().unwrap();
+    let stub = Arc::new(StubUpdates {
+        newer: Some("9.1.0"),
+        // Slow enough that Cancel comes before the end, also while snapshots are rendered.
+        step: Duration::from_millis(200),
+        ..StubUpdates::none()
+    });
+    let mut app = app(dir.path());
+    app.state.set_updates(stub.clone());
+    let mut h = harness(app);
+    h.run_steps(1);
+    // The check on start runs off the UI thread; a found release shows in the top bar only.
+    finish_update(&mut h);
+    assert!(matches!(h.state().state.updates.phase, Phase::Found));
+    assert!(!h.state().state.updates.dialog_open);
+    snapshot(&mut h, "update-1-found");
+    click(&mut h, "Update to 9.1.0");
+    assert!(h.state().state.updates.dialog_open);
+    snapshot(&mut h, "update-2-notes");
+    assert!(h.query_by_label_contains("9.1.0 is available").is_some());
+    assert!(h.query_by_label_contains("faster export").is_some());
+    assert!(h.query_by_label("Release page").is_some());
+
+    // "Later" closes it; nothing is installed without the click.
+    click(&mut h, "Later");
+    assert!(!h.state().state.updates.dialog_open);
+    assert!(!stub.installed.load(Ordering::Relaxed));
+
+    // Install: the download shows its progress and can be cancelled.
+    click(&mut h, "Update to 9.1.0");
+    click(&mut h, "Install and restart");
+    assert!(matches!(h.state().state.updates.phase, Phase::Downloading));
+    let start = Instant::now();
+    while h
+        .state()
+        .state
+        .updates
+        .job
+        .as_ref()
+        .map(|j| j.progress.step.key)
+        != Some("update-downloading")
+    {
+        assert!(start.elapsed() < Duration::from_secs(10), "no progress");
+        std::thread::sleep(Duration::from_millis(5));
+        h.step();
+    }
+    h.run_steps(2);
+    snapshot(&mut h, "update-3-downloading");
+    assert!(h.query_by_label_contains("Downloading").is_some());
+    click(&mut h, "Cancel");
+    finish_update(&mut h);
+    assert!(matches!(h.state().state.updates.phase, Phase::Found));
+    assert!(!stub.installed.load(Ordering::Relaxed));
+
+    // Again, to the end: installed, then the app restarts.
+    click(&mut h, "Install and restart");
+    finish_update(&mut h);
+    assert!(matches!(h.state().state.updates.phase, Phase::Restarting));
+    assert!(stub.installed.load(Ordering::Relaxed));
+    // The download went to the app cache.
+    assert!(
+        h.state()
+            .state
+            .update_dir()
+            .starts_with(dir.path().join("cache"))
+    );
+}
+
+#[test]
+fn checking_for_updates_from_the_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    // No release key built in (the private phase): a quiet note in the settings, nothing in the messages.
+    let mut first = app(dir.path());
+    first.state.set_updates(Arc::new(StubUpdates {
+        fail: Some(|| avipack_core::update::UpdateError::NoReleaseKey),
+        ..StubUpdates::none()
+    }));
+    let mut h = harness(first);
+    h.run_steps(1);
+    finish_update(&mut h);
+    assert!(matches!(
+        h.state().state.updates.phase,
+        Phase::Unavailable(_)
+    ));
+    assert!(h.state().state.status.is_none());
+    click(&mut h, "Settings");
+    h.run_steps(4);
+    snapshot(&mut h, "update-4-settings");
+    assert!(
+        h.query_by_label_contains("not published for this build")
+            .is_some()
+    );
+
+    // Turned off: the next start does not check; "Check now" still does, and a found release opens its notes.
+    click(&mut h, "Check for updates on start");
+    assert!(!h.state().state.settings.check_updates_on_start);
+    drop(h);
+    let mut second = app(dir.path());
+    second.state.set_updates(Arc::new(StubUpdates {
+        newer: Some("9.2.0"),
+        ..StubUpdates::none()
+    }));
+    let mut h = harness(second);
+    h.run_steps(2);
+    assert!(!h.state().state.updates.busy());
+    assert!(matches!(h.state().state.updates.phase, Phase::Idle));
+    click(&mut h, "Settings");
+    click(&mut h, "Check now");
+    finish_update(&mut h);
+    assert!(h.state().state.updates.dialog_open);
+    let title = format!(
+        "{} 9.2.0 is available",
+        avipack_core::identity::DISPLAY_NAME
+    );
+    assert!(h.query_by_label(&title).is_some());
 }

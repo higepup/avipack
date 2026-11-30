@@ -29,6 +29,8 @@ All names come from the app identity constants (see Naming in distribution.md), 
       deleted when it finishes, also when it fails or is cancelled (`generate::clean_cache`). The Painter export
       stays: derive reuses it while the `.spp` is unchanged, and the stored texture paths point into it. The whole
       cache can be cleared from the UI
+- **cache / temp**, not per project: `update/`, where a downloaded update is unpacked before it replaces the app
+  (doc/distribution.md, updates); the system temp folder when the app folders can't be found
 - **outputs**: `.unitypackage`, one `.resonitepackage` per variant, and optionally the loose model files (FBX for
   Unity, GLB for Resonite) and the repacked PNG textures in `Textures/` (`avipack_core::generate::outputs` lists
   them). The folder picked per project is kept in `settings.json` (`outputDirs`, by project id); without one the

@@ -1,5 +1,6 @@
 use avipack_core::config::Platform;
 use avipack_core::identity;
+use avipack_i18n::FluentArgs;
 use eframe::egui::{self, RichText};
 
 use super::{View, ViewId, platform_key};
@@ -8,7 +9,7 @@ use crate::theme;
 use crate::widgets::{self, MenuEntry};
 
 /// The top bar: the app's name, the project menu (rename, reset the setup, close, delete), the platforms the
-/// project is made for ("Make for", doc/ui.md: platforms) and Settings.
+/// project is made for ("Make for", doc/ui.md: platforms), a found update and Settings.
 #[derive(Default)]
 pub struct TopBar;
 
@@ -37,6 +38,17 @@ impl View for TopBar {
                     state.open_windows.remove(&ViewId::Settings);
                 } else {
                     state.open_windows.insert(ViewId::Settings);
+                }
+            }
+            // A newer release that was found (doc/distribution.md, updates): opens the release notes.
+            if let Some(info) = &state.updates.available {
+                let mut args = FluentArgs::new();
+                args.set("version", info.version.to_string());
+                if widgets::button(ui, state.i18n.tr_args("update-available", &args))
+                    .on_hover_text(state.i18n.tr("update-available-hint"))
+                    .clicked()
+                {
+                    state.updates.dialog_open = true;
                 }
             }
         });
