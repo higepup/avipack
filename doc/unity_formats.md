@@ -151,8 +151,12 @@ Code: `avipack_core::unity::prefab` (`prefabs`, `add_to_package`; component YAML
   upload's preprocessing (`VRCBuildPipelineCallbacks.OnPreprocessAvatar`) builds both: VRCFury's menu (`Clothes/Hat`,
   `Blink`, `Face/Smile` as radial, `No tail` only in the Base), saved parameters with the start states (Hat 1 in the
   variant), the FX controller, and no VRCFury component left. **PipelineManager**: the SDK adds it in that
-  preprocessing, so the prefab doesn't need one. Not checked: an actual upload (019's manual check), and a project
-  without the SDK or VRCFury (both test projects have them; the package holds no scripts, only `m_Script`
+  preprocessing, so the prefab doesn't need one. **Upload check** (019, by hand in Unity 2022.3.22 with SDK
+  3.10.6, VRCFury 1.1526.0, Poiyomi 10.0.31): the Base and the variant pass the SDK builder and work in game
+  (descriptor, view position at the eye bones, lip sync, eye look, every toggle and slider, tile discard, the tail
+  PhysBone, the variant's copy and start states); the builder needs the model's Read/Write on (017's `.meta` now
+  sets it). Not checked: uploads from Unity 6 (VRChat doesn't support them yet), and a project without the SDK or
+  VRCFury (both test projects have them; the package holds no scripts, only `m_Script`
   references, which Unity shows as missing scripts when their GUID is not in the project)
 
 ## components
@@ -176,8 +180,8 @@ the view 3 cm in front), `lipSync: 3` (VisemeBlendShape), `VisemeSkinnedMesh` (t
 (Transforms), `eyelidType: 2` (Blendshapes), `eyelidsSkinnedMesh`, `eyelidsBlendshapes` as packed little-endian
 `int32` hex (`0f0000001000000011000000` = blendshape indices 15, 16, 17: blink, looking up, looking down). The other fields keep the values a component added from script gets (`MouthOpenBlendShapeName:
 Facial_Blends.Jaw_Down`, `portraitCameraRotationOffset {x: 0, y: 1, z: 0, w: -0.00000004371139}`, empty animation
-layers, `autoFootsteps` / `autoLocomotion` 1, colliders `state: 0`). No `PipelineManager` was added; whether the
-SDK's builder adds it at upload is the manual upload check of 019.
+layers, `autoFootsteps` / `autoLocomotion` 1, colliders `state: 0`). No `PipelineManager` was added; the SDK adds it
+in the upload's preprocessing (019), so the writer leaves it out.
 
 **PhysBone**: `version: 1`, `integrationType: 0` (Simplified), `rootTransform`, `ignoreTransforms` (list),
 `endpointPosition`, `multiChildType`, the values (`pull`, `spring`, `stiffness`, `gravity`, `gravityFalloff`,
