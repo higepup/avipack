@@ -6,8 +6,10 @@
 pub mod fileid;
 pub mod guid;
 pub mod meta;
+pub mod model_ids;
 pub mod package;
 pub mod poiyomi;
+pub mod prefab;
 pub mod project;
 
 pub use guid::{GuidError, UnityGuid};

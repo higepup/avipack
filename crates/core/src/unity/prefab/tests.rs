@@ -1,0 +1,903 @@
+//! The prefab writer against the reference avatar Unity made (`tests/fixtures/unity2022-reference`, generation 1
+//! model): the same fields in the same order per component, the id rules, and what the Base and a variant hold.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+use yaml_rust2::Yaml;
+
+use super::*;
+use crate::config::{
+    Decimation, Eyelid, PhysBoneChain, PhysBoneCollider, ShapeKeyConfig, ShapeKeyToggle, Slider,
+    Toggle, Viseme,
+};
+use crate::derived::{Armature, Bone, Material, ModelKind, RenderMethod, ShapeKey};
+use crate::model::export::{ExportedArmature, ExportedMesh};
+use crate::unity::model_ids::FbxObjects;
+use crate::unity::project::yaml::{Doc, UnityFile};
+
+const GEN1: &str = "tests/fixtures/unity2022-reference/Assets/Avipack/AvipackReference/Gen1";
+
+fn fixture(name: &str) -> String {
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join(GEN1)
+        .join(name);
+    std::fs::read_to_string(&p)
+        .unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+        .replace("\r\n", "\n")
+}
+
+const VISEMES: [&str; 15] = [
+    "vrc.v_sil",
+    "vrc.v_pp",
+    "vrc.v_ff",
+    "vrc.v_th",
+    "vrc.v_dd",
+    "vrc.v_kk",
+    "vrc.v_ch",
+    "vrc.v_ss",
+    "vrc.v_nn",
+    "vrc.v_rr",
+    "vrc.v_aa",
+    "vrc.v_e",
+    "vrc.v_ih",
+    "vrc.v_oh",
+    "vrc.v_ou",
+];
+
+fn bone(name: &str, parent: Option<&str>, head: [f32; 3]) -> Bone {
+    Bone {
+        name: name.into(),
+        parent: parent.map(Into::into),
+        head,
+    }
+}
+
+fn bones() -> Vec<Bone> {
+    let mut b = vec![
+        bone("Hips", None, [0.0, 0.0, 1.0]),
+        bone("Spine", Some("Hips"), [0.0, 0.0, 1.1]),
+        bone("Chest", Some("Spine"), [0.0, 0.0, 1.25]),
+        bone("Neck", Some("Chest"), [0.0, 0.0, 1.45]),
+        bone("Head", Some("Neck"), [0.0, 0.0, 1.5]),
+        bone("Eye.L", Some("Head"), [0.03, -0.08, 1.66]),
+        bone("Eye.R", Some("Head"), [-0.03, -0.08, 1.66]),
+        bone("Tail", Some("Hips"), [0.0, 0.1, 1.0]),
+        bone("Tail.001", Some("Tail"), [0.0, 0.2, 0.9]),
+        bone("Tail.002", Some("Tail.001"), [0.0, 0.3, 0.8]),
+        bone("Breast", Some("Chest"), [0.0, -0.1, 1.3]),
+    ];
+    for (side, x) in [("L", 1.0), ("R", -1.0)] {
+        let s = |n: &str| format!("{n}.{side}");
+        b.extend([
+            bone(&s("Shoulder"), Some("Chest"), [0.05 * x, 0.0, 1.4]),
+            bone(&s("UpperArm"), Some(&s("Shoulder")), [0.15 * x, 0.0, 1.4]),
+            bone(&s("LowerArm"), Some(&s("UpperArm")), [0.4 * x, 0.0, 1.4]),
+            bone(&s("Hand"), Some(&s("LowerArm")), [0.6 * x, 0.0, 1.4]),
+            bone(&s("UpperLeg"), Some("Hips"), [0.1 * x, 0.0, 0.95]),
+            bone(&s("LowerLeg"), Some(&s("UpperLeg")), [0.1 * x, 0.0, 0.5]),
+            bone(&s("Foot"), Some(&s("LowerLeg")), [0.1 * x, 0.0, 0.1]),
+            bone(&s("Toes"), Some(&s("Foot")), [0.1 * x, -0.1, 0.0]),
+        ]);
+    }
+    b
+}
+
+fn mesh(name: &str, materials: &[Option<&str>], keys: &[&str]) -> Mesh {
+    Mesh {
+        name: name.into(),
+        parent: None,
+        hidden: false,
+        material_slots: materials.iter().map(|m| m.map(Into::into)).collect(),
+        shape_keys: keys
+            .iter()
+            .map(|k| ShapeKey {
+                name: (*k).into(),
+                separator: k.starts_with("---"),
+                section: ["Smile", "Cheeks"].contains(k).then(|| "Face".to_owned()),
+                moves_vertices: true,
+            })
+            .collect(),
+        uv_layers: vec!["UVMap".into()],
+        vertices: 10,
+        triangles: 10,
+    }
+}
+
+fn body_keys() -> Vec<&'static str> {
+    let mut k: Vec<&str> = VISEMES.to_vec();
+    k.extend(["Blink", "Smile", "Cheeks", "Sock_off"]);
+    k
+}
+
+fn derived() -> DerivedData {
+    DerivedData {
+        model: Some(ModelData {
+            kind: ModelKind::Blend,
+            armature: Some(Armature {
+                name: "Armature".into(),
+                bones: bones(),
+            }),
+            meshes: vec![
+                mesh("Body", &[Some("Body"), None, Some("Skin")], &body_keys()),
+                mesh("Hat", &[Some("Hat")], &[]),
+                mesh("Glasses", &[Some("Glasses")], &[]),
+                // named like a bone: renamed in the FBX
+                mesh("Tail", &[Some("Body")], &[]),
+            ],
+            materials: ["Body", "Skin", "Hat", "Glasses", "HatGold"]
+                .iter()
+                .map(|n| Material {
+                    name: (*n).into(),
+                    double_sided: false,
+                    render_method: RenderMethod::Unknown,
+                })
+                .collect(),
+            skipped_objects: Vec::new(),
+        }),
+        ..Default::default()
+    }
+}
+
+fn config() -> AvatarConfig {
+    let mut shape_keys: Vec<ShapeKeyConfig> = Viseme::ALL
+        .iter()
+        .zip(VISEMES)
+        .map(|(v, k)| ShapeKeyConfig {
+            mesh: "Body".into(),
+            key: k.into(),
+            purpose: ShapeKeyPurpose::Viseme { viseme: *v },
+        })
+        .collect();
+    shape_keys.extend([
+        ShapeKeyConfig {
+            mesh: "Body".into(),
+            key: "Blink".into(),
+            purpose: ShapeKeyPurpose::Eyelid {
+                eyelid: Eyelid::Blink,
+            },
+        },
+        ShapeKeyConfig {
+            mesh: "Body".into(),
+            key: "Cheeks".into(),
+            purpose: ShapeKeyPurpose::Slider(Slider {
+                default_value: 0.3,
+                ..Default::default()
+            }),
+        },
+        ShapeKeyConfig {
+            mesh: "Body".into(),
+            key: "Sock_off".into(),
+            purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
+                off_value: 1.0,
+                on_value: 0.0,
+                default_on: true,
+                ..Default::default()
+            }),
+        },
+    ]);
+    AvatarConfig {
+        name: "AvipackReference".into(),
+        shape_keys,
+        toggles: vec![
+            Toggle {
+                label: "Hat".into(),
+                menu: "Clothes".into(),
+                default_on: false,
+                exclusive_group: String::new(),
+                saved: true,
+                unity: true,
+                resonite: true,
+                actions: vec![
+                    ToggleAction::Mesh {
+                        mesh: "Hat".into(),
+                        on: true,
+                    },
+                    ToggleAction::ShapeKey {
+                        mesh: "Body".into(),
+                        key: "Smile".into(),
+                        off_value: 0.0,
+                        on_value: 1.0,
+                        uv_discard: false,
+                    },
+                    ToggleAction::Material {
+                        mesh: "Body".into(),
+                        slot: 2,
+                        material: "HatGold".into(),
+                    },
+                ],
+            },
+            Toggle {
+                label: "No glasses".into(),
+                menu: String::new(),
+                default_on: false,
+                exclusive_group: "Face".into(),
+                saved: false,
+                unity: true,
+                resonite: true,
+                actions: vec![ToggleAction::Mesh {
+                    mesh: "Glasses".into(),
+                    on: false,
+                }],
+            },
+        ],
+        decimation: BTreeMap::new(),
+        clones: vec![crate::config::MeshClone {
+            name: "Body_Light".into(),
+            source: "Body".into(),
+            decimation: Some(Decimation { ratio: 0.5 }),
+            enabled: false,
+        }],
+        variants: vec![Variant {
+            name: "Light".into(),
+            removed: BTreeSet::from(["Body".to_owned(), "Glasses".to_owned()]),
+            toggle_defaults: BTreeMap::new(),
+            unity: true,
+            resonite: true,
+        }],
+        physbones: crate::config::PhysBoneConfig {
+            chains: vec![
+                PhysBoneChain {
+                    root_bone: "Tail".into(),
+                    ignored_bones: vec!["Tail.002".into()],
+                    kind: Default::default(),
+                    origin: Default::default(),
+                    settings: PhysBoneSettings {
+                        pull: 0.3,
+                        ..Default::default()
+                    },
+                    colliders: vec!["Hips".into(), "Leg".into()],
+                },
+                PhysBoneChain {
+                    root_bone: "Breast".into(),
+                    ignored_bones: vec![],
+                    kind: Default::default(),
+                    origin: Default::default(),
+                    settings: Default::default(),
+                    colliders: vec![],
+                },
+            ],
+            colliders: vec![
+                PhysBoneCollider {
+                    name: "Hips".into(),
+                    bone: "Hips".into(),
+                    shape: ColliderShape::Sphere { radius: 0.12 },
+                    offset: [0.0, 0.02, -0.05],
+                },
+                PhysBoneCollider {
+                    name: "Leg".into(),
+                    bone: "UpperLeg.L".into(),
+                    shape: ColliderShape::Capsule {
+                        radius: 0.06,
+                        height: 0.4,
+                    },
+                    offset: [0.0, 0.2, 0.0],
+                },
+            ],
+        },
+        ..Default::default()
+    }
+}
+
+use crate::config::{ColliderShape, PhysBoneSettings};
+
+fn exported(d: &DerivedData, c: &AvatarConfig) -> Contents {
+    let model = d.model.as_ref().unwrap();
+    let meshes = decimate::plan(model, c)
+        .0
+        .exported(model, c)
+        .into_iter()
+        .map(|(name, m)| ExportedMesh {
+            name,
+            material_slots: m.material_slots.clone(),
+            shape_keys: m.shape_keys.iter().map(|k| k.name.clone()).collect(),
+            moved_vertices: Vec::new(),
+            uv_layers: m.uv_layers.clone(),
+            vertices: 10,
+            triangles: 10,
+            bounds: Default::default(),
+            skinned: true,
+            discard_tiles: Vec::new(),
+        })
+        .collect();
+    let a = model.armature.as_ref().unwrap();
+    Contents {
+        meshes,
+        armature: Some(ExportedArmature {
+            name: a.name.clone(),
+            bones: a.bones.clone(),
+            object: None,
+            rest: Vec::new(),
+        }),
+        transforms_applied: true,
+    }
+}
+
+fn guid(n: u8) -> UnityGuid {
+    UnityGuid::from_bytes([0xa0 + n; 16])
+}
+
+struct Made {
+    prefabs: Prefabs,
+    objects: FbxObjects,
+}
+
+fn make(d: &DerivedData, c: &AvatarConfig) -> Made {
+    let e = exported(d, c);
+    let materials: BTreeMap<String, UnityGuid> = ["Body", "Skin", "Hat", "Glasses", "HatGold"]
+        .iter()
+        .enumerate()
+        .map(|(i, n)| ((*n).to_owned(), guid(10 + i as u8)))
+        .collect();
+    let input = Input {
+        derived: d,
+        config: c,
+        exported: &e,
+        fbx_guid: guid(1),
+        materials: &materials,
+    };
+    let prefabs = prefabs(&input, guid(2)).unwrap();
+    let names = unity_names(d.model.as_ref().unwrap(), c);
+    Made {
+        prefabs,
+        objects: FbxObjects::new(&e, &names),
+    }
+}
+
+fn parse(yaml: &str) -> UnityFile {
+    UnityFile::parse(yaml).unwrap_or_else(|e| panic!("{e:?}\n{yaml}"))
+}
+
+fn keys(y: &Yaml) -> Vec<String> {
+    y.as_hash()
+        .map(|h| {
+            h.keys()
+                .filter_map(|k| k.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn script_id(doc: &Doc) -> i64 {
+    doc.body["m_Script"]["fileID"].as_i64().unwrap()
+}
+
+fn instance(f: &UnityFile) -> &Doc {
+    f.docs.iter().find(|d| d.class_id == 1001).unwrap()
+}
+
+/// `m_Modifications` as (target fileID, propertyPath) -> (value, objectReference fileID).
+fn modifications(f: &UnityFile) -> BTreeMap<(i64, String), (String, i64)> {
+    instance(f).body["m_Modification"]["m_Modifications"]
+        .as_vec()
+        .unwrap()
+        .iter()
+        .map(|m| {
+            let value = match &m["value"] {
+                Yaml::String(s) => s.clone(),
+                Yaml::Integer(i) => i.to_string(),
+                Yaml::Real(r) => r.clone(),
+                _ => String::new(),
+            };
+            (
+                (
+                    m["target"]["fileID"].as_i64().unwrap(),
+                    m["propertyPath"].as_str().unwrap().to_owned(),
+                ),
+                (value, m["objectReference"]["fileID"].as_i64().unwrap()),
+            )
+        })
+        .collect()
+}
+
+fn id_list(f: &UnityFile, key: &str) -> Vec<i64> {
+    instance(f).body["m_Modification"][key]
+        .as_vec()
+        .unwrap()
+        .iter()
+        .map(|r| r["fileID"].as_i64().unwrap())
+        .collect()
+}
+
+#[test]
+fn components_have_unitys_fields_in_unitys_order() {
+    let m = make(&derived(), &config());
+    let ours = parse(&m.prefabs.base.yaml);
+    let unity = parse(&fixture("AvipackReferenceGen1.prefab"));
+    let mut seen = BTreeSet::new();
+    for doc in ours.docs.iter().filter(|d| d.class_id == 114) {
+        let reference = unity
+            .docs
+            .iter()
+            .find(|u| u.class_id == 114 && script_id(u) == script_id(doc))
+            .unwrap_or_else(|| panic!("no Unity document for script {}", script_id(doc)));
+        assert_eq!(
+            keys(&doc.body),
+            keys(&reference.body),
+            "script {}",
+            script_id(doc)
+        );
+        seen.insert(script_id(doc));
+        if script_id(doc) == VRCFURY_SCRIPT.file_id {
+            // the Toggle and each action class Unity wrote: the same data fields
+            for r in doc.body["references"]["RefIds"].as_vec().unwrap() {
+                let class = r["type"]["class"].as_str().unwrap();
+                let theirs = unity
+                    .docs
+                    .iter()
+                    .filter(|u| u.class_id == 114)
+                    .flat_map(|u| {
+                        u.body["references"]["RefIds"]
+                            .as_vec()
+                            .cloned()
+                            .unwrap_or_default()
+                    })
+                    .find(|u| u["type"]["class"].as_str() == Some(class));
+                if let Some(theirs) = theirs {
+                    assert_eq!(keys(&r["data"]), keys(&theirs["data"]), "{class}");
+                    assert_eq!(keys(r), keys(&theirs));
+                }
+            }
+        }
+    }
+    assert_eq!(seen.len(), 4, "descriptor, PhysBone, collider, VRCFury");
+}
+
+#[test]
+fn the_base_references_the_fbx_by_generation_1_ids() {
+    let m = make(&derived(), &config());
+    let f = parse(&m.prefabs.base.yaml);
+    let inst = instance(&f);
+    let instance_id = inst.file_id;
+    assert_eq!(instance_id, stable_id("PrefabInstance\0base"));
+    assert_eq!(
+        inst.body["m_SourcePrefab"]["fileID"].as_i64(),
+        Some(MODEL_PREFAB_FILE_ID)
+    );
+    assert_eq!(
+        inst.body["m_SourcePrefab"]["guid"].as_str(),
+        Some(guid(1).to_string().as_str())
+    );
+    // every stand-in is (instance ^ source) & max, of an FBX object by the rule
+    let mut sources = BTreeMap::new();
+    for d in f.docs.iter().filter(|d| d.stripped) {
+        let source = d.body["m_CorrespondingSourceObject"]["fileID"]
+            .as_i64()
+            .unwrap();
+        assert_eq!(d.file_id, prefab_instance_object_id(instance_id, source));
+        assert_eq!(
+            d.body["m_PrefabInstance"]["fileID"].as_i64(),
+            Some(instance_id)
+        );
+        sources.insert(source, d.class_id);
+    }
+    let rule = |c: &str, n: &str| crate::unity::fileid::model_file_id(c, n, 0);
+    assert_eq!(sources[&FbxObjects::root_game_object()], 1);
+    assert_eq!(sources[&rule("Transform", "Eye.L")], 4);
+    assert_eq!(sources[&rule("Transform", "Tail")], 4);
+    assert_eq!(
+        sources[&rule("GameObject", "Tail")],
+        1,
+        "the bone, not the mesh"
+    );
+    assert_eq!(sources[&rule("SkinnedMeshRenderer", "Body")], 137);
+    assert_eq!(sources[&rule("GameObject", "Hat")], 1);
+    // every reference inside the file resolves to a document of it
+    let ids: BTreeSet<i64> = f.docs.iter().map(|d| d.file_id).collect();
+    for d in f.docs.iter().filter(|d| d.class_id == 114) {
+        for r in crate::unity::project::yaml::refs(&d.body) {
+            if r.guid.is_none() && r.file_id != 0 {
+                assert!(ids.contains(&r.file_id), "{} not in the file", r.file_id);
+            }
+        }
+    }
+    // the mesh named like a bone is renamed in the FBX
+    assert_eq!(m.objects.mesh_name("Tail"), Some("Tail_mesh"));
+}
+
+#[test]
+fn the_base_holds_the_rest_state() {
+    let m = make(&derived(), &config());
+    let f = parse(&m.prefabs.base.yaml);
+    let mods = modifications(&f);
+    let fbx = |c: &str, n: &str| crate::unity::fileid::model_file_id(c, n, 0);
+    let root = FbxObjects::root_game_object();
+    assert_eq!(mods[&(root, "m_Name".into())].0, "AvipackReference");
+    // Hat is turned on by its toggle: off at rest; Glasses turned off by "No glasses": on at rest (no override)
+    assert_eq!(
+        mods[&(fbx("GameObject", "Hat"), "m_IsActive".into())].0,
+        "0"
+    );
+    assert!(!mods.contains_key(&(fbx("GameObject", "Glasses"), "m_IsActive".into())));
+    // the clone is off in the Base
+    assert_eq!(
+        mods[&(fbx("GameObject", "Body_Light"), "m_IsActive".into())].0,
+        "0"
+    );
+    // materials: Body's slots without the empty one
+    let body = fbx("SkinnedMeshRenderer", "Body");
+    assert_eq!(mods[&(body, "m_Materials.Array.data[0]".into())].1, 2100000);
+    assert!(mods.contains_key(&(body, "m_Materials.Array.data[1]".into())));
+    assert!(!mods.contains_key(&(body, "m_Materials.Array.data[2]".into())));
+    // rest weights: Sock_off (index 18) rests at its off value 1, Smile and Cheeks at 0
+    assert_eq!(
+        mods[&(body, "m_BlendShapeWeights.Array.data[18]".into())].0,
+        "100"
+    );
+    assert_eq!(
+        mods[&(body, "m_BlendShapeWeights.Array.data[16]".into())].0,
+        "0"
+    );
+    assert_eq!(
+        mods[&(body, "m_BlendShapeWeights.Array.data[17]".into())].0,
+        "0"
+    );
+    // the clone is off; its weights follow its source only in a variant that shows it in its place
+    let light = fbx("SkinnedMeshRenderer", "Body_Light");
+    assert!(!mods.contains_key(&(light, "m_BlendShapeWeights.Array.data[18]".into())));
+}
+
+#[test]
+fn the_base_components() {
+    let m = make(&derived(), &config());
+    let f = parse(&m.prefabs.base.yaml);
+    let by_script = |s: Script| -> Vec<&Doc> {
+        f.docs
+            .iter()
+            .filter(|d| d.class_id == 114 && script_id(d) == s.file_id)
+            .collect()
+    };
+    let standin_source = |id: i64| -> i64 {
+        f.get(id).unwrap().body["m_CorrespondingSourceObject"]["fileID"]
+            .as_i64()
+            .unwrap()
+    };
+    let fbx = |c: &str, n: &str| crate::unity::fileid::model_file_id(c, n, 0);
+
+    let d = &by_script(DESCRIPTOR_SCRIPT)[0].body;
+    assert_eq!(d["lipSync"].as_i64(), Some(3));
+    let visemes: Vec<&str> = d["VisemeBlendShapes"]
+        .as_vec()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(visemes, VISEMES);
+    assert_eq!(
+        standin_source(d["VisemeSkinnedMesh"]["fileID"].as_i64().unwrap()),
+        fbx("SkinnedMeshRenderer", "Body")
+    );
+    let eyes = &d["customEyeLookSettings"];
+    assert_eq!(
+        standin_source(eyes["leftEye"]["fileID"].as_i64().unwrap()),
+        fbx("Transform", "Eye.L")
+    );
+    // blink is key 15; looking up / down not set
+    assert_eq!(
+        eyes["eyelidsBlendshapes"].as_str(),
+        Some("0f000000ffffffffffffffff")
+    );
+    assert_eq!(eyes["eyelidType"].as_i64(), Some(2));
+    // eyes at y 1.66, 8 cm in front of the head, the view 3 cm further
+    let view = &d["ViewPosition"];
+    assert!((view["y"].as_f64().unwrap() - 1.66).abs() < 1e-6);
+    assert!((view["z"].as_f64().unwrap() - 0.11).abs() < 1e-6);
+
+    let pbs = by_script(PHYSBONE_SCRIPT);
+    assert_eq!(pbs.len(), 2);
+    let tail = pbs
+        .iter()
+        .find(|p| {
+            standin_source(p.body["rootTransform"]["fileID"].as_i64().unwrap())
+                == fbx("Transform", "Tail")
+        })
+        .unwrap();
+    assert_eq!(tail.body["pull"].as_f64(), Some(0.3));
+    assert_eq!(tail.body["colliders"].as_vec().unwrap().len(), 2);
+    assert_eq!(tail.body["endpointPosition"]["y"].as_i64(), Some(0));
+    let breast = pbs.iter().find(|p| p.file_id != tail.file_id).unwrap();
+    assert_eq!(breast.body["endpointPosition"]["y"].as_f64(), Some(0.1));
+    let colliders = by_script(COLLIDER_SCRIPT);
+    assert_eq!(colliders.len(), 2);
+    for c in tail.body["colliders"].as_vec().unwrap() {
+        assert!(
+            colliders
+                .iter()
+                .any(|d| Some(d.file_id) == c["fileID"].as_i64())
+        );
+    }
+
+    let toggles = by_script(VRCFURY_SCRIPT);
+    let name = |d: &Doc| {
+        d.body["references"]["RefIds"][0]["data"]["name"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let names: BTreeSet<String> = toggles.iter().map(|d| name(d)).collect();
+    assert_eq!(
+        names,
+        BTreeSet::from(["Clothes/Hat", "No glasses", "Face/Cheeks", "Sock"].map(String::from))
+    );
+    let hat = toggles.iter().find(|d| name(d) == "Clothes/Hat").unwrap();
+    let refs = hat.body["references"]["RefIds"].as_vec().unwrap();
+    let classes: Vec<&str> = refs
+        .iter()
+        .map(|r| r["type"]["class"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        classes,
+        [
+            "Toggle",
+            "ObjectToggleAction",
+            "BlendShapeAction",
+            "MaterialAction"
+        ]
+    );
+    assert_eq!(
+        refs[3]["data"]["materialIndex"].as_i64(),
+        Some(1),
+        "Blender slot 2 is FBX slot 1"
+    );
+    let glasses = toggles.iter().find(|d| name(d) == "No glasses").unwrap();
+    let data = &glasses.body["references"]["RefIds"][0]["data"];
+    assert_eq!(data["exclusiveTag"].as_str(), Some("Face"));
+    assert_eq!(data["saved"].as_i64(), Some(0));
+    assert_eq!(
+        glasses.body["references"]["RefIds"][1]["data"]["mode"].as_i64(),
+        Some(1)
+    );
+    let sock = toggles.iter().find(|d| name(d) == "Sock").unwrap();
+    assert_eq!(
+        sock.body["references"]["RefIds"][0]["data"]["defaultOn"].as_i64(),
+        Some(1)
+    );
+    let cheeks = toggles.iter().find(|d| name(d) == "Face/Cheeks").unwrap();
+    let data = &cheeks.body["references"]["RefIds"][0]["data"];
+    assert_eq!(data["slider"].as_i64(), Some(1));
+    assert_eq!(data["defaultSliderValue"].as_f64(), Some(0.3));
+}
+
+#[test]
+fn a_variant_removes_and_moves_toggles_to_the_clone() {
+    let m = make(&derived(), &config());
+    assert_eq!(m.prefabs.variants.len(), 1);
+    let v = &m.prefabs.variants[0];
+    assert_eq!(v.path, "AvipackReference Light.prefab");
+    let f = parse(&v.yaml);
+    let inst = instance(&f);
+    assert_eq!(
+        inst.body["m_SourcePrefab"]["guid"].as_str(),
+        Some(guid(2).to_string().as_str())
+    );
+    let base_instance = stable_id("PrefabInstance\0base");
+    let fbx = |c: &str, n: &str| crate::unity::fileid::model_file_id(c, n, 0);
+    let in_base = |c: &str, n: &str| prefab_instance_object_id(base_instance, fbx(c, n));
+    let removed = id_list(&f, "m_RemovedGameObjects");
+    assert_eq!(
+        removed.iter().copied().collect::<BTreeSet<_>>(),
+        BTreeSet::from([
+            in_base("GameObject", "Body"),
+            in_base("GameObject", "Glasses")
+        ])
+    );
+    let mods = modifications(&f);
+    assert_eq!(
+        mods[&(in_base("GameObject", "Body_Light"), "m_IsActive".into())].0,
+        "1"
+    );
+    // it rests like Body: Sock_off at 1
+    assert_eq!(
+        mods[&(
+            in_base("SkinnedMeshRenderer", "Body_Light"),
+            "m_BlendShapeWeights.Array.data[18]".into()
+        )]
+            .0,
+        "100"
+    );
+    assert_eq!(
+        mods[&(in_base("GameObject", "//RootNode"), "m_Name".into())].0,
+        "AvipackReference Light"
+    );
+    // the descriptor and the toggles acting on Body are removed and added again on the clone; "No glasses"
+    // acts on nothing left: removed
+    let base = parse(&m.prefabs.base.yaml);
+    let base_toggle = |n: &str| {
+        base.docs
+            .iter()
+            .find(|d| {
+                d.class_id == 114
+                    && d.body["references"]["RefIds"][0]["data"]["name"].as_str() == Some(n)
+            })
+            .unwrap_or_else(|| panic!("no toggle {n}"))
+            .file_id
+    };
+    let descriptor = base
+        .docs
+        .iter()
+        .find(|d| d.class_id == 114 && script_id(d) == DESCRIPTOR_SCRIPT.file_id)
+        .unwrap()
+        .file_id;
+    let removed_components: BTreeSet<i64> =
+        id_list(&f, "m_RemovedComponents").into_iter().collect();
+    for id in [
+        descriptor,
+        base_toggle("No glasses"),
+        base_toggle("Clothes/Hat"),
+        base_toggle("Sock"),
+        base_toggle("Face/Cheeks"),
+    ] {
+        assert!(removed_components.contains(&id));
+    }
+    let added: Vec<&Doc> = f
+        .docs
+        .iter()
+        .filter(|d| d.class_id == 114 && !d.stripped)
+        .collect();
+    assert_eq!(added.len(), 4, "descriptor, Hat, Sock, Cheeks");
+    let d = added
+        .iter()
+        .find(|d| script_id(d) == DESCRIPTOR_SCRIPT.file_id)
+        .unwrap();
+    let mesh = d.body["VisemeSkinnedMesh"]["fileID"].as_i64().unwrap();
+    let standin = f.get(mesh).unwrap();
+    assert!(standin.stripped);
+    assert_eq!(
+        standin.body["m_CorrespondingSourceObject"]["fileID"].as_i64(),
+        Some(in_base("SkinnedMeshRenderer", "Body_Light"))
+    );
+    assert_eq!(
+        standin.body["m_CorrespondingSourceObject"]["guid"].as_str(),
+        Some(guid(2).to_string().as_str())
+    );
+    assert_eq!(
+        standin.file_id,
+        prefab_instance_object_id(inst.file_id, in_base("SkinnedMeshRenderer", "Body_Light"))
+    );
+    // added components sit on the root's stand-in, targeting the Base's root
+    let added_list = inst.body["m_Modification"]["m_AddedComponents"]
+        .as_vec()
+        .unwrap();
+    for a in added_list {
+        assert_eq!(
+            a["targetCorrespondingSourceObject"]["fileID"].as_i64(),
+            Some(in_base("GameObject", "//RootNode"))
+        );
+    }
+}
+
+#[test]
+fn a_variant_that_changes_nothing_only_renames() {
+    let mut c = config();
+    c.variants[0].removed.clear();
+    let m = make(&derived(), &c);
+    let f = parse(&m.prefabs.variants[0].yaml);
+    assert!(id_list(&f, "m_RemovedComponents").is_empty());
+    assert!(id_list(&f, "m_RemovedGameObjects").is_empty());
+    assert_eq!(f.docs.len(), 1);
+    assert_eq!(
+        modifications(&f).len(),
+        11,
+        "root Transform values and the name"
+    );
+    // a different start state re-adds that toggle only
+    c.variants[0].toggle_defaults.insert("Hat".into(), true);
+    let m = make(&derived(), &c);
+    let f = parse(&m.prefabs.variants[0].yaml);
+    assert_eq!(id_list(&f, "m_RemovedComponents").len(), 1);
+    let added: Vec<&Doc> = f
+        .docs
+        .iter()
+        .filter(|d| d.class_id == 114 && !d.stripped)
+        .collect();
+    assert_eq!(added.len(), 1);
+    assert_eq!(
+        added[0].body["references"]["RefIds"][0]["data"]["defaultOn"].as_i64(),
+        Some(1)
+    );
+}
+
+#[test]
+fn the_reference_variant_follows_the_stand_in_rule() {
+    // Unity's own variant removes Glasses by its id in the base: the base instance's stand-in rule applied to the
+    // FBX's generation 1 id
+    let base = parse(&fixture("AvipackReferenceGen1.prefab"));
+    let variant = parse(&fixture("AvipackReferenceGen1 Variant.prefab"));
+    let removed = id_list(&variant, "m_RemovedGameObjects");
+    assert_eq!(
+        removed,
+        [prefab_instance_object_id(
+            instance(&base).file_id,
+            crate::unity::fileid::model_file_id("GameObject", "Glasses", 0)
+        )]
+    );
+}
+
+#[test]
+fn ids_and_labels() {
+    assert_eq!(stable_id("x"), stable_id("x"));
+    assert!(stable_id("x") > 0);
+    assert_ne!(stable_id("x"), stable_id("y"));
+    assert_eq!(toggle_label("Jacket_off"), "Jacket");
+    assert_eq!(toggle_label("Hat_On"), "Hat");
+    assert_eq!(toggle_label("Glasses_toggle"), "Glasses");
+    assert_eq!(toggle_label("_on"), "_on");
+    assert_eq!(toggle_label("Smile"), "Smile");
+}
+
+#[test]
+fn nothing_without_unity() {
+    let mut c = config();
+    c.targets = crate::config::Targets::only(Platform::Resonite);
+    let d = derived();
+    let e = exported(&d, &c);
+    let materials = BTreeMap::new();
+    let input = Input {
+        derived: &d,
+        config: &c,
+        exported: &e,
+        fbx_guid: guid(1),
+        materials: &materials,
+    };
+    assert!(prefabs(&input, guid(2)).is_none());
+}
+
+#[test]
+fn the_name_table_is_the_one_unity_used() {
+    // the generation 1 copy of the reference model: every entry of its table (Unity used all of them) comes out
+    // of FbxObjects for the same objects
+    let meta = fixture("AvipackReference.fbx.meta");
+    let mut table = BTreeSet::new();
+    let mut lines = meta
+        .lines()
+        .skip_while(|l| !l.starts_with("  internalIDToNameTable:"));
+    lines.next();
+    while let (Some("  - first:"), Some(pair), Some(name)) =
+        (lines.next(), lines.next(), lines.next())
+    {
+        let (class, id) = pair.trim().split_once(": ").unwrap();
+        let name = name.trim().strip_prefix("second: ").unwrap().to_owned();
+        table.insert((
+            class.parse::<i32>().unwrap(),
+            id.parse::<i64>().unwrap(),
+            name,
+        ));
+    }
+    let meshes = ["Body", "Glasses", "Hat"];
+    let bones: Vec<Bone> = table
+        .iter()
+        .filter(|(c, _, n)| *c == 1 && n != "Armature" && !meshes.contains(&n.as_str()))
+        .map(|(_, _, n)| bone(n, None, [0.0; 3]))
+        .collect();
+    let contents = Contents {
+        meshes: meshes
+            .iter()
+            .map(|n| ExportedMesh {
+                name: (*n).into(),
+                material_slots: Vec::new(),
+                shape_keys: Vec::new(),
+                moved_vertices: Vec::new(),
+                uv_layers: Vec::new(),
+                vertices: 0,
+                triangles: 0,
+                bounds: Default::default(),
+                skinned: true,
+                discard_tiles: Vec::new(),
+            })
+            .collect(),
+        armature: Some(ExportedArmature {
+            name: "Armature".into(),
+            bones,
+            object: None,
+            rest: Vec::new(),
+        }),
+        transforms_applied: true,
+    };
+    let ours: BTreeSet<(i32, i64, String)> = FbxObjects::new(&contents, &BTreeMap::new())
+        .name_table()
+        .iter()
+        .map(|o| (o.class, o.file_id, o.name.clone()))
+        .collect();
+    assert_eq!(table.len(), 66);
+    assert_eq!(ours, table);
+}

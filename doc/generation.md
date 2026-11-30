@@ -156,8 +156,11 @@ and the texture repacking plan (`repack::plan`), recomputed when shown, never st
     - eye look from the eye bones of the humanoid mapping (none when the rig doesn't map)
     - view position from the head / eye position (`avipack_core::rules::avatar_setup`, recomputed, not stored):
       between the eye bones' heads, 3 cm x scale forward (-Y in Blender); without eyes the head bone's head 8 cm
-      x scale up and forward (info); scale = head bone height / 1.5 m. No head: none (warning). Starting values,
-      to check in Unity (019)
+      x scale up and forward (info); scale = head bone height / 1.5 m. No head: none (warning; the descriptor
+      then keeps the SDK's default (0, 1.6, 0.2)). Starting values; the prefab writer (019) puts them into the
+      descriptor, whether they sit right is part of the manual upload check
+    - written by `unity::prefab` (task 019, doc/unity_formats.md, the writer): the Base prefab with the descriptor,
+      PhysBones, colliders and one VRCFury component per toggle / slider, and the variant prefabs
     - humanoid rig from the bone names; a non-standard rig gets a notice in the UI, the app does not try to fix it
 - resonite: the package holds everything except the avatar setup (meshes, materials, toggles, sliders, dynamic bones); the user does the avatar setup in Resonite
 # we derive information from blender:

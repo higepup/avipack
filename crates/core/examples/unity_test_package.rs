@@ -19,8 +19,12 @@
 
 use std::path::PathBuf;
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use avipack_core::config::{
-    AvatarConfig, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, TextureOutput,
+    AvatarConfig, ColliderShape, Decimation, MeshClone, PhysBoneChain, PhysBoneCollider,
+    PhysBoneSettings, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Slider, TextureOutput,
+    Toggle, ToggleAction, Variant, Viseme,
 };
 use avipack_core::derived::{DerivedData, TextureRole};
 use avipack_core::model::{self, export};
@@ -31,8 +35,9 @@ use avipack_core::tools::{RunOptions, Script, SearchEnv, Support, Tool, discover
 use avipack_core::unity::meta::{
     self, MODEL_AVATAR_FILE_ID, MODEL_PREFAB_FILE_ID, ModelImport, Rig, TextureImport,
 };
-use avipack_core::unity::poiyomi;
+use avipack_core::unity::model_ids::{FbxObjects, unity_names};
 use avipack_core::unity::{AvatarPackage, Meta, UnityGuid};
+use avipack_core::unity::{poiyomi, prefab};
 use image::{GrayImage, Luma, Rgb, RgbImage, Rgba, RgbaImage};
 use serde_json::json;
 
@@ -118,17 +123,7 @@ fn run() -> Result<(), Error> {
     };
     config.textures.output = output.clone();
     if !reference {
-        // hidden by UV tile discard while the toggle is off (key at 1): tile (0, 1) discarded at rest
-        config.shape_keys.push(ShapeKeyConfig {
-            mesh: "Body".into(),
-            key: "Blink".into(),
-            purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
-                off_value: 1.0,
-                on_value: 0.0,
-                uv_discard: true,
-                ..Default::default()
-            }),
-        });
+        prefab_config(&mut config);
     }
     let outcome = export::export(
         &blender,
@@ -146,12 +141,19 @@ fn run() -> Result<(), Error> {
     let fbx = &outcome.files.first().ok_or("export wrote no FBX")?.path;
 
     let (import, warnings) = ModelImport::for_model(&derived.model);
-    let armature = outcome
+    let mut armature = outcome
         .exported
         .armature
-        .as_ref()
+        .clone()
         .ok_or("the export has no armature")?;
-    let import = import.with_rest_pose(avatar, armature);
+    // objects named like a bone get another name in the FBX (019); the .meta names them as the FBX does
+    let objects = FbxObjects::new(&outcome.exported, &unity_names(&derived.model, &config));
+    if let Some(n) = objects.armature_name() {
+        armature.name = n.to_owned();
+    }
+    let import = import
+        .with_rest_pose(avatar, &armature)
+        .with_name_table(&objects);
     print_warnings("model import", &warnings);
     let human: Vec<_> = match &import.rig {
         Rig::Humanoid(map) => map
@@ -168,6 +170,7 @@ fn run() -> Result<(), Error> {
     let size = if reference { 64 } else { 256 };
     let mut expected_textures = Vec::new();
     let mut expected_materials = Vec::new();
+    let mut expected_prefabs = Vec::new();
     let mut add_texture = |pkg: &mut AvatarPackage,
                            name: &str,
                            role: TextureRole,
@@ -281,6 +284,39 @@ fn run() -> Result<(), Error> {
         if hat.is_none_or(|m| m.slots.len() < 6 || !m.slots.contains_key(&Slot::Height)) {
             return Err(format!("the Hat material misses slots: {hat:?}").into());
         }
+        let input = prefab::Input {
+            derived: &d,
+            config: &config,
+            exported: &outcome.exported,
+            fbx_guid,
+            materials: &mats.guids,
+        };
+        let made = prefab::add_to_package(&mut pkg, &input)?.ok_or("no prefabs made")?;
+        print_warnings("prefabs", &made.warnings);
+        let material = |name: &str| -> Result<String, Error> {
+            Ok(pkg.unity_path(&format!("{}/{name}.mat", poiyomi::MATERIALS_FOLDER))?)
+        };
+        let materials = json!({
+            "Body": [material("Body")?],
+            "Hat": [material("Hat")?],
+            "Tail_mesh": [material("Tail")?],
+        });
+        let base_path = pkg.unity_path(&made.base.path)?;
+        expected_prefabs.push(prefab_expectation(
+            &base_path,
+            pkg.guid(&made.base.path)?,
+            &pkg.unity_path(&fbx_rel)?,
+            None,
+            &materials,
+        ));
+        let light = made.variants.first().ok_or("no variant prefab")?;
+        expected_prefabs.push(prefab_expectation(
+            &pkg.unity_path(&light.path)?,
+            pkg.guid(&light.path)?,
+            &base_path,
+            Some("Light"),
+            &materials,
+        ));
     }
     let text = format!("Avipack import check, variant {variant}.\n");
     let text_guid = pkg.add_asset("notes.txt", text.clone(), Meta::Default)?;
@@ -308,11 +344,12 @@ fn run() -> Result<(), Error> {
             "animationType": "Human",
             "prefabFileId": MODEL_PREFAB_FILE_ID,
             "avatarFileId": MODEL_AVATAR_FILE_ID,
-            "meshes": derived.model.meshes.iter().map(|m| json!({"name": m.name, "shapeKeys": m.shape_keys.iter().map(|k| &k.name).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+            "meshes": derived.model.meshes.iter().map(|m| json!({"name": objects.mesh_name(&m.name).unwrap_or(&m.name), "shapeKeys": m.shape_keys.iter().map(|k| &k.name).collect::<Vec<_>>()})).collect::<Vec<_>>(),
             "human": human,
         },
         "textures": expected_textures,
         "materials": expected_materials,
+        "prefabs": expected_prefabs,
         "text": {"path": pkg.unity_path("notes.txt")?, "guid": text_guid.to_string(), "contents": text},
     });
     std::fs::write(
@@ -322,6 +359,170 @@ fn run() -> Result<(), Error> {
     let _ = std::fs::remove_dir_all(&work);
     println!("{}", package.display());
     Ok(())
+}
+
+/// The import check's avatar setup (task 019): the viseme `aa` on Body, the UV-discard toggle on `Blink`, a
+/// slider, a mesh toggle and an exclusive one, a PhysBone on the tail with a collider, a decimated copy of Body and
+/// a variant "Light" that removes Body (the copy takes its place) and the Tail mesh, with the Hat on at start.
+fn prefab_config(config: &mut AvatarConfig) {
+    let key = |key: &str, purpose| ShapeKeyConfig {
+        mesh: "Body".into(),
+        key: key.into(),
+        purpose,
+    };
+    config.shape_keys = vec![
+        key("vrc.v_aa", ShapeKeyPurpose::Viseme { viseme: Viseme::Aa }),
+        // hidden by UV tile discard while the toggle is off (key at 1): tile (0, 1) discarded at rest
+        key(
+            "Blink",
+            ShapeKeyPurpose::Toggle(ShapeKeyToggle {
+                off_value: 1.0,
+                on_value: 0.0,
+                uv_discard: true,
+                ..Default::default()
+            }),
+        ),
+        key(
+            "Smile",
+            ShapeKeyPurpose::Slider(Slider {
+                menu: "Face".into(),
+                default_value: 0.25,
+                ..Default::default()
+            }),
+        ),
+    ];
+    let toggle = |label: &str, menu: &str, group: &str, actions| Toggle {
+        label: label.into(),
+        menu: menu.into(),
+        default_on: false,
+        exclusive_group: group.into(),
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions,
+    };
+    config.toggles = vec![
+        toggle(
+            "Hat",
+            "Clothes",
+            "",
+            vec![ToggleAction::Mesh {
+                mesh: "Hat".into(),
+                on: true,
+            }],
+        ),
+        toggle(
+            "No tail",
+            "",
+            "Body",
+            vec![ToggleAction::Mesh {
+                mesh: "Tail".into(),
+                on: false,
+            }],
+        ),
+    ];
+    config.clones = vec![MeshClone {
+        name: "Body_Light".into(),
+        source: "Body".into(),
+        decimation: Some(Decimation { ratio: 0.5 }),
+        enabled: false,
+    }];
+    config.variants = vec![Variant {
+        name: "Light".into(),
+        removed: BTreeSet::from(["Body".to_owned(), "Tail".to_owned()]),
+        toggle_defaults: BTreeMap::from([("Hat".to_owned(), true)]),
+        unity: true,
+        resonite: true,
+    }];
+    config.physbones.chains = vec![PhysBoneChain {
+        root_bone: "Tail".into(),
+        ignored_bones: vec!["Tail.002".into()],
+        kind: Default::default(),
+        origin: Default::default(),
+        settings: PhysBoneSettings {
+            pull: 0.3,
+            gravity: 0.1,
+            radius: 0.03,
+            ..Default::default()
+        },
+        colliders: vec!["Hips".into()],
+    }];
+    config.physbones.colliders = vec![PhysBoneCollider {
+        name: "Hips".into(),
+        bone: "Hips".into(),
+        shape: ColliderShape::Sphere { radius: 0.12 },
+        offset: [0.0, 0.02, -0.05],
+    }];
+}
+
+/// What Unity should make of a prefab of the import check's avatar ([`prefab_config`]), written from the config's
+/// meaning rather than from the writer: objects (by name) with their active state, removed ones, blendshape
+/// weights, materials, and components with property values (a path starting with `*` matches the end of a
+/// property path; an object reference `<path below the root>|<type>` is matched by its end).
+fn prefab_expectation(
+    path: &str,
+    guid: UnityGuid,
+    source: &str,
+    variant: Option<&str>,
+    materials: &serde_json::Value,
+) -> serde_json::Value {
+    let light = variant == Some("Light");
+    let face = if light { "Body_Light" } else { "Body" };
+    let renderer = format!("{face}|SkinnedMeshRenderer");
+    let mut objects = json!({"Hat": false, "Body_Light": light});
+    if !light {
+        objects["Body"] = json!(true);
+        objects["Tail_mesh"] = json!(true);
+    }
+    let mut components = vec![
+        json!({"object": "", "type": "VRC.SDK3.Avatars.Components.VRCAvatarDescriptor", "properties": {
+            "lipSync": 3, "VisemeSkinnedMesh": renderer, "VisemeBlendShapes.Array.data[10]": "vrc.v_aa",
+            "VisemeBlendShapes.Array.data[0]": "-none-", "enableEyeLook": true,
+            "customEyeLookSettings.leftEye": "/Eye.L|Transform",
+            "customEyeLookSettings.rightEye": "/Eye.R|Transform",
+            "customEyeLookSettings.eyelidType": 0,
+        }}),
+        json!({"object": "Tail", "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone", "properties": {
+            "rootTransform": "/Tail|Transform", "ignoreTransforms.Array.data[0]": "/Tail.002|Transform",
+            "pull": 0.3, "gravity": 0.1, "radius": 0.03, "colliders.Array.data[0]": "/Hips|VRCPhysBoneCollider",
+        }}),
+        json!({"object": "Hips", "type": "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBoneCollider", "properties": {
+            "shapeType": 0, "radius": 0.12, "position": [0.0, 0.02, -0.05],
+        }}),
+        json!({"object": "", "type": "VF.Model.VRCFury", "properties": {
+            "*.name": "Blink", "*.blendShape": "Blink", "*.renderer": renderer, "*.saved": true,
+            "*.propertyName": "_UDIMDiscardRow0_1", "*.renderer2": format!("{face}|GameObject"),
+        }}),
+        json!({"object": "", "type": "VF.Model.VRCFury", "properties": {
+            "*.name": "Face/Smile", "*.slider": true, "*.defaultSliderValue": 0.25, "*.renderer": renderer,
+        }}),
+        json!({"object": "", "type": "VF.Model.VRCFury", "properties": {
+            "*.name": "Clothes/Hat", "*.defaultOn": light, "*.obj": "Hat|GameObject", "*.mode": 0,
+        }}),
+    ];
+    if !light {
+        components.push(
+            json!({"object": "", "type": "VF.Model.VRCFury", "properties": {
+                "*.name": "No tail", "*.enableExclusiveTag": true, "*.exclusiveTag": "Body",
+                "*.obj": "Tail_mesh|GameObject", "*.mode": 1,
+            }}),
+        );
+    }
+    json!({
+        "path": path,
+        "guid": guid.to_string(),
+        "source": source,
+        "objects": objects,
+        "removed": if light { json!(["Body", "Tail_mesh"]) } else { json!([]) },
+        "weights": {face: {"Blink": 100.0, "Smile": 0.0}},
+        "materials": materials,
+        "components": components,
+        "componentCounts": {
+            "VF.Model.VRCFury": if light { 3 } else { 4 },
+            "VRC.SDK3.Avatars.Components.VRCAvatarDescriptor": 1,
+            "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone": 1,
+        },
+    })
 }
 
 fn texture_expectation(path: String, guid: UnityGuid, t: &TextureImport) -> serde_json::Value {

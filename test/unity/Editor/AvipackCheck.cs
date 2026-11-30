@@ -186,6 +186,7 @@ namespace AvipackCheck
             }
             report["checkLog"] = messages;
             report["dependencies"] = Dependencies();
+            if (Arg("-avipackBuild", null) != null) report["builds"] = Builds(root);
             var dir = Path.GetDirectoryName(Path.GetFullPath(output));
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             File.WriteAllText(output, Json.Write(report), new UTF8Encoding(false));
@@ -225,7 +226,10 @@ namespace AvipackCheck
                     var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                     var count = go == null ? 0 : CountMissing(go);
                     missing += count;
+                    var source = go == null ? null : PrefabUtility.GetCorrespondingObjectFromSource(go);
                     prefabs.Add(Obj("path", path, "guid", guid, "missingScripts", count,
+                        "assetType", go == null ? null : PrefabUtility.GetPrefabAssetType(go).ToString(),
+                        "source", source == null ? null : AssetDatabase.GetAssetPath(source),
                         "hierarchy", go == null ? null : Hierarchy(go)));
                 }
             }
@@ -449,6 +453,11 @@ namespace AvipackCheck
                         info["rootBone"] = smr.rootBone == null ? null : smr.rootBone.name;
                         info["materials"] = smr.sharedMaterials.Select(m => (object)(m == null ? null : AssetDatabase.GetAssetPath(m))).ToList();
                         info["enabled"] = smr.enabled;
+                        var weights = new Dictionary<string, object>();
+                        if (smr.sharedMesh != null)
+                            for (var i = 0; i < smr.sharedMesh.blendShapeCount; i++)
+                                weights[smr.sharedMesh.GetBlendShapeName(i)] = (double)smr.GetBlendShapeWeight(i);
+                        info["blendShapeWeights"] = weights;
                     }
                     else if (c is Renderer r)
                     {
@@ -461,6 +470,7 @@ namespace AvipackCheck
                         info["isHuman"] = an.avatar != null && an.avatar.isHuman;
                     }
                     else if (c is Behaviour b) info["enabled"] = b.enabled;
+                    if (c is MonoBehaviour) info["properties"] = Properties(c, root.transform);
                     comps.Add(info);
                 }
                 list.Add(Obj("path", p, "active", t.gameObject.activeSelf,
@@ -473,6 +483,149 @@ namespace AvipackCheck
             }
             Walk(root.transform, null);
             return list;
+        }
+
+        // --- avatar builds (-avipackBuild) ---
+
+        /// Runs the upload's preprocessing on a copy of every avatar prefab under `root`: the VRChat SDK's
+        /// `VRCBuildPipelineCallbacks.OnPreprocessAvatar` (what an upload and VRCFury's "Build an Editor Test Copy"
+        /// run: VRCFury's build, Thry's material locking, the SDK's own callbacks), then reports what it made.
+        /// Found by name, so the script compiles without the SDK. Changes assets of the copy only (VRCFury's
+        /// generated controllers and menus, Thry's locked shaders).
+        static List<object> Builds(string root)
+        {
+            var list = new List<object>();
+            var callbacks = FindType("VRC.SDKBase.Editor.BuildPipeline.VRCBuildPipelineCallbacks");
+            var descriptorType = FindType("VRC.SDK3.Avatars.Components.VRCAvatarDescriptor");
+            var preprocess = callbacks?.GetMethod("OnPreprocessAvatar", new[] { typeof(GameObject) });
+            foreach (var path in AssetDatabase.FindAssets("t:Prefab", new[] { root }).Select(AssetDatabase.GUIDToAssetPath)
+                         .OrderBy(p => p, StringComparer.Ordinal))
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (prefab == null || descriptorType == null || prefab.GetComponent(descriptorType) == null) continue;
+                if (preprocess == null) { list.Add(Obj("path", path, "ok", false, "error", "no VRCBuildPipelineCallbacks")); continue; }
+                var messages = new List<object>();
+                Application.LogCallback onLog = (text, trace, type) =>
+                {
+                    if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
+                        messages.Add(Obj("type", type.ToString(), "message", text));
+                };
+                var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+                var clone = UnityEngine.Object.Instantiate(instance);
+                clone.name = instance.name + "(Clone)";
+                object ok;
+                Application.logMessageReceived += onLog;
+                try { ok = preprocess.Invoke(null, new object[] { clone }); }
+                catch (Exception e) { ok = false; messages.Add(Obj("type", "Exception", "message", e.ToString())); }
+                finally { Application.logMessageReceived -= onLog; }
+                var entry = Obj("path", path, "ok", ok, "errors", messages);
+                var desc = clone == null ? null : clone.GetComponent(descriptorType);
+                if (desc != null)
+                {
+                    var so = new SerializedObject(desc);
+                    entry["menu"] = Menu(so.FindProperty("expressionsMenu").objectReferenceValue, 0);
+                    entry["parameters"] = Parameters(so.FindProperty("expressionParameters").objectReferenceValue);
+                    var layers = new List<object>();
+                    var bl = so.FindProperty("baseAnimationLayers");
+                    for (var i = 0; i < bl.arraySize; i++)
+                    {
+                        var l = bl.GetArrayElementAtIndex(i);
+                        var t = l.FindPropertyRelative("type");
+                        var c = l.FindPropertyRelative("animatorController").objectReferenceValue as UnityEditor.Animations.AnimatorController;
+                        layers.Add(Obj("type", EnumName(t), "isDefault", l.FindPropertyRelative("isDefault").boolValue,
+                            "layers", c == null ? null : c.layers.Select(x => (object)x.name).ToList()));
+                    }
+                    entry["animationLayers"] = layers;
+                    entry["renderers"] = clone.GetComponentsInChildren<Renderer>(true).Select(r => (object)Obj(
+                        "path", r.name, "active", r.gameObject.activeSelf,
+                        "shaders", r.sharedMaterials.Select(m => (object)(m == null || m.shader == null ? null : m.shader.name)).ToList())).ToList();
+                    entry["remaining"] = clone.GetComponentsInChildren<MonoBehaviour>(true)
+                        .Where(b => b != null).Select(b => b.GetType().FullName).Distinct().OrderBy(n => n).Cast<object>().ToList();
+                }
+                if (clone != null) UnityEngine.Object.DestroyImmediate(clone);
+                list.Add(entry);
+            }
+            return list;
+        }
+
+        static string EnumName(SerializedProperty p) =>
+            p.enumValueIndex >= 0 && p.enumValueIndex < p.enumNames.Length ? p.enumNames[p.enumValueIndex] : p.intValue.ToString();
+
+        static object Menu(UnityEngine.Object menu, int depth)
+        {
+            if (menu == null || depth > 8) return null;
+            var controls = new SerializedObject(menu).FindProperty("controls");
+            var list = new List<object>();
+            for (var i = 0; i < controls.arraySize; i++)
+            {
+                var c = controls.GetArrayElementAtIndex(i);
+                list.Add(Obj("name", c.FindPropertyRelative("name").stringValue,
+                    "type", EnumName(c.FindPropertyRelative("type")),
+                    "parameter", c.FindPropertyRelative("parameter.name").stringValue,
+                    "subMenu", Menu(c.FindPropertyRelative("subMenu").objectReferenceValue, depth + 1)));
+            }
+            return list;
+        }
+
+        static object Parameters(UnityEngine.Object parameters)
+        {
+            if (parameters == null) return null;
+            var ps = new SerializedObject(parameters).FindProperty("parameters");
+            var list = new List<object>();
+            for (var i = 0; i < ps.arraySize; i++)
+            {
+                var p = ps.GetArrayElementAtIndex(i);
+                list.Add(Obj("name", p.FindPropertyRelative("name").stringValue,
+                    "valueType", p.FindPropertyRelative("valueType").intValue,
+                    "saved", p.FindPropertyRelative("saved").boolValue,
+                    "defaultValue", (double)p.FindPropertyRelative("defaultValue").floatValue));
+            }
+            return list;
+        }
+
+        static Type FindType(string fullName) =>
+            AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(fullName)).FirstOrDefault(t => t != null);
+
+        /// Every serialized property of a script component (managed references included): property path -> value.
+        /// References to objects of the prefab are `<path below the root>|<type>`, to assets the asset path.
+        static Dictionary<string, object> Properties(Component c, Transform root)
+        {
+            var props = new Dictionary<string, object>();
+            var so = new SerializedObject(c);
+            var it = so.GetIterator();
+            var enter = true;
+            while (it.Next(enter))
+            {
+                enter = true;
+                var path = it.propertyPath;
+                if (path == "m_Script" || path.StartsWith("m_") && !path.StartsWith("m_Name")) { enter = false; continue; }
+                switch (it.propertyType)
+                {
+                    case SerializedPropertyType.Integer: props[path] = it.longValue; break;
+                    case SerializedPropertyType.Boolean: props[path] = it.boolValue; break;
+                    case SerializedPropertyType.Float: props[path] = (double)it.floatValue; break;
+                    case SerializedPropertyType.String: props[path] = it.stringValue; enter = false; break;
+                    case SerializedPropertyType.Enum: props[path] = it.enumValueIndex; break;
+                    case SerializedPropertyType.Vector3:
+                        props[path] = Vec(it.vector3Value); enter = false; break;
+                    case SerializedPropertyType.ObjectReference:
+                        props[path] = RefName(it.objectReferenceValue, root); enter = false; break;
+                    case SerializedPropertyType.ManagedReference:
+                        props[path] = it.managedReferenceFullTypename; break;
+                }
+            }
+            return props;
+        }
+
+        static object RefName(UnityEngine.Object o, Transform root)
+        {
+            if (o == null) return null;
+            Transform t = o is GameObject g ? g.transform : o is Component k ? k.transform : null;
+            if (t == null) return AssetDatabase.GetAssetPath(o);
+            var names = new List<string>();
+            for (var x = t; x != null && x != root; x = x.parent) names.Insert(0, x.name);
+            return string.Join("/", names) + "|" + o.GetType().Name;
         }
 
         /// Local fileID of an object inside its asset (0 when it is not part of an asset).
