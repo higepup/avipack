@@ -7,6 +7,7 @@ pub mod fileid;
 pub mod guid;
 pub mod meta;
 pub mod package;
+pub mod poiyomi;
 pub mod project;
 
 pub use guid::{GuidError, UnityGuid};

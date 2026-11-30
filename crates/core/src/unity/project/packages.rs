@@ -23,9 +23,14 @@ pub const PACKAGE_IDS: &[(UnityDependency, &str)] = &[
     (UnityDependency::PoiyomiPro, "com.poiyomi.pro"),
 ];
 
-/// Versions the generated package is built against. Empty until the shipped GUID / property data is pinned
-/// (tasks 018 and 019); until then only missing packages are reported.
-pub const BUILT_AGAINST: &[(UnityDependency, &str)] = &[];
+/// Versions the generated package is built against: the shipped GUIDs, file ids and property names (Poiyomi
+/// materials, task 018; prefab components, 019) are those of these versions (doc/unity_formats.md).
+pub const BUILT_AGAINST: &[(UnityDependency, &str)] = &[
+    (UnityDependency::VrchatAvatars, "3.10.6"),
+    (UnityDependency::VrchatBase, "3.10.6"),
+    (UnityDependency::Vrcfury, "1.1526.0"),
+    (UnityDependency::PoiyomiToon, crate::unity::poiyomi::VERSION),
+];
 
 /// Folders a `.unitypackage` install puts into `Assets/`, for when there is no `package.json` to read.
 const ASSET_FOLDERS: &[(UnityDependency, &str)] = &[
