@@ -275,7 +275,135 @@ pub enum ShapeKeyPurpose {
     Toggle(ShapeKeyToggle),
     /// A slider (VRChat radial, Resonite cycling value) that moves only this key.
     Slider(Slider),
+    /// Driven by Resonite's face tracking (`AvatarExpressionDriver`); Resonite only, Unity leaves the key alone.
+    Expression {
+        /// Which Resonite face expression drives the key.
+        expression: FaceExpression,
+    },
 }
+
+/// Declares [`FaceExpression`] with its variants in Resonite's order.
+macro_rules! face_expressions {
+    ($($name:ident),* $(,)?) => {
+        /// A Resonite face tracking expression (`AvatarExpression`, the `Expression` of an
+        /// `AvatarExpressionDriver` entry), written as Resonite names it (doc/resonite_avatar.md, face tracking).
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+        #[allow(missing_docs)]
+        pub enum FaceExpression {
+            $($name,)*
+        }
+
+        impl FaceExpression {
+            /// Every expression, in Resonite's order.
+            pub const ALL: &'static [FaceExpression] = &[$(FaceExpression::$name,)*];
+
+            /// The name Resonite gives it (the enum value in the package).
+            pub fn name(self) -> &'static str {
+                match self {
+                    $(FaceExpression::$name => stringify!($name),)*
+                }
+            }
+        }
+    };
+}
+
+face_expressions!(
+    Smile,
+    SmileLeft,
+    SmileRight,
+    SmirkLeft,
+    SmirkRight,
+    Frown,
+    FrownLeft,
+    FrownRight,
+    MouthDimple,
+    MouthDimpleLeft,
+    MouthDimpleRight,
+    TongueOut,
+    TongueRaise,
+    TongueExtend,
+    TongueLeft,
+    TongueRight,
+    TongueDown,
+    TongueUp,
+    TongueRoll,
+    TongueHorizontal,
+    TongueVertical,
+    TongueUpLeft,
+    TongueUpRight,
+    TongueDownLeft,
+    TongueDownRight,
+    SmileClosed,
+    SmileClosedLeft,
+    SmileClosedRight,
+    Grin,
+    GrinLeft,
+    GrinRight,
+    Angry,
+    CheekPuffLeft,
+    CheekPuffRight,
+    CheekPuff,
+    CheekSuckLeft,
+    CheekSuckRight,
+    CheekSuck,
+    CheekRaiseLeft,
+    CheekRaiseRight,
+    CheekRaise,
+    LipRaiseUpperLeft,
+    LipRaiseUpperRight,
+    LipRaiseLowerLeft,
+    LipRaiseLowerRight,
+    LipRaiseUpper,
+    LipRaiseLower,
+    LipMoveLeftUpper,
+    LipMoveRightUpper,
+    LipMoveLeftLower,
+    LipMoveRightLower,
+    LipMoveHorizontalUpper,
+    LipMoveHorizontalLower,
+    LipTopLeftOverturn,
+    LipTopRightOverturn,
+    LipTopOverturn,
+    LipBottomLeftOverturn,
+    LipBottomRightOverturn,
+    LipBottomOverturn,
+    LipOverlayUpper,
+    LipOverlayUpperLeft,
+    LipOverlayUpperRight,
+    LipUnderlayUpper,
+    LipUnderlayUpperLeft,
+    LipUnderlayUpperRight,
+    LipOverlayLower,
+    LipOverlayLowerLeft,
+    LipOverlayLowerRight,
+    LipUnderlayLower,
+    LipUnderlayLowerLeft,
+    LipUnderlayLowerRight,
+    LipStretch,
+    LipStretchLeft,
+    LipStretchRight,
+    LipTighten,
+    LipTightenLeft,
+    LipTightenRight,
+    LipsPress,
+    LipsPressLeft,
+    LipsPressRight,
+    JawLeft,
+    JawRight,
+    JawHorizontal,
+    JawForward,
+    JawDown,
+    JawOpen,
+    Pout,
+    PoutLeft,
+    PoutRight,
+    NoseWrinkle,
+    NoseWrinkleLeft,
+    NoseWrinkleRight,
+    ChinRaise,
+    ChinRaiseBottom,
+    ChinRaiseTop,
+);
 
 /// The 15 VRChat visemes, in the Avatar Descriptor's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]

@@ -30,7 +30,7 @@ pub mod package;
 pub mod record;
 pub mod toggles;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
@@ -556,7 +556,24 @@ pub fn build_avatar(
     built.menu_items = items.len();
     let mut w = bones::add(&mut built, config);
     built.warnings.append(&mut w);
-    let mut w = avatar::add(&mut built, sources.derived);
+    // shape keys a toggle or slider drives: the face leaves them alone
+    let driven: BTreeSet<(String, String)> = items
+        .iter()
+        .flat_map(|it| &it.targets)
+        .filter_map(|t| match t {
+            toggles::Target::Key { mesh, key, .. } | toggles::Target::SliderKey { mesh, key } => {
+                Some((mesh.clone(), key.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    let mut w = avatar::add(
+        &mut built,
+        config,
+        planned.variant,
+        sources.derived,
+        &driven,
+    );
     built.warnings.append(&mut w);
     built
 }

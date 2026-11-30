@@ -6,7 +6,8 @@
 use std::collections::{HashMap, HashSet};
 
 use avipack_core::config::{
-    AvatarConfig, Eyelid, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Slider, Viseme,
+    AvatarConfig, Eyelid, FaceExpression, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Slider,
+    Viseme,
 };
 use eframe::egui::{self, RichText, Sense};
 
@@ -23,15 +24,18 @@ enum Kind {
     Eyelid,
     Toggle,
     Slider,
+    /// Resonite face tracking; set by the default rules (choosing one in the UI is task 040).
+    Expression,
 }
 
-const KINDS: [(Kind, &str); 6] = [
+const KINDS: [(Kind, &str); 7] = [
     (Kind::Unassigned, "purpose-unassigned"),
     (Kind::Ignored, "purpose-ignored"),
     (Kind::Viseme, "purpose-viseme"),
     (Kind::Eyelid, "purpose-eyelid"),
     (Kind::Toggle, "purpose-toggle"),
     (Kind::Slider, "purpose-slider"),
+    (Kind::Expression, "purpose-expression"),
 ];
 
 fn kind(p: &ShapeKeyPurpose) -> Kind {
@@ -42,6 +46,7 @@ fn kind(p: &ShapeKeyPurpose) -> Kind {
         ShapeKeyPurpose::Eyelid { .. } => Kind::Eyelid,
         ShapeKeyPurpose::Toggle(_) => Kind::Toggle,
         ShapeKeyPurpose::Slider(_) => Kind::Slider,
+        ShapeKeyPurpose::Expression { .. } => Kind::Expression,
     }
 }
 
@@ -68,6 +73,10 @@ fn purpose_of(kind: Kind, config: &AvatarConfig) -> ShapeKeyPurpose {
         }
         Kind::Toggle => ShapeKeyPurpose::Toggle(ShapeKeyToggle::default()),
         Kind::Slider => ShapeKeyPurpose::Slider(Slider::default()),
+        // only offered for a key that has one (the default rules set it; task 040 lets the user pick)
+        Kind::Expression => ShapeKeyPurpose::Expression {
+            expression: FaceExpression::ALL[0],
+        },
     }
 }
 
@@ -297,6 +306,7 @@ impl State {
         let kinds: Vec<MenuEntry<Kind>> = KINDS
             .iter()
             .filter(|(o, _)| c.unity() || *o == k || !matches!(o, Kind::Viseme | Kind::Eyelid))
+            .filter(|(o, _)| *o == k || *o != Kind::Expression)
             .map(|(o, key)| MenuEntry::item(*o, c.tr(key)))
             .collect();
         let shown = KINDS

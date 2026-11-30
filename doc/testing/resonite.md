@@ -91,3 +91,9 @@ changes of each step, and what was not restored), `cleanup`, `failures`.
 - task 038 on Example (`SmaoyedMale.fbx`, no textures, `Example 038b`): 18 meshes, 39 menu items, 8 dynamic bone
   chains, the avatar setup from the humanoid mapping. Worn on desktop in a fresh world: both hands follow, the legs
   step, the head is hidden in first person. Not yet tried in VR
+- task 039's face (voice, visemes, eyes, face tracking): not run in Resonite. The session that built it had no
+  Resonite installed; the components and their links were checked against the creator's reference only
+  (doc/resonite_avatar.md, the face). For the run: the eye pivots' `Rotation`, the driven blend shape weights
+  (visemes, blink, face tracking) and the voice range visual's `Scale` / `EmissiveColor` move at run time and need
+  to be expected differences in `check.mjs`; by hand: the mouth follows the voice, the avatar blinks and looks at
+  other users, and a model with ARKit-named keys follows face tracking (with hardware)

@@ -226,6 +226,15 @@ impl Tree {
         SlotId(i)
     }
 
+    /// Moves `slot` (with everything below it) to the end of `parent`'s children; its local transform stays as it
+    /// is, the caller sets the new one.
+    pub fn move_slot(&mut self, slot: SlotId, parent: SlotId) {
+        for s in &mut self.slots {
+            s.children.retain(|c| *c != slot.0);
+        }
+        self.slots[parent.0].children.push(slot.0);
+    }
+
     pub fn fields(&self, slot: SlotId) -> &SlotFields {
         &self.slots[slot.0].fields
     }
