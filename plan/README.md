@@ -51,6 +51,9 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 035 | [live toggle setup through ResoniteLink (later)](035-resonitelink-setup.md) | later | 023 |
 | 036 | [unity reference files](036-unity-references.md) | testing | 015, 017, 028 |
 | 037 | [UI redesign from the mockups](037-ui-redesign.md) | ui | 025, 033, 034 |
+| 038 | [resonite avatar setup: root, rig, IK, proxies, body](038-resonite-avatar-setup.md) | resonite | 023, 029 |
+| 039 | [resonite avatar face: voice, visemes, eyes, face tracking](039-resonite-avatar-face.md) | resonite | 038 |
+| 040 | [resonite avatar settings in the UI](040-resonite-avatar-settings-ui.md) | ui | 038, 039 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
