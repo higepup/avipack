@@ -355,6 +355,8 @@ def checks(report, expected, previous):
         if model:
             imp = model["importer"]
             check("model animationType", imp["animationType"] == em["animationType"], imp["animationType"])
+            # the VRChat SDK builder refuses meshes without Read/Write
+            check("model isReadable", imp.get("isReadable") is True, imp.get("isReadable"))
             av = model["avatar"] or {}
             check("avatar valid", av.get("isValid"), av)
             check("avatar human", av.get("isHuman"), av.get("isHuman"))

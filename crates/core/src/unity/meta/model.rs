@@ -33,7 +33,7 @@ pub struct ModelImport {
     pub rig: Rig,
     /// Scale factor on top of the file's units. The FBX is exported in metres (doc/generation.md), so 1.
     pub global_scale: f32,
-    /// Mesh Read/Write enabled (costs memory; nothing in the avatar needs it so far).
+    /// Mesh Read/Write enabled. The VRChat SDK refuses to build an avatar whose meshes are not readable.
     pub readable: bool,
     /// The rest pose (`humanDescription.skeleton`); a humanoid rig needs it ([`Self::with_rest_pose`]).
     pub skeleton: Vec<SkeletonBone>,
@@ -64,7 +64,7 @@ impl ModelImport {
             Self {
                 rig,
                 global_scale: 1.0,
-                readable: false,
+                readable: true,
                 skeleton: Vec::new(),
                 name_table: Vec::new(),
             },
