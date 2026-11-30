@@ -1,5 +1,5 @@
 # 015 unity project reader
-status: in progress
+status: done
 depends: 003
 
 ## goal
@@ -27,3 +27,4 @@ Read an optional Unity project folder without changing it.
 - **reference avatar checked** (task 036, Unity 2022.3.22 made the files, fixture `tests/fixtures/unity2022-reference`, test `unity2022_reference.rs`): the descriptor, PhysBone and collider are recognised by their fields and their script GUIDs / fileIDs recorded (DLL fileIDs follow the MD4 rule), the PhysBone values, ignored bones, sphere / capsule colliders with offsets, and the material of every renderer slot (Poiyomi textures, floats, colours) are read right, on a model with the app's name table (`fileIdsGeneration: 1`). Added: the root of a generation 1 model by Unity's id rule, and one `warn-unity-model-hashed-ids` per model whose generation 2 ids can't be resolved
 - hashed FBX file ids: not derivable for GameObjects / Transforms / components (doc/unity_formats.md, file ids, lists what was tried), so on a user's own generation 2 model PhysBones on its bones are still left out (warning) and renderer slots have no renderer name. A possible later fallback: read the editor's imported model from `Library/` (binary, needs the artifact database), not attempted
 - **Unity 6 checked** (task 027, the VCC test project upgraded to 6000.0.85f2 in a copy): editor version, SDK 3.10.6, VRCFury 1.1526.0 and Poiyomi Toon 10.0.31 found (vpm), no warnings, `guids` exactly the test package's 8 GUIDs, the copy unchanged (file listing hash before/after). Unity 6's `Library/PackageCache/<name>@<hash>` folders work. Still open: the reference avatar built and read in Unity 6 (task 036's build there, a follow-up of 027), so `in progress`
+- **Unity 6 reference avatar checked** (6000.0.85f2, `reference_build.py --unity-version 6`, small fixture `tests/fixtures/unity6-reference`, test `unity6_reference.rs`): the reader reads it as the 2022.3 one; the model ids of both generations, components, script GUIDs / fileIDs, the variant removal and the SDK's performance stats are the same. Differences (quoted property paths, VRCFury's `unityVersion`, materials' `m_AllowLocking`) are in doc/unity_formats.md, Unity 6; none needs a reader change. Done
