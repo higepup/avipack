@@ -543,7 +543,7 @@ pub fn build_avatar(
     } else {
         config.name.trim()
     };
-    toggles::add(&mut built, &items, label);
+    toggles::add(&mut built, &items, label, config.resonite.page_size());
     built.menu_items = items.len();
     let mut w = bones::add(&mut built, config);
     built.warnings.append(&mut w);

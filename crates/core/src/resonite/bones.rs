@@ -234,15 +234,18 @@ fn write_chain(
         .iter()
         .map(|b| {
             let (pos, rot, _) = tree.transform(*b);
+            let f = tree.fields(*b);
             vec![
-                ("BoneSlot", Value::str(tree.fields(*b).id.as_str())),
+                ("BoneSlot", Value::str(f.id.as_str())),
                 ("OrigPosition", Value::floats(&pos)),
                 ("OrigRotation", Value::floats(&rot)),
                 ("RadiusModifier", Value::float(1.0)),
                 ("GrabOverride", Value::Null),
                 ("Collide", Value::Bool(true)),
-                ("_posDrive", Value::Null),
-                ("_rotDrive", Value::Null),
+                // the chain moves a bone only through these drives on its Position / Rotation: Resonite does
+                // not link them by itself (a chain with them null hangs still, checked 2026-11-30)
+                ("_posDrive", Value::reference(Some(f.position.as_str()))),
+                ("_rotDrive", Value::reference(Some(f.rotation.as_str()))),
             ]
         })
         .collect();
