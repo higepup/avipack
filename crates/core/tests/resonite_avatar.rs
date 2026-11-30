@@ -1,0 +1,1054 @@
+//! The avatar setup (task 038, doc/resonite_avatar.md) against the reference Resonite made: the test humanoid's
+//! GLB (`fixtures/resonite/avatar/humanoid.glb`) imported by Resonite and set up by its Avatar Creator
+//! (`humanoid-creator.resonitepackage`; `humanoid-import.resonitepackage` is the same model after the import
+//! only). The package written from the same GLB must have the creator's components with every member, wired the
+//! same way, with the values the rules derive (colliders, hand poser, proxies, metrics).
+
+mod resonite;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use avipack_core::config::AvatarConfig;
+use avipack_core::derived::{Armature, Bone, DerivedData, ModelData, ModelKind};
+use avipack_core::resonite::avatar::math::{Pose, Q};
+use avipack_core::resonite::package::RecordInfo;
+use avipack_core::resonite::{self as writer, glb};
+use avipack_core::textures::repack::Repack;
+use resonite::{Bson, decode_data_tree, read_package};
+
+fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/resonite/avatar")
+        .join(name)
+}
+
+/// A decoded package tree with every slot by path and every ID by what holds it.
+struct Item {
+    types: Vec<String>,
+    /// `TypeVersions`: full type name -> version.
+    versions: BTreeMap<String, i32>,
+    /// Slot path -> slot.
+    slots: Vec<(String, Bson)>,
+    /// Any ID -> the path of the slot or component (`<slot path>#<type>`) that holds it.
+    ids: BTreeMap<String, String>,
+}
+
+fn short(t: &str) -> String {
+    t.rsplit('.').next().unwrap_or(t).to_owned()
+}
+
+impl Item {
+    fn of(path: &Path) -> Item {
+        let pkg = read_package(path);
+        let (_, _, doc) = decode_data_tree(&pkg.assets[&pkg.main_hash]);
+        let types: Vec<String> = doc
+            .at("Types")
+            .arr()
+            .iter()
+            .map(|t| t.str().to_owned())
+            .collect();
+        let versions = match doc.at("TypeVersions") {
+            Bson::Object(entries) => entries.iter().map(|(k, v)| (k.clone(), int(v))).collect(),
+            _ => BTreeMap::new(),
+        };
+        let mut item = Item {
+            types,
+            versions,
+            slots: Vec::new(),
+            ids: BTreeMap::new(),
+        };
+        item.walk(doc.at("Object"), "");
+        item
+    }
+
+    fn walk(&mut self, slot: &Bson, parent: &str) {
+        let path = format!("{parent}/{}", slot.at("Name").data().str());
+        self.ids
+            .insert(slot.at("ID").str().to_owned(), path.clone());
+        for k in ["Position", "Rotation", "Active"] {
+            self.ids
+                .insert(slot.at(k).at("ID").str().to_owned(), format!("{path}.{k}"));
+        }
+        for c in slot.at("Components").data().arr() {
+            let t = short(&self.types[int(c.at("Type")) as usize]);
+            let cp = format!("{path}#{t}");
+            let mut ids = Vec::new();
+            collect_ids(c.at("Data"), "", &mut ids);
+            for (id, member) in ids {
+                let p = if member.is_empty() {
+                    cp.clone()
+                } else {
+                    format!("{cp}.{member}")
+                };
+                self.ids.entry(id).or_insert(p);
+            }
+        }
+        self.slots.push((path.clone(), slot.clone()));
+        for c in slot.at("Children").arr() {
+            self.walk(c, &path);
+        }
+    }
+
+    /// The slot whose path ends with `suffix` (the first one).
+    fn slot(&self, suffix: &str) -> &Bson {
+        &self
+            .slots
+            .iter()
+            .find(|(p, _)| p.ends_with(&format!("/{suffix}")))
+            .unwrap_or_else(|| panic!("no slot {suffix}"))
+            .1
+    }
+
+    fn components<'a>(&'a self, slot: &'a Bson) -> Vec<(String, &'a Bson)> {
+        slot.at("Components")
+            .data()
+            .arr()
+            .iter()
+            .map(|c| (short(&self.types[int(c.at("Type")) as usize]), c.at("Data")))
+            .collect()
+    }
+
+    fn component<'a>(&'a self, slot: &'a Bson, ty: &str) -> &'a Bson {
+        self.components(slot)
+            .into_iter()
+            .find(|(t, _)| t == ty)
+            .unwrap_or_else(|| panic!("no {ty}"))
+            .1
+    }
+
+    /// What a raw reference (a delegate's `Target`) points at.
+    fn target_raw(&self, v: &Bson) -> String {
+        match v {
+            Bson::Null => "null".into(),
+            v => {
+                let p = &self.ids[v.str()];
+                p.rsplit('/').next().unwrap_or(p).to_owned()
+            }
+        }
+    }
+
+    /// What a reference member points at: the last slot name (and `#Type.member`).
+    fn target(&self, member: &Bson) -> String {
+        match member.data() {
+            Bson::Null => "null".into(),
+            v => {
+                let p = &self.ids[v.str()];
+                p.rsplit('/').next().unwrap_or(p).to_owned()
+            }
+        }
+    }
+}
+
+/// Every `{"ID": …}` under `v` with its member path.
+fn collect_ids(v: &Bson, path: &str, out: &mut Vec<(String, String)>) {
+    match v {
+        Bson::Object(_) => {
+            if let Some(Bson::String(id)) = v.get("ID") {
+                out.push((id.clone(), path.to_owned()));
+            }
+            for k in v.keys() {
+                if k == "ID" || k == "Data" {
+                    if k == "Data" {
+                        collect_ids(v.at(k), path, out);
+                    }
+                    continue;
+                }
+                let p = if path.is_empty() {
+                    k.to_owned()
+                } else {
+                    format!("{path}.{k}")
+                };
+                collect_ids(v.at(k), &p, out);
+            }
+        }
+        Bson::Array(a) => {
+            for (i, e) in a.iter().enumerate() {
+                collect_ids(e, &format!("{path}[{i}]"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn num(v: &Bson) -> f64 {
+    match v {
+        Bson::Double(d) => *d,
+        Bson::Int32(i) => f64::from(*i),
+        other => panic!("not a number: {other:?}"),
+    }
+}
+
+fn int(v: &Bson) -> i32 {
+    match v {
+        Bson::Int32(i) => *i,
+        other => panic!("not an int: {other:?}"),
+    }
+}
+
+fn floats(v: &Bson) -> Vec<f32> {
+    v.data().arr().iter().map(|x| num(x) as f32).collect()
+}
+
+fn close(a: &[f32], b: &[f32], tol: f32) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= tol)
+}
+
+/// The angle between two rotations, in degrees.
+fn angle(a: &[f32], b: &[f32]) -> f32 {
+    let d: f32 = a.iter().zip(b).map(|(x, y)| x * y).sum();
+    2.0 * d.abs().min(1.0).acos().to_degrees()
+}
+
+/// `ours` has the same keys as `theirs` at every level, in order for components and sync objects (any order
+/// for dictionaries and delegates, objects without an ID); lists compare their first elements.
+fn assert_same_shape(ours: &Bson, theirs: &Bson, path: &str) {
+    match (ours, theirs) {
+        (Bson::Object(_), Bson::Object(_)) => {
+            if theirs.get("ID").is_some() {
+                assert_eq!(ours.keys(), theirs.keys(), "{path}");
+            } else {
+                let (a, b): (BTreeSet<_>, BTreeSet<_>) = (
+                    ours.keys().into_iter().collect(),
+                    theirs.keys().into_iter().collect(),
+                );
+                // a dictionary may have other keys (BipedRig.Bones); a delegate the same ones
+                if !(path.ends_with("Bones.Data")) {
+                    assert_eq!(a, b, "{path}");
+                }
+            }
+            for k in ours.keys() {
+                if let Some(t) = theirs.get(k) {
+                    assert_same_shape(ours.at(k), t, &format!("{path}.{k}"));
+                }
+            }
+        }
+        (Bson::Array(a), Bson::Array(b)) if !a.is_empty() && !b.is_empty() => {
+            assert_same_shape(&a[0], &b[0], &format!("{path}[0]"))
+        }
+        _ => {}
+    }
+}
+
+/// The derived armature of a GLB: bone names, parents and heads in Blender's armature space.
+fn armature(model: &glb::Model) -> Armature {
+    let joints = model.joints();
+    let mut world: BTreeMap<usize, Pose> = BTreeMap::new();
+    fn pose_of(model: &glb::Model, i: usize, world: &mut BTreeMap<usize, Pose>) -> Pose {
+        if let Some(p) = world.get(&i) {
+            return *p;
+        }
+        let n = &model.nodes[i];
+        let local = Pose {
+            position: n.translation,
+            rotation: n.rotation,
+        };
+        let p = match n.parent {
+            Some(p) => pose_of(model, p, world).then(local),
+            None => local,
+        };
+        world.insert(i, p);
+        p
+    }
+    let mut order: Vec<usize> = joints.clone();
+    order.sort_by_key(|j| {
+        let mut d = 0;
+        let mut n = model.nodes[*j].parent;
+        while let Some(p) = n {
+            d += 1;
+            n = model.nodes[p].parent;
+        }
+        (d, *j)
+    });
+    let bones = order
+        .iter()
+        .map(|j| {
+            let [x, y, z] = pose_of(model, *j, &mut world).position;
+            let parent = model.nodes[*j]
+                .parent
+                .filter(|p| joints.contains(p))
+                .map(|p| model.nodes[p].name.clone());
+            Bone {
+                name: model.nodes[*j].name.clone(),
+                parent,
+                // the package's space (Y up, +Z forward, X mirrored) -> Blender's (Z up, -Y forward)
+                head: [-x, -z, y],
+            }
+        })
+        .collect();
+    Armature {
+        name: "Armature".into(),
+        bones,
+    }
+}
+
+fn derived(model: &glb::Model) -> DerivedData {
+    DerivedData {
+        model: Some(ModelData {
+            kind: ModelKind::Glb,
+            armature: Some(armature(model)),
+            meshes: Vec::new(),
+            materials: Vec::new(),
+            skipped_objects: Vec::new(),
+        }),
+        ..Default::default()
+    }
+}
+
+fn config() -> AvatarConfig {
+    AvatarConfig {
+        name: "Avipack Humanoid".into(),
+        ..Default::default()
+    }
+}
+
+/// Writes the base package of `model` and reads it back; also returns the writer's warnings.
+fn write(model: &glb::Model, derived: &DerivedData, dir: &Path) -> (Item, Vec<String>) {
+    let config = config();
+    let planned = writer::plan(&config);
+    let repack = Repack::default();
+    let built = writer::build_avatar(
+        model,
+        &config,
+        &planned[0],
+        writer::Sources {
+            derived,
+            repack: &repack,
+        },
+    );
+    let path = dir.join("humanoid.resonitepackage");
+    built
+        .builder
+        .write(
+            std::fs::File::create(&path).unwrap(),
+            &RecordInfo {
+                name: planned[0].name.clone(),
+                time: "2026-11-30T00:00:00.0000000Z".into(),
+            },
+        )
+        .unwrap();
+    let warnings = built.warnings.iter().map(|w| w.code.clone()).collect();
+    (Item::of(&path), warnings)
+}
+
+fn humanoid() -> glb::Model {
+    glb::Model::read(&fixture("humanoid.glb")).unwrap()
+}
+
+/// Component types of the reference that are task 039's (voice, visemes, eyes) or that the creator's export
+/// holds for them.
+const FACE_TYPES: &[&str] = &[
+    "DirectVisemeDriver",
+    "EyeManager",
+    "AvatarEyeDataSourceAssigner",
+    "EyeRotationDriver",
+    "EyeLinearDriver",
+    "AvatarVoiceSourceAssigner",
+    "AvatarAudioOutputManager",
+    "AudioOutput",
+    "AvatarVoiceRangeVisualizer",
+    "VisemeAnalyzer",
+    "MeshRenderer",
+    "PBS_IntersectMetallic",
+    "SphereMesh",
+    "StaticTexture2D",
+];
+const FACE_SLOTS: &[&str] = &[
+    "Eye Manager",
+    "Left Eye Pivot",
+    "Right Eye Pivot",
+    "Voice Range Visual",
+];
+
+#[test]
+fn components_have_the_creators_members() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = humanoid();
+    let (ours, warnings) = write(&model, &derived(&model), dir.path());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let theirs = Item::of(&fixture("humanoid-creator.resonitepackage"));
+    let mut their_first: BTreeMap<String, &Bson> = BTreeMap::new();
+    for (_, s) in &theirs.slots {
+        for (t, c) in theirs.components(s) {
+            their_first.entry(t).or_insert(c);
+        }
+    }
+    let mut written = BTreeSet::new();
+    for (path, s) in &ours.slots {
+        for (t, c) in ours.components(s) {
+            if let Some(r) = their_first.get(&t) {
+                assert_same_shape(c, r, &format!("{t} at {path}"));
+            }
+            written.insert(t);
+        }
+    }
+    for t in their_first.keys() {
+        if FACE_TYPES.contains(&t.as_str()) || t == "PBS_Metallic" {
+            continue;
+        }
+        assert!(written.contains(t), "{t} written");
+    }
+}
+
+#[test]
+fn setup_matches_the_creators() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = humanoid();
+    let (ours, _) = write(&model, &derived(&model), dir.path());
+    let theirs = Item::of(&fixture("humanoid-creator.resonitepackage"));
+    let (our_root, their_root) = (&ours.slots[0].1, &theirs.slots[0].1);
+    let names = |item: &Item, s: &Bson| -> Vec<String> {
+        item.components(s).into_iter().map(|(t, _)| t).collect()
+    };
+    // the root's components, in order
+    assert_eq!(names(&ours, our_root), names(&theirs, their_root));
+    // the proxies, in order, with their nodes
+    let children = |s: &Bson| -> Vec<String> {
+        s.at("Children")
+            .arr()
+            .iter()
+            .map(|c| c.at("Name").data().str().to_owned())
+            .collect()
+    };
+    let ours_proxies: Vec<String> = children(our_root)
+        .into_iter()
+        .filter(|n| n.contains("Proxy") || n == "Tag Haptics")
+        .collect();
+    let their_proxies: Vec<String> = children(their_root)
+        .into_iter()
+        .filter(|n| n != "CenteredRoot")
+        .collect();
+    assert_eq!(ours_proxies, their_proxies);
+    for p in &ours_proxies {
+        let (a, b) = (ours.slot(p), theirs.slot(p));
+        let face = |item: &Item, s: &Bson| -> Vec<String> {
+            names(item, s)
+                .into_iter()
+                .filter(|t| !FACE_TYPES.contains(&t.as_str()))
+                .collect()
+        };
+        assert_eq!(face(&ours, a), face(&theirs, b), "{p}");
+        if p != "Tag Haptics" {
+            assert_eq!(
+                ours.component(a, "AvatarPoseNode").at("Node").data(),
+                theirs.component(b, "AvatarPoseNode").at("Node").data(),
+                "{p}"
+            );
+        }
+    }
+    for side in ["Left", "Right"] {
+        let p = ours.slot(&format!("{side} Hand Proxy"));
+        let t = ours.target(ours.component(p, "AvatarObjectComponentProxy").at("Target"));
+        assert_eq!(t, format!("Hand.{}", &side[..1]));
+    }
+
+    // every bone has the creator's components and helper slots (the face's left out)
+    let bones: Vec<String> = model
+        .joints()
+        .iter()
+        .map(|j| model.nodes[*j].name.clone())
+        .collect();
+    for bone in &bones {
+        let (a, b) = (ours.slot(bone), theirs.slot(bone));
+        assert_eq!(
+            names(&ours, a),
+            names(&theirs, b)
+                .into_iter()
+                .filter(|t| !FACE_TYPES.contains(&t.as_str()))
+                .collect::<Vec<_>>(),
+            "{bone}"
+        );
+        let helpers = |s: &Bson| -> Vec<String> {
+            children(s)
+                .into_iter()
+                .filter(|n| !bones.contains(n) && !FACE_SLOTS.contains(&n.as_str()))
+                .collect()
+        };
+        assert_eq!(helpers(a), helpers(b), "{bone}");
+    }
+
+    // BipedRig: the same body nodes on the same bones
+    let rig = |item: &Item| -> BTreeMap<String, String> {
+        let c = item.component(&item.slots[0].1, "BipedRig");
+        let bones = c.at("Bones").data();
+        bones
+            .keys()
+            .into_iter()
+            .map(|k| (k.to_owned(), item.target(bones.at(k))))
+            .collect()
+    };
+    assert_eq!(rig(&ours), rig(&theirs));
+    let axis = |item: &Item| {
+        floats(
+            item.component(&item.slots[0].1, "BipedRig")
+                .at("ForwardAxis"),
+        )
+    };
+    assert!(
+        close(&axis(&ours), &axis(&theirs), 1e-4),
+        "{:?}",
+        axis(&ours)
+    );
+    // VRIK: the same bone references (root: our Model, the creator's CenteredRoot), the rest pose of each
+    let vrik = |item: &Item| -> Vec<(String, String)> {
+        let refs = item
+            .component(&item.slots[0].1, "VRIK")
+            .at("Solver")
+            .at("BoneReferences");
+        refs.keys()
+            .into_iter()
+            .filter(|k| *k != "ID")
+            .map(|k| (k.to_owned(), item.target(refs.at(k))))
+            .collect()
+    };
+    let (a, b) = (vrik(&ours), vrik(&theirs));
+    assert_eq!(a[0], ("root".to_owned(), "Model".to_owned()));
+    assert_eq!(b[0], ("root".to_owned(), "CenteredRoot".to_owned()));
+    assert_eq!(a[1..], b[1..]);
+    let our_vrik = ours.component(our_root, "VRIK");
+    let their_vrik = theirs.component(their_root, "VRIK");
+    for k in ["defaultLocalPositions", "defaultLocalRotations"] {
+        let (x, y) = (
+            our_vrik.at("Solver").at(k).data().arr(),
+            their_vrik.at("Solver").at(k).data().arr(),
+        );
+        assert_eq!(x.len(), y.len());
+        for (p, q) in x.iter().zip(y) {
+            let p: Vec<f32> = p.arr().iter().map(|v| num(v) as f32).collect();
+            let q: Vec<f32> = q.arr().iter().map(|v| num(v) as f32).collect();
+            assert!(close(&p, &q, 1e-4), "{k}: {p:?} {q:?}");
+        }
+    }
+    // its drives: the model and each bone's Position and Rotation
+    let drives = our_vrik.at("_drives").data().arr();
+    assert_eq!(drives.len(), their_vrik.at("_drives").data().arr().len());
+    assert_eq!(ours.target(drives[0].at("Position")), "Model.Position");
+    assert_eq!(ours.target(drives[1].at("Rotation")), "Hips.Rotation");
+    assert_eq!(
+        ours.target_raw(our_vrik.at("Solver").at("OnPreUpdate").data().at("Target")),
+        "Avipack Humanoid#VRIKAvatar"
+    );
+    // Rig: every bone, in the same order
+    let rig_bones = |item: &Item| -> Vec<String> {
+        item.component(&item.slots[0].1, "Rig")
+            .at("Bones")
+            .data()
+            .arr()
+            .iter()
+            .map(|b| item.target(b))
+            .collect()
+    };
+    assert_eq!(rig_bones(&ours), rig_bones(&theirs));
+    let renderers = |item: &Item, c: &Bson, k: &str| -> BTreeSet<String> {
+        c.at(k)
+            .data()
+            .arr()
+            .iter()
+            .map(|b| item.target(b))
+            .collect()
+    };
+    assert_eq!(
+        renderers(
+            &ours,
+            ours.component(our_root, "MeshRendererMaterialRelay"),
+            "Renderers"
+        ),
+        renderers(
+            &theirs,
+            theirs.component(their_root, "MeshRendererMaterialRelay"),
+            "Renderers"
+        )
+    );
+
+    // metrics
+    let metric = |item: &Item, c: &str, m: &str| -> f32 {
+        num(item.component(&item.slots[0].1, c).at(m).data()) as f32
+    };
+    for (c, m) in [
+        ("LocomotionAnimationFeetMetrics", "FeetSeparation"),
+        ("LocomotionAnimationHandMetrics", "ShoulderSeparation"),
+        ("LocomotionAnimationHandMetrics", "ArmLength"),
+        ("LocomotionAnimationHandMetrics", "HandOffset"),
+    ] {
+        assert!(
+            (metric(&ours, c, m) - metric(&theirs, c, m)).abs() < 1e-3,
+            "{c}.{m}"
+        );
+    }
+
+    // colliders: capsules from the bone lengths, the head's sphere
+    for bone in &bones {
+        let (a, b) = (ours.slot(bone), theirs.slot(bone));
+        for ty in ["CapsuleCollider", "SphereCollider"] {
+            let has = |item: &Item, s: &Bson| item.components(s).iter().any(|(t, _)| t == ty);
+            if !has(&theirs, b) {
+                continue;
+            }
+            let (x, y) = (ours.component(a, ty), theirs.component(b, ty));
+            for m in ["Height", "Radius"] {
+                if let Some(v) = y.get(m) {
+                    let (p, q) = (num(x.at(m).data()), num(v.data()));
+                    assert!((p - q).abs() < 2e-3, "{bone} {ty}.{m}: {p} vs {q}");
+                }
+            }
+            assert!(
+                close(&floats(x.at("Offset")), &floats(y.at("Offset")), 2e-3),
+                "{bone} {ty}.Offset: {:?} vs {:?}",
+                floats(x.at("Offset")),
+                floats(y.at("Offset"))
+            );
+        }
+        // the body colliders
+        if names(&theirs, b).contains(&"LocomotionAnimationBodyCollider".to_owned()) {
+            let (x, y) = (
+                ours.component(a, "LocomotionAnimationBodyCollider"),
+                theirs.component(b, "LocomotionAnimationBodyCollider"),
+            );
+            for m in ["IgnoreForLeftHand", "IgnoreForRightHand"] {
+                assert_eq!(x.at(m).data(), y.at(m).data(), "{bone} {m}");
+            }
+        }
+    }
+
+    // hands: the poser, the touch source on the index tip, the data assigner
+    for side in ["L", "R"] {
+        let hand = format!("Hand.{side}");
+        let (a, b) = (ours.slot(&hand), theirs.slot(&hand));
+        let (x, y) = (
+            ours.component(a, "HandPoser"),
+            theirs.component(b, "HandPoser"),
+        );
+        assert_eq!(x.at("Side").data(), y.at("Side").data());
+        for m in ["HandForward", "HandUp", "HandRight"] {
+            assert!(
+                close(&floats(x.at(m)), &floats(y.at(m)), 1e-3),
+                "{hand} {m}: {:?} vs {:?}",
+                floats(x.at(m)),
+                floats(y.at(m))
+            );
+        }
+        for f in ["Thumb", "Index", "Middle", "Ring", "Pinky"] {
+            for ph in ["Metacarpal", "Proximal", "Intermediate", "Distal"] {
+                let (p, q) = (x.at(f).at(ph), y.at(f).at(ph));
+                let what = format!("{hand} {f}.{ph}");
+                assert_eq!(
+                    ours.target(p.at("Root")),
+                    theirs.target(q.at("Root")),
+                    "{what}"
+                );
+                assert_eq!(
+                    ours.target(p.at("RotationDrive")),
+                    theirs.target(q.at("RotationDrive")),
+                    "{what}"
+                );
+                for m in ["CoordinateCompensation", "OriginalRotation"] {
+                    let d = angle(&floats(p.at(m)), &floats(q.at(m)));
+                    assert!(d < 0.1, "{what}.{m}: {d} degrees off");
+                }
+            }
+        }
+        let assigner = ours.component(a, "AvatarHandDataAssigner");
+        assert_eq!(
+            ours.target(assigner.at("TargetReference")),
+            format!("{hand}#HandPoser.PoseSource")
+        );
+        assert_eq!(
+            ours.target(assigner.at("TouchSource")),
+            format!("Index3.{side}#TipTouchSource")
+        );
+        assert_eq!(
+            ours.target(assigner.at("VibrationRelay")),
+            format!("Index3.{side}#VibrationDeviceRelay")
+        );
+        let tip = format!("Index3.{side}");
+        let d = |item: &Item| {
+            floats(
+                item.component(item.slot(&tip), "TipTouchSource")
+                    .at("Direction"),
+            )
+        };
+        assert!(close(&d(&ours), &d(&theirs), 1e-3));
+        // the controller frame: within a few degrees of where the user held the controllers
+        let offset = |item: &Item| {
+            let m = if side == "L" {
+                "LeftHandRotationOffset"
+            } else {
+                "RightHandRotationOffset"
+            };
+            floats(item.component(&item.slots[0].1, "VRIKAvatar").at(m))
+        };
+        let off = angle(&offset(&ours), &offset(&theirs));
+        assert!(off < 10.0, "{side} hand rotation offset {off} degrees off");
+    }
+
+    // feet: the target at the toes, its knee target
+    for side in ["Left", "Right"] {
+        let p = format!("{side} Foot Proxy");
+        let pose = |item: &Item, s: &Bson| -> (Vec<f32>, Vec<f32>) {
+            let _ = item;
+            (floats(s.at("Position")), floats(s.at("Rotation")))
+        };
+        let (a, b) = (ours.slot(&p), theirs.slot(&p));
+        assert!(close(&pose(&ours, a).0, &pose(&theirs, b).0, 1e-3), "{p}");
+        let target = |s: &Bson| s.at("Children").arr()[0].clone();
+        let (ta, tb) = (target(a), target(b));
+        assert!(
+            close(&floats(ta.at("Position")), &floats(tb.at("Position")), 1e-3),
+            "{p} target"
+        );
+        assert!(
+            angle(&floats(ta.at("Rotation")), &floats(tb.at("Rotation"))) < 0.1,
+            "{p} target"
+        );
+        let knee = |s: &Bson| floats(s.at("Children").arr()[0].at("Position"));
+        assert!(
+            close(&knee(&ta), &knee(&tb), 2e-2),
+            "{p} knee: {:?} vs {:?}",
+            knee(&ta),
+            knee(&tb)
+        );
+    }
+    let hips = |item: &Item| floats(item.slot("Hips Proxy").at("Position"));
+    assert!(close(&hips(&ours), &hips(&theirs), 1e-3));
+
+    // first person: the head's override hides the meshes on the head
+    let head = |item: &Item| item.slot("Head").clone();
+    let (ha, hb) = (head(&ours), head(&theirs));
+    assert_eq!(
+        renderers(
+            &ours,
+            ours.component(&ha, "RenderTransformOverride"),
+            "SkinnedMeshRenderers"
+        ),
+        renderers(
+            &theirs,
+            theirs.component(&hb, "RenderTransformOverride"),
+            "SkinnedMeshRenderers"
+        ),
+    );
+    // ...scaled to nothing in the wearer's view (unset in the creator's: its head then blocks the first-person view)
+    assert_eq!(
+        floats(
+            ours.component(&ha, "RenderTransformOverride")
+                .at("ScaleOverride")
+        ),
+        [0.0; 3]
+    );
+    let ov = ours.component(&ha, "AvatarUserViewHeadOverride");
+    assert_eq!(
+        ours.target(ov.at("RenderTransformOverride")),
+        "Head#RenderTransformOverride"
+    );
+    assert_eq!(
+        ours.target(ov.at("_posOverride")),
+        "Head#RenderTransformOverride.PositionOverride"
+    );
+    assert_eq!(
+        ours.target_raw(ov.at("PoseFilter").data().at("Target")),
+        "Avipack Humanoid#VRIKAvatar"
+    );
+
+    // meshes: protection without a user, re-assigned on import; the away indicator on the root's material
+    for mesh in ["Body", "Glasses", "Hat"] {
+        let s = ours.slot(&format!("Model/{mesh}"));
+        let p = ours.component(s, "SimpleAvatarProtection");
+        assert_eq!(p.at("User").at("_userId").data(), &Bson::Null);
+        assert_eq!(
+            p.at("ReassignUserOnPackageImport").data(),
+            &Bson::Bool(true)
+        );
+        let a = ours.component(s, "SimpleAwayIndicator");
+        assert_eq!(
+            ours.target(a.at("AwayMaterial")),
+            "Avipack Humanoid#FresnelMaterial"
+        );
+        assert_eq!(
+            ours.target(a.at("Renderer")),
+            format!("{mesh}#SkinnedMeshRenderer")
+        );
+    }
+    let users: BTreeSet<String> = ours
+        .component(ours.slot("Head Proxy"), "AvatarUserReferenceAssigner")
+        .at("References")
+        .data()
+        .arr()
+        .iter()
+        .map(|r| ours.target(r))
+        .collect();
+    assert_eq!(
+        users,
+        ["Body", "Glasses", "Hat"]
+            .map(|m| format!("{m}#SimpleAwayIndicator.User"))
+            .into_iter()
+            .collect()
+    );
+    // the positioner turns the avatar by the head target
+    assert_eq!(
+        ours.target(
+            ours.component(our_root, "AvatarUserPositioner")
+                .at("RotationReference")
+        ),
+        "Target"
+    );
+    // haptics follow the same bones
+    for (slot, ty) in [
+        ("Torso Haptics", "TorsoHapticPointMapper"),
+        ("Arm Haptics", "ArmHapticPointMapper"),
+        ("Leg Haptics", "LegHapticPointMapper"),
+    ] {
+        let chain = |item: &Item| -> Vec<String> {
+            item.component(item.slot(slot), ty)
+                .at("BoneChain")
+                .data()
+                .arr()
+                .iter()
+                .map(|b| item.target(b))
+                .collect()
+        };
+        assert_eq!(chain(&ours), chain(&theirs), "{slot}");
+    }
+}
+
+/// Every type the package writes has the creator's version: a type written without its version loads as version
+/// 0 and Resonite runs its upgrades (for `VRIKAvatar` they set the avatar up again and dropped the model).
+#[test]
+fn type_versions_match_the_creators() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ours, _) = write(&humanoid(), &derived(&humanoid()), dir.path());
+    let theirs = Item::of(&fixture("humanoid-creator.resonitepackage"));
+    let mut wrong = Vec::new();
+    // types the creator's package doesn't hold (the materials of 023) are 021's to check
+    for t in ours.types.iter().filter(|t| theirs.types.contains(t)) {
+        let want = theirs.versions.get(t).copied().unwrap_or(0);
+        let got = ours.versions.get(t).copied().unwrap_or(0);
+        if want != got {
+            wrong.push(format!("{t}: ours {got}, creator {want}"));
+        }
+    }
+    // nested types (VRIK's spine solver) are listed by version only
+    for (t, want) in &theirs.versions {
+        if !theirs.types.contains(t) && ours.versions.get(t) != Some(want) {
+            wrong.push(format!(
+                "{t} (nested): ours {:?}, creator {want}",
+                ours.versions.get(t)
+            ));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "type versions differ:
+{}",
+        wrong.join(
+            "
+"
+        )
+    );
+}
+
+#[test]
+fn every_reference_resolves() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = humanoid();
+    let (ours, _) = write(&model, &derived(&model), dir.path());
+    fn refs(v: &Bson, out: &mut Vec<String>) {
+        match v {
+            Bson::String(s) if s.len() == 36 && s.ends_with("-0000-0000-0000-000000000000") => {
+                out.push(s.clone())
+            }
+            Bson::Object(_) => {
+                for k in v.keys() {
+                    if k != "ID"
+                        && k != "persistent-ID"
+                        && !k.ends_with("-ID")
+                        && k != "ParentReference"
+                    {
+                        refs(v.at(k), out);
+                    }
+                }
+            }
+            Bson::Array(a) => a.iter().for_each(|e| refs(e, out)),
+            _ => {}
+        }
+    }
+    let mut all = Vec::new();
+    for (_, s) in &ours.slots {
+        for c in s.at("Components").data().arr() {
+            refs(c.at("Data"), &mut all);
+        }
+    }
+    let missing: Vec<&String> = all
+        .iter()
+        .filter(|id| !ours.ids.contains_key(*id))
+        .collect();
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+#[test]
+fn no_humanoid_no_setup() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = humanoid();
+    let mut d = derived(&model);
+    // a rig without arms doesn't map
+    if let Some(a) = d.model.as_mut().and_then(|m| m.armature.as_mut()) {
+        a.bones
+            .retain(|b| !b.name.contains("Arm") && !b.name.starts_with("Hand"));
+    }
+    let (ours, warnings) = write(&model, &d, dir.path());
+    assert_eq!(warnings, ["warn-resonite-no-humanoid"]);
+    assert!(ours.components(&ours.slots[0].1).is_empty());
+    assert!(ours.slots.iter().all(|(p, _)| !p.contains("Proxy")));
+}
+
+#[allow(dead_code)]
+fn q(v: &[f32]) -> Q {
+    [v[0], v[1], v[2], v[3]]
+}
+
+/// `VRIKAvatar` links the proxies (pose node and target), the VRIK solver fields it drives and the colliders it
+/// switches. Left empty, its start-up fails on load and Resonite disables it: the avatar stays in its rest pose when
+/// worn (found in the live test of task 038). Every link the creator fills points at the same place in ours.
+#[test]
+fn vrik_avatar_links_match_the_creators() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = humanoid();
+    let (ours, _) = write(&model, &derived(&model), dir.path());
+    let theirs = Item::of(&fixture("humanoid-creator.resonitepackage"));
+    // a link's target with the root's name and the creator's `CenteredRoot` (our `Model`) made the same
+    let place = |item: &Item, id: &str| -> String {
+        let root = &item.slots[0].0;
+        match item.ids.get(id) {
+            None => "outside".into(),
+            Some(p) => p
+                .strip_prefix(root.as_str())
+                .unwrap_or(p)
+                .replace("/CenteredRoot", "/Model"),
+        }
+    };
+    let links = |item: &Item| -> BTreeMap<String, Vec<String>> {
+        let c = item.component(&item.slots[0].1, "VRIKAvatar");
+        let Bson::Object(members) = c else {
+            panic!("VRIKAvatar is not a document")
+        };
+        members
+            .iter()
+            .filter(|(k, _)| k.starts_with('_') || k == "IK")
+            .filter_map(|(k, m)| {
+                let targets = match m.get("Data")? {
+                    Bson::String(id) => vec![place(item, id)],
+                    Bson::Array(list) => list
+                        .iter()
+                        .filter_map(|e| match e.get("Data") {
+                            Some(Bson::String(id)) => Some(place(item, id)),
+                            _ => None,
+                        })
+                        .collect(),
+                    Bson::Null => vec!["null".into()],
+                    _ => return None,
+                };
+                Some((k.clone(), targets))
+            })
+            .collect()
+    };
+    let (a, b) = (links(&ours), links(&theirs));
+    assert!(b.len() > 50, "the creator's VRIKAvatar links: {b:?}");
+    assert_eq!(b["_leftHandProxy"], ["/Left Hand Proxy/Target"]);
+    assert_eq!(b["_rigCollidersEnabledStates"].len(), 15);
+    let mut wrong = Vec::new();
+    for (k, want) in &b {
+        if a.get(k) != Some(want) {
+            wrong.push(format!("{k}: ours {:?}, creator {want:?}", a.get(k)));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "VRIKAvatar links differ:\n{}",
+        wrong.join("\n")
+    );
+}
+
+/// VRIK is saved started, with the solver state its start-up computes from the rest pose: a VRIK saved without it
+/// is not started on equip and the worn avatar stays in its rest pose (live test of task 038). Every start-up value
+/// is the creator's; the targets VRIKAvatar drives every frame (pelvis, chest goal, feet) are left out, the
+/// creator saved them in world space, and the hands' positions as its solver left them.
+#[test]
+fn vrik_starts_like_the_creators() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = humanoid();
+    let (ours, _) = write(&model, &derived(&model), dir.path());
+    let theirs = Item::of(&fixture("humanoid-creator.resonitepackage"));
+    let vrik = |item: &Item| item.component(&item.slots[0].1, "VRIK").clone();
+    let (a, b) = (vrik(&ours), vrik(&theirs));
+    let at = |c: &Bson, path: &str| -> Bson {
+        let mut cur = c;
+        for p in path.split('.') {
+            cur = cur.at(p);
+        }
+        cur.data().clone()
+    };
+    let mut paths = vec![
+        "componentInitiated".to_owned(),
+        "Solver._initiated".into(),
+        "Solver.spine.Initiated".into(),
+        "Solver.spine.IKPositionHead".into(),
+        "Solver.spine.IKRotationHead".into(),
+        "Solver.spine.headHeight".into(),
+        "Solver.spine.anchorRelativeToHead".into(),
+        "Solver.spine.pelvisRelativeRotation".into(),
+        "Solver.spine.chestRelativeRotation".into(),
+        "Solver.spine.chestForward".into(),
+        "Solver.spine.pelvisForward".into(),
+    ];
+    for arm in ["leftArm", "rightArm"] {
+        for m in [
+            "Initiated",
+            "IKRotation",
+            "WristToPalmAxis",
+            "PalmToThumbAxis",
+            "chestForwardAxis",
+            "chestUpAxis",
+            "forearmTwistAxis",
+            "forearmAxis",
+            "axisRelativeToUpperArm",
+            "axisRelativeToHand",
+        ] {
+            paths.push(format!("Solver.{arm}.{m}"));
+        }
+    }
+    for leg in ["leftLeg", "rightLeg"] {
+        paths.push(format!("Solver.{leg}.Initiated"));
+        paths.push(format!("Solver.{leg}.CalfBendNormal"));
+    }
+    for step in ["_leftFootstep", "_rightFootstep"] {
+        for m in ["_initialized", "footRelativeToRoot", "footGroundHeight"] {
+            paths.push(format!("Solver.locomotion.{step}.{m}"));
+        }
+    }
+    let mut wrong = Vec::new();
+    for p in &paths {
+        let (x, y) = (at(&a, p), at(&b, p));
+        let same = match (&x, &y) {
+            (Bson::Array(_), Bson::Array(_)) => {
+                let raw =
+                    |v: &Bson| -> Vec<f32> { v.arr().iter().map(|n| num(n) as f32).collect() };
+                let (fx, fy) = (raw(&x), raw(&y));
+                // a rotation and its negation are the same rotation
+                let neg: Vec<f32> = fy.iter().map(|v| -v).collect();
+                close(&fx, &fy, 2e-3) || (fx.len() == 4 && close(&fx, &neg, 2e-3))
+            }
+            (Bson::Double(_), Bson::Double(_)) => (num(&x) - num(&y)).abs() < 2e-3,
+            _ => x == y,
+        };
+        if !same {
+            wrong.push(format!(
+                "{p}: ours {}, creator {}",
+                x.to_json(),
+                y.to_json()
+            ));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "VRIK start-up differs:\n{}",
+        wrong.join("\n")
+    );
+}

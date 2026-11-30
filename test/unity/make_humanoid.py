@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Test-only: builds a small humanoid avatar for the Unity import checks (test/unity, doc/testing/unity.md).
 
-args: {"dir": <output folder>, "reference": false}
+args: {"dir": <output folder>, "reference": false, "fingers": false}
 Scene: Armature "Armature" in a T-pose (Hips > Spine > Chest > Neck > Head > Eye.L/R, Shoulder/UpperArm/LowerArm/
 Hand per side, UpperLeg/LowerLeg/Foot/Toes per side, a tail chain Tail > Tail.001 > Tail.002 below Hips), facing -Y; mesh "Body" (one box per bone, each fully
 weighted to its bone, material "Body") with shape keys "vrc.v_aa" and "Blink"; mesh "Hat" on the Head bone
@@ -10,6 +10,8 @@ Without "reference" (the import check's avatar, tasks 028 / 019) also: a UV map 
 projection, so the UV discard layer is UV1 and the textures don't sample it), the key "Smile" on Body, and a mesh "Tail" (material "Tail") on the Tail bone, named like the bone (the FBX renames it, task 019).
 With "reference" (task 036, the Unity reference avatar) instead: the 15 VRChat viseme keys "vrc.v_<code>" in descriptor order (instead of the lone "vrc.v_aa"), "LookUp",
 "LookDown", "Smile" and "Cheeks" on Body, and a mesh "Glasses" on the Head bone (material "Glasses").
+With "fingers" (task 038, the Resonite Avatar Creator reference): three bones per finger below each hand
+(Thumb1.L ... Little3.R), each with its box on Body.
 """
 import os
 
@@ -51,6 +53,26 @@ REFERENCE_BONES = [
     ("Tail.001", (0, 0.2, 0.9), (0, 0.32, 0.85), "Tail"),
     ("Tail.002", (0, 0.32, 0.85), (0, 0.44, 0.8), "Tail.001"),
 ]
+def finger_bones():
+    """Three phalanges per finger, the hand pointing along +-X, fingers spread along Y, the thumb forward (-Y)."""
+    out = []
+    for s, x in (("L", 1), ("R", -1)):
+        for i, finger in enumerate(("Index", "Middle", "Ring", "Little")):
+            y = -0.03 + 0.02 * i
+            start = 0.75
+            for n, length in enumerate((0.035, 0.025, 0.02), start=1):
+                parent = f"Hand.{s}" if n == 1 else f"{finger}{n - 1}.{s}"
+                out.append((f"{finger}{n}.{s}", (start * x, y, 1.42), ((start + length) * x, y, 1.42), parent))
+                start += length
+        head = (0.67 * x, -0.04, 1.41)
+        for n, length in enumerate((0.03, 0.025, 0.02), start=1):
+            parent = f"Hand.{s}" if n == 1 else f"Thumb{n - 1}.{s}"
+            tail = (head[0] + 0.5 * length * x, head[1] - 0.85 * length, head[2])
+            out.append((f"Thumb{n}.{s}", head, tail, parent))
+            head = tail
+    return out
+
+
 VISEMES = ["sil", "pp", "ff", "th", "dd", "kk", "ch", "ss", "nn", "rr", "aa", "e", "ih", "oh", "ou"]
 
 
@@ -64,7 +86,7 @@ def box(lo, hi):
 def main(args):
     out = args["dir"]
     reference = bool(args.get("reference"))
-    bones = BONES + REFERENCE_BONES
+    bones = BONES + REFERENCE_BONES + (finger_bones() if args.get("fingers") else [])
     os.makedirs(out, exist_ok=True)
     bpy.ops.wm.read_homefile(use_empty=True)
     scene = bpy.context.scene
@@ -83,10 +105,10 @@ def main(args):
     bpy.ops.object.mode_set(mode="OBJECT")
 
     verts, faces, groups = [], [], []
-    pad = 0.03
     for name, head, tail, _ in bones:
         if name.startswith("Eye"):
             continue
+        pad = 0.008 if name.startswith(("Thumb", "Index", "Middle", "Ring", "Little")) else 0.03
         lo = [min(a, b) - pad for a, b in zip(head, tail)]
         hi = [max(a, b) + pad for a, b in zip(head, tail)]
         v, f = box(lo, hi)
