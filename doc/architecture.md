@@ -80,6 +80,10 @@ The UI is split so the layout and the look can be redone later without touching 
 - `generate.rs`: the same seam for the generation step (`Generator`, `GenerateRequest` / `GenerateResult`;
   `CoreGenerator` runs `avipack_core::generate::run`, `StubGenerator` is the test fake that writes stand-in files).
   `AppState::job` holds either step (`JobOutput`); `finish_build` saves the export's counts into `derived.json`.
+- `update.rs`: the same seam for the updater (`UpdateService`: check, download with progress, install; `CoreUpdates`
+  runs `avipack_core::update`, `StubUpdates` is the test fake with no network). `AppState::updates` keeps the last
+  check, the found release and its own `Job` (apart from `AppState::job`, so a check never blocks the project's
+  step); `AppState::poll_updates` runs the check on start once and takes the job's result each frame.
 - `inputs.rs` (input roles from extensions / Unity project folders, `inputs.json` records) and `settings.rs`
   (`settings.json`, keeping fields it doesn't know) are not UI; they stay in the app crate until another
   crate needs them, then move to `avipack-core`.
@@ -87,7 +91,7 @@ The UI is split so the layout and the look can be redone later without touching 
   subjects) by tests next to their use.
 - `views/`: `top_bar` (app name, project menu, Make for chips, Settings), `project_tabs`, `start` (cards),
   `input_section`, `setup_nav` (setup list and badges), `config/` (the editors), `validation`, `build`,
-  `results` (the result boxes of Validation), `messages` (the drawer), `job_status`, `job_question`, `dialogs` (the project menu's), `settings`.
+  `results` (the result boxes of Validation), `messages` (the drawer), `job_status`, `job_question`, `dialogs` (the project menu's), `update_dialog` (release notes, install), `settings`.
 - `views/config/`: the config editors, one module per part of the setup list (`variants` is Meshes & variants, with
   the functions that map it onto the data model). Each frame the view edits a copy of the
   `AvatarConfig` and hands it back through `AppState::set_config` when it changed (that saves `avatar.json`);

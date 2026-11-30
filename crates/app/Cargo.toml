@@ -20,4 +20,5 @@ serde_json = "1.0.154"
 [dev-dependencies]
 egui_kittest = { version = "0.37", features = ["wgpu"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+semver = "1.0.28"
 tempfile = "3.27.0"
