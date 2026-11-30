@@ -1,6 +1,6 @@
 # platform mapping
 How VRChat features are converted for Resonite. These are our own rules, meant to be adjusted.
-Resonite type and field names were read live through ResoniteLink (Resonite 2026.11.25.1420, ResoniteLink 0.13.1.0). The formulas are starting values: tune them by testing.
+Resonite type and field names were read live through ResoniteLink (Resonite 2026.11.25.1420, ResoniteLink 0.13.1.0; reference updated in 2026.11.26.1331). The formulas are starting values: tune them by testing.
 Type names below are short; in the package they are `[FrooxEngine]FrooxEngine.<Name>`.
 
 ## variants
@@ -28,6 +28,19 @@ One VRChat PhysBone (one chain root) becomes one `DynamicBoneChain` on the same 
 | Curves on Pull/Spring/Stiffness/Radius | none on the chain; per-bone `RadiusModifier` for Radius | other curves: the value at the chain start is used; warning in the UI |
 | Gravity Falloff, Immobile, limits (angle, hinge, polar), posing | none | dropped; warning in the UI |
 
+Built (task 023, `avipack_core::resonite::bones`; starting values, to tune in Resonite):
+- the chain sits on the root bone; `Bones` are the bones below it, depth first (branches included), without the
+  root, as in the reference (the root stays put, its children swing). A root with no bone below it (a single breast
+  bone) gets its chain on its parent bone with the root as the only bone. `OrigPosition` / `OrigRotation` are the
+  bone slot's rest transform
+- `Gravity = (0, -Gravity * 9.81, 0)` (`bones::GRAVITY_SCALE`: PhysBone gravity 1 = one earth gravity);
+  `InertiaForce` 2 as in the reference; the radius in metres (the export is in metres at scale 1)
+- colliders: one `DynamicBoneSphereCollider` per sphere, shared by every chain that names the collider. On the bone
+  slot itself without an offset, else on a child slot named after the collider at the offset (the offset is taken
+  in the bone slot's local axes as given; whether those match Unity's bone axes is to check). Capsule: spheres of
+  the capsule's radius along its Y axis, from end cap centre to end cap centre (`height` counts the caps), at most
+  one radius apart. Plane: left out (`warn-resonite-collider-plane`); an unknown collider or bone: warnings
+
 ## toggles
 Toggles and sliders excluded for a platform (doc/config.md, excluding toggles) are not converted: only their start state is baked in.
 
@@ -41,8 +54,42 @@ In Resonite a toggle is a menu item that flips a bool, and drivers that follow t
     - shape key -> `DynamicBlendShapeDriver` (matches blendshapes **by name**, so dropped zero-delta keys don't shift anything), its value driven by `BooleanValueDriver<float>` (FalseValue 0, TrueValue 1)
     - material swap on one slot -> `AssetMultiplexer<Material>` on `Materials[i]`, or `MaterialSet` for the whole list
     - several targets from one state -> `ValueMultiDriver<T>`
-- exclusive groups (one of several outfits) -> `BooleanSwitcher` (ActiveIndex)
+- exclusive groups (one of several outfits) -> an index field with an equality driver per item (built below)
 - UV tile discard (Poiyomi) -> Resonite has no tile discard; the hidden part is hidden with its shape key or by turning off its mesh
+
+Built (task 023, `avipack_core::resonite::toggles`), following the reference package:
+- slots `Context menu` (`ContextMenuItemSource` labelled with the avatar's name, `ContextMenuSubmenu` on itself,
+  `RootContextMenuItem`) and `Toggle logic` under the package root. A toggle's `menu` (`a/b` nests) is a submenu:
+  a child slot with `ContextMenuItemSource` + `ContextMenuSubmenu`; a shape key toggle / slider without a menu uses
+  the key's Blender section. Label: the toggle's, else the key name without `_off` / `_on` / `_toggle`
+- state `ValueField<bool>` on the item slot (no dynamic variables yet), `ButtonToggle` on it
+- one target per action: a driver in `Toggle logic` and a `ValueCopy<bool>` from the state to the driver's `State`
+  (the reference's way; `ValueMultiDriver` is not used). Mesh: `BooleanValueDriver<bool>` on the slot's `Active`
+  (the slot starts as the start state gives). Shape key: one `DynamicBlendShapeDriver` per mesh listing every key
+  a toggle or slider drives (its `_drive` the renderer's `BlendShapeWeights` element of that name), and a
+  `BooleanValueDriver<float>` (off / on values) on that entry's `Value`
+- a field is driven once: a second toggle on the same mesh or key leaves it alone (`warn-resonite-driven-twice`); a
+  key the mesh doesn't have is left out (`warn-resonite-key-missing`); a toggle with nothing left to drive (all its
+  meshes removed in the variant) is not in the menu. In a variant the start states are the variant's
+  (`AvatarConfig::starts_on`), actions on a replaced mesh act on its clone
+- state colour: the item is red while off and green while on, a `BooleanValueDriver<colorX>` on its
+  `ContextMenuItemSource.Color` with a `ValueCopy<bool>` from the state, both on the item slot (asked for after the
+  first try in Resonite: no other sign of the state). Sliders stay orange
+- menu size: a menu with more than 8 entries (items and submenus, `toggles::MAX_ENTRIES`) is split into pages, submenus
+  "<menu> (1/n)" of 8 entries each, paged again when there are more than 8 pages (the default rules gave Example 39
+  items in one list)
+- exclusive groups (not `BooleanSwitcher`, which drives a list of bools from an index and has no "none"): a
+  `ValueField<int>` in `Toggle logic` holds the index of the member that is on (-1 none; the first member that starts
+  on). Each member keeps its `ValueField<bool>` state and drivers; a `ValueEqualityDriver<int>` (group == its index)
+  drives that state, and its button is `ButtonValueSet<int>` (sets the group to its index) whose `SetValue` a
+  `BooleanValueDriver<int>` turns to -1 while it is on, so a second press turns it off, as a VRCFury toggle does
+- material swap: an `AssetMultiplexer<Material>` in `Toggle logic` drives the renderer's `Materials` element
+  (`Assets` = the slot's own material, the swap material; a material only a swap uses is added to `Assets/Materials`),
+  its `Index` from a `BooleanValueDriver<int>` (0 / 1) with a `ValueCopy<bool>` from the state. A slot the mesh
+  doesn't have or a material the model doesn't have: left out (`warn-resonite-material-swap`); one slot swapped by
+  two toggles: `warn-resonite-driven-twice`
+- checked in Resonite 2026.11.26.1331 (2026-11-30) on the reference item: the hats are exclusive (a second press turns
+  the hat off), the swap switches the material, the colours follow the state
 
 ## sliders
 A VRChat radial (float parameter 0-1) becomes a Resonite cycling value: each press steps the value, and after the max it wraps back to the min.
@@ -50,6 +97,10 @@ A VRChat radial (float parameter 0-1) becomes a Resonite cycling value: each pre
 - menu item with `ButtonValueShift<float>` (Delta = step, Min 0, Max 1, WrapAround true), or `ButtonValueCycle<float>` with the explicit list of values
 - step size per slider, set in the UI, default 0.1 over 0-1 (11 values)
 - the value drives the same blendshape (through `DynamicBlendShapeDriver`) or material property as in Unity; a non-linear Unity curve goes through `ValueGradientDriver<float>`
+
+Built (task 023): `ValueField<float>` (start value) + `ButtonValueShift<float>` (Delta = the slider's step, a step
+outside (0, 1] is 0.1; Min 0, Max 1, WrapAround, MaxIsExclusive false) on the item slot, and a `ValueCopy<float>`
+from it to the shape key's `DynamicBlendShapeDriver` value, as in the reference.
 
 ## materials
 One material per slot in both platforms. The Resonite shader is chosen by the user, per material or for all.
@@ -78,6 +129,26 @@ Texture fields per shader:
 Textures are `StaticTexture2D` providers; normal maps set `IsNormalMap = true`. The packed layouts of these files (which
 channel holds what, PBS Specular's conversion from metallic) are in generation.md, texture repacking. Normal maps are
 OpenGL (Y+), as in Unity.
+
+Built (task 023, `avipack_core::resonite::materials`):
+- blend (`materials::Blend::of`): no alpha in the base colour file (`OutputFile::alpha_used`) is opaque. With alpha,
+  the Unity project's Poiyomi material decides when there is one (`_Mode` 0 opaque, 1 cutout, 9 trans clipping
+  as cutout, the rest transparent). Else transparent only for Blender's blended render methods (`BLENDED`, legacy
+  `BLEND`) **and** an alpha that is really in between (at least 10 % of the pixels between 0.1 and 0.9,
+  `materials::Alpha`); everything else is cutout (`AlphaClip` / `AlphaCutoff` 0.5). Found on the first try in
+  Resonite (2026-11-30): Blender's default render method is blended, so Example's head and body (alpha 0 / 1 except
+  at edges) came out alpha-blended; with culling off (Blender's default, below) the back faces showed through the
+  front ones and the textures looked scrambled
+- culling: Blender's backface culling is off by default, so most materials come out double-sided (`Culling = Off`);
+  correct, only more expensive. A per-material setting may follow
+- tints white; emission colour white when there is an emission map, else the type's default (black)
+- Xiexe: `Metallic` and `Glossiness` 1 when there is a metallic map (Xiexe multiplies the map by them; 0, the
+  default, would cancel it), else 0. An outline mask turns outlines on (`Outline = Lit`, width 0.3, black, the
+  reference's values), as Poiyomi's outline section is turned on by its mask (018). `ShadowRamp` is the app's own
+  ramp (resonite_package.md, components)
+- PBS Metallic: `Metallic` 0 / `Smoothness` 0.25 left at their defaults (Unity's Standard shader uses the map instead
+  when one is set; to check that Resonite does the same). PBS Specular: `SpecularColor` white with a specular map
+  (the map holds the colour), else 0.2 gray (Unity's default)
 
 ## mesh
 Per mesh slot in the package:

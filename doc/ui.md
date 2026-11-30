@@ -188,7 +188,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   Resonite package name and triangles (platform-specific removals of left-out toggles counted). The rank (task 020,
   generation.md, performance rank) is coloured by how good it is, followed by "set by <stat> (<value>)" for the
   stats that set it; its ⓘ lists every stat with its value and rank, `≈` before estimated values. Resonite menu
-  items say "not worked out yet" (023). Textures: the
+  items are the toggles and sliders the package gets (`resonite::toggles::menu_items`, the writer's own rule, task
+  023). Textures: the
   source in plain words and per shader every slot (filled with a thumbnail of its source map, empty ones struck
   through), plus the maps the shader has no slot for
 - **build**: a placeholder that lists the files the targets and variants give, the default output folder and a

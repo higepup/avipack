@@ -1,5 +1,5 @@
 # 023 resonite components: materials, toggles, bones
-status: todo
+status: done
 depends: 013, 014, 022
 
 ## goal

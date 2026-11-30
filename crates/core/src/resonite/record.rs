@@ -10,7 +10,7 @@
 use super::bson::{Doc, Value};
 
 /// The Resonite version whose format the tree follows (the reference package's).
-pub const RESONITE_VERSION: &str = "2026.11.25.1420";
+pub const RESONITE_VERSION: &str = "2026.11.26.1331";
 
 /// `FeatureFlags` as the reference writes them.
 const FEATURE_FLAGS: &[&str] = &[
@@ -26,8 +26,11 @@ const FEATURE_FLAGS: &[&str] = &[
     "RESONITE_LINK",
 ];
 
+/// Types written with a version above 0 (`TypeVersions`), as in the reference package.
+const TYPE_VERSIONS: &[(&str, i32)] = &[("[FrooxEngine]FrooxEngine.XiexeToonMaterial", 2)];
+
 /// A slot of the tree.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SlotId(usize);
 
 /// IDs of a slot's own members.
@@ -177,6 +180,35 @@ impl Tree {
         self.slots[slot.0].active = active;
     }
 
+    pub fn active(&self, slot: SlotId) -> bool {
+        self.slots[slot.0].active
+    }
+
+    /// The slot's local position, rotation and scale.
+    pub fn transform(&self, slot: SlotId) -> ([f32; 3], [f32; 4], [f32; 3]) {
+        let s = &self.slots[slot.0];
+        (s.position, s.rotation, s.scale)
+    }
+
+    /// The slot's name.
+    pub fn name(&self, slot: SlotId) -> &str {
+        &self.slots[slot.0].name
+    }
+
+    /// The slot's children, in order.
+    pub fn children(&self, slot: SlotId) -> Vec<SlotId> {
+        self.slots[slot.0]
+            .children
+            .iter()
+            .map(|c| SlotId(*c))
+            .collect()
+    }
+
+    /// The full type names used so far (`Types`).
+    pub fn types(&self) -> &[String] {
+        &self.types
+    }
+
     /// Starts a component of `type_name` (short, `StaticMesh`, or a full `[Assembly]Namespace.Type`) on `slot`.
     pub fn component(&mut self, slot: SlotId, type_name: &str) -> ComponentBuilder<'_> {
         let full = if type_name.starts_with('[') {
@@ -230,7 +262,15 @@ impl Tree {
                 "Types",
                 Value::Array(self.types.iter().map(|t| Value::str(t.as_str())).collect()),
             )
-            .with("TypeVersions", Doc::new())
+            .with("TypeVersions", {
+                let mut v = Doc::new();
+                for (ty, version) in TYPE_VERSIONS {
+                    if self.types.iter().any(|t| t == ty) {
+                        v.push(*ty, *version);
+                    }
+                }
+                v
+            })
             .with("Object", self.slot_doc(0))
             .with("Assets", Value::Array(Vec::new()))
     }
@@ -319,6 +359,62 @@ impl ComponentBuilder<'_> {
         self.data.push(format!("{name}-ID"), id.as_str());
         self.ids.members.push((name.to_owned(), id));
         self
+    }
+
+    /// A list of sync objects (`DynamicBlendShapeDriver.BlendShapes`, `DynamicBoneChain.Bones`): every element
+    /// gets its own ID and its members their `{"ID", "Data"}`. Returns per element the member name -> ID pairs.
+    pub fn sync_list(
+        &mut self,
+        name: &str,
+        items: Vec<Vec<(&str, Value)>>,
+    ) -> Vec<Vec<(String, String)>> {
+        let list_id = self.tree.id();
+        let mut out = Vec::with_capacity(items.len());
+        let mut elements = Vec::with_capacity(items.len());
+        for members in items {
+            let (doc, ids) = self.sync_doc(members);
+            elements.push(Value::Document(doc));
+            out.push(ids);
+        }
+        self.data.push(
+            name,
+            Doc::new()
+                .with("ID", list_id.as_str())
+                .with("Data", Value::Array(elements)),
+        );
+        self.ids.members.push((name.to_owned(), list_id));
+        out
+    }
+
+    /// A nested sync object (`DynamicBoneChain.GravitySpace`): its own ID, then its members.
+    pub fn sync_object(&mut self, name: &str, members: Vec<(&str, Value)>) -> &mut Self {
+        let (doc, _) = self.sync_doc(members);
+        let id = doc.get("ID").and_then(|v| match v {
+            Value::String(s) => Some(s.clone()),
+            _ => None,
+        });
+        self.data.push(name, doc);
+        if let Some(id) = id {
+            self.ids.members.push((name.to_owned(), id));
+        }
+        self
+    }
+
+    fn sync_doc(&mut self, members: Vec<(&str, Value)>) -> (Doc, Vec<(String, String)>) {
+        let mut doc = Doc::new();
+        doc.push("ID", self.tree.id());
+        let mut ids = Vec::with_capacity(members.len());
+        for (n, v) in members {
+            let (id, m) = self.tree.member(v);
+            doc.push(n, m);
+            ids.push((n.to_owned(), id));
+        }
+        (doc, ids)
+    }
+
+    /// A (sync) delegate without a target: `{"ID", "Data": {"Target": null}}`.
+    pub fn delegate(&mut self, name: &str) -> &mut Self {
+        self.value(name, Doc::new().with("Target", Value::Null))
     }
 
     /// A fresh ID from the tree (for nested sync objects a caller assembles itself).

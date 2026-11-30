@@ -1,20 +1,26 @@
-//! Dev tool: builds `.resonitepackage` files from a model for the in-Resonite check (task 022).
+//! Dev tool: builds `.resonitepackage` files from a model for the in-Resonite check (tasks 022, 023).
 //!
 //! ```text
 //! cargo run -p avipack-core --example resonite_test_package -- <model> <out dir> [--name <avatar>]
+//!     [--textures <file or folder>]... [--shader xiexe|metallic|specular] [--config <avatar.json>]
 //! ```
 //!
-//! Derives the model and exports its Resonite GLB like the app (005 / 006, in a temp folder; the model is only
-//! read), fills the config from the default rules (014) and writes the packages (022) into `<out dir>`. Prints
-//! each package with its meshes, shape keys and bones. Needs Blender 5.x (`AVIPACK_BLENDER` to pick one).
+//! Derives the model and the texture inputs like the app (Blender for the model; `.spp` files need Painter, plain
+//! images and folders don't), fills the config from the default rules (or reads `--config`), repacks the
+//! textures, exports the Resonite GLB (all in a temp folder; the inputs are only read) and writes the packages
+//! into `<out dir>`. Prints each package with its meshes, menu items and warnings. Needs Blender 5.x
+//! (`AVIPACK_BLENDER` to pick one).
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
-use avipack_core::derived::DerivedData;
-use avipack_core::model::{self, export};
+use avipack_core::config::{AvatarConfig, ResoniteShader};
+use avipack_core::derive;
+use avipack_core::model::export;
 use avipack_core::resonite::{self, glb};
-use avipack_core::tools::blender::Blender;
-use avipack_core::tools::{RunOptions, SearchEnv, Support, Tool, discover};
+use avipack_core::textures::repack;
+use avipack_core::tools::RunOptions;
 
 type Error = Box<dyn std::error::Error>;
 
@@ -27,16 +33,32 @@ fn main() {
 
 fn run() -> Result<(), Error> {
     let mut args = std::env::args().skip(1);
-    let (mut input, mut out, mut name) = (None, None, None);
+    let (mut input, mut out, mut name, mut shader, mut config_path) =
+        (None, None, None, None, None);
+    let mut textures = Vec::new();
     while let Some(a) = args.next() {
         match a.as_str() {
             "--name" => name = Some(args.next().ok_or("--name needs a value")?),
+            "--textures" => {
+                textures.push(PathBuf::from(args.next().ok_or("--textures needs a path")?))
+            }
+            "--config" => {
+                config_path = Some(PathBuf::from(args.next().ok_or("--config needs a path")?))
+            }
+            "--shader" => {
+                shader = Some(match args.next().as_deref() {
+                    Some("xiexe") => ResoniteShader::XiexeToon,
+                    Some("metallic") => ResoniteShader::PbsMetallic,
+                    Some("specular") => ResoniteShader::PbsSpecular,
+                    _ => return Err("--shader is xiexe, metallic or specular".into()),
+                })
+            }
             _ if input.is_none() => input = Some(PathBuf::from(a)),
             _ if out.is_none() => out = Some(PathBuf::from(a)),
             _ => return Err(format!("unexpected argument {a}").into()),
         }
     }
-    let input = input.ok_or("usage: resonite_test_package <model> <out dir> [--name <avatar>]")?;
+    let input = input.ok_or("usage: resonite_test_package <model> <out dir> [options]")?;
     let out = out.ok_or("missing <out dir>")?;
     let name = name.unwrap_or_else(|| {
         input
@@ -44,108 +66,116 @@ fn run() -> Result<(), Error> {
             .map_or("Avatar".into(), |s| s.to_string_lossy().into_owned())
     });
 
-    let override_path = std::env::var_os("AVIPACK_BLENDER").map(PathBuf::from);
-    let exe = discover::discover(
-        Tool::Blender,
-        &SearchEnv::current(),
-        override_path.as_deref(),
-    )
-    .chosen()
-    .filter(|i| i.support == Support::Supported)
-    .map(|i| i.exe.clone())
-    .ok_or("no Blender 5.x found")?;
-    let blender = Blender::new(exe);
     let tmp = tempfile::tempdir()?;
-    let options = RunOptions::default();
-
-    let derive_dir = tmp.path().join("derive");
-    std::fs::create_dir_all(&derive_dir)?;
-    let derived_model = model::derive(&blender, &input, &derive_dir, &options)?.model;
-    let derived = DerivedData {
-        model: Some(derived_model.clone()),
-        ..DerivedData::default()
-    };
-    let config = avipack_core::rules::defaults(&name, &derived).config;
-
     let cache = tmp.path().join("cache");
+    std::fs::create_dir_all(&cache)?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    let outcome = derive::run(
+        &derive::Request {
+            model: Some(input.clone()),
+            textures,
+            unity_project: None,
+            targets: Default::default(),
+            avatar_name: name.clone(),
+            previous_inputs: Default::default(),
+            previous: None,
+            blender: std::env::var_os("AVIPACK_BLENDER").map(PathBuf::from),
+            painter: None,
+            painter_launch: None,
+            never_launch_painter: false,
+            confirm_painter: None,
+            cache_dir: cache.clone(),
+        },
+        &cancel,
+        &mut |_, step| eprintln!("derive: {step:?}"),
+    )?;
+    let derived = outcome.derived;
+    for w in &derived.warnings {
+        eprintln!("derive warning: {} {:?}", w.code, w.args);
+    }
+    let mut config: AvatarConfig = match &config_path {
+        Some(p) => serde_json::from_str(&std::fs::read_to_string(p)?)?,
+        None => avipack_core::rules::defaults(&name, &derived).config,
+    };
+    if let Some(s) = shader {
+        config.resonite.shader = s;
+    }
+
+    let plan = repack::plan(&derived, &config);
+    let repacked = repack::run(&plan, &repack::cache_dir(&cache), None, &mut |_| {})?;
+    for w in plan.warnings.iter().chain(&repacked.warnings) {
+        eprintln!("repack warning: {} {:?}", w.code, w.args);
+    }
+
+    let model = derived.model.as_ref().ok_or("no model derived")?;
+    let blender = derive::find_blender(
+        std::env::var_os("AVIPACK_BLENDER")
+            .map(PathBuf::from)
+            .as_deref(),
+    )?;
     let work = cache.join("work");
     std::fs::create_dir_all(&work)?;
-    let out_dir = export::export_dir(&cache);
-    let outcome = export::export(
+    let exported = export::export(
         &blender,
         &export::Request {
             model: &input,
-            derived: &derived_model,
+            derived: model,
             config: &config,
-            out_dir: &out_dir,
+            out_dir: &export::export_dir(&cache),
             targets: &[export::Target::Resonite],
         },
         &work,
-        &options,
+        &RunOptions::default(),
     )?;
-    for w in &outcome.warnings {
+    for w in &exported.warnings {
         eprintln!("export warning: {} {:?}", w.code, w.args);
     }
-    let glb_path = &outcome
+    let glb_path = &exported
         .file(export::Target::Resonite)
         .ok_or("no GLB written")?
         .path;
     let started = std::time::Instant::now();
     let time = resonite::package::iso_time(std::time::SystemTime::now());
-    let written = resonite::write_all(glb_path, &config, &out, &time)?;
-    eprintln!("written in {:?}", started.elapsed());
-
-    // where the time goes (doc/resonite_package.md, writer: templates or code)
-    let t = std::time::Instant::now();
-    let model = glb::Model::read(glb_path)?;
-    let read = t.elapsed();
-    let t = std::time::Instant::now();
-    let meshes: usize = model
-        .meshes
-        .iter()
-        .map(|m| resonite::meshx::encode(&m.mesh).len())
-        .sum();
-    let encode = t.elapsed();
-    let planned = resonite::plan(&config);
-    let t = std::time::Instant::now();
-    let built = resonite::build(
-        &model,
+    let written = resonite::write_all(
+        glb_path,
         &config,
-        &planned[0],
-        &mut resonite::PlaceholderMaterials,
-    );
-    let build = t.elapsed();
-    let t = std::time::Instant::now();
-    let bson = resonite::bson::encode(&built.builder.tree.to_doc()).len();
-    let tree = t.elapsed();
-    let t = std::time::Instant::now();
-    let main = resonite::package::data_tree(&built.builder.tree).len();
-    let tree_brotli = t.elapsed();
-    let reference = include_str!("../tests/fixtures/resonite/avipack-references.dump.txt");
-    let reference = &reference[..reference.find("\n# MeshX").unwrap_or(reference.len())];
-    let t = std::time::Instant::now();
-    let parsed: serde_json::Value = serde_json::from_str(reference)?;
-    let template = t.elapsed();
-    drop(parsed);
-    eprintln!(
-        "GLB read {read:?}; MeshX encode {encode:?} ({meshes} bytes); build (incl. MeshX) {build:?}; \
-         tree to BSON {tree:?} ({bson} bytes); tree to BSON + Brotli {tree_brotli:?} ({main} bytes); \
-         parsing the reference tree as a template {template:?} ({} bytes)",
-        reference.len()
-    );
-    for p in &written {
+        resonite::Sources {
+            derived: &derived,
+            repack: &repacked,
+        },
+        &out,
+        &time,
+        None,
+    )?;
+    eprintln!("written in {:?}", started.elapsed());
+    for w in &written.warnings {
+        eprintln!("package warning: {} {:?}", w.code, w.args);
+    }
+    for p in &written.paths {
         println!("{} ({} bytes)", p.display(), std::fs::metadata(p)?.len());
     }
-    for m in &model.meshes {
+    let glb_model = glb::Model::read(glb_path)?;
+    for m in &glb_model.meshes {
         println!(
-            "  mesh {}: {} vertices, {} triangles, {} submeshes, {} bones, {} shape keys",
+            "  mesh {}: {} triangles, {} submeshes, {} bones, {} shape keys",
             m.name,
-            m.mesh.vertex_count(),
             m.mesh.triangle_count(),
             m.mesh.submeshes.len(),
             m.mesh.bones.len(),
             m.mesh.blendshapes.len()
         );
     }
+    for p in resonite::plan(&config) {
+        println!(
+            "  {}: {} menu items",
+            p.file_name,
+            resonite::toggles::menu_items(&config, &derived, p.variant)
+        );
+    }
+    println!(
+        "  {} textures, {} PhysBone chains",
+        repacked.files.len(),
+        config.physbones.chains.len()
+    );
     Ok(())
 }

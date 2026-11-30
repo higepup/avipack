@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use resonite::{Bson, decode_data_tree, decode_meshx, read_package, sha256_hex};
 
-const RESONITE_VERSION: &str = "2026.11.25.1420";
+const RESONITE_VERSION: &str = "2026.11.26.1331";
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/resonite")

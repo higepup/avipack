@@ -10,7 +10,7 @@ reference package against it.
 
 | File | What |
 | --- | --- |
-| `avipack-references.resonitepackage` | exported by hand from **Resonite 2026.11.25.1420** (ResoniteLink 0.13.1.0) on 2026-11-28, 21.8 KB |
+| `avipack-references.resonitepackage` | exported by hand from **Resonite 2026.11.26.1331** (ResoniteLink 0.13.1.0) on 2026-11-30, 23.5 KB (first export: 2026.11.25.1420 on 2026-11-28, without the task 023 additions) |
 | `avipack-references.dump.txt` | the decoded main record as JSON (key order kept) and a summary of both meshes; regenerate with `UPDATE_RESONITE_DUMP=1 cargo test -p avipack-core --test resonite_reference` |
 | `source/avipack-references.ts` | the ResoniteLink script that built the item (run from the resolink-mcp project: copy it to `src/scripts/`, `npx tsx src/scripts/avipack-references.ts ws://localhost:<port> <texture folder>`; `--remove` deletes the slot) |
 | `source/make_textures.py` | writes the 64 px PNGs the script imports (byte-identical to the packed ones) |
@@ -27,6 +27,12 @@ The item is one root slot `Avipack References`:
 - `Context menu`: `RootContextMenuItem` > `ContextMenuItemSource` + `ContextMenuSubmenu`; items `Accessory`,
   `Chest shrink` (`ValueField<bool>` + `ButtonToggle`), `Belly bulge` (`ValueField<float>` +
   `ButtonValueShift<float>`, delta 0.1, 0-1, wrap around)
+- task 023 additions: `Model/Hat A`, `Model/Hat B` (the accessory mesh again) toggled as the exclusive group `Hats`
+  (submenu `Context menu/Hats`: per item `ValueField<bool>` + `ButtonValueSet<int>`; in `Toggle logic` a
+  `ValueField<int>`, per item `ValueEqualityDriver<int>`, `BooleanValueDriver<int>` on `SetValue`, `ValueCopy<bool>`,
+  `BooleanValueDriver<bool>` on the hat's `Active`), the toggle `Body swap` (`AssetMultiplexer<Material>` on Body's
+  `Materials[1]`, `BooleanValueDriver<int>` on its `Index`), and on every toggle item a `BooleanValueDriver<colorX>`
+  on the item's `Color` (red / green) with a `ValueCopy<bool>`
 - `Toggle logic`: `ValueCopy<bool>` -> `BooleanValueDriver<bool>` (Accessory slot `Active`), `ValueCopy<bool>`
   -> `BooleanValueDriver<float>` (blendshape driver value), `ValueCopy<float>` (slider -> blendshape driver value)
 
@@ -75,7 +81,7 @@ only), double (every `float` / `double` field and vector component; floats are w
 
 | Key | Content |
 | --- | --- |
-| `VersionNumber` | the Resonite version that wrote it (`"2026.11.25.1420"`) |
+| `VersionNumber` | the Resonite version that wrote it (`"2026.11.26.1331"`; the writer writes the reference's, `record::RESONITE_VERSION`) |
 | `FeatureFlags` | `{"ColorManagement": 0, "ResetGUID": 0, "ProtoFlux": 0, "TEXTURE_QUALITY": 0, "TypeManagement": 0, "ALIGNER_FILTERING": 0, "PhotonDust": 0, "Awwdio": 0, "NetCore": 0, "RESONITE_LINK": 0}` (int32 each); presumably which data upgrades are already applied, so they must be written as in the reference |
 | `Types` | array of the full type names used (`[FrooxEngine]FrooxEngine.SkinnedMeshRenderer`, `[FrooxEngine]FrooxEngine.ValueField<bool>`, …); components refer to them by index |
 | `TypeVersions` | type name -> int32 version for types above version 0 (here `XiexeToonMaterial: 2`) |
@@ -166,12 +172,14 @@ The renderer's `Bones` list maps the MeshX bone indices to slots (same order); `
 float per MeshX blendshape, in MeshX order.
 
 ## writer
-Code: `avipack_core::resonite` (task 022): `plan`, `build`, `write_all`; `glb` (reads the export's GLB), `meshx`,
+Code: `avipack_core::resonite` (task 022): `plan`, `build`, `build_avatar` (023), `write_all`; `glb` (reads the export's GLB), `meshx`,
 `record` (the tree, IDs), `bson`, `package` (ZIP, record, data tree). Tests: `crates/core/tests/resonite_writer.rs`
 (a GLB built in the test, written, decoded with the reader above and compared with its source; the structure
 compared with the reference package), `resonite_blender.rs` (a GLB from the real Blender export: bone heads and
 mesh bounds where Blender has them, bind poses the inverse of the bone slots). Dev tool:
-`cargo run -p avipack-core --example resonite_test_package -- <model> <out dir> [--name <avatar>]`.
+`cargo run -p avipack-core --example resonite_test_package -- <model> <out dir> [--name <avatar>] [--textures
+<file or folder>]... [--shader xiexe|metallic|specular] [--config <avatar.json>]` (derive, repack, export and
+write, like the app will).
 
 - **packages**: the base avatar `<avatar>.resonitepackage` and one per variant built for Resonite,
   `<avatar>-<variant>.resonitepackage` (root slot and record named `<avatar> (<variant>)`); nothing when Resonite is
@@ -179,8 +187,8 @@ mesh bounds where Blender has them, bind poses the inverse of the bone slots). D
   removals and meshes a left-out toggle hides at start); a clone's slot is active when `clone_shown`; shape keys a
   left-out toggle bakes are the renderer's start `BlendShapeWeights`
 - **hierarchy**, as in the reference: root > `Assets` > `Textures` (one slot per `StaticTexture2D`), `Materials`
-  (one slot per glTF material, a white `PBS_Metallic` placeholder until task 023; a submesh without material uses
-  `Default`); root > `Model` > the armature node (the joints' ancestors and the joints, local rest TRS) and one slot
+  (one slot per glTF material, see components below; a submesh without material uses `Default`, a white
+  `PBS_Metallic`); root > `Model` > the armature node (the joints' ancestors and the joints, local rest TRS) and one slot
   per mesh (`StaticMesh` + `SkinnedMeshRenderer`, `Bones` the joint slots in skin order, one material per submesh).
   A mesh without skin (a plain child of the armature) gets a renderer without bones and a MeshX without bone
   bindings. Every member of these components is written, in the reference's order (the test compares the keys).
@@ -204,3 +212,31 @@ mesh bounds where Blender has them, bind poses the inverse of the bone slots). D
   can't be meaningfully faster, and code keeps every member typed and the IDs in one place
 - **still to check in Resonite** (task 022's done-when, then 029): that the package loads with the bones and
   shape keys working, that the placeholder `ownerId` is accepted, that the members left at their defaults load
+
+### components (task 023)
+`build_avatar` = `build` with `materials::RepackMaterials`, then `toggles` and `bones` (rules in mapping.md). Every
+component type written is in the reference package, with every member in the reference's order and its default
+unless set; `resonite_writer.rs` checks the members at every level (nested sync objects and list elements too) and
+the wiring by ID. `write_all(glb, config, Sources { derived, repack }, out, time, cancel)` returns the paths and the
+writer's warnings (`warn-resonite-*`, `locales/en/resonite.ftl`, Resonite-only in `targets::RESONITE_WARNINGS`).
+- **materials**: one per material, the shader from `resonite.materialShaders` / `resonite.shader` (the repack
+  result's when it has the material). Textures: one `StaticTexture2D` per repacked file (shared files once), named
+  after the file, `sRGB` for colour layouts (`Layout::srgb`), else `Linear`, `IsNormalMap` for the normal map, PNG
+  bytes unchanged. Xiexe's `ShadowRamp`: the reference points it at Resonite's default ramp, a component in the
+  top-level `Assets` list holding a texture Resonite made; the writer makes its own similar ramp
+  (`materials::shadow_ramp_png`, 256 x 16 gray, dark half 0.5, soft edge, up to white; clamped, uncompressed) as a
+  slot under `Assets/Textures`, so no Resonite asset is shipped
+- **TypeVersions**: `XiexeToonMaterial: 2` whenever the type is written (record::TYPE_VERSIONS)
+- **toggles**: `Context menu` and `Toggle logic` slots under the root as in the reference (not on the avatar root
+  slot itself); the root item is labelled with the avatar's name
+- **dynamic bones**: on the bone slots; colliders with an offset or several spheres get child slots of the bone
+- exclusive groups, material swaps and the item colours: added to the reference item and exported again
+  (2026-11-30); built as in mapping.md, toggles
+- **checked in Resonite** (2026-11-30): task 029's live check (2026.11.25.1420) of a test package: every toggle,
+  slider, material and the dynamic bone chain as written. The reference item's groups, swap and colours by hand in
+  2026.11.26.1331. A package written for 2026.11.25.1420 (Example) loads in 2026.11.26.1331, so a package for an
+  older version still loads (the newer Resonite upgraded nothing visible)
+- **meshes** (checked 2026-11-30, a test in the world through ResoniteLink): Resonite's front faces follow Unity's
+  rule (`(p1 - p0) x (p2 - p0)` along the normal) and V runs up, as the writer converts from glTF; Example's MeshX
+  has every triangle wound with its normals, outward normals, and bone slot x bind pose = the renderer's transform
+  for every bone. What looked like flipped culling and scrambled textures was alpha blending (mapping.md, materials)

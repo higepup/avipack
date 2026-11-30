@@ -21,7 +21,7 @@ fn dump_of_the_reference_package() {
     let json = resonite::dump::dump(&reference()).unwrap();
     let v: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(v["name"], "Avipack References");
-    assert_eq!(v["versionNumber"], "2026.11.25.1420");
+    assert_eq!(v["versionNumber"], "2026.11.26.1331");
     assert_eq!(v["tree"]["Name"]["Data"], "Avipack References");
     assert!(
         v["types"]
@@ -64,8 +64,8 @@ fn check_script_self_test() {
     );
     let v: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
     assert_eq!(v["failures"], 0);
-    assert_eq!(v["slots"], 39);
-    assert_eq!(v["meshes"], 2);
+    assert_eq!(v["slots"], 45);
+    assert_eq!(v["meshes"], 4);
     assert_eq!(v["materials"], 6);
     assert_eq!(v["textures"], 14);
     assert_eq!(v["dynamicBones"], 1);
@@ -74,7 +74,9 @@ fn check_script_self_test() {
         serde_json::json!([
             {"label": "Accessory", "type": "bool"},
             {"label": "Chest shrink", "type": "bool"},
-            {"label": "Belly bulge", "type": "float"}
+            {"label": "Belly bulge", "type": "float"},
+            {"label": "Body swap", "type": "bool"},
+            {"label": "Hat A", "type": "int"}
         ])
     );
 }
