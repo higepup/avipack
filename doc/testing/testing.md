@@ -13,3 +13,5 @@ MCP is only used here, in dev testing. The app itself never uses MCP.
   and can change between sessions (51823 earlier, 37279 on 2026-11-29): ask the user, never assume it
 # unity import checks
 Workflow files, the report shape and how to run them: [unity.md](unity.md).
+# resonite checks
+Loading a package in the running Resonite, the report and how to run it: [resonite.md](resonite.md).

@@ -1,5 +1,5 @@
 # 029 resonite MCP test workflow
-status: todo
+status: done
 depends: 022
 
 ## goal

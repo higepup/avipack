@@ -2,8 +2,8 @@
 What the Poiyomi material writer (task 018) and the prefab writer (019) must write, copied from files Unity 2022.3.22
 wrote itself (task 036). The reference files are in `crates/core/tests/fixtures/unity2022-reference/` (README there:
 versions, what each file shows); they are rebuilt with `test/unity2022/reference_build.py` (doc/testing/unity.md).
-Built against VRChat Avatars / Base SDK 3.10.6, VRCFury 1.1526.0, Poiyomi Toon 10.0.31. Unity 6 is still to check
-(027).
+Built against VRChat Avatars / Base SDK 3.10.6, VRCFury 1.1526.0, Poiyomi Toon 10.0.31. Unity 6 writes the same,
+with the few differences under Unity 6 at the end.
 
 All files are Unity text YAML: `%YAML 1.1`, `%TAG !u! tag:unity3d.com,2011:`, then one document per object,
 `--- !u!<class id> &<file id>` (` stripped` appended for a stand-in). References are `{fileID: <id>}` inside the file,
@@ -51,6 +51,16 @@ ids. With the table the reader resolves every name (below), and the ids stay our
 generation 1 rule. Names must be unique per class among the model's objects (bone and mesh object names can collide;
 019 / the export must check); the reference writes the table in the FBX's node order (Model nodes, then meshes).
 
+Built in 019 (`unity::model_ids`, `ModelImport::with_name_table`): the table lists the armature object and every bone
+(GameObject, Transform), every mesh object (GameObject, Transform, SkinnedMeshRenderer, or MeshFilter + MeshRenderer
+for a mesh that is neither skinned nor has shape keys) and every Mesh, each with `model_file_id(class, name, 0)`; a
+test checks it equals the 66 entries Unity used on the reference model. Unique names: `unity_names` renames a mesh
+(or clone) named like a bone or the armature to `<name>_mesh` (then `_mesh2`, ...), and the armature object named
+like a bone to `<name>_armature`; bones keep their names. Only the Unity FBX carries those names: the export renames
+the objects while it writes the FBX and back before the GLB, and maps the re-imported names back for its check. In
+2022.3 and Unity 6 the test avatar's `Tail` mesh (next to a `Tail` bone) imports as `Tail_mesh`, and every
+reference to it resolves.
+
 The reader (`unity::project`) resolves objects of a project's own generation 2 models only where the `.meta` has a
 name table; otherwise PhysBones on such bones are left out with `warn-unity-bone-unresolved` and one
 `warn-unity-model-hashed-ids` per model, and renderer slots keep the material without the renderer's name.
@@ -93,6 +103,62 @@ in the base.
 The `.prefab.meta`: `PrefabImporter` with `externalObjects: {}`, empty `userData`, `assetBundleName`,
 `assetBundleVariant`.
 
+### the writer (task 019)
+Code: `avipack_core::unity::prefab` (`prefabs`, `add_to_package`; component YAML in `prefab/components.rs`). Tests
+(`prefab/tests.rs`) compare every component's fields and their order with the reference avatar's (and the VRCFury
+`Toggle` / action classes Unity wrote), the id rules, and what the Base and a variant hold.
+- files: `<avatar>.prefab` (the Base) and `<avatar> <variant>.prefab` per variant built for Unity, next to the FBX;
+  the root's `m_Name` is the file name
+- ids: the FBX's objects by the generation 1 rule; stand-ins by the stand-in rule; the PrefabInstances, the added
+  components and VRCFury's `rid`s by a hash of what they are (`stable_id`: `component\0<file>\0<key>` with keys
+  such as `descriptor`, `physbone\0<root bone>`, `collider\0<name>`, `toggle\0<label>`, `key\0<mesh>/<key>`), so
+  every export writes the same ids and a reimport keeps references to them
+- Base: modifications for the root Transform and name, `m_IsActive 0` for meshes inactive at rest, every
+  renderer slot's Poiyomi material (FBX slot = Blender slot without the empty ones), blendshape rest weights (the off
+  value x 100 of a built toggle's key, 0 for a slider, the baked value of a left-out toggle's key); removals for what
+  left-out toggles remove (`m_RemovedGameObjects` on the FBX's ids; not checked in Unity yet, the test avatar has no
+  such toggle); added components: the descriptor and VRCFury toggles on the root, each PhysBone on its root bone,
+  each collider on its bone. Rest state: every toggle off (VRCFury applies on states, also `defaultOn`), so a mesh a
+  toggle turns on is inactive, one it turns off active; a clone is off unless `enabled`; a mesh hidden in Blender that
+  no toggle drives stays inactive
+- descriptor: visemes from the config's viseme keys (the mesh of the first one; `-none-` for a missing viseme,
+  `lipSync: 0` without visemes), eyelids `eyelidType: 2` with the blink key's index and -1 for looking up / down
+  (VRChat has one blink shape; per-eye and lower-lid keys are not used), eye look with the humanoid eye bones, view
+  position from `rules::avatar_setup` turned into the root's space (`[-x, z, -y]`)
+- PhysBone: the chain's values, ignored bones, its colliders; `allowCollision` 1 with self collision, else 2 with
+  `allowSelf: 0`; a chain root without children gets `endpointPosition (0, 0.1, 0)` (its length is not known);
+  curves empty, the rest the component's defaults
+- VRCFury: one component per toggle / slider built for Unity, menu path `<menu>/<label>` (a shape key toggle's menu
+  is its Blender section, its label the key without `_on` / `_off` / `_toggle`); actions `ObjectToggleAction`
+  (mode 0 turn on / 1 turn off), `BlendShapeAction` on the one renderer, `MaterialAction` (`mat` is a GUID wrapper:
+  `version: 1`, `objRef`, the rest empty), and for UV tile discard a `MaterialPropertyAction` (`version: 2`, Float,
+  `renderer2` the mesh's GameObject) setting `_UDIMDiscardRow<r>_<c>` to 1 or 0 when the toggle's on and off values
+  differ in hiding. VRCFury's own `PoiyomiUVTileAction` sets 0 for on and 1 for off, the opposite of a toggle whose
+  key hides faces when on, so it is not used. Poiyomi's locked shader keeps only properties marked animated, so the
+  material (018) gets `stringTagMap` `_UDIMDiscardRow<r>_<c>Animated: 1` for every animated tile (VRCFury warns about
+  animated Poiyomi properties without it)
+- variant: a prefab variant of the Base (only its PrefabInstance and the stand-ins its components need). Removed meshes
+  in `m_RemovedGameObjects` by their id in the Base; modifications for what differs from the Base's rest state (a
+  clone shown in place of its removed source is active and takes the source's rest weights); every component whose
+  content differs from the Base's (start states, actions moved to the clone, the descriptor's face mesh on the clone)
+  is removed (`m_RemovedComponents`, its id in the Base) and added again with the variant's content, owned by the
+  variant's stand-in of the root (`targetCorrespondingSourceObject` the Base's root id); a toggle left with nothing to
+  act on is only removed. Re-added toggles come after the others in the variant's menu
+- checked in 2022.3.22 and 6000.0.85f2 (import check `--build`, test avatar: Base and a variant that removes Body and
+  the Tail mesh, a decimated copy of Body in Body's place): both prefabs import as prefab variants of their source,
+  no missing scripts, the removed objects are gone, the copy is active with Body's rest weights, every component and
+  serialized value as written (references resolve to the right objects, also the re-added ones on the copy). The
+  upload's preprocessing (`VRCBuildPipelineCallbacks.OnPreprocessAvatar`) builds both: VRCFury's menu (`Clothes/Hat`,
+  `Blink`, `Face/Smile` as radial, `No tail` only in the Base), saved parameters with the start states (Hat 1 in the
+  variant), the FX controller, and no VRCFury component left. **PipelineManager**: the SDK adds it in that
+  preprocessing, so the prefab doesn't need one. **Upload check** (019, by hand in Unity 2022.3.22 with SDK
+  3.10.6, VRCFury 1.1526.0, Poiyomi 10.0.31): the Base and the variant pass the SDK builder and work in game
+  (descriptor, view position at the eye bones, lip sync, eye look, every toggle and slider, tile discard, the tail
+  PhysBone, the variant's copy and start states); the builder needs the model's Read/Write on (017's `.meta` now
+  sets it). Not checked: uploads from Unity 6 (VRChat doesn't support them yet), and a project without the SDK or
+  VRCFury (both test projects have them; the package holds no scripts, only `m_Script`
+  references, which Unity shows as missing scripts when their GUID is not in the project)
+
 ## components
 VRChat's components live in DLLs, VRCFury's in a `.cs` file:
 
@@ -114,8 +180,8 @@ the view 3 cm in front), `lipSync: 3` (VisemeBlendShape), `VisemeSkinnedMesh` (t
 (Transforms), `eyelidType: 2` (Blendshapes), `eyelidsSkinnedMesh`, `eyelidsBlendshapes` as packed little-endian
 `int32` hex (`0f0000001000000011000000` = blendshape indices 15, 16, 17: blink, looking up, looking down). The other fields keep the values a component added from script gets (`MouthOpenBlendShapeName:
 Facial_Blends.Jaw_Down`, `portraitCameraRotationOffset {x: 0, y: 1, z: 0, w: -0.00000004371139}`, empty animation
-layers, `autoFootsteps` / `autoLocomotion` 1, colliders `state: 0`). No `PipelineManager` was added; whether the
-SDK's builder adds it at upload is the manual upload check of 019.
+layers, `autoFootsteps` / `autoLocomotion` 1, colliders `state: 0`). No `PipelineManager` was added; the SDK adds it
+in the upload's preprocessing (019), so the writer leaves it out.
 
 **PhysBone**: `version: 1`, `integrationType: 0` (Simplified), `rootTransform`, `ignoreTransforms` (list),
 `endpointPosition`, `multiChildType`, the values (`pull`, `spring`, `stiffness`, `gravity`, `gravityFalloff`,
@@ -178,3 +244,67 @@ by their serialized names, and VRCFury through its public API (`com.vrcfury.api.
   `_OutlineMask` (+ `_EnableOutlines`), `_EmissionMap` (+ `_EnableEmission`, `_EmissionColor` HDR,
   `_EmissionStrength`); double-sided is `_Cull: 0` (2 = back, the default)
 - materials are not locked (Thry's shader optimizer runs at upload; `_ShaderOptimizerEnabled: 0`)
+
+### the writer (task 018)
+Code: `avipack_core::unity::poiyomi` (`materials`, `PoiyomiMaterial::to_yaml`, `add_to_package`; preset table in
+`presets.rs`). Tests check the table and every property / keyword against an excerpt of the 10.0.31 shader
+(`crates/core/tests/fixtures/poiyomi-10.0.31`) and the written values against Unity's own Body / Hat / Glasses.
+- one `.mat` per material a slot of an exported mesh holds or a toggle swaps in, at `Materials/<name>.mat`
+  (file-system safe, unique ignoring case; `m_Name` is that file name, as Unity keeps it), `.meta`
+  `NativeFormatImporter`; its textures (the repacking result, generation.md) at `Textures/<file>` with their
+  TextureImporter `.meta`. GUIDs are the package's (derived, or the Unity project's for the same path)
+- written: the header and lists as Unity writes them, `m_ValidKeywords` (only the app's, sorted), the preset's
+  render queue and `RenderType`, `m_TexEnvs` of the filled slots (scale 1, offset 0), `m_Floats` sorted, no
+  colours (`_Color` stays white)
+- preset: Opaque; with the base colour's alpha used (`OutputFile::alpha_used`) Fade when Blender blends the
+  material (`BLENDED` / legacy `BLEND`), else Cutout with the preset's `_Cutoff` 0.5. `_Cull` 0 double-sided, 2
+  otherwise (written also when it is the default)
+- sections turned on by their slot: packed metallic map -> `_MochieBRDF` 1 + `MOCHIE_PBR`, and
+  `_MochieMetallicMultiplier` 1 (its default 0 multiplies the map away; the smoothness multiplier is already 1);
+  emission map -> `_EnableEmission` 1 + `_EMISSION`, `_EmissionStrength` 1 (default 0); height map ->
+  `_PoiParallax` 1 + `POI_PARALLAX` (strength stays at the default 0.005); outline mask -> `_EnableOutlines` 1
+  (width and colour defaults); AO map -> keyword `PROP_LIGHTINGAOMAPS` (its property is a `TextureKeyword`, and
+  unlike the other `PROP_*` keywords the shader samples it only with the keyword, also unlocked). The packed
+  map's channel defaults (R metallic, G smoothness, B reflection, A specular) and AO's R strength 1 match the
+  repacked layouts
+- UV tile discard (008): a material of a mesh (or clone) with a discard layer gets `_EnableUDIMDiscardOptions` 1 +
+  `POI_UDIMDISCARD`, `_UDIMDiscardUV` the layer's channel, mode vertex (default), and `_UDIMDiscardRow<r>_<c>` 1
+  for the tiles hidden **at rest**. Decision for 019: the prefab's rest state is every toggle off (VRCFury
+  applies a toggle's on state through its actions, also for `defaultOn`), so a tile is hidden at rest when a
+  toggle built for Unity has its key's off value above 0, or a toggle left out of Unity keeps the key above 0
+  (`Baked::discarded`). 019 sets the blendshape rest weights to the off values the same way and animates the tile
+  properties next to the blendshape (VRCFury material property action); the tiles it animates are tagged
+  `<property>Animated: 1` (`TileDiscard::animated`). Meshes with different channels or rest
+  tiles sharing a material: the first mesh's settings and `warn-unity-material-discard-shared`. Per variant the
+  rest tiles are the base avatar's (a material can't differ per prefab variant without its own copy)
+- not done: taking over settings of the Unity project's existing materials (the reader has them, 015), colour /
+  strength choices in the UI, Poiyomi Pro
+- checked in Unity 2022.3.22 and Unity 6000.0.85f2 with Poiyomi 10.0.31 (the import check's test package has Body: cutout, normal,
+  tile discard; Hat: opaque, packed metallic, emission, AO, height, outline mask): shader found and supported,
+  render queue, `RenderType`, keywords, textures and every written float as written (the check reads every
+  float property of the material)
+
+## Unity 6
+The same reference avatar built by Unity 6000.0.85f2 (task 015: `reference_build.py --unity-version 6` on the
+Unity 6 copy of the test project, same SDK / VRCFury / Poiyomi versions; small fixture
+`crates/core/tests/fixtures/unity6-reference`, test `unity6_reference.rs`). Compared with the 2022.3 files, with
+Unity's random object ids and GUIDs mapped onto each other:
+- **the same**: every component document and field (descriptor, PhysBone, colliders, VRCFury with its
+  `[SerializeReference]` data), the `m_Script` GUIDs and fileIDs, the stand-ins and their id rule, the variant's
+  overrides and `m_RemovedGameObjects`; the model ids of both generations (all 68 objects, also the hashed
+  generation 2 ids), the generation 1 rule, the name table cases (generation 2 + table: only Meshes; generation 1:
+  every entry but the root); the package's `.meta` files (also the generation 1 one with its table) stay as
+  written; a minimal hand-written material loads with the same values; the VRChat SDK's performance stats and
+  ratings of all four prefabs (the Profiler's runtime size of each texture is 216 bytes larger, the SDK's texture
+  memory is the same)
+- **property paths with brackets are quoted**: `propertyPath: 'm_Materials.Array.data[0]'`,
+  `'m_BlendShapeWeights.Array.data[18]'` (2022.3: plain). Both are the same YAML string; Unity 2022.3 and 6 read
+  either, the reader parses YAML, so a writer can keep the plain form
+- **VRCFury's `unityVersion`** is the editor that saved the component (`6000.0.85f2`); a writer keeps
+  `2022.3.22f1` (VRCFury only records it)
+- **materials** end with `m_AllowLocking: 1` after `m_BuildTextureStacks` (new in Unity 6, material variant
+  locking); every other key, value, keyword, render queue and tag is the same. A material without it loads in
+  Unity 6 with the default (checked with the minimal material), so the writer leaves it out
+
+Nothing in the reader or the writers' formats changes for Unity 6: one package keeps serving both editors.
+

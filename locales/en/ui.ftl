@@ -159,7 +159,9 @@ validation-physbones = PhysBones
 validation-toggles = Toggles
 validation-package = Package
 validation-menu-items = Menu items
-validation-not-yet = not worked out yet
+validation-rank-set-by = set by { $stats }
+validation-rank-hint = VRChat's Avatar Performance Rank on PC, worked out before Unity sees the files: every stat against VRChat's limits, the worst one sets the rank. Copies that are off still count, as in VRChat. ≈ marks a value that is estimated.
+validation-stat-line = { $stat }: { $value } · { $rank }
 validation-textures = Textures
 validation-textures-hint = What each material gets on each platform: which shader, and which of its texture slots are filled. Crossed-out slots stay empty.
 validation-from = From
@@ -179,6 +181,24 @@ slot-occlusion = AO
 slot-height = Height
 slot-outline-mask = Outline mask
 slot-shadow-ramp = Shadow ramp
+
+## performance rank (task 020)
+rank-excellent = Excellent
+rank-good = Good
+rank-medium = Medium
+rank-poor = Poor
+rank-very-poor = Very Poor
+stat-triangles = triangles
+stat-texture-memory = texture memory
+stat-skinned-meshes = skinned meshes
+stat-basic-meshes = basic meshes
+stat-material-slots = material slots
+stat-physbone-components = PhysBones
+stat-physbone-transforms = PhysBone transforms
+stat-physbone-colliders = PhysBone colliders
+stat-physbone-collision-checks = PhysBone collision checks
+stat-animators = animators
+stat-bones = bones
 
 ## build
 build-output = Output

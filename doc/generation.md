@@ -23,7 +23,7 @@
     - UV discard layer (`avipack_core::model::uv_discard`, `scripts/blender/avipack_uv_discard.py`, task 008), Unity FBX only (Resonite has no tile discard, mapping.md):
         - which keys: every shape key toggle with `uvDiscard` (`shapeKeys` first, in order, then the shape key actions of `toggles`), each once per mesh; a key not on the mesh, a separator or a key that moves nothing gets a warning and no tile. Clones of a mesh get the same tiles
         - tiles: worked out in Rust (`plan`), recomputed from `derived.json` + `avatar.json` whenever needed and never stored (it can't go stale when a toggle changes); task 018 calls `plan` for the Poiyomi tile discard settings. Key `i` of a mesh gets tile `i + 1` of Poiyomi's 4 x 4 grid (row `(i + 1) / 4`, column `(i + 1) % 4`); tile (0, 0) is never discarded, so at most 15 keys per mesh (the rest: warning, not hidden this way)
-        - the layer `UVDiscard` is added last (a `UVDiscard` layer the source already has is reused and overwritten), so its UV channel is its index; Poiyomi reads UV0-UV3, a higher channel is an error. The active and render UV layers stay as they were
+        - the layer `UVDiscard` is added last (a `UVDiscard` layer the source already has is reused and overwritten), so its UV channel is its index; Poiyomi reads UV0-UV3, a higher channel is an error. A mesh with no UV map of its own gets a warning (`warn-uv-discard-no-uv`): the layer becomes UV0, which its textures read too, so they sample one texel per face (found in the 019 upload check: the test model had no UVs and its cut-out texture flickered). The active and render UV layers stay as they were
         - faces, on the final mesh in Blender: a face belongs to a key when the key moves every vertex of the face (against the reference key, tolerance 1e-5); a face moved by several keys goes to the key with the fewest faces (the first on a tie); every other face sits in tile (0, 0). Every corner gets the tile's centre
         - order: after decimation, so the faces are the final ones (assigning first would let the collapse interpolate UVs across tile borders). Decimation keeps the shape keys, so membership is just worked out again on the decimated faces; faces a collapse makes only partly moved show up in the partial count
         - statistics as warnings (`warn-uv-discard-*`, `locales/en/model.ftl`): per key the faces in its tile (info) or none (warning), faces moved by several keys and the key they went to (info), faces only partly moved (info: they stay visible)
@@ -113,14 +113,54 @@ Code: `avipack_core::textures::repack` (`plan`, `run`; pixel rules in `repack/pi
   should be linear (`StaticTexture2D` colour profile, 023)
 - tests (`textures/repack/tests.rs`): per layout known input pixels -> expected output pixels (Poiyomi, XiexeToon,
   PBS Metallic, PBS Specular), DirectX normals, roughness, 16-bit and EXR, scaling, overrides, targets, cancel
+## performance rank
+Code: `avipack_core::performance` (`estimate`, `unity_meshes`), task 020. Pure Rust on the derived data, the config
+and the texture repacking plan (`repack::plan`), recomputed when shown, never stored. VRChat PC only (Quest: 032).
+- limits: VRChat's "Performance Ranks" page, creators.vrchat.com/avatars/avatar-performance-ranking-system ("Last
+  updated on Oct 21, 2026", read 2026-11-29), PC table, shipped in `Stat::limits`. A value above a rank's limit
+  moves to the next rank, above Poor is Very Poor; the overall rank is the worst stat's, and the stats with that rank
+  are the ones that "set" it (none when Excellent). When VRChat changes the table, update `Stat::limits` and the
+  date here
+- what counts: every object of the Unity prefab, **disabled ones included** (the page: all GameObjects and
+  components, also disabled ones, count). So the base avatar counts every mesh copy (they are in the base prefab,
+  off), a variant only the copies it keeps. Removals of the variant and of left-out toggles (`removed_for`) are gone
+- stats: triangles (the export's count per mesh / copy from `derived.decimation` when its ratio is the config's,
+  else triangles x ratio: an estimate), skinned meshes (every mesh when there is an armature; without one, the
+  meshes with shape keys), basic meshes (the rest), material slots (non-empty slots, the FBX keeps no empty ones),
+  PhysBone components (chains on a bone of the model), PhysBone transforms (root and everything below it, ignored
+  bones and their children left out), PhysBone colliders (config colliders on a bone of the model; 019 writes one
+  component each), collision checks (per chain: (transforms - 1) x its colliders; the root does not move),
+  animators (1: the model's root Animator; VRCFury adds none), bones (every bone of the armature, as Unity's skinned
+  renderers list them), texture memory. Everything else in VRChat's table (lights, particles, cloth, contacts,
+  constraints, audio, raycasts, ...) is 0 in the app's output. Bounds are not estimated (they never block an avatar)
+- texture memory: the files of the Poiyomi slots of the materials on the prefab's renderers (a slot a left-out toggle
+  swaps at start counts the swapped material), each file once, as Unity imports it (`.meta`, 017): the largest source
+  map's size, each side to the nearest power of two (`nPOTScale` ToNearest), scaled to the max size, full mip chain,
+  DXT5 (16 bytes per 4 x 4 block) for normal maps and base colour with alpha used, DXT1 (8 bytes) for the rest (an
+  alpha that is 1 everywhere, as in Poiyomi's packed map, is dropped). Plus `POIYOMI_DEFAULT_TEXTURE_BYTES`
+  (5 046 864 bytes, ~4.8 MB): Poiyomi Toon 10.0.31's default textures (text glyphs 1024 x 1024 RGBA32, LUTs, ramps,
+  distortion maps), on every Poiyomi material and counted once; measured, so re-measure with a new Poiyomi version
+- marked as estimates (`≈` in the UI): texture memory, PhysBone transforms and collision checks (rules that matched
+  the SDK on the reference avatar, not the SDK's code), bones, and triangles while a decimation was not exported yet
+- checked against the SDK (test `tests/performance_reference.rs`, fixture
+  `tests/fixtures/unity2022-reference/performance.json` from `test/unity2022/performance_check.py`, VRChat SDK
+  3.10.6, Unity 2022.3.22): the reference avatar's base prefab and variant give the SDK's value and rating for every
+  stat and the SDK's overall rank (base Medium, set by its 3 skinned meshes; the variant without Glasses Good, set
+  by 2), texture memory within 0.01 MB (the SDK's Profiler sizes add a few hundred
+  bytes per texture). Found there: disabled meshes count (Hat is off), all 26 bones are in every renderer, the Tail
+  chain (Tail, Tail.001; Tail.002 ignored) is 2 transforms with 2 colliders and 2 collision checks
+
 ## avatar setup
 - unity: the avatar descriptor is set up automatically, nothing for the user to configure:
     - visemes from shape key names (config.md, default rules), lip sync and eyelids on the face mesh
     - eye look from the eye bones of the humanoid mapping (none when the rig doesn't map)
     - view position from the head / eye position (`avipack_core::rules::avatar_setup`, recomputed, not stored):
       between the eye bones' heads, 3 cm x scale forward (-Y in Blender); without eyes the head bone's head 8 cm
-      x scale up and forward (info); scale = head bone height / 1.5 m. No head: none (warning). Starting values,
-      to check in Unity (019)
+      x scale up and forward (info); scale = head bone height / 1.5 m. No head: none (warning; the descriptor
+      then keeps the SDK's default (0, 1.6, 0.2)). Starting values; the prefab writer (019) puts them into the
+      descriptor; on the test avatar the view position sat right in the 019 upload check
+    - written by `unity::prefab` (task 019, doc/unity_formats.md, the writer): the Base prefab with the descriptor,
+      PhysBones, colliders and one VRCFury component per toggle / slider, and the variant prefabs
     - humanoid rig from the bone names; a non-standard rig gets a notice in the UI, the app does not try to fix it
 - resonite: the package holds everything except the avatar setup (meshes, materials, toggles, sliders, dynamic bones); the user does the avatar setup in Resonite
 # we derive information from blender:

@@ -9,6 +9,7 @@ args: {
   "resonite": <GLB path> | null,                # GLB with the mesh data the Resonite package is built from
   "decimation": {"meshes": {<mesh>: <ratio>}, "clones": [{"name", "source", "ratio"}]},  # see avipack_decimate.py
   "uvDiscard": [{"mesh", "tiles": [{"key", "row", "column"}]}],  # avipack_core::model::uv_discard::plan
+  "unityNames": {<object name>: <name in the FBX>},  # avipack_core::unity::model_ids::unity_names
 }
 
 Everything happens in memory on the loaded scene; nothing is ever saved (a .blend is opened by the runner, the
@@ -23,7 +24,9 @@ other kinds are imported on an empty scene). Steps:
   4. decimation and clones (avipack_decimate.py; clones are added to the exported meshes), then the UV discard
      layer (avipack_uv_discard.py, on the final faces, clones included), on the prepared meshes
   5. write the FBX (Unity, Y up) and the GLB (Resonite, after removing the discard layer), then re-import each on an
-     empty scene and report what came back; avipack_core::model::export compares that with derived.json
+     empty scene and report what came back; avipack_core::model::export compares that with derived.json. While the
+     FBX is written, the objects in "unityNames" carry their FBX name (Unity needs names unique per class: a mesh
+     named like a bone is renamed); the re-import reports them under that name, the Rust side maps them back
 Returns {"exported": Contents, "files": [{"target", "path", "size", "reimport": Contents}], "warnings": [...],
          "decimation": [{"mesh", "source", "ratio", "trianglesBefore", "trianglesAfter"}],
          "uvDiscard": [statistics per mesh]}.
@@ -375,6 +378,24 @@ def write_fbx(path):
         bake_anim=False, path_mode="STRIP", embed_textures=False)
 
 
+def rename(objects, names):
+    """Gives each object (and a mesh object's data) its name from `names`; returns the names to undo it with.
+    An object outside the export that holds a wanted name is renamed out of the way first (in memory only)."""
+    undo = {}
+    for o in objects:
+        new = names.get(o.name)
+        if not new or new == o.name:
+            continue
+        other = bpy.data.objects.get(new)
+        if other is not None and other is not o:
+            other.name = new + ".avipack-renamed"
+        undo[new] = o.name
+        o.name = new
+        if o.type == "MESH":
+            o.data.name = new
+    return undo
+
+
 def write_glb(path):
     bpy.ops.export_scene.gltf(
         filepath=path, check_existing=False, export_format="GLB", use_selection=True, export_apply=False,
@@ -415,7 +436,9 @@ def main(args):
             if target == "resonite":
                 strip_uv_discard(meshes, discard)
             select(arm, meshes)
+            undo = rename(([arm] if arm else []) + meshes, args.get("unityNames") or {}) if target == "unity" else {}
             write(path)
+            rename(([arm] if arm else []) + meshes, undo)
             files.append({"target": target, "path": path, "size": os.path.getsize(path)})
     for f, (_, _, kind) in zip(files, [w for w in writers if args.get(w[0])]):
         f["reimport"] = reimport(f["path"], kind)
