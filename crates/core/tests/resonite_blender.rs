@@ -162,13 +162,24 @@ fn blender_glb_becomes_a_package() {
     let glb = &outcome.file(Target::Resonite).unwrap().path;
 
     let started = std::time::Instant::now();
+    let full = avipack_core::derived::DerivedData {
+        model: Some(derived.clone()),
+        ..Default::default()
+    };
+    let repack = avipack_core::textures::repack::Repack::default();
     let written = avipack_core::resonite::write_all(
         glb,
         &config,
+        avipack_core::resonite::Sources {
+            derived: &full,
+            repack: &repack,
+        },
         &root.path().join("out"),
         "2026-11-29T00:00:00.0000000Z",
+        None,
     )
-    .unwrap();
+    .unwrap()
+    .paths;
     eprintln!("package written in {:?}", started.elapsed());
     assert_eq!(written.len(), 1);
     let pkg = read_package(&written[0]);
