@@ -6,7 +6,8 @@ Scene: Armature "Armature" in a T-pose (Hips > Spine > Chest > Neck > Head > Eye
 Hand per side, UpperLeg/LowerLeg/Foot/Toes per side, a tail chain Tail > Tail.001 > Tail.002 below Hips), facing -Y; mesh "Body" (one box per bone, each fully
 weighted to its bone, material "Body") with shape keys "vrc.v_aa" and "Blink"; mesh "Hat" on the Head bone
 (material "Hat"). Returns {"blend": <path>}.
-Without "reference" (the import check's avatar, tasks 028 / 019) also: the key "Smile" on Body, and a mesh "Tail" (material "Tail") on the Tail bone, named like the bone (the FBX renames it, task 019).
+Without "reference" (the import check's avatar, tasks 028 / 019) also: a UV map "UVMap" on every mesh (front
+projection, so the UV discard layer is UV1 and the textures don't sample it), the key "Smile" on Body, and a mesh "Tail" (material "Tail") on the Tail bone, named like the bone (the FBX renames it, task 019).
 With "reference" (task 036, the Unity reference avatar) instead: the 15 VRChat viseme keys "vrc.v_<code>" in descriptor order (instead of the lone "vrc.v_aa"), "LookUp",
 "LookDown", "Smile" and "Cheeks" on Body, and a mesh "Glasses" on the Head bone (material "Glasses").
 """
@@ -14,6 +15,14 @@ import os
 
 import bpy
 from mathutils import Vector
+
+
+def add_uv(me):
+    """A front projection (Blender X / Z over the avatar's size) as "UVMap"."""
+    uv = me.uv_layers.new(name="UVMap")
+    for loop in me.loops:
+        co = me.vertices[loop.vertex_index].co
+        uv.data[loop.index].uv = ((co.x + 1.0) / 2.0, co.z / 2.0)
 
 BONES = [
     # name, head, tail, parent
@@ -152,6 +161,11 @@ def main(args):
         tail.vertex_groups.new(name="Tail.002").add(list(range(len(tv))), 1.0, "REPLACE")
         tail.modifiers.new("Armature", "ARMATURE").object = arm
         tail.parent = arm
+
+    if not reference:
+        for o in scene.collection.objects:
+            if o.type == "MESH":
+                add_uv(o.data)
 
     path = os.path.join(out, "humanoid.blend")
     bpy.ops.wm.save_as_mainfile(filepath=path)

@@ -35,3 +35,4 @@ warn-uv-discard-partial = { $faces } faces of { $mesh } are only partly moved by
 warn-uv-discard-too-many = { $mesh } has { $count } shape keys hidden through UV tile discard, but there are only { $max } tiles: { $keys } are not hidden this way.
 warn-uv-discard-key-missing = The shape key { $key } set to hide faces through UV tile discard is not on { $mesh }, or { $mesh } is not exported.
 warn-uv-discard-uv-channel = { $mesh } has too many UV maps: the UV discard layer would be UV channel { $channel }, but Poiyomi only reads UV0 to UV3. Remove a UV map in Blender.
+warn-uv-discard-no-uv = { $mesh } has no UV map: the UV discard layer becomes its first UV map, which its textures also use, so they show single colours or flicker. Unwrap the mesh in Blender.
