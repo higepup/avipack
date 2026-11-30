@@ -78,9 +78,16 @@ Built (task 023, `avipack_core::resonite::toggles`), following the reference pac
 - state colour: the item is red while off and green while on, a `BooleanValueDriver<colorX>` on its
   `ContextMenuItemSource.Color` with a `ValueCopy<bool>` from the state, both on the item slot (asked for after the
   first try in Resonite: no other sign of the state). Sliders stay orange
-- menu size: a menu with more than 8 entries (items and submenus, `toggles::MAX_ENTRIES`) is split into pages, submenus
-  "<menu> (1/n)" of 8 entries each, paged again when there are more than 8 pages (the default rules gave Example 39
-  items in one list)
+- back buttons: every submenu, pages included, starts with a `Back` item (`ContextMenuItemSource` labelled `Back`,
+  orange, + `ContextMenuSubmenu` whose `ItemsRoot` is the menu it came from), the way the user's own avatar menus go
+  back (read over ResoniteLink: the same two components, there with a sprite and an empty `ItemsRoot`; the writer
+  names the parent menu instead, so pressing it opens that menu's items). Only types the reference already has, so
+  no new export was needed. The top menu has none. The label is fixed English text in the package (`toggles::BACK_LABEL`)
+- menu size: `resonite.menuPageSize` (avatar.json, default 8, 3-16 in the UI, Platforms > Resonite) is the most
+  buttons one menu shows, **the back button included**: the top menu shows up to that many entries, a submenu or page
+  one fewer next to its back button. A longer menu is split into pages, submenus "<menu> (1/n)", paged again when
+  the pages don't fit (the default rules gave Example 39 items in one list). Entries keep their order (submenus and
+  items as first used)
 - exclusive groups (not `BooleanSwitcher`, which drives a list of bools from an index and has no "none"): a
   `ValueField<int>` in `Toggle logic` holds the index of the member that is on (-1 none; the first member that starts
   on). Each member keeps its `ValueField<bool>` state and drivers; a `ValueEqualityDriver<int>` (group == its index)

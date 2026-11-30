@@ -30,6 +30,7 @@ for them. Validation and the result views (026) follow the same rule (`OpenProje
 - the meshes picked for export, with a checkbox per mesh to exclude it
 - texture output: unity max size (default 2048), per texture or for all
 - per slider: the step size used for the resonite cycling value (default 0.1 over 0-1, see mapping.md)
+- Resonite: buttons per context menu (`resonite.menuPageSize`, default 8, a slider 3-16 in the Resonite part; the back button counts, see mapping.md)
 
 Built (task 025, `crates/app/src/views/config/`):
 - shown once the inputs were read. A project without `avatar.json` gets it from the default rules (config.md) right
