@@ -229,7 +229,10 @@ writer's warnings (`warn-resonite-*`, `locales/en/resonite.ftl`, Resonite-only i
 - **TypeVersions**: `XiexeToonMaterial: 2` whenever the type is written (record::TYPE_VERSIONS)
 - **toggles**: `Context menu` and `Toggle logic` slots under the root as in the reference (not on the avatar root
   slot itself); the root item is labelled with the avatar's name
-- **dynamic bones**: on the bone slots; colliders with an offset or several spheres get child slots of the bone
+- **dynamic bones**: on the bone slots; colliders with an offset or several spheres get child slots of the bone.
+  Each `Bones` entry's `_posDrive` / `_rotDrive` reference the bone slot's `Position` / `Rotation` members. The
+  reference has them null (built through ResoniteLink, never checked moving), and such a chain does not move: the
+  drives are not made at runtime
 - exclusive groups, material swaps and the item colours: added to the reference item and exported again
   (2026-11-30); built as in mapping.md, toggles
 - **checked in Resonite** (2026-11-30): task 029's live check (2026.11.25.1420) of a test package: every toggle,

@@ -32,7 +32,10 @@ Built (task 023, `avipack_core::resonite::bones`; starting values, to tune in Re
 - the chain sits on the root bone; `Bones` are the bones below it, depth first (branches included), without the
   root, as in the reference (the root stays put, its children swing). A root with no bone below it (a single breast
   bone) gets its chain on its parent bone with the root as the only bone. `OrigPosition` / `OrigRotation` are the
-  bone slot's rest transform
+  bone slot's rest transform; `_posDrive` / `_rotDrive` point at the bone slot's own `Position` / `Rotation`. The
+  chain moves a bone only through these drives and Resonite does not link them by itself: the first Example package
+  left them null and nothing swung; with them set, a test chain built through ResoniteLink swings and settles
+  (Resonite 2026.11.26.1331, 2026-11-30)
 - `Gravity = (0, -Gravity * 9.81, 0)` (`bones::GRAVITY_SCALE`: PhysBone gravity 1 = one earth gravity);
   `InertiaForce` 2 as in the reference; the radius in metres (the export is in metres at scale 1)
 - colliders: one `DynamicBoneSphereCollider` per sphere, shared by every chain that names the collider. On the bone

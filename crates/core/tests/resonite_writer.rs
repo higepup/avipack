@@ -1278,6 +1278,15 @@ fn materials_toggles_and_bones_are_wired() {
             f64s(bones[0].at("OrigPosition").data()),
             f64s(spine.at("Position").data())
         );
+        // the chain moves the bone through drives on its slot's Position and Rotation
+        assert_eq!(
+            bones[0].at("_posDrive").data().str(),
+            spine.at("Position").at("ID").str()
+        );
+        assert_eq!(
+            bones[0].at("_rotDrive").data().str(),
+            spine.at("Rotation").at("ID").str()
+        );
     }
     // default settings: pull 0.2 -> elasticity 40, spring 0.2 -> damping 8, inertia 0.08
     let v = |c: &Bson, k: &str| num(c.at(k).data());
