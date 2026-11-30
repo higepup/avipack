@@ -9,7 +9,8 @@
 //! - [`thumbnails`]: texture previews decoded off the UI thread and cached as egui textures
 //!
 //! Not UI, kept here until they move to `avipack-core`: [`inputs`] (input roles), [`settings`] (settings.json),
-//! [`jobs`] (progress / cancel for long steps), [`derive`] (the seam where the derive step plugs in).
+//! [`jobs`] (progress / cancel for long steps), [`derive`] (the seam where the derive step plugs in), [`update`]
+//! (the seam where the updater plugs in).
 
 mod derive;
 mod generate;
@@ -20,6 +21,7 @@ mod settings;
 mod state;
 mod theme;
 mod thumbnails;
+mod update;
 mod views;
 mod widgets;
 
@@ -69,6 +71,7 @@ impl AvipackApp {
             ui.set_style(ui.ctx().global_style());
         }
         self.state.poll_job();
+        self.state.poll_updates(ui.ctx());
         handle_dropped_files(ui, &mut self.state);
         self.layout.show(ui, &mut self.views, &mut self.state);
     }

@@ -111,6 +111,46 @@ settings-tool-not-found = file not found
 settings-tools-hint = Only set a program path if { $app } doesn't find the program by itself.
 settings-updates = Updates
 settings-updates-on-start = Check for updates on start
+settings-updates-check = Check now
+settings-updates-version = Version { $version }
+settings-updates-checking = Checking for updates…
+settings-updates-newest = This is the newest version.
+settings-updates-found = Version { $version } is available…
+
+## updates (doc/distribution.md, updates)
+job-update-check = Checking for updates
+job-update-download = Downloading the update
+update-available = Update to { $version }
+update-available-hint = A newer version of { $app } is available. Click to see what changed.
+update-title = { $app } { $version } is available
+update-current = You have version { $current }.
+update-no-notes = This release has no notes.
+update-release-page = Release page
+update-install = Install and restart
+update-install-hint = Downloads the update, checks its signature, replaces { $app } and starts it again. Your projects are already saved.
+update-wait-for-step = Wait until the running step has finished.
+update-later = Later
+update-downloading = Downloading… { $received } of { $total } MB
+update-downloading-unknown = Downloading… { $received } MB
+update-installing = Installing…
+update-restarting = Installed. { $app } is starting again…
+update-cancelled = The update was cancelled.
+update-error-no-key = Updates are not published for this build yet. Install new versions by hand.
+update-error-not-found = No published releases were found. Install new versions by hand.
+update-error-invalid-key = The update key built into { $app } is broken ({ $detail }). Install new versions by hand.
+update-error-http = The update server answered with error { $status }. Try again later.
+update-error-network = The update server could not be reached. Check your internet connection. ({ $detail })
+update-error-too-large = The update server sent more data than expected. Nothing was installed.
+update-error-release-data = The release list could not be read ({ $detail }).
+update-error-no-asset = Version { $version } has no download for this system ({ $target }).
+update-error-no-signature = { $file } has no signature, so it can't be checked. Nothing was installed.
+update-error-size = { $file } did not download completely. Nothing was installed; try again.
+update-error-bad-signature = The download's signature does not match. Nothing was installed. ({ $detail })
+update-error-signed-name = The signature is not for { $file }. Nothing was installed.
+update-error-archive = The download could not be unpacked ({ $detail }). Nothing was installed.
+update-error-no-binary = { $file } does not contain { $binary }. Nothing was installed.
+update-error-io = The update could not be written ({ $detail }).
+update-error-restart = The update was installed, but { $app } could not start again ({ $detail }). Start it yourself.
 
 ## texture thumbnails
 thumbnail-loading = Loading preview…
