@@ -11,6 +11,8 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
+pub mod dump;
+
 /// BSON value, objects keep their key order (Resonite writes them in a fixed order).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Bson {
