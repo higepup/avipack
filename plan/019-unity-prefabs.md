@@ -1,5 +1,5 @@
 # 019 prefabs: descriptor, physbones, VRCFury, variants
-status: in progress
+status: done
 depends: 014, 017, 018
 
 ## goal
@@ -30,4 +30,6 @@ Write the Base prefab and the variant prefabs as finished Unity YAML.
   `Animated` tags for animated discard tiles; doc/unity_formats.md (prefabs, the writer)
 - checked: the import check with `--build` passes in 2022.3.22 and 6000.0.85f2 (213 checks: prefabs, components,
   references, removals, VRCFury's build of menu / parameters / FX)
-- left: the manual upload check in the VRChat SDK (the user), then status done
+- manual upload check (the user, Unity 2022.3.22, SDK 3.10.6, VRCFury 1.1526.0, Poiyomi 10.0.31): passed, Base
+  and variant. Found on the way: the SDK refuses meshes without Read/Write (now on in the model `.meta`), and a mesh
+  without UVs made its textures sample the discard layer (`warn-uv-discard-no-uv`, the test model got UVs)
