@@ -162,7 +162,12 @@ and the texture repacking plan (`repack::plan`), recomputed when shown, never st
     - written by `unity::prefab` (task 019, doc/unity_formats.md, the writer): the Base prefab with the descriptor,
       PhysBones, colliders and one VRCFury component per toggle / slider, and the variant prefabs
     - humanoid rig from the bone names; a non-standard rig gets a notice in the UI, the app does not try to fix it
-- resonite: the package holds everything except the avatar setup (meshes, materials, toggles, sliders, dynamic bones); the user does the avatar setup in Resonite
+- resonite: the package is a ready-to-wear avatar (decided 2026-11-30; it was "the user does the avatar setup in
+  Resonite" before). Besides meshes, materials, toggles, sliders and dynamic bones (023) it gets what Resonite's
+  Avatar Creator adds: avatar root, rig and VRIK, proxies, voice, visemes, eyes, colliders, hands, protection
+  (tasks 038-040). What each part needs and what the app derives it from: doc/resonite_avatar.md. Derived from the
+  same data as Unity's descriptor: the humanoid mapping (rig, VRIK, hands, eyes), the config's visemes and eyelids
+  (lip sync, blinking), the view position (head proxy)
 # we derive information from blender:
 - meshnames, their material slots, index, name
     - this can be used for telling which texture belongs where, atleast for guessing
