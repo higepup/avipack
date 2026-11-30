@@ -11,7 +11,28 @@ pub trait HttpClient {
     /// Fetches `url` and returns the body. A non-2xx status is [`UpdateError::Http`]; a body larger than
     /// `max_bytes` is [`UpdateError::TooLarge`] (the rest is not read).
     fn get(&self, url: &str, accept: &str, max_bytes: u64) -> Result<Vec<u8>, UpdateError>;
+
+    /// Like [`Self::get`], calling `progress` with the bytes received so far as the body comes in. When
+    /// `progress` returns `false` the download stops with [`UpdateError::Cancelled`]. The default reports once,
+    /// after the whole body.
+    fn get_with_progress(
+        &self,
+        url: &str,
+        accept: &str,
+        max_bytes: u64,
+        progress: &mut dyn FnMut(u64) -> bool,
+    ) -> Result<Vec<u8>, UpdateError> {
+        let body = self.get(url, accept, max_bytes)?;
+        if progress(body.len() as u64) {
+            Ok(body)
+        } else {
+            Err(UpdateError::Cancelled)
+        }
+    }
 }
+
+/// Size of the pieces a download is read in (progress is reported after each).
+const CHUNK: usize = 64 * 1024;
 
 /// The real client ([`ureq`], rustls with the bundled web PKI roots).
 pub struct UreqClient {
@@ -53,6 +74,16 @@ impl Default for UreqClient {
 
 impl HttpClient for UreqClient {
     fn get(&self, url: &str, accept: &str, max_bytes: u64) -> Result<Vec<u8>, UpdateError> {
+        self.get_with_progress(url, accept, max_bytes, &mut |_| true)
+    }
+
+    fn get_with_progress(
+        &self,
+        url: &str,
+        accept: &str,
+        max_bytes: u64,
+        progress: &mut dyn FnMut(u64) -> bool,
+    ) -> Result<Vec<u8>, UpdateError> {
         if self.https_only && !url.starts_with("https://") {
             return Err(UpdateError::Network {
                 url: url.to_owned(),
@@ -74,20 +105,31 @@ impl HttpClient for UreqClient {
                 });
             }
         };
+        let mut reader = response.into_reader().take(max_bytes.saturating_add(1));
         let mut body = Vec::new();
-        response
-            .into_reader()
-            .take(max_bytes.saturating_add(1))
-            .read_to_end(&mut body)
-            .map_err(|e| UpdateError::Network {
-                url: url.to_owned(),
-                message: e.to_string(),
-            })?;
-        if body.len() as u64 > max_bytes {
-            return Err(UpdateError::TooLarge {
-                url: url.to_owned(),
-                limit: max_bytes,
-            });
+        let mut chunk = vec![0; CHUNK];
+        loop {
+            let n = match reader.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => {
+                    return Err(UpdateError::Network {
+                        url: url.to_owned(),
+                        message: e.to_string(),
+                    });
+                }
+            };
+            body.extend_from_slice(&chunk[..n]);
+            if body.len() as u64 > max_bytes {
+                return Err(UpdateError::TooLarge {
+                    url: url.to_owned(),
+                    limit: max_bytes,
+                });
+            }
+            if !progress(body.len() as u64) {
+                return Err(UpdateError::Cancelled);
+            }
         }
         Ok(body)
     }

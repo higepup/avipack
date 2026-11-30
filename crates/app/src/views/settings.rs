@@ -1,9 +1,12 @@
 use std::path::PathBuf;
 
-use eframe::egui;
+use avipack_i18n::FluentArgs;
+use eframe::egui::{self, RichText};
 
 use super::{View, file_dialog};
 use crate::state::AppState;
+use crate::theme;
+use crate::update::Phase;
 use crate::widgets::{self, Dropdown, MenuEntry};
 
 /// App settings: language, Blender / Painter paths, whether Painter may open, update check. Every change is saved right away.
@@ -71,17 +74,66 @@ impl View for SettingsView {
                 ui.end_row();
 
                 ui.label(state.i18n.tr("settings-updates"));
-                let mut check = state.settings.check_updates_on_start;
-                if widgets::checkbox(ui, &mut check, state.i18n.tr("settings-updates-on-start"))
-                    .changed()
-                {
-                    state.settings.check_updates_on_start = check;
-                    state.save_settings();
-                }
+                updates(ui, state);
                 ui.end_row();
             });
         ui.weak(state.i18n.tr("settings-tools-hint"));
     }
+}
+
+/// "Check on start", "Check now", this version and what the last check found (doc/distribution.md, updates). A
+/// check that failed only because no updates are published for this build is a muted note, not an error.
+fn updates(ui: &mut egui::Ui, state: &mut AppState) {
+    let p = crate::theme::palette(ui);
+    ui.vertical(|ui| {
+        ui.horizontal(|ui| {
+            let mut check = state.settings.check_updates_on_start;
+            if widgets::checkbox(ui, &mut check, state.i18n.tr("settings-updates-on-start"))
+                .changed()
+            {
+                state.settings.check_updates_on_start = check;
+                state.save_settings();
+            }
+            let busy = state.updates.busy();
+            if widgets::button_enabled(ui, !busy, state.i18n.tr("settings-updates-check")).clicked()
+            {
+                state.updates.check(Some(ui.ctx().clone()));
+            }
+        });
+        let mut args = FluentArgs::new();
+        args.set(
+            "version",
+            avipack_core::update::current_version().to_string(),
+        );
+        let version = state.i18n.tr_args("settings-updates-version", &args);
+        // What the last check said, on its own line under the version (wrapped: long in some languages).
+        let note = match &state.updates.phase {
+            Phase::Checking => Some((state.i18n.tr("settings-updates-checking"), p.muted)),
+            Phase::UpToDate => Some((state.i18n.tr("settings-updates-newest"), p.success)),
+            Phase::Unavailable(m) => Some((state.text(m), p.muted)),
+            Phase::CheckFailed(m) => Some((state.text(m), p.error)),
+            _ => None,
+        };
+        let width = theme::metrics(ui.ctx()).dialog_width;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(version).color(p.muted));
+            if let Some(info) = &state.updates.available {
+                let mut args = FluentArgs::new();
+                args.set("version", info.version.to_string());
+                if widgets::button(ui, state.i18n.tr_args("settings-updates-found", &args))
+                    .clicked()
+                {
+                    state.updates.dialog_open = true;
+                }
+            }
+        });
+        if let Some((text, color)) = note {
+            ui.scope(|ui| {
+                ui.set_max_width(width);
+                ui.add(egui::Label::new(RichText::new(text).color(color)).wrap());
+            });
+        }
+    });
 }
 
 fn language_picker(ui: &mut egui::Ui, state: &mut AppState) {

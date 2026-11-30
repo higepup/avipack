@@ -356,6 +356,50 @@ fn http_errors_are_reported() {
         matches!(err, UpdateError::Http { status: 404, .. }),
         "{err}"
     );
+    // A repo without public releases is "no updates for this build", not an error.
+    assert!(err.is_unavailable());
+    assert!(UpdateError::NoReleaseKey.is_unavailable());
+    assert!(
+        !UpdateError::Http {
+            url: String::new(),
+            status: 500
+        }
+        .is_unavailable()
+    );
+}
+
+#[test]
+fn download_reports_progress_and_can_be_cancelled() {
+    let s = Setup::new();
+    let name = asset_name("9.0.0", ".zip");
+    let big = vec![7u8; 300 * 1024];
+    let archive = zip_with(&[(&binary_path_in_archive(), &big)]);
+    s.publish_signed("v9.0.0", &name, &archive);
+    let updater = s.updater("1.0.0");
+    let update = updater.check().unwrap().unwrap();
+    let total = archive.len() as u64;
+    assert_eq!(update.archive.size, total);
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut seen = Vec::new();
+    let path = updater
+        .download_with_progress(&update, dir.path(), &mut |received, size| {
+            seen.push((received, size));
+            true
+        })
+        .unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), big);
+    assert_eq!(seen.first(), Some(&(0, Some(total))));
+    assert_eq!(seen.last(), Some(&(total, Some(total))));
+    assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0));
+
+    // Stopping half way writes nothing.
+    let dir = tempfile::tempdir().unwrap();
+    let err = updater
+        .download_with_progress(&update, dir.path(), &mut |received, _| received < total / 2)
+        .unwrap_err();
+    assert!(matches!(err, UpdateError::Cancelled), "{err}");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
 
 #[test]

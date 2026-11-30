@@ -18,6 +18,7 @@ mod settings;
 mod setup_nav;
 mod start;
 mod top_bar;
+mod update_dialog;
 mod validation;
 
 use avipack_core::config::Platform;
@@ -48,6 +49,7 @@ pub enum ViewId {
     JobStatus,
     JobQuestion,
     Dialogs,
+    UpdateDialog,
     Settings,
 }
 
@@ -66,6 +68,7 @@ impl ViewId {
         ViewId::JobStatus,
         ViewId::JobQuestion,
         ViewId::Dialogs,
+        ViewId::UpdateDialog,
         ViewId::Settings,
     ];
 }
@@ -84,6 +87,7 @@ pub struct Views {
     job_status: job_status::JobStatus,
     job_question: job_question::JobQuestion,
     dialogs: dialogs::Dialogs,
+    update_dialog: update_dialog::UpdateDialog,
     settings: settings::SettingsView,
 }
 
@@ -102,6 +106,7 @@ impl Views {
             ViewId::JobStatus => &mut self.job_status,
             ViewId::JobQuestion => &mut self.job_question,
             ViewId::Dialogs => &mut self.dialogs,
+            ViewId::UpdateDialog => &mut self.update_dialog,
             ViewId::Settings => &mut self.settings,
         }
     }

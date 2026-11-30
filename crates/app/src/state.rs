@@ -236,6 +236,8 @@ pub struct AppState {
     pub revision: u64,
     /// Texture previews, shared by every view that lists textures.
     pub thumbnails: crate::thumbnails::Thumbnails,
+    /// The updater: its last check, the release it found, its running check or download.
+    pub updates: crate::update::Updates,
     deriver: Arc<dyn Deriver>,
     generator: Arc<dyn Generator>,
 }
@@ -277,6 +279,7 @@ impl AppState {
             cards: Vec::new(),
             revision: 0,
             thumbnails: Default::default(),
+            updates: crate::update::Updates::new(crate::update::default_updates()),
             deriver: default_deriver(),
             generator: default_generator(),
         };
@@ -309,6 +312,11 @@ impl AppState {
     #[cfg(test)]
     pub fn set_generator(&mut self, generator: Arc<dyn Generator>) {
         self.generator = generator;
+    }
+
+    #[cfg(test)]
+    pub fn set_updates(&mut self, service: Arc<dyn crate::update::UpdateService>) {
+        self.updates.set_service(service);
     }
 
     // ------------------------------------------------------------ theme
@@ -363,6 +371,40 @@ impl AppState {
             self.settings.last_folder = Some(folder.to_path_buf());
             self.save_settings();
         }
+    }
+
+    // ------------------------------------------------------------ updates
+
+    /// Where a downloaded update is unpacked: `update/` in the app cache (doc/storage.md), the system temp folder
+    /// when there are no app folders.
+    pub fn update_dir(&self) -> PathBuf {
+        match &self.storage {
+            Some(s) => s.folders().cache.join("update"),
+            None => std::env::temp_dir()
+                .join(avipack_core::identity::IDENTIFIER)
+                .join("update"),
+        }
+    }
+
+    /// Whether "Install and restart" can run: a release was found, no update job runs, and no project step runs
+    /// (the restart would end it).
+    pub fn can_install_update(&self) -> bool {
+        self.updates.available.is_some() && !self.updates.busy() && self.job.is_none()
+    }
+
+    /// Downloads, verifies and installs the found release, then restarts (always after the user's click).
+    pub fn install_update(&mut self, repaint: Option<egui::Context>) {
+        if self.can_install_update() {
+            let dir = self.update_dir();
+            self.updates.install(dir, repaint);
+        }
+    }
+
+    /// Called once per frame: the check on start (once, if the setting is on) and the update job's result.
+    pub fn poll_updates(&mut self, ctx: &egui::Context) {
+        self.updates
+            .check_on_start(self.settings.check_updates_on_start, Some(ctx.clone()));
+        self.updates.poll(Some(ctx));
     }
 
     // ------------------------------------------------------------ projects

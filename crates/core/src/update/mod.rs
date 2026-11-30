@@ -86,6 +86,20 @@ pub enum UpdateError {
     BinaryNotFound { archive: String, binary: String },
     #[error(transparent)]
     Io(#[from] std::io::Error),
+    #[error("cancelled")]
+    Cancelled,
+}
+
+impl UpdateError {
+    /// Whether the check failed only because no updates are published for this build: no release key is built
+    /// in, or the repo's releases can't be found (HTTP 404, e.g. while the repo is private; doc/distribution.md,
+    /// private phase). The UI shows this as a quiet notice, not an error.
+    pub fn is_unavailable(&self) -> bool {
+        matches!(
+            self,
+            UpdateError::NoReleaseKey | UpdateError::Http { status: 404, .. }
+        )
+    }
 }
 
 /// Where and how the updater looks for releases.
@@ -218,6 +232,22 @@ impl<C: HttpClient> Updater<C> {
     /// Nothing is written unless the signature checks out. `dir` should be an app cache folder
     /// (doc/storage.md), never next to the user's files.
     pub fn download(&self, update: &UpdateInfo, dir: &Path) -> Result<PathBuf, UpdateError> {
+        self.download_with_progress(update, dir, &mut |_, _| true)
+    }
+
+    /// [`Self::download`] that reports the archive's bytes received and its size (`None` when the release does
+    /// not list it) while it comes in. `progress` returning `false` stops with [`UpdateError::Cancelled`],
+    /// before anything is written.
+    pub fn download_with_progress(
+        &self,
+        update: &UpdateInfo,
+        dir: &Path,
+        progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+    ) -> Result<PathBuf, UpdateError> {
+        let total = (update.archive.size > 0).then_some(update.archive.size);
+        if !progress(0, total) {
+            return Err(UpdateError::Cancelled);
+        }
         let signature = self.client.get(
             &update.signature.browser_download_url,
             "application/octet-stream",
@@ -230,10 +260,11 @@ impl<C: HttpClient> Updater<C> {
         } else {
             MAX_ARCHIVE_BYTES
         };
-        let archive = self.client.get(
+        let archive = self.client.get_with_progress(
             &update.archive.browser_download_url,
             "application/octet-stream",
             limit,
+            &mut |received| progress(received, total),
         )?;
         if update.archive.size > 0 && archive.len() as u64 != update.archive.size {
             return Err(UpdateError::SizeMismatch {
