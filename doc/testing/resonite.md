@@ -91,6 +91,14 @@ changes of each step, and what was not restored), `cleanup`, `failures`.
 - task 038 on Example (`SmaoyedMale.fbx`, no textures, `Example 038b`): 18 meshes, 39 menu items, 8 dynamic bone
   chains, the avatar setup from the humanoid mapping. Worn on desktop in a fresh world: both hands follow, the legs
   step, the head is hidden in first person. Not yet tried in VR
+- in VR (user, after task 039): the head was not hidden in first person. The head's `RenderTransformOverride` had
+  its `Enabled` driven by `AvatarUserViewHeadOverride._overrideEnabled`, which is false in VR; unlinking that drive by
+  hand hid the head. Task 048 writes the override enabled and undriven (doc/resonite_avatar.md, first person in VR).
+  Checked by the writer test (`setup_matches_the_creators`: enabled, `_overrideEnabled` empty, nothing else refers to
+  the field) and by reading `AvatarUserViewHeadOverride` / `RenderContextOverride` in the installed
+  `FrooxEngine.dll`. **To check by hand**, with a package written after 048: worn in VR the head is hidden in the
+  wearer's view (and in a mirror / camera it shows); on desktop it is still hidden; a second user (or a second
+  client) sees the head
 - task 039's face (voice, visemes, eyes, face tracking): not run in Resonite. The session that built it had no
   Resonite installed; the components and their links were checked against the creator's reference only
   (doc/resonite_avatar.md, the face). For the run: the eye pivots' `Rotation`, the driven blend shape weights
