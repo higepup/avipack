@@ -54,6 +54,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 038 | [resonite avatar setup: root, rig, IK, proxies, body](038-resonite-avatar-setup.md) | resonite | 023, 029 |
 | 039 | [resonite avatar face: voice, visemes, eyes, face tracking](039-resonite-avatar-face.md) | resonite | 038 |
 | 040 | [resonite avatar settings in the UI](040-resonite-avatar-settings-ui.md) | ui | 038, 039 |
+| 041 | [messages drawer: open rows, copy, filters](041-messages-drawer.md) | ui | 037 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

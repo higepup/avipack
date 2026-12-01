@@ -729,6 +729,137 @@ fn messages_scroll_in_their_own_drawer() {
     assert!(!h.state().state.messages_open);
 }
 
+/// The text of the copy a click on the `n`-th "copy" put on the clipboard (`None` if nothing was copied).
+fn copy_nth(h: &mut Harness<'_, AvipackApp>, n: usize) -> Option<String> {
+    h.get_all(by().label("copy").role(Role::Button))
+        .nth(n)
+        .expect("copy button")
+        .click_accesskit();
+    let mut copied = None;
+    for _ in 0..3 {
+        h.run_steps(1);
+        for c in &h.output().platform_output.commands {
+            if let egui::OutputCommand::CopyText(t) = c {
+                copied = Some(t.clone());
+            }
+        }
+    }
+    copied
+}
+
+#[test]
+fn messages_open_copy_and_filter() {
+    use avipack_core::derived::{Severity, Subject, Warning};
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    // One message of each kind; the error's mesh name makes it far longer than the drawer is wide.
+    let long = "Body".repeat(80);
+    {
+        let state = &mut h.state_mut().state;
+        let open = state.project.as_mut().unwrap();
+        let w = |severity, mesh: &str, subject: bool| Warning {
+            severity,
+            code: "warn-blender-mesh-no-material".to_owned(),
+            args: [("mesh".to_owned(), mesh.to_owned())].into_iter().collect(),
+            subject: subject.then(|| Subject::Mesh {
+                name: "Body".to_owned(),
+            }),
+        };
+        open.derived.as_mut().unwrap().warnings = vec![
+            w(Severity::Error, &long, true),
+            w(Severity::Warning, "Hair", false),
+            w(Severity::Info, "Eyes", false),
+        ];
+        open.rule_warnings.clear();
+        state.revision += 1;
+    }
+    h.run_steps(2);
+    open_messages(&mut h);
+    h.run_steps(2);
+    snapshot(&mut h, "messages-1-list");
+    let rows = |h: &Harness<'_, AvipackApp>| {
+        ["Error", "Warning", "Info"].map(|k| h.query_all(by().label(k).role(Role::Label)).count())
+    };
+    assert_eq!(rows(&h), [1, 1, 1]);
+    let text = |h: &Harness<'_, AvipackApp>, mesh: &str| {
+        let mut args = avipack_i18n::FluentArgs::new();
+        args.set("mesh", mesh.to_owned());
+        h.state()
+            .state
+            .i18n
+            .tr_args("warn-blender-mesh-no-material", &args)
+    };
+    let error_text = text(&h, &long);
+    let hair_text = text(&h, "Hair");
+    // Closed, the long message is one line.
+    let one_line = h.get_by_label(&error_text).rect().height();
+    assert!(one_line < 30.0, "{one_line}");
+
+    // ▸ opens it: subject and text wrapped over several lines.
+    click_nth(&mut h, Role::Button, "Show the whole message", 0);
+    h.run_steps(1);
+    let opened = format!("Mesh: Body {error_text}");
+    let height = h.get_by_label(&opened).rect().height();
+    assert!(height > 2.0 * one_line, "opened row {height} high");
+    snapshot(&mut h, "messages-2-open");
+    // ▾ closes it again.
+    click(&mut h, "Show one line");
+    assert!(h.query_by_label(&opened).is_none());
+    assert!(h.query_by_label(&error_text).is_some());
+    // Clicking the row itself opens it too, and once more closes it.
+    h.get_by_label(&error_text).click();
+    h.run_steps(2);
+    assert!(h.query_by_label(&opened).is_some());
+    h.get_by_label(&opened).click();
+    h.run_steps(2);
+    assert!(h.query_by_label(&opened).is_none());
+
+    // copy, on the right of each row: the whole message (kind, subject, text), and the row says "copied".
+    assert_eq!(
+        copy_nth(&mut h, 0).as_deref(),
+        Some(format!("Error · Mesh: Body: {error_text}").as_str())
+    );
+    assert!(h.query_by_label("copied").is_some());
+    let copy = h.get_all(by().label("copy").role(Role::Button)).next();
+    let hair = h.get_by_label(&hair_text);
+    assert!(copy.unwrap().rect().left() > hair.rect().right());
+    assert_eq!(
+        copy_nth(&mut h, 0).as_deref(),
+        Some(format!("Warning: {hair_text}").as_str())
+    );
+    // Copying doesn't open the row.
+    assert!(h.query_by_label(&opened).is_none());
+
+    // Each kind switches on its own; the counts stay.
+    let switch = |h: &mut Harness<'_, AvipackApp>, kind: &str| {
+        h.get(by().label(kind).role(Role::CheckBox))
+            .click_accesskit();
+        h.run_steps(2);
+    };
+    switch(&mut h, "Errors");
+    assert!(!h.state().state.messages_filter.errors);
+    assert_eq!(rows(&h), [0, 1, 1]);
+    snapshot(&mut h, "messages-3-filtered");
+    switch(&mut h, "Warnings");
+    assert_eq!(rows(&h), [0, 0, 1]);
+    switch(&mut h, "Notes");
+    assert_eq!(rows(&h), [0, 0, 0]);
+    assert!(
+        h.query_by_label_contains("The 3 messages are hidden")
+            .is_some()
+    );
+    switch(&mut h, "Errors");
+    assert_eq!(rows(&h), [1, 0, 0]);
+    switch(&mut h, "Warnings");
+    switch(&mut h, "Notes");
+    assert_eq!(rows(&h), [1, 1, 1]);
+    assert_eq!(
+        h.state().state.messages_filter,
+        crate::state::MessageFilter::default()
+    );
+}
+
 #[test]
 fn texture_inputs_show_thumbnails() {
     let dir = tempfile::tempdir().unwrap();
