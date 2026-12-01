@@ -160,11 +160,19 @@ impl HumanBone {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HumanoidMap {
     bones: BTreeMap<HumanBone, String>,
+    /// The metacarpal of a finger other than the thumb (Resonite's fourth finger bone; Unity has none, and
+    /// Unity's first thumb bone is Resonite's thumb metacarpal).
+    metacarpals: BTreeMap<(Side, Finger), String>,
 }
 
 impl HumanoidMap {
     pub fn get(&self, bone: HumanBone) -> Option<&str> {
         self.bones.get(&bone).map(String::as_str)
+    }
+
+    /// The metacarpal of `finger` (never the thumb's: see [`HumanoidMap::metacarpals`]).
+    pub fn metacarpal(&self, side: Side, finger: Finger) -> Option<&str> {
+        self.metacarpals.get(&(side, finger)).map(String::as_str)
     }
 
     /// The mapping in a fixed order.
@@ -249,7 +257,7 @@ fn parse(name: &str) -> Parsed {
 /// Known names of the bones Unity has once, best first.
 fn center_aliases(bone: HumanBone) -> &'static [&'static str] {
     match bone {
-        HumanBone::Hips => &["hips", "hip", "pelvis"],
+        HumanBone::Hips => &["hips", "hip", "pelvis", "root"],
         HumanBone::Neck => &["neck", "neck0", "neck00", "neck1", "neck01"],
         HumanBone::Head => &["head"],
         HumanBone::Jaw => &["jaw"],
@@ -262,10 +270,10 @@ fn center_aliases(bone: HumanBone) -> &'static [&'static str] {
 fn limb_aliases(limb: Limb) -> &'static [&'static str] {
     match limb {
         Limb::Shoulder => &["shoulder", "clavicle", "collarbone", "collar"],
-        Limb::UpperArm => &["upperarm", "uparm", "arm"],
+        Limb::UpperArm => &["upperarm", "uparm", "arm", "bicep"],
         Limb::LowerArm => &["lowerarm", "lowarm", "forearm", "elbow"],
-        Limb::Hand => &["hand", "wrist"],
-        Limb::UpperLeg => &["upperleg", "upleg", "thigh", "leg"],
+        Limb::Hand => &["hand", "wrist", "palm"],
+        Limb::UpperLeg => &["upperleg", "upleg", "thigh", "hip", "leg"],
         Limb::LowerLeg => &["lowerleg", "lowleg", "calf", "shin", "knee", "leg"],
         Limb::Foot => &["foot", "ankle"],
         Limb::Toes => &["toes", "toe", "toebase", "ball"],
@@ -302,6 +310,224 @@ fn parse_finger(core: &str) -> Option<(Finger, u32)> {
         return Some((finger, n));
     }
     None
+}
+
+/// Resonite leaves a bone out of IK when its name holds `<NoIK>` (any case); its children still count.
+fn no_ik(name: &str) -> bool {
+    name.to_lowercase().contains("<noik>")
+}
+
+/// The words of a bone name, lower case: split at separators, between letters and digits and before an upper
+/// case letter after a lower case one (`LeftHandIndex1` -> left, hand, index, 1; `Index-finger-base.L` ->
+/// index, finger, base, l).
+fn words(name: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut prev: Option<char> = None;
+    for c in name.chars() {
+        if !c.is_alphanumeric() {
+            if !cur.is_empty() {
+                out.push(std::mem::take(&mut cur));
+            }
+            prev = None;
+            continue;
+        }
+        if let Some(p) = prev {
+            let split = (p.is_ascii_digit() != c.is_ascii_digit())
+                || (p.is_lowercase() && c.is_uppercase());
+            if split && !cur.is_empty() {
+                out.push(std::mem::take(&mut cur));
+            }
+        }
+        cur.extend(c.to_lowercase());
+        prev = Some(c);
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// The finger a bone is named for, by its words, as Resonite's importer finds it (`NameToFingerType`, wiki
+/// "Humanoid rig requirements for IK"), plus `pinkie`. Metacarpals count as their finger.
+fn finger_of_words(words: &[String]) -> Option<Finger> {
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(&w.as_str()));
+    if has(&["thumb", "th", "thm", "thmb"]) {
+        Some(Finger::Thumb)
+    } else if has(&["index", "point", "in", "ind"]) {
+        Some(Finger::Index)
+    } else if has(&["middle", "mid", "mi"]) {
+        Some(Finger::Middle)
+    } else if has(&["ring", "ri", "rin"]) {
+        Some(Finger::Ring)
+    } else if has(&["pinky", "little", "pi", "pin", "pnk", "pinkie"]) {
+        Some(Finger::Little)
+    } else {
+        None
+    }
+}
+
+/// The finger a bone name core is named for, glued words too (`handindex2`, `fmiddle`, `thumb0`), for rigs
+/// whose names Resonite's word split doesn't take apart.
+fn finger_of_core(core: &str) -> Option<Finger> {
+    let s = core.strip_prefix("hand").unwrap_or(core);
+    [
+        ("thumb", Finger::Thumb),
+        ("index", Finger::Index),
+        ("middle", Finger::Middle),
+        ("ring", Finger::Ring),
+        ("little", Finger::Little),
+        ("pinky", Finger::Little),
+        ("pinkie", Finger::Little),
+    ]
+    .into_iter()
+    .find(|(word, _)| {
+        s.starts_with(word) || s.strip_prefix('f').is_some_and(|r| r.starts_with(word))
+    })
+    .map(|(_, f)| f)
+}
+
+/// The fingers below `hand`, as Resonite finds them: each chain of two or more free bones starting at a child of
+/// the hand (a `<NoIK>` bone is skipped over to its children; a chain ends where it branches) is a finger. The
+/// chains are told apart by their names (words, Resonite's list; then glued names like `handindex2`); when that
+/// doesn't give every chain its own finger and there are exactly five, by the hand's shape: the thumb's knuckle
+/// is the one nearest the wrist along the hand, and index, middle, ring, little follow by their distance from it.
+/// `None` when the hand can't be told: no thumb or fewer than three fingers.
+fn hand_fingers(
+    armature: &Armature,
+    parent: &[Option<usize>],
+    no_ik: &[bool],
+    taken: &[bool],
+    hand: usize,
+) -> Option<Vec<(Finger, Vec<usize>)>> {
+    fn kids(parent: &[Option<usize>], no_ik: &[bool], of: usize, out: &mut Vec<usize>) {
+        for (j, p) in parent.iter().enumerate() {
+            if *p == Some(of) {
+                if no_ik[j] {
+                    kids(parent, no_ik, j, out);
+                } else {
+                    out.push(j);
+                }
+            }
+        }
+    }
+    let free_kids = |of: usize| {
+        let mut out = Vec::new();
+        kids(parent, no_ik, of, &mut out);
+        out.retain(|j| !taken[*j]);
+        out
+    };
+    let chains: Vec<Vec<usize>> = free_kids(hand)
+        .into_iter()
+        .map(|start| {
+            let mut chain = vec![start];
+            loop {
+                let next = free_kids(*chain.last().unwrap());
+                if next.len() != 1 || chain.len() > parent.len() {
+                    break;
+                }
+                chain.push(next[0]);
+            }
+            chain
+        })
+        .filter(|c| c.len() >= 2)
+        .collect();
+
+    let named = |chain: &[usize]| {
+        chain
+            .iter()
+            .find_map(|i| finger_of_words(&words(&armature.bones[*i].name)))
+            .or_else(|| {
+                chain
+                    .iter()
+                    .find_map(|i| finger_of_core(&parse(&armature.bones[*i].name).core))
+            })
+    };
+    let by_name: Vec<(Finger, Vec<usize>)> = chains
+        .iter()
+        .filter_map(|c| named(c).map(|f| (f, c.clone())))
+        .collect();
+    let distinct = by_name
+        .iter()
+        .map(|(f, _)| *f)
+        .collect::<std::collections::BTreeSet<_>>()
+        .len()
+        == by_name.len();
+    let enough = |fingers: &[(Finger, Vec<usize>)]| {
+        fingers.len() >= 3 && fingers.iter().any(|(f, _)| *f == Finger::Thumb)
+    };
+    if distinct && by_name.len() == chains.len() && enough(&by_name) {
+        return Some(by_name);
+    }
+    if chains.len() == 5 {
+        let head = |i: usize| armature.bones[i].head;
+        let wrist = head(hand);
+        // the knuckle: the second bone's head (a metacarpal starts near the wrist on every finger)
+        let knuckles: Vec<[f32; 3]> = chains.iter().map(|c| head(c[1])).collect();
+        let mean = knuckles.iter().fold([0.0f32; 3], |a, k| {
+            [a[0] + k[0] / 5.0, a[1] + k[1] / 5.0, a[2] + k[2] / 5.0]
+        });
+        let along = sub3(mean, wrist);
+        if dot3(along, along) > 1e-12 {
+            let reach = |k: [f32; 3]| dot3(sub3(k, wrist), along);
+            let thumb = (0..5)
+                .min_by(|a, b| reach(knuckles[*a]).total_cmp(&reach(knuckles[*b])))
+                .unwrap();
+            let mut rest: Vec<usize> = (0..5).filter(|i| *i != thumb).collect();
+            let from_thumb = |i: usize| {
+                let d = sub3(knuckles[i], knuckles[thumb]);
+                dot3(d, d)
+            };
+            rest.sort_by(|a, b| from_thumb(*a).total_cmp(&from_thumb(*b)));
+            let order = [Finger::Index, Finger::Middle, Finger::Ring, Finger::Little];
+            let mut out = vec![(Finger::Thumb, chains[thumb].clone())];
+            out.extend(
+                order
+                    .into_iter()
+                    .zip(rest)
+                    .map(|(f, i)| (f, chains[i].clone())),
+            );
+            return Some(out);
+        }
+    }
+    // names that tell some fingers apart: the named ones, when they are enough
+    if distinct && enough(&by_name) {
+        return Some(by_name);
+    }
+    None
+}
+
+/// A finger chain starts with a metacarpal: named so, or (three bones or more) its first bone starts near the
+/// wrist rather than at the knuckle: nearer the hand's head than half the way to the second bone.
+fn is_metacarpal(armature: &Armature, hand: usize, chain: &[usize]) -> bool {
+    if named_metacarpal(&words(&armature.bones[chain[0]].name)) {
+        return true;
+    }
+    if chain.len() < 3 {
+        return false;
+    }
+    let head = |i: usize| armature.bones[i].head;
+    let d = |a: [f32; 3], b: [f32; 3]| {
+        let v = sub3(a, b);
+        dot3(v, v).sqrt()
+    };
+    let (first, second) = (d(head(chain[0]), head(hand)), d(head(chain[1]), head(hand)));
+    second > 1e-6 && first < 0.5 * second
+}
+
+fn sub3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// A finger bone is named as a metacarpal.
+fn named_metacarpal(words: &[String]) -> bool {
+    words
+        .iter()
+        .any(|w| w.contains("metacarpal") || w == "meta" || w == "mc")
 }
 
 /// `Some(n)` for `spine`, `spine1`, `spine_02` (`None` for `spine` is 0).
@@ -368,7 +594,9 @@ pub fn map_humanoid(armature: &Armature) -> (Option<HumanoidMap>, Vec<Warning>) 
     let name = |i: usize| armature.bones[i].name.as_str();
 
     let mut found: BTreeMap<HumanBone, usize> = BTreeMap::new();
-    let mut taken = vec![false; armature.bones.len()];
+    // `<NoIK>` bones are never mapped (their children are)
+    let no_ik_bone: Vec<bool> = armature.bones.iter().map(|b| no_ik(&b.name)).collect();
+    let mut taken = no_ik_bone.clone();
     // Human bone -> the bones that matched it equally well.
     let mut ambiguous: BTreeMap<HumanBone, Vec<usize>> = BTreeMap::new();
 
@@ -459,8 +687,32 @@ pub fn map_humanoid(armature: &Armature) -> (Option<HumanoidMap>, Vec<Warning>) 
         }
     }
 
-    // Fingers: the first three numbers per finger (Mixamo's 4th is the tip, Cats starts at 0).
+    // Fingers, as Resonite finds them (wiki "Humanoid rig requirements for IK"): every chain of two or more bones
+    // below the hand is a finger (`<NoIK>` bones skipped over), named by its words; with five chains whose names
+    // don't tell them apart, by the hand's shape. See `hand_fingers`. Otherwise by number: the first three numbers
+    // per finger (Cats starts at 0).
+    let mut metacarpals: BTreeMap<(Side, Finger), usize> = BTreeMap::new();
+    let mut hand_warnings: Vec<Warning> = Vec::new();
     for s in SIDES {
+        let Some(hand) = found.get(&HumanBone::Limb(s, Limb::Hand)).copied() else {
+            continue;
+        };
+        if let Some(fingers) = hand_fingers(armature, &parent, &no_ik_bone, &taken, hand) {
+            for (f, chain) in fingers {
+                let meta = f != Finger::Thumb && is_metacarpal(armature, hand, &chain);
+                let phalanges = if meta { &chain[1..] } else { &chain[..] };
+                if meta {
+                    metacarpals.insert((s, f), chain[0]);
+                    taken[chain[0]] = true;
+                }
+                // the first three: a fourth is the tip (Mixamo's `Index4`)
+                for (p, i) in phalanges.iter().take(3).enumerate() {
+                    found.insert(HumanBone::Finger(s, f, p as u8), *i);
+                    taken[*i] = true;
+                }
+            }
+            continue;
+        }
         for f in FINGERS {
             let mut hits: Vec<(u32, usize)> = (0..parsed.len())
                 .filter(|&i| !taken[i] && parsed[i].side == Some(s))
@@ -481,6 +733,39 @@ pub fn map_humanoid(armature: &Armature) -> (Option<HumanoidMap>, Vec<Warning>) 
                 found.insert(HumanBone::Finger(s, f, p as u8), *i);
                 taken[*i] = true;
             }
+        }
+    }
+    // Resonite poses a hand with a thumb and at least three fingers of two bones or more; a hand with some finger
+    // bones but not those is said so (one without any has nothing to fix)
+    for s in SIDES {
+        let Some(&hand) = found.get(&HumanBone::Limb(s, Limb::Hand)) else {
+            continue;
+        };
+        let first = |f: Finger| {
+            metacarpals
+                .get(&(s, f))
+                .or_else(|| found.get(&HumanBone::Finger(s, f, 0)))
+                .copied()
+        };
+        let bones = |f: Finger| {
+            (0..3)
+                .filter(|p| found.contains_key(&HumanBone::Finger(s, f, *p)))
+                .count()
+                + usize::from(metacarpals.contains_key(&(s, f)))
+        };
+        let any = FINGERS.iter().any(|f| bones(*f) > 0);
+        let posable = FINGERS.iter().filter(|f| bones(**f) >= 2).count();
+        if any && (posable < 3 || bones(Finger::Thumb) < 2) {
+            let fingers: Vec<&str> = FINGERS.iter().filter_map(|f| first(*f)).map(name).collect();
+            hand_warnings.push(warning(
+                Severity::Info,
+                "warn-humanoid-hand-not-posed",
+                &[
+                    ("hand", name(hand).to_owned()),
+                    ("fingers", fingers.join(", ")),
+                ],
+                Some(name(hand)),
+            ));
         }
     }
 
@@ -573,7 +858,13 @@ pub fn map_humanoid(armature: &Armature) -> (Option<HumanoidMap>, Vec<Warning>) 
         .into_iter()
         .map(|(h, i)| (h, name(i).to_owned()))
         .collect();
-    (Some(HumanoidMap { bones }), warnings)
+    // after the rest: a hand that can't be posed matters only once the rig maps
+    warnings.extend(hand_warnings);
+    let metacarpals = metacarpals
+        .into_iter()
+        .map(|(k, i)| (k, name(i).to_owned()))
+        .collect();
+    (Some(HumanoidMap { bones, metacarpals }), warnings)
 }
 
 #[cfg(test)]
