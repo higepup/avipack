@@ -21,8 +21,9 @@ the last one that is on can't be turned off (and the Base's "Made for" in Meshes
 fills it from the default rules (keeping the targets). Unity off: the Unity project input is hidden but kept (not
 read, its `inputs.json` record unchanged, so it comes back when Unity is turned on; switching Unity with a Unity
 project given marks the inputs as changed), a Unity project dropped meanwhile is refused; the editors hide UV tile
-discard, saved parameters, viseme / eyelid purposes (a key that has one keeps it) and the Unity max sizes. Resonite
-off: no Resonite entry in the setup list, no slider step, no plane-collider note. Per toggle / slider a "Made for"
+discard, saved parameters and the Unity max sizes (visemes and eyelids stay: Resonite uses them too, task 040).
+Resonite off: no Resonite entry in the setup list, no slider step, no face tracking purpose (a key that has it keeps
+it), no plane-collider note. Per toggle / slider a "Made for"
 VRChat | Resonite switch with one part per target (greyed out where the user sets up that platform's toggles) and a
 note where it is left out; variants offer only the targets that are on and mark start states of toggles not built
 for them. Validation and the result views (026) follow the same rule (`OpenProject::targets`)
@@ -93,7 +94,8 @@ built and where it differs from the mockups is under "built" at the end of this 
   calls its icon files protected property); revisit only with written permission
 - **platform-specific settings** sit in their own column (or box) per platform, after the shared ones. Shape keys:
   key, purpose, a VRChat | Resonite switch, then a VRChat column and a Resonite column with what only that platform
-  uses (viseme, saved, hide faces / slider step); a platform that doesn't apply is greyed out in the switch
+  uses (saved, hide faces / slider step, face tracking expression); a platform that doesn't apply is greyed out in
+  the switch. The viseme / eyelid is part of the purpose (both platforms use it, task 040)
 - **warnings**: a tab or list entry shows a badge only for warnings that can be fixed there, counted where the fix
   is (an unused texture counts under Textures, not Inputs). Messages fold into a drawer at the bottom with counts per
   kind. The bottom bar only shows while a step runs (progress, Cancel); no "done" or "saved" text
@@ -233,3 +235,27 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   "[ Update to x.y.z ]" in the top bar, left of Settings; it opens the update dialog (release notes, release page
   link, "Install and restart" / "Later"; progress and Cancel while it downloads). The check on start never opens the
   dialog by itself
+
+### built (task 040)
+- **shape keys**: the purpose is one dropdown (search field, the visemes and eyelids in their own groups, the key
+  that already has one as a note); a viseme shows as "Viseme aa", an eyelid by its name. Visemes and eyelids are made
+  for both platforms (VRChat's Avatar Descriptor; Resonite's lip sync and blinking): both parts of "Made for" on,
+  with a tip; a lower lid has the Resonite part greyed (Resonite has none). "Face tracking" (offered while Resonite
+  is a target) has the VRChat part greyed and, in the Resonite column, a dropdown of Resonite's expression names
+  (untranslated, as Resonite shows them; picked from the key's name when it matches the default rule, else the
+  first). The rules' notes on visemes, eyelid keys and eye bones are shown for Resonite-only projects too
+- **Platforms > Resonite** (`views/config/resonite.rs`), before the shader parts:
+    - Avatar: what was found for the setup (humanoid bones, eye bones, visemes "n of 15", face tracking keys; "not
+      found" for the humanoid in the warning colour with the reason on hover), "Avatar protection" and "Eyes look
+      around" (both on by default)
+    - Blink keys: Blink (both eyes), Blink left, Blink right, each a dropdown over every shape key ("mesh / key",
+      None). Picking one sets that key's eyelid purpose and unassigns the key that had it (the same purpose
+      VRChat uses)
+    - First person: per mesh that is not Off, Auto | Hide | Show (Auto: the rule, hidden when weighted to the head
+      bone). Copies follow their mesh and are not listed; settings for meshes that are gone are listed with a remove
+      button
+- **validation**: the Resonite column of each variant box says "Avatar wearable" or "not wearable" with the reason
+  (the bones don't map to a humanoid), and "Without" the face parts the package goes without: eye look (no eye
+  bones, only while eye look is on), lip sync (no visemes in that variant), blinking (no blink keys)
+  (`resonite::avatar::missing`). A Quest variant's Resonite column says "Not made for Resonite" and that a Quest
+  variant is made for VRChat only

@@ -152,6 +152,9 @@ fn full_config() -> AvatarConfig {
             shader: ResoniteShader::XiexeToon,
             material_shaders: BTreeMap::from([("Eyes".into(), ResoniteShader::PbsSpecular)]),
             menu_page_size: 6,
+            avatar_protection: false,
+            eye_look: false,
+            first_person: BTreeMap::from([("Glasses".into(), FirstPerson::Show)]),
         },
         ..Default::default()
     }
@@ -348,6 +351,37 @@ fn minimal_config_gets_defaults() {
     assert_eq!(config.own_toggles, PlatformFlags::NONE);
     let toggle: Toggle = serde_json::from_str(r#"{"label": "Hat", "actions": []}"#).unwrap();
     assert!(toggle.unity && toggle.resonite);
+    // An older file without the Resonite avatar settings (task 040): protection and eye look on, first person
+    // by the rule.
+    let config = AvatarConfig::from_json(
+        r#"{"formatVersion": 1, "resonite": {"shader": "pbsMetallic", "menuPageSize": 8}}"#,
+    )
+    .unwrap();
+    assert!(config.resonite.avatar_protection && config.resonite.eye_look);
+    assert!(config.resonite.first_person.is_empty());
+}
+
+#[test]
+fn a_copy_follows_its_source_in_first_person() {
+    let mut config = AvatarConfig::default();
+    config.clones.push(MeshClone {
+        name: "Body_Light".into(),
+        source: "Body".into(),
+        decimation: None,
+        enabled: false,
+    });
+    assert_eq!(config.first_person("Body_Light"), None);
+    config
+        .resonite
+        .first_person
+        .insert("Body".into(), FirstPerson::Show);
+    assert_eq!(config.first_person("Body_Light"), Some(FirstPerson::Show));
+    config
+        .resonite
+        .first_person
+        .insert("Body_Light".into(), FirstPerson::Hide);
+    assert_eq!(config.first_person("Body_Light"), Some(FirstPerson::Hide));
+    assert_eq!(config.first_person("Hair"), None);
 }
 
 #[test]

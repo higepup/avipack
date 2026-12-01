@@ -287,10 +287,11 @@ impl Writer<'_> {
     }
 
     /// The `Eye Manager` under the head and the eye pivots (the eye bones moved under them). Nothing when the rig
-    /// has no eye bones and the config no blink keys.
+    /// has no eye bones (or eye look is off) and the config no blink keys.
     pub(super) fn eyes(&mut self, head: SlotId) {
         let eyes: Vec<(Side, SlotId)> = [Side::Left, Side::Right]
             .into_iter()
+            .filter(|_| self.settings.eye_look)
             .filter_map(|s| self.rig.slot(HumanBone::Limb(s, Limb::Eye)).map(|e| (s, e)))
             .collect();
         if eyes.is_empty() && self.face.blink.is_empty() {

@@ -32,7 +32,7 @@ use members::{Members, doc, list, n, obj, s, v};
 use super::bson::Value;
 use super::record::{ComponentIds, M, SlotId, Tree};
 use super::{Built, codes, warning};
-use crate::config::{AvatarConfig, Variant};
+use crate::config::{AvatarConfig, Eyelid, FirstPerson, ShapeKeyPurpose, Variant};
 use crate::derived::{DerivedData, Severity, Warning};
 use crate::unity::meta::{Finger, HumanBone, HumanoidMap, Limb, Side, map_humanoid};
 
@@ -275,7 +275,7 @@ pub fn add(
     let Some(model) = derived.model.as_ref() else {
         return Vec::new();
     };
-    let Some(map) = model.armature.as_ref().and_then(|a| map_humanoid(a).0) else {
+    let Some(map) = humanoid(model) else {
         return no_humanoid();
     };
     let mut pose_map = BTreeMap::new();
@@ -291,20 +291,7 @@ pub fn add(
         poses: pose_map,
     };
     use HumanBone as H;
-    let required = [H::Hips, H::Spine, H::Head].into_iter().chain(
-        [Side::Left, Side::Right].into_iter().flat_map(|s| {
-            [
-                Limb::UpperArm,
-                Limb::LowerArm,
-                Limb::Hand,
-                Limb::UpperLeg,
-                Limb::LowerLeg,
-                Limb::Foot,
-            ]
-            .map(|l| H::Limb(s, l))
-        }),
-    );
-    if required.clone().any(|b| rig.slot(b).is_none()) {
+    if REQUIRED.iter().any(|b| rig.slot(*b).is_none()) {
         return no_humanoid();
     }
     let setup = crate::rules::avatar_setup(model, None).0;
@@ -316,8 +303,124 @@ pub fn add(
         head[2] + 0.08,
     ]);
     let keys = face::FaceKeys::of(config, variant, built, driven);
-    Writer::new(built, rig, view, keys).write();
+    let settings = Settings {
+        protection: config.resonite.avatar_protection,
+        eye_look: config.resonite.eye_look,
+        first_person: built
+            .meshes
+            .iter()
+            .map(|m| config.first_person(&m.name))
+            .collect(),
+    };
+    Writer::new(built, rig, view, keys, settings).write();
     Vec::new()
+}
+
+/// The human bones a wearable avatar needs mapped (VRIK's).
+const REQUIRED: [HumanBone; 15] = {
+    use HumanBone as H;
+    use Limb as L;
+    use Side::{Left, Right};
+    [
+        H::Hips,
+        H::Spine,
+        H::Head,
+        H::Limb(Left, L::UpperArm),
+        H::Limb(Left, L::LowerArm),
+        H::Limb(Left, L::Hand),
+        H::Limb(Left, L::UpperLeg),
+        H::Limb(Left, L::LowerLeg),
+        H::Limb(Left, L::Foot),
+        H::Limb(Right, L::UpperArm),
+        H::Limb(Right, L::LowerArm),
+        H::Limb(Right, L::Hand),
+        H::Limb(Right, L::UpperLeg),
+        H::Limb(Right, L::LowerLeg),
+        H::Limb(Right, L::Foot),
+    ]
+};
+
+/// The model's humanoid mapping when it has every bone [`add`] needs.
+fn humanoid(model: &crate::derived::ModelData) -> Option<HumanoidMap> {
+    let map = model.armature.as_ref().and_then(|a| map_humanoid(a).0)?;
+    REQUIRED
+        .iter()
+        .all(|b| map.get(*b).is_some())
+        .then_some(map)
+}
+
+/// What a Resonite package is missing to be a full avatar (doc/resonite_avatar.md, what the package gets), for the
+/// Validation tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Missing {
+    /// The bones don't map to a humanoid: no avatar setup at all, the package can't be worn.
+    Humanoid,
+    /// No eye bones: the eyes don't look around (only checked while eye look is on).
+    EyeBones,
+    /// No viseme keys in the package: no lip sync.
+    Visemes,
+    /// No blink keys: no blinking.
+    BlinkKeys,
+}
+
+/// What the package of `variant` (the base for `None`) is missing, in [`Missing`]'s order. Empty: a full avatar.
+/// [`Missing::Humanoid`] alone means it can't be worn; the others only leave out a part of the face.
+pub fn missing(
+    config: &AvatarConfig,
+    variant: Option<&Variant>,
+    derived: &DerivedData,
+) -> Vec<Missing> {
+    let Some(model) = derived.model.as_ref() else {
+        return vec![Missing::Humanoid];
+    };
+    let Some(map) = humanoid(model) else {
+        return vec![Missing::Humanoid];
+    };
+    let mut out = Vec::new();
+    let eye = |s| map.get(HumanBone::Limb(s, Limb::Eye)).is_some();
+    if config.resonite.eye_look && !eye(Side::Left) && !eye(Side::Right) {
+        out.push(Missing::EyeBones);
+    }
+    // a key counts when its mesh (or the copy shown in its place) is in the package
+    let removed = config.removed_for(crate::config::Platform::Resonite, variant);
+    let in_package = |mesh: &str| {
+        model.meshes.iter().any(|m| m.name == mesh)
+            && !config.excluded_meshes.iter().any(|m| m == mesh)
+            && config
+                .acted_on(mesh, variant)
+                .iter()
+                .any(|m| !removed.contains(m))
+    };
+    let has = |f: &dyn Fn(&ShapeKeyPurpose) -> bool| {
+        config
+            .shape_keys
+            .iter()
+            .any(|k| f(&k.purpose) && in_package(&k.mesh))
+    };
+    if !has(&|p| matches!(p, ShapeKeyPurpose::Viseme { .. })) {
+        out.push(Missing::Visemes);
+    }
+    if !has(&|p| {
+        matches!(
+            p,
+            ShapeKeyPurpose::Eyelid {
+                eyelid: Eyelid::Blink | Eyelid::BlinkLeft | Eyelid::BlinkRight
+            }
+        )
+    }) {
+        out.push(Missing::BlinkKeys);
+    }
+    out
+}
+
+/// The user's choices for the avatar setup (doc/config.md, Resonite).
+struct Settings {
+    /// `SimpleAvatarProtection` on the root and every mesh.
+    protection: bool,
+    /// The eye pivots and `EyeRotationDriver`.
+    eye_look: bool,
+    /// Per built mesh its first person setting (`None`: the rule).
+    first_person: Vec<Option<FirstPerson>>,
 }
 
 /// Proxy slots under the root: the proxy and its `Target`.
@@ -338,6 +441,8 @@ struct Writer<'a> {
     face: face::FaceKeys,
     /// The voice parts' IDs.
     voice: face::Voice,
+    /// The user's choices.
+    settings: Settings,
 }
 
 fn reference(id: &str) -> M {
@@ -353,7 +458,13 @@ fn floats(f: &[f32]) -> Value {
 }
 
 impl<'a> Writer<'a> {
-    fn new(built: &'a mut Built, rig: Rig, view: V3, face: face::FaceKeys) -> Self {
+    fn new(
+        built: &'a mut Built,
+        rig: Rig,
+        view: V3,
+        face: face::FaceKeys,
+        settings: Settings,
+    ) -> Self {
         // the reference humanoid's view height
         let avatar_scale = (view[1] / 1.66).max(0.05);
         let analyzer = built.builder.tree.id();
@@ -365,6 +476,7 @@ impl<'a> Writer<'a> {
             colliders: BTreeMap::new(),
             face,
             voice: face::Voice::new(analyzer),
+            settings,
         }
     }
 
@@ -577,7 +689,9 @@ impl<'a> Writer<'a> {
         self.hand_metrics(root);
         self.comp(root, "CommonAvatar.AvatarGroup", members::avatar_group());
         self.comp(root, "CommonAvatar.AvatarRoot", m);
-        self.comp(root, "CommonAvatar.SimpleAvatarProtection", protection());
+        if self.settings.protection {
+            self.comp(root, "CommonAvatar.SimpleAvatarProtection", protection());
+        }
         let fresnel = self.comp(root, "FresnelMaterial", members::fresnel_material());
 
         // ---- the model slot (the importer's CenteredRoot): the disabled capsule around the avatar
@@ -592,7 +706,9 @@ impl<'a> Writer<'a> {
                 self.built.meshes[i].slot,
                 self.built.meshes[i].renderer.id.clone(),
             );
-            self.comp(slot, "CommonAvatar.SimpleAvatarProtection", protection());
+            if self.settings.protection {
+                self.comp(slot, "CommonAvatar.SimpleAvatarProtection", protection());
+            }
             self.viseme_driver(i);
             let mut m = members::simple_away_indicator();
             m.set("AwayMaterial", reference(&fresnel.id))
@@ -1071,14 +1187,19 @@ impl<'a> Writer<'a> {
             .val("Radius", r);
         let ids = self.comp(head, "SphereCollider", m);
         self.collider(head, &ids);
-        // first person: the meshes that move with the head
+        // first person: the meshes that move with the head, unless the user chose otherwise
         let head_bones = self.below(head);
         let renderers: Vec<String> = self
             .built
             .meshes
             .iter()
-            .filter(|m| m.bones.iter().any(|b| head_bones.contains(b)))
-            .map(|m| m.renderer.id.clone())
+            .zip(&self.settings.first_person)
+            .filter(|(m, setting)| match setting {
+                Some(FirstPerson::Hide) => true,
+                Some(FirstPerson::Show) => false,
+                None => m.bones.iter().any(|b| head_bones.contains(b)),
+            })
+            .map(|(m, _)| m.renderer.id.clone())
             .collect();
         let mut rto = members::render_transform_override();
         rto.set(

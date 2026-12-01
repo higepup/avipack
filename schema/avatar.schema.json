@@ -60,6 +60,9 @@
       "description": "Resonite-only settings.",
       "$ref": "#/$defs/ResoniteConfig",
       "default": {
+        "avatarProtection": true,
+        "eyeLook": true,
+        "firstPerson": {},
         "materialShaders": {},
         "menuPageSize": 8,
         "shader": "xiexeToon"
@@ -356,6 +359,21 @@
         "ChinRaiseTop"
       ]
     },
+    "FirstPerson": {
+      "description": "A mesh's first person setting ([`ResoniteConfig::first_person`]).",
+      "oneOf": [
+        {
+          "description": "Hide what moves with the head in the wearer's own view.",
+          "type": "string",
+          "const": "hide"
+        },
+        {
+          "description": "Always show it.",
+          "type": "string",
+          "const": "show"
+        }
+      ]
+    },
     "MeshClone": {
       "description": "A copy of a mesh exported next to the source, usually decimated, for variants.",
       "type": "object",
@@ -582,6 +600,24 @@
       "description": "Resonite-only settings.",
       "type": "object",
       "properties": {
+        "avatarProtection": {
+          "description": "Avatar protection (`SimpleAvatarProtection` on the root and every mesh): only whoever imports the package\ncan wear or save it (doc/resonite_avatar.md, avatar root).",
+          "type": "boolean",
+          "default": true
+        },
+        "eyeLook": {
+          "description": "The eyes follow where the wearer looks (`EyeRotationDriver`, when the eye bones map). Blinking stays on\nwhile there are blink keys.",
+          "type": "boolean",
+          "default": true
+        },
+        "firstPerson": {
+          "description": "Per mesh whether the parts that move with the head are hidden in the wearer's own view (the head's\n`RenderTransformOverride`). A mesh not listed follows the rule: hidden when it is weighted to the head bone\nor a bone below it; a copy not listed follows its source mesh.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/FirstPerson"
+          },
+          "default": {}
+        },
         "materialShaders": {
           "description": "Material name -> shader.",
           "type": "object",

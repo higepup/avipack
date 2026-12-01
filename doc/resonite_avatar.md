@@ -127,11 +127,17 @@ These are not part of the avatar setup, but they differ in how they are built:
   (Hide Snoot in VR / Desktop): the user's own additions, not for the app
 
 ## what needs a new user setting
-Nothing is required: every part above has a default the app can derive. Settings worth offering (task 040):
+Nothing is required: every part above has a default the app can derive. Settings worth offering (task 040; built,
+fields in doc/config.md, Resonite avatar setup, UI in doc/ui.md, built (task 040)):
 - avatar protection on / off (default on)
-- which meshes hide in first person (default: meshes mostly weighted to the head bone and its children)
-- eye look on / off (default on when the eye bones map; written whenever they map, task 039) and the blink keys (the config eyelids, already editable as shape key purposes)
-- face tracking: which shape key drives which expression (the `expression` shape key purpose, default from names; the UI only shows it, picking one is task 040)
+- which meshes hide in first person, per mesh Auto / Hide / Show (Auto, the rule: a mesh with any vertex weighted to
+  the head bone or a bone below it is listed in the head's `RenderTransformOverride`. Scaling the head bone to
+  nothing only hides those vertices, so listing a whole body mesh hides just its head; "mostly weighted" is not
+  needed. The derived data has no bone weights, so the UI says "Auto" rather than the rule's answer)
+- eye look on / off (default on; off: no eye pivots and no `EyeRotationDriver`) and the blink keys (the config
+  eyelids, also editable in the Resonite part)
+- face tracking: which shape key drives which expression (the `expression` shape key purpose, default from names,
+  picked in Shape keys' Resonite column)
 - avatar height / scale: none. The model's height at scale 1 is what Resonite uses; the user scales in Resonite
 - the head view point: the view position (`rules::avatar_setup`) already decides it; the user can move it in
   Resonite

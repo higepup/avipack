@@ -337,12 +337,16 @@ fn warnings_belong_to_a_platform_by_code() {
         "warn-humanoid-missing-bone",
         "warn-uv-discard-tile",
         "warn-export-uv-discard",
-        crate::rules::codes::NO_VISEMES,
         crate::rules::codes::NO_VIEW_POSITION,
     ] {
         assert_eq!(warning_platform(&w(code)), Some(Platform::Unity), "{code}");
     }
     for code in [
+        // visemes, eyelids and eye bones are used by both (Resonite: lip sync, blinking, eye look; task 039)
+        crate::rules::codes::NO_VISEMES,
+        crate::rules::codes::VISEMES_PARTIAL,
+        crate::rules::codes::DUPLICATE_KEY,
+        crate::rules::codes::NO_EYE_BONES,
         "warn-blender-no-armature",
         "warn-export-shape-keys",
         "warn-assign-set-unused",

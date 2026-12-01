@@ -25,7 +25,7 @@ use crate::derived::{DerivedData, Severity, Subject, Warning};
 
 pub use physbones::{chain_kind, physbones, preset};
 pub use setup::{AvatarSetup, ViewSource, avatar_setup};
-pub use shape_keys::{ShapeKeyRules, eyelid_match, shape_keys, viseme_match};
+pub use shape_keys::{ShapeKeyRules, expression_match, eyelid_match, shape_keys, viseme_match};
 
 /// Fluent keys of the warnings the rules produce (`locales/en/rules.ftl`).
 pub mod codes {
