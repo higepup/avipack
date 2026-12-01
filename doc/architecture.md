@@ -86,6 +86,9 @@ The UI is split so the layout and the look can be redone later without touching 
   runs `avipack_core::update`, `StubUpdates` is the test fake with no network). `AppState::updates` keeps the last
   check, the found release and its own `Job` (apart from `AppState::job`, so a check never blocks the project's
   step); `AppState::poll_updates` runs the check on start once and takes the job's result each frame.
+- additional models (task 043): the merge is `avipack_core::model::additional`, the export's part
+  `scripts/blender/avipack_additional.py`; the Inputs tab draws them (`views/input_section.rs`), `InputSet::additional`
+  keeps them with their settings
 - `inputs.rs` (input roles from extensions / Unity project folders, `inputs.json` records) and `settings.rs`
   (`settings.json`, keeping fields it doesn't know) are not UI; they stay in the app crate until another
   crate needs them, then move to `avipack-core`.

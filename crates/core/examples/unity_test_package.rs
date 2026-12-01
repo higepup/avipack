@@ -138,6 +138,7 @@ fn run() -> Result<(), Error> {
             config: &config,
             out_dir: &export::export_dir(&work),
             targets: &[export::Target::Unity],
+            additional: &[],
         },
         &work,
         &opts,

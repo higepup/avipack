@@ -7,6 +7,7 @@
 //! [`open_in_blender`] tells whether a `.blend` looks open in a running Blender, so the UI can warn that unsaved
 //! changes there are not read.
 
+pub mod additional;
 pub mod decimate;
 pub mod export;
 pub mod uv_discard;
@@ -38,13 +39,15 @@ pub const WARNING_PREFIX: &str = "warn-blender-";
 
 /// Warning: the `.blend` is open in a running Blender (unsaved changes there are not read).
 pub const WARN_FILE_OPEN: &str = "warn-blender-file-open";
+/// Warning: the model has no armature.
+pub const WARN_NO_ARMATURE: &str = "warn-blender-no-armature";
 
 /// Every warning code the derive script and this module produce (their keys are in `locales/en/model.ftl`).
 pub const WARNING_CODES: &[&str] = &[
     WARN_FILE_OPEN,
     "warn-blender-several-scenes",
     "warn-blender-several-armatures",
-    "warn-blender-no-armature",
+    WARN_NO_ARMATURE,
     "warn-blender-no-meshes",
     "warn-blender-mesh-no-material",
     "warn-blender-fbx-material-settings",
@@ -78,6 +81,9 @@ pub struct ModelDerive {
     pub model: ModelData,
     #[serde(default)]
     pub warnings: Vec<Warning>,
+    /// The scene that was read (a `.blend`'s active scene; the importer's scene for the other kinds).
+    #[serde(default)]
+    pub scene: Option<String>,
 }
 
 /// Why a model could not be read.

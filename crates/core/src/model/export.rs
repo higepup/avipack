@@ -25,7 +25,7 @@ use super::decimate::{self, DECIMATE_MODULE, MeshDecimation};
 use super::uv_discard::{self, MeshStats, TileCount};
 use super::{ModelError, SCENE_MODULE, kind_name, kind_of};
 use crate::config::{AvatarConfig, Platform};
-use crate::derived::{Bone, ModelData, ModelKind, Severity, Subject, Warning};
+use crate::derived::{AdditionalModel, Bone, ModelData, ModelKind, Severity, Subject, Warning};
 use crate::tools::blender::Blender;
 use crate::tools::{RunOptions, Script};
 
@@ -139,6 +139,8 @@ pub struct Request<'a> {
     pub out_dir: &'a Path,
     /// Which files to write.
     pub targets: &'a [Target],
+    /// The additional models merged into `derived` (task 043; `DerivedData::additional_models`).
+    pub additional: &'a [AdditionalModel],
 }
 
 /// One mesh as exported or re-imported.
@@ -175,6 +177,9 @@ pub struct ExportedMesh {
     /// Faces per tile of the `UVDiscard` layer (task 008), sorted by column, then row; empty without the layer.
     #[serde(default)]
     pub discard_tiles: Vec<TileCount>,
+    /// The bones that weigh at least one vertex (vertex groups named like a bone of the armature), sorted.
+    #[serde(default)]
+    pub weighted_bones: Vec<String>,
 }
 
 /// The armature as exported or re-imported.
@@ -311,10 +316,16 @@ pub fn export(
         Default::default()
     };
     args["unityNames"] = serde_json::json!(unity_names);
+    args["additional"] = additional_specs(req)?;
     let blend = (kind == ModelKind::Blend).then_some(model.as_path());
     let out = blender.run_with_modules::<_, Outcome>(
         &EXPORT_SCRIPT,
-        &[SCENE_MODULE, DECIMATE_MODULE, uv_discard::MODULE],
+        &[
+            SCENE_MODULE,
+            DECIMATE_MODULE,
+            uv_discard::MODULE,
+            super::additional::MODULE,
+        ],
         blend,
         &args,
         work_dir,
@@ -349,6 +360,43 @@ pub fn export(
     let checked = check(req.derived, req.config, &outcome);
     outcome.warnings.extend(checked);
     Ok(outcome)
+}
+
+/// The export script's spec of each additional model (see `scripts/blender/avipack_additional.py`): only the meshes
+/// the export keeps, the added bones with their merged parents.
+fn additional_specs(req: &Request<'_>) -> Result<serde_json::Value, ModelError> {
+    let exported = meshes_to_export(req.derived, req.config);
+    let parent = |bone: &str| {
+        req.derived
+            .armature
+            .as_ref()
+            .and_then(|a| a.bones.iter().find(|b| b.name == bone))
+            .and_then(|b| b.parent.clone())
+    };
+    let mut specs = Vec::new();
+    for m in req.additional {
+        let path = Path::new(&m.path);
+        let kind = kind_of(path).ok_or_else(|| ModelError::UnknownKind(path.to_owned()))?;
+        let added: Vec<serde_json::Value> = m
+            .added_bones
+            .iter()
+            .filter_map(|b| m.bones.get(b).map(|merged| (b, merged)))
+            .map(|(b, merged)| serde_json::json!([b, merged, parent(merged)]))
+            .collect();
+        specs.push(serde_json::json!({
+            "path": m.path,
+            "kind": kind_name(kind),
+            "scene": m.scene,
+            "mode": m.mode,
+            "armature": m.data.armature.as_ref().map(|a| &a.name),
+            "attachedTo": m.attached_to,
+            "meshes": super::additional::export_meshes(m, &exported),
+            "materials": m.materials,
+            "bones": m.bones,
+            "addedBones": added,
+        }));
+    }
+    Ok(serde_json::Value::Array(specs))
 }
 
 fn warning(code: &str, subject: Option<Subject>, args: &[(&str, String)]) -> Warning {
@@ -596,6 +644,7 @@ mod tests {
         ModelData {
             kind: ModelKind::Blend,
             armature: Some(Armature {
+                added_bones: Default::default(),
                 name: "Armature".into(),
                 bones: vec![
                     Bone {
@@ -640,6 +689,7 @@ mod tests {
                     bounds: [[0.0; 3], [1.0; 3]],
                     skinned: true,
                     discard_tiles: vec![],
+                    weighted_bones: vec![],
                 })
                 .collect(),
             armature: d.armature.as_ref().map(|a| ExportedArmature {

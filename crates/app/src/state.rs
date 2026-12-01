@@ -139,6 +139,24 @@ fn inputs_unread(records: &Inputs, inputs: &InputSet, targets: Targets) -> bool 
         .any(|r| r.hash.is_empty() && unity != Some(r.path.as_path()))
 }
 
+/// Whether the derived data was merged with other additional model settings than the inputs have now (the mode or
+/// bone was changed and the files not read again since; task 043).
+fn additional_changed(inputs: &InputSet, derived: Option<&DerivedData>) -> bool {
+    let Some(d) = derived else {
+        return false;
+    };
+    inputs.additional.len() != d.additional_models.len()
+        || inputs
+            .additional
+            .iter()
+            .zip(&d.additional_models)
+            .any(|(i, m)| {
+                Path::new(&m.path) != i.path
+                    || m.mode != i.settings.mode
+                    || m.bone != i.settings.bone
+            })
+}
+
 /// The last status message (a failed save, a refused file). Warnings and errors show in the messages bar (or on
 /// the start screen); info is not shown (doc/ui.md: no "done" or "saved" text).
 #[derive(Clone, Debug)]
@@ -579,7 +597,8 @@ impl AppState {
                 };
                 let inputs = InputSet::from_records(&records);
                 let targets = config.as_ref().map_or(pending_targets, |c| c.targets);
-                let needs_derive = inputs_unread(&records, &inputs, targets);
+                let needs_derive = inputs_unread(&records, &inputs, targets)
+                    || additional_changed(&inputs, derived.as_ref());
                 // A project that was set up opens on its setup, a new one on its inputs.
                 self.tab = if config.is_some() {
                     ProjectTab::Setup
@@ -699,6 +718,30 @@ impl AppState {
         }
         if let Some(open) = &mut self.project {
             open.inputs.remove(path);
+            self.save_inputs();
+        }
+    }
+
+    /// Changes how an additional model is attached (task 043); the inputs then need reading again.
+    pub fn set_additional_mode(&mut self, path: &Path, mode: avipack_core::derived::AttachMode) {
+        if self.job.is_some() {
+            return;
+        }
+        if let Some(open) = &mut self.project
+            && open.inputs.set_additional_mode(path, mode)
+        {
+            self.save_inputs();
+        }
+    }
+
+    /// Changes the bone a parented additional model is attached to (`None`: automatic).
+    pub fn set_additional_bone(&mut self, path: &Path, bone: Option<String>) {
+        if self.job.is_some() {
+            return;
+        }
+        if let Some(open) = &mut self.project
+            && open.inputs.set_additional_bone(path, bone)
+        {
             self.save_inputs();
         }
     }
@@ -890,6 +933,7 @@ impl AppState {
             .inputs
             .model
             .iter()
+            .chain(open.inputs.additional.iter().map(|a| &a.path))
             .chain(&open.inputs.textures)
             .map(PathBuf::as_path)
             .collect();

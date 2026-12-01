@@ -39,6 +39,11 @@ config-left-out = Not made for { $platforms }: it stays as it starts there.
 config-meshes-heading = Meshes
 config-mesh = Mesh
 config-triangles = Triangles
+config-mesh-from = { $model }
+config-mesh-from-hint = From the additional model { $model }{ $renamed ->
+    [none] .
+   *[other] , where it is called { $renamed }.
+}
 config-mesh-hidden-hint = Hidden in the model. It is still exported, so it can be turned on with a toggle.
 config-ratio-hint = Share of triangles kept (1 = unchanged).
 config-meshes-stale = These meshes are set up but no longer in the model:

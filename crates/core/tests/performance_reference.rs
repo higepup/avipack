@@ -130,6 +130,7 @@ fn inputs(perf: &Value) -> (DerivedData, AvatarConfig) {
         model: Some(ModelData {
             kind: ModelKind::Fbx,
             armature: Some(Armature {
+                added_bones: Default::default(),
                 name: "Armature".to_owned(),
                 bones,
             }),

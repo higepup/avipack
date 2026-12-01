@@ -111,6 +111,17 @@ impl Ctx<'_> {
             .unwrap_or_default()
     }
 
+    /// The additional model a mesh comes from (task 043): its file name and, when the mesh was renamed, its name
+    /// there. None for a mesh of the main model.
+    pub fn mesh_source(&self, mesh: &str) -> Option<(String, Option<String>)> {
+        let d = self.derived?;
+        let (m, name) = avipack_core::model::additional::source_of(&d.additional_models, mesh)?;
+        Some((
+            avipack_core::model::additional::label(&m.path),
+            (name != mesh).then(|| name.to_owned()),
+        ))
+    }
+
     /// Triangles of a mesh of the model (without modifiers).
     pub fn triangles(&self, mesh: &str) -> u32 {
         self.model()

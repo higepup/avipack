@@ -124,6 +124,7 @@ fn run_export(path: &Path, derived: &ModelData, config: &AvatarConfig, cache: &P
             config,
             out_dir: &out_dir,
             targets: &[Target::Unity, Target::Resonite],
+            additional: &[],
         },
         &work,
         &RunOptions::default(),

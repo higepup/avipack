@@ -60,6 +60,12 @@ Choices made where the docs left things open (change freely, the schema follows 
 - Resonite shader: one for all materials plus per-material overrides
 - Resonite context menu: `resonite.menuPageSize`, the most buttons one menu shows, its back button included (default 8, at least 3; doc/mapping.md, toggles)
 - Resonite avatar setup (task 040, resonite_avatar.md): `resonite.avatarProtection` (default on: `SimpleAvatarProtection` on the root and every mesh, off: none), `resonite.eyeLook` (default on: the eye pivots and `EyeRotationDriver` when the eye bones map; off: neither, the eye bones stay where they are, blinking stays while there are blink keys, no Eye Manager without them), `resonite.firstPerson` (mesh -> `hide` / `show`; a mesh not listed follows the rule, listed in the head's first person override when weighted to the head bone or a bone below it; a copy not listed follows its source, `AvatarConfig::first_person`; `hide` lists a mesh, which only hides what is weighted to the head). The blink keys are the eyelid purposes (`blink`, `blinkLeft`, `blinkRight`). Fields left out (older files) take the defaults; no format change
+- **additional models** (task 043, generation.md): `derived.json` keeps the merged model in `model` (what every
+  part of the app reads), the main model alone in `mainModel` and per file `additionalModels` (path, mode, bone, the
+  bone it was attached to, the scene read, what Blender read with the file's names, its warnings and the name mapping
+  of meshes, materials and bones, the bones it added). `armature.addedBones` lists the bones the files added (bone ->
+  file), which the humanoid mapping leaves out. All three are left out without additional models, so files from before
+  read unchanged and no migration is needed. The config refers to the merged names
 - derived warnings hold a Fluent key, its arguments and the thing they are about, never display text
 - derived texture assignments record how they were matched and a confidence (0-1) for the UI; `derived.json` holds the automatic ones, the user's overrides are applied on top when needed (`textures::assign::apply`, rules in generation.md, image gathering). An override names a texture set by name and single maps by image path; `none` gives the material no textures
 
