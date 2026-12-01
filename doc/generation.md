@@ -90,6 +90,12 @@ of the avatar. Code: `avipack_core::model::additional` (`merge`, pure Rust), `sc
   model's, then `bind` adds the bones to the main armature in edit mode, renames the meshes' vertex groups to the merged
   bone names, points their armature modifiers at the main armature (or gives full weight to a bone) and removes the
   files' armatures. Decimation, the UV discard layer, the FBX / GLB and the re-import check then see one model
+- changing an additional model's file (task 045): the entry keeps its mode, bone and place, its record gets the new
+  path with no hash, so the next derive reads the new file in Blender and merges every file again (the others are
+  reused while unchanged). Its meshes, materials and bones take their merged names from the new file (a clash is
+  renamed with the new file's name). The config is not changed, as when the main model is replaced: settings for
+  names the new file doesn't have stay and are shown as no longer in the model, with their remove buttons; settings for
+  names it has too (a new version of the same piece) keep working
 - not done: matching bones whose names differ (a bone name map), fitting a piece made for another body, dropping a
   file as an additional model (a dropped model replaces the main one; additional models are added with "Add models…")
 - test: `crates/core/tests/blender_additional.rs` (the test humanoid, a clothing FBX with two skirt bones and a

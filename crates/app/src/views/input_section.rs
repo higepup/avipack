@@ -25,6 +25,8 @@ pub struct InputSection;
 enum Action {
     Add(Role, Vec<PathBuf>),
     Remove(PathBuf),
+    /// An additional model's file replaced by another one (task 045).
+    Change(PathBuf, PathBuf),
     Mode(PathBuf, AttachMode),
     Bone(PathBuf, Option<String>),
     Derive,
@@ -349,6 +351,7 @@ impl View for InputSection {
         match action {
             Some(Action::Add(role, paths)) => state.add_inputs(Some(role), paths),
             Some(Action::Remove(p)) => state.remove_input(&p),
+            Some(Action::Change(old, new)) => state.change_additional(&old, new),
             Some(Action::Mode(p, mode)) => state.set_additional_mode(&p, mode),
             Some(Action::Bone(p, bone)) => state.set_additional_bone(&p, bone),
             Some(Action::Derive) => state.start_derive(Some(ui.ctx().clone())),
@@ -415,9 +418,15 @@ fn additional_row(
                 ui.label(RichText::new(tr("inputs-not-read")).color(p.muted));
             }
         }
+        // like the model's row: Change… then ✕ on the right (task 045)
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if widgets::close_button(ui, remove).clicked() {
                 action = Some(Action::Remove(add.path.clone()));
+            }
+            if widgets::button(ui, tr("inputs-change-additional")).clicked()
+                && let Some(new) = pick_model(state)
+            {
+                action = Some(Action::Change(add.path.clone(), new));
             }
         });
     });
@@ -474,8 +483,17 @@ fn additional_row(
     action
 }
 
+/// One model file from the file dialog. UI tests queue the "picked" file in `AppState::test_picks` instead (a
+/// native dialog can't be driven there, so none opens).
 fn pick_model(state: &AppState) -> Option<PathBuf> {
-    file_dialog(state)
-        .add_filter(state.i18n.tr("filter-models"), MODEL_EXTENSIONS)
-        .pick_file()
+    #[cfg(test)]
+    {
+        state.test_picks.lock().ok()?.pop_front()
+    }
+    #[cfg(not(test))]
+    {
+        file_dialog(state)
+            .add_filter(state.i18n.tr("filter-models"), MODEL_EXTENSIONS)
+            .pick_file()
+    }
 }

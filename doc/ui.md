@@ -299,6 +299,18 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   additional model … , where it is called …" on hover when it was renamed
 - the warnings of the merge go to the drawer; they have no badge (they are fixed in the Inputs tab, which has none)
 
+### built (task 045)
+- **inputs**: each additional model's row has "Change…" left of its `✕`, like the model's row; it opens the file
+  dialog for one model file and puts it in that entry's place, keeping the mode and bone. The inputs are then changed
+  ("Read files again"; the new file is read by Blender). Picking the same file again changes nothing; a file that
+  already is the main model or another additional model is refused with a warning ("This file is already one of the
+  project's models")
+- the config is left as it is, the same rule as for a replaced main model (built (task 025)): what referred to the old
+  file's meshes or materials stays, shown as "not in the model" / listed as no longer in the model with a remove
+  button, so a new version of the same file with the same names keeps its setup (generation.md, additional models)
+- UI tests can't drive a native file dialog: in test builds `pick_model` takes the file from `AppState::test_picks`
+  and never opens one
+
 ### built (task 030)
 - **updates** (doc/distribution.md, updates): Settings › Updates has "Check for updates on start" and "Check now"
   (as in the settings mockup), this version, and what the last check said on its own wrapped line (a muted note when
