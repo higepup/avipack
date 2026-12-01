@@ -1,6 +1,6 @@
 avatar generator app specification:
 # summary
-**Avipack** (working name, see Naming in @distribution.md) is an app that builds a unitypackage and/or a resonitepackage.
+**Avipack** (working name, see Naming in [distribution.md](distribution.md)) is an app that builds a unitypackage and/or a resonitepackage.
 
 this is for public use, for any non-technical VRChat or Resonite player who wants a playable avatar in any of these platforms.
 What the app is built for: the platforms it runs on, the tools it reads from and the targets it produces.
@@ -10,9 +10,9 @@ What the app is built for: the platforms it runs on, the tools it reads from and
 | App language | Rust |
 | App platforms | Windows, Linux, macOS |
 | App UI | egui (eframe); every UI string translatable (Fluent), language switchable at runtime, English only for now |
-| Updates | built in, from GitHub releases (see @distribution.md) |
-| License | MIT (Blender scripts possibly GPL, see @distribution.md) |
-| Low priority / later | Quest/Android variants (see @distribution.md) |
+| Updates | built in, from GitHub releases (see [distribution.md](distribution.md)) |
+| License | MIT (Blender scripts possibly GPL, see [distribution.md](distribution.md)) |
+| Low priority / later | Quest/Android variants (see [distribution.md](distribution.md)) |
 | Model files to read | `.blend`, FBX, glTF, GLB (all through Blender 5.x, headless); input only, never written |
 | Texture files to read/create | `.spp` (through Substance 3D Painter 11), PNG, JPG, TGA, TIFF, EXR, PSD |
 | Optional input | Unity project folder (existing GUIDs and settings); without it nothing is derived from Unity |
@@ -22,13 +22,13 @@ What the app is built for: the platforms it runs on, the tools it reads from and
 | Config formats | JSON |
 | Embedded scripting | Python (Blender, Painter). No scripts in Unity: every Unity asset is written as a finished file |
 | Targets per project | Unity (VRChat), Resonite, or both (default); at least one. A project for one platform only generates, shows and warns about nothing for the other |
-| Not used | MCP, live connections to Unity or Resonite (a later, optional ResoniteLink tool is task 035) |
+| Not used | MCP, live connections to Unity or Resonite |
 # rules
 dont edit input files that the user gives
 
-**No writing next to the user's files.** Config, derived data, caches and temp files go in the OS app-data folders; outputs go to a folder the user picks. Details in @storage.md
+**No writing next to the user's files.** Config, derived data, caches and temp files go in the OS app-data folders; outputs go to a folder the user picks. Details in [storage.md](storage.md)
 
-**No user setup for blender, substance painter.** The user only owns the apps and their licenses. No plugins, add-ons, mods, ports or settings to configure. @../references/references.md has code that might help
+**No user setup for blender, substance painter.** The user only owns the apps and their licenses. No plugins, add-ons, mods, ports or settings to configure. [references.md](../references/references.md) has code that might help
 - **Substance Painter** is the only app the tool launches with a window.
 - **Blender** runs headless and is required for every model input (`.blend`, FBX, glTF, GLB).
 - **Unity** is never launched or connected to; the tool only reads the project's files and writes a `.unitypackage`.
