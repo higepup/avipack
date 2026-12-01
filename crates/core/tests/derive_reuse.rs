@@ -10,6 +10,7 @@ use std::sync::atomic::AtomicBool;
 use avipack_core::config::{Platform, Targets};
 use avipack_core::derive::{self, APP_VERSION, Outcome, Request, Step};
 use avipack_core::derived::{DerivedData, ModelData, ModelKind};
+use avipack_core::model::wireframe;
 use avipack_core::storage::{InputRecord, Inputs};
 
 fn fixture() -> PathBuf {
@@ -36,6 +37,14 @@ fn png(path: &Path, rgb: [u8; 3]) {
     })
     .save(path)
     .unwrap();
+}
+
+/// The material preview an earlier derive left in the cache for the model input `path` (task 049): without it
+/// the model is read again.
+fn keep_preview(cache: &Path, inputs: &Inputs, path: &Path) -> PathBuf {
+    let file = wireframe::file_path(cache, &inputs.get(path).unwrap().hash);
+    wireframe::write(&file, &wireframe::Wireframe::default()).unwrap();
+    file
 }
 
 struct Setup {
@@ -69,6 +78,7 @@ fn setup() -> Setup {
         }),
         ..DerivedData::default()
     };
+    keep_preview(&tmp.path().join("cache"), &previous_inputs, &model);
     let req = Request {
         model: Some(model),
         textures: vec![textures.clone()],
@@ -305,6 +315,7 @@ fn unchanged_additional_models_are_merged_again_without_blender() {
     s.req
         .previous_inputs
         .upsert(InputRecord::from_path(&hair_path).unwrap());
+    let hair_preview = keep_preview(&s.req.cache_dir, &s.req.previous_inputs, &hair_path);
     let prev = s.req.previous.as_mut().unwrap();
     prev.model = Some(main.clone());
     prev.additional_models = vec![AdditionalModel {
@@ -353,4 +364,35 @@ fn unchanged_additional_models_are_merged_again_without_blender() {
     assert_eq!(alone.derived.model.as_ref(), Some(&main));
     assert!(alone.derived.main_model.is_none());
     assert!(alone.derived.additional_models.is_empty());
+    // the file that is no input any more has no preview left in the cache
+    assert!(!hair_preview.exists());
+}
+
+/// Task 049: the material preview is part of the model's result. With its file gone from the cache (cleared), an
+/// unchanged model is read again; an unchanged additional model too.
+#[test]
+fn a_missing_material_preview_reads_the_model_again() {
+    let s = setup();
+    let model = s.req.model.clone().unwrap();
+    let preview = wireframe::file_path(
+        &s.req.cache_dir,
+        &s.req.previous_inputs.get(&model).unwrap().hash,
+    );
+    let (_, steps) = run(&s.req);
+    assert!(steps.iter().any(|st| matches!(st, Step::ModelUnchanged(_))));
+    assert!(preview.is_file(), "kept while the model is an input");
+
+    fs::remove_file(&preview).unwrap();
+    let steps = std::cell::RefCell::new(Vec::new());
+    let result = derive::run(&s.req, &Arc::new(AtomicBool::new(false)), &mut |_, st| {
+        steps.borrow_mut().push(st)
+    });
+    // The stand-in model goes to Blender: either it is not installed or it can't read it.
+    assert!(result.is_err());
+    assert!(
+        steps
+            .borrow()
+            .iter()
+            .any(|st| matches!(st, Step::FindingBlender))
+    );
 }

@@ -23,11 +23,15 @@ All names come from the app identity constants (see Naming in distribution.md), 
     - an additional model (task 043, generation.md) is a record with `additionalModel: {mode, bone}` (`mode`
       `armatureLinked` / `parented`, `bone` only when the user chose one); every other record leaves it out, so older
       files read unchanged. It is hashed and skipped like the model. Its records follow the model's
-    - what is skipped when unchanged: the model (no Blender run), each `.spp` (no Painter run, if its export is still in the cache), the texture files and folders as a whole (no ingest), the Unity project (no read); texture assignment always runs. Earlier results are only reused from a `derived.json` written by the same app version (`appVersion`), since a newer app may read inputs differently
+    - what is skipped when unchanged: the model (no Blender run, if its material preview is still in the cache), each `.spp` (no Painter run, if its export is still in the cache), the texture files and folders as a whole (no ingest), the Unity project (no read); texture assignment always runs. Earlier results are only reused from a `derived.json` written by the same app version (`appVersion`), since a newer app may read inputs differently
 - **cache / temp**: anything that can be rebuilt, one `<project id>/` folder per project:
     - the `.spp` copy that Painter opens (`painter/session/project/<n>/`, one folder per `.spp` in the session, with Painter's log and script runs), removed after the derive step
     - Painter's texture export, `painter/export/<stem>-<path hash>/<set>/<map>.png`, kept until the cache is cleared (an export that is gone is made again)
     - intermediate FBX files and Blender script arguments/results (JSON)
+    - the material preview's wireframes (task 049, generation.md, material preview): `preview/<hash>.wire`, one per
+      model input (main and additional), named by its `inputs.json` hash, written by the derive script; kept while that
+      input is unchanged, deleted after a derive once the input changed or is gone. One that is gone makes the next
+      derive read the model again (the UI says so meanwhile)
     - what a generation makes there (`generate/` work folder, `export/` FBX / GLB, `textures/` repacked PNGs) is
       deleted when it finishes, also when it fails or is cancelled (`generate::clean_cache`). The Painter export
       stays: derive reuses it while the `.spp` is unchanged, and the stored texture paths point into it. The whole

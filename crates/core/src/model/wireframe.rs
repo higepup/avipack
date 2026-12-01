@@ -1,0 +1,484 @@
+//! The material preview's wireframes (task 049, doc/generation.md, material preview; doc/storage.md, cache).
+//!
+//! The derive script writes, per model file, the edges of the faces each material is on: world space, metres,
+//! Blender axes (Z up, the character facing -Y), the meshes picked for export with their modifiers except the
+//! armature (so a mirrored half shows whole, in rest pose). One file per input hash, `<cache>/preview/<hex>.wire`
+//! ([`file_path`]), in a small binary format ([`encode`] / [`parse`]); a material with more than
+//! [`MAX_EDGES`] edges keeps an even spread of that many. derived.json does not hold them (a large model gives
+//! megabytes of numbers).
+//!
+//! [`for_model`] puts the main model's and the additional models' files together under the merged material names,
+//! with a thinned copy of the whole model as faint context. [`View`] is the preview's camera: an orthographic orbit
+//! around the material's bounds, auto-framed so the material fits at any angle.
+
+use std::collections::BTreeMap;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::derived::DerivedData;
+use crate::storage::Inputs;
+
+/// The derive script's module that writes the files (`import avipack_wireframe`).
+pub const MODULE: crate::tools::Script<'static> = crate::tools::Script {
+    name: "avipack_wireframe.py",
+    code: include_str!("../../../../scripts/blender/avipack_wireframe.py"),
+};
+
+/// The file's first bytes.
+pub const MAGIC: &[u8; 4] = b"AVWF";
+/// The format version after the magic.
+pub const VERSION: u32 = 1;
+/// The most edges a material keeps (the derive script thins it to this many, evenly spread).
+pub const MAX_EDGES: usize = 30_000;
+/// The most edges of the faint whole-model context.
+pub const CONTEXT_EDGES: usize = 20_000;
+/// The cache subfolder of the wireframes.
+pub const FOLDER: &str = "preview";
+
+/// The edges of one material's faces.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MaterialWire {
+    pub name: String,
+    pub positions: Vec<[f32; 3]>,
+    /// Indices into `positions`, each edge once.
+    pub edges: Vec<[u32; 2]>,
+}
+
+/// One model file's wireframes, per material.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Wireframe {
+    pub materials: Vec<MaterialWire>,
+}
+
+/// An axis-aligned box.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bounds {
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+}
+
+impl Bounds {
+    pub fn of(points: &[[f32; 3]]) -> Option<Self> {
+        let first = *points.first()?;
+        let mut b = Self {
+            min: first,
+            max: first,
+        };
+        for p in points {
+            for i in 0..3 {
+                b.min[i] = b.min[i].min(p[i]);
+                b.max[i] = b.max[i].max(p[i]);
+            }
+        }
+        Some(b)
+    }
+
+    pub fn center(&self) -> [f32; 3] {
+        [0, 1, 2].map(|i| (self.min[i] + self.max[i]) / 2.0)
+    }
+
+    /// Half the diagonal: every point of the box is at most this far from the centre.
+    pub fn radius(&self) -> f32 {
+        let d = [0, 1, 2].map(|i| self.max[i] - self.min[i]);
+        (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() / 2.0
+    }
+}
+
+impl MaterialWire {
+    pub fn bounds(&self) -> Option<Bounds> {
+        // Only the points an edge uses (a thinned wire keeps every position).
+        if self.edges.is_empty() {
+            return None;
+        }
+        let mut used = vec![false; self.positions.len()];
+        for e in &self.edges {
+            for &i in e {
+                if let Some(u) = used.get_mut(i as usize) {
+                    *u = true;
+                }
+            }
+        }
+        let points: Vec<[f32; 3]> = self
+            .positions
+            .iter()
+            .zip(&used)
+            .filter(|(_, u)| **u)
+            .map(|(p, _)| *p)
+            .collect();
+        Bounds::of(&points)
+    }
+
+    /// Adds `other`'s edges (another mesh, or another file with a material of the same name).
+    pub fn append(&mut self, other: &MaterialWire) {
+        let offset = self.positions.len() as u32;
+        self.positions.extend_from_slice(&other.positions);
+        self.edges
+            .extend(other.edges.iter().map(|[a, b]| [a + offset, b + offset]));
+    }
+
+    /// At most `max` edges, evenly spread over the list (the same pick every time), with only the positions they
+    /// use.
+    pub fn thinned(&self, max: usize) -> MaterialWire {
+        if self.edges.len() <= max {
+            return self.clone();
+        }
+        let n = self.edges.len();
+        let mut index = vec![u32::MAX; self.positions.len()];
+        let mut positions = Vec::new();
+        let edges = (0..max)
+            .map(|i| {
+                self.edges[i * n / max].map(|v| {
+                    let slot = &mut index[v as usize];
+                    if *slot == u32::MAX {
+                        *slot = positions.len() as u32;
+                        positions.push(self.positions[v as usize]);
+                    }
+                    *slot
+                })
+            })
+            .collect();
+        MaterialWire {
+            name: self.name.clone(),
+            positions,
+            edges,
+        }
+    }
+}
+
+/// Why a wireframe file could not be read.
+#[derive(Debug, thiserror::Error)]
+pub enum FormatError {
+    #[error("not a wireframe file")]
+    Magic,
+    #[error("wireframe format version {0} is not supported")]
+    Version(u32),
+    #[error("the file ends early")]
+    Truncated,
+    #[error("a material name is not UTF-8")]
+    Name,
+    #[error("an edge points past the positions")]
+    Index,
+    #[error("{0}")]
+    Io(#[from] io::Error),
+}
+
+/// The wireframe file of an input with this `inputs.json` hash (`blake3:<hex>`).
+pub fn file_path(cache_dir: &Path, hash: &str) -> PathBuf {
+    let hex: String = hash
+        .rsplit(':')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect();
+    cache_dir.join(FOLDER).join(format!("{hex}.wire"))
+}
+
+/// The file format: `AVWF`, version (u32), material count (u32), then per material its name (u32 byte length,
+/// UTF-8), vertex and edge counts (u32 each), the positions (3 x f32 each), the edges (2 x u32 each). Little endian.
+pub fn encode(w: &Wireframe) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(MAGIC);
+    out.extend_from_slice(&VERSION.to_le_bytes());
+    out.extend_from_slice(&(w.materials.len() as u32).to_le_bytes());
+    for m in &w.materials {
+        out.extend_from_slice(&(m.name.len() as u32).to_le_bytes());
+        out.extend_from_slice(m.name.as_bytes());
+        out.extend_from_slice(&(m.positions.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(m.edges.len() as u32).to_le_bytes());
+        for p in &m.positions {
+            for c in p {
+                out.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+        for e in &m.edges {
+            for i in e {
+                out.extend_from_slice(&i.to_le_bytes());
+            }
+        }
+    }
+    out
+}
+
+struct Reader<'a>(&'a [u8]);
+
+impl Reader<'_> {
+    fn take(&mut self, n: usize) -> Result<&[u8], FormatError> {
+        if self.0.len() < n {
+            return Err(FormatError::Truncated);
+        }
+        let (a, b) = self.0.split_at(n);
+        self.0 = b;
+        Ok(a)
+    }
+
+    fn u32(&mut self) -> Result<u32, FormatError> {
+        Ok(u32::from_le_bytes(self.take(4)?.try_into().expect("4")))
+    }
+
+    fn f32(&mut self) -> Result<f32, FormatError> {
+        Ok(f32::from_le_bytes(self.take(4)?.try_into().expect("4")))
+    }
+
+    /// A count of items of `size` bytes, checked against what is left (so a broken count can't allocate much).
+    fn count(&mut self, size: usize) -> Result<usize, FormatError> {
+        let n = self.u32()? as usize;
+        if n.saturating_mul(size) > self.0.len() {
+            return Err(FormatError::Truncated);
+        }
+        Ok(n)
+    }
+}
+
+/// Reads [`encode`]'s format.
+pub fn parse(bytes: &[u8]) -> Result<Wireframe, FormatError> {
+    let mut r = Reader(bytes);
+    if r.take(4).map_err(|_| FormatError::Magic)? != MAGIC {
+        return Err(FormatError::Magic);
+    }
+    let version = r.u32()?;
+    if version != VERSION {
+        return Err(FormatError::Version(version));
+    }
+    let count = r.count(12)?;
+    let mut materials = Vec::with_capacity(count);
+    for _ in 0..count {
+        let len = r.count(1)?;
+        let name = std::str::from_utf8(r.take(len)?)
+            .map_err(|_| FormatError::Name)?
+            .to_owned();
+        let vertices = r.count(12)?;
+        let edges = r.u32()? as usize;
+        let mut positions = Vec::with_capacity(vertices);
+        for _ in 0..vertices {
+            positions.push([r.f32()?, r.f32()?, r.f32()?]);
+        }
+        if edges.saturating_mul(8) > r.0.len() {
+            return Err(FormatError::Truncated);
+        }
+        let mut list = Vec::with_capacity(edges);
+        for _ in 0..edges {
+            let e = [r.u32()?, r.u32()?];
+            if e.iter().any(|&i| i as usize >= vertices) {
+                return Err(FormatError::Index);
+            }
+            list.push(e);
+        }
+        materials.push(MaterialWire {
+            name,
+            positions,
+            edges: list,
+        });
+    }
+    Ok(Wireframe { materials })
+}
+
+pub fn read(path: &Path) -> Result<Wireframe, FormatError> {
+    parse(&std::fs::read(path)?)
+}
+
+/// Writes through a temp file and a rename (doc/storage.md, rules).
+pub fn write(path: &Path, w: &Wireframe) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("wire.tmp");
+    std::fs::write(&tmp, encode(w))?;
+    std::fs::rename(&tmp, path)
+}
+
+/// Deletes the wireframe files no current input uses (after a derive; a changed model leaves its old one behind).
+pub fn prune(cache_dir: &Path, inputs: &Inputs) {
+    let keep: Vec<PathBuf> = inputs
+        .inputs
+        .iter()
+        .map(|r| file_path(cache_dir, &r.hash))
+        .collect();
+    let Ok(entries) = std::fs::read_dir(cache_dir.join(FOLDER)) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let path = e.path();
+        if !keep.contains(&path) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// The whole avatar's wireframes, by the merged model's material names.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ModelWireframe {
+    pub materials: Vec<MaterialWire>,
+    /// Every material together, thinned to [`CONTEXT_EDGES`] (drawn faintly behind the material shown).
+    pub context: MaterialWire,
+}
+
+impl ModelWireframe {
+    pub fn material(&self, name: &str) -> Option<&MaterialWire> {
+        self.materials.iter().find(|m| m.name == name)
+    }
+
+    /// Puts files together, each with its material renames (an additional model's materials whose names
+    /// clashed; a name not in the map stays).
+    pub fn from_files(files: Vec<(Wireframe, BTreeMap<String, String>)>) -> Self {
+        let mut out = ModelWireframe::default();
+        for (w, renames) in files {
+            for m in w.materials {
+                let name = renames.get(&m.name).cloned().unwrap_or(m.name.clone());
+                match out.materials.iter_mut().find(|x| x.name == name) {
+                    Some(x) => x.append(&m),
+                    None => out.materials.push(MaterialWire { name, ..m }),
+                }
+            }
+        }
+        let mut all = MaterialWire::default();
+        for m in &out.materials {
+            all.append(m);
+        }
+        out.context = all.thinned(CONTEXT_EDGES);
+        out
+    }
+}
+
+/// Reads the wireframes of the model `model` (main input) and of the additional models in `derived`, from the
+/// files the last derive wrote. `None` when the main model's file is missing or unreadable (the cache was
+/// cleared: the next derive reads the model again); a missing additional model's file is left out.
+pub fn for_model(
+    cache_dir: &Path,
+    inputs: &Inputs,
+    model: &Path,
+    derived: &DerivedData,
+) -> Option<ModelWireframe> {
+    let main = read(&file_path(cache_dir, &inputs.get(model)?.hash)).ok()?;
+    let mut files = vec![(main, BTreeMap::new())];
+    for add in &derived.additional_models {
+        let Some(record) = inputs.get(Path::new(&add.path)) else {
+            continue;
+        };
+        let Ok(w) = read(&file_path(cache_dir, &record.hash)) else {
+            continue;
+        };
+        files.push((w, add.materials.clone()));
+    }
+    Some(ModelWireframe::from_files(files))
+}
+
+// ---------------------------------------------------------------- camera
+
+/// The margin around a framed material (share of the view's half size).
+const MARGIN: f32 = 0.9;
+/// The angles of a fresh view: a little from the character's right and from above.
+pub const DEFAULT_YAW: f32 = -0.45;
+pub const DEFAULT_PITCH: f32 = 0.25;
+
+/// An orthographic orbit camera around `center`. Yaw turns about the up axis (Z), pitch tilts the view from above
+/// (positive) or below; zoom 1 fits a sphere of `radius` in the view.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct View {
+    pub center: [f32; 3],
+    pub radius: f32,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub zoom: f32,
+    /// Moved sideways / up, in world units on the screen plane.
+    pub pan: [f32; 2],
+}
+
+/// A projected point: position in the view (pixels from its top left) and depth (-1 nearest to 1 farthest, inside
+/// the framing sphere).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Projected {
+    pub x: f32,
+    pub y: f32,
+    pub depth: f32,
+}
+
+impl View {
+    /// Looks at the whole of `bounds` (a fresh view: default angles, zoom 1).
+    pub fn framed(bounds: Bounds) -> Self {
+        Self {
+            center: bounds.center(),
+            radius: bounds.radius().max(1e-4),
+            yaw: DEFAULT_YAW,
+            pitch: DEFAULT_PITCH,
+            zoom: 1.0,
+            pan: [0.0, 0.0],
+        }
+    }
+
+    /// Turns the view by a drag of `dx`, `dy` pixels.
+    pub fn orbit(&mut self, dx: f32, dy: f32) {
+        self.yaw = (self.yaw + dx * 0.01) % std::f32::consts::TAU;
+        self.pitch = (self.pitch + dy * 0.01).clamp(-1.55, 1.55);
+    }
+
+    /// Zooms by a scroll of `steps` (positive = closer).
+    pub fn zoom_by(&mut self, steps: f32) {
+        self.zoom = (self.zoom * (steps * 0.003).exp()).clamp(0.2, 50.0);
+    }
+
+    /// Moves the view by a drag of `dx`, `dy` pixels in a view of `size`.
+    pub fn pan_by(&mut self, dx: f32, dy: f32, size: [f32; 2]) {
+        let s = self.scale(size);
+        self.pan[0] += dx / s;
+        self.pan[1] -= dy / s;
+    }
+
+    /// Pixels per world unit in a view of `size`.
+    pub fn scale(&self, size: [f32; 2]) -> f32 {
+        self.zoom * MARGIN * size[0].min(size[1]) / (2.0 * self.radius)
+    }
+
+    /// Where `p` lands in a view of `size` (pixels).
+    pub fn project(&self, p: [f32; 3], size: [f32; 2]) -> Projected {
+        self.projector(size).project(p)
+    }
+
+    /// The projection with its sines and cosines worked out once, for many points.
+    pub fn projector(&self, size: [f32; 2]) -> Projector {
+        let (sy, cy) = self.yaw.sin_cos();
+        let (sp, cp) = self.pitch.sin_cos();
+        Projector {
+            view: *self,
+            sy,
+            cy,
+            sp,
+            cp,
+            scale: self.scale(size),
+            half: [size[0] / 2.0, size[1] / 2.0],
+        }
+    }
+}
+
+/// [`View::projector`].
+#[derive(Debug, Clone, Copy)]
+pub struct Projector {
+    view: View,
+    sy: f32,
+    cy: f32,
+    sp: f32,
+    cp: f32,
+    scale: f32,
+    half: [f32; 2],
+}
+
+impl Projector {
+    pub fn project(&self, p: [f32; 3]) -> Projected {
+        let c = self.view.center;
+        let (x, y, z) = (p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+        // about Z: the camera starts in front of the character (at -Y, looking along +Y)
+        let x1 = x * self.cy - y * self.sy;
+        let y1 = x * self.sy + y * self.cy;
+        // tilt: from above, farther points rise on the screen
+        let up = z * self.cp + y1 * self.sp;
+        let depth = y1 * self.cp - z * self.sp;
+        Projected {
+            x: self.half[0] + (x1 + self.view.pan[0]) * self.scale,
+            y: self.half[1] - (up + self.view.pan[1]) * self.scale,
+            depth: (depth / self.view.radius).clamp(-1.0, 1.0),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

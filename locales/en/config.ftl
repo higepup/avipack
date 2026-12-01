@@ -149,6 +149,12 @@ collider-plane = Plane
 
 ## textures
 config-textures-hint = Which textures each material uses. Automatic picks them from names and the Unity project.
+config-preview = Preview · { $material }
+config-preview-hint = The faces this material is on, with the rest of the model faint behind them. Click a material's name to show it here. Drag to turn, Shift+drag or the middle button to move, scroll to zoom, double-click to frame it again. With the keyboard: arrow keys turn, + and - zoom, Home frames it again.
+config-preview-label = Preview of { $material }
+config-preview-value = turned { $yaw }°, tilted { $pitch }°, zoom { $zoom } %
+config-preview-missing = No preview yet. Read the files again to make it.
+config-preview-no-faces = This material is on no faces of the model.
 config-texture-set-auto = As found
 config-texture-add-map = Add a map
 config-texture-browse = Browse…

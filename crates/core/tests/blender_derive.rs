@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use avipack_core::derive::{self, DeriveError, Request, Step};
 use avipack_core::derived::{ModelData, ModelKind, RenderMethod, SkipReason};
-use avipack_core::model::{self, ModelDerive};
+use avipack_core::model::{self, ModelDerive, wireframe};
 use avipack_core::storage::InputRecord;
 use avipack_core::tools::blender::Blender;
 use avipack_core::tools::{RunOptions, Script, SearchEnv, Support, Tool, discover};
@@ -309,6 +309,119 @@ fn model_without_armature_exports_every_mesh() {
         codes(&d),
         ["warn-blender-no-armature", "warn-blender-mesh-no-material"]
     );
+}
+
+/// Task 049: the material preview the derive script writes: per material the edges of its faces, in world space
+/// (metres), from every exported mesh with that material; nothing of skipped objects.
+fn check_preview(kind: &str) {
+    let Some((dir, path)) = copy_model(kind) else {
+        return;
+    };
+    let file = dir.path().join("cache").join("preview").join("x.wire");
+    let work = tempfile::tempdir().unwrap();
+    model::derive_with_preview(
+        &Blender::new(blender_exe().unwrap()),
+        &path,
+        work.path(),
+        &RunOptions::default(),
+        Some(&file),
+    )
+    .unwrap();
+    let w = wireframe::read(&file).unwrap();
+    let mut names: Vec<&str> = w.materials.iter().map(|m| m.name.as_str()).collect();
+    names.sort();
+    assert_eq!(names, ["Cloth", "Skin"], "{kind}");
+    let get = |n: &str| w.materials.iter().find(|m| m.name == n).unwrap();
+    // Cloth: half the faces of Body (a 0.5 m cube at 1.2 m: three faces with 9 or 10 edges) and all of Hidden
+    // (a 0.3 m cube at 1 m, 12 edges)
+    let cloth = get("Cloth");
+    assert!(
+        (21..=22).contains(&cloth.edges.len()),
+        "{kind}: {} edges",
+        cloth.edges.len()
+    );
+    let b = cloth.bounds().unwrap();
+    let near = |a: [f32; 3], e: [f32; 3]| a.iter().zip(e).all(|(x, y)| (x - y).abs() < 1e-3);
+    assert!(near(b.min, [-0.25, -0.25, 0.85]), "{kind}: {b:?}");
+    assert!(near(b.max, [0.25, 0.25, 1.45]), "{kind}: {b:?}");
+    // Skin: the other half of Body and the whole Hat (the Prop and the bone shape are not exported)
+    let skin = get("Skin");
+    assert!(
+        skin.edges.len() >= 9 + 12,
+        "{kind}: {} edges",
+        skin.edges.len()
+    );
+    let s = skin.bounds().unwrap();
+    assert!(s.max[0] < 0.3 && s.min[0] > -0.3, "{kind}: {s:?}");
+    // every edge joins two different points
+    for m in &w.materials {
+        assert!(m.edges.iter().all(|[a, b]| a != b));
+    }
+    // nothing is written next to the input
+    assert!(!path.with_extension("wire").exists());
+}
+
+#[test]
+fn material_preview_of_a_blend() {
+    check_preview("blend");
+}
+
+#[test]
+fn material_preview_of_an_fbx() {
+    check_preview("fbx");
+}
+
+#[test]
+fn material_preview_applies_modifiers_but_not_the_armature() {
+    let Some((dir, blend)) = copy_model("blend") else {
+        return;
+    };
+    // a copy of the model with a Mirror on Hat (mirrored at x = 0.5 in world space: it doubles) and the
+    // armature posed (the preview stays in rest pose)
+    let made = dir.path().join("mirrored.blend");
+    let work = tempfile::tempdir().unwrap();
+    Blender::new(blender_exe().unwrap())
+        .run::<_, serde_json::Value>(
+            &Script {
+                name: "mirror.py",
+                code: r#"
+import bpy
+def main(args):
+    hat = bpy.data.objects["Hat"]
+    empty = bpy.data.objects.new("MirrorAt", None)
+    bpy.context.scene.collection.objects.link(empty)
+    empty.location = (0.5, 0, 0)
+    mod = hat.modifiers.new("Mirror", "MIRROR")
+    mod.mirror_object = empty
+    arm = bpy.data.objects["Armature"]
+    arm.pose.bones["Spine"].location = (0, 0, 0.5)
+    bpy.ops.wm.save_as_mainfile(filepath=args["out"])
+    return None
+"#,
+            },
+            Some(&blend),
+            &json!({"out": made}),
+            work.path(),
+            &RunOptions::default(),
+        )
+        .unwrap();
+    let file = dir.path().join("mirrored.wire");
+    let work = tempfile::tempdir().unwrap();
+    model::derive_with_preview(
+        &Blender::new(blender_exe().unwrap()),
+        &made,
+        work.path(),
+        &RunOptions::default(),
+        Some(&file),
+    )
+    .unwrap();
+    let w = wireframe::read(&file).unwrap();
+    let skin = w.materials.iter().find(|m| m.name == "Skin").unwrap();
+    let b = skin.bounds().unwrap();
+    // the hat's mirrored copy reaches past x = 0.5; Body (deformed by Spine) stays at rest (top at 1.45 m)
+    assert!(b.max[0] > 0.7, "{b:?}");
+    let cloth = w.materials.iter().find(|m| m.name == "Cloth").unwrap();
+    assert!((cloth.bounds().unwrap().max[2] - 1.45).abs() < 1e-3);
 }
 
 fn request(model: &Path, cache: &Path) -> Request {

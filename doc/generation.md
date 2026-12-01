@@ -96,6 +96,37 @@ of the avatar. Code: `avipack_core::model::additional` (`merge`, pure Rust), `sc
   clashing `Hat`, a hair `.blend` with its own rotated rig and a bone-parented clip: the merge, the default rules, the
   export's weights, bones and bounds, both packages, the inputs untouched, a mode change merged without Blender)
 
+## material preview (task 049)
+The Textures part shows the faces each material is on as a wireframe (ui.md, material preview), so a material
+without a telling name can be recognised. The geometry comes from the derive step, not the export.
+- **source**: the derive script (`derive.py`, module `avipack_wireframe.py`) writes it last, after the model data, for
+  the meshes picked for export: each object's evaluated mesh with its modifiers **except armatures**, every armature in its rest position (a mirrored
+  half shows whole, rest pose; the basis shape, no shape key mixed in), world space, metres (scene unit scale), Blender
+  axes (Z up, front at -Y). Per material: the unique edges of the faces using its slot (quads stay quads, faces of
+  empty slots are left out; a slot index past the last slot counts as the last, like Blender), the vertices they use,
+  every mesh with the material together. Numpy, vectorised (a 100k-face model takes well under a second); without
+  numpy an empty file is written and the derive goes on
+- **size**: a material with more than 30 000 edges (`wireframe::MAX_EDGES`) keeps 30 000, evenly spread over its
+  list (a sample, not a decimation: cheap, and enough to recognise the part). The view also draws the whole model
+  faintly as context, thinned to 20 000 edges (`CONTEXT_EDGES`), so a frame draws at most ~50 000 edges
+- **not the export's GLB**: decided against reusing it. The GLB only exists during a build (generation removes its
+  cache files), is made only for Resonite, and comes after decimation; the preview is needed right after the first
+  derive. An extra Blender run just for the preview would cost seconds on every derive; writing it during derive's
+  own run costs little
+- **file**: per model input (main and each additional model), `<cache>/preview/<hash>.wire` named by its
+  `inputs.json` hash (storage.md, cache), in a small binary format (`avipack_core::model::wireframe`: `AVWF`, version,
+  then per material its name, positions as f32 and edges as u32 pairs, little endian); not in `derived.json` (a
+  large model gives megabytes of numbers). Reading checks every count against the file's length and every index
+  against the positions
+- **reuse**: the file is part of the model's result: an unchanged model (or additional model) whose file is gone
+  (cache cleared) is read in Blender again, like an unchanged `.spp` whose export is gone. After a derive, files of
+  inputs that are no longer there (or changed) are deleted (`wireframe::prune`)
+- **additional models**: each file's wireframe is read with its materials renamed as the merge renamed them
+  (`AdditionalModel::materials`); a piece keeps its place (world space), so it lines up with the main model.
+  `wireframe::for_model` puts them together; a material name that comes twice gets both parts
+- test: `crates/core/src/model/wireframe/tests.rs` (format, broken files, thinning, merging, framing and the camera),
+  `crates/core/tests/blender_derive.rs` (the real script: materials, edge counts, mirror applied, world positions)
+
 ## generation (task 026)
 Code: `avipack_core::generate` (`outputs`, `run`); the UI runs it as a job (`crates/app/src/generate.rs`).
 - `outputs(derived, config)`: the files a run writes, relative to the output folder, before running it: the

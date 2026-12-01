@@ -12,6 +12,7 @@
 //! own column per platform.
 
 mod labels;
+mod material_preview;
 mod physbones;
 mod resonite;
 mod shape_keys;
@@ -24,6 +25,7 @@ use std::sync::Arc;
 
 use avipack_core::config::{Platform, PlatformFlags, Targets};
 use avipack_core::derived::{DerivedData, ModelData};
+use avipack_core::model::wireframe::ModelWireframe;
 use avipack_i18n::{FluentArgs, Localizer};
 use eframe::egui::{self, RichText};
 
@@ -58,6 +60,9 @@ pub(super) struct Ctx<'a> {
     pub revision: u64,
     /// The project's display name.
     pub project_name: String,
+    /// The material preview's wireframes (task 049); only read for the Textures part, none while the cache has
+    /// none.
+    pub wireframe: Option<Arc<ModelWireframe>>,
 }
 
 impl Ctx<'_> {
@@ -171,6 +176,12 @@ impl Ctx<'_> {
 
 impl View for ConfigView {
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
+        // The material preview's wireframes, read only where they are shown.
+        let wireframe = if state.setup_tab == SetupTab::Textures {
+            state.model_wireframe()
+        } else {
+            None
+        };
         let Some(open) = &state.project else {
             return;
         };
@@ -204,6 +215,7 @@ impl View for ConfigView {
                 own_toggles: original.own_toggles,
                 revision: state.revision,
                 project_name: open.project.info().name.clone(),
+                wireframe,
             };
             let busy = state.job.is_some();
             ui.add_enabled_ui(!busy, |ui| match tab {
@@ -256,6 +268,7 @@ pub(super) fn input_texture_menu(
         own_toggles: original.own_toggles,
         revision: state.revision,
         project_name: open.project.info().name.clone(),
+        wireframe: None,
     };
     if !texture_menu::active(ui, target) {
         texture_menu::decorate(ui, &c, target);
