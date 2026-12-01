@@ -1243,8 +1243,13 @@ impl<'a> Writer<'a> {
         // the head scaled to nothing in the wearer's own view: the Avatar Creator leaves it unset, and the head then
         // stays in front of the camera in first person (found in the live test of task 038)
         .val("ScaleOverride", floats(&[0.0; 3]));
+        // on by itself, not driven by the head override below: that one turns it off whenever the user is in VR
+        // (it is a desktop view helper), which left the head showing in VR (task 048). A `UserView` override only
+        // renders for the user wearing the avatar, so the others still see the head
+        rto.enabled = true;
         let index = self.tree().component_count(head);
         let rto = self.comp(head, "RenderTransformOverride", rto);
+        // kept for the desktop view (it places the head at the view's head pose there); `_overrideEnabled` stays empty
         let mut m = members::avatar_user_view_head_override();
         m.set("RenderTransformOverride", reference(&rto.id))
             .val(
@@ -1253,10 +1258,6 @@ impl<'a> Writer<'a> {
                     ("Target", s(vrik_avatar)),
                     ("Method", s("FilterAvatarHeadPose")),
                 ]),
-            )
-            .set(
-                "_overrideEnabled",
-                reference(rto.member("Enabled").unwrap()),
             )
             .set(
                 "_posOverride",
