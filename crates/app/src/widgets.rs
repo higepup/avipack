@@ -7,7 +7,8 @@
 //! - [`Dropdown`]: `[ name ▾ ]` with a boxed menu, optional search, groups, notes and greyed items
 //! - [`slider`]: a square slider with a plain fill; drag to change, click to type (keeps its size while typed in)
 //! - [`Section`]: a box with its title set into the top line
-//! - [`tip`] (ⓘ with the text on hover), [`tag`], [`badge`], [`chip`] (● / ○), [`list_item`], [`text_field`]
+//! - [`tip`] (ⓘ with the text on hover), [`tag`], [`badge`], [`chip`] (● / ○), [`list_item`] (its layout:
+//!   [`list_row_layout`]), [`icon_button`] (`[ ▴ ]`), [`text_field`]
 //! - [`filter_chip`] (a coloured dot and a count that switch a kind of message on and off), [`chevron`] (`▸` / `▾`)
 //!
 //! Every control reports its role, label and value to AccessKit (screen readers and the kittest UI tests), with
@@ -63,6 +64,17 @@ enum ButtonKind {
 }
 
 fn button_impl(ui: &mut Ui, text: &str, kind: ButtonKind, enabled: bool) -> Response {
+    button_labelled(ui, text, kind, enabled, text)
+}
+
+/// A button showing `text` that screen readers read as `label`.
+fn button_labelled(
+    ui: &mut Ui,
+    text: &str,
+    kind: ButtonKind,
+    enabled: bool,
+    label: &str,
+) -> Response {
     let p = theme::palette(ui);
     let height = row_height(ui);
     let (pre, post) = match kind {
@@ -90,7 +102,7 @@ fn button_impl(ui: &mut Ui, text: &str, kind: ButtonKind, enabled: bool) -> Resp
         Sense::hover()
     };
     let (rect, response) = ui.allocate_exact_size(size, sense);
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, text));
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
     if ui.is_rect_visible(rect) {
         let hovered = enabled && response.hovered();
         let (bracket, main) = match kind {
@@ -1147,15 +1159,97 @@ pub fn chevron(ui: &mut Ui, open: bool, label: &str) -> Response {
     response.on_hover_text(label)
 }
 
+/// Where a [`list_item`] of a given width draws its parts (offsets from the row's top left).
+pub struct ListRowLayout {
+    pub height: f32,
+    /// The whole text, never cut: wrapped onto more lines when it is wider than the row.
+    pub main: std::sync::Arc<egui::Galley>,
+    pub main_pos: Vec2,
+    /// The note in the space the text leaves, elided (`…`); `None` when there is no room for it.
+    pub note: Option<(std::sync::Arc<egui::Galley>, Vec2)>,
+    /// The note is not shown in full (elided or left out); the row then shows it on hover.
+    pub note_cut: bool,
+}
+
+/// Left padding of a list row, and the room the current row's `▸` takes.
+const ROW_PAD: f32 = 8.0;
+const ROW_MARK: f32 = 14.0;
+const ROW_PAD_RIGHT: f32 = 6.0;
+/// Space between the text and the note.
+const ROW_GAP: f32 = 10.0;
+/// A note gets less room than this many of its characters: it is left out instead of shown as `x…`.
+const NOTE_MIN_CHARS: f32 = 4.0;
+
+/// The layout of a [`list_item`] `width` wide. The text takes the space it needs (doc/ui.md, lists); the note
+/// gets what is left on the right of the text's last line, elided, or nothing.
+pub fn list_row_layout(
+    ctx: &egui::Context,
+    style: &egui::Style,
+    width: f32,
+    text: &str,
+    note: &str,
+    current: bool,
+) -> ListRowLayout {
+    let left = ROW_PAD + if current { ROW_MARK } else { 0.0 };
+    let main_width = (width - left - ROW_PAD_RIGHT).max(20.0);
+    let mut job = LayoutJob::simple(
+        text.to_owned(),
+        TextStyle::Body.resolve(style),
+        Color32::PLACEHOLDER,
+        main_width,
+    );
+    job.wrap.break_anywhere = false;
+    let main = ctx.fonts_mut(|f| f.layout_job(job));
+    let single_line = main.rows.len() <= 1;
+    let min_height = theme::metrics(ctx).row_height + 3.0;
+    let height = min_height.max(main.size().y + 6.0);
+    let main_pos = vec2(left, (height - main.size().y) / 2.0);
+
+    let small = TextStyle::Small.resolve(style);
+    let room = width - ROW_PAD_RIGHT - (left + main.size().x + ROW_GAP);
+    let min_room = ctx.fonts_mut(|f| f.glyph_width(&small, 'm')) * NOTE_MIN_CHARS;
+    let mut note_cut = false;
+    let note = if note.is_empty() {
+        None
+    } else if !single_line || room < min_room {
+        note_cut = true;
+        None
+    } else {
+        let mut job = LayoutJob::simple(note.to_owned(), small, Color32::PLACEHOLDER, room);
+        job.wrap.max_rows = 1;
+        job.wrap.break_anywhere = true;
+        job.wrap.overflow_character = Some('…');
+        let g = ctx.fonts_mut(|f| f.layout_job(job));
+        note_cut = g.elided;
+        let pos = vec2(
+            width - ROW_PAD_RIGHT - g.size().x,
+            (height - g.size().y) / 2.0,
+        );
+        Some((g, pos))
+    };
+    ListRowLayout {
+        height,
+        main,
+        main_pos,
+        note,
+        note_cut,
+    }
+}
+
 /// A row of a list in a list / detail split: the text, a muted note on the right; the current one in inverse
-/// video with `▸`. Full width.
+/// video with `▸`. Full width. The text is always shown whole (wrapped if it has to be); the note gets the space
+/// left and is elided, with the full note on hover and for screen readers.
 pub fn list_item(ui: &mut Ui, text: &str, note: &str, current: bool) -> Response {
     let p = theme::palette(ui);
-    let font = font(ui);
     let width = ui.available_width();
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(width, row_height(ui) + 3.0), Sense::click());
+    let layout = list_row_layout(ui.ctx(), ui.style(), width, text, note, current);
+    let (rect, response) = ui.allocate_exact_size(vec2(width, layout.height), Sense::click());
     response.widget_info(|| WidgetInfo::selected(Role::Button, true, current, text));
+    if !note.is_empty() {
+        ui.ctx().accesskit_node_builder(response.id, |b| {
+            b.set_description(note.to_owned());
+        });
+    }
     if ui.is_rect_visible(rect) {
         let hovered = response.hovered();
         let (fg, muted) = if current {
@@ -1164,28 +1258,38 @@ pub fn list_item(ui: &mut Ui, text: &str, note: &str, current: bool) -> Response
         } else {
             (if hovered { p.accent } else { p.text }, p.muted)
         };
-        let y = rect.center().y;
-        let mut x = rect.left() + 8.0;
+        let main_pos = rect.min + layout.main_pos;
         if current {
-            ui.painter()
-                .text(pos2(x, y), Align2::LEFT_CENTER, "▸", font.clone(), fg);
-            x += 14.0;
+            let first_row = layout.main.rows.first().map_or(0.0, |r| r.rect().height());
+            ui.painter().text(
+                pos2(rect.left() + ROW_PAD, main_pos.y + first_row / 2.0),
+                Align2::LEFT_CENTER,
+                "▸",
+                font(ui),
+                fg,
+            );
         }
-        let note_g = ui.painter().layout_no_wrap(
-            note.to_owned(),
-            TextStyle::Small.resolve(ui.style()),
-            muted,
-        );
-        let note_x = rect.right() - 6.0 - note_g.size().x;
-        let main = ui.painter().layout_no_wrap(text.to_owned(), font, fg);
-        let clip = Rect::from_x_y_ranges(x..=(note_x - 6.0), rect.y_range());
-        ui.painter()
-            .with_clip_rect(clip)
-            .galley(pos2(x, y - main.size().y / 2.0), main, fg);
-        ui.painter()
-            .galley(pos2(note_x, y - note_g.size().y / 2.0), note_g, muted);
+        ui.painter().galley(main_pos, layout.main.clone(), fg);
+        if let Some((g, pos)) = &layout.note {
+            ui.painter().galley(rect.min + *pos, g.clone(), muted);
+        }
+        if response.has_focus() {
+            ui.painter()
+                .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
+        }
     }
-    response
+    if layout.note_cut {
+        response.on_hover_text(format!("{text} · {note}"))
+    } else {
+        response
+    }
+}
+
+/// A small bracketed glyph button `[ ▴ ]`, labelled `label` for screen readers and on hover (`hover`, which
+/// can add e.g. the keyboard shortcut).
+pub fn icon_button(ui: &mut Ui, enabled: bool, glyph: &str, label: &str, hover: &str) -> Response {
+    let enabled = enabled && ui.is_enabled();
+    button_labelled(ui, glyph, ButtonKind::Bracketed, enabled, label).on_hover_text(hover)
 }
 
 /// Text in the disabled colour, struck through (something not part of the current choice).

@@ -47,6 +47,9 @@ pub struct AvatarConfig {
     pub textures: TextureConfig,
     /// Resonite-only settings.
     pub resonite: ResoniteConfig,
+    /// The order the editors list toggles, variants, chains and colliders in (display only, see [`ListOrder`]).
+    #[serde(skip_serializing_if = "ListOrder::is_empty")]
+    pub list_order: ListOrder,
 }
 
 impl Default for AvatarConfig {
@@ -65,6 +68,7 @@ impl Default for AvatarConfig {
             physbones: PhysBoneConfig::default(),
             textures: TextureConfig::default(),
             resonite: ResoniteConfig::default(),
+            list_order: ListOrder::default(),
         }
     }
 }
@@ -90,6 +94,87 @@ impl AvatarConfig {
                 .find(|c| c.name == mesh)
                 .and_then(|c| own.get(&c.source).copied())
         })
+    }
+}
+
+// ---------------------------------------------------------------- list order
+
+/// The order the config editors list things in, as positions in the config's own lists (`toggles`, `variants`,
+/// `physbones.chains`, `physbones.colliders`). Display only: generation reads those lists in their stored order
+/// (which sets the menu order, component order...), so moving an entry in the editor changes nothing in the
+/// packages (doc/config.md, list order). An empty list is the stored order; positions out of range or repeated
+/// are skipped and entries not named follow in stored order, so a hand-edited list never fails to load.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct ListOrder {
+    /// Order of [`AvatarConfig::toggles`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub toggles: Vec<usize>,
+    /// Order of [`AvatarConfig::variants`] (the base avatar always comes first).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<usize>,
+    /// Order of [`PhysBoneConfig::chains`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub chains: Vec<usize>,
+    /// Order of [`PhysBoneConfig::colliders`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub colliders: Vec<usize>,
+}
+
+impl ListOrder {
+    /// Whether every list is in stored order.
+    pub fn is_empty(&self) -> bool {
+        self.toggles.is_empty()
+            && self.variants.is_empty()
+            && self.chains.is_empty()
+            && self.colliders.is_empty()
+    }
+
+    /// The positions of a list of `len` entries in display order: the stored ones that are valid (in range, each
+    /// once), then the others in stored order.
+    pub fn resolve(order: &[usize], len: usize) -> Vec<usize> {
+        let mut seen = vec![false; len];
+        let mut out = Vec::with_capacity(len);
+        for &i in order {
+            if i < len && !seen[i] {
+                seen[i] = true;
+                out.push(i);
+            }
+        }
+        out.extend((0..len).filter(|i| !seen[*i]));
+        out
+    }
+
+    /// Moves the entry at list position `index` one place up (`down` false) or down in display order. Returns
+    /// whether it moved (not at the edge). The order is stored empty again when it is back to the stored order.
+    pub fn shift(order: &mut Vec<usize>, len: usize, index: usize, down: bool) -> bool {
+        let mut shown = Self::resolve(order, len);
+        let Some(at) = shown.iter().position(|i| *i == index) else {
+            return false;
+        };
+        let to = if down { at + 1 } else { at.wrapping_sub(1) };
+        if to >= len {
+            return false;
+        }
+        shown.swap(at, to);
+        if shown.iter().enumerate().all(|(n, i)| n == *i) {
+            shown.clear();
+        }
+        *order = shown;
+        true
+    }
+
+    /// The entry at list position `index` was removed from its list: forget it and close the gap.
+    pub fn removed(order: &mut Vec<usize>, index: usize) {
+        order.retain(|i| *i != index);
+        for i in order.iter_mut() {
+            if *i > index {
+                *i -= 1;
+            }
+        }
+        if order.iter().enumerate().all(|(n, i)| n == *i) {
+            order.clear();
+        }
     }
 }
 
@@ -991,4 +1076,55 @@ pub enum ResoniteShader {
     PbsMetallic,
     /// `PBS_Specular` / `PBS_DualSidedSpecular`.
     PbsSpecular,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_order_resolves_moves_and_forgets() {
+        // Stored order, a hand edit with repeats and positions out of range, entries added later at the end.
+        assert_eq!(ListOrder::resolve(&[], 3), [0, 1, 2]);
+        assert_eq!(ListOrder::resolve(&[2, 2, 7, 0], 4), [2, 0, 1, 3]);
+
+        let mut order = Vec::new();
+        assert!(
+            !ListOrder::shift(&mut order, 3, 0, false),
+            "first can't go up"
+        );
+        assert!(
+            !ListOrder::shift(&mut order, 3, 2, true),
+            "last can't go down"
+        );
+        assert!(ListOrder::shift(&mut order, 3, 2, false));
+        assert_eq!(order, [0, 2, 1]);
+        assert!(ListOrder::shift(&mut order, 3, 2, false));
+        assert_eq!(order, [2, 0, 1]);
+        // Back to the stored order: nothing stored.
+        assert!(ListOrder::shift(&mut order, 3, 2, true));
+        assert!(ListOrder::shift(&mut order, 3, 2, true));
+        assert!(order.is_empty());
+
+        let mut order = vec![2, 0, 1];
+        ListOrder::removed(&mut order, 0);
+        assert_eq!(order, [1, 0]);
+        ListOrder::removed(&mut order, 1);
+        assert!(order.is_empty());
+    }
+
+    #[test]
+    fn list_order_is_left_out_of_the_file_until_used() {
+        let mut c = AvatarConfig::default();
+        assert!(!c.to_json().contains("listOrder"));
+        // An avatar.json from before the list order loads, and the order round-trips.
+        assert_eq!(
+            AvatarConfig::from_json(r#"{"formatVersion": 1}"#).unwrap(),
+            c
+        );
+        c.list_order.chains = vec![1, 0];
+        let json = c.to_json();
+        assert!(json.contains("listOrder"));
+        assert_eq!(AvatarConfig::from_json(&json).unwrap(), c);
+    }
 }

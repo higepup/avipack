@@ -948,7 +948,16 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
 }
 
 fn write_full(dir: &std::path::Path) -> (BTreeMap<String, resonite::Package>, Vec<String>) {
-    let (config, derived, repack) = full_sample(dir);
+    write_full_with(dir, |_| {})
+}
+
+/// [`write_full`] with a change to the sample config.
+fn write_full_with(
+    dir: &std::path::Path,
+    change: impl FnOnce(&mut AvatarConfig),
+) -> (BTreeMap<String, resonite::Package>, Vec<String>) {
+    let (mut config, derived, repack) = full_sample(dir);
+    change(&mut config);
     let glb_path = dir.join("avatar.glb");
     std::fs::write(&glb_path, sample_glb()).unwrap();
     let written = writer::write_all(
@@ -1372,6 +1381,26 @@ fn menu_item_count_matches_the_package() {
     let mut own = config.clone();
     own.own_toggles.resonite = true;
     assert_eq!(writer::toggles::menu_items(&own, &derived, None), 0);
+}
+
+/// The editors' list order is display only (doc/config.md, list order): the packages don't change with it.
+#[test]
+fn the_list_order_changes_nothing() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (stored, _) = write_full(a.path());
+    let (moved, _) = write_full_with(b.path(), |c| {
+        let rev = |n: usize| (0..n).rev().collect::<Vec<_>>();
+        c.list_order.toggles = rev(c.toggles.len());
+        c.list_order.variants = rev(c.variants.len());
+        c.list_order.chains = rev(c.physbones.chains.len());
+        c.list_order.colliders = rev(c.physbones.colliders.len());
+        assert!(!c.list_order.is_empty());
+    });
+    assert_eq!(stored.len(), moved.len());
+    for (name, pkg) in &stored {
+        assert_eq!(pkg.assets, moved[name].assets, "{name}");
+        assert_eq!(pkg.record, moved[name].record, "{name}");
+    }
 }
 
 #[test]

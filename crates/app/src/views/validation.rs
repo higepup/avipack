@@ -1,4 +1,4 @@
-use avipack_core::config::{AvatarConfig, Platform, Variant};
+use avipack_core::config::{AvatarConfig, ListOrder, Platform, Variant};
 use avipack_core::derived::{DerivedData, TextureRole};
 use avipack_core::performance::{self, Estimate, Rank, Stat};
 use avipack_core::resonite::avatar::Missing;
@@ -169,8 +169,10 @@ impl View for Validation {
             ));
         }
         let plan = &self.plan.as_ref().expect("made above").2;
+        // In the order the variants editor lists them (display only, doc/config.md, list order).
+        let order = ListOrder::resolve(&config.list_order.variants, config.variants.len());
         let variants: Vec<Option<&Variant>> = std::iter::once(None)
-            .chain(config.variants.iter().map(Some))
+            .chain(order.iter().map(|i| Some(&config.variants[*i])))
             .collect();
         for (i, v) in variants.into_iter().enumerate() {
             let rank = config

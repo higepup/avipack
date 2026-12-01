@@ -157,7 +157,7 @@ impl Default for Metrics {
             section_padding: 8.0,
             page_padding: 12.0,
             setup_nav_width: 196.0,
-            list_width: 210.0,
+            list_width: 240.0,
             slider_width: 120.0,
             dropdown_width: 150.0,
             field_width: 220.0,

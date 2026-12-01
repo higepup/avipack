@@ -45,6 +45,17 @@ Choices made where the docs left things open (change freely, the schema follows 
   shows it), trimming PhysBones to the mobile limits (above Poor VRChat removes every PhysBone on mobile; the rank
   shows it)
 - physbones: chains (root bone, ignored bones, kind, origin, PhysBone values) and named colliders the chains refer to
+- **list order** (`listOrder`, 2026-12-01): the order the editors list `toggles`, `variants`, `physbones.chains` and
+  `physbones.colliders` in, as positions in those lists (`{"chains": [1, 0, 2]}`; doc/ui.md, lists). Display only:
+  reordering never changes the lists themselves, because the writers read them in stored order and that order is
+  output: the VRCFury / Resonite menu order of toggles, the order of PhysBone / collider components on a bone and
+  of the prefab's component lists, which of several left-out toggles bakes a shared shape key (first in config
+  order), the order variants are written in. Keeping a separate display order means moving an entry changes no
+  package (tests `the_list_order_changes_nothing` for the Unity prefabs and Resonite packages). The field is left out
+  of `avatar.json` while every list is in stored order (also after moving an entry back), so files from before load
+  unchanged; positions out of range or repeated (a hand edit) are skipped and entries not named follow in stored
+  order (`ListOrder::resolve`). Deleting an entry closes the gap (`ListOrder::removed`); new entries go last; "Reset
+  avatar setup…" drops it with the lists it ordered. Setting the menu order on purpose would be a separate feature
 - texture overrides per material: a texture set, single maps by role, or no textures. Output: Unity max size for all (2048) and per output file, the Android max size for Quest variants (`questMaxSize`, 1024), and whether to write the loose files
 - Resonite shader: one for all materials plus per-material overrides
 - Resonite context menu: `resonite.menuPageSize`, the most buttons one menu shows, its back button included (default 8, at least 3; doc/mapping.md, toggles)

@@ -9,6 +9,8 @@ tabs.toggles = { name: "Toggles", html: `
       <div class="it">Outfit: Dress<small>4</small></div>
       <div class="it">Glasses<small>1</small></div>
       <span class="add" style="padding:6px 8px">+ Add toggle</span>
+      <div style="border-top:1px solid var(--line);margin:6px 0"></div>
+      <span class="move" title="Move up / down in this list (Alt+Up / Alt+Down); only the order shown here changes">[ ▴ ] [ ▾ ]</span>
     </div>
     <div class="detail">
       <div class="card"><div class="head"><b>Jacket</b>${tip("A menu item that turns things on and off together.")}<span class="spacer"></span><span class="x">Delete</span></div>

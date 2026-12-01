@@ -1293,6 +1293,211 @@ fn a_variants_made_for_shows_its_state() {
     snapshot(&mut h, "made-for-4-none");
 }
 
+/// Chains on bones with names like the user's (`Breast.R` under `Breast-root`), a long one and two colliders.
+const CHAIN_BONES: [(&str, &str); 6] = [
+    ("Breast-root", "Spine"),
+    ("Breast.L", "Breast-root"),
+    ("Breast.R", "Breast-root"),
+    ("Ear-root", "Head"),
+    ("Hair_Head", "Head"),
+    ("Hair_Front_Long_Strand_Left_Side_01", "Hair_Head"),
+];
+
+fn physbones_project(dir: &Path) -> Harness<'static, AvipackApp> {
+    let mut h = derived_project(dir, &[]);
+    read_inputs(&mut h);
+    let open = h.state_mut().state.project.as_mut().unwrap();
+    let arm = open
+        .derived
+        .as_mut()
+        .and_then(|d| d.model.as_mut())
+        .and_then(|m| m.armature.as_mut())
+        .unwrap();
+    for (name, parent) in CHAIN_BONES {
+        arm.bones.push(avipack_core::derived::Bone {
+            name: name.into(),
+            parent: Some(parent.into()),
+            head: [0.0; 3],
+        });
+    }
+    let mut cfg = open.config.clone().unwrap();
+    cfg.physbones.chains = CHAIN_BONES[1..]
+        .iter()
+        .map(|(bone, _)| avipack_core::config::PhysBoneChain {
+            root_bone: (*bone).into(),
+            ignored_bones: Vec::new(),
+            kind: Default::default(),
+            origin: ChainOrigin::User,
+            settings: Default::default(),
+            colliders: Vec::new(),
+        })
+        .collect();
+    cfg.physbones.colliders = ["Hips", "Upper leg"]
+        .iter()
+        .map(|n| avipack_core::config::PhysBoneCollider {
+            name: (*n).into(),
+            bone: "Hips".into(),
+            shape: avipack_core::config::ColliderShape::Sphere { radius: 0.05 },
+            offset: [0.0; 3],
+        })
+        .collect();
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    h
+}
+
+/// The list row labelled `label`: its top, and that the whole name fits in it (laid out as `list_item` does at the
+/// row's width), with the note (its accessibility description) after it, never over it. Returns the row's top.
+fn row_shows_whole_name(h: &Harness<'_, AvipackApp>, label: &str) -> f64 {
+    let node = h.get(by().label(label).role(Role::Button));
+    let a = node.accesskit_node();
+    let rect = a.bounding_box().expect("row on screen");
+    let note = a.description().unwrap_or_default();
+    let current = a.is_selected().unwrap_or(false);
+    let layout = crate::widgets::list_row_layout(
+        &h.ctx,
+        &h.ctx.global_style(),
+        rect.width() as f32,
+        label,
+        &note,
+        current,
+    );
+    assert_eq!(layout.main.text(), label);
+    assert!(!layout.main.elided, "{label} cut off");
+    let main_right = layout.main_pos.x + layout.main.size().x;
+    assert!(
+        main_right <= rect.width() as f32,
+        "{label} wider than its row"
+    );
+    if let Some((g, pos)) = &layout.note {
+        assert!(main_right < pos.x, "the note of {label} overlaps it");
+        assert!(pos.x + g.size().x <= rect.width() as f32);
+    }
+    rect.y0
+}
+
+#[test]
+fn list_rows_show_whole_names_and_can_be_reordered() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = physbones_project(dir.path());
+    setup(&mut h, "PhysBones");
+    snapshot(&mut h, "list-1-physbones");
+    let before = saved_config(&h);
+    for (bone, _) in &CHAIN_BONES[1..] {
+        row_shows_whole_name(&h, bone);
+    }
+    row_shows_whole_name(&h, "Collider: Upper leg");
+    // At the list's width the reported case fits whole, note included.
+    let breast = h.get(by().label("Breast.R").role(Role::Button));
+    let width = breast.accesskit_node().bounding_box().unwrap().width() as f32;
+    let style = h.ctx.global_style();
+    let row = crate::widgets::list_row_layout(
+        &h.ctx,
+        &style,
+        width,
+        "Breast.R",
+        "under Breast-root",
+        false,
+    );
+    assert!(!row.note_cut);
+    // The long name wraps onto a second line instead of being cut.
+    let long = CHAIN_BONES[5].0;
+    let row = crate::widgets::list_row_layout(&h.ctx, &style, width, long, "", false);
+    assert!(row.main.rows.len() > 1 && !row.main.elided);
+    // The note is still there for screen readers (and on hover when it is cut).
+    assert_eq!(
+        breast.accesskit_node().description().as_deref(),
+        Some("under Breast-root")
+    );
+
+    // Breast.R up with the button: only the shown order changes, not the chains.
+    click(&mut h, "Breast.R");
+    assert!(row_shows_whole_name(&h, "Breast.R") > row_shows_whole_name(&h, "Breast.L"));
+    click(&mut h, "Move up");
+    let cfg = saved_config(&h);
+    assert_eq!(cfg.list_order.chains, [1, 0, 2, 3, 4]);
+    assert_eq!(cfg.physbones, before.physbones);
+    assert!(row_shows_whole_name(&h, "Breast.R") < row_shows_whole_name(&h, "Breast.L"));
+    snapshot(&mut h, "list-2-moved");
+    // At the top it can't go further up.
+    let up = h.get(by().label("Move up").role(Role::Button));
+    assert!(up.accesskit_node().is_disabled());
+    // Alt+Down moves it back: the stored order again, so nothing is stored.
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowDown);
+    h.run_steps(2);
+    assert!(saved_config(&h).list_order.is_empty());
+    // Hair_Head to the top with the keyboard (Alt+Up), then deleted: the order closes the gap.
+    click(&mut h, "Hair_Head");
+    for _ in 0..3 {
+        h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
+        h.run_steps(2);
+    }
+    assert_eq!(saved_config(&h).list_order.chains, [3, 0, 1, 2, 4]);
+    click_nth(&mut h, Role::Button, "Delete", 0);
+    let cfg = saved_config(&h);
+    assert_eq!(cfg.physbones.chains.len(), 4);
+    assert!(cfg.list_order.chains.is_empty(), "back to the stored order");
+    // Colliders have their own order.
+    click(&mut h, "Collider: Upper leg");
+    click(&mut h, "Move up");
+    assert_eq!(saved_config(&h).list_order.colliders, [1, 0]);
+    assert!(
+        row_shows_whole_name(&h, "Collider: Upper leg")
+            < row_shows_whole_name(&h, "Collider: Hips")
+    );
+
+    // Toggles: the second one up; the toggles themselves (and so the menus) stay as they were.
+    setup(&mut h, "Toggles");
+    click(&mut h, "Add toggle");
+    click(&mut h, "Add toggle");
+    let toggles = saved_config(&h).toggles;
+    assert_eq!(toggles.len(), 2);
+    click(&mut h, "Move up"); // the new one is picked
+    let cfg = saved_config(&h);
+    assert_eq!(cfg.list_order.toggles, [1, 0]);
+    assert_eq!(cfg.toggles, toggles);
+    assert!(row_shows_whole_name(&h, "Toggle 2") < row_shows_whole_name(&h, "Toggle"));
+    snapshot(&mut h, "list-3-toggles");
+
+    // Variants: the Base stays first; the second variant up. Validation lists them in the same order.
+    setup(&mut h, "Meshes & variants");
+    click(&mut h, "Add variant");
+    click(&mut h, "Add variant");
+    let variants = saved_config(&h).variants;
+    click(&mut h, "Move up");
+    let cfg = saved_config(&h);
+    assert_eq!(cfg.list_order.variants, [1, 0]);
+    assert_eq!(cfg.variants, variants);
+    assert!(row_shows_whole_name(&h, "Base") < row_shows_whole_name(&h, "Variant 2"));
+    assert!(row_shows_whole_name(&h, "Variant 2") < row_shows_whole_name(&h, "Variant"));
+    let up = h.get(by().label("Move up").role(Role::Button));
+    assert!(up.accesskit_node().is_disabled(), "never above the Base");
+    snapshot(&mut h, "list-4-variants");
+    let top = |h: &Harness<'_, AvipackApp>, l: &str| {
+        h.get_all(by().label(l))
+            .filter_map(|n| n.accesskit_node().bounding_box())
+            .map(|r| r.y0)
+            .fold(f64::MAX, f64::min)
+    };
+    // Its toggle start states follow the toggles' order.
+    assert!(top(&h, "Toggle 2") < top(&h, "Toggle"));
+    tab(&mut h, "Validation");
+    assert!(top(&h, "Variant 2") < top(&h, "Variant"));
+
+    // Everything generation reads is as without the moves: the same config but for the list order, which the
+    // writers don't read (core tests `the_list_order_changes_nothing`, Unity prefabs and Resonite packages).
+    let cfg = saved_config(&h);
+    assert!(!cfg.list_order.is_empty());
+    let mut unordered = cfg.clone();
+    unordered.list_order = Default::default();
+    let mut expected = before.clone();
+    expected.physbones.chains.remove(3);
+    expected.toggles = toggles;
+    expected.variants = variants;
+    expected.clones = cfg.clones.clone();
+    assert_eq!(unordered, expected);
+}
+
 #[test]
 fn build_tab_writes_the_packages_and_asks_before_replacing() {
     let dir = tempfile::tempdir().unwrap();

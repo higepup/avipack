@@ -380,6 +380,62 @@ pub(super) fn stale_list(
     remove
 }
 
+/// Where entry `index` (a position in its config list) sits in a list shown in `order` (positions in display
+/// order, [`avipack_core::config::ListOrder::resolve`]): whether it can move up and down.
+pub(super) fn can_move(order: &[usize], index: Option<usize>) -> (bool, bool) {
+    match index.and_then(|i| order.iter().position(|o| *o == i)) {
+        Some(at) => (at > 0, at + 1 < order.len()),
+        None => (false, false),
+    }
+}
+
+/// Moves the picked entry of a list (doc/ui.md, lists): `[ ▴ ] [ ▾ ]` under the list, and Alt+↑ / Alt+↓ while no
+/// text field has the keyboard. Returns `Some(down)` when the entry is to move. The order is display only
+/// ([`avipack_core::config::ListOrder`]).
+pub(super) fn move_buttons(ui: &mut egui::Ui, c: &Ctx, (up, down): (bool, bool)) -> Option<bool> {
+    let mut out = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        let label = c.tr("config-move-up");
+        let hover = c.tr("config-move-up-hint");
+        if widgets::icon_button(ui, up, "▴", &label, &hover).clicked() {
+            out = Some(false);
+        }
+        let label = c.tr("config-move-down");
+        let hover = c.tr("config-move-down-hint");
+        if widgets::icon_button(ui, down, "▾", &label, &hover).clicked() {
+            out = Some(true);
+        }
+    });
+    if ui.is_enabled() && !ui.ctx().egui_wants_keyboard_input() {
+        let (key_up, key_down) = ui.input_mut(|i| {
+            (
+                i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowUp),
+                i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown),
+            )
+        });
+        if key_up && up {
+            out = Some(false);
+        } else if key_down && down {
+            out = Some(true);
+        }
+    }
+    out
+}
+
+/// A [`widgets::list_item`] whose id follows the entry (`salt`, its position in the config list), so keyboard
+/// focus stays on it when it moves.
+pub(super) fn list_row(
+    ui: &mut egui::Ui,
+    salt: impl egui::AsIdSalt,
+    text: &str,
+    note: &str,
+    current: bool,
+) -> egui::Response {
+    ui.push_id(salt, |ui| widgets::list_item(ui, text, note, current))
+        .inner
+}
+
 /// The side of a [`split`] being drawn.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Side {

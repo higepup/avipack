@@ -1,19 +1,23 @@
 //! PhysBone chains and colliders (doc/config.md, physbones; doc/mapping.md for Resonite), as a list and the
 //! picked chain or collider. A chain shows where its root bone sits (the path down from the top bone, its parent
 //! highlighted), its Type (picking one sets the movement values to that type's defaults) and Detect, which puts the
-//! type and every value back to the app's guess. Editing a chain marks it as the user's (`origin: user`).
+//! type and every value back to the app's guess. Editing a chain marks it as the user's (`origin: user`). Both
+//! lists can be put in the user's order (display only: `listOrder`, doc/config.md).
 
 use std::collections::HashMap;
 
 use avipack_core::config::{
-    AvatarConfig, ChainKind, ChainOrigin, ColliderShape, PhysBoneChain, PhysBoneCollider,
-    PhysBoneSettings,
+    AvatarConfig, ChainKind, ChainOrigin, ColliderShape, ListOrder, PhysBoneChain,
+    PhysBoneCollider, PhysBoneSettings,
 };
 use avipack_core::rules;
 use eframe::egui::{self, RichText};
 
 use super::labels::{self, CHAIN_KINDS};
-use super::{Ctx, Side, error_line, name_dropdown, seg_choice, split, unique_name};
+use super::{
+    Ctx, Side, can_move, error_line, list_row, move_buttons, name_dropdown, seg_choice, split,
+    unique_name,
+};
 use crate::widgets::{self, Section, Slider};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,24 +98,30 @@ impl State {
             c.gap(ui);
         }
         let pb = &mut config.physbones;
+        let order = &mut config.list_order;
         match self.picked {
             Picked::Chain(i) if i >= pb.chains.len() => self.picked = Picked::None,
             Picked::Collider(i) if i >= pb.colliders.len() => self.picked = Picked::None,
             _ => {}
         }
+        // Both lists in the user's order (display only, doc/config.md, list order).
+        let chain_order = ListOrder::resolve(&order.chains, pb.chains.len());
+        let collider_order = ListOrder::resolve(&order.colliders, pb.colliders.len());
         if self.picked == Picked::None {
-            if !pb.chains.is_empty() {
-                self.picked = Picked::Chain(0);
-            } else if !pb.colliders.is_empty() {
-                self.picked = Picked::Collider(0);
+            if let Some(&i) = chain_order.first() {
+                self.picked = Picked::Chain(i);
+            } else if let Some(&i) = collider_order.first() {
+                self.picked = Picked::Collider(i);
             }
         }
         let mut pick = None;
         let (mut add_chain, mut add_collider) = (false, false);
+        let mut move_down = None;
         let picked = self.picked;
         split(ui, c, |ui, side| match side {
             Side::List => {
-                for (i, ch) in pb.chains.iter().enumerate() {
+                for &i in &chain_order {
+                    let ch = &pb.chains[i];
                     let note = parent_of(c, &ch.root_bone)
                         .map(|p| c.tr_args("config-chain-under", &[("bone", p)]))
                         .unwrap_or_default();
@@ -120,23 +130,40 @@ impl State {
                     } else {
                         ch.root_bone.clone()
                     };
-                    if widgets::list_item(ui, &name, &note, picked == Picked::Chain(i)).clicked() {
+                    if list_row(ui, ("chain", i), &name, &note, picked == Picked::Chain(i))
+                        .clicked()
+                    {
                         pick = Some(Picked::Chain(i));
                     }
                 }
                 add_chain =
                     widgets::link(ui, !bones.is_empty(), c.tr("config-chain-add")).clicked();
                 widgets::rule(ui);
-                for (i, k) in pb.colliders.iter().enumerate() {
+                for &i in &collider_order {
+                    let k = &pb.colliders[i];
                     let text = c.tr_args("config-collider-item", &[("name", k.name.clone())]);
                     let note = c.tr(SHAPES[shape_of(&k.shape) as usize].1);
-                    if widgets::list_item(ui, &text, &note, picked == Picked::Collider(i)).clicked()
+                    if list_row(
+                        ui,
+                        ("collider", i),
+                        &text,
+                        &note,
+                        picked == Picked::Collider(i),
+                    )
+                    .clicked()
                     {
                         pick = Some(Picked::Collider(i));
                     }
                 }
                 add_collider =
                     widgets::link(ui, !bones.is_empty(), c.tr("config-collider-add")).clicked();
+                widgets::rule(ui);
+                let movable = match picked {
+                    Picked::Chain(i) => can_move(&chain_order, Some(i)),
+                    Picked::Collider(i) => can_move(&collider_order, Some(i)),
+                    Picked::None => (false, false),
+                };
+                move_down = move_buttons(ui, c, movable);
             }
             Side::Detail => match picked {
                 Picked::None => {
@@ -148,12 +175,14 @@ impl State {
                     let guess = self.guess(c, &chain.root_bone);
                     if self.chain_ui(ui, c, chain, &bones, &names, guess) {
                         pb.chains.remove(i);
+                        ListOrder::removed(&mut order.chains, i);
                         self.picked = Picked::None;
                     }
                 }
                 Picked::Collider(i) => {
                     if collider_ui(ui, c, pb, i, &bones) {
                         let gone = pb.colliders.remove(i).name;
+                        ListOrder::removed(&mut order.colliders, i);
                         for chain in &mut pb.chains {
                             chain.colliders.retain(|n| *n != gone);
                         }
@@ -162,6 +191,17 @@ impl State {
                 }
             },
         });
+        if let Some(down) = move_down {
+            match picked {
+                Picked::Chain(i) => {
+                    ListOrder::shift(&mut order.chains, pb.chains.len(), i, down);
+                }
+                Picked::Collider(i) => {
+                    ListOrder::shift(&mut order.colliders, pb.colliders.len(), i, down);
+                }
+                Picked::None => {}
+            }
+        }
         if let Some(p) = pick {
             self.picked = p;
             self.all_bones = false;
