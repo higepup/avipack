@@ -2230,3 +2230,52 @@ fn textures_assign_by_right_click_and_keyboard() {
     let a = texture_choice(&h, "Skin").unwrap();
     assert_eq!(a.maps[&TextureRole::Emission], paths[3]);
 }
+
+#[test]
+fn a_new_toggle_is_named_after_its_action() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    setup(&mut h, "Toggles");
+    let labels = |h: &Harness<'_, AvipackApp>| -> Vec<String> {
+        saved_config(h)
+            .toggles
+            .iter()
+            .map(|t| t.label.clone())
+            .collect()
+    };
+
+    // A new action alone keeps the default label; picking its mesh names the toggle after the mesh.
+    click(&mut h, "Add toggle");
+    click(&mut h, "Add action");
+    assert_eq!(labels(&h), ["Toggle"]);
+    pick(&mut h, "Body", "Hair");
+    assert_eq!(labels(&h), ["Hair"]);
+
+    // A numbered default label too, and a shape key names it after the key.
+    click(&mut h, "Add toggle");
+    click(&mut h, "Add toggle");
+    assert_eq!(labels(&h), ["Hair", "Toggle", "Toggle 2"]);
+    click(&mut h, "Add action");
+    pick(&mut h, "Show / hide mesh", "Set shape key");
+    assert_eq!(labels(&h)[2], "Toggle 2");
+    pick(&mut h, "Choose…", "Smile");
+    snapshot(&mut h, "toggle-named-after-action");
+    assert_eq!(labels(&h), ["Hair", "Toggle", "Smile"]);
+    // Once named, the label stays when the target changes.
+    pick(&mut h, "Smile", "Blink");
+    assert_eq!(labels(&h)[2], "Smile");
+
+    // A name another toggle has is numbered.
+    click(&mut h, "Toggle");
+    click(&mut h, "Add action");
+    pick(&mut h, "Body", "Hair");
+    assert_eq!(labels(&h), ["Hair", "Hair 2", "Smile"]);
+
+    // A label the user typed is never overwritten.
+    click(&mut h, "Add toggle");
+    type_into(&mut h, "Label", " outfit");
+    click(&mut h, "Add action");
+    pick(&mut h, "Body", "Hair");
+    assert_eq!(labels(&h)[3], "Toggle outfit");
+}
