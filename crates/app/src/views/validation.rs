@@ -1,6 +1,7 @@
 use avipack_core::config::{AvatarConfig, Platform, Variant};
 use avipack_core::derived::{DerivedData, TextureRole};
 use avipack_core::performance::{self, Estimate, Rank, Stat};
+use avipack_core::resonite::avatar::Missing;
 use avipack_core::textures::repack::{self, Plan, Shader, Slot};
 use avipack_i18n::FluentArgs;
 use eframe::egui::{self, RichText};
@@ -270,6 +271,13 @@ fn variant_box(
                     RichText::new(state.i18n.tr_args("validation-not-made", &args))
                         .color(p.disabled),
                 );
+                // a Quest variant never gets a Resonite package, whatever its switch says
+                if platform == Platform::Resonite
+                    && config.targets.has(Platform::Resonite)
+                    && variant.is_some_and(|v| v.quest)
+                {
+                    ui.label(RichText::new(tr("config-variant-quest-resonite")).color(p.muted));
+                }
                 return;
             }
             let n = numbers(derived, config, platform, variant);
@@ -310,6 +318,7 @@ fn variant_box(
                                 config, derived, variant,
                             );
                             row(ui, "validation-menu-items", items.to_string().into());
+                            wearable_row(ui, state, p, config, derived, variant);
                         }
                     }
                 });
@@ -326,6 +335,47 @@ fn variant_box(
             ui.vertical(|ui| column(ui, platforms[0]));
         }
     });
+}
+
+/// Fluent key of what a Resonite package is missing.
+fn missing_key(m: Missing) -> &'static str {
+    match m {
+        Missing::Humanoid => "validation-missing-humanoid",
+        Missing::EyeBones => "validation-missing-eye-bones",
+        Missing::Visemes => "validation-missing-visemes",
+        Missing::BlinkKeys => "validation-missing-blink-keys",
+    }
+}
+
+/// The Resonite column's avatar rows: whether the package is a wearable avatar and, if not, why; else the parts of
+/// the face it goes without (doc/resonite_avatar.md; `resonite::avatar::missing`).
+fn wearable_row(
+    ui: &mut egui::Ui,
+    state: &AppState,
+    p: &Palette,
+    config: &AvatarConfig,
+    derived: &DerivedData,
+    variant: Option<&Variant>,
+) {
+    let tr = |k: &str| state.i18n.tr(k);
+    let missing = avipack_core::resonite::avatar::missing(config, variant, derived);
+    ui.label(RichText::new(tr("validation-avatar")).color(p.muted));
+    if missing.contains(&Missing::Humanoid) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr("validation-not-wearable")).color(p.error));
+            ui.label(RichText::new(tr(missing_key(Missing::Humanoid))).color(p.muted));
+        });
+        ui.end_row();
+        return;
+    }
+    ui.label(RichText::new(tr("validation-wearable")).color(p.success));
+    ui.end_row();
+    if !missing.is_empty() {
+        ui.label(RichText::new(tr("validation-avatar-without")).color(p.muted));
+        let text: Vec<String> = missing.iter().map(|m| tr(missing_key(*m))).collect();
+        ui.label(RichText::new(text.join(", ")).color(p.warning));
+        ui.end_row();
+    }
 }
 
 /// The rank row of the VRChat column: the rank, the stats that set it, and every stat on hover.
@@ -552,6 +602,14 @@ mod tests {
             .chain(Stat::ALL.map(stat_key))
         {
             assert!(i18n.has(k), "{k} missing from locales/en");
+        }
+        for m in [
+            Missing::Humanoid,
+            Missing::EyeBones,
+            Missing::Visemes,
+            Missing::BlinkKeys,
+        ] {
+            assert!(i18n.has(missing_key(m)), "{m:?} missing from locales/en");
         }
     }
 }

@@ -79,6 +79,18 @@ impl AvatarConfig {
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).expect("config always serializes")
     }
+
+    /// The first person setting of a mesh or copy (Resonite): its own, else its source mesh's for a copy; `None`
+    /// follows the rule (hidden when weighted to the head).
+    pub fn first_person(&self, mesh: &str) -> Option<FirstPerson> {
+        let own = &self.resonite.first_person;
+        own.get(mesh).copied().or_else(|| {
+            self.clones
+                .iter()
+                .find(|c| c.name == mesh)
+                .and_then(|c| own.get(&c.source).copied())
+        })
+    }
 }
 
 // ---------------------------------------------------------------- targets
@@ -919,6 +931,26 @@ pub struct ResoniteConfig {
     /// Most buttons one context menu page shows, its back button included (doc/mapping.md, toggles); a longer
     /// menu is split into pages. Values below [`ResoniteConfig::MIN_MENU_PAGE_SIZE`] count as that.
     pub menu_page_size: u32,
+    /// Avatar protection (`SimpleAvatarProtection` on the root and every mesh): only whoever imports the package
+    /// can wear or save it (doc/resonite_avatar.md, avatar root).
+    pub avatar_protection: bool,
+    /// The eyes follow where the wearer looks (`EyeRotationDriver`, when the eye bones map). Blinking stays on
+    /// while there are blink keys.
+    pub eye_look: bool,
+    /// Per mesh whether the parts that move with the head are hidden in the wearer's own view (the head's
+    /// `RenderTransformOverride`). A mesh not listed follows the rule: hidden when it is weighted to the head bone
+    /// or a bone below it; a copy not listed follows its source mesh.
+    pub first_person: BTreeMap<String, FirstPerson>,
+}
+
+/// A mesh's first person setting ([`ResoniteConfig::first_person`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum FirstPerson {
+    /// Hide what moves with the head in the wearer's own view.
+    Hide,
+    /// Always show it.
+    Show,
 }
 
 impl ResoniteConfig {
@@ -941,6 +973,9 @@ impl Default for ResoniteConfig {
             shader: ResoniteShader::default(),
             material_shaders: BTreeMap::new(),
             menu_page_size: Self::MENU_PAGE_SIZE,
+            avatar_protection: true,
+            eye_look: true,
+            first_person: BTreeMap::new(),
         }
     }
 }

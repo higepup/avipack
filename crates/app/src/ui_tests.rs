@@ -9,8 +9,8 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use avipack_core::config::{
-    AvatarConfig, ChainOrigin, Decimation, Platform, ResoniteShader, ShapeKeyPurpose, Targets,
-    ToggleAction, Viseme,
+    AvatarConfig, ChainOrigin, Decimation, Eyelid, FaceExpression, FirstPerson, Platform,
+    ResoniteShader, ShapeKeyPurpose, Targets, ToggleAction, Viseme,
 };
 use avipack_core::storage::{Folders, Storage};
 use eframe::egui;
@@ -786,10 +786,10 @@ fn a_resonite_only_project_hides_unity() {
     snapshot(&mut h, "targets-resonite-only");
     assert_eq!(saved_config(&h).targets, Targets::only(Platform::Resonite));
     assert!(h.state().state.project.as_ref().unwrap().needs_derive);
-    // The Unity warnings and the Unity editors are gone.
+    // The Unity warnings and the Unity editors are gone; the viseme note stays (Resonite's lip sync uses them).
     assert!(h.query_by_label(unity_notice).is_none());
-    assert!(h.query_by_label_contains("of the 15 visemes").is_none());
-    assert!(h.query_by_label("Mesh: Body").is_some()); // the rest stays
+    assert!(h.query_by_label_contains("of the 15 visemes").is_some());
+    assert!(h.query_all_by_label("Mesh: Body").count() >= 1); // the rest stays
     assert!(h.query_by_label("Max size").is_none());
     assert!(has_setup(&h, "Resonite"));
     // The last platform that is on stays on.
@@ -922,6 +922,104 @@ fn a_unity_only_project_hides_resonite() {
     project_menu(&mut h, "Reset avatar setup…");
     click(&mut h, "Yes, start over");
     assert_eq!(saved_config(&h).targets, Targets::only(Platform::Unity));
+}
+
+/// The Resonite avatar settings (task 040): face tracking per shape key, protection, eye look, blink keys, first
+/// person, and Validation's wearable status.
+#[test]
+fn resonite_avatar_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let purpose = |h: &Harness<'_, AvipackApp>, key: &str| {
+        saved_config(h)
+            .shape_keys
+            .iter()
+            .find(|k| k.key == key)
+            .map(|k| k.purpose.clone())
+    };
+
+    // Shape keys: Smile driven by face tracking, its expression picked in the Resonite column.
+    setup(&mut h, "Shape keys");
+    click(&mut h, "Body (3)");
+    // the viseme sits next to the purpose, for both platforms
+    assert!(
+        h.query_all(by().role(Role::ComboBox).value("Viseme aa"))
+            .count()
+            == 1
+    );
+    pick(&mut h, "Not set", "Face tracking");
+    assert_eq!(
+        purpose(&h, "Smile"),
+        Some(ShapeKeyPurpose::Expression {
+            expression: FaceExpression::Smile
+        })
+    );
+    pick(&mut h, "Smile", "JawOpen");
+    snapshot(&mut h, "resonite-1-shape-keys");
+    assert_eq!(
+        purpose(&h, "Smile"),
+        Some(ShapeKeyPurpose::Expression {
+            expression: FaceExpression::JawOpen
+        })
+    );
+
+    // Resonite: what was found (the sample's bones are no humanoid), protection and eye look off.
+    setup(&mut h, "Resonite");
+    assert!(h.query_by_label("Humanoid bones").is_some());
+    assert!(h.query_all_by_label("not found").count() >= 2);
+    assert!(h.query_by_label("1 of 15").is_some());
+    let r = saved_config(&h).resonite;
+    assert!(r.avatar_protection && r.eye_look);
+    click(&mut h, "Avatar protection");
+    click(&mut h, "Eyes look around");
+    let r = saved_config(&h).resonite;
+    assert!(!r.avatar_protection && !r.eye_look);
+
+    // Blink keys: Blink (both eyes) is the guessed one; Jacket_off becomes the left eye's, Blink none.
+    assert_eq!(
+        purpose(&h, "Blink"),
+        Some(ShapeKeyPurpose::Eyelid {
+            eyelid: Eyelid::Blink
+        })
+    );
+    pick(&mut h, "None", "Body / Jacket_off");
+    pick(&mut h, "Body / Blink", "None");
+    assert_eq!(
+        purpose(&h, "Jacket_off"),
+        Some(ShapeKeyPurpose::Eyelid {
+            eyelid: Eyelid::BlinkLeft
+        })
+    );
+    assert_eq!(purpose(&h, "Blink"), Some(ShapeKeyPurpose::Unassigned));
+
+    // First person: Body always shown, Hair hidden.
+    choose(&mut h, "Show", 0);
+    choose(&mut h, "Hide", 1);
+    snapshot(&mut h, "resonite-2-avatar");
+    let fp = saved_config(&h).resonite.first_person;
+    assert_eq!(fp["Body"], FirstPerson::Show);
+    assert_eq!(fp["Hair"], FirstPerson::Hide);
+    choose(&mut h, "Auto", 0);
+    assert!(!saved_config(&h).resonite.first_person.contains_key("Body"));
+
+    // Validation: the package can't be worn, and why; a Quest variant gets no Resonite package.
+    setup(&mut h, "Meshes & variants");
+    click(&mut h, "Add variant");
+    checkbox_nth(&mut h, "Quest", 0);
+    assert!(saved_config(&h).variants[0].quest);
+    tab(&mut h, "Validation");
+    snapshot(&mut h, "resonite-3-validation");
+    assert!(h.query_by_label("not wearable").is_some());
+    assert!(
+        h.query_by_label("the bones don't map to a humanoid")
+            .is_some()
+    );
+    assert!(h.query_by_label("Not made for Resonite").is_some());
+    assert!(
+        h.query_by_label("A Quest variant is made for VRChat only.")
+            .is_some()
+    );
 }
 
 #[test]

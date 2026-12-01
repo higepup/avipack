@@ -321,7 +321,8 @@ pub fn action_mesh(a: &ToggleAction) -> &str {
 
 /// Warning codes (and prefixes, ending in `-`) that only matter for Unity: the Unity project reader and its
 /// notices, the Unity import settings (humanoid rig), the UV discard layer of the Unity FBX, and what the default
-/// rules say about the Avatar Descriptor (visemes, eyelids, eye look, view position).
+/// rules say about the Avatar Descriptor's view position. The notes on visemes, eyelids and eye bones are about
+/// both platforms (Resonite uses them for lip sync, blinking and eye look, task 039).
 pub const UNITY_WARNINGS: &[&str] = &[
     "warn-unity-",
     crate::derive::WARN_NO_UNITY_PROJECT,
@@ -329,10 +330,6 @@ pub const UNITY_WARNINGS: &[&str] = &[
     "warn-model-no-armature",
     "warn-uv-discard-",
     crate::model::export::WARN_UV_DISCARD,
-    crate::rules::codes::NO_VISEMES,
-    crate::rules::codes::VISEMES_PARTIAL,
-    crate::rules::codes::DUPLICATE_KEY,
-    crate::rules::codes::NO_EYE_BONES,
     crate::rules::codes::VIEW_FROM_HEAD,
     crate::rules::codes::NO_VIEW_POSITION,
 ];

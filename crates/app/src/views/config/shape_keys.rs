@@ -1,7 +1,7 @@
-//! Shape key purposes (doc/config.md, shape keys), as one table grouped by mesh and Blender section: key, purpose,
-//! the platforms it is made for, then a column per platform with what only that platform uses (doc/ui.md,
-//! design: VRChat viseme / eyelid, saved, hide faces; Resonite slider step). Below the table the label, menu and
-//! values of the toggle or slider picked in it.
+//! Shape key purposes (doc/config.md, shape keys), as one table grouped by mesh and Blender section: key, purpose
+//! (with the viseme / eyelid, used by both platforms), the platforms it is made for, then a column per platform
+//! with what only that platform uses (doc/ui.md, design: VRChat saved, hide faces; Resonite slider step and face
+//! tracking expression). Below the table the label, menu and values of the toggle or slider picked in it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -24,7 +24,7 @@ enum Kind {
     Eyelid,
     Toggle,
     Slider,
-    /// Resonite face tracking; set by the default rules (choosing one in the UI is task 040).
+    /// Resonite face tracking.
     Expression,
 }
 
@@ -50,8 +50,27 @@ fn kind(p: &ShapeKeyPurpose) -> Kind {
     }
 }
 
-/// A fresh purpose of a kind; a viseme / eyelid gets the first one not used yet.
-fn purpose_of(kind: Kind, config: &AvatarConfig) -> ShapeKeyPurpose {
+/// An entry of the purpose dropdown: a kind, or a viseme / eyelid itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Choice {
+    Kind(Kind),
+    Viseme(Viseme),
+    Eyelid(Eyelid),
+}
+
+impl Choice {
+    fn of(p: &ShapeKeyPurpose) -> Choice {
+        match p {
+            ShapeKeyPurpose::Viseme { viseme } => Choice::Viseme(*viseme),
+            ShapeKeyPurpose::Eyelid { eyelid } => Choice::Eyelid(*eyelid),
+            p => Choice::Kind(kind(p)),
+        }
+    }
+}
+
+/// A fresh purpose of a kind; a viseme / eyelid gets the first one not used yet, an expression the one the key's
+/// name suggests (else the first).
+fn purpose_of(kind: Kind, key: &str, config: &AvatarConfig) -> ShapeKeyPurpose {
     let used = |p: &ShapeKeyPurpose| config.shape_keys.iter().any(|k| &k.purpose == p);
     match kind {
         Kind::Unassigned => ShapeKeyPurpose::Unassigned,
@@ -73,9 +92,9 @@ fn purpose_of(kind: Kind, config: &AvatarConfig) -> ShapeKeyPurpose {
         }
         Kind::Toggle => ShapeKeyPurpose::Toggle(ShapeKeyToggle::default()),
         Kind::Slider => ShapeKeyPurpose::Slider(Slider::default()),
-        // only offered for a key that has one (the default rules set it; task 040 lets the user pick)
         Kind::Expression => ShapeKeyPurpose::Expression {
-            expression: FaceExpression::ALL[0],
+            expression: avipack_core::rules::expression_match(key)
+                .unwrap_or(FaceExpression::ALL[0]),
         },
     }
 }
@@ -269,10 +288,10 @@ impl State {
             .map(|i| config.shape_keys[i].purpose.clone())
             .unwrap_or(ShapeKeyPurpose::Unassigned);
         let before = purpose.clone();
-        // Another key with the same viseme / eyelid (only one key can have each; Unity only).
+        // Another key with the same viseme / eyelid (only one key can have each, on both platforms).
         let twice = taken
             .iter()
-            .find(|(p, m, k)| c.unity() && *p == purpose && !(m == mesh && k == key))
+            .find(|(p, m, k)| *p == purpose && !(m == mesh && k == key))
             .map(|(_, _, k)| k.clone());
         let selected = self.selected.as_ref() == Some(&(mesh.to_owned(), key.to_owned()));
 
@@ -301,31 +320,73 @@ impl State {
             }
         });
 
-        // Purpose. Visemes and eyelids are Avatar Descriptor settings: Unity only (a key that has one keeps it).
-        let mut k = kind(&purpose);
-        let kinds: Vec<MenuEntry<Kind>> = KINDS
+        // Purpose: one dropdown, the visemes and eyelids in their own groups (used by both platforms: VRChat's
+        // Avatar Descriptor, Resonite's lip sync and blinking; each one by one key, the key that has it as a note).
+        // Face tracking is Resonite's: offered while Resonite is a target (a key that has it keeps it).
+        let mut choice = Choice::of(&purpose);
+        let other = |p: ShapeKeyPurpose| {
+            taken
+                .iter()
+                .find(|(t, m, kk)| *t == p && !(m == mesh && kk == key))
+                .map(|(_, _, kk)| kk.clone())
+        };
+        let mut entries: Vec<MenuEntry<Choice>> = KINDS
             .iter()
-            .filter(|(o, _)| c.unity() || *o == k || !matches!(o, Kind::Viseme | Kind::Eyelid))
-            .filter(|(o, _)| *o == k || *o != Kind::Expression)
-            .map(|(o, key)| MenuEntry::item(*o, c.tr(key)))
+            .filter(|(o, _)| !matches!(o, Kind::Viseme | Kind::Eyelid))
+            .filter(|(o, _)| *o != Kind::Expression || c.resonite() || choice == Choice::Kind(*o))
+            .map(|(o, k)| MenuEntry::item(Choice::Kind(*o), c.tr(k)))
             .collect();
-        let shown = KINDS
-            .iter()
-            .find(|(o, _)| *o == k)
-            .map(|(_, key)| c.tr(key))
-            .unwrap_or_default();
+        entries.push(MenuEntry::Group(c.tr("purpose-viseme")));
+        entries.extend(VISEMES.iter().map(|(v, k)| {
+            MenuEntry::item(Choice::Viseme(*v), c.tr(k))
+                .note(other(ShapeKeyPurpose::Viseme { viseme: *v }))
+        }));
+        entries.push(MenuEntry::Group(c.tr("purpose-eyelid")));
+        entries.extend(EYELIDS.iter().map(|(e, k)| {
+            MenuEntry::item(Choice::Eyelid(*e), c.tr(k))
+                .note(other(ShapeKeyPurpose::Eyelid { eyelid: *e }))
+        }));
+        let shown = match &choice {
+            Choice::Kind(o) => KINDS
+                .iter()
+                .find(|(x, _)| x == o)
+                .map(|(_, k)| c.tr(k))
+                .unwrap_or_default(),
+            Choice::Viseme(v) => c.tr_args(
+                "config-purpose-viseme-shown",
+                &[(
+                    "viseme",
+                    VISEMES
+                        .iter()
+                        .find(|(x, _)| x == v)
+                        .map(|(_, k)| c.tr(k))
+                        .unwrap_or_default(),
+                )],
+            ),
+            Choice::Eyelid(e) => EYELIDS
+                .iter()
+                .find(|(x, _)| x == e)
+                .map(|(_, k)| c.tr(k))
+                .unwrap_or_default(),
+        };
         if Dropdown::new((mesh, key, "purpose"), shown)
-            .width(170.0)
-            .show(ui, &mut k, &kinds)
+            .width(190.0)
+            .warn(twice.is_some())
+            .search_hint(c.tr("config-search"))
+            .show(ui, &mut choice, &entries)
         {
-            purpose = purpose_of(k, config);
-            if matches!(k, Kind::Toggle | Kind::Slider) {
+            purpose = match choice {
+                Choice::Kind(k) => purpose_of(k, key, config),
+                Choice::Viseme(viseme) => ShapeKeyPurpose::Viseme { viseme },
+                Choice::Eyelid(eyelid) => ShapeKeyPurpose::Eyelid { eyelid },
+            };
+            if matches!(choice, Choice::Kind(Kind::Toggle | Kind::Slider)) {
                 self.selected = Some((mesh.to_owned(), key.to_owned()));
             }
         }
 
-        // Made for.
-        let lip = c.tr("config-lip-sync-resonite");
+        // Made for. Visemes and eyelids are used by both platforms (Resonite has no lower lids); face tracking
+        // only by Resonite. Neither can be switched per platform.
         ui.push_id((mesh, key, "made-for"), |ui| match &mut purpose {
             ShapeKeyPurpose::Toggle(t) => {
                 made_for(ui, c, &mut t.unity, &mut t.resonite, true, [None, None]);
@@ -334,9 +395,26 @@ impl State {
                 made_for(ui, c, &mut s.unity, &mut s.resonite, true, [None, None]);
             }
             ShapeKeyPurpose::Viseme { .. } | ShapeKeyPurpose::Eyelid { .. } => {
-                // Always VRChat; Resonite sets up lip sync and eyes itself.
-                let (mut u, mut r) = (true, false);
-                made_for(ui, c, &mut u, &mut r, false, [None, Some(lip)]);
+                let lower = matches!(
+                    purpose,
+                    ShapeKeyPurpose::Eyelid {
+                        eyelid: Eyelid::LowerLidLeft | Eyelid::LowerLidRight
+                    }
+                );
+                // the parts that apply stay on (a click changes nothing); greyed parts are struck through
+                let resonite_na = lower.then(|| c.tr("config-lower-lid-resonite"));
+                let (mut u, mut r) = (true, !lower);
+                ui.horizontal(|ui| {
+                    made_for(ui, c, &mut u, &mut r, false, [None, resonite_na]);
+                    if !lower {
+                        widgets::tip(ui, c.tr("config-face-both"));
+                    }
+                });
+            }
+            ShapeKeyPurpose::Expression { .. } => {
+                let why = c.tr("config-expression-unity");
+                let (mut u, mut r) = (false, true);
+                made_for(ui, c, &mut u, &mut r, false, [Some(why), None]);
             }
             _ => {
                 ui.label("");
@@ -347,54 +425,6 @@ impl State {
         if c.unity() {
             ui.push_id((mesh, key, "unity"), |ui| {
                 ui.horizontal(|ui| match &mut purpose {
-                    ShapeKeyPurpose::Viseme { viseme } => {
-                        let entries: Vec<MenuEntry<Viseme>> = VISEMES
-                            .iter()
-                            .map(|(v, k)| {
-                                let other = taken
-                                    .iter()
-                                    .find(|(p, m, kk)| {
-                                        *p == ShapeKeyPurpose::Viseme { viseme: *v }
-                                            && !(m == mesh && kk == key)
-                                    })
-                                    .map(|(_, _, kk)| kk.clone());
-                                MenuEntry::item(*v, c.tr(k)).note(other)
-                            })
-                            .collect();
-                        let shown = VISEMES
-                            .iter()
-                            .find(|(v, _)| v == viseme)
-                            .map(|(_, k)| c.tr(k))
-                            .unwrap_or_default();
-                        Dropdown::new("viseme", shown)
-                            .width(80.0)
-                            .warn(twice.is_some())
-                            .show(ui, viseme, &entries);
-                    }
-                    ShapeKeyPurpose::Eyelid { eyelid } => {
-                        let entries: Vec<MenuEntry<Eyelid>> = EYELIDS
-                            .iter()
-                            .map(|(e, k)| {
-                                let other = taken
-                                    .iter()
-                                    .find(|(p, m, kk)| {
-                                        *p == ShapeKeyPurpose::Eyelid { eyelid: *e }
-                                            && !(m == mesh && kk == key)
-                                    })
-                                    .map(|(_, _, kk)| kk.clone());
-                                MenuEntry::item(*e, c.tr(k)).note(other)
-                            })
-                            .collect();
-                        let shown = EYELIDS
-                            .iter()
-                            .find(|(e, _)| e == eyelid)
-                            .map(|(_, k)| c.tr(k))
-                            .unwrap_or_default();
-                        Dropdown::new("eyelid", shown)
-                            .width(140.0)
-                            .warn(twice.is_some())
-                            .show(ui, eyelid, &entries);
-                    }
                     ShapeKeyPurpose::Toggle(t) => {
                         widgets::checkbox(ui, &mut t.saved, c.tr("config-saved"))
                             .on_hover_text(c.tr("config-saved-hint"));
@@ -418,6 +448,19 @@ impl State {
                         .label(c.tr("config-resonite-step"))
                         .show(ui)
                         .on_hover_text(c.tr("config-resonite-step-hint"));
+                }
+                ShapeKeyPurpose::Expression { expression } => {
+                    ui.horizontal(|ui| {
+                        let entries: Vec<MenuEntry<FaceExpression>> = FaceExpression::ALL
+                            .iter()
+                            .map(|e| MenuEntry::item(*e, e.name()))
+                            .collect();
+                        Dropdown::new("expression", expression.name())
+                            .width(130.0)
+                            .search_hint(c.tr("config-search"))
+                            .show(ui, expression, &entries);
+                        widgets::tip(ui, c.tr("config-expression-hint"));
+                    });
                 }
                 _ => {
                     ui.label("");

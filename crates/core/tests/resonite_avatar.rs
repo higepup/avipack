@@ -10,10 +10,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use avipack_core::config::{
-    AvatarConfig, Eyelid, FaceExpression, ShapeKeyConfig, ShapeKeyPurpose, Toggle, ToggleAction,
-    Viseme,
+    AvatarConfig, Eyelid, FaceExpression, FirstPerson, ShapeKeyConfig, ShapeKeyPurpose, Toggle,
+    ToggleAction, Variant, Viseme,
 };
-use avipack_core::derived::{Armature, Bone, DerivedData, ModelData, ModelKind};
+use avipack_core::derived::{Armature, Bone, DerivedData, Mesh, ModelData, ModelKind};
 use avipack_core::resonite::avatar::math::{Pose, Q};
 use avipack_core::resonite::package::RecordInfo;
 use avipack_core::resonite::{self as writer, glb};
@@ -1364,4 +1364,120 @@ fn no_face_keys_no_face_drivers() {
         .map(|(t, _)| t)
         .collect();
     assert!(head_proxy.contains(&"VisemeAnalyzer".to_owned()));
+}
+
+/// The meshes the head's first person override lists (by slot name).
+fn first_person(item: &Item) -> BTreeSet<String> {
+    let c = item.component(item.slot("Head"), "RenderTransformOverride");
+    c.at("SkinnedMeshRenderers")
+        .data()
+        .arr()
+        .iter()
+        .map(|r| item.target(r).split('#').next().unwrap().to_owned())
+        .collect()
+}
+
+/// The Resonite avatar settings (task 040, doc/config.md): each one changes the written package.
+#[test]
+fn avatar_settings_change_the_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = humanoid();
+    let d = derived(&model);
+    let (base, _) = write(&model, &d, dir.path());
+    let types = |item: &Item| -> Vec<String> {
+        item.slots
+            .iter()
+            .flat_map(|(_, s)| item.components(s).into_iter().map(|(t, _)| t))
+            .collect()
+    };
+
+    // first person: by the rule the meshes on the head; the user's choice wins
+    let rule = first_person(&base);
+    assert!(rule.contains("Glasses") && rule.contains("Hat"), "{rule:?}");
+    let mut c = config();
+    c.resonite
+        .first_person
+        .insert("Glasses".into(), FirstPerson::Show);
+    c.resonite
+        .first_person
+        .insert("Body".into(), FirstPerson::Hide);
+    let (ours, _) = write_with(&model, &d, &c, dir.path());
+    let mut expected = rule.clone();
+    expected.remove("Glasses");
+    expected.insert("Body".into());
+    assert_eq!(first_person(&ours), expected);
+
+    // avatar protection off: on neither the root nor the meshes
+    assert!(types(&base).iter().any(|t| t == "SimpleAvatarProtection"));
+    let mut c = config();
+    c.resonite.avatar_protection = false;
+    let (ours, warnings) = write_with(&model, &d, &c, dir.path());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(types(&ours).iter().all(|t| t != "SimpleAvatarProtection"));
+    assert!(types(&ours).iter().any(|t| t == "SimpleAwayIndicator"));
+
+    // eye look off: no pivots and no rotation driver, the eye bones stay where they are; blinking stays
+    assert!(types(&base).iter().any(|t| t == "EyeRotationDriver"));
+    let mut c = config();
+    c.resonite.eye_look = false;
+    let (ours, _) = write_with(&model, &d, &c, dir.path());
+    assert!(ours.slots.iter().all(|(p, _)| !p.contains("Eye Pivot")));
+    assert!(types(&ours).iter().all(|t| t != "EyeRotationDriver"));
+    ours.component(ours.slot("Eye Manager"), "EyeLinearDriver");
+    // ...and without blink keys no Eye Manager at all
+    c.shape_keys
+        .retain(|k| !matches!(k.purpose, ShapeKeyPurpose::Eyelid { .. }));
+    let (ours, _) = write_with(&model, &d, &c, dir.path());
+    assert!(ours.slots.iter().all(|(p, _)| !p.contains("Eye Manager")));
+}
+
+/// What Validation says about each package (task 040): wearable, and which face parts are missing.
+#[test]
+fn missing_parts_of_the_avatar() {
+    use writer::avatar::{Missing, missing};
+    let model = humanoid();
+    let mut d = derived(&model);
+    if let Some(m) = d.model.as_mut() {
+        m.meshes = vec![Mesh {
+            name: "Body".into(),
+            parent: None,
+            hidden: false,
+            material_slots: Vec::new(),
+            shape_keys: Vec::new(),
+            uv_layers: Vec::new(),
+            vertices: 3,
+            triangles: 1,
+        }];
+    }
+    let config = config();
+    assert_eq!(missing(&config, None, &d), []);
+    // a variant without Body has no visemes and no blink keys
+    let mut light = config.clone();
+    light.variants.push(Variant {
+        name: "Light".into(),
+        removed: BTreeSet::from(["Body".to_owned()]),
+        toggle_defaults: BTreeMap::new(),
+        unity: true,
+        resonite: true,
+        quest: false,
+    });
+    assert_eq!(
+        missing(&light, Some(&light.variants[0]), &d),
+        [Missing::Visemes, Missing::BlinkKeys]
+    );
+    // no eye bones: missing while eye look is on
+    let mut no_eyes = d.clone();
+    if let Some(a) = no_eyes.model.as_mut().and_then(|m| m.armature.as_mut()) {
+        a.bones.retain(|b| !b.name.starts_with("Eye"));
+    }
+    assert_eq!(missing(&config, None, &no_eyes), [Missing::EyeBones]);
+    let mut off = config.clone();
+    off.resonite.eye_look = false;
+    assert_eq!(missing(&off, None, &no_eyes), []);
+    // no humanoid: nothing else counts
+    let mut flat = d.clone();
+    if let Some(a) = flat.model.as_mut().and_then(|m| m.armature.as_mut()) {
+        a.bones.retain(|b| b.parent.is_none());
+    }
+    assert_eq!(missing(&config, None, &flat), [Missing::Humanoid]);
 }

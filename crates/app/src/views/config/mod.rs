@@ -7,8 +7,9 @@
 //! marked as missing, so nothing the user set is dropped silently.
 //!
 //! What only one platform uses is shown only while the project is built for it ([`Ctx::targets`], doc/ui.md,
-//! config): the Resonite part and slider steps for Resonite; UV tile discard, saved parameters, visemes / eyelids
-//! and the Unity texture size for Unity. Platform-specific settings sit in their own column per platform.
+//! config): the Resonite part, slider steps and face tracking for Resonite; UV tile discard, saved parameters and
+//! the Unity texture size for Unity (visemes and eyelids are used by both). Platform-specific settings sit in their
+//! own column per platform.
 
 mod labels;
 mod physbones;

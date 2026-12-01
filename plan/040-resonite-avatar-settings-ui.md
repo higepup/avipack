@@ -1,5 +1,5 @@
 # 040 resonite avatar settings in the UI
-status: todo
+status: done
 depends: 038, 039
 
 ## goal
