@@ -80,6 +80,7 @@ The UI is split so the layout and the look can be redone later without touching 
 - `generate.rs`: the same seam for the generation step (`Generator`, `GenerateRequest` / `GenerateResult`;
   `CoreGenerator` runs `avipack_core::generate::run`, `StubGenerator` is the test fake that writes stand-in files).
   `AppState::job` holds either step (`JobOutput`); `finish_build` saves the export's counts into `derived.json`.
+  `GenerateResult::finished` is shown in local time through `jiff` (the system time zone, on every OS).
 - `update.rs`: the same seam for the updater (`UpdateService`: check, download with progress, install; `CoreUpdates`
   runs `avipack_core::update`, `StubUpdates` is the test fake with no network). `AppState::updates` keeps the last
   check, the found release and its own `Job` (apart from `AppState::job`, so a check never blocks the project's

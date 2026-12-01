@@ -5,7 +5,7 @@
 //! Adding a view: a module here, a [`ViewId`] variant (also in [`ViewId::ALL`]), a field in [`Views`],
 //! then place it in `layout.rs`.
 
-mod build;
+pub(crate) mod build;
 mod config;
 mod dialogs;
 mod input_section;

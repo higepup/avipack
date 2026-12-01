@@ -157,7 +157,11 @@ Code: `crates/app/src` (doc/architecture.md, UI). Every mockup screen has its co
 can render them (`AVIPACK_UI_SNAPSHOTS`).
 - **look**: the TUI look in `theme.rs` (colours of the mockup's `.app.tui`, one monospace size, square corners, hard
   menu shadows) and `widgets.rs`, which draws the controls by hand: `[ … ]` buttons, the filled main button, square
-  checkboxes, joined choices `[ a │ b ]` (also the VRChat | Resonite switch, each part on its own), `[ name ▾ ]`
+  checkboxes, joined choices `[ a │ b ]` (also the VRChat | Resonite switch, each part on its own: on in inverse
+  video, off plain, a part that doesn't apply greyed and struck through with the reason on hover and never filled,
+  since it is not made for that platform whatever its own flag holds; the flag is kept for when it applies again.
+  Fixed 2026-12-01: a greyed part whose flag was on was drawn in a dim filled box, which read as "on" for a Quest
+  variant's Resonite), `[ name ▾ ]`
   dropdowns with a boxed menu (a search field above 12 entries, group headings, notes such as which key already has a
   viseme, greyed entries with the reason on hover), the slider (drag, or click to type; it keeps its size while typed
   in), sections with the title in their top line, ⓘ tips, tags, badges, chips. The bundled font (Hack) has no ✓, ✕,
@@ -215,12 +219,15 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 
 ### built (task 026)
 - **Build tab** (`views/build.rs`): the output folder (the one picked for the project, kept in `settings.json`,
-  else `Documents/Avipack/<avatar>`) with "Choose folder…" and "Open folder"; the files a build writes
+  else the model's folder, see storage.md, outputs) with "Choose folder…" and "Open folder"; the files a build writes
   (`generate::outputs`; loose PNGs as one line with their count), each one already in the folder marked "replaced";
-  "Build packages", greyed with the reason while a step runs, the inputs changed since the last read or no folder
-  is chosen. When files would be replaced a dialog lists them first ("Replace and build" / Cancel). The build runs
-  as a job (progress, Cancel); its result: every file written with its size, the total, "Open folder", and how many
-  warnings it gave. The build's warnings are listed first in the messages drawer
+  "Build packages", greyed with the reason while a step runs, the inputs changed since the last read, no folder
+  is chosen, the folder is in an input folder or a file would replace an input file (`AppState::output_conflict`).
+  When files would be replaced a dialog lists them first ("Replace and build" / Cancel). The build runs
+  as a job (progress, Cancel); its result: "Last build · 2026-12-01 14:05" (when it finished, local date and time to
+  the minute, `build::local_date_time`; the Fluent string orders them), every file written with its size, the total,
+  "Open folder", and how many warnings it gave. The build's warnings are listed first in the messages drawer. The
+  last build is kept for the session only (`OpenProject::last_build`, not in a project file)
 - **Validation** (`views/results.rs`, below the variant boxes, worked out once per revision and config):
     - Meshes: every mesh and copy with vertices and triangles in the model and as the last build exported them
       ("not built yet" before one); meshes that are off struck through

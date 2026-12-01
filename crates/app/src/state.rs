@@ -4,7 +4,7 @@
 //! `avatar.json`) happens in one place.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use avipack_core::config::{AvatarConfig, Platform, Targets};
@@ -92,6 +92,33 @@ impl OpenProject {
 
 /// A config that holds nothing but the targets: what [`AppState::set_target`] saves before the first derive. It
 /// counts as no config yet, so the first derive still fills it from the default rules (keeping the targets).
+/// A path to compare: absolute, and lower case where the file system ignores case.
+fn path_key(p: &Path) -> PathBuf {
+    let p = std::path::absolute(p).unwrap_or_else(|_| p.to_owned());
+    if cfg!(any(windows, target_os = "macos")) {
+        PathBuf::from(p.to_string_lossy().to_lowercase())
+    } else {
+        p
+    }
+}
+
+/// Whether two paths name the same file (by their text, nothing is read).
+fn same_path(a: &Path, b: &Path) -> bool {
+    path_key(a) == path_key(b)
+}
+
+/// The input folder (a texture folder, the Unity project) that `dir` is, or is in. A texture file input never
+/// matches (a folder can't be in a file).
+fn input_folder_of<'a>(inputs: &'a InputSet, dir: &Path) -> Option<&'a Path> {
+    let dir = path_key(dir);
+    inputs
+        .textures
+        .iter()
+        .chain(&inputs.unity_project)
+        .map(PathBuf::as_path)
+        .find(|f| dir.starts_with(path_key(f)))
+}
+
 fn only_targets(c: &AvatarConfig) -> bool {
     *c == AvatarConfig {
         targets: c.targets,
@@ -798,11 +825,22 @@ impl AppState {
 
     // ------------------------------------------------------------ build
 
-    /// The output folder of the open project: the one picked for it, else `Documents/<app>/<avatar>`.
+    /// The output folder of the open project (doc/storage.md, outputs): the one picked for it, else the model's
+    /// folder, else `Documents/<app>/<avatar>` (no model yet, or the model's folder is in an input folder, which a
+    /// build must not change).
     pub fn output_dir(&self) -> Option<PathBuf> {
         let open = self.project.as_ref()?;
         if let Some(d) = self.settings.output_dirs.get(open.project.id().as_str()) {
             return Some(d.clone());
+        }
+        if let Some(dir) = open
+            .inputs
+            .model
+            .as_deref()
+            .and_then(Path::parent)
+            .filter(|d| !d.as_os_str().is_empty() && input_folder_of(&open.inputs, d).is_none())
+        {
+            return Some(dir.to_owned());
         }
         let name = open
             .config
@@ -836,6 +874,32 @@ impl AppState {
                     && p.inputs.model.is_some()
                     && p.derived.as_ref().is_some_and(|d| d.model.is_some())
             })
+            && self.output_conflict().is_none()
+    }
+
+    /// Why the output folder can't be built into: it is in an input folder (texture folder, Unity project), or a
+    /// file the build writes is an input file (e.g. the loose `<avatar>.fbx` next to a model of that name). Input
+    /// files are never written to (specification.md). A Fluent key.
+    pub fn output_conflict(&self) -> Option<&'static str> {
+        let open = self.project.as_ref()?;
+        let dir = self.output_dir()?;
+        if input_folder_of(&open.inputs, &dir).is_some() {
+            return Some("build-folder-in-inputs");
+        }
+        let files: Vec<&Path> = open
+            .inputs
+            .model
+            .iter()
+            .chain(&open.inputs.textures)
+            .map(PathBuf::as_path)
+            .collect();
+        self.build_outputs()
+            .iter()
+            .any(|o| {
+                let out = dir.join(&o.path);
+                files.iter().any(|f| same_path(f, &out))
+            })
+            .then_some("build-overwrites-input")
     }
 
     /// The files a build writes, relative to the output folder.

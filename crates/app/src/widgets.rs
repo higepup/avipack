@@ -386,10 +386,13 @@ pub fn seg<T: PartialEq + Clone>(ui: &mut Ui, current: &mut T, items: &[SegItem<
 pub struct SegToggle<'a> {
     pub on: &'a mut bool,
     pub text: String,
+    /// Why the part doesn't apply. It is then shown and reported off (greyed, struck through, the reason on
+    /// hover), whatever `on` holds: `on` is kept as it is for when the part applies again.
     pub disabled: Option<String>,
 }
 
-/// Joined parts that each switch on their own (the VRChat | Resonite switch). Returns true when one changed.
+/// Joined parts that each switch on their own (the VRChat | Resonite switch): on in inverse video, off plain,
+/// not applicable greyed and struck through (and never filled). Returns true when one changed.
 pub fn seg_toggles(ui: &mut Ui, items: &mut [SegToggle<'_>]) -> bool {
     let mut changed = false;
     seg_row(ui, |ui, p| {
@@ -397,11 +400,13 @@ pub fn seg_toggles(ui: &mut Ui, items: &mut [SegToggle<'_>]) -> bool {
             if i > 0 {
                 separator(ui, p);
             }
+            // A part that doesn't apply is not made for, so it shows off: a filled part reads as "on".
+            let shown = *item.on && item.disabled.is_none();
             let r = seg_part(
                 ui,
                 p,
                 &item.text,
-                *item.on,
+                shown,
                 item.disabled.as_deref(),
                 Role::CheckBox,
             );

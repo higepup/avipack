@@ -37,6 +37,8 @@ pub struct GenerateResult {
     /// For `derived.json`.
     pub decimation: Vec<MeshDecimation>,
     pub exported_meshes: Vec<ExportedMeshCount>,
+    /// When the run finished (the Build tab shows it in local time).
+    pub finished: std::time::SystemTime,
 }
 
 pub trait Generator: Send + Sync {
@@ -82,6 +84,7 @@ impl Generator for CoreGenerator {
             warnings: out.warnings,
             decimation: out.decimation,
             exported_meshes: out.exported_meshes,
+            finished: std::time::SystemTime::now(),
         })
     }
 }
@@ -187,6 +190,7 @@ impl Generator for StubGenerator {
             }],
             decimation: Vec::new(),
             exported_meshes,
+            finished: std::time::SystemTime::now(),
         })
     }
 }
