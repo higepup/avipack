@@ -31,7 +31,9 @@ Returns {"exported": Contents, "files": [{"target", "path", "size", "reimport": 
          "decimation": [{"mesh", "source", "ratio", "trianglesBefore", "trianglesAfter"}],
          "uvDiscard": [statistics per mesh]}.
 """
+import math
 import os
+import re
 
 import bpy
 from mathutils import Matrix
@@ -119,6 +121,44 @@ def flip_normals(me):
     bm.free()
 
 
+SIDE_WORD = re.compile(r"(?:^|[^a-z])(l|left|r|right)(?:[^a-z]|$)")
+SIDE_GLUED = re.compile(r"^(left|right)[a-z]|[a-z](left|right)$")
+
+
+def bone_side(name):
+    """+1 for a bone of the character's left (`Hand.L`, `LeftArm`, `arm_left`), -1 for the right, 0 for none."""
+    low = name.lower()
+    m = SIDE_WORD.search(low)
+    word = m.group(1) if m else None
+    if word is None:
+        g = SIDE_GLUED.search(low)
+        word = (g.group(1) or g.group(2)) if g else None
+    if word is None and len(name) > 1 and name[-2].islower() and name[-1] in "LR":
+        word = name[-1].lower()
+    if word in ("l", "left"):
+        return 1
+    if word in ("r", "right"):
+        return -1
+    return 0
+
+
+def faces_backwards(arm, arm_world):
+    """The character faces +Y: its left-side bones are at -X on average (facing -Y, the left is at +X). Only when
+    both sides have bones and they are clearly apart."""
+    left, right = [], []
+    for b in arm.data.bones:
+        s = bone_side(b.name)
+        x = (arm_world @ b.head_local).x
+        if s > 0:
+            left.append(x)
+        elif s < 0:
+            right.append(x)
+    if not left or not right:
+        return False
+    gap = sum(left) / len(left) - sum(right) / len(right)
+    return gap < -1e-3
+
+
 def normalise(arm, meshes, warnings):
     scene = bpy.context.scene
     if arm is not None:
@@ -129,6 +169,13 @@ def normalise(arm, meshes, warnings):
 
     worlds = {o.name: to_metres @ o.matrix_world for o in meshes}
     arm_world = to_metres @ arm.matrix_world if arm is not None else None
+    if arm is not None and faces_backwards(arm, arm_world):
+        # Like Resonite's importer, which detects a model facing +Y: turned around the up axis, so it faces -Y
+        # (forward in Unity and Resonite)
+        turn = Matrix.Rotation(math.pi, 4, "Z")
+        worlds = {k: turn @ m for k, m in worlds.items()}
+        arm_world = turn @ arm_world
+        warnings.append(warning("info", "warn-export-turned-around"))
     bound = {}
     for o in meshes:
         if arm is not None and not deformed_by(o, arm):
@@ -291,13 +338,15 @@ def uv_discard(arm, meshes, args, warnings):
 
 # ---------------------------------------------------------------- 5. write and check
 
-def moved_vertices(key, ref):
-    """How many vertices the key moves (against its mesh's reference key)."""
+def moved_vertices(key, ref, in_faces):
+    """How many vertices the key moves (against its mesh's reference key): all of them, and those of faces
+    (`in_faces`: per vertex, used by a face). glTF only writes the vertices of faces."""
     n = len(ref.data)
     a, b = [0.0] * (n * 3), [0.0] * (n * 3)
     key.data.foreach_get("co", a)
     ref.data.foreach_get("co", b)
-    return sum(1 for i in range(n) if any(abs(a[3 * i + j] - b[3 * i + j]) > EPS for j in range(3)))
+    moved = [i for i in range(n) if any(abs(a[3 * i + j] - b[3 * i + j]) > EPS for j in range(3))]
+    return len(moved), sum(1 for i in moved if in_faces[i])
 
 
 def contents(objects=None):
@@ -333,18 +382,25 @@ def contents(objects=None):
                 hi[i] = max(hi[i], p[i])
         if not me.vertices:
             lo, hi = [0.0] * 3, [0.0] * 3
-        keys, moved = [], []
+        keys, moved, moved_in_faces = [], [], []
         if me.shape_keys is not None:
             ref = me.shape_keys.reference_key
+            in_faces = [False] * len(me.vertices)
+            for p in me.polygons:
+                for v in p.vertices:
+                    in_faces[v] = True
             for k in me.shape_keys.key_blocks:
                 if k != ref:
                     keys.append(k.name)
-                    moved.append(moved_vertices(k, ref))
+                    total, of_faces = moved_vertices(k, ref, in_faces)
+                    moved.append(total)
+                    moved_in_faces.append(of_faces)
         meshes.append({
             "name": o.name,
             "materialSlots": [s.material.name if s.material else None for s in o.material_slots],
             "shapeKeys": keys,
             "movedVertices": moved,
+            "movedFaceVertices": moved_in_faces,
             "uvLayers": [l.name for l in me.uv_layers],
             "vertices": len(me.vertices),
             "triangles": triangles(me),

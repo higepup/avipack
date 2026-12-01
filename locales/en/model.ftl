@@ -25,6 +25,7 @@ warn-export-decimation-mesh = { $mesh } has a decimation set but is not exported
 warn-export-clone-source = The clone { $clone } is not made: its mesh { $source } is not exported.
 warn-export-clone-name = The clone { $clone } of { $source } is not made: its name is empty, has spaces at the ends, or is already used by a mesh or another clone.
 warn-export-transforms = The exported { $target } file still has object transforms; the model was not fully normalised.
+warn-export-turned-around = The model faced backwards (its left side was on the right), so it is turned around to face forward in the exported files. Your file is not changed.
 warn-export-uv-discard = In the exported { $target } file, the UV discard tiles of { $mesh } are { $found } instead of { $expected } (tile (row, column): faces).
 
 # UV discard layer (avipack_core::model::uv_discard, scripts/blender/avipack_uv_discard.py): Poiyomi UV tile discard, Unity only.

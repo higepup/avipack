@@ -342,3 +342,68 @@ fn modifier_that_changes_topology_per_key_is_left_out() {
     assert_eq!(blob.vertices, 8);
     assert!(o.file(Target::Unity).unwrap().reimport.armature.is_none());
 }
+
+/// The backwards model (`backwards.blend`), made once.
+fn backwards_model() -> Option<&'static Made> {
+    static MODEL: OnceLock<Made> = OnceLock::new();
+    static LOCK: Mutex<()> = Mutex::new(());
+    let exe = blender_exe()?;
+    let _guard = LOCK.lock().unwrap();
+    Some(MODEL.get_or_init(|| {
+        let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("blender_export_backwards");
+        let _ = std::fs::remove_dir_all(&root);
+        let (out, work) = (root.join("models"), root.join("work"));
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::create_dir_all(&work).unwrap();
+        Blender::new(exe)
+            .run(
+                &MAKE_MODEL,
+                None,
+                &json!({"dir": out, "backwards": true}),
+                &work,
+                &RunOptions::default(),
+            )
+            .unwrap()
+            .result
+    }))
+}
+
+/// A character facing +Y (its left hand at -X) is turned around to face -Y in both files, like Resonite's importer
+/// turns a model facing the wrong way; the input stays as it is.
+#[test]
+fn a_model_facing_backwards_is_turned_around() {
+    let Some(made) = backwards_model() else {
+        return;
+    };
+    let (_dir, input) = copy_model(made, "blend");
+    let before = fingerprint(&input);
+    let derived = derive(&input);
+    let cache = tempfile::tempdir().unwrap();
+    let o = run_export(&input, &derived, &AvatarConfig::default(), cache.path());
+    assert_eq!(fingerprint(&input), before);
+    let errors: Vec<_> = o
+        .warnings
+        .iter()
+        .filter(|w| w.severity == Severity::Error)
+        .collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+    let turned: Vec<_> = o
+        .warnings
+        .iter()
+        .filter(|w| w.code == export::WARN_TURNED_AROUND)
+        .collect();
+    assert_eq!(turned.len(), 1, "{:#?}", o.warnings);
+    assert_eq!(turned[0].severity, Severity::Info);
+    for target in [Target::Unity, Target::Resonite] {
+        let back = &o.file(target).unwrap().reimport;
+        let arm = back.armature.as_ref().unwrap();
+        let x = |name: &str| arm.bones.iter().find(|b| b.name == name).unwrap().head[0];
+        assert!(
+            x("Hand.L") > 0.5 && x("Hand.R") < -0.5,
+            "{target:?}: {:?}",
+            arm.bones
+        );
+        let body = back.mesh("Body").unwrap();
+        assert!(body.bounds[0][0] > 0.3, "{target:?}: {:?}", body.bounds);
+    }
+}

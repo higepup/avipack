@@ -43,12 +43,16 @@ pub const WARN_MESH_NOT_FOUND: &str = "warn-export-mesh-not-found";
 pub const WARN_MODIFIER_TOPOLOGY: &str = "warn-export-modifier-topology";
 pub const WARN_MODIFIER_DISABLED: &str = "warn-export-modifier-disabled";
 pub const WARN_BONE_PARENT: &str = "warn-export-bone-parent";
+pub const WARN_TURNED_AROUND: &str = "warn-export-turned-around";
 /// The re-import check's warnings ([`check`]).
 pub const WARN_MESHES: &str = "warn-export-meshes";
 pub const WARN_SHAPE_KEYS: &str = "warn-export-shape-keys";
 pub const WARN_UV_LAYERS: &str = "warn-export-uv-layers";
 pub const WARN_MATERIALS: &str = "warn-export-materials";
 pub const WARN_BONES: &str = "warn-export-bones";
+
+/// The bone Blender's glTF exporter adds for vertices without weights.
+const GLTF_NEUTRAL_BONE: &str = "neutral_bone";
 pub const WARN_GEOMETRY: &str = "warn-export-geometry";
 pub const WARN_TRANSFORMS: &str = "warn-export-transforms";
 pub const WARN_UV_DISCARD: &str = "warn-export-uv-discard";
@@ -59,6 +63,7 @@ pub const WARNING_CODES: &[&str] = &[
     WARN_MODIFIER_TOPOLOGY,
     WARN_MODIFIER_DISABLED,
     WARN_BONE_PARENT,
+    WARN_TURNED_AROUND,
     WARN_MESHES,
     WARN_SHAPE_KEYS,
     WARN_UV_LAYERS,
@@ -149,6 +154,10 @@ pub struct ExportedMesh {
     /// Per shape key (same order): how many vertices it moves.
     #[serde(default)]
     pub moved_vertices: Vec<u32>,
+    /// Per shape key: how many vertices of faces it moves. glTF only writes the vertices of faces, so a key that
+    /// moves only loose vertices moves nothing in the Resonite file. Empty from older reports.
+    #[serde(default)]
+    pub moved_face_vertices: Vec<u32>,
     #[serde(default)]
     pub uv_layers: Vec<String>,
     /// Vertex count after the modifiers (glTF splits vertices at seams).
@@ -472,7 +481,12 @@ pub fn check(derived: &ModelData, config: &AvatarConfig, outcome: &Outcome) -> V
                     match file.target {
                         Target::Unity => m.moved_vertices.clone(),
                         Target::Resonite => {
-                            m.moved_vertices.iter().map(|n| u32::from(*n > 0)).collect()
+                            let moved = if m.moved_face_vertices.len() == m.shape_keys.len() {
+                                &m.moved_face_vertices
+                            } else {
+                                &m.moved_vertices
+                            };
+                            moved.iter().map(|n| u32::from(*n > 0)).collect()
                         }
                     }
                 };
@@ -514,7 +528,12 @@ pub fn check(derived: &ModelData, config: &AvatarConfig, outcome: &Outcome) -> V
                 .collect()
         };
         let want = bones(derived.armature.as_ref().map(|a| a.bones.as_slice()));
-        let found = bones(got.armature.as_ref().map(|a| a.bones.as_slice()));
+        let mut found = bones(got.armature.as_ref().map(|a| a.bones.as_slice()));
+        // Blender's glTF exporter adds this root bone for vertices without weights (often loose ones); it
+        // carries nothing and isn't a difference from the model
+        if file.target == Target::Resonite && !want.contains_key(GLTF_NEUTRAL_BONE) {
+            found.remove(GLTF_NEUTRAL_BONE);
+        }
         if want != found {
             let names = |m: &BTreeMap<String, Option<String>>| list(&m.keys().collect::<Vec<_>>());
             out.push(warning(
@@ -614,6 +633,7 @@ mod tests {
                         .collect(),
                     shape_keys: m.shape_keys.iter().map(|k| k.name.clone()).collect(),
                     moved_vertices: vec![1; m.shape_keys.len()],
+                    moved_face_vertices: vec![],
                     uv_layers: m.uv_layers.clone(),
                     vertices: 16,
                     triangles: 24,
@@ -742,6 +762,37 @@ mod tests {
         let w = check(&d, &c, &o);
         assert_eq!(codes(&w), [WARN_SHAPE_KEYS]);
         assert_eq!(w[0].args["mesh"], "Body_LOD");
+    }
+
+    /// glTF drops loose vertices, so a key that moves only those moves nothing in the GLB, and Blender's exporter
+    /// adds `neutral_bone` for vertices without weights; neither is a difference (live: Dergal's
+    /// `bod.Head_large` moved 2 loose vertices).
+    #[test]
+    fn gltf_drops_loose_vertices_and_adds_a_neutral_bone() {
+        let d = derived();
+        let mut o = outcome(&d, contents(&d, &["Body"]));
+        o.files[0].target = Target::Resonite;
+        // key b moves 2 vertices, both loose: 0 of faces
+        o.exported.meshes[0].moved_vertices = vec![40, 2];
+        o.exported.meshes[0].moved_face_vertices = vec![40, 0];
+        let back = &mut o.files[0].reimport;
+        back.meshes[0].moved_vertices = vec![52, 0];
+        back.armature.as_mut().unwrap().bones.push(Bone {
+            name: GLTF_NEUTRAL_BONE.into(),
+            parent: None,
+            head: [0.0; 3],
+        });
+        assert!(check(&d, &config(), &o).is_empty());
+        // a key that moves vertices of faces still has to move some in the GLB
+        o.exported.meshes[0].moved_face_vertices = vec![40, 2];
+        assert_eq!(codes(&check(&d, &config(), &o)), [WARN_SHAPE_KEYS]);
+        // the FBX keeps loose vertices and every bone
+        o.exported.meshes[0].moved_face_vertices = vec![40, 0];
+        o.files[0].target = Target::Unity;
+        assert_eq!(
+            codes(&check(&d, &config(), &o)),
+            [WARN_SHAPE_KEYS, WARN_BONES]
+        );
     }
 
     #[test]
