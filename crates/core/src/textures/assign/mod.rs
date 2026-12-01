@@ -12,6 +12,9 @@
 //!     3. names: texture set name against the material name, then against the Unity material's name, then
 //!        against the name of a mesh whose only material it is (see [`name_score`] for the confidence)
 //!     4. loose files with a role fill roles still empty, by the same name rules
+//!     5. word matching, for materials still without textures (and no override): the texture set or loose file
+//!        that nothing else uses and shares the most words with a name of the material (see [`name_words`],
+//!        [`word_score`]); low confidence and a `warn-assign-word-match` note
 //!
 //! Every material ends up with maps or a `warn-assign-material-no-textures` warning; every texture set, map and
 //! file that no material uses ends up in a warning (unless an earlier step already warned about that file).
@@ -54,6 +57,9 @@ pub mod codes {
     pub const OVERRIDE_UNKNOWN_SET: &str = "warn-assign-override-unknown-set";
     /// An override names a file that is not among the texture inputs. Args: `material`, `file`, `role`.
     pub const OVERRIDE_UNKNOWN_FILE: &str = "warn-assign-override-unknown-file";
+    /// A material got its textures only by shared words of the names. Args: `material`, `set` (a texture set or
+    /// file name).
+    pub const WORD_MATCH: &str = "warn-assign-word-match";
     /// A raw Painter channel whose meaning is not known (label / preset don't say). Args: `file`, `set`,
     /// `channel`, `label`.
     pub const CHANNEL_UNKNOWN: &str = "warn-texture-channel-unknown";
@@ -64,6 +70,7 @@ pub mod codes {
     pub const ALL: &[&str] = &[
         MATERIAL_NO_TEXTURES,
         AMBIGUOUS,
+        WORD_MATCH,
         SET_UNUSED,
         MAP_UNUSED,
         FILE_UNUSED,
@@ -83,6 +90,17 @@ const MESH_FACTOR: f32 = 0.8;
 const UNITY_NAME_FACTOR: f32 = 0.9;
 /// Confidence factor when another texture set matched equally well.
 const AMBIGUOUS_FACTOR: f32 = 0.75;
+
+/// Lowest [`word_score`] (times the alias factor) a word match needs.
+pub const MIN_WORD_SCORE: f32 = 0.4;
+/// Confidence of a word match: `WORD_CONFIDENCE_BASE + WORD_CONFIDENCE_SPAN * score`, so always below
+/// [`MIN_SCORE`] and any name match.
+const WORD_CONFIDENCE_BASE: f32 = 0.2;
+const WORD_CONFIDENCE_SPAN: f32 = 0.2;
+/// Weight of a word that is only a prefix of the other (`jean` / `jeans`), against 1 for the same word.
+const WORD_PREFIX_WEIGHT: f32 = 0.6;
+/// Share of [`word_score`] from how many of the material's words are found; the rest from the candidate's.
+const WORD_MATERIAL_SHARE: f32 = 0.75;
 
 /// The result of [`assign`].
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -329,6 +347,80 @@ pub fn name_score(a: &str, b: &str) -> (f32, MatchSource) {
     (0.0, MatchSource::None)
 }
 
+// ---------------------------------------------------------------- words
+
+/// Image file extensions dropped from the end of a name by [`name_words`].
+const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "tga", "tif", "tiff", "exr", "psd"];
+/// Pieces of texture-slot names that [`name_words`] drops besides the file-name suffixes of ingest
+/// (`Base Color`, `Ambient Occlusion`, `Normal_GL`, `Shadow_Ramp`, ...).
+const SLOT_WORDS: &[&str] = &[
+    "base", "ambient", "map", "gl", "dx", "opengl", "directx", "mixed", "shadow", "ramp", "main",
+];
+
+/// The words of a file, texture set, material or mesh name for word matching: split like [`name_key`] (at
+/// spaces, `_ - . ( ) [ ]` and anything else not a letter or digit, at camelCase and letter/digit changes),
+/// lowercased, with the image extension dropped, then without the words that name a texture slot (`basecolor`,
+/// `albedo`, `normal`, `roughness`, `ao`, `mask`, ...; the slot comes from the suffix, not from here), words that
+/// only say "material" or "texture" (`mat`, `tex`, `texture`, `set`, ...), numbers, single ASCII letters and
+/// repeats. `Baggy_jeans_-_Black_-_Dragon.png` -> `baggy jeans black dragon`.
+pub fn name_words(name: &str) -> Vec<String> {
+    let name = match name.rsplit_once('.') {
+        Some((stem, ext)) if IMAGE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()) => stem,
+        _ => name,
+    };
+    let mut out: Vec<String> = Vec::new();
+    for w in split_words(name) {
+        let noise = w.chars().all(|c| c.is_ascii_digit())
+            || (w.len() == 1 && w.is_ascii())
+            || PREFIX_WORDS.contains(&w.as_str())
+            || SUFFIX_WORDS.contains(&w.as_str())
+            || SLOT_WORDS.contains(&w.as_str())
+            || super::names::SUFFIXES.iter().any(|(s, _)| *s == w);
+        if !noise && !out.contains(&w) {
+            out.push(w);
+        }
+    }
+    out
+}
+
+/// How well one word matches a list: 1 for the same word, [`WORD_PREFIX_WEIGHT`] when one starts with the
+/// other and the shorter has at least 3 letters (`jean` / `jeans`), else 0.
+fn word_weight(word: &str, others: &[String]) -> f32 {
+    others
+        .iter()
+        .map(|o| {
+            if o == word {
+                return 1.0;
+            }
+            let (short, long) = if o.len() < word.len() {
+                (o.as_str(), word)
+            } else {
+                (word, o.as_str())
+            };
+            if short.chars().count() >= 3 && long.starts_with(short) {
+                WORD_PREFIX_WEIGHT
+            } else {
+                0.0
+            }
+        })
+        .fold(0.0, f32::max)
+}
+
+/// How many words two names share, 0-1: [`WORD_MATERIAL_SHARE`] of it from the share of `material`'s words
+/// found in `candidate`, the rest from the share of `candidate`'s words found in `material` (so of two
+/// candidates holding the material's words, the one with fewer other words wins). Words from [`name_words`],
+/// compared by [`word_weight`]. `Jeans` / `Baggy_jeans_-_Black_-_Dragon.png`: 0.75 + 0.25 / 4 = 0.8125.
+pub fn word_score(material: &str, candidate: &str) -> f32 {
+    let (a, b) = (name_words(material), name_words(candidate));
+    if a.is_empty() || b.is_empty() {
+        return 0.0;
+    }
+    let found_a: f32 = a.iter().map(|w| word_weight(w, &b)).sum();
+    let found_b: f32 = b.iter().map(|w| word_weight(w, &a)).sum();
+    WORD_MATERIAL_SHARE * found_a / a.len() as f32
+        + (1.0 - WORD_MATERIAL_SHARE) * found_b / b.len() as f32
+}
+
 /// A name a material is known by, with the confidence factor and source of a match through it.
 struct Alias<'a> {
     name: &'a str,
@@ -550,6 +642,19 @@ pub fn assign(derived: &DerivedData, config: &TextureConfig) -> Assignment {
                     Some(Subject::Texture { path: path.clone() }),
                 ));
             }
+        }
+    }
+
+    // word matching for materials still without textures
+    let taken: BTreeSet<String> = auto.iter().flat_map(|a| a.maps.values().cloned()).collect();
+    for a in &mut auto {
+        if !a.maps.is_empty() || a.matched_by == MatchSource::User {
+            continue;
+        }
+        let unity = unity_material(derived, &a.material).map(|u| u.name.as_str());
+        let aliases = aliases(derived, &a.material, unity);
+        if let Some(found) = by_words(derived, &aliases, &taken, &mut out.warnings) {
+            *a = found;
         }
     }
 
@@ -781,6 +886,111 @@ fn by_name(
         matched_by: how,
         confidence: score,
     }
+}
+
+/// A texture set or loose file a word match may pick.
+struct WordCandidate {
+    score: f32,
+    /// Shown in warnings: the set name or the file name.
+    label: String,
+    texture_set: Option<String>,
+    maps: BTreeMap<TextureRole, String>,
+}
+
+/// The texture set or loose file sharing the most words with a name of the material (at least
+/// [`MIN_WORD_SCORE`]), among those no other match uses (`taken` paths). A loose file without a role is taken as
+/// the base colour. Ties: more maps, then input order (sets first), and `warn-assign-ambiguous`. Adds a
+/// `warn-assign-word-match` note for the match.
+fn by_words(
+    derived: &DerivedData,
+    aliases: &[Alias],
+    taken: &BTreeSet<String>,
+    warnings: &mut Vec<Warning>,
+) -> Option<MaterialAssignment> {
+    let material = aliases.first()?.name;
+    let best_alias = |name: &str| {
+        aliases
+            .iter()
+            .map(|a| word_score(a.name, name) * a.factor)
+            .fold(0.0, f32::max)
+    };
+    let free = |maps: &BTreeMap<TextureRole, String>| {
+        !maps.is_empty() && maps.values().all(|p| !taken.contains(p))
+    };
+    let mut ranked: Vec<WordCandidate> = Vec::new();
+    for set in &derived.texture_sets {
+        let maps = set_maps(set);
+        if free(&maps) {
+            ranked.push(WordCandidate {
+                score: best_alias(&set.name),
+                label: set.name.clone(),
+                texture_set: Some(set.name.clone()),
+                maps,
+            });
+        }
+    }
+    for f in &derived.texture_files {
+        if !f.image.has_content {
+            continue;
+        }
+        let role = f.role.unwrap_or(TextureRole::BaseColor);
+        let maps = BTreeMap::from([(role, f.image.path.clone())]);
+        if free(&maps) {
+            let label = display_name(&f.image.path);
+            ranked.push(WordCandidate {
+                score: best_alias(&label),
+                label,
+                texture_set: None,
+                maps,
+            });
+        }
+    }
+    ranked.retain(|c| c.score >= MIN_WORD_SCORE);
+    // a stable sort: input order among equals
+    ranked.sort_by(|a, b| {
+        b.score
+            .total_cmp(&a.score)
+            .then(b.maps.len().cmp(&a.maps.len()))
+    });
+    let mut ranked = ranked.into_iter();
+    let best = ranked.next()?;
+    let mut confidence = WORD_CONFIDENCE_BASE + WORD_CONFIDENCE_SPAN * best.score.min(1.0);
+    if let Some(other) = ranked
+        .next()
+        .filter(|o| (o.score - best.score).abs() < 1e-6)
+    {
+        confidence *= AMBIGUOUS_FACTOR;
+        warnings.push(warning(
+            Severity::Info,
+            codes::AMBIGUOUS,
+            [
+                ("material", material.to_owned()),
+                ("set", best.label.clone()),
+                ("other", other.label),
+            ],
+            Some(Subject::Material {
+                name: material.to_owned(),
+            }),
+        ));
+    }
+    warnings.push(warning(
+        Severity::Info,
+        codes::WORD_MATCH,
+        [
+            ("material", material.to_owned()),
+            ("set", best.label.clone()),
+        ],
+        Some(Subject::Material {
+            name: material.to_owned(),
+        }),
+    ));
+    Some(MaterialAssignment {
+        material: material.to_owned(),
+        texture_set: best.texture_set,
+        maps: best.maps,
+        matched_by: MatchSource::WordMatch,
+        confidence,
+    })
 }
 
 /// Warnings for every set, map and file no material uses, unless an earlier step (ingest, Painter, channel
