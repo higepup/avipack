@@ -9,7 +9,7 @@ Resolved with the `directories` crate (`ProjectDirs`), so each OS gets its own c
 | config | `%APPDATA%\Avipack\config` | `$XDG_CONFIG_HOME/avipack` (`~/.config/avipack`) | `~/Library/Application Support/<bundle id>` |
 | data | `%APPDATA%\Avipack\data` | `$XDG_DATA_HOME/avipack` (`~/.local/share/avipack`) | `~/Library/Application Support/<bundle id>` |
 | cache / temp | `%LOCALAPPDATA%\Avipack\cache` | `$XDG_CACHE_HOME/avipack` (`~/.cache/avipack`) | `~/Library/Caches/<bundle id>` |
-| outputs | folder the user picks; default `Documents/Avipack/<avatar>` | same | same |
+| outputs | folder the user picks; default the model's folder (else `Documents/Avipack/<avatar>`) | same | same |
 
 All names come from the app identity constants (see Naming in distribution.md), never hard-coded. The bundle id is `<org>.avipack`; the org part is still to decide.
 
@@ -34,10 +34,19 @@ All names come from the app identity constants (see Naming in distribution.md), 
 - **outputs**: `.unitypackage`, one `.resonitepackage` per variant, and optionally the loose model files (FBX for
   Unity, GLB for Resonite) and the repacked PNG textures in `Textures/` (`avipack_core::generate::outputs` lists
   them). The folder picked per project is kept in `settings.json` (`outputDirs`, by project id); without one the
-  default is used
+  default is used: the folder of the model input (decided 2026-12-01, at the user's request), or
+  `Documents/Avipack/<avatar>` while there is no model or when the model's folder is (in) a texture folder input or
+  the Unity project, which a build must not change (`AppState::output_dir`). Once the user picked a folder, theirs
+  is kept
 
 ## rules
-- never write into an input file's folder, including the Unity project folder (the user imports the `.unitypackage` themselves)
+- "no writing next to the user's files" (specification.md) covers what the app keeps for itself: config, derived
+  data, caches and temp files never go next to the inputs. The final outputs are the exception: they default to the
+  model's folder (2026-12-01, the user's choice). Only the output files go there (each written through
+  `<file>.tmp` and a rename, so nothing else stays); the generation's work files stay in the cache
+- never write into an input folder (a texture folder, the Unity project folder: the user imports the `.unitypackage`
+  themselves) and never over an input file (e.g. the loose `<avatar>.fbx` next to a model of that name): the Build tab
+  refuses such a folder with the reason (`AppState::output_conflict`)
 - an output folder is only written to after the user picks it (or builds into the default one shown in the Build
   tab); existing files there are replaced only after asking: the Build tab asks before it starts, and
   `generate::run` refuses (`GenerateError::WouldReplace`, before writing anything) unless the request says the

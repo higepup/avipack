@@ -47,6 +47,21 @@ pub fn size_text(bytes: u64) -> String {
     }
 }
 
+/// A moment as shown: the local date and time to the minute, `2026-12-01` and `14:05` (the Fluent string puts
+/// them together).
+pub fn local_date_time(t: std::time::SystemTime) -> (String, String) {
+    match jiff::Timestamp::try_from(t) {
+        Ok(ts) => {
+            let z = ts.to_zoned(jiff::tz::TimeZone::system());
+            (
+                z.strftime("%Y-%m-%d").to_string(),
+                z.strftime("%H:%M").to_string(),
+            )
+        }
+        Err(_) => (String::new(), String::new()),
+    }
+}
+
 /// Opens a folder in the system's file manager.
 fn open_folder(dir: &Path) {
     #[cfg(target_os = "windows")]
@@ -142,6 +157,8 @@ impl View for Build {
             Some("build-needs-derive")
         } else if folder.is_none() {
             Some("build-no-folder")
+        } else if let Some(k) = state.output_conflict() {
+            Some(k)
         } else if !state.can_build() {
             Some("build-not-ready")
         } else {
@@ -235,7 +252,11 @@ fn result(ui: &mut egui::Ui, state: &AppState, p: &Palette, r: &crate::generate:
     let mut args = FluentArgs::new();
     args.set("count", r.files.len());
     args.set("size", size_text(total));
-    Section::new(tr("build-result"))
+    let (date, time) = local_date_time(r.finished);
+    let mut when = FluentArgs::new();
+    when.set("date", date);
+    when.set("time", time);
+    Section::new(state.i18n.tr_args("build-result", &when))
         .note(RichText::new(state.i18n.tr_args("build-result-summary", &args)).color(p.success))
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {

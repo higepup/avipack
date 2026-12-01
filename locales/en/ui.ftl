@@ -284,7 +284,7 @@ stat-bones = bones
 
 ## build
 build-output = Output
-build-output-hint = Where the packages are written. Files already there are only replaced after you agree. Nothing is written next to your input files.
+build-output-hint = Where the packages are written: the model's folder unless you choose another. Files already there are only replaced after you agree, and your input files are never replaced.
 build-folder = Folder
 build-folder-none = no folder chosen
 build-choose = Choose folder…
@@ -306,6 +306,8 @@ build-run = Build packages
 build-busy = A step is running.
 build-needs-derive = The inputs changed: read the files again first.
 build-no-folder = Choose an output folder first.
+build-folder-in-inputs = The output folder is in a texture folder or the Unity project you gave: choose another folder.
+build-overwrites-input = A file the build writes would replace one of your input files: choose another folder.
 build-not-ready = Read the files first.
 build-replace-title = { $count ->
     [one] Replace 1 file?
@@ -313,7 +315,7 @@ build-replace-title = { $count ->
 }
 build-replace-more = and { $count } more
 build-replace-ok = Replace and build
-build-result = Last build
+build-result = Last build · { $date } { $time }
 build-result-summary = √ { $count } files · { $size }
 build-result-warnings = { $count ->
     [one] 1 warning, listed in the messages below.

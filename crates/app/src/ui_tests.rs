@@ -1233,6 +1233,66 @@ fn an_excluded_toggle_keeps_its_start_state() {
     assert!(saved_config(&h).own_toggles.resonite);
 }
 
+/// The `n`-th checkbox labelled `label`: (checked, enabled) as reported to AccessKit.
+fn checkbox_state(h: &Harness<'_, AvipackApp>, label: &str, n: usize) -> (bool, bool) {
+    let node = h
+        .get_all(by().label(label).role(Role::CheckBox))
+        .nth(n)
+        .unwrap_or_else(|| panic!("no checkbox {n} labelled {label}"));
+    let node = node.accesskit_node();
+    (
+        node.toggled() == Some(egui::accesskit::Toggled::True),
+        !node.is_disabled(),
+    )
+}
+
+/// A variant's "Made for" shows what it is made for: on, off, and not available (a Quest variant's Resonite) each
+/// drawn and reported apart, matching the saved config. The chips at the top come first (index 0).
+#[test]
+fn a_variants_made_for_shows_its_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    setup(&mut h, "Meshes & variants");
+    click(&mut h, "Add variant");
+    assert_eq!(checkbox_state(&h, "VRChat", 1), (true, true));
+    assert_eq!(checkbox_state(&h, "Resonite", 1), (true, true));
+    snapshot(&mut h, "made-for-1-both");
+
+    // Resonite off: off and still clickable.
+    checkbox_nth(&mut h, "Resonite", 1);
+    let v = &saved_config(&h).variants[0];
+    assert!(v.unity && !v.resonite);
+    assert_eq!(checkbox_state(&h, "VRChat", 1), (true, true));
+    assert_eq!(checkbox_state(&h, "Resonite", 1), (false, true));
+    snapshot(&mut h, "made-for-2-resonite-off");
+
+    // A Quest variant is not made for Resonite, whatever its own Resonite switch says: shown off and unavailable.
+    checkbox_nth(&mut h, "Resonite", 1);
+    checkbox_nth(&mut h, "Quest", 0);
+    let v = &saved_config(&h).variants[0];
+    assert!(v.quest && v.resonite && !v.wants(Platform::Resonite));
+    assert_eq!(checkbox_state(&h, "VRChat", 1), (true, true));
+    assert_eq!(checkbox_state(&h, "Resonite", 1), (false, false));
+    snapshot(&mut h, "made-for-3-quest");
+    // Clicking it changes nothing; Quest off gives Resonite back.
+    checkbox_nth(&mut h, "Resonite", 1);
+    assert!(saved_config(&h).variants[0].resonite);
+    checkbox_nth(&mut h, "Quest", 0);
+    assert_eq!(checkbox_state(&h, "Resonite", 1), (true, true));
+
+    // VRChat off too: no target left, said under the switch.
+    checkbox_nth(&mut h, "VRChat", 1);
+    checkbox_nth(&mut h, "Resonite", 1);
+    assert_eq!(checkbox_state(&h, "VRChat", 1), (false, true));
+    assert_eq!(checkbox_state(&h, "Resonite", 1), (false, true));
+    assert!(
+        h.query_by_label("This variant is not made for any platform of this project.")
+            .is_some()
+    );
+    snapshot(&mut h, "made-for-4-none");
+}
+
 #[test]
 fn build_tab_writes_the_packages_and_asks_before_replacing() {
     let dir = tempfile::tempdir().unwrap();
@@ -1257,7 +1317,24 @@ fn build_tab_writes_the_packages_and_asks_before_replacing() {
     finish_job(&mut h);
     assert!(out.join("Example.unitypackage").is_file());
     assert!(out.join("Example.resonitepackage").is_file());
-    assert!(h.query_by_label("Last build").is_some());
+    // "Last build" with when it finished, in local time.
+    let finished = h
+        .state()
+        .state
+        .project
+        .as_ref()
+        .unwrap()
+        .last_build
+        .as_ref()
+        .unwrap()
+        .finished;
+    let (date, time) = crate::views::build::local_date_time(finished);
+    assert_eq!(date, jiff::Zoned::now().strftime("%Y-%m-%d").to_string());
+    assert_eq!(time.len(), 5, "HH:MM");
+    assert!(
+        h.query_by_label(&format!("Last build · {date} {time}"))
+            .is_some()
+    );
     assert!(h.query_by_label("√ Example.unitypackage").is_some());
     // The export's counts are saved with the derived data; the build's warnings join the messages.
     let open = h.state().state.project.as_ref().unwrap();
@@ -1318,6 +1395,111 @@ fn build_tab_writes_the_packages_and_asks_before_replacing() {
         h.query_by_label("The inputs changed: read the files again first.")
             .is_some()
     );
+}
+
+/// The output folder: the model's folder by default; the one the user picks once they picked one (kept for the
+/// project). Never a folder among the inputs.
+#[test]
+fn the_output_folder_defaults_to_the_models_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let model_dir = std::path::absolute(dir.path()).unwrap();
+    assert_eq!(
+        h.state().state.output_dir().as_deref(),
+        Some(model_dir.as_path())
+    );
+    tab(&mut h, "Build");
+    assert!(h.query_by_label(&model_dir.display().to_string()).is_some());
+    snapshot(&mut h, "output-1-model-folder");
+    click(&mut h, "Build packages");
+    finish_job(&mut h);
+    // Only the packages land next to the model: no cache, no temp files (the test's app folders aside).
+    let mut names: Vec<_> = std::fs::read_dir(&model_dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| !["config", "data", "cache"].contains(&n.as_str()))
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "Avatar.blend",
+            "Example.resonitepackage",
+            "Example.unitypackage"
+        ]
+    );
+    snapshot(&mut h, "output-2-built");
+
+    // A picked folder wins, also after a restart.
+    let picked = dir.path().join("picked");
+    h.state_mut().state.set_output_dir(picked.clone());
+    h.run_steps(2);
+    assert_eq!(h.state().state.output_dir(), Some(picked.clone()));
+    assert!(h.query_by_label(&picked.display().to_string()).is_some());
+    drop(h);
+    let mut h = harness(app(dir.path()));
+    h.run_steps(2);
+    assert_eq!(h.state().state.output_dir(), Some(picked));
+
+    // A folder among the inputs (here a texture folder) is refused, with the reason.
+    let textures = dir.path().join("textures");
+    std::fs::create_dir(&textures).unwrap();
+    image::RgbaImage::new(4, 4)
+        .save(textures.join("Body_BaseColor.png"))
+        .unwrap();
+    drop_files(&mut h, std::slice::from_ref(&textures));
+    read_inputs(&mut h);
+    h.state_mut().state.set_output_dir(textures.join("out"));
+    tab(&mut h, "Build");
+    assert!(!h.state().state.can_build());
+    assert!(
+        h.query_by_label(
+            "The output folder is in a texture folder or the Unity project you gave: choose another folder."
+        )
+        .is_some()
+    );
+}
+
+/// The default output folder is not the model's when that folder is a texture input (a build there would change
+/// the input); a loose model file is never written over the model.
+#[test]
+fn the_output_folder_never_changes_an_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = dir.path().join("files");
+    std::fs::create_dir(&files).unwrap();
+    // The loose FBX of the avatar "Example" would be this very file.
+    let model = files.join("Example.fbx");
+    std::fs::write(&model, b"x").unwrap();
+    let mut h = harness(app(dir.path()));
+    h.run_steps(2);
+    h.state_mut().state.create_project("Example");
+    h.run_steps(1);
+    drop_files(&mut h, std::slice::from_ref(&model));
+    read_inputs(&mut h);
+    let files = std::path::absolute(&files).unwrap();
+    assert_eq!(
+        h.state().state.output_dir().as_deref(),
+        Some(files.as_path())
+    );
+    assert!(h.state().state.can_build());
+    let mut cfg = saved_config(&h);
+    cfg.textures.output.write_loose_files = true;
+    h.state_mut().state.set_config(cfg);
+    tab(&mut h, "Build");
+    assert!(!h.state().state.can_build());
+    assert!(
+        h.query_by_label(
+            "A file the build writes would replace one of your input files: choose another folder."
+        )
+        .is_some()
+    );
+    snapshot(&mut h, "output-3-over-input");
+
+    // The model's folder given as a texture folder too: the default moves away from it, to Documents/<app>.
+    drop_files(&mut h, std::slice::from_ref(&files));
+    let out = h.state().state.output_dir().expect("a Documents folder");
+    assert!(!out.starts_with(&files) && out.ends_with("Example"));
 }
 
 /// The whole run on a real model through the window, with the real derive and generation (Blender, no
