@@ -115,6 +115,7 @@ fn derived() -> DerivedData {
         model: Some(ModelData {
             kind: ModelKind::Blend,
             armature: Some(Armature {
+                added_bones: Default::default(),
                 name: "Armature".into(),
                 bones: bones(),
             }),
@@ -300,6 +301,7 @@ fn exported(d: &DerivedData, c: &AvatarConfig) -> Contents {
             bounds: Default::default(),
             skinned: true,
             discard_tiles: Vec::new(),
+            weighted_bones: Vec::new(),
         })
         .collect();
     let a = model.armature.as_ref().unwrap();
@@ -339,10 +341,15 @@ fn quest_guids() -> BTreeMap<String, UnityGuid> {
 
 fn make_with(d: &DerivedData, c: &AvatarConfig, quest: &BTreeMap<String, UnityGuid>) -> Made {
     let e = exported(d, c);
-    let materials: BTreeMap<String, UnityGuid> = ["Body", "Skin", "Hat", "Glasses", "HatGold"]
+    // Body, Skin, Hat, Glasses, HatGold, then any merged in (task 043)
+    let materials: BTreeMap<String, UnityGuid> = d
+        .model
+        .as_ref()
+        .unwrap()
+        .materials
         .iter()
         .enumerate()
-        .map(|(i, n)| ((*n).to_owned(), guid(10 + i as u8)))
+        .map(|(i, m)| (m.name.clone(), guid(10 + i as u8)))
         .collect();
     let input = Input {
         derived: d,
@@ -1033,6 +1040,7 @@ fn the_name_table_is_the_one_unity_used() {
                 bounds: Default::default(),
                 skinned: true,
                 discard_tiles: Vec::new(),
+                weighted_bones: Vec::new(),
             })
             .collect(),
         armature: Some(ExportedArmature {
@@ -1050,4 +1058,88 @@ fn the_name_table_is_the_one_unity_used() {
         .collect();
     assert_eq!(table.len(), 66);
     assert_eq!(ours, table);
+}
+
+/// Task 043: a clothing piece merged in from an additional model is written like the model's own meshes: its
+/// renderer gets its materials, a toggle switches it, a variant removes it.
+#[test]
+fn an_additional_models_meshes_are_ordinary_meshes() {
+    use crate::derived::{AdditionalModel, AttachMode};
+    let mut d = derived();
+    let main = d.model.clone().unwrap();
+    let mut piece = main.clone();
+    piece.armature = Some(Armature {
+        added_bones: Default::default(),
+        name: "Armature".into(),
+        bones: vec![bone("Hips", None, [0.0, 0.0, 1.0])],
+    });
+    piece.meshes = vec![
+        mesh("Shirt", &[Some("Cloth")], &[]),
+        // clashes with the main model's Hat: renamed
+        mesh("Hat", &[Some("Cloth")], &[]),
+    ];
+    piece.materials = vec![Material {
+        name: "Cloth".into(),
+        double_sided: false,
+        render_method: RenderMethod::Unknown,
+    }];
+    let mut added = [AdditionalModel {
+        path: "/in/Outfit.fbx".into(),
+        mode: AttachMode::ArmatureLinked,
+        bone: None,
+        attached_to: None,
+        scene: None,
+        data: piece,
+        warnings: Vec::new(),
+        meshes: Default::default(),
+        materials: Default::default(),
+        bones: Default::default(),
+        added_bones: Vec::new(),
+    }];
+    let (merged, _) = crate::model::additional::merge(&main, &mut added);
+    d.model = Some(merged);
+    let mut c = config();
+    c.toggles.push(Toggle {
+        label: "Shirt".into(),
+        menu: "Clothes".into(),
+        default_on: false,
+        exclusive_group: String::new(),
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions: vec![crate::config::ToggleAction::Mesh {
+            mesh: "Shirt".into(),
+            on: true,
+        }],
+    });
+    c.variants[0].removed.insert("Hat_Outfit".into());
+    let m = make(&d, &c);
+    let fbx = |c: &str, n: &str| crate::unity::fileid::model_file_id(c, n, 0);
+    let base = parse(&m.prefabs.base.yaml);
+    let mods = modifications(&base);
+    // off at rest like the main model's Hat, with the merged material
+    assert_eq!(
+        mods[&(fbx("GameObject", "Shirt"), "m_IsActive".into())].0,
+        "0"
+    );
+    for name in ["Shirt", "Hat_Outfit"] {
+        let r = fbx("SkinnedMeshRenderer", name);
+        assert_eq!(
+            mods[&(r, "m_Materials.Array.data[0]".into())].1,
+            2100000,
+            "{name}"
+        );
+    }
+    assert!(
+        m.prefabs.base.yaml.contains(&guid(15).to_string()),
+        "Cloth's GUID"
+    );
+    // the variant removes the renamed piece
+    let v = parse(&m.prefabs.variants[0].yaml);
+    let base_instance = stable_id("PrefabInstance\0base");
+    let removed = id_list(&v, "m_RemovedGameObjects");
+    assert!(removed.contains(&prefab_instance_object_id(
+        base_instance,
+        fbx("GameObject", "Hat_Outfit")
+    )));
 }

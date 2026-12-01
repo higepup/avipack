@@ -557,6 +557,20 @@ fn warning(severity: Severity, code: &str, args: &[(&str, String)], bone: Option
 /// Maps the armature's bones to Unity's human bones. `None` when a required bone can't be mapped; the warnings
 /// say why (and which optional bones were left out).
 pub fn map_humanoid(armature: &Armature) -> (Option<HumanoidMap>, Vec<Warning>) {
+    // The main model defines the humanoid: bones an additional model added are left out (task 043).
+    if !armature.added_bones.is_empty() {
+        let main = Armature {
+            name: armature.name.clone(),
+            bones: armature
+                .bones
+                .iter()
+                .filter(|b| !armature.added_bones.contains_key(&b.name))
+                .cloned()
+                .collect(),
+            added_bones: Default::default(),
+        };
+        return map_humanoid(&main);
+    }
     let index: HashMap<&str, usize> = armature
         .bones
         .iter()

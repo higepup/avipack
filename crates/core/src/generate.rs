@@ -284,6 +284,7 @@ pub fn run_with(
             config,
             out_dir: &export::export_dir(req.cache_dir),
             targets: &targets,
+            additional: &req.derived.additional_models,
         },
         &blender_work,
         &options,

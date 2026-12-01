@@ -245,3 +245,112 @@ fn without_unity_the_unity_project_is_not_read() {
     assert!(unity_read(&steps), "{steps:?}");
     assert_eq!(fourth.derived.unity_project, second.derived.unity_project);
 }
+
+/// Task 043: unchanged additional models keep their data and are merged again with the user's current settings;
+/// one taken out leaves the main model alone. No Blender: every model is unchanged.
+#[test]
+fn unchanged_additional_models_are_merged_again_without_blender() {
+    use avipack_core::derive::AdditionalRequest;
+    use avipack_core::derived::{AdditionalModel, Armature, AttachMode, Bone, Mesh};
+    use avipack_core::storage::AdditionalModelInput;
+    let mut s = setup();
+    let bone = |n: &str, p: Option<&str>| Bone {
+        name: n.into(),
+        parent: p.map(Into::into),
+        head: [0.0; 3],
+    };
+    let mesh = |n: &str| Mesh {
+        name: n.into(),
+        parent: None,
+        hidden: false,
+        material_slots: vec![],
+        shape_keys: vec![],
+        uv_layers: vec![],
+        vertices: 3,
+        triangles: 1,
+    };
+    let main = ModelData {
+        kind: ModelKind::Blend,
+        armature: Some(Armature {
+            name: "Armature".into(),
+            bones: vec![bone("Hips", None), bone("Head", Some("Hips"))],
+            added_bones: Default::default(),
+        }),
+        meshes: vec![mesh("Body")],
+        materials: vec![],
+        skipped_objects: vec![],
+    };
+    let hair_path = s.textures.parent().unwrap().join("hair.fbx");
+    fs::write(&hair_path, b"not really an fbx").unwrap();
+    let hair = ModelData {
+        kind: ModelKind::Fbx,
+        armature: Some(Armature {
+            name: "Rig".into(),
+            bones: vec![bone("HairRoot", None)],
+            added_bones: Default::default(),
+        }),
+        meshes: vec![mesh("Body")],
+        materials: vec![],
+        skipped_objects: vec![],
+    };
+    s.req.unity_project = None;
+    s.req.textures.clear();
+    s.req.additional_models = vec![AdditionalRequest {
+        path: hair_path.clone(),
+        settings: AdditionalModelInput {
+            mode: AttachMode::Parented,
+            bone: None,
+        },
+    }];
+    s.req
+        .previous_inputs
+        .upsert(InputRecord::from_path(&hair_path).unwrap());
+    let prev = s.req.previous.as_mut().unwrap();
+    prev.model = Some(main.clone());
+    prev.additional_models = vec![AdditionalModel {
+        path: std::path::absolute(&hair_path)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned(),
+        mode: AttachMode::ArmatureLinked,
+        bone: None,
+        attached_to: None,
+        scene: None,
+        data: hair,
+        warnings: vec![],
+        meshes: Default::default(),
+        materials: Default::default(),
+        bones: Default::default(),
+        added_bones: vec![],
+    }];
+    // a Blender that doesn't exist: nothing may need it
+    s.req.blender = Some(PathBuf::from("/no/blender"));
+    let (out, steps) = run(&s.req);
+    assert!(
+        !steps.iter().any(|s| matches!(s, Step::Model(_))),
+        "{steps:?}"
+    );
+    let d = &out.derived;
+    let model = d.model.as_ref().unwrap();
+    let names: Vec<&str> = model.meshes.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["Body", "Body_hair"]);
+    assert_eq!(d.main_model.as_ref(), Some(&main));
+    assert_eq!(d.additional_models[0].mode, AttachMode::Parented);
+    assert_eq!(d.additional_models[0].attached_to.as_deref(), Some("Head"));
+    let arm = model.armature.as_ref().unwrap();
+    assert_eq!(arm.added_bones["HairRoot"], d.additional_models[0].path);
+    let rec = out.inputs.get(&hair_path).unwrap();
+    assert_eq!(
+        rec.additional_model.as_ref().unwrap().mode,
+        AttachMode::Parented
+    );
+
+    // taken out again: the main model alone, from the merged derive's main_model
+    next(&mut s.req, &out);
+    s.req.additional_models.clear();
+    let (alone, steps) = run(&s.req);
+    assert!(steps.iter().any(|s| matches!(s, Step::ModelUnchanged(_))));
+    assert_eq!(alone.derived.model.as_ref(), Some(&main));
+    assert!(alone.derived.main_model.is_none());
+    assert!(alone.derived.additional_models.is_empty());
+}

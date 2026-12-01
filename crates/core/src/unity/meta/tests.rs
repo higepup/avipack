@@ -14,6 +14,7 @@ use crate::unity::{AvatarPackage, Meta, read_package};
 
 fn armature(bones: &[(&str, Option<&str>)]) -> Armature {
     Armature {
+        added_bones: Default::default(),
         name: "Armature".into(),
         bones: bones
             .iter()
@@ -855,6 +856,7 @@ fn rig_with(fingers: &[(&str, &str, [f32; 3])]) -> Armature {
         }
     }
     Armature {
+        added_bones: Default::default(),
         name: "Armature".into(),
         bones,
     }

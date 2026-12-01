@@ -10,17 +10,20 @@ args: {
   "decimation": {"meshes": {<mesh>: <ratio>}, "clones": [{"name", "source", "ratio"}]},  # see avipack_decimate.py
   "uvDiscard": [{"mesh", "tiles": [{"key", "row", "column"}]}],  # avipack_core::model::uv_discard::plan
   "unityNames": {<object name>: <name in the FBX>},  # avipack_core::unity::model_ids::unity_names
+  "additional": [<spec>, ...],                  # additional models (task 043), see avipack_additional.py
 }
 
 Everything happens in memory on the loaded scene; nothing is ever saved (a .blend is opened by the runner, the
 other kinds are imported on an empty scene). Steps:
+  0. additional models (avipack_additional.py): imported into the scene with their merged names
   1. pick: the main armature and the listed meshes, made visible and selectable (hidden meshes are exported too)
   2. modifiers: every modifier enabled in the viewport is applied, shape keys kept (same names, order, relative
      keys); the armature modifier of the main armature stays as skinning, disabled modifiers and armature
      modifiers of other armatures are dropped. Done first, in each object's own space
   3. normalise: rest pose; every transform (parents, empties, bone parents, scene unit scale) baked into the mesh
      and armature data, so every object sits at the origin with an identity transform, in metres; meshes are
-     children of the armature; a mesh held by a bone (bone parent) is skinned to that bone instead
+     children of the armature; a mesh held by a bone (bone parent) is skinned to that bone instead. The
+     additional models are baked the same way, then bound to the main armature (avipack_additional.bind)
   4. decimation and clones (avipack_decimate.py; clones are added to the exported meshes), then the UV discard
      layer (avipack_uv_discard.py, on the final faces, clones included), on the prepared meshes
   5. write the FBX (Unity, Y up) and the GLB (Resonite, after removing the discard layer), then re-import each on an
@@ -38,6 +41,7 @@ import re
 import bpy
 from mathutils import Matrix
 
+from avipack_additional import bind as bind_additional, binding as additional_binding, load_all
 from avipack_scene import import_file, load, ordered_bones, triangles
 from avipack_uv_discard import build as build_uv_discard, strip as strip_uv_discard, tile_counts
 
@@ -88,6 +92,9 @@ def pick(args, warnings):
         me.name = "avipack_source"
     for o in meshes:
         o.data = o.data.copy()
+        other = bpy.data.meshes.get(o.name)
+        if other is not None and other is not o.data:
+            other.name = o.name + ".avipack-renamed"
         o.data.name = o.name
     if arm is not None:
         arm.data = arm.data.copy()
@@ -159,7 +166,9 @@ def faces_backwards(arm, arm_world):
     return gap < -1e-3
 
 
-def normalise(arm, meshes, warnings):
+def normalise(arm, meshes, warnings, loaded=(), owner=None):
+    owner = owner or {}
+    xarms = [e["armature"] for e in loaded if e["armature"] is not None]
     scene = bpy.context.scene
     if arm is not None:
         arm.data.pose_position = "REST"
@@ -168,16 +177,21 @@ def normalise(arm, meshes, warnings):
     to_metres = Matrix.Scale(unit, 4)
 
     worlds = {o.name: to_metres @ o.matrix_world for o in meshes}
+    xworlds = [to_metres @ x.matrix_world for x in xarms]
     arm_world = to_metres @ arm.matrix_world if arm is not None else None
     if arm is not None and faces_backwards(arm, arm_world):
         # Like Resonite's importer, which detects a model facing +Y: turned around the up axis, so it faces -Y
         # (forward in Unity and Resonite)
         turn = Matrix.Rotation(math.pi, 4, "Z")
         worlds = {k: turn @ m for k, m in worlds.items()}
+        xworlds = [turn @ m for m in xworlds]
         arm_world = turn @ arm_world
         warnings.append(warning("info", "warn-export-turned-around"))
     bound = {}
+    bindings = {o.name: additional_binding(o, owner[o.name]) for o in meshes if o.name in owner}
     for o in meshes:
+        if o.name in owner:
+            continue
         if arm is not None and not deformed_by(o, arm):
             bone = bone_holder(o, arm)
             if bone is not None:
@@ -187,13 +201,16 @@ def normalise(arm, meshes, warnings):
             # legacy armature parent: the same deformation as an armature modifier
             o.modifiers.new("Armature", "ARMATURE").object = arm
 
-    for o in ([arm] if arm else []) + meshes:
+    for o in ([arm] if arm else []) + xarms + meshes:
         o.animation_data_clear()
         o.constraints.clear()
         o.parent = None
     if arm is not None:
         arm.matrix_world = Matrix.Identity(4)
         arm.data.transform(arm_world)
+    for x, m in zip(xarms, xworlds):
+        x.matrix_world = Matrix.Identity(4)
+        x.data.transform(m)
     for o in meshes:
         m = worlds[o.name]
         o.matrix_world = Matrix.Identity(4)
@@ -201,6 +218,8 @@ def normalise(arm, meshes, warnings):
         if m.determinant() < 0:
             flip_normals(o.data)
     scene.unit_settings.scale_length = 1.0
+    if loaded:
+        bind_additional(arm, loaded, bindings)
 
     for o in meshes:
         bone = bound.get(o.name)
@@ -349,11 +368,25 @@ def moved_vertices(key, ref, in_faces):
     return len(moved), sum(1 for i in moved if in_faces[i])
 
 
+def weighted_bones(o, bone_names):
+    """The bones (vertex groups named like a bone) that weigh at least one vertex of o, sorted."""
+    groups = {g.index: g.name for g in o.vertex_groups if g.name in bone_names}
+    used = set()
+    if groups:
+        for v in o.data.vertices:
+            for e in v.groups:
+                if e.weight > 0 and e.group in groups:
+                    used.add(groups[e.group])
+    return sorted(used)
+
+
 def contents(objects=None):
     """The meshes and the armature among `objects` (default: the scene's), for the report and the re-import
     check."""
     meshes, arm, identity = [], None, True
-    for o in (bpy.context.scene.objects if objects is None else objects):
+    objects = list(bpy.context.scene.objects if objects is None else objects)
+    bone_names = {b.name for o in objects if o.type == "ARMATURE" for b in o.data.bones}
+    for o in objects:
         if o.type not in ("MESH", "ARMATURE"):
             continue
         if any(c.name == "glTF_not_exported" for c in o.users_collection):
@@ -407,6 +440,7 @@ def contents(objects=None):
             "bounds": [[round(c, 6) for c in lo], [round(c, 6) for c in hi]],
             "skinned": any(m.type == "ARMATURE" for m in o.modifiers),
             "discardTiles": tile_counts(me),
+            "weightedBones": weighted_bones(o, bone_names),
         })
     return {"meshes": meshes, "armature": arm, "transformsApplied": identity}
 
@@ -474,11 +508,13 @@ def main(args):
     if bpy.context.view_layer.objects.active is not None and bpy.context.mode != "OBJECT":
         bpy.ops.object.mode_set(mode="OBJECT")
 
+    loaded, owner = load_all(args.get("additional") or [])
     arm, meshes = pick(args, warnings)
-    # Modifiers first: they work in the object's own space (a Mirror mirrors at the object's origin).
+    # Modifiers first: they work in the object's own space (a Mirror mirrors at the object's origin). A mesh of an
+    # additional model keeps its own armature's modifier until it is bound.
     for o in meshes:
-        apply_modifiers(o, arm, warnings)
-    normalise(arm, meshes, warnings)
+        apply_modifiers(o, owner[o.name]["armature"] if o.name in owner else arm, warnings)
+    normalise(arm, meshes, warnings, loaded, owner)
     decimation = decimate(arm, meshes, args, warnings)
     discard = uv_discard(arm, meshes, args, warnings)
     exported = contents(([arm] if arm else []) + meshes)

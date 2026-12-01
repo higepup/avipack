@@ -43,6 +43,59 @@
     - before collapsing, boundary vertices that coincide in the reference shape **and every shape key** are welded (glTF and some FBX files split vertices at seams and sharp edges; the collapse would tear those open). Vertices that only touch in the reference shape (lips) and vertices inside a surface (duplicated double-sided shells) stay apart, and no weld that would remove a face is done. After collapsing, vertices and edges without a face are removed (FBX would keep them, glTF drops them)
     - triangle counts before (after the modifiers) and after for every decimated mesh and every clone: `Outcome::decimation`, stored as `decimation` in `derived.json` (`MeshDecimation`); the re-import check compares each clone with its source's derived data (shape keys, UV layers, materials)
 - targets (doc/config.md): the export writes only the files of the targets that are on (`export::Target::for_config`); the UV discard layer only with Unity
+## additional models (task 043)
+More model files (.blend, FBX, glTF, GLB) merged into the main model, so clothing or hair kept in its own file is part
+of the avatar. Code: `avipack_core::model::additional` (`merge`, pure Rust), `scripts/blender/avipack_additional.py`
+(the export's part); inputs in `inputs.json` (storage.md), the result in `derived.json` (config.md, data model).
+- **two modes**, chosen per file (Inputs tab): **follows the armature** (`armatureLinked`, the default: clothing
+  rigged to bones named like the main armature's) and **attached to a bone** (`parented`: hair, props, anything that
+  moves with one bone). The main model always defines the armature and the humanoid mapping
+- **derive**: each file goes through `derive.py` like the main model (its own pick of armature and meshes, its scene,
+  its `warn-blender-*` warnings marked with `additionalModel = <file name>`; a parented piece without an armature gets
+  no `warn-blender-no-armature`). An unchanged file (same hash, data from this app version) is not read again. A file
+  Blender can't read is an error `warn-additional-unreadable` and is left out; the rest is derived. Then `merge` runs on
+  every derive (the mode and bone are inputs too, so changing them needs no Blender): `derived.model` is the merged
+  model, `mainModel` the main one alone, `additionalModels` each file's data and name mapping
+- **bones, follows the armature**: a bone named like a bone of the main armature *is* that bone (its weights go to
+  it). A bone the main armature lacks (skirt or sleeve bones) is **added** to the main armature, under the bone its
+  parent became, a root bone under the main armature's first root bone; it keeps its rest place
+  (`warn-additional-bones-added`, info). Decided over dropping those weights: extra clothing bones are what PhysBones
+  are for. Shared bones whose heads are more than 1 cm apart get `warn-additional-bones-offset` (made for another body;
+  nothing is moved). Without an armature of its own the file is attached like a parented one to the automatic bone
+  (`warn-additional-no-armature`, info)
+- **attached to a bone**: to the user's bone, else automatically the humanoid head, else a bone named `head`, else the
+  first root bone (a chosen bone the armature doesn't have: `warn-additional-bone-unknown`, the automatic one is used).
+  The piece **keeps its place** as modelled in its file (world space; nothing is snapped to the bone). Its own
+  armature is not kept as a second armature: its bones are **added to the main armature below that bone** (same rest
+  place and roll), so its meshes stay skinned to them and they can be PhysBone chains (the default rules see `HairRoot`
+  as hair). A mesh its armature doesn't deform is skinned to the bone holding it (bone parent) or else to the attached
+  bone, with full weight, like a bone-parented mesh of the main model. Decided over a separate small armature under
+  the bone: one armature keeps the FBX, the humanoid, the Resonite rig and the bone counts simple
+- **name clashes**, in input order, never changing the main model: a mesh named like a mesh or the armature object of
+  the main model or of an earlier file, a material named like an earlier material, and an added bone named like any
+  bone so far get `_<file stem>` (spaces made `_`), then `_2`, `_3`... (`Hat` of `outfit.fbx` -> `Hat_outfit`). One
+  `warn-additional-renamed` (info) per name; the Inputs tab shows how many and which. Two files adding the same new bone
+  get two bones (`Skirt`, `Skirt_Dress`): only the main armature's names bind. Deterministic, so a re-derive gives the
+  same names and the config keeps working
+- **the merged model**: the main model's meshes, materials and bones first, then each file's in input order; added
+  bones are listed in `armature.addedBones` (bone -> file), which the humanoid mapping leaves out. From there on the
+  meshes are ordinary meshes: shape key rules, toggles, PhysBones, textures, decimation and copies, variants, the
+  rank, both packages
+- **export**: before picking, `avipack_additional.load_all` brings each file into the open scene (FBX / glTF through
+  the importers, a `.blend` by appending the scene derive read; nothing is saved, the files are only read). Every
+  object and material already there is renamed out of the way during the import, so the file's own names come in
+  unchanged and can be looked up, then they take their merged names; other objects of the file get
+  `avipack_extra_<n>_<name>`. The modifiers are applied with the file's own armature kept; normalising bakes every
+  transform (the turn-around of a backwards model included) into the files' meshes and armatures like the main
+  model's, then `bind` adds the bones to the main armature in edit mode, renames the meshes' vertex groups to the merged
+  bone names, points their armature modifiers at the main armature (or gives full weight to a bone) and removes the
+  files' armatures. Decimation, the UV discard layer, the FBX / GLB and the re-import check then see one model
+- not done: matching bones whose names differ (a bone name map), fitting a piece made for another body, dropping a
+  file as an additional model (a dropped model replaces the main one; additional models are added with "Add models…")
+- test: `crates/core/tests/blender_additional.rs` (the test humanoid, a clothing FBX with two skirt bones and a
+  clashing `Hat`, a hair `.blend` with its own rotated rig and a bone-parented clip: the merge, the default rules, the
+  export's weights, bones and bounds, both packages, the inputs untouched, a mode change merged without Blender)
+
 ## generation (task 026)
 Code: `avipack_core::generate` (`outputs`, `run`); the UI runs it as a job (`crates/app/src/generate.rs`).
 - `outputs(derived, config)`: the files a run writes, relative to the output folder, before running it: the

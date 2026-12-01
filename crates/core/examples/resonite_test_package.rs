@@ -76,6 +76,7 @@ fn run() -> Result<(), Error> {
         &derive::Request {
             model: Some(input.clone()),
             textures,
+            additional_models: Default::default(),
             unity_project: None,
             targets: Default::default(),
             avatar_name: name.clone(),
@@ -125,6 +126,7 @@ fn run() -> Result<(), Error> {
             config: &config,
             out_dir: &export::export_dir(&cache),
             targets: &[export::Target::Resonite],
+            additional: &[],
         },
         &work,
         &RunOptions::default(),

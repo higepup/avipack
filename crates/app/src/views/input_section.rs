@@ -1,19 +1,22 @@
 use std::path::{Path, PathBuf};
 
 use avipack_core::config::Platform;
-use avipack_core::derived::{DerivedData, TextureSetSource};
+use avipack_core::derived::{AttachMode, DerivedData, TextureSetSource};
+use avipack_core::model::additional;
 use avipack_i18n::FluentArgs;
 use eframe::egui::{self, Align2, RichText, Sense, vec2};
 
 use super::config::texture_menu::Subject;
 use super::{View, config, file_dialog, file_name};
-use crate::inputs::{MODEL_EXTENSIONS, Role, TEXTURE_EXTENSIONS, is_unity_project};
+use crate::inputs::{
+    AdditionalInput, MODEL_EXTENSIONS, Role, TEXTURE_EXTENSIONS, is_unity_project,
+};
 use crate::state::AppState;
 use crate::theme::{self, Palette};
-use crate::widgets::{self, Section};
+use crate::widgets::{self, Dropdown, MenuEntry, Section, SegItem};
 
-/// The Inputs tab (doc/ui.md, user input section): model (required), textures, Unity project (one line, only when
-/// the project is built for Unity), and "Read files again". Files can also be dropped anywhere on the window (see
+/// The Inputs tab (doc/ui.md, user input section): model (required), additional models (task 043), textures,
+/// Unity project (one line, only when the project is built for Unity), and "Read files again". Files can also be dropped anywhere on the window (see
 /// `main.rs`).
 #[derive(Default)]
 pub struct InputSection;
@@ -22,6 +25,8 @@ pub struct InputSection;
 enum Action {
     Add(Role, Vec<PathBuf>),
     Remove(PathBuf),
+    Mode(PathBuf, AttachMode),
+    Bone(PathBuf, Option<String>),
     Derive,
 }
 
@@ -123,7 +128,10 @@ impl View for InputSection {
                         Some(path) => {
                             icon(ui, &p, "3D");
                             name(ui, state, &p, path);
-                            if let Some(model) = derived.and_then(|d| d.model.as_ref()) {
+                            // the model alone, without the additional models merged in
+                            if let Some(model) =
+                                derived.and_then(|d| d.main_model.as_ref().or(d.model.as_ref()))
+                            {
                                 let mut args = FluentArgs::new();
                                 args.set("meshes", model.meshes.len());
                                 args.set(
@@ -160,6 +168,29 @@ impl View for InputSection {
                             }
                         }
                     });
+                });
+            ui.add_space(gap);
+
+            // Additional models (task 043)
+            Section::new(tr("inputs-additional"))
+                .tag(tr("inputs-optional"), false)
+                .tip(tr("inputs-additional-hint"))
+                .show(ui, |ui| {
+                    for (i, add) in inputs.additional.iter().enumerate() {
+                        let last = open.derived.as_ref();
+                        if let Some(a) =
+                            additional_row(ui, state, &p, (derived, last), i, add, &remove)
+                        {
+                            action = Some(a);
+                        }
+                    }
+                    if widgets::button(ui, tr("inputs-pick-additional")).clicked()
+                        && let Some(files) = file_dialog(state)
+                            .add_filter(tr("filter-models"), MODEL_EXTENSIONS)
+                            .pick_files()
+                    {
+                        action = Some(Action::Add(Role::AdditionalModel, files));
+                    }
                 });
             ui.add_space(gap);
 
@@ -318,10 +349,129 @@ impl View for InputSection {
         match action {
             Some(Action::Add(role, paths)) => state.add_inputs(Some(role), paths),
             Some(Action::Remove(p)) => state.remove_input(&p),
+            Some(Action::Mode(p, mode)) => state.set_additional_mode(&p, mode),
+            Some(Action::Bone(p, bone)) => state.set_additional_bone(&p, bone),
             Some(Action::Derive) => state.start_derive(Some(ui.ctx().clone())),
             None => {}
         }
     }
+}
+
+/// One additional model: its file and what was read, then how it is attached ("Follows the armature" |
+/// "Attached to a bone") and, when attached to a bone, which one (Automatic = the head).
+fn additional_row(
+    ui: &mut egui::Ui,
+    state: &AppState,
+    p: &Palette,
+    // what was read (none while the inputs changed since) and the last derived data, whose main model's bones
+    // stay right while the inputs change
+    (derived, last): (Option<&DerivedData>, Option<&DerivedData>),
+    index: usize,
+    add: &AdditionalInput,
+    remove: &str,
+) -> Option<Action> {
+    let tr = |k: &str| state.i18n.tr(k);
+    let mut action = None;
+    let read = derived.and_then(|d| {
+        d.additional_models
+            .iter()
+            .find(|m| Path::new(&m.path) == add.path)
+    });
+    ui.horizontal(|ui| {
+        icon(ui, p, "3D");
+        name(ui, state, p, &add.path);
+        match read {
+            Some(m) => {
+                let mut args = FluentArgs::new();
+                args.set("meshes", m.meshes.len());
+                args.set("bones", m.added_bones.len());
+                ui.label(
+                    RichText::new(state.i18n.tr_args("inputs-additional-read", &args))
+                        .color(p.success),
+                );
+                let renamed: Vec<String> = m
+                    .meshes
+                    .iter()
+                    .chain(&m.materials)
+                    .chain(&m.bones)
+                    .filter(|(a, b)| a != b)
+                    .map(|(a, b)| format!("{a} → {b}"))
+                    .collect();
+                if !renamed.is_empty() {
+                    let mut args = FluentArgs::new();
+                    args.set("count", renamed.len());
+                    ui.label(
+                        RichText::new(state.i18n.tr_args("inputs-additional-renamed", &args))
+                            .color(p.warning),
+                    )
+                    .on_hover_text(format!(
+                        "{}\n{}",
+                        tr("inputs-additional-renamed-hint"),
+                        renamed.join("\n")
+                    ));
+                }
+            }
+            None => {
+                ui.label(RichText::new(tr("inputs-not-read")).color(p.muted));
+            }
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if widgets::close_button(ui, remove).clicked() {
+                action = Some(Action::Remove(add.path.clone()));
+            }
+        });
+    });
+    ui.horizontal(|ui| {
+        ui.add_space(theme::metrics(ui.ctx()).thumbnail_size);
+        let mut mode = add.settings.mode;
+        let items = [
+            SegItem::new(AttachMode::ArmatureLinked, tr("inputs-additional-linked")),
+            SegItem::new(AttachMode::Parented, tr("inputs-additional-parented")),
+        ];
+        if widgets::seg(ui, &mut mode, &items) {
+            action = Some(Action::Mode(add.path.clone(), mode));
+        }
+        if mode == AttachMode::Parented {
+            ui.label(tr("inputs-additional-bone"));
+            // the main model's bones (an additional model never attaches to another one's)
+            let main = last.and_then(|d| d.main_model.as_ref().or(d.model.as_ref()));
+            let armature = main.and_then(|m| m.armature.as_ref());
+            let automatic = armature.and_then(additional::default_bone);
+            let auto_text = match &automatic {
+                Some(b) => {
+                    let mut args = FluentArgs::new();
+                    args.set("bone", b.clone());
+                    state.i18n.tr_args("inputs-additional-bone-auto", &args)
+                }
+                None => tr("inputs-additional-bone-auto-none"),
+            };
+            let mut entries = vec![MenuEntry::item(None, auto_text.clone())];
+            if let Some(a) = armature {
+                entries.extend(
+                    a.bones
+                        .iter()
+                        .filter(|b| !a.added_bones.contains_key(&b.name))
+                        .map(|b| MenuEntry::item(Some(b.name.clone()), b.name.clone())),
+                );
+            }
+            let mut bone = add.settings.bone.clone();
+            let unknown = bone
+                .as_ref()
+                .is_some_and(|b| armature.is_some_and(|a| !a.bones.iter().any(|x| &x.name == b)));
+            let shown = bone.clone().unwrap_or(auto_text);
+            let hover = tr("inputs-additional-bone-unknown");
+            let mut dropdown = Dropdown::new(("additional-bone", index), shown)
+                .warn(unknown)
+                .search_hint(tr("config-search"));
+            if unknown {
+                dropdown = dropdown.hover(&hover);
+            }
+            if dropdown.show(ui, &mut bone, &entries) {
+                action = Some(Action::Bone(add.path.clone(), bone));
+            }
+        }
+    });
+    action
 }
 
 fn pick_model(state: &AppState) -> Option<PathBuf> {
