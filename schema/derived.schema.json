@@ -515,6 +515,11 @@
           "const": "similarName"
         },
         {
+          "description": "Only some words of the names are shared (`Jeans` / `Baggy_jeans_-_Black`): the fallback when nothing else\nmatched, low confidence.",
+          "type": "string",
+          "const": "wordMatch"
+        },
+        {
           "description": "No match: the material gets no textures.",
           "type": "string",
           "const": "none"

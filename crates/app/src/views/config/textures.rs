@@ -188,9 +188,15 @@ pub fn match_text(
         MatchSource::MaterialName | MatchSource::MeshName if a.confidence >= 0.9 => {
             ("match-same-name", Tone::Good)
         }
+        MatchSource::WordMatch => ("match-word-match", Tone::Check),
         _ => ("match-similar-name", Tone::Check),
     };
-    let tip = (tone == Tone::Check).then(|| i18n.tr_args("match-similar-hint", &args));
+    let hint = if a.matched_by == MatchSource::WordMatch {
+        "match-word-hint"
+    } else {
+        "match-similar-hint"
+    };
+    let tip = (tone == Tone::Check).then(|| i18n.tr_args(hint, &args));
     (i18n.tr_args(key, &args), tone, tip)
 }
 
@@ -787,4 +793,29 @@ fn size_dropdown(ui: &mut egui::Ui, c: &Ctx, id: &str, size: &mut u32) {
     )
     .width(100.0)
     .show(ui, size, &entries);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn word_matches_read_as_check_this() {
+        let i18n = Localizer::new("en");
+        let a = MaterialAssignment {
+            material: "Jeans".into(),
+            texture_set: Some("Jeans_Black".into()),
+            maps: [(
+                TextureRole::BaseColor,
+                "/t/Jeans_Black_BaseColor.png".to_owned(),
+            )]
+            .into(),
+            matched_by: MatchSource::WordMatch,
+            confidence: 0.35,
+        };
+        let (text, tone, tip) = match_text(&i18n, &DerivedData::default(), &a);
+        assert!(text.contains("only some words match"), "{text}");
+        assert!(tone == Tone::Check);
+        assert!(tip.unwrap().contains("some words"));
+    }
 }

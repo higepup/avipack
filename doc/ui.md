@@ -145,7 +145,8 @@ built and where it differs from the mockups is under "built" at the end of this 
   to it and is greyed out while nothing differs from the guess (ⓘ explains)
 - an "Advanced" section holds what most people don't need (now: also writing the FBX and PNG files next to the
   packages)
-- texture match text in plain words: "Body in Example.spp · same name", "Hair_1 · similar name, check this"; no
+- texture match text in plain words: "Body in Example.spp · same name", "Hair_1 · similar name, check this",
+  "single files · only some words match, check this" (word matching, task 046); no
   percentages. The names compared are the material's (from the model) and the texture set's (Painter texture set, or
   a file name without its role suffix: `Body_BaseColor.png` -> `Body`)
 - validation, textures: per material where its textures come from and, per platform, the shader and which of its texture
