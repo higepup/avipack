@@ -157,6 +157,40 @@ fn opens_a_copy_and_closes_without_saving() {
     assert_eq!(listing(user_dir.path()), before_listing);
 }
 
+/// Several `.spp` in one session: the earlier copy is closed before the next opens and is never deleted while
+/// Painter may hold it (Windows refuses that; the derive step failed on the second file).
+#[test]
+fn a_second_project_closes_the_first_and_gets_its_own_folder() {
+    let Some(fake) = fake(&[]) else {
+        return;
+    };
+    let user_dir = tempfile::tempdir().unwrap();
+    let first = user_dir.path().join("2.spp");
+    let second = user_dir.path().join("Body.spp");
+    std::fs::write(&first, b"first").unwrap();
+    std::fs::write(&second, b"second").unwrap();
+    let options = RunOptions::with_timeout(Duration::from_secs(30));
+
+    let mut session = PainterSession::start(&fake.launch, &fake.work, None).unwrap();
+    let a = session.open_copy(&first, &options).unwrap();
+    // Stands in for Painter holding the open project's file.
+    let held = std::fs::File::open(&a.copy).unwrap();
+    let b = session.open_copy(&second, &options).unwrap();
+    assert_ne!(a.copy.parent(), b.copy.parent());
+    assert_eq!(std::fs::read(&a.copy).unwrap(), b"first");
+    assert_eq!(std::fs::read(&b.copy).unwrap(), b"second");
+    drop(held);
+    session.close().unwrap();
+
+    let log = fake_log(&fake);
+    let a_path = a.copy.to_string_lossy().replace('\\', "/");
+    let b_path = b.copy.to_string_lossy().replace('\\', "/");
+    let close_a = log.find(&format!("close {a_path}")).expect(&log);
+    let open_b = log.find(&format!("open {b_path}")).expect(&log);
+    assert!(close_a < open_b, "{log}");
+    assert!(!log.contains("SAVE"), "{log}");
+}
+
 #[test]
 fn refuses_when_the_port_is_taken_without_sending_anything() {
     let Ok(listener) = TcpListener::bind("[::1]:0") else {

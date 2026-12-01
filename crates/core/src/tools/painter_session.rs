@@ -118,6 +118,8 @@ pub struct PainterSession {
     probe_timeout: Duration,
     quit_timeout: Duration,
     runs: u32,
+    /// Projects opened so far; each copy gets its own `project/<n>/` folder.
+    opened: u32,
     /// Set after a PID mismatch, a timeout or a cancel: no request is sent any more.
     stopped: bool,
 }
@@ -171,6 +173,7 @@ impl PainterSession {
             probe_timeout: launch.probe_timeout,
             quit_timeout: launch.quit_timeout,
             runs: 0,
+            opened: 0,
             stopped: false,
         };
         let options = RunOptions {
@@ -221,18 +224,25 @@ impl PainterSession {
 
     /// Copies `spp` into the work folder, opens the copy and waits until it is ready. The original is only
     /// read.
+    ///
+    /// A project opened before is closed first (without saving), and every copy gets a folder of its own: Painter
+    /// may still hold the earlier copy's files, which Windows does not let anyone delete. The whole work folder
+    /// is removed once the session ends.
     pub fn open_copy(
         &mut self,
         spp: &Path,
         options: &RunOptions,
     ) -> Result<OpenedProject, ToolError> {
-        let dir = self.work_dir.join("project");
-        match std::fs::remove_dir_all(&dir) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                return Err(ToolError::io(format!("clearing {}", dir.display()), e));
-            }
-            _ => {}
+        if self.opened > 0 {
+            self.run::<_, serde_json::Value>(
+                &CLOSE_PROJECT,
+                &serde_json::json!({"quit": false}),
+                options,
+            )?;
+            self.wait_until_idle(options)?;
         }
+        self.opened += 1;
+        let dir = self.work_dir.join("project").join(self.opened.to_string());
         std::fs::create_dir_all(&dir)
             .map_err(|e| ToolError::io(format!("creating {}", dir.display()), e))?;
         let name = spp.file_name().map_or_else(
