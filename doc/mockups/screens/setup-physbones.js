@@ -11,6 +11,8 @@ tabs.physbones = { name: "PhysBones", html: `
       <div class="it" data-k="physbonesCollider">Collider: Head<small>sphere</small></div>
       <div class="it">Collider: Thigh_L<small>capsule</small></div>
       <span class="add" style="padding:6px 8px">+ Add collider</span>
+      <div style="border-top:1px solid var(--line);margin:6px 0"></div>
+      <span class="move" title="Move up / down in this list (Alt+Up / Alt+Down); only the order shown here changes">[ ▴ ] [ ▾ ]</span>
     </div>
     <div class="detail">
       <div class="card"><div class="head"><b>Hair_Front</b><span class="muted">changed by you</span><span class="spacer"></span><span class="x">Delete</span></div>

@@ -196,6 +196,21 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   clicking a key's name shows its label, menu, start and values under the table (a key that becomes a toggle or a
   slider is picked automatically). The label hint is the key's name without `_off` / `_on` / `_toggle`
 - **toggles**: the "set up toggles myself" switches stay above the list (not in the mockups)
+- **lists** (list / detail split: variants, toggles, PhysBone chains and colliders; 2026-12-01): a row's name is
+  never cut. The name takes the space it needs (wrapping onto a second line when it is wider than the row) and the
+  dim note on the right ("under Head", "2 actions", a triangle count) gets what is left, elided with `…`, or is left
+  out when less than four characters fit; then the row shows "name · note" on hover, and screen readers always get
+  the note as the row's description (`widgets::list_row_layout`). Before, the note was drawn at full width and the
+  name clipped under it ("Breast.R" read as "Breast.F" next to "under Breast-root"). The list is 240 px wide (was
+  210) so the usual "under <bone>" notes fit whole.
+  Entries can be put in the user's own order: `[ ▴ ] [ ▾ ]` under the list move the picked entry (greyed at the
+  edges; hover says the shortcut), and Alt+↑ / Alt+↓ do the same while no text field has the keyboard. Rows keep
+  their keyboard focus when they move (ids follow the entry); plain ↑ / ↓ move the focus between rows as in egui.
+  Buttons rather than drag and drop: they fit the TUI look and work from the keyboard and screen readers. Reordered:
+  toggles, variants (the Base stays first; Validation's variant boxes and a variant's toggle start states follow the
+  order), PhysBone chains and colliders (each its own order, one pair of buttons for the picked entry). Not
+  reordered: shape keys and meshes (model order, grouped by mesh / section), texture materials (model order), mesh
+  copies (made by the variants editor, not listed). The order is display only (doc/config.md, list order)
 - **PhysBones**: the guess Detect goes back to is the default rules' chain on the same root bone (so a chain taken
   from the Unity project goes back to its Unity values), else the type the bone name suggests with its preset;
   Detect also puts the chain's origin back. Colliders are edited in the same list (name, bone, shape, size,

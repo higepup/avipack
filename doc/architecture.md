@@ -50,7 +50,8 @@ The UI is split so the layout and the look can be redone later without touching 
   (spacing, side panel width, zoom). `Theme::apply` writes them into egui's style. Views never use colour
   or size literals: egui's style, or `theme.palette(ui).warning` etc. The style is egui's default for now.
 - `widgets.rs`: the controls of the TUI look (doc/ui.md, design), drawn by hand on egui: buttons, checkbox,
-  joined choices, dropdown, slider, section box, tip, tag, badge, chip, list item, text field. Each reports its role,
+  joined choices, dropdown, slider, section box, tip, tag, badge, chip, list item (its layout is a function the UI
+  tests call: `list_row_layout`), icon button (`[ ▴ ]` with a spoken label), text field. Each reports its role,
   label and value to AccessKit with the plain text (no brackets), which the UI tests use. Colours and sizes come from
   the theme, which `Theme::apply` stores in the egui context (`theme::palette`, `theme::metrics`)
 - `layout.rs`: which view goes in which region (top bar, tab bar, bottom bar, left, right, centre, the messages
@@ -98,7 +99,8 @@ The UI is split so the layout and the look can be redone later without touching 
   `AvatarConfig` and hands it back through `AppState::set_config` when it changed (that saves `avatar.json`);
   `AppState::fill_config_from_defaults` runs the default rules. Editors get a `Ctx` (translations, palette, metrics,
   derived data, targets) and share small helpers (`name_dropdown` over derived names, `choice_dropdown` and
-  `seg_choice` over enum values with Fluent keys from `labels.rs`, `made_for`, `split` for a list / detail part). Every field is labelled for accessibility (`labelled_by`), which the kittest
+  `seg_choice` over enum values with Fluent keys from `labels.rs`, `made_for`, `split` for a list / detail part, `list_row` / `move_buttons` / `can_move` for its rows in the
+  user's order). Every field is labelled for accessibility (`labelled_by`), which the kittest
   accessibility check needs and the tests use to find fields.
 - `thumbnails.rs`: texture previews. `Thumbnails::get` never blocks: it queues the file for a few worker threads
   (newest request first) and answers `Loading` until the decoded image is turned into an egui texture; cached per

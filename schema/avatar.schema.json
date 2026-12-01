@@ -35,6 +35,10 @@
       "default": 1,
       "minimum": 0
     },
+    "listOrder": {
+      "description": "The order the editors list toggles, variants, chains and colliders in (display only, see [`ListOrder`]).",
+      "$ref": "#/$defs/ListOrder"
+    },
     "name": {
       "description": "Avatar name: Unity folder `Assets/<app>/<name>`, package file names.",
       "type": "string",
@@ -373,6 +377,49 @@
           "const": "show"
         }
       ]
+    },
+    "ListOrder": {
+      "description": "The order the config editors list things in, as positions in the config's own lists (`toggles`, `variants`,\n`physbones.chains`, `physbones.colliders`). Display only: generation reads those lists in their stored order\n(which sets the menu order, component order...), so moving an entry in the editor changes nothing in the\npackages (doc/config.md, list order). An empty list is the stored order; positions out of range or repeated\nare skipped and entries not named follow in stored order, so a hand-edited list never fails to load.",
+      "type": "object",
+      "properties": {
+        "chains": {
+          "description": "Order of [`PhysBoneConfig::chains`].",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          }
+        },
+        "colliders": {
+          "description": "Order of [`PhysBoneConfig::colliders`].",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          }
+        },
+        "toggles": {
+          "description": "Order of [`AvatarConfig::toggles`].",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          }
+        },
+        "variants": {
+          "description": "Order of [`AvatarConfig::variants`] (the base avatar always comes first).",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "MeshClone": {
       "description": "A copy of a mesh exported next to the source, usually decimated, for variants.",

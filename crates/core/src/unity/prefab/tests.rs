@@ -897,6 +897,23 @@ fn a_quest_variant_sets_the_mobile_materials() {
     );
 }
 
+/// The editors' list order is display only (doc/config.md, list order): the prefabs don't change with it.
+#[test]
+fn the_list_order_changes_nothing() {
+    let c = config();
+    let mut moved = c.clone();
+    moved.list_order = crate::config::ListOrder {
+        toggles: vec![1, 0],
+        variants: vec![0],
+        chains: vec![1, 0],
+        colliders: vec![1, 0],
+    };
+    assert_eq!(
+        make(&derived(), &c).prefabs,
+        make(&derived(), &moved).prefabs
+    );
+}
+
 #[test]
 fn a_variant_that_changes_nothing_only_renames() {
     let mut c = config();

@@ -5,12 +5,12 @@
 
 use std::collections::BTreeSet;
 
-use avipack_core::config::{AvatarConfig, Platform, Toggle, ToggleAction};
+use avipack_core::config::{AvatarConfig, ListOrder, Platform, Toggle, ToggleAction};
 use eframe::egui::{self, RichText};
 
 use super::{
-    Ctx, Side, choice_dropdown, error_line, left_out, made_for, name_dropdown, seg_choice, split,
-    unique_name,
+    Ctx, Side, can_move, choice_dropdown, error_line, left_out, list_row, made_for, move_buttons,
+    name_dropdown, seg_choice, split, unique_name,
 };
 use crate::widgets::{self, Dropdown, MenuEntry, Section};
 
@@ -104,21 +104,29 @@ impl State {
             self.selected = config.toggles.len().saturating_sub(1);
         }
 
+        // The list in the user's order (display only: the menus follow `toggles`, doc/config.md, list order).
+        let order = ListOrder::resolve(&config.list_order.toggles, config.toggles.len());
         let mut pick = None;
         let mut add = false;
         let mut remove = false;
+        let mut move_down = None;
         split(ui, c, |ui, side| match side {
             Side::List => {
-                for (i, t) in config.toggles.iter().enumerate() {
+                for &i in &order {
+                    let t = &config.toggles[i];
                     let note = c.tr_args(
                         "config-toggle-actions",
                         &[("count", t.actions.len().to_string())],
                     );
-                    if widgets::list_item(ui, &t.label, &note, i == self.selected).clicked() {
+                    if list_row(ui, ("toggle", i), &t.label, &note, i == self.selected).clicked() {
                         pick = Some(i);
                     }
                 }
                 add = widgets::link(ui, true, c.tr("config-toggle-add")).clicked();
+                if order.len() > 1 {
+                    widgets::rule(ui);
+                    move_down = move_buttons(ui, c, can_move(&order, Some(self.selected)));
+                }
             }
             Side::Detail => match config.toggles.get_mut(self.selected) {
                 None => {
@@ -139,8 +147,13 @@ impl State {
                 }
             }
         }
+        if let Some(down) = move_down {
+            let len = config.toggles.len();
+            ListOrder::shift(&mut config.list_order.toggles, len, self.selected, down);
+        }
         if remove && self.selected < config.toggles.len() {
             config.toggles.remove(self.selected);
+            ListOrder::removed(&mut config.list_order.toggles, self.selected);
         }
         if let Some(i) = pick {
             self.selected = i;

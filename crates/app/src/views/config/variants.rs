@@ -10,10 +10,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use avipack_core::config::{AvatarConfig, Decimation, MeshClone, Platform, ToggleAction, Variant};
+use avipack_core::config::{
+    AvatarConfig, Decimation, ListOrder, MeshClone, Platform, ToggleAction, Variant,
+};
 use eframe::egui::{self, RichText};
 
-use super::{Ctx, Side, error_line, made_for, seg_choice, split, stale_list, unique_name};
+use super::{
+    Ctx, Side, can_move, error_line, list_row, made_for, move_buttons, seg_choice, split,
+    stale_list, unique_name,
+};
 use crate::widgets::{self, Section, Slider};
 
 /// Lowest share of triangles the UI offers.
@@ -305,35 +310,56 @@ impl State {
         if self.selected.is_some_and(|i| i >= config.variants.len()) {
             self.selected = None;
         }
+        // The variants in the user's order, after the Base (display only, doc/config.md, list order).
+        let order = ListOrder::resolve(&config.list_order.variants, config.variants.len());
         let mut pick = None;
         let mut add = false;
+        let mut move_down = None;
         split(ui, c, |ui, side| match side {
             Side::List => {
                 let note = format!("{} ▵", grouped(base_triangles(c, config)));
-                if widgets::list_item(ui, &c.tr("variant-base"), &note, self.selected.is_none())
-                    .clicked()
+                if list_row(
+                    ui,
+                    "base",
+                    &c.tr("variant-base"),
+                    &note,
+                    self.selected.is_none(),
+                )
+                .clicked()
                 {
                     pick = Some(None);
                 }
-                for (i, v) in config.variants.iter().enumerate() {
+                for &i in &order {
+                    let v = &config.variants[i];
                     let note = format!("{} ▵", grouped(variant_triangles(c, config, v)));
-                    if widgets::list_item(ui, &v.name, &note, self.selected == Some(i)).clicked() {
+                    if list_row(ui, ("variant", i), &v.name, &note, self.selected == Some(i))
+                        .clicked()
+                    {
                         pick = Some(Some(i));
                     }
                 }
                 add = widgets::link(ui, true, c.tr("config-variant-add")).clicked();
+                if order.len() > 1 {
+                    widgets::rule(ui);
+                    move_down = move_buttons(ui, c, can_move(&order, self.selected));
+                }
             }
             Side::Detail => match self.selected {
                 None => base_ui(ui, c, config),
                 Some(i) => {
                     if variant_ui(ui, c, config, i) {
                         config.variants.remove(i);
+                        ListOrder::removed(&mut config.list_order.variants, i);
                         remove_unused_copies(config);
                         self.selected = None;
                     }
                 }
             },
         });
+        if let (Some(down), Some(i)) = (move_down, self.selected) {
+            let len = config.variants.len();
+            ListOrder::shift(&mut config.list_order.variants, len, i, down);
+        }
         if let Some(p) = pick {
             self.selected = p;
         }
@@ -642,11 +668,16 @@ struct ToggleRow {
     built: [bool; 2],
 }
 
-/// The toggles a variant can set: toggles, then shape key toggles (sliders have a start value, not a state).
+/// The toggles a variant can set: toggles (in the toggles editor's order), then shape key toggles (sliders have
+/// a start value, not a state).
 fn toggle_rows(config: &AvatarConfig) -> Vec<ToggleRow> {
-    config
-        .all_toggles()
-        .into_iter()
+    let mut all = config.all_toggles();
+    // `all_toggles` starts with `toggles` in stored order.
+    let n = config.toggles.len().min(all.len());
+    let shown = ListOrder::resolve(&config.list_order.toggles, n);
+    let head: Vec<_> = shown.iter().map(|i| all[*i]).collect();
+    all.splice(..n, head);
+    all.into_iter()
         .filter(|t| t.default_on().is_some())
         .map(|t| ToggleRow {
             id: t.id(),

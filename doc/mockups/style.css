@@ -93,10 +93,12 @@ td.grp { color: var(--muted); padding-top: 8px; }
 
 /* split list + detail */
 .split { display: flex; gap: var(--gap); min-height: 0; flex: 1; }
-.list { width: 210px; flex: none; display: flex; flex-direction: column; gap: 2px; }
-.list .it { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: var(--r); cursor: pointer; }
+.list { width: 240px; flex: none; display: flex; flex-direction: column; gap: 2px; }
+.list .it { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: var(--r); cursor: pointer; }
 .list .it.cur { background: var(--accent-soft); }
-.list .it small { color: var(--muted); margin-left: auto; }
+/* the name is never cut (it wraps when it must); the note takes what is left and is elided */
+.list .it small { color: var(--muted); margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list .move { color: var(--muted); padding: 2px 8px; white-space: pre; cursor: pointer; }
 .detail { flex: 1; display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
 .grid { display: grid; grid-template-columns: max-content max-content; gap: 5px 12px; align-items: center; }
 .cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); }
