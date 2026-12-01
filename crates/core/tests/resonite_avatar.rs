@@ -280,6 +280,7 @@ fn armature(model: &glb::Model) -> Armature {
         })
         .collect();
     Armature {
+        added_bones: Default::default(),
         name: "Armature".into(),
         bones,
     }

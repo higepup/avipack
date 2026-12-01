@@ -84,6 +84,28 @@ inputs-spp-read = √ { $count ->
     [one] 1 texture set
    *[other] { $count } texture sets
 }
+inputs-additional = Additional models
+inputs-additional-hint = Clothing, hair or other pieces in model files of their own (.blend, FBX, glTF, GLB), used like the model's own meshes. "Follows the armature": rigged to bones named like the model's (clothing); bones the model lacks are added. "Attached to a bone": moves with one bone of the model (hair, props) and stays where it was modelled; its own bones are added below that bone. A name the model already uses gets the file's name added.
+inputs-pick-additional = Add models…
+inputs-additional-linked = Follows the armature
+inputs-additional-parented = Attached to a bone
+inputs-additional-bone = Bone
+inputs-additional-bone-auto = Automatic ({ $bone })
+inputs-additional-bone-auto-none = Automatic
+inputs-additional-bone-unknown = This bone is not in the model's armature: the automatic bone is used.
+inputs-additional-read = √ read · { $meshes ->
+    [one] 1 mesh
+   *[other] { $meshes } meshes
+}{ $bones ->
+    [0] {""}
+    [one] , 1 bone added
+   *[other] , { $bones } bones added
+}
+inputs-additional-renamed = · { $count ->
+    [one] 1 name changed
+   *[other] { $count } names changed
+}
+inputs-additional-renamed-hint = These names were already taken, so the file's name was added:
 inputs-texture-image = texture image
 inputs-texture-folder = folder
 derive-run-again = Read files again

@@ -4,7 +4,7 @@
 args: {"model": <absolute path>, "kind": "blend" | "fbx" | "gltf" | "glb"}
 
 A .blend is opened by the runner (on the command line); FBX / glTF / GLB are imported here on an empty scene.
-Nothing is ever saved. Returns {"model": ModelData, "warnings": [Warning, ...]} in the shape of the Rust types
+Nothing is ever saved. Returns {"model": ModelData, "warnings": [Warning, ...], "scene": <scene read>} in the shape of the Rust types
 (avipack_core::derived), camelCase.
 
 Picked for export: the main armature (the one deforming the most vertices, then the one with the most humanoid
@@ -208,4 +208,5 @@ def main(args):
         "model": {"kind": kind, "armature": armature, "meshes": out_meshes,
                   "materials": list(materials.values()), "skippedObjects": skipped},
         "warnings": warnings,
+        "scene": scene.name,
     }

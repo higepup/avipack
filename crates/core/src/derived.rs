@@ -43,6 +43,14 @@ pub struct DerivedData {
     /// Every exported mesh (clones included) with its counts after the modifiers and decimation, from the last
     /// generation (`avipack_core::generate`); empty until one ran.
     pub exported_meshes: Vec<ExportedMeshCount>,
+    /// Additional models (task 043, doc/generation.md, additional models), merged into [`Self::model`]: how each
+    /// was read and how its names map into the merged model. Empty without any (left out of the file).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub additional_models: Vec<AdditionalModel>,
+    /// The main model alone, as Blender read it, while additional models are merged into [`Self::model`] (an
+    /// unchanged main model is merged again without Blender). None without additional models.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub main_model: Option<ModelData>,
 }
 
 impl Default for DerivedData {
@@ -58,6 +66,8 @@ impl Default for DerivedData {
             unity_project: None,
             decimation: Vec::new(),
             exported_meshes: Vec::new(),
+            additional_models: Vec::new(),
+            main_model: None,
         }
     }
 }
@@ -148,6 +158,10 @@ pub struct Armature {
     pub name: String,
     /// Bones, parents before children (Blender's order).
     pub bones: Vec<Bone>,
+    /// Bones an additional model added to the main armature (task 043), each with that model's path. The humanoid
+    /// mapping leaves them out: the main model defines it. Empty for a model alone (left out of the file).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub added_bones: BTreeMap<String, String>,
 }
 
 /// One bone.
@@ -269,6 +283,56 @@ pub enum SkipReason {
     Helper,
     /// Camera, light, empty without children, or another non-mesh type.
     NotExportable,
+}
+
+/// How an additional model is attached to the main model (task 043).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum AttachMode {
+    /// Rigged to bones named like the main armature's (clothing): its meshes are bound to the main armature by
+    /// bone name; bones the main armature lacks are added to it.
+    #[default]
+    ArmatureLinked,
+    /// A rigid or separately rigged piece (hair) attached to one bone of the main armature, keeping its place; its
+    /// own bones, if any, are added below that bone.
+    Parented,
+}
+
+/// An additional model as the last derive merged it into the main model (task 043).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AdditionalModel {
+    /// The input's absolute path.
+    pub path: String,
+    /// How it is attached.
+    pub mode: AttachMode,
+    /// The bone the user chose for a parented model; none = automatic.
+    #[serde(default)]
+    pub bone: Option<String>,
+    /// The bone of the main armature it is attached to (parented, or linked without an armature of its own); none
+    /// when it is bound by bone names, or the main model has no armature.
+    #[serde(default)]
+    pub attached_to: Option<String>,
+    /// The scene Blender read (a `.blend`'s active scene), so the export takes the same objects.
+    #[serde(default)]
+    pub scene: Option<String>,
+    /// What Blender read from the file, with the file's own names.
+    pub data: ModelData,
+    /// The warnings of reading it (`warn-blender-*`), kept for an unchanged file.
+    #[serde(default)]
+    pub warnings: Vec<Warning>,
+    /// Mesh name in the file -> name in the merged model (the same unless it clashed).
+    #[serde(default)]
+    pub meshes: BTreeMap<String, String>,
+    /// Material name in the file -> name in the merged model.
+    #[serde(default)]
+    pub materials: BTreeMap<String, String>,
+    /// Bone name in the file -> bone of the main armature it becomes (a shared bone, or an added one).
+    #[serde(default)]
+    pub bones: BTreeMap<String, String>,
+    /// Bones of the file added to the main armature, by their name in the file, parents first.
+    #[serde(default)]
+    pub added_bones: Vec<String>,
 }
 
 // ---------------------------------------------------------------- textures

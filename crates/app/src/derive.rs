@@ -63,6 +63,15 @@ impl Deriver for CoreDeriver {
         let core_req = derive::Request {
             model: req.inputs.model.clone(),
             textures: req.inputs.textures.clone(),
+            additional_models: req
+                .inputs
+                .additional
+                .iter()
+                .map(|a| derive::AdditionalRequest {
+                    path: a.path.clone(),
+                    settings: a.settings.clone(),
+                })
+                .collect(),
             unity_project: req.inputs.unity_project.clone(),
             targets: req.targets,
             avatar_name: req.avatar_name.clone(),
@@ -195,6 +204,7 @@ impl Deriver for StubDeriver {
                     path: path.clone(),
                     kind: avipack_core::storage::InputKind::Directory,
                     hash: String::new(),
+                    additional_model: None,
                 }));
                 continue;
             }
@@ -202,13 +212,19 @@ impl Deriver for StubDeriver {
                 Some(0.0),
                 Message::new("derive-step-hashing").arg("file", file_name(path)),
             );
-            let record = InputRecord::from_path(path).map_err(|e| {
+            let mut record = InputRecord::from_path(path).map_err(|e| {
                 JobError::Failed(
                     Message::new("derive-error-input")
                         .arg("file", path.display().to_string())
                         .arg("detail", e.to_string()),
                 )
             })?;
+            record.additional_model = req
+                .inputs
+                .additional
+                .iter()
+                .find(|a| a.path == *path)
+                .map(|a| a.settings.clone());
             inputs.upsert(record);
         }
         for i in 0..20 {
@@ -294,14 +310,93 @@ impl Deriver for StubDeriver {
                 }
             }
         }
-        Ok(DeriveResult {
-            derived: DerivedData {
-                warnings,
-                ..sample_derived()
-            },
-            inputs,
-        })
+        let mut derived = DerivedData {
+            warnings,
+            ..sample_derived()
+        };
+        stub_additional(&req.inputs, &inputs, &mut derived);
+        Ok(DeriveResult { derived, inputs })
     }
+}
+
+/// The stub's additional models: each file `<stem>.<ext>` is one mesh `<stem>` with the material `<stem>Mat`; a
+/// linked one brings a bone `<stem>_Bone` below Hips. Merged by the real rule (`model::additional::merge`).
+#[cfg(test)]
+fn stub_additional(set: &InputSet, records: &Inputs, derived: &mut DerivedData) {
+    use avipack_core::derived::{
+        AdditionalModel, Armature, AttachMode, Bone, Material, Mesh, ModelData, ModelKind,
+        RenderMethod,
+    };
+    if set.additional.is_empty() {
+        return;
+    }
+    let main = derived.model.clone().expect("the sample has a model");
+    let mut models: Vec<AdditionalModel> = set
+        .additional
+        .iter()
+        .filter(|a| records.get(&a.path).is_some())
+        .map(|a| {
+            let stem = a
+                .path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let linked = a.settings.mode == AttachMode::ArmatureLinked;
+            let armature = linked.then(|| Armature {
+                name: "Armature".into(),
+                bones: vec![
+                    Bone {
+                        name: "Hips".into(),
+                        parent: None,
+                        head: [0.0; 3],
+                    },
+                    Bone {
+                        name: format!("{stem}_Bone"),
+                        parent: Some("Hips".into()),
+                        head: [0.0; 3],
+                    },
+                ],
+                added_bones: Default::default(),
+            });
+            AdditionalModel {
+                path: a.path.to_string_lossy().into_owned(),
+                mode: a.settings.mode,
+                bone: a.settings.bone.clone(),
+                attached_to: None,
+                scene: None,
+                data: ModelData {
+                    kind: ModelKind::Fbx,
+                    armature,
+                    meshes: vec![Mesh {
+                        name: stem.clone(),
+                        parent: None,
+                        hidden: false,
+                        material_slots: vec![Some(format!("{stem}Mat"))],
+                        shape_keys: Vec::new(),
+                        uv_layers: vec!["UVMap".into()],
+                        vertices: 300,
+                        triangles: 500,
+                    }],
+                    materials: vec![Material {
+                        name: format!("{stem}Mat"),
+                        double_sided: false,
+                        render_method: RenderMethod::Unknown,
+                    }],
+                    skipped_objects: Vec::new(),
+                },
+                warnings: Vec::new(),
+                meshes: Default::default(),
+                materials: Default::default(),
+                bones: Default::default(),
+                added_bones: Vec::new(),
+            }
+        })
+        .collect();
+    let (merged, warnings) = avipack_core::model::additional::merge(&main, &mut models);
+    derived.warnings.extend(warnings);
+    derived.model = Some(merged);
+    derived.main_model = Some(main);
+    derived.additional_models = models;
 }
 
 /// A small avatar for the UI tests: two meshes with materials, shape keys in sections and an armature.
@@ -443,6 +538,7 @@ mod tests {
             .chain(avipack_core::derive::WARNING_CODES)
             .chain(avipack_core::model::export::WARNING_CODES)
             .chain(avipack_core::model::uv_discard::WARNING_CODES)
+            .chain(avipack_core::model::additional::WARNING_CODES)
             .chain(avipack_core::painter::codes::ALL)
             .chain(avipack_core::textures::assign::codes::ALL)
             .chain(avipack_core::textures::repack::codes::ALL)

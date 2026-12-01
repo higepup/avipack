@@ -889,6 +889,119 @@ fn texture_inputs_show_thumbnails() {
     snapshot(&mut h, "thumbnails");
 }
 
+/// Task 043: additional models in the Inputs tab (mode, bone, remove), read and merged, then listed with the
+/// model's meshes in Meshes & variants.
+#[test]
+fn additional_models_are_added_attached_and_listed() {
+    use avipack_core::derived::AttachMode;
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    // file dialogs can't be driven: "Add models…" hands its files to add_inputs like this
+    let jacket = dir.path().join("Jacket.fbx");
+    let body = dir.path().join("Body.glb");
+    std::fs::write(&jacket, b"j").unwrap();
+    std::fs::write(&body, b"b").unwrap();
+    h.state_mut().state.add_inputs(
+        Some(crate::inputs::Role::AdditionalModel),
+        vec![jacket.clone(), body.clone()],
+    );
+    tab(&mut h, "Inputs");
+    assert!(h.query_by_label("Add models…").is_some());
+    assert!(h.query_by_label("Jacket.fbx").is_some());
+    assert_eq!(
+        h.query_all(by().label("Follows the armature").role(Role::RadioButton))
+            .count(),
+        2
+    );
+    assert!(h.state().state.project.as_ref().unwrap().needs_derive);
+
+    // the second one is attached to a bone: automatic is the head, the user picks Spine
+    choose(&mut h, "Attached to a bone", 1);
+    let settings = |h: &Harness<'_, AvipackApp>, i: usize| {
+        h.state().state.project.as_ref().unwrap().inputs.additional[i]
+            .settings
+            .clone()
+    };
+    assert_eq!(settings(&h, 1).mode, AttachMode::Parented);
+    assert_eq!(settings(&h, 0).mode, AttachMode::ArmatureLinked);
+    pick(&mut h, "Automatic (Head)", "Spine");
+    assert_eq!(settings(&h, 1).bone.as_deref(), Some("Spine"));
+    snapshot(&mut h, "additional-models-inputs");
+
+    // read: merged, the clashing Body renamed, shown on the row
+    read_inputs(&mut h);
+    tab(&mut h, "Inputs");
+    let open = h.state().state.project.as_ref().unwrap();
+    let derived = open.derived.as_ref().unwrap();
+    let meshes: Vec<&str> = derived
+        .model
+        .as_ref()
+        .unwrap()
+        .meshes
+        .iter()
+        .map(|m| m.name.as_str())
+        .collect();
+    assert_eq!(meshes, ["Body", "Hair", "Jacket", "Body_Body"]);
+    assert_eq!(
+        derived.additional_models[1].attached_to.as_deref(),
+        Some("Spine")
+    );
+    assert!(h.query_by_label("· 1 name changed").is_some());
+    assert!(
+        h.query_by_label_contains("4 meshes").is_none(),
+        "the model's row counts its own meshes"
+    );
+    assert!(h.query_by_label_contains("1 bone added").is_some());
+    // saved in inputs.json with the settings
+    let records = open.project.read_inputs().unwrap();
+    let rec = records.get(&body).unwrap();
+    assert_eq!(
+        rec.additional_model.as_ref().unwrap().bone.as_deref(),
+        Some("Spine")
+    );
+    snapshot(&mut h, "additional-models-read");
+
+    // Meshes & variants lists them with the model's meshes, saying where they come from
+    setup(&mut h, "Meshes & variants");
+    assert!(h.query_by_label("Body_Body").is_some());
+    assert!(h.query_by_label("Jacket").is_some());
+    assert!(h.query_by_label("Body.glb").is_some());
+    snapshot(&mut h, "additional-models-meshes");
+
+    // back to automatic, then switching the mode marks the inputs as changed, also after reopening
+    tab(&mut h, "Inputs");
+    pick(&mut h, "Spine", "Automatic (Head)");
+    assert_eq!(settings(&h, 1).bone, None);
+    read_inputs(&mut h);
+    assert!(!h.state().state.project.as_ref().unwrap().needs_derive);
+    tab(&mut h, "Inputs");
+    choose(&mut h, "Attached to a bone", 0);
+    let id = h
+        .state()
+        .state
+        .project
+        .as_ref()
+        .unwrap()
+        .project
+        .id()
+        .clone();
+    h.state_mut().state.close_project();
+    h.state_mut().state.open_project(&id);
+    h.run_steps(2);
+    assert!(
+        h.state().state.project.as_ref().unwrap().needs_derive,
+        "the derived data was merged with the old mode"
+    );
+
+    // removing one (the model's Remove comes first)
+    tab(&mut h, "Inputs");
+    click_nth(&mut h, Role::Button, "Remove", 1);
+    let open = h.state().state.project.as_ref().unwrap();
+    assert_eq!(open.inputs.additional.len(), 1);
+    assert_eq!(open.inputs.additional[0].path, body);
+}
+
 fn unity_project(dir: &Path, name: &str) -> PathBuf {
     let p = dir.join(name);
     std::fs::create_dir_all(p.join("Assets")).unwrap();

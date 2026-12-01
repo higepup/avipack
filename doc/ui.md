@@ -259,6 +259,19 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
     - the Resonite menu items in the variant boxes come from the writer (023); the performance rank uses the
       exported triangle counts once a build ran
 
+### built (task 043)
+- **inputs**: an "Additional models" box between the model and the textures (optional, ⓘ explains both modes and
+  the renaming). Per file: the type mark, the name, what was read (`√ read · 2 meshes, 2 bones added`, the model's
+  own row counts the main model only) and `· n names changed` in the warning colour with the old -> new names on
+  hover, the remove `✕`; under it the mode as joined choices `[ Follows the armature │ Attached to a bone ]` and,
+  when attached, `Bone [ Automatic (Head) ▾ ]` over the main armature's bones (not the added ones; a bone that is gone
+  is shown in the warning colour). "Add models…" opens the file dialog (several files at once). Changing a mode or
+  bone marks the inputs as changed ("Read files again"; it needs no Blender run), also when the project is opened
+  again
+- **meshes & variants**: a mesh from an additional model has its file name next to it (muted), with "From the
+  additional model … , where it is called …" on hover when it was renamed
+- the warnings of the merge go to the drawer; they have no badge (they are fixed in the Inputs tab, which has none)
+
 ### built (task 030)
 - **updates** (doc/distribution.md, updates): Settings › Updates has "Check for updates on start" and "Check now"
   (as in the settings mockup), this version, and what the last check said on its own wrapped line (a muted note when

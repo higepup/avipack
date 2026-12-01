@@ -72,6 +72,7 @@ fn rig(extra: &[(&str, &str)]) -> Armature {
         bones.push(bone(n, Some(p), [0.0, 0.0, 1.5]));
     }
     Armature {
+        added_bones: Default::default(),
         name: "Armature".into(),
         bones,
     }
@@ -340,6 +341,7 @@ fn blender_default_names_are_unassigned() {
         "Avi",
         &derived(model(
             Some(Armature {
+                added_bones: Default::default(),
                 name: "Armature".into(),
                 bones: vec![
                     bone("Bone", None, [0.0; 3]),
