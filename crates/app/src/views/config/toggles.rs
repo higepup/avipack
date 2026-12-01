@@ -305,14 +305,49 @@ fn toggle_ui(
     c.gap(ui);
     Section::new(c.tr("config-actions"))
         .tip(c.tr("config-actions-hint"))
-        .show(ui, |ui| actions_ui(ui, c, toggle, meshes, materials));
+        .show(ui, |ui| {
+            actions_ui(ui, c, toggle, labels, meshes, materials)
+        });
     delete
+}
+
+/// Whether `label` is one a new toggle gets: `base` (the default label), or `base` numbered by `unique_name`
+/// (`Toggle 2`, `Toggle 3`, ...). Any other label was typed by the user.
+fn is_default_label(label: &str, base: &str) -> bool {
+    if label == base {
+        return true;
+    }
+    label
+        .strip_prefix(base)
+        .and_then(|rest| rest.strip_prefix(' '))
+        .is_some_and(|n| {
+            !n.is_empty()
+                && n.bytes().all(|b| b.is_ascii_digit())
+                && !n.starts_with('0')
+                && n != "1"
+        })
+}
+
+/// The label a toggle gets when the user picks `target` (a mesh or shape key name) for one of its actions:
+/// the target's name, numbered if another toggle has it, while the label is still the default one; `None`
+/// keeps the label (one the user typed, or no target).
+fn label_from_target(
+    label: &str,
+    base: &str,
+    target: &str,
+    taken: impl Fn(&str) -> bool,
+) -> Option<String> {
+    if target.is_empty() || !is_default_label(label, base) {
+        return None;
+    }
+    Some(unique_name(target, |n| n != label && taken(n)))
 }
 
 fn actions_ui(
     ui: &mut egui::Ui,
     c: &Ctx,
     toggle: &mut Toggle,
+    labels: &[String],
     meshes: &[String],
     materials: &[String],
 ) {
@@ -320,6 +355,8 @@ fn actions_ui(
         ui.colored_label(c.palette.warning, c.tr("config-actions-none"));
     }
     let mut remove = None;
+    // The mesh or shape key the user just picked: a toggle with the default label is named after it.
+    let mut picked: Option<String> = None;
     let models = c.mesh_names();
     let w = c.metrics.dropdown_width;
     for (i, action) in toggle.actions.iter_mut().enumerate() {
@@ -331,7 +368,9 @@ fn actions_ui(
                 }
                 match action {
                     ToggleAction::Mesh { mesh, on } => {
-                        name_dropdown(ui, c, "mesh", mesh, meshes, w);
+                        if name_dropdown(ui, c, "mesh", mesh, meshes, w) {
+                            picked = Some(mesh.clone());
+                        }
                         widgets::checkbox(ui, on, c.tr("config-action-mesh-on"))
                             .on_hover_text(c.tr("config-action-mesh-on-hint"));
                     }
@@ -345,7 +384,9 @@ fn actions_ui(
                         if name_dropdown(ui, c, "mesh", mesh, &models, w) {
                             key.clear();
                         }
-                        name_dropdown(ui, c, "key", key, &c.shape_key_names(mesh), w);
+                        if name_dropdown(ui, c, "key", key, &c.shape_key_names(mesh), w) {
+                            picked = Some(key.clone());
+                        }
                         widgets::unit_slider(ui, off_value, c.tr("config-off"));
                         widgets::unit_slider(ui, on_value, c.tr("config-on"));
                         if c.unity() {
@@ -374,6 +415,16 @@ fn actions_ui(
     }
     if let Some(i) = remove {
         toggle.actions.remove(i);
+    }
+    if let Some(label) = picked.and_then(|target| {
+        label_from_target(
+            &toggle.label,
+            &c.tr("config-toggle-default-label"),
+            &target,
+            |n| labels.iter().any(|l| l == n),
+        )
+    }) {
+        toggle.label = label;
     }
     if widgets::link(ui, true, c.tr("config-action-add")).clicked() {
         let mesh = meshes.first().cloned().unwrap_or_default();
@@ -405,4 +456,58 @@ fn slot_dropdown(ui: &mut egui::Ui, c: &Ctx, mesh: &str, slot: &mut u32) {
     Dropdown::new("slot", text(*slot as usize))
         .width(c.metrics.dropdown_width)
         .show(ui, slot, &entries);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_labels_are_the_base_and_its_numbers() {
+        for l in ["Toggle", "Toggle 2", "Toggle 10"] {
+            assert!(is_default_label(l, "Toggle"), "{l}");
+        }
+        for l in [
+            "Jacket",
+            "Toggle 1",
+            "Toggle 0",
+            "Toggle 02",
+            "Toggle +2",
+            "Toggle x",
+            "Toggle ",
+            "Toggle2",
+            "Toggles",
+            "toggle",
+            " Toggle",
+        ] {
+            assert!(!is_default_label(l, "Toggle"), "{l}");
+        }
+    }
+
+    #[test]
+    fn a_default_label_takes_the_target_name() {
+        let none = |_: &str| false;
+        assert_eq!(
+            label_from_target("Toggle", "Toggle", "Smile", none).as_deref(),
+            Some("Smile")
+        );
+        assert_eq!(
+            label_from_target("Toggle 3", "Toggle", "Hair", none).as_deref(),
+            Some("Hair")
+        );
+        // A label the user typed, or no target, is kept.
+        assert_eq!(label_from_target("Jacket", "Toggle", "Smile", none), None);
+        assert_eq!(label_from_target("Toggle", "Toggle", "", none), None);
+        // Another toggle has the name: numbered like a new toggle.
+        let taken = ["Toggle".to_owned(), "Smile".to_owned()];
+        assert_eq!(
+            label_from_target("Toggle", "Toggle", "Smile", |n| taken
+                .iter()
+                .any(|t| t == n))
+            .as_deref(),
+            Some("Smile 2")
+        );
+        // A toggle already named after the target by an earlier pick is not a default label any more.
+        assert_eq!(label_from_target("Smile", "Toggle", "Blink", none), None);
+    }
 }
