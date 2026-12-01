@@ -7,7 +7,9 @@ scene. Each spec (export.py's args["additional"]):
   {"path", "kind", "scene" (a .blend's scene derive read), "mode": "armatureLinked" | "parented",
    "armature": <its armature's name in the file> | null, "attachedTo": <main bone> | null,
    "meshes": {<name in the file>: <merged name>} (only the meshes the export keeps),
-   "materials": {<name in the file>: <merged name>}, "bones": {<name in the file>: <merged name>},
+   "materials": {<name in the file>: <merged name>},
+   "bones": {<name in the file>: <merged name>} (a shared bone matched by name or through the humanoid mapping,
+            `J_Bip_C_Hips` -> `Hips` (task 044), or an added bone),
    "addedBones": [[<name in the file>, <merged name>, <merged parent> | null], ...] (parents first)}
 
 load_all() brings every file into the open scene (FBX / glTF through the importers, a .blend by appending the
@@ -18,7 +20,7 @@ file get `avipack_extra_<n>_<name>`, its armature `avipack_extra_<n>`.
 
 bind() runs inside export.py's normalise, after every transform is baked: the added bones go into the main
 armature (edit mode; head, tail, roll and deform flag of the file's bone), the meshes' vertex groups take the
-merged bone names, and each mesh is skinned to the main armature: a mesh the file's armature deforms keeps its
+merged bone names (a group already holding that name gets the weights added), and each mesh is skinned to the main armature: a mesh the file's armature deforms keeps its
 weights (armature modifier pointed at the main armature), a mesh held by one of its bones gets that bone with full
 weight, any other mesh of a parented model gets the bone it is attached to with full weight. The file's armature
 is removed afterwards.
@@ -181,6 +183,16 @@ def full_weight(o, bone, arm):
     o.modifiers.new("Armature", "ARMATURE").object = arm
 
 
+def merge_group(o, src, dst):
+    """Adds the weights of vertex group `src` to `dst` and removes `src` (a group already named like the bone the
+    merge matched, e.g. a leftover group without a bone of its own)."""
+    for v in o.data.vertices:
+        for g in v.groups:
+            if g.group == src.index and g.weight > 0.0:
+                dst.add([v.index], g.weight, "ADD")
+    o.vertex_groups.remove(src)
+
+
 def bind(arm, loaded, bindings):
     """Skins every additional mesh to the main armature and removes the files' armatures."""
     add_bones(arm, loaded)
@@ -193,7 +205,12 @@ def bind(arm, loaded, bindings):
             for g in groups:
                 g.name = f"{HOLD}{g.name}"
             for g in groups:
-                g.name = renames[g.name[len(HOLD):]]
+                target = renames[g.name[len(HOLD):]]
+                other = o.vertex_groups.get(target)
+                if other is not None and other != g:
+                    merge_group(o, g, other)
+                else:
+                    g.name = target
             kind, bone = bindings.get(name, ("rigid", None))
             for m in list(o.modifiers):
                 if m.type == "ARMATURE" and (m.object is None or m.object == xarm):

@@ -90,10 +90,24 @@ of the avatar. Code: `avipack_core::model::additional` (`merge`, pure Rust), `sc
   model's, then `bind` adds the bones to the main armature in edit mode, renames the meshes' vertex groups to the merged
   bone names, points their armature modifiers at the main armature (or gives full weight to a bone) and removes the
   files' armatures. Decimation, the UV discard layer, the FBX / GLB and the re-import check then see one model
-- not done: matching bones whose names differ (a bone name map), fitting a piece made for another body, dropping a
-  file as an additional model (a dropped model replaces the main one; additional models are added with "Add models…")
-- test: `crates/core/tests/blender_additional.rs` (the test humanoid, a clothing FBX with two skirt bones and a
-  clashing `Hat`, a hair `.blend` with its own rotated rig and a bone-parented clip: the merge, the default rules, the
+- **bones named differently** (task 044, `model::additional::match_bones`): for a piece that follows the armature,
+  bones are matched **by name first**; each bone left over is then matched **through the humanoid mapping**: both
+  the main armature and the piece's armature go through the same name rules as the Unity humanoid
+  (`unity::meta::humanoid_bones`, the bones that map even when the rig as a whole doesn't, so a shirt's partial rig
+  counts), and a piece bone and a main bone that map to the same human bone (or finger metacarpal) are one bone
+  (`J_Bip_C_Hips`, `Hips` and `pelvis` are all the hips). A main bone is matched at most once: one already taken by
+  a same-named bone is not matched again, and there is no guessing beyond the mapping (no positions, no fuzzy
+  names). The pairs are in `additionalModels[].humanoidBones` (and in `bones` like a name match); one
+  `warn-additional-bones-humanoid` (info) lists them. A piece bone the humanoid mapping recognises but that finds no
+  partner (the main rig has no such bone, e.g. toes, or it is taken) is added like any other unmatched bone, with
+  `warn-additional-bones-unmatched` (warning: it only moves with the bones above it). Offsets are checked for the
+  humanoid pairs too. A parented piece never matches (its bones are always added). The export needs nothing new:
+  `bind` already renames the vertex groups through `bones` (`J_Bip_C_Chest` -> `Chest`); a group already named like
+  the target gets the weights added. Decided over a user-edited bone map: the humanoid names cover the common rigs
+  (VRM, Mixamo, Unreal, Rigify, MMD), and a map can still be added later on top
+- not done: a user-edited bone map, fitting a piece made for another body, dropping a file as an additional model (a dropped model replaces the main one; additional models are added with "Add models…")
+- test: `crates/core/tests/blender_additional.rs` (the test humanoid, a clothing FBX with two skirt bones, a
+  VRM-named `J_Bip_C_Chest` matched to `Chest` through the humanoid mapping and a clashing `Hat`, a hair `.blend` with its own rotated rig and a bone-parented clip: the merge, the default rules, the
   export's weights, bones and bounds, both packages, the inputs untouched, a mode change merged without Blender)
 
 ## generation (task 026)

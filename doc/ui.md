@@ -299,6 +299,14 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   additional model … , where it is called …" on hover when it was renamed
 - the warnings of the merge go to the drawer; they have no badge (they are fixed in the Inputs tab, which has none)
 
+### built (task 044)
+- **inputs, additional models**: the read line counts the shared bones too (`√ read · 1 mesh, 30 bones matched, 2
+  bones added`); when some were matched through the humanoid rig, a muted `· n through the humanoid rig` follows, with
+  the file -> model bone pairs on hover (`J_Bip_C_Hips → Hips`). Those pairs are not "names changed" (that stays for
+  clashes). What could not be matched stays as before (`bones added`); a humanoid bone without a partner is also a
+  warning in the drawer (`warn-additional-bones-unmatched`), the pairs an info (`warn-additional-bones-humanoid`). The
+  ⓘ of the section says bones are found by name, else through the humanoid rig
+
 ### built (task 030)
 - **updates** (doc/distribution.md, updates): Settings › Updates has "Check for updates on start" and "Check now"
   (as in the settings mockup), this version, and what the last check said on its own wrapped line (a muted note when

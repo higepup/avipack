@@ -45,7 +45,9 @@ warn-additional-renamed = { $kind ->
        *[bone] The bone
     } { $from } of { $model } is called { $to } here: its name was already taken.
 warn-additional-bones-added = { $model } adds { $count } bones the main armature doesn't have: { $bones }.
-warn-additional-bones-offset = { $count } bones of { $model } sit more than 1 cm away from the main armature's bones of the same name ({ $bones }): it may have been made for another body and not line up.
+warn-additional-bones-offset = { $count } bones of { $model } sit more than 1 cm away from the main armature's bones they were matched to ({ $bones }): it may have been made for another body and not line up.
+warn-additional-bones-humanoid = { $count } bones of { $model } are named differently from the main armature's and were matched through the humanoid rig: { $bones }.
+warn-additional-bones-unmatched = { $count } bones of { $model } look like humanoid bones but match no bone of the main armature, so they are added as new bones and only move with the bones above them: { $bones }.
 warn-additional-no-armature = { $model } has no armature, so it can't follow the main armature by bone names: it is attached to the bone { $bone } instead.
 warn-additional-bone-unknown = The bone { $bone } chosen for { $model } is not in the main armature; it is attached to { $used } instead.
 warn-additional-main-no-armature = The main model has no armature, so { $model } is added without bones.
