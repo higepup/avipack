@@ -150,6 +150,23 @@ config-unused-files-hint = Texture files no material uses. Use one for a materia
 config-unused-file = not used by any material
 config-unused-no-role = (what it is for is unknown)
 config-use-for = Use for…
+config-texture-single-files = Single files
+config-texture-role-unknown = use unknown
+
+## right-click menus of textures, texture sets and materials (doc/ui.md, textures: right-click menus)
+texture-menu-hint = Right-click (or Shift+F10) to assign
+texture-menu-back = ◂ Back
+texture-menu-use-file = Use { $name } for
+texture-menu-use-set = Use set { $name } for
+texture-menu-file-as = { $file } for { $material } as
+texture-menu-which-map = Which map of { $material }
+texture-menu-which-file = { $material } · { $role }: which file
+texture-menu-sets = Texture sets
+texture-menu-more = More
+texture-menu-other-material = Another material…
+texture-menu-other-file = Another file as { $role }…
+texture-menu-no-textures = No textures
+texture-menu-set-map = Set a single map…
 config-advanced = Advanced
 config-shader = Shader
 

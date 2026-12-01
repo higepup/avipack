@@ -247,12 +247,25 @@ pub fn show(
     palette: &crate::theme::Palette,
     i18n: &avipack_i18n::Localizer,
 ) -> egui::Response {
+    show_sense(ui, thumbs, path, size, palette, i18n, egui::Sense::hover())
+}
+
+/// [`show`] sensing `sense`: `Sense::click()` makes the preview focusable, for a context menu.
+pub fn show_sense(
+    ui: &mut egui::Ui,
+    thumbs: &Thumbnails,
+    path: &Path,
+    size: f32,
+    palette: &crate::theme::Palette,
+    i18n: &avipack_i18n::Localizer,
+    sense: egui::Sense,
+) -> egui::Response {
     let edge = (size * ui.ctx().pixels_per_point()).round().max(1.0) as u32;
     let side = egui::vec2(size, size);
     let name = path.display().to_string();
     match thumbs.get(ui.ctx(), path, edge) {
         Thumb::Ready(tex) => {
-            let (rect, response) = ui.allocate_exact_size(side, egui::Sense::hover());
+            let (rect, response) = ui.allocate_exact_size(side, sense);
             checkerboard(ui.painter(), rect, palette.checker);
             egui::Image::new(&tex)
                 .fit_to_exact_size(side)
@@ -263,7 +276,7 @@ pub fn show(
             response.on_hover_text(name)
         }
         Thumb::Loading => {
-            let (rect, response) = ui.allocate_exact_size(side, egui::Sense::hover());
+            let (rect, response) = ui.allocate_exact_size(side, sense);
             checkerboard(ui.painter(), rect, palette.checker);
             response.on_hover_text(i18n.tr("thumbnail-loading"))
         }
@@ -273,7 +286,7 @@ pub fn show(
             args.set("detail", e);
             let text = i18n.tr_args("thumbnail-error", &args);
             // A crossed-out box (drawn, so it needs no icon font).
-            let (rect, response) = ui.allocate_exact_size(side, egui::Sense::hover());
+            let (rect, response) = ui.allocate_exact_size(side, sense);
             let r = rect.shrink(size * 0.15);
             let stroke = egui::Stroke::new((size * 0.06).max(1.0), palette.error);
             let p = ui.painter();

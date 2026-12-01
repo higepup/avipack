@@ -100,7 +100,8 @@ The UI is split so the layout and the look can be redone later without touching 
   `AppState::fill_config_from_defaults` runs the default rules. Editors get a `Ctx` (translations, palette, metrics,
   derived data, targets) and share small helpers (`name_dropdown` over derived names, `choice_dropdown` and
   `seg_choice` over enum values with Fluent keys from `labels.rs`, `made_for`, `split` for a list / detail part, `list_row` / `move_buttons` / `can_move` for its rows in the
-  user's order). Every field is labelled for accessibility (`labelled_by`), which the kittest
+  user's order). `texture_menu` is the right-click / Shift+F10 menu of textures, sets and materials (also used by
+  the Inputs tab through `config::input_texture_menu`); it writes through `textures`' own write functions. Every field is labelled for accessibility (`labelled_by`), which the kittest
   accessibility check needs and the tests use to find fields.
 - `thumbnails.rs`: texture previews. `Thumbnails::get` never blocks: it queues the file for a few worker threads
   (newest request first) and answers `Loading` until the decoded image is turned into an egui texture; cached per

@@ -681,9 +681,7 @@ impl<'a> Dropdown<'a> {
                             match e {
                                 MenuEntry::Group(t) => {
                                     if needle.is_empty() {
-                                        ui.label(
-                                            RichText::new(t.to_uppercase()).small().color(p.muted),
-                                        );
+                                        menu_heading(ui, t);
                                     }
                                 }
                                 MenuEntry::Item {
@@ -724,8 +722,15 @@ impl<'a> Dropdown<'a> {
     }
 }
 
-/// A row of a dropdown menu: `▸ text   note`, inverse when selected.
-fn menu_row(
+/// A small heading over the next rows of a menu (also a dropdown's group heading).
+pub fn menu_heading(ui: &mut Ui, text: &str) -> Response {
+    let p = theme::palette(ui);
+    ui.label(RichText::new(text.to_uppercase()).small().color(p.muted))
+}
+
+/// A row of a dropdown or context menu: `▸ text   note`, inverse when selected, outlined while it has the
+/// keyboard focus. The note is also the row's description for screen readers.
+pub fn menu_row(
     ui: &mut Ui,
     p: &Palette,
     text: &str,
@@ -752,8 +757,13 @@ fn menu_row(
     };
     let (rect, response) = ui.allocate_exact_size(vec2(width, row_height(ui) - 2.0), sense);
     response.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, enabled, selected, text));
+    if let Some(n) = note {
+        ui.ctx().accesskit_node_builder(response.id, |b| {
+            b.set_description(n.to_owned());
+        });
+    }
     if ui.is_rect_visible(rect) {
-        let hovered = enabled && response.hovered();
+        let hovered = enabled && (response.hovered() || response.has_focus());
         let (fg, muted) = if selected {
             ui.painter().rect_filled(rect, 0.0, p.accent);
             (p.on_accent, p.on_accent.gamma_multiply(0.8))
@@ -786,6 +796,10 @@ fn menu_row(
                 g,
                 muted,
             );
+        }
+        if response.has_focus() {
+            ui.painter()
+                .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
         }
     }
     match disabled {

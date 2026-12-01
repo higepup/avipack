@@ -218,6 +218,33 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - **textures**: a material's "Chosen" starts from the set that was found; "Single maps (n)…" opens its maps editor in
   the table. Unused files are the loose texture files no material uses (with "Use for…" when their role is known).
   VRChat max size: 512 / 1024 / 2048 / 4096 as joined choices plus a dropdown with every Unity size
+
+### built (task 042): textures by right-click
+- **right-click menus** (`views/config/texture_menu.rs`): a texture is assigned by right-clicking it. Targets: a
+  material's name (mode Automatic / No textures, its texture sets, the loose files, "Set a single map…"), a
+  material's map thumbnails in the table and in its single maps ("<file> for <material> as" the roles, "Another
+  material…", "Another file as <role>…"), the set named by an automatic match ("Use set <set> for" the materials),
+  the unused files' thumbnails and names, and on the Inputs tab each texture input (an image: the file; a `.spp`:
+  its texture sets; a folder: the sets and loose files read from it; only once the inputs are read). The menu asks
+  for what is missing one step at a time (material, then role, or role, then file) in the same popup, with
+  "◂ Back"; it is measured again on each step. Rows are the dropdown's rows (`widgets::menu_row`): the current
+  choice in inverse video (a file's own role, the role a map is shown for, the material's mode or set), notes on the
+  right (the file each role of the material uses now, a material's current set)
+- **keyboard and screen readers**: every target is focusable (outlined while focused); the menu key or Shift+F10
+  opens the menu under the target with the focus on the current choice (else the first row); ↑ / ↓ / Tab move,
+  Enter picks, Escape closes, and the focus goes back to the target. Targets carry "Right-click (or Shift+F10) to
+  assign" on hover and as their accessibility description; a menu row's note is its description
+- **one write path**: a pick writes what the controls write, through the same functions (`textures::choose_mode`,
+  `use_set`, `use_map`): a set or a map on a material that is not Chosen first makes it Chosen as the choice does
+  (starting from the set that was found), then sets the set / adds the map. "Use for…" on an unused file goes the
+  same way (it used to leave the set empty). A map set from a menu opens that material's single maps, so the
+  controls show it at once. The UI tests compare the saved config with what the dropdowns save
+- **every loaded texture in the source dropdown** (fixed 2026-12-01): a Chosen material's source dropdown listed only
+  texture sets, so loose files the ingest could not group (no role suffix it knows, e.g. `body_2D_View.png`,
+  `Mane_..._BaseMap_sRGB.png`) were only reachable from a single map's file dropdown. The dropdown (and the material's
+  right-click menu) now ends with "Single files": every loose file with the role its name suggests ("use unknown"
+  when none). A file is not a set, so picking one adds it as a single map (its role, base colour when unknown) and
+  opens the single maps to change the role; the grouping itself is unchanged (generation.md, image gathering)
 - **validation**: per variant the meshes (Off ones left out), and per platform: VRChat rank (PC; "Rank (Quest)" with
   the mobile limits for a Quest variant), triangles, material
   slots, PhysBone components (as the rank counts them: copies that are off count too), toggles built for it;

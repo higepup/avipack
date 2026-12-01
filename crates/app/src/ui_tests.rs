@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 
 use avipack_core::config::{
     AvatarConfig, ChainOrigin, Decimation, Eyelid, FaceExpression, FirstPerson, Platform,
-    ResoniteShader, ShapeKeyPurpose, Targets, ToggleAction, Viseme,
+    ResoniteShader, ShapeKeyPurpose, Targets, TextureAssignment, ToggleAction, Viseme,
 };
+use avipack_core::derived::TextureRole;
 use avipack_core::storage::{Folders, Storage};
 use eframe::egui;
 use eframe::egui::accesskit::Role;
@@ -1911,4 +1912,208 @@ fn checking_for_updates_from_the_settings() {
         avipack_core::identity::DISPLAY_NAME
     );
     assert!(h.query_by_label(&title).is_some());
+}
+
+/// A project whose textures are read by the real ingest: the sets `Eyesteethtonguewingsantennae` and `Hair`, and
+/// loose files with names the ingest can't group (as in a user's report). Returns the paths, in that order.
+fn textures_project(dir: &Path) -> (Harness<'static, AvipackApp>, Vec<String>) {
+    let names = [
+        "Eyesteethtonguewingsantennae_baseColor_1.png",
+        "Hair_BaseColor.png",
+        "Mane_SSP_Hair_Mane_BaseMap_sRGB.png",
+        "Material.002_2D_View.png",
+        "body_2D_View.png",
+    ];
+    let paths: Vec<PathBuf> = names
+        .iter()
+        .map(|n| {
+            let p = dir.join(n);
+            image::RgbaImage::from_fn(16, 16, |x, y| {
+                image::Rgba([(x * 16) as u8, (y * 16) as u8, 90, 255])
+            })
+            .save(&p)
+            .unwrap();
+            p
+        })
+        .collect();
+    let mut h = derived_project(dir, &paths);
+    read_inputs(&mut h);
+    {
+        let state = &mut h.state_mut().state;
+        let open = state.project.as_mut().unwrap();
+        let d = open.derived.as_mut().unwrap();
+        let ing = avipack_core::textures::ingest::ingest(&paths);
+        d.texture_sets = ing.texture_sets;
+        d.texture_files = ing.texture_files;
+        avipack_core::textures::assign::apply(d, &Default::default());
+        state.revision += 1;
+    }
+    h.run_steps(3);
+    let paths = paths.iter().map(|p| p.display().to_string()).collect();
+    (h, paths)
+}
+
+/// A material's texture choice in the saved `avatar.json`.
+fn texture_choice(h: &Harness<'_, AvipackApp>, material: &str) -> Option<TextureAssignment> {
+    saved_config(h).textures.assignments.get(material).cloned()
+}
+
+/// Clicks the option `label` of the open menu.
+fn menu_option(h: &mut Harness<'_, AvipackApp>, label: &str) {
+    h.get_all(by().label(label).role(Role::ListBoxOption))
+        .last()
+        .unwrap_or_else(|| panic!("no option {label}"))
+        .click_accesskit();
+    h.run_steps(2);
+}
+
+/// The label of the menu row that has the keyboard focus.
+fn focused_option(h: &Harness<'_, AvipackApp>) -> Option<String> {
+    h.query_all(by().role(Role::ListBoxOption))
+        .find(|n| n.is_focused())
+        .and_then(|n| n.accesskit_node().label())
+}
+
+#[test]
+fn every_loaded_texture_is_in_the_source_dropdown() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, paths) = textures_project(dir.path());
+    {
+        let d = h.state().state.project.as_ref().unwrap().derived.clone();
+        let d = d.unwrap();
+        let sets: Vec<&str> = d.texture_sets.iter().map(|s| s.name.as_str()).collect();
+        assert!(sets.contains(&"Eyesteethtonguewingsantennae"), "{sets:?}");
+        // The three files the ingest can't group stay loose files.
+        assert_eq!(d.texture_files.len(), 3, "{:?}", d.texture_files);
+    }
+    setup(&mut h, "Textures");
+    choose(&mut h, "Chosen", 0); // Skin
+    h.get(by().role(Role::ComboBox).value("As found"))
+        .click_accesskit();
+    h.run_steps(2);
+    // Every set and every loose file can be picked.
+    for name in [
+        "Eyesteethtonguewingsantennae",
+        "Hair",
+        "Mane_SSP_Hair_Mane_BaseMap_sRGB.png",
+        "Material.002_2D_View.png",
+        "body_2D_View.png",
+    ] {
+        assert!(
+            h.query(by().label(name).role(Role::ListBoxOption))
+                .is_some(),
+            "{name} missing from the source dropdown"
+        );
+    }
+    snapshot(&mut h, "texture-source-dropdown");
+    // A file becomes a single map, in the role its name suggests (base colour when unknown).
+    menu_option(&mut h, "Material.002_2D_View.png");
+    let a = texture_choice(&h, "Skin").unwrap();
+    assert_eq!(a.texture_set, "");
+    assert_eq!(a.maps[&TextureRole::BaseColor], paths[3]);
+    assert!(!a.none);
+    // Its single maps are open, so the role can be changed.
+    assert!(
+        h.query(by().role(Role::ComboBox).value("Base colour"))
+            .is_some()
+    );
+}
+
+#[test]
+fn textures_assign_by_right_click_and_keyboard() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, paths) = textures_project(dir.path());
+    setup(&mut h, "Textures");
+
+    // Cloth: body_2D_View.png as its normal map, with the controls...
+    choose(&mut h, "Chosen", 1); // Skin, Cloth, Hair
+    click(&mut h, "Single maps (0)…");
+    click(&mut h, "Add a map");
+    pick(&mut h, "Base colour", "Normal");
+    pick(&mut h, "Choose…", "body_2D_View.png");
+    let by_controls = texture_choice(&h, "Cloth").unwrap();
+    assert_eq!(by_controls.maps[&TextureRole::Normal], paths[4]);
+    choose(&mut h, "Automatic", 1);
+    assert_eq!(texture_choice(&h, "Cloth"), None);
+
+    // ... and with a right-click on the unused file: material, then role.
+    h.get(by().label("body_2D_View.png").role(Role::Label))
+        .click_secondary();
+    h.run_steps(2);
+    assert!(h.query_by_label("USE BODY_2D_VIEW.PNG FOR").is_some());
+    snapshot(&mut h, "texture-menu-file");
+    menu_option(&mut h, "Cloth");
+    snapshot(&mut h, "texture-menu-roles");
+    menu_option(&mut h, "Normal");
+    assert_eq!(texture_choice(&h, "Cloth").as_ref(), Some(&by_controls));
+    // The controls show it at once: its single maps are open with the file.
+    assert!(
+        h.query(by().role(Role::ComboBox).value("body_2D_View.png"))
+            .is_some()
+    );
+
+    // Hair: the set Eyesteethtonguewingsantennae, with the controls...
+    choose(&mut h, "Chosen", 2);
+    pick(&mut h, "Hair", "Eyesteethtonguewingsantennae");
+    let set_by_controls = texture_choice(&h, "Hair").unwrap();
+    assert_eq!(set_by_controls.texture_set, "Eyesteethtonguewingsantennae");
+    choose(&mut h, "Automatic", 2);
+
+    // ... and from the keyboard: focus the material's name, Shift+F10, Enter on the set.
+    h.get(by().label("Hair").role(Role::Label)).focus();
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    h.run_steps(3);
+    // The focus is in the menu, on the current choice.
+    assert_eq!(focused_option(&h).as_deref(), Some("Automatic"));
+    snapshot(&mut h, "texture-menu-keyboard");
+    h.get(
+        by().label("Eyesteethtonguewingsantennae")
+            .role(Role::ListBoxOption),
+    )
+    .focus();
+    h.run_steps(1);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(texture_choice(&h, "Hair").as_ref(), Some(&set_by_controls));
+    // The menu closed and the focus is back on the material.
+    assert!(h.query(by().role(Role::ListBoxOption)).is_none());
+    assert!(h.get(by().label("Hair").role(Role::Label)).is_focused());
+
+    // The menu key on a material's map: another file as that map.
+    choose(&mut h, "Automatic", 2);
+    h.get(by().label(paths[1].as_str()).role(Role::Image))
+        .focus();
+    h.run_steps(1);
+    h.key_press(egui::Key::Menu);
+    h.run_steps(3);
+    assert!(focused_option(&h).is_some());
+    menu_option(&mut h, "Another file as Base colour…");
+    menu_option(&mut h, "Mane_SSP_Hair_Mane_BaseMap_sRGB.png");
+    let a = texture_choice(&h, "Hair").unwrap();
+    assert_eq!(a.maps[&TextureRole::BaseColor], paths[2]);
+    assert_eq!(a.texture_set, "Hair");
+
+    // Escape closes a menu without a change.
+    let before = saved_config(&h);
+    h.get(by().label("Skin").role(Role::Label)).focus();
+    h.run_steps(1);
+    h.key_press(egui::Key::Menu);
+    h.run_steps(2);
+    assert!(h.query_all(by().role(Role::ListBoxOption)).next().is_some());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(h.query(by().role(Role::ListBoxOption)).is_none());
+    assert_eq!(saved_config(&h), before);
+
+    // The Inputs tab's texture files have the same menu.
+    tab(&mut h, "Inputs");
+    h.get(by().label("Material.002_2D_View.png").role(Role::Label))
+        .click_secondary();
+    h.run_steps(2);
+    snapshot(&mut h, "texture-menu-inputs");
+    menu_option(&mut h, "Skin");
+    menu_option(&mut h, "Emission");
+    let a = texture_choice(&h, "Skin").unwrap();
+    assert_eq!(a.maps[&TextureRole::Emission], paths[3]);
 }

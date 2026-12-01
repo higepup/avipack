@@ -55,6 +55,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 039 | [resonite avatar face: voice, visemes, eyes, face tracking](039-resonite-avatar-face.md) | resonite | 038 |
 | 040 | [resonite avatar settings in the UI](040-resonite-avatar-settings-ui.md) | ui | 038, 039 |
 | 041 | [messages drawer: open rows, copy, filters](041-messages-drawer.md) | ui | 037 |
+| 042 | [textures assignable by right-click](042-texture-right-click.md) | ui | 025, 037 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
