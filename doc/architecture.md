@@ -88,7 +88,7 @@ The UI is split so the layout and the look can be redone later without touching 
   step); `AppState::poll_updates` runs the check on start once and takes the job's result each frame.
 - additional models (task 043): the merge is `avipack_core::model::additional`, the export's part
   `scripts/blender/avipack_additional.py`; the Inputs tab draws them (`views/input_section.rs`), `InputSet::additional`
-  keeps them with their settings
+  keeps them with their settings (`InputSet::replace_additional` changes one's file, task 045)
 - `inputs.rs` (input roles from extensions / Unity project folders, `inputs.json` records) and `settings.rs`
   (`settings.json`, keeping fields it doesn't know) are not UI; they stay in the app crate until another
   crate needs them, then move to `avipack-core`.
