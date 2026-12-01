@@ -1414,3 +1414,86 @@ fn warning_keys_are_translated() {
         );
     }
 }
+
+/// Task 043: a mesh from an additional model is an ordinary mesh: the full sample with its Hat split off into an
+/// additional model merges back into the same model data and writes the same packages.
+#[test]
+fn an_additional_models_mesh_is_written_like_the_main_models() {
+    use avipack_core::derived::{AdditionalModel, AttachMode, Material, RenderMethod};
+    use avipack_core::model::additional;
+    let dir = tempfile::tempdir().unwrap();
+    let (config, mut whole, repack) = full_sample(dir.path());
+    // the Hat with its own material, all in one model
+    let felt = Material {
+        name: "Felt".into(),
+        double_sided: false,
+        render_method: RenderMethod::Dithered,
+    };
+    let one = whole.model.as_mut().unwrap();
+    one.meshes[1].material_slots = vec![Some("Felt".into())];
+    one.materials.push(felt.clone());
+    let one = one.clone();
+    // the same split in two: the main model without the Hat, the Hat in an additional model
+    let mut main = one.clone();
+    main.meshes.truncate(1);
+    main.materials.pop();
+    let mut piece = one.clone();
+    piece.meshes = vec![one.meshes[1].clone()];
+    piece.materials = vec![felt];
+    let mut added = [AdditionalModel {
+        path: "/in/Hat.fbx".into(),
+        mode: AttachMode::Parented,
+        bone: None,
+        attached_to: None,
+        scene: None,
+        data: piece,
+        warnings: Vec::new(),
+        meshes: Default::default(),
+        materials: Default::default(),
+        bones: Default::default(),
+        added_bones: Vec::new(),
+    }];
+    let (merged, warnings) = additional::merge(&main, &mut added);
+    // the sample has no armature: nothing to attach to, said once
+    let codes: Vec<&str> = warnings.iter().map(|w| w.code.as_str()).collect();
+    assert_eq!(codes, [additional::WARN_MAIN_NO_ARMATURE]);
+    assert_eq!(merged, one);
+    let split = DerivedData {
+        model: Some(merged),
+        main_model: Some(main),
+        additional_models: added.to_vec(),
+        ..whole.clone()
+    };
+    let glb_path = dir.path().join("avatar.glb");
+    std::fs::write(&glb_path, sample_glb()).unwrap();
+    let write = |derived: &DerivedData, out: &str| {
+        writer::write_all(
+            &glb_path,
+            &config,
+            writer::Sources {
+                derived,
+                repack: &repack,
+            },
+            &dir.path().join(out),
+            "2026-11-29T00:00:00.0000000Z",
+            None,
+        )
+        .unwrap()
+        .paths
+    };
+    let a = write(&whole, "one");
+    let b = write(&split, "split");
+    assert_eq!(a.len(), b.len());
+    for (x, y) in a.iter().zip(&b) {
+        assert_eq!(x.file_name(), y.file_name());
+        let (px, py) = (read_package(x), read_package(y));
+        assert_eq!(
+            px.assets[&px.main_hash],
+            py.assets[&py.main_hash],
+            "{:?}",
+            x.file_name()
+        );
+    }
+    let tree = Tree::of(&read_package(&b[0]));
+    assert!(tree.paths().iter().any(|p| p.ends_with("/Model/Hat")));
+}

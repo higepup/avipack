@@ -4,6 +4,13 @@
   "description": "The whole `derived.json`.",
   "type": "object",
   "properties": {
+    "additionalModels": {
+      "description": "Additional models (task 043, doc/generation.md, additional models), merged into [`Self::model`]: how each\nwas read and how its names map into the merged model. Empty without any (left out of the file).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AdditionalModel"
+      }
+    },
     "appVersion": {
       "description": "The app version that wrote this file. Earlier results are only reused for an unchanged input when it is\nthis app's version, since a newer app may read the inputs differently. Empty in files from before it.",
       "type": "string",
@@ -39,6 +46,17 @@
       "format": "uint32",
       "default": 1,
       "minimum": 0
+    },
+    "mainModel": {
+      "description": "The main model alone, as Blender read it, while additional models are merged into [`Self::model`] (an\nunchanged main model is merged again without Blender). None without additional models.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelData"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "model": {
       "description": "Read from the model input through Blender; none until it has been derived.",
@@ -90,10 +108,104 @@
     }
   },
   "$defs": {
+    "AdditionalModel": {
+      "description": "An additional model as the last derive merged it into the main model (task 043).",
+      "type": "object",
+      "properties": {
+        "addedBones": {
+          "description": "Bones of the file added to the main armature, by their name in the file, parents first.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "attachedTo": {
+          "description": "The bone of the main armature it is attached to (parented, or linked without an armature of its own); none\nwhen it is bound by bone names, or the main model has no armature.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "bone": {
+          "description": "The bone the user chose for a parented model; none = automatic.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "bones": {
+          "description": "Bone name in the file -> bone of the main armature it becomes (a shared bone, or an added one).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        },
+        "data": {
+          "description": "What Blender read from the file, with the file's own names.",
+          "$ref": "#/$defs/ModelData"
+        },
+        "materials": {
+          "description": "Material name in the file -> name in the merged model.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        },
+        "meshes": {
+          "description": "Mesh name in the file -> name in the merged model (the same unless it clashed).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        },
+        "mode": {
+          "description": "How it is attached.",
+          "$ref": "#/$defs/AttachMode"
+        },
+        "path": {
+          "description": "The input's absolute path.",
+          "type": "string"
+        },
+        "scene": {
+          "description": "The scene Blender read (a `.blend`'s active scene), so the export takes the same objects.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "warnings": {
+          "description": "The warnings of reading it (`warn-blender-*`), kept for an unchanged file.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Warning"
+          }
+        }
+      },
+      "required": [
+        "path",
+        "mode",
+        "data"
+      ]
+    },
     "Armature": {
       "description": "An armature and its bones.",
       "type": "object",
       "properties": {
+        "addedBones": {
+          "description": "Bones an additional model added to the main armature (task 043), each with that model's path. The humanoid\nmapping leaves them out: the main model defines it. Empty for a model alone (left out of the file).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "bones": {
           "description": "Bones, parents before children (Blender's order).",
           "type": "array",
@@ -109,6 +221,21 @@
       "required": [
         "name",
         "bones"
+      ]
+    },
+    "AttachMode": {
+      "description": "How an additional model is attached to the main model (task 043).",
+      "oneOf": [
+        {
+          "description": "Rigged to bones named like the main armature's (clothing): its meshes are bound to the main armature by\nbone name; bones the main armature lacks are added to it.",
+          "type": "string",
+          "const": "armatureLinked"
+        },
+        {
+          "description": "A rigid or separately rigged piece (hair) attached to one bone of the main armature, keeping its place; its\nown bones, if any, are added below that bone.",
+          "type": "string",
+          "const": "parented"
+        }
       ]
     },
     "Bone": {

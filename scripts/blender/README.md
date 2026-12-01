@@ -21,8 +21,9 @@ Each script defines `main(args)` and returns a JSON value; `avipack_bootstrap.py
 | `export.py` | `avipack_core::model::export` | applies modifiers with shape keys kept, normalises (transforms, metres, armature at the origin), writes the Unity FBX and Resonite GLB, re-imports both and reports their contents |
 | `avipack_decimate.py` | `avipack_core::model::decimate::DECIMATE_MODULE` | decimation and clones for `export.py` (`import avipack_decimate`): copies of the prepared meshes, collapse decimation in edit mode with the shape keys kept |
 | `avipack_uv_discard.py` | `avipack_core::model::uv_discard::MODULE` | the `UVDiscard` layer at export (`import avipack_uv_discard`): faces per discard key, tile UVs, statistics; removed again before the GLB |
+| `avipack_additional.py` | `avipack_core::model::additional::MODULE` | additional models at export (`import avipack_additional`): imports each file into the main scene with its merged names, adds its bones to the main armature and skins its meshes to it |
 | `avipack_scene.py` | `avipack_core::model::SCENE_MODULE` | shared helpers (`import avipack_scene`): loading / importing an input, the FBX light-import patch, bone order |
 
-Test-only: `crates/core/tests/blender/make_model.py`, `make_export_model.py`, `make_decimate_model.py` and
-`make_discard_model.py` build the test models in Blender, `key_regions.py` reports where each shape key of an exported
+Test-only: `crates/core/tests/blender/make_model.py`, `make_export_model.py`, `make_decimate_model.py`,
+`make_discard_model.py` and `make_additional_models.py` build the test models in Blender, `key_regions.py` reports where each shape key of an exported
 file moves; they use `bpy` too and carry the same GPL-2.0-or-later header. They are not shipped.

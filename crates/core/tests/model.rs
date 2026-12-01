@@ -179,6 +179,7 @@ fn full_derived() -> DerivedData {
         model: Some(ModelData {
             kind: ModelKind::Blend,
             armature: Some(Armature {
+                added_bones: Default::default(),
                 name: "Armature".into(),
                 bones: vec![
                     Bone {

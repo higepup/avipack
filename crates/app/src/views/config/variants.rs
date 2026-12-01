@@ -423,10 +423,26 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
                     header(ui, c, "config-in-avatar");
                     for mesh in &model.meshes {
                         let (mut mode, mut ratio) = base_mode(config, &mesh.name);
-                        let r = ui.label(&mesh.name);
-                        if mesh.hidden {
-                            r.on_hover_text(c.tr("config-mesh-hidden-hint"));
-                        }
+                        ui.horizontal(|ui| {
+                            let r = ui.label(&mesh.name);
+                            if mesh.hidden {
+                                r.on_hover_text(c.tr("config-mesh-hidden-hint"));
+                            }
+                            // a mesh of an additional model says which file (task 043)
+                            if let Some((model, renamed)) = c.mesh_source(&mesh.name) {
+                                let note =
+                                    c.tr_args("config-mesh-from", &[("model", model.clone())]);
+                                let hint = c.tr_args(
+                                    "config-mesh-from-hint",
+                                    &[
+                                        ("model", model),
+                                        ("renamed", renamed.unwrap_or_else(|| "none".into())),
+                                    ],
+                                );
+                                ui.label(RichText::new(note).color(c.palette.muted))
+                                    .on_hover_text(hint);
+                            }
+                        });
                         num(ui, c, mesh.triangles, true);
                         if seg_choice(ui, c, &mut mode, &BASE_MODES) {
                             set_base_mode(config, &mesh.name, mode);

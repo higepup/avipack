@@ -39,6 +39,7 @@ fn derived(meshes: Vec<Mesh>) -> DerivedData {
         model: Some(ModelData {
             kind: ModelKind::Blend,
             armature: Some(Armature {
+                added_bones: Default::default(),
                 name: "Armature".to_owned(),
                 bones,
             }),

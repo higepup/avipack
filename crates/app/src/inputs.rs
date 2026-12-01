@@ -1,13 +1,15 @@
 //! The user's inputs for one project (doc/ui.md, user input section): one model file (required), any number of
-//! texture inputs (`.spp`, image files, folders) and an optional Unity project folder.
+//! additional models (task 043), texture inputs (`.spp`, image files, folders) and an optional Unity project folder.
 //!
 //! The selection is stored in the project's `inputs.json` ([`Inputs`]). A record with an empty hash has not
 //! been derived yet; the derive step fills in the hashes. The role of each path is not stored: it follows from
-//! the path itself ([`classify`]).
+//! the path itself ([`classify`]), except for an additional model, whose record carries its settings
+//! (`additionalModel`).
 
 use std::path::{Path, PathBuf};
 
-use avipack_core::storage::{InputKind, InputRecord, Inputs};
+use avipack_core::derived::AttachMode;
+use avipack_core::storage::{AdditionalModelInput, InputKind, InputRecord, Inputs};
 
 /// Model formats Blender reads (doc/specification.md).
 pub const MODEL_EXTENSIONS: &[&str] = &["blend", "fbx", "gltf", "glb"];
@@ -19,6 +21,8 @@ pub const TEXTURE_EXTENSIONS: &[&str] = &[
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Model,
+    /// Another model file merged into the main one (task 043); only ever picked, never guessed from a path.
+    AdditionalModel,
     Texture,
     UnityProject,
 }
@@ -47,20 +51,44 @@ pub fn is_unity_project(dir: &Path) -> bool {
     dir.join("Assets").is_dir() && dir.join("ProjectSettings").is_dir()
 }
 
+/// An additional model and the user's settings for it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AdditionalInput {
+    pub path: PathBuf,
+    pub settings: AdditionalModelInput,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InputSet {
     pub model: Option<PathBuf>,
+    /// Additional models in the user's order (task 043).
+    pub additional: Vec<AdditionalInput>,
     pub textures: Vec<PathBuf>,
     pub unity_project: Option<PathBuf>,
 }
 
 impl InputSet {
     /// Adds a path in the role it was picked for. A model or Unity project replaces the previous one; a
-    /// texture input already in the list is not added twice.
+    /// texture input already in the list is not added twice. A model that was an additional model before becomes
+    /// the main one (and the other way round); an additional model is never the main model too.
     pub fn set(&mut self, role: Role, path: PathBuf) {
         let path = std::path::absolute(&path).unwrap_or(path);
         match role {
-            Role::Model => self.model = Some(path),
+            Role::Model => {
+                self.additional.retain(|a| a.path != path);
+                self.model = Some(path);
+            }
+            Role::AdditionalModel => {
+                if self.model.as_ref() == Some(&path)
+                    || self.additional.iter().any(|a| a.path == path)
+                {
+                    return;
+                }
+                self.additional.push(AdditionalInput {
+                    path,
+                    settings: AdditionalModelInput::default(),
+                });
+            }
             Role::UnityProject => self.unity_project = Some(path),
             Role::Texture => {
                 if !self.textures.contains(&path) {
@@ -85,12 +113,44 @@ impl InputSet {
             self.unity_project = None;
         }
         self.textures.retain(|t| t != path);
+        self.additional.retain(|a| a.path != path);
     }
 
-    /// Every path, model first.
+    /// The settings of the additional model at `path`, if it is one.
+    pub fn additional_mut(&mut self, path: &Path) -> Option<&mut AdditionalModelInput> {
+        self.additional
+            .iter_mut()
+            .find(|a| a.path == path)
+            .map(|a| &mut a.settings)
+    }
+
+    /// Changes an additional model's mode; a bone chosen for parenting is kept for when it is parented again.
+    pub fn set_additional_mode(&mut self, path: &Path, mode: AttachMode) -> bool {
+        match self.additional_mut(path) {
+            Some(s) if s.mode != mode => {
+                s.mode = mode;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Changes the bone a parented additional model is attached to (`None`: automatic).
+    pub fn set_additional_bone(&mut self, path: &Path, bone: Option<String>) -> bool {
+        match self.additional_mut(path) {
+            Some(s) if s.bone != bone => {
+                s.bone = bone;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Every path, model first, then the additional models.
     pub fn paths(&self) -> impl Iterator<Item = &PathBuf> {
         self.model
             .iter()
+            .chain(self.additional.iter().map(|a| &a.path))
             .chain(&self.textures)
             .chain(&self.unity_project)
     }
@@ -105,6 +165,13 @@ impl InputSet {
     pub fn from_records(inputs: &Inputs) -> Self {
         let mut set = Self::default();
         for r in &inputs.inputs {
+            if let Some(settings) = &r.additional_model {
+                set.additional.push(AdditionalInput {
+                    path: r.path.clone(),
+                    settings: settings.clone(),
+                });
+                continue;
+            }
             let role = classify(&r.path).or(match r.kind {
                 InputKind::Directory => Some(Role::Texture),
                 InputKind::File => None,
@@ -123,7 +190,7 @@ impl InputSet {
             inputs: self
                 .paths()
                 .map(|p| {
-                    previous.get(p).cloned().unwrap_or_else(|| InputRecord {
+                    let mut r = previous.get(p).cloned().unwrap_or_else(|| InputRecord {
                         path: p.clone(),
                         kind: if p.is_dir() {
                             InputKind::Directory
@@ -131,7 +198,14 @@ impl InputSet {
                             InputKind::File
                         },
                         hash: String::new(),
-                    })
+                        additional_model: None,
+                    });
+                    r.additional_model = self
+                        .additional
+                        .iter()
+                        .find(|a| a.path == *p)
+                        .map(|a| a.settings.clone());
+                    r
                 })
                 .collect(),
         }
@@ -191,5 +265,49 @@ mod tests {
         assert_eq!(records.inputs.len(), 3);
         assert_eq!(records.inputs[0].hash, "blake3:aa");
         assert_eq!(InputSet::from_records(&records), set);
+    }
+
+    #[test]
+    fn additional_models_round_trip_with_their_settings() {
+        let mut set = InputSet::default();
+        set.add("main.blend".into());
+        set.set(Role::AdditionalModel, "hair.fbx".into());
+        set.set(Role::AdditionalModel, "hair.fbx".into());
+        set.set(Role::AdditionalModel, "main.blend".into());
+        set.set(Role::AdditionalModel, "outfit.glb".into());
+        set.add("t.png".into());
+        assert_eq!(
+            set.additional.len(),
+            2,
+            "no duplicates, never the main model"
+        );
+        let hair = set.additional[0].path.clone();
+        assert!(set.set_additional_mode(&hair, AttachMode::Parented));
+        assert!(!set.set_additional_mode(&hair, AttachMode::Parented));
+        assert!(set.set_additional_bone(&hair, Some("Head".into())));
+        let records = set.to_records(&Inputs::default());
+        let names: Vec<_> = records
+            .inputs
+            .iter()
+            .map(|r| r.path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["main.blend", "hair.fbx", "outfit.glb", "t.png"]);
+        let json = serde_json::to_string(&records).unwrap();
+        assert!(
+            json.contains(r#""additionalModel":{"mode":"parented","bone":"Head"}"#),
+            "{json}"
+        );
+        let back: Inputs = serde_json::from_str(&json).unwrap();
+        assert_eq!(InputSet::from_records(&back), set);
+        // an inputs.json from before has no additional models
+        let old = r#"{"inputs":[{"path":"/m/a.fbx","kind":"file","hash":""}]}"#;
+        let old: Inputs = serde_json::from_str(old).unwrap();
+        assert!(InputSet::from_records(&old).additional.is_empty());
+        // picking it as the main model takes it out of the additional ones
+        set.set(Role::Model, hair.clone());
+        assert_eq!(set.model.as_ref(), Some(&hair));
+        assert_eq!(set.additional.len(), 1);
+        set.remove(&set.additional[0].path.clone());
+        assert!(set.additional.is_empty());
     }
 }

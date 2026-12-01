@@ -17,6 +17,9 @@
 //!   all (not hashed, no notice) when the project is not built for Unity ([`Request::targets`]): its
 //!   `inputs.json` record is kept as it was, so it is read again once Unity is turned back on
 //! - earlier results are only reused from a `derived.json` written by this app version
+//! - additional models (task 043): each read by Blender like the model (skipped when unchanged, keeping its data
+//!   and warnings), then merged into the model ([`crate::model::additional::merge`], every run: the user's mode
+//!   and bone are inputs too). One that can't be read is an error warning, the rest is still derived
 //! - then texture assignment ([`crate::textures::assign`]): roles of raw Painter channels, and which textures feed
 //!   each material (automatic, without the user's overrides); recomputed on every run
 //!
@@ -30,10 +33,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::config::{Platform, Targets};
+use crate::derived::{AdditionalModel, AttachMode};
 use crate::derived::{DerivedData, Severity, Subject, TextureSet, TextureSetSource, Warning};
+use crate::model::additional;
 use crate::model::{self, ModelError};
 use crate::painter;
-use crate::storage::{self, InputRecord, Inputs, StorageError};
+use crate::storage::{self, AdditionalModelInput, InputRecord, Inputs, StorageError};
 use crate::tools::blender::Blender;
 use crate::tools::painter_session::{self, PainterLaunch, PainterSession};
 use crate::tools::{RunOptions, SearchEnv, Support, Tool, ToolError, discover};
@@ -53,6 +58,8 @@ pub const WARN_UNITY_PROJECT_UNREADABLE: &str = "warn-unity-project-unreadable";
 pub struct Request {
     /// The model file (required).
     pub model: Option<PathBuf>,
+    /// Additional models (task 043), in the user's order.
+    pub additional_models: Vec<AdditionalRequest>,
     /// Texture files, folders and `.spp` files.
     pub textures: Vec<PathBuf>,
     /// Unity project folder.
@@ -79,6 +86,14 @@ pub struct Request {
     pub confirm_painter: Option<PainterConfirm>,
     /// The project's cache folder.
     pub cache_dir: PathBuf,
+}
+
+/// An additional model to read and merge (task 043).
+#[derive(Debug, Clone, Default)]
+pub struct AdditionalRequest {
+    pub path: PathBuf,
+    /// The user's mode and bone (kept in its `inputs.json` record).
+    pub settings: AdditionalModelInput,
 }
 
 /// The question asked before Painter opens (see [`Request::confirm_painter`]). It runs on the derive thread
@@ -169,6 +184,7 @@ pub fn run(
         .as_ref()
         .filter(|_| req.targets.has(Platform::Unity));
     let paths: Vec<&PathBuf> = std::iter::once(&model_path)
+        .chain(req.additional_models.iter().map(|a| &a.path))
         .chain(&req.textures)
         .chain(unity_project)
         .collect();
@@ -184,10 +200,15 @@ pub fn run(
         } else {
             InputRecord::from_path(path)
         };
-        let record = record.map_err(|source| DeriveError::Input {
+        let mut record = record.map_err(|source| DeriveError::Input {
             path: (*path).clone(),
             source,
         })?;
+        record.additional_model = req
+            .additional_models
+            .iter()
+            .find(|a| a.path == **path)
+            .map(|a| a.settings.clone());
         inputs.upsert(record);
     }
     // A Unity project that is not read keeps its earlier record (hash included), so the input stays listed.
@@ -210,6 +231,7 @@ pub fn run(
         .as_ref()
         .filter(|prev| prev.app_version == APP_VERSION);
     let model_kind = model::kind_of(&model_path);
+    let mut blender = LazyBlender::default();
     let reuse = previous.and_then(|prev| {
         let unchanged = match (
             inputs.get(&model_path),
@@ -218,7 +240,8 @@ pub fn run(
             (Some(now), Some(before)) => now.hash == before.hash && now.kind == before.kind,
             _ => false,
         };
-        let model = prev.model.as_ref()?;
+        // the main model alone (the merged one holds the additional models too)
+        let model = prev.main_model.as_ref().or(prev.model.as_ref())?;
         (unchanged && Some(model.kind) == model_kind).then(|| (model.clone(), prev))
     });
     let model_read = reuse.is_none();
@@ -230,7 +253,9 @@ pub fn run(
                 prev.warnings
                     .iter()
                     .filter(|w| {
-                        w.code.starts_with(model::WARNING_PREFIX) && w.code != model::WARN_FILE_OPEN
+                        w.code.starts_with(model::WARNING_PREFIX)
+                            && w.code != model::WARN_FILE_OPEN
+                            && !w.args.contains_key(ADDITIONAL_ARG)
                     })
                     .cloned(),
             );
@@ -244,7 +269,7 @@ pub fn run(
         }
         None => {
             progress(0.1, Step::FindingBlender);
-            let blender = find_blender(req.blender.as_deref())?;
+            let blender = blender.get_or_init(req)?;
             check()?;
             progress(0.15, Step::Model(model_path.clone()));
             let work = req.cache_dir.join("derive");
@@ -273,6 +298,18 @@ pub fn run(
                 }
             }
         }
+    }
+    check()?;
+    if !req.additional_models.is_empty() {
+        additional_models(
+            req,
+            &inputs,
+            previous,
+            &mut blender,
+            cancel,
+            progress,
+            &mut derived,
+        )?;
     }
     check()?;
 
@@ -367,6 +404,132 @@ pub fn run(
         inputs,
         model_read,
     })
+}
+
+/// The argument that marks a warning of an additional model's Blender read (its file name), so an unchanged main
+/// model's warnings are told apart.
+pub const ADDITIONAL_ARG: &str = "additionalModel";
+/// An additional model could not be read in Blender.
+pub const WARN_ADDITIONAL_UNREADABLE: &str = "warn-additional-unreadable";
+
+/// Blender, looked for once and only when a model has to be read.
+#[derive(Default)]
+struct LazyBlender(Option<Blender>);
+
+impl LazyBlender {
+    fn get_or_init(&mut self, req: &Request) -> Result<Blender, DeriveError> {
+        if let Some(b) = &self.0 {
+            return Ok(b.clone());
+        }
+        let b = find_blender(req.blender.as_deref())?;
+        self.0 = Some(b.clone());
+        Ok(b)
+    }
+}
+
+/// Reads every additional model (or keeps an unchanged one's earlier data) and merges them into `derived.model`.
+fn additional_models(
+    req: &Request,
+    inputs: &Inputs,
+    previous: Option<&DerivedData>,
+    blender: &mut LazyBlender,
+    cancel: &Arc<AtomicBool>,
+    progress: &mut dyn FnMut(f32, Step),
+    derived: &mut DerivedData,
+) -> Result<(), DeriveError> {
+    let mut models = Vec::new();
+    let share = 0.6 / req.additional_models.len() as f32;
+    for (i, add) in req.additional_models.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(DeriveError::Cancelled);
+        }
+        let path = std::path::absolute(&add.path).unwrap_or_else(|_| add.path.clone());
+        let path_text = path.to_string_lossy().into_owned();
+        let kind = model::kind_of(&path);
+        let earlier = previous
+            .filter(|_| same_hash(inputs, &req.previous_inputs, &path))
+            .and_then(|prev| {
+                prev.additional_models
+                    .iter()
+                    .find(|m| m.path == path_text && Some(m.data.kind) == kind)
+            });
+        let fraction = 0.15 + i as f32 * share;
+        let (data, scene, mut warnings) = match earlier {
+            Some(m) => {
+                progress(fraction, Step::ModelUnchanged(path.clone()));
+                (m.data.clone(), m.scene.clone(), m.warnings.clone())
+            }
+            None => {
+                let b = blender.get_or_init(req)?;
+                progress(fraction, Step::Model(path.clone()));
+                let work = req.cache_dir.join("derive");
+                storage::fsutil::clear_dir(&work)?;
+                std::fs::create_dir_all(&work).map_err(|e| StorageError::io(&work, e))?;
+                let options = RunOptions {
+                    cancel: Some(cancel.clone()),
+                    ..RunOptions::default()
+                };
+                match model::derive(&b, &path, &work, &options) {
+                    Ok(m) => {
+                        let _ = storage::fsutil::remove_dir_all(&work);
+                        (m.model, m.scene, m.warnings)
+                    }
+                    Err(ModelError::Tool(ToolError::Cancelled { .. })) => {
+                        return Err(DeriveError::Cancelled);
+                    }
+                    Err(e) => {
+                        let mut w =
+                            file_warning(Severity::Error, WARN_ADDITIONAL_UNREADABLE, &path);
+                        w.args.insert("detail".into(), e.to_string());
+                        derived.warnings.push(w);
+                        continue;
+                    }
+                }
+            }
+        };
+        // The "open in Blender" check runs every time; a parented piece needs no armature of its own.
+        warnings.retain(|w| {
+            w.code != model::WARN_FILE_OPEN
+                && !(add.settings.mode == AttachMode::Parented && w.code == model::WARN_NO_ARMATURE)
+        });
+        let name = additional::label(&path_text);
+        for w in &mut warnings {
+            w.args.insert(ADDITIONAL_ARG.to_owned(), name.clone());
+        }
+        let stored = warnings.clone();
+        if kind == Some(crate::derived::ModelKind::Blend) && model::open_in_blender(&path) {
+            let mut w = model::file_open_warning(&path);
+            w.args.insert(ADDITIONAL_ARG.to_owned(), name.clone());
+            warnings.insert(0, w);
+        }
+        derived.warnings.extend(warnings);
+        models.push(AdditionalModel {
+            path: path_text,
+            mode: add.settings.mode,
+            bone: add.settings.bone.clone(),
+            attached_to: None,
+            scene,
+            data,
+            warnings: stored,
+            meshes: Default::default(),
+            materials: Default::default(),
+            bones: Default::default(),
+            added_bones: Vec::new(),
+        });
+    }
+    let Some(main) = derived.model.take() else {
+        return Ok(());
+    };
+    if models.is_empty() {
+        derived.model = Some(main);
+        return Ok(());
+    }
+    let (merged, warnings) = additional::merge(&main, &mut models);
+    derived.warnings.extend(warnings);
+    derived.model = Some(merged);
+    derived.main_model = Some(main);
+    derived.additional_models = models;
+    Ok(())
 }
 
 /// The Blender to use: the one from the settings, else the newest supported install.
@@ -558,6 +721,7 @@ fn unity_record(root: &Path, avatar_name: &str) -> Result<InputRecord, StorageEr
         path,
         kind: storage::InputKind::Directory,
         hash,
+        additional_model: None,
     })
 }
 
@@ -568,6 +732,7 @@ fn unread_record(previous: &Inputs, root: &Path) -> InputRecord {
         path,
         kind: storage::InputKind::Directory,
         hash: String::new(),
+        additional_model: None,
     })
 }
 
@@ -587,6 +752,7 @@ fn files_unchanged(req: &Request, inputs: &Inputs, files: &[&PathBuf]) -> bool {
     let skip: Vec<PathBuf> = req
         .model
         .iter()
+        .chain(req.additional_models.iter().map(|a| &a.path))
         .chain(&req.unity_project)
         .filter_map(|p| std::path::absolute(p).ok())
         .collect();
@@ -594,6 +760,7 @@ fn files_unchanged(req: &Request, inputs: &Inputs, files: &[&PathBuf]) -> bool {
         .previous_inputs
         .inputs
         .iter()
+        .filter(|r| r.additional_model.is_none())
         .map(|r| &r.path)
         .filter(|p| !skip.contains(p) && !is_spp(p))
         .collect();
@@ -662,4 +829,8 @@ fn file_warning(severity: Severity, code: &str, path: &Path) -> Warning {
 }
 
 /// Every warning code this module adds itself (keys in `locales/en`).
-pub const WARNING_CODES: &[&str] = &[WARN_NO_UNITY_PROJECT, WARN_UNITY_PROJECT_UNREADABLE];
+pub const WARNING_CODES: &[&str] = &[
+    WARN_NO_UNITY_PROJECT,
+    WARN_UNITY_PROJECT_UNREADABLE,
+    WARN_ADDITIONAL_UNREADABLE,
+];

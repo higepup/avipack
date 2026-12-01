@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::{Result, StorageError};
+use crate::derived::AttachMode;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +26,23 @@ pub struct InputRecord {
     pub kind: InputKind,
     /// `blake3:<hex>`.
     pub hash: String,
+    /// Set on an additional model (task 043): how it is attached. Left out for every other input, so files from
+    /// before read unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub additional_model: Option<AdditionalModelInput>,
+}
+
+/// The user's settings of an additional model input (task 043, doc/storage.md).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdditionalModelInput {
+    /// How it is attached to the main model.
+    #[serde(default)]
+    pub mode: AttachMode,
+    /// Parented: the bone of the main armature it is attached to; none = automatic (the head, see
+    /// `model::additional`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bone: Option<String>,
 }
 
 impl InputRecord {
@@ -32,7 +50,12 @@ impl InputRecord {
     pub fn from_path(path: &Path) -> Result<Self> {
         let path = std::path::absolute(path).map_err(|e| StorageError::io(path, e))?;
         let (kind, hash) = hash_path(&path)?;
-        Ok(Self { path, kind, hash })
+        Ok(Self {
+            path,
+            kind,
+            hash,
+            additional_model: None,
+        })
     }
 
     /// Whether the input still has the recorded content. A missing input or a changed kind counts as changed.

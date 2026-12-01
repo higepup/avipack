@@ -154,6 +154,7 @@ fn blender_glb_becomes_a_package() {
             config: &config,
             out_dir: &out_dir,
             targets: &[Target::Resonite],
+            additional: &[],
         },
         &work_export,
         &RunOptions::default(),

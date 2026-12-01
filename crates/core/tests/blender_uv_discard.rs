@@ -150,6 +150,7 @@ fn run(input: &Path, derived: &ModelData, config: &AvatarConfig, targets: &[Targ
             config,
             out_dir: &out_dir,
             targets,
+            additional: &[],
         },
         &work,
         &RunOptions::default(),
