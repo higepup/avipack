@@ -8,6 +8,7 @@
 //! - [`slider`]: a square slider with a plain fill; drag to change, click to type (keeps its size while typed in)
 //! - [`Section`]: a box with its title set into the top line
 //! - [`tip`] (ⓘ with the text on hover), [`tag`], [`badge`], [`chip`] (● / ○), [`list_item`], [`text_field`]
+//! - [`filter_chip`] (a coloured dot and a count that switch a kind of message on and off), [`chevron`] (`▸` / `▾`)
 //!
 //! Every control reports its role, label and value to AccessKit (screen readers and the kittest UI tests), with
 //! the plain text as label (no brackets or glyphs). Colours and sizes come from the theme ([`crate::theme`]).
@@ -1069,6 +1070,76 @@ pub fn chip(ui: &mut Ui, on: &mut bool, text: &str, enabled: bool, hover: &str) 
         c,
     );
     response.on_hover_text(hover)
+}
+
+/// A filter switch for one kind of message: a dot in `color` and the count, the dot filled while the kind is shown,
+/// a ring and a muted count while it is hidden. Reported as a checkbox labelled `label`; clicking switches it.
+pub fn filter_chip(
+    ui: &mut Ui,
+    on: &mut bool,
+    color: Color32,
+    count: usize,
+    label: &str,
+    hover: &str,
+) -> Response {
+    let p = theme::palette(ui);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(count.to_string(), font(ui), Color32::PLACEHOLDER);
+    let dot = 8.0;
+    let size = vec2(dot + 4.0 + galley.size().x + 4.0, row_height(ui));
+    let (rect, mut response) = ui.allocate_exact_size(size, Sense::click());
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let value = *on;
+    response.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, value, label));
+    if ui.is_rect_visible(rect) {
+        let centre = pos2(rect.left() + 2.0 + dot / 2.0, rect.center().y);
+        if value {
+            ui.painter().circle_filled(centre, dot / 2.0, color);
+        } else {
+            ui.painter()
+                .circle_stroke(centre, dot / 2.0 - 0.5, Stroke::new(1.0, color));
+        }
+        let c = match (value, response.hovered()) {
+            (_, true) => p.accent,
+            (true, false) => p.text,
+            (false, false) => p.disabled,
+        };
+        ui.painter().galley(
+            pos2(
+                rect.left() + 2.0 + dot + 4.0,
+                rect.center().y - galley.size().y / 2.0,
+            ),
+            galley,
+            c,
+        );
+    }
+    response.on_hover_text(hover)
+}
+
+/// `▸` closed / `▾` open: shows or hides more of a row. Reported as a button labelled `label`.
+pub fn chevron(ui: &mut Ui, open: bool, label: &str) -> Response {
+    let p = theme::palette(ui);
+    let (rect, response) = ui.allocate_exact_size(vec2(14.0, row_height(ui)), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
+    if ui.is_rect_visible(rect) {
+        let c = if response.hovered() {
+            p.accent
+        } else {
+            p.muted
+        };
+        ui.painter().text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            if open { "▾" } else { "▸" },
+            font(ui),
+            c,
+        );
+    }
+    response.on_hover_text(label)
 }
 
 /// A row of a list in a list / detail split: the text, a muted note on the right; the current one in inverse

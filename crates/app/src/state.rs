@@ -21,6 +21,43 @@ use crate::settings::Settings;
 use crate::theme::Theme;
 use crate::views::ViewId;
 
+/// The kinds of messages the drawer lists; each kind is switched on its own from the drawer's bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MessageFilter {
+    pub errors: bool,
+    pub warnings: bool,
+    pub notes: bool,
+}
+
+impl Default for MessageFilter {
+    fn default() -> Self {
+        Self {
+            errors: true,
+            warnings: true,
+            notes: true,
+        }
+    }
+}
+
+impl MessageFilter {
+    /// The switch for `severity`.
+    pub fn shows_mut(&mut self, severity: Severity) -> &mut bool {
+        match severity {
+            Severity::Error => &mut self.errors,
+            Severity::Warning => &mut self.warnings,
+            Severity::Info => &mut self.notes,
+        }
+    }
+
+    pub fn shows(&self, severity: Severity) -> bool {
+        match severity {
+            Severity::Error => self.errors,
+            Severity::Warning => self.warnings,
+            Severity::Info => self.notes,
+        }
+    }
+}
+
 /// The project being edited.
 pub struct OpenProject {
     pub project: Project,
@@ -227,6 +264,8 @@ pub struct AppState {
     pub setup_tab: SetupTab,
     /// The messages drawer at the bottom is open.
     pub messages_open: bool,
+    /// Which kinds of messages the drawer lists (not saved: every start shows them all, doc/ui.md, warnings).
+    pub messages_filter: MessageFilter,
     /// The project menu's dialog that is open.
     pub dialog: Option<Dialog>,
     /// The start screen's cards, one per project (in the order of [`Self::projects`]).
@@ -275,6 +314,7 @@ impl AppState {
             tab: ProjectTab::default(),
             setup_tab: SetupTab::default(),
             messages_open: false,
+            messages_filter: MessageFilter::default(),
             dialog: None,
             cards: Vec::new(),
             revision: 0,

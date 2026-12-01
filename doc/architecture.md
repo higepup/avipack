@@ -63,7 +63,7 @@ The UI is split so the layout and the look can be redone later without touching 
   placed. New view: module, `ViewId` variant (and `ViewId::ALL`), field in `Views`, entry in the layout.
 - `state.rs`: `AppState` shared by the views (translations, theme, storage, settings, project list and start
   screen cards, the open project with its inputs and derived data, the current tab and setup part, the open dialog,
-  the running job, the last status message). Views change it only through
+  the running job, the last status message, the messages drawer's open state and kind filter). Views change it only through
   its methods, which also save (`settings.json`, `inputs.json`, `derived.json`, `avatar.json`). After changing the theme,
   `mark_theme_changed` re-applies it on the next frame.
 - `jobs.rs`: progress, cancel and questions for long steps. A step can ask the user yes/no (`JobContext::asker`,

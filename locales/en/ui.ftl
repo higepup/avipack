@@ -55,6 +55,19 @@ setup-resonite = Resonite
 setup-badge-hint = Warnings you can fix here
 warnings-show = Show ▴
 warnings-hide = Hide ▾
+messages-filter-errors = Errors
+messages-filter-warnings = Warnings
+messages-filter-notes = Notes
+messages-filter-shown = { $kind }: { $count } · shown, click to hide them
+messages-filter-hidden = { $kind }: { $count } · hidden, click to show them
+messages-all-hidden = The { $count } messages are hidden. Switch a kind back on in the bar above.
+messages-expand = Show the whole message
+messages-collapse = Show one line
+messages-copy = copy
+messages-copied = copied
+messages-copy-hint = Copy the whole message
+messages-copy-text = { $severity }: { $text }
+messages-copy-text-subject = { $severity } · { $subject }: { $text }
 
 ## inputs
 inputs-change-model = Change…
