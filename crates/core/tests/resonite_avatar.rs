@@ -901,6 +901,83 @@ fn every_reference_resolves() {
     assert!(missing.is_empty(), "{missing:?}");
 }
 
+/// A rig without toes: VRIK's rest poses and drives keep one entry per reference (FinalIK indexes them by the
+/// bone's place), so the right leg gets its own rest pose. Left out, the right thigh took the calf's pose and
+/// pointed up into the body (live test, an avatar without toe bones).
+#[test]
+fn vrik_lists_keep_a_place_for_missing_toes() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = humanoid();
+    let mut d = derived(&model);
+    if let Some(a) = d.model.as_mut().and_then(|m| m.armature.as_mut()) {
+        a.bones.retain(|b| !b.name.starts_with("Toes"));
+    }
+    let (ours, _) = write(&model, &d, dir.path());
+    let vrik = ours.component(&ours.slots[0].1, "VRIK");
+    let solver = vrik.at("Solver");
+    let refs = solver.at("BoneReferences");
+    assert!(matches!(refs.at("leftToes").data(), Bson::Null));
+    let positions = solver.at("defaultLocalPositions").data().arr();
+    let rotations = solver.at("defaultLocalRotations").data().arr();
+    let drives = vrik.at("_drives").data().arr();
+    // pelvis .. rightToes without the root; the drives add the root (the model) in front
+    assert_eq!(
+        (positions.len(), rotations.len(), drives.len()),
+        (21, 21, 22)
+    );
+    let vec = |v: &Bson| -> Vec<f32> { v.arr().iter().map(|x| num(x) as f32).collect() };
+    // leftToes (16) is empty, rightThigh (17) is the right thigh's own pose
+    assert!(matches!(drives[17].at("Position").data(), Bson::Null));
+    assert_eq!(
+        ours.target(drives[18].at("Position")),
+        "UpperLeg.R.Position"
+    );
+    assert_eq!(
+        ours.target(drives[19].at("Rotation")),
+        "LowerLeg.R.Rotation"
+    );
+    let thigh = ours.slot("UpperLeg.R");
+    assert!(close(
+        &vec(&positions[17]),
+        &vec(thigh.at("Position").data()),
+        1e-6
+    ));
+    assert!(close(
+        &vec(&rotations[17]),
+        &vec(thigh.at("Rotation").data()),
+        1e-6
+    ));
+    let calf = ours.slot("LowerLeg.R");
+    assert!(close(
+        &vec(&positions[18]),
+        &vec(calf.at("Position").data()),
+        1e-6
+    ));
+
+    // the foot is the leg's last bone: its target keeps the foot's rest rotation (the toes' forward frame turned
+    // the paws upside down; live test, Dergal)
+    for (side, bone) in [("Left", "Foot.L"), ("Right", "Foot.R")] {
+        let mut rest = Pose::IDENTITY;
+        let mut n = model.nodes.iter().position(|n| n.name == bone);
+        while let Some(i) = n {
+            let node = &model.nodes[i];
+            let local = Pose {
+                position: node.translation,
+                rotation: node.rotation,
+            };
+            rest = local.then(rest);
+            n = node.parent;
+        }
+        let proxy = ours.slot(&format!("{side} Foot Proxy"));
+        let target = proxy.at("Children").arr()[0].clone();
+        let off = angle(&floats(target.at("Rotation")), &rest.rotation);
+        assert!(
+            off < 0.1,
+            "{side} foot target {off} degrees off the foot's rest rotation"
+        );
+    }
+}
+
 #[test]
 fn no_humanoid_no_setup() {
     let dir = tempfile::tempdir().unwrap();
@@ -1480,4 +1557,100 @@ fn missing_parts_of_the_avatar() {
         a.bones.retain(|b| b.parent.is_none());
     }
     assert_eq!(missing(&config, None, &flat), [Missing::Humanoid]);
+}
+
+/// The `HandPoser` compensation is the bone's rest rotation seen from the poser's finger frame (Z along the
+/// finger), whatever way the finger bones' own axes turn. The test humanoid's compensations are half turns (their
+/// own inverse), so here every finger bone is turned 120 degrees about its own (1, 1, 1) axis, the children
+/// counter-turned so nothing moves (like Dergal's bones, whose worn fingers came out turned by twice the turn when
+/// the compensation was read the other way; live test, 2026-12-01).
+#[test]
+fn hand_poser_frames_run_along_the_fingers() {
+    use avipack_core::resonite::avatar::math::{inverse, mul, rotate};
+    let dir = tempfile::tempdir().unwrap();
+    let mut model = humanoid();
+    let turn: Q = [0.5, 0.5, 0.5, 0.5];
+    let fingers: Vec<usize> = (0..model.nodes.len())
+        .filter(|i| {
+            let n = &model.nodes[*i].name;
+            ["Thumb", "Index", "Middle", "Ring", "Little"]
+                .iter()
+                .any(|f| n.starts_with(f))
+        })
+        .collect();
+    for &i in &fingers {
+        model.nodes[i].rotation = mul(model.nodes[i].rotation, turn);
+        for c in model.nodes[i].children.clone() {
+            let node = &mut model.nodes[c];
+            node.translation = rotate(inverse(turn), node.translation);
+            node.rotation = mul(inverse(turn), node.rotation);
+        }
+    }
+    let (ours, _) = write(&model, &derived(&model), dir.path());
+    // root-space rest pose of a slot
+    let pose = |suffix: &str| -> Pose {
+        let (path, _) = ours
+            .slots
+            .iter()
+            .find(|(p, _)| p.ends_with(&format!("/{suffix}")))
+            .unwrap();
+        let mut acc = String::new();
+        let mut pose = Pose::IDENTITY;
+        for part in path.split('/').filter(|p| !p.is_empty()) {
+            acc = format!("{acc}/{part}");
+            let s = &ours.slots.iter().find(|(p, _)| *p == acc).unwrap().1;
+            let v = floats(s.at("Position"));
+            pose = pose.then(Pose {
+                position: [v[0], v[1], v[2]],
+                rotation: q(&floats(s.at("Rotation"))),
+            });
+        }
+        pose
+    };
+    let mut checked = 0;
+    for side in ["L", "R"] {
+        let poser = ours.component(ours.slot(&format!("Hand.{side}")), "HandPoser");
+        for (f, name) in [
+            ("Thumb", "Thumb"),
+            ("Index", "Index"),
+            ("Middle", "Middle"),
+            ("Ring", "Ring"),
+            ("Pinky", "Little"),
+        ] {
+            // the phalanges the humanoid has, first to last (the thumb's are metacarpal, proximal, distal)
+            let phalanges: &[&str] = if f == "Thumb" {
+                &["Metacarpal", "Proximal", "Distal"]
+            } else {
+                &["Proximal", "Intermediate", "Distal"]
+            };
+            for (k, ph) in phalanges.iter().enumerate() {
+                let bone = format!("{name}{}.{side}", k + 1);
+                let p = pose(&bone);
+                let along = if k + 1 < phalanges.len() {
+                    let next = pose(&format!("{name}{}.{side}", k + 2));
+                    [
+                        next.position[0] - p.position[0],
+                        next.position[1] - p.position[1],
+                        next.position[2] - p.position[2],
+                    ]
+                } else {
+                    let prev = pose(&format!("{name}{}.{side}", k));
+                    [
+                        p.position[0] - prev.position[0],
+                        p.position[1] - prev.position[1],
+                        p.position[2] - prev.position[2],
+                    ]
+                };
+                let len = (along[0].powi(2) + along[1].powi(2) + along[2].powi(2)).sqrt();
+                let comp = q(&floats(poser.at(f).at(ph).at("CoordinateCompensation")));
+                // the poser's frame: bone rotation = frame * compensation
+                let frame = mul(p.rotation, inverse(comp));
+                let z = rotate(frame, [0.0, 0.0, 1.0]);
+                let cos = (z[0] * along[0] + z[1] * along[1] + z[2] * along[2]) / len;
+                assert!(cos > 0.999, "{bone} {f}.{ph}: Z {z:?} vs along {along:?}");
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 30);
 }

@@ -175,6 +175,16 @@ load or on equip:
   ground height). A VRIK saved un-started is not started on equip: the avatar follows the user but stays in its
   rest pose. The targets `VRIKAvatar` drives every frame (pelvis, chest goal, hands, feet) only need to be sane;
   the creator saves them in world space
+- **VRIK's per-bone lists keep a place for every reference**: `defaultLocalPositions` / `defaultLocalRotations`
+  (21: pelvis .. rightToes) and `_drives` (22: the root first) are indexed by the bone's place among FinalIK's
+  references, so a missing bone (most often the toes) gets an empty entry (zero / identity / null references).
+  Written without it, every later bone took the rest pose of the one after it once Resonite reset the pose: on a
+  model without toe bones (Dergal, 2026-12-01) the right thigh got the calf's pose and pointed up into the body,
+  and the calf the foot's
+- **`HandPoser` compensation**: per phalanx, the bone's rest rotation seen from the poser's finger frame (`frame^-1 * bone`, root space). The frame has Z along the finger (to the next bone; the last bone keeps the one before's direction) and Y the back of the hand; for the thumb X is the back of the right hand / the palm side of the left one (Y = Z x X). Checked against the creator's humanoid (every phalanx within 0.1 degrees) and, the way round, live: read as `bone^-1 * frame` (with a thumb frame fitted to it) the humanoid matched too, because its finger compensations are half turns (their own inverse), but Dergal's are 120 degree turns and its worn fingers were turned by twice that at the knuckles (2026-12-01). The test turns the humanoid's finger bones 120 degrees to keep this apart
+- **foot targets**: VRIK gives the leg's last bone the foot target's rotation. With toes, the target uses the
+  creator's frame (forward, up being up: how toes rest); without toes the last bone is the foot, and the target keeps
+  the foot's own rest rotation (root space). The toe frame on a foot turned the paws upside down (Dergal)
 - set on load, not saved: `VRIKAvatar` is off while nobody wears it; `SimpleAvatarProtection.User` becomes the
   importing user (`ReassignUserOnPackageImport`)
 - **first person**: the head's `RenderTransformOverride` gets `ScaleOverride` (0, 0, 0), which scales the head bone

@@ -176,6 +176,23 @@ impl Rig {
             .filter_map(|p| self.slot(HumanBone::Finger(side, f, p)).map(|s| (p, s)))
             .collect()
     }
+
+    /// Every mapped bone of a finger for the `HandPoser`, with its phalanx name: the metacarpal (of a finger
+    /// other than the thumb) when mapped, then the phalanges.
+    fn finger_with_metacarpal(&self, side: Side, f: Finger) -> Vec<(&'static str, SlotId)> {
+        let meta = self
+            .map
+            .metacarpal(side, f)
+            .and_then(|name| self.bones.get(name).copied())
+            .map(|s| ("Metacarpal", s));
+        meta.into_iter()
+            .chain(
+                self.finger(side, f)
+                    .into_iter()
+                    .map(|(p, s)| (phalanx(f, p), s)),
+            )
+            .collect()
+    }
 }
 
 /// The rest poses of every slot below `from`, in root space.
@@ -583,6 +600,17 @@ impl<'a> Writer<'a> {
             let foot = self.rig.limb_pos(side, Limb::Foot).unwrap();
             let toes = self.rig.limb_pos(side, Limb::Toes).unwrap_or(foot);
             foot_heights[i] = toes[1];
+            // VRIK gives the leg's last bone the target's rotation. Toes rest pointing forward, up being up (the
+            // creator's frame); without toes the last bone is the foot, which points down from the ankle and has
+            // to keep its own rest rotation (the toe frame turned the paws upside down; live test, Dergal)
+            let target_rotation = match self.rig.limb(side, Limb::Toes) {
+                Some(_) => foot_frame,
+                None => {
+                    self.rig
+                        .pose(self.rig.limb(side, Limb::Foot).unwrap())
+                        .rotation
+                }
+            };
             let at = Pose {
                 position: foot,
                 rotation: IDENTITY,
@@ -598,7 +626,7 @@ impl<'a> Writer<'a> {
                 at,
                 Pose {
                     position: sub(toes, foot),
-                    rotation: foot_frame,
+                    rotation: target_rotation,
                 },
             );
             let leg = self.rig.limb_pos(side, Limb::UpperLeg).unwrap();
@@ -954,8 +982,14 @@ impl<'a> Writer<'a> {
                     rotations.push(floats(&r));
                     drives.push(drive(s));
                 }
+                // FinalIK indexes these lists by the bone's place among all references, so a missing bone (most
+                // often the toes) keeps its entry: left out, every later bone took the rest pose of the one after
+                // it (the right thigh pointed up into the body; live test, Dergal without toes)
                 None => {
                     m.set(&format!("Solver.BoneReferences.{name}"), v(n()));
+                    positions.push(floats(&[0.0; 3]));
+                    rotations.push(floats(&IDENTITY));
+                    drives.push(obj(vec![("Position", v(n())), ("Rotation", v(n()))]));
                 }
             }
         }
@@ -1435,8 +1469,8 @@ impl<'a> Writer<'a> {
                     ]),
                 );
             }
-            let bones = self.rig.finger(side, f);
-            for (i, (p, slot)) in bones.iter().enumerate() {
+            let bones = self.rig.finger_with_metacarpal(side, f);
+            for (i, (ph, slot)) in bones.iter().enumerate() {
                 let pose = self.rig.pose(*slot);
                 let dir = match (bones.get(i + 1), i.checked_sub(1).map(|j| bones[j])) {
                     (Some((_, next)), _) => sub(self.rig.pose(*next).position, pose.position),
@@ -1445,17 +1479,23 @@ impl<'a> Writer<'a> {
                 };
                 let dir = normalize(dir);
                 let up = normalize(sub(frame.up, scale(dir, math::dot(frame.up, dir))));
+                // The poser's frame of a finger bone: Z along the finger; Y the back of the hand, but for the thumb
+                // X is the back of the right hand / the palm side of the left one. The compensation is the bone's
+                // rest rotation seen from that frame (frame^-1 * bone). Read the other way (bone^-1 * frame, with a
+                // thumb frame fitted to it) it matched the creator's humanoid too, whose finger compensations are
+                // half turns and so their own inverse, but a hand whose are not (Dergal: 120 degree turns) had its
+                // worn fingers turned by twice that (live test, 2026-12-01)
                 let canonical = if f == Finger::Thumb {
-                    let xa = scale(dir, if side == Side::Left { -1.0 } else { 1.0 });
-                    from_axes(xa, up, cross(xa, up))
+                    let back = scale(up, if side == Side::Left { -1.0 } else { 1.0 });
+                    from_axes(back, cross(dir, back), dir)
                 } else {
                     look_rotation(dir, up)
                 };
-                let comp = normalize_q(mul(inverse(pose.rotation), canonical));
+                let comp = normalize_q(mul(inverse(canonical), pose.rotation));
                 let (_, r, _) = tree.transform(*slot);
                 let fields = tree.fields(*slot);
                 m.set(
-                    &format!("{key}.{}", phalanx(f, *p)),
+                    &format!("{key}.{ph}"),
                     obj(vec![
                         ("CoordinateCompensation", v(floats(&comp))),
                         ("Root", reference(&fields.id)),
