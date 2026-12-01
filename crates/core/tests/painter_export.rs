@@ -20,6 +20,7 @@ use avipack_core::derive::{self, Request};
 use avipack_core::derived::{
     DerivedData, ModelData, ModelKind, Severity, TextureRole, TextureSetSource,
 };
+use avipack_core::model::wireframe;
 use avipack_core::painter::{self, codes};
 use avipack_core::storage::{InputRecord, Inputs};
 use avipack_core::tools::painter::PainterRemote;
@@ -330,6 +331,10 @@ fn derive_request(fake: &Fake, spp: &Path) -> Request {
     std::fs::write(&model, b"not really a blend").unwrap();
     let mut previous_inputs = Inputs::default();
     previous_inputs.upsert(InputRecord::from_path(&model).unwrap());
+    // the earlier derive's material preview, still in the cache
+    let cache = fake.dir.path().join("cache");
+    let preview = wireframe::file_path(&cache, &previous_inputs.inputs[0].hash);
+    wireframe::write(&preview, &wireframe::Wireframe::default()).unwrap();
     let previous = DerivedData {
         app_version: avipack_core::derive::APP_VERSION.into(),
         model: Some(ModelData {
@@ -348,7 +353,7 @@ fn derive_request(fake: &Fake, spp: &Path) -> Request {
         previous_inputs,
         previous: Some(previous),
         painter_launch: Some(fake.launch.clone()),
-        cache_dir: fake.dir.path().join("cache"),
+        cache_dir: cache,
         ..Request::default()
     }
 }

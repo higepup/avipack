@@ -330,3 +330,28 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   bones, only while eye look is on), lip sync (no visemes in that variant), blinking (no blink keys)
   (`resonite::avatar::missing`). A Quest variant's Resonite column says "Not made for Resonite" and that a Quest
   variant is made for VRChat only
+
+### built (task 049): material preview
+- **what**: in Avatar setup › Textures, a box "Preview · <material>" beside the materials table (under it when the
+  centre is too narrow: less than the preview plus ~480 px for the table) shows the faces the material is on as a
+  wireframe in the accent purple, with the rest of the model in a very faint muted colour behind it for context
+  (decided: without it a small part such as an eye or a strap floats in empty space and is hard to place). Materials
+  are often called `Material.002`; seeing the part tells which texture it needs
+- **which material**: the first one, until a material's name in the table is clicked (left click; the right-click
+  menu of task 042 stays); the shown one's name is in inverse video. The pick is kept while the app runs (not saved)
+- **view**: orthographic, auto-framed on the material's bounds (its bounding sphere fills 90 % of the view's smaller
+  side, so it fits at any angle), starting a little from the character's right and from above. Drag turns it
+  (about the up axis, tilt limited to straight above / below), Shift+drag or a middle drag moves it, scrolling over
+  it zooms (the page does not scroll meanwhile), a double-click frames it again. A picked material starts framed.
+  Keyboard: the view is focusable (outlined while focused); the arrow keys turn it (they don't move the focus while
+  it has it), `+` / `-` zoom, Home frames it again. Screen readers get "Preview of <material>", the ⓘ text as its
+  description, and the angles and zoom as its value
+- **drawing**: egui's painter, no GPU callback (the app has none): each edge is a 1 px quad of one mesh, darker the
+  farther it is (depth cue, 40 % at the back). The mesh is kept while the material, view, size, colours and data
+  revision stay the same, so a still preview costs nothing per frame; at most ~50 000 edges (generation.md,
+  material preview)
+- **no preview**: "No preview yet. Read the files again to make it." when the cache has no file (cleared, or a
+  project derived before this version: the next derive reads the model again); "This material is on no faces of
+  the model." for a material no face uses (an unused slot)
+- size and line width in `Metrics` (`preview_size` 240 x 260, `preview_line_width`); colours from the palette
+  (accent, muted)

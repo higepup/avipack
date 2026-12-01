@@ -2087,6 +2087,122 @@ fn focused_option(h: &Harness<'_, AvipackApp>) -> Option<String> {
         .and_then(|n| n.accesskit_node().label())
 }
 
+/// The material preview's 3D view (task 049): what it says to screen readers ("turned …, tilted …, zoom …").
+fn preview_value(h: &Harness<'_, AvipackApp>, material: &str) -> String {
+    h.get(by().label(&format!("Preview of {material}")))
+        .value()
+        .unwrap_or_default()
+}
+
+/// Drags over the material preview with the primary button, Shift held when `shift`.
+fn drag_preview(h: &mut Harness<'_, AvipackApp>, material: &str, by_: egui::Vec2, shift: bool) {
+    let start = h
+        .get(by().label(&format!("Preview of {material}")))
+        .rect()
+        .center();
+    let modifiers = if shift {
+        egui::Modifiers::SHIFT
+    } else {
+        egui::Modifiers::NONE
+    };
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers,
+    };
+    h.input_mut()
+        .events
+        .push(egui::Event::ModifiersChanged(modifiers));
+    h.input_mut().events.push(egui::Event::PointerMoved(start));
+    h.input_mut().events.push(button(start, true));
+    h.step();
+    for i in 1..=4 {
+        let p = start + by_ * (i as f32 / 4.0);
+        h.input_mut().events.push(egui::Event::PointerMoved(p));
+        h.step();
+    }
+    h.input_mut().events.push(button(start + by_, false));
+    h.step();
+    h.input_mut()
+        .events
+        .push(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    h.run_steps(2);
+}
+
+#[test]
+fn material_preview_shows_the_picked_material() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _) = textures_project(dir.path());
+    setup(&mut h, "Textures");
+    h.run_steps(2);
+    // The first material is shown at first, framed, from a little to the side and above.
+    assert!(h.query_by_label("Preview · Skin").is_some());
+    let start = preview_value(&h, "Skin");
+    assert_eq!(start, "turned -26°, tilted 14°, zoom 100 %");
+    snapshot(&mut h, "material-preview-skin");
+
+    // A click on another material's name shows that one, with a fresh view.
+    h.get(by().label("Hair").role(Role::Label)).click();
+    h.run_steps(2);
+    assert!(h.query_by_label("Preview of Skin").is_none());
+    assert_eq!(preview_value(&h, "Hair"), start);
+    snapshot(&mut h, "material-preview-hair");
+
+    // Dragging turns it, Shift+drag moves it (the angles stay), scrolling over it zooms.
+    drag_preview(&mut h, "Hair", egui::vec2(60.0, 20.0), false);
+    let turned = preview_value(&h, "Hair");
+    assert_ne!(turned, start);
+    assert!(turned.ends_with("zoom 100 %"), "{turned}");
+    drag_preview(&mut h, "Hair", egui::vec2(30.0, 0.0), true);
+    assert_eq!(preview_value(&h, "Hair"), turned);
+    let pos = h.get(by().label("Preview of Hair")).rect().center();
+    h.input_mut().events.push(egui::Event::PointerMoved(pos));
+    h.input_mut().events.push(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, 120.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(12);
+    let zoomed = preview_value(&h, "Hair");
+    assert!(!zoomed.ends_with("zoom 100 %"), "{zoomed}");
+    snapshot(&mut h, "material-preview-turned");
+
+    // From the keyboard: an arrow key turns it (the focus stays), Home frames it again.
+    h.get(by().label("Preview of Hair")).focus();
+    h.run_steps(1);
+    h.key_press(egui::Key::ArrowRight);
+    h.run_steps(2);
+    assert_ne!(preview_value(&h, "Hair"), zoomed);
+    assert!(h.get(by().label("Preview of Hair")).is_focused());
+    h.key_press(egui::Key::Home);
+    h.run_steps(2);
+    assert_eq!(preview_value(&h, "Hair"), start);
+
+    // Without the cache's file (cleared), the preview says how to get it back.
+    let cache = h
+        .state()
+        .state
+        .storage
+        .as_ref()
+        .unwrap()
+        .project_cache_dir(h.state().state.project.as_ref().unwrap().project.id());
+    std::fs::remove_dir_all(cache.join(avipack_core::model::wireframe::FOLDER)).unwrap();
+    h.state_mut().state.revision += 1;
+    h.run_steps(2);
+    assert!(
+        h.query_by_label("No preview yet. Read the files again to make it.")
+            .is_some()
+    );
+    // Reading the files again makes it again (the picked material stays picked).
+    read_inputs(&mut h);
+    setup(&mut h, "Textures");
+    h.run_steps(2);
+    assert!(h.query_by_label("Preview of Hair").is_some());
+}
+
 #[test]
 fn every_loaded_texture_is_in_the_source_dropdown() {
     let dir = tempfile::tempdir().unwrap();

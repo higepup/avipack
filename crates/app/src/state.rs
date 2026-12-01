@@ -320,6 +320,11 @@ pub struct AppState {
     pub revision: u64,
     /// Texture previews, shared by every view that lists textures.
     pub thumbnails: crate::thumbnails::Thumbnails,
+    /// The material preview's wireframes of the open project, read from the cache for this revision (task 049).
+    wireframe: Option<(
+        u64,
+        Option<Arc<avipack_core::model::wireframe::ModelWireframe>>,
+    )>,
     /// The updater: its last check, the release it found, its running check or download.
     pub updates: crate::update::Updates,
     deriver: Arc<dyn Deriver>,
@@ -364,6 +369,7 @@ impl AppState {
             cards: Vec::new(),
             revision: 0,
             thumbnails: Default::default(),
+            wireframe: None,
             updates: crate::update::Updates::new(crate::update::default_updates()),
             deriver: default_deriver(),
             generator: default_generator(),
@@ -759,6 +765,32 @@ impl AppState {
     }
 
     // ------------------------------------------------------------ derive
+
+    /// The material preview's wireframes of the open project (task 049): read from the cache the first time they
+    /// are asked for in a [`Self::revision`], then kept. None without a project, before its first derive, or when
+    /// the last derive's file is gone (cleared cache: the next derive writes it again).
+    pub fn model_wireframe(
+        &mut self,
+    ) -> Option<Arc<avipack_core::model::wireframe::ModelWireframe>> {
+        if let Some((revision, w)) = &self.wireframe
+            && *revision == self.revision
+        {
+            return w.clone();
+        }
+        let w = (|| {
+            let open = self.project.as_ref()?;
+            let storage = self.storage.as_ref()?;
+            avipack_core::model::wireframe::for_model(
+                &storage.project_cache_dir(open.project.id()),
+                &open.records,
+                open.inputs.model.as_ref()?,
+                open.derived.as_ref()?,
+            )
+            .map(Arc::new)
+        })();
+        self.wireframe = Some((self.revision, w.clone()));
+        w
+    }
 
     pub fn can_derive(&self) -> bool {
         self.job.is_none() && self.project.as_ref().is_some_and(|p| p.inputs.is_ready())

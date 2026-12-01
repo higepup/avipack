@@ -16,6 +16,7 @@ use avipack_i18n::{FluentArgs, Localizer};
 use eframe::egui::{self, Color32, RichText};
 
 use super::labels::ROLES;
+use super::material_preview;
 use super::texture_menu::{self, Lists, Picked, Subject};
 use super::{Ctx, choice_dropdown, seg_choice, stale_list};
 use crate::inputs::TEXTURE_EXTENSIONS;
@@ -241,6 +242,9 @@ pub struct State {
     cache: Option<(u64, TextureConfig, Vec<MaterialAssignment>)>,
     single_maps: std::collections::HashSet<String>,
     new_size_name: Option<String>,
+    /// The material picked for the preview (task 049); none = the first.
+    selected: Option<String>,
+    preview: material_preview::Preview,
 }
 
 impl State {
@@ -271,24 +275,57 @@ impl State {
         let used = self.assignments(c, &config.textures).to_vec();
         let lists = lists(c, used);
 
+        // The material the preview shows: the one picked in the table, else the first.
+        let shown = self
+            .selected
+            .clone()
+            .filter(|m| lists.materials.contains(m))
+            .or_else(|| lists.materials.first().cloned());
         Section::new(c.tr("config-materials"))
             .tip(c.tr("config-textures-hint"))
             .show(ui, |ui| {
                 if lists.materials.is_empty() {
                     c.muted(ui, c.tr("config-no-materials"));
                 }
-                egui::Grid::new("materials")
-                    .spacing(c.metrics.grid_spacing)
-                    .show(ui, |ui| {
-                        c.label(ui, "config-material");
-                        c.label(ui, "config-textures");
-                        c.label(ui, "config-texture-source");
-                        ui.label("");
-                        ui.end_row();
-                        for material in &lists.materials {
-                            self.material_row(ui, c, config, material, &lists);
-                        }
+                let table = |ui: &mut egui::Ui, this: &mut Self, config: &mut AvatarConfig| {
+                    egui::Grid::new("materials")
+                        .spacing(c.metrics.grid_spacing)
+                        .show(ui, |ui| {
+                            c.label(ui, "config-material");
+                            c.label(ui, "config-textures");
+                            c.label(ui, "config-texture-source");
+                            ui.label("");
+                            ui.end_row();
+                            for material in &lists.materials {
+                                let current = shown.as_deref() == Some(material.as_str());
+                                this.material_row(ui, c, config, material, &lists, current);
+                            }
+                        });
+                };
+                let Some(shown) = shown.as_deref() else {
+                    return;
+                };
+                // Beside the table when there is room, else under it.
+                if material_preview::fits_beside(ui.available_width(), c) {
+                    ui.horizontal_top(|ui| {
+                        let preview_width = c.metrics.preview_size.x
+                            + 2.0 * c.metrics.section_padding
+                            + c.metrics.section_gap;
+                        let width = ui.available_width() - preview_width;
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(width, 0.0),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                ui.set_min_width(width);
+                                table(ui, self, config);
+                            },
+                        );
+                        self.preview.ui(ui, c, shown);
                     });
+                } else {
+                    table(ui, self, config);
+                    self.preview.ui(ui, c, shown);
+                }
             });
         // Settings for materials the model no longer has.
         let stale: Vec<String> = config
@@ -325,11 +362,23 @@ impl State {
         config: &mut AvatarConfig,
         material: &str,
         lists: &Lists,
+        current: bool,
     ) {
         let used = lists.used.iter().find(|a| a.material == material);
         let auto = lists.auto.iter().find(|a| a.material == material);
-        // The material's name: its menu picks a mode, a set, a file or a map.
-        let name = ui.add(egui::Label::new(material).sense(egui::Sense::click()));
+        // The material's name: a click shows it in the preview (in inverse video while shown); its menu picks a
+        // mode, a set, a file or a map.
+        let text = if current {
+            RichText::new(material)
+                .color(c.palette.on_accent)
+                .background_color(c.palette.accent)
+        } else {
+            RichText::new(material)
+        };
+        let name = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
+        if name.clicked() {
+            self.selected = Some(material.to_owned());
+        }
         let p = texture_menu::attach(
             ui,
             c,

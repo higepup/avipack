@@ -236,6 +236,14 @@ impl Deriver for StubDeriver {
             std::thread::sleep(self.tool_step);
         }
         ctx.check_cancel()?;
+        // The material preview, where the real derive's Blender script writes it.
+        if let Some(r) = inputs.get(&model) {
+            use avipack_core::model::wireframe;
+            let _ = wireframe::write(
+                &wireframe::file_path(&req.cache_dir, &r.hash),
+                &sample_wireframe(),
+            );
+        }
         let w = |severity, code: &str, args: &[(&str, String)], subject| Warning {
             severity,
             code: code.to_owned(),
@@ -397,6 +405,81 @@ fn stub_additional(set: &InputSet, records: &Inputs, derived: &mut DerivedData) 
     derived.model = Some(merged);
     derived.main_model = Some(main);
     derived.additional_models = models;
+}
+
+/// The material preview of [`sample_derived`] (task 049): a rough figure, `Skin` (head, torso, legs), `Cloth` (a
+/// jacket with sleeves) and `Hair` (a cap), in metres with Z up like the derive script writes it.
+#[cfg(test)]
+pub fn sample_wireframe() -> avipack_core::model::wireframe::Wireframe {
+    use avipack_core::model::wireframe::{MaterialWire, Wireframe};
+    use std::f32::consts::{PI, TAU};
+
+    /// A grid over (u, v) in [0, 1]², closed around u.
+    fn surface(wire: &mut MaterialWire, nu: u32, nv: u32, f: impl Fn(f32, f32) -> [f32; 3]) {
+        let base = wire.positions.len() as u32;
+        for j in 0..=nv {
+            for i in 0..nu {
+                wire.positions
+                    .push(f(i as f32 / nu as f32, j as f32 / nv as f32));
+            }
+        }
+        let at = |i: u32, j: u32| base + j * nu + i % nu;
+        for j in 0..=nv {
+            for i in 0..nu {
+                wire.edges.push([at(i, j), at(i + 1, j)]);
+                if j < nv {
+                    wire.edges.push([at(i, j), at(i, j + 1)]);
+                }
+            }
+        }
+    }
+    fn tube(wire: &mut MaterialWire, c: [f32; 2], z: [f32; 2], r: [f32; 2], nu: u32, nv: u32) {
+        surface(wire, nu, nv, |u, v| {
+            let rad = r[0] + (r[1] - r[0]) * v;
+            let (s, co) = (u * TAU).sin_cos();
+            [
+                c[0] + rad * co,
+                c[1] + rad * 0.8 * s,
+                z[0] + (z[1] - z[0]) * v,
+            ]
+        });
+    }
+    fn sphere(wire: &mut MaterialWire, c: [f32; 3], r: f32, from: f32, nu: u32, nv: u32) {
+        surface(wire, nu, nv, |u, v| {
+            let lat = from + (PI / 2.0 - from) * v;
+            let (s, co) = (u * TAU).sin_cos();
+            [
+                c[0] + r * lat.cos() * co,
+                c[1] + r * lat.cos() * s,
+                c[2] + r * lat.sin(),
+            ]
+        });
+    }
+    let new = |name: &str| MaterialWire {
+        name: name.into(),
+        ..Default::default()
+    };
+    let mut skin = new("Skin");
+    sphere(&mut skin, [0.0, 0.0, 1.62], 0.12, -PI / 2.0, 16, 10);
+    tube(&mut skin, [0.0, 0.0], [1.42, 1.5], [0.05, 0.045], 10, 1);
+    tube(&mut skin, [0.0, 0.0], [0.88, 1.0], [0.15, 0.15], 16, 2);
+    for x in [-0.08, 0.08] {
+        tube(&mut skin, [x, 0.0], [0.05, 0.9], [0.05, 0.07], 10, 6);
+    }
+    let mut cloth = new("Cloth");
+    tube(&mut cloth, [0.0, 0.0], [1.0, 1.42], [0.16, 0.18], 16, 5);
+    for side in [-1.0f32, 1.0] {
+        surface(&mut cloth, 10, 6, |u, v| {
+            let (s, co) = (u * TAU).sin_cos();
+            let x = side * (0.2 + 0.32 * v);
+            [x, 0.045 * co, 1.36 - 0.2 * v + 0.045 * s]
+        });
+    }
+    let mut hair = new("Hair");
+    sphere(&mut hair, [0.0, 0.01, 1.63], 0.13, -0.2, 18, 6);
+    Wireframe {
+        materials: vec![skin, cloth, hair],
+    }
 }
 
 /// A small avatar for the UI tests: two meshes with materials, shape keys in sections and an armature.

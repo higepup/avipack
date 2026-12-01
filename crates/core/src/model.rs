@@ -11,6 +11,7 @@ pub mod additional;
 pub mod decimate;
 pub mod export;
 pub mod uv_discard;
+pub mod wireframe;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -102,13 +103,25 @@ pub fn derive(
     work_dir: &Path,
     options: &RunOptions,
 ) -> Result<ModelDerive, ModelError> {
+    derive_with_preview(blender, path, work_dir, options, None)
+}
+
+/// [`derive`], also writing the material preview's wireframes to `preview` ([`wireframe`], task 049).
+pub fn derive_with_preview(
+    blender: &Blender,
+    path: &Path,
+    work_dir: &Path,
+    options: &RunOptions,
+    preview: Option<&Path>,
+) -> Result<ModelDerive, ModelError> {
     let kind = kind_of(path).ok_or_else(|| ModelError::UnknownKind(path.to_owned()))?;
     let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
-    let args = serde_json::json!({ "model": path, "kind": kind_name(kind) });
+    let preview = preview.map(|p| std::path::absolute(p).unwrap_or_else(|_| p.to_owned()));
+    let args = serde_json::json!({ "model": path, "kind": kind_name(kind), "preview": preview });
     let blend = (kind == ModelKind::Blend).then_some(path.as_path());
     let out = blender.run_with_modules::<_, ModelDerive>(
         &DERIVE_SCRIPT,
-        &[SCENE_MODULE],
+        &[SCENE_MODULE, wireframe::MODULE],
         blend,
         &args,
         work_dir,
