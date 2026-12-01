@@ -1,8 +1,10 @@
 //! Texture assignment per material and the texture output settings (doc/config.md; doc/ui.md, design: textures).
 //! Per material: its textures as thumbnails, Automatic (with what was matched, in plain words), Chosen (a texture set
 //! and / or single maps by role) or None. Then the files no material uses, the VRChat max size (for all and per
-//! file) and the Advanced section.
+//! file) and the Advanced section. Textures, sets and materials also have right-click menus ([`super::texture_menu`]);
+//! the controls here and those menus write through the same functions ([`choose_mode`], [`use_set`], [`use_map`]).
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use avipack_core::config::{AvatarConfig, TextureAssignment, TextureConfig};
@@ -14,6 +16,7 @@ use avipack_i18n::{FluentArgs, Localizer};
 use eframe::egui::{self, Color32, RichText};
 
 use super::labels::ROLES;
+use super::texture_menu::{self, Lists, Picked, Subject};
 use super::{Ctx, choice_dropdown, seg_choice, stale_list};
 use crate::inputs::TEXTURE_EXTENSIONS;
 use crate::theme::Palette;
@@ -25,7 +28,7 @@ const UNITY_SIZES: [u32; 10] = [32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 1
 const COMMON_SIZES: [u32; 4] = [512, 1024, 2048, 4096];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Mode {
+pub(super) enum Mode {
     Automatic,
     Chosen,
     None,
@@ -44,10 +47,86 @@ pub fn role_key(role: TextureRole) -> &'static str {
         .map_or("role-mask", |(_, k)| k)
 }
 
-fn file_name(path: &str) -> String {
+pub(super) fn file_name(path: &str) -> String {
     Path::new(path)
         .file_name()
         .map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned())
+}
+
+/// The material's texture mode, as the Automatic / Chosen / None choice sets it: Automatic removes the material's
+/// entry, Chosen starts from the set that was found (`auto`), None gives it no textures.
+pub(super) fn choose_mode(
+    assignments: &mut BTreeMap<String, TextureAssignment>,
+    auto: Option<&MaterialAssignment>,
+    material: &str,
+    mode: Mode,
+) {
+    match mode {
+        Mode::Automatic => {
+            assignments.remove(material);
+        }
+        Mode::Chosen => {
+            let set = auto.and_then(|a| a.texture_set.clone()).unwrap_or_default();
+            assignments.insert(
+                material.to_owned(),
+                TextureAssignment {
+                    texture_set: set,
+                    ..Default::default()
+                },
+            );
+        }
+        Mode::None => {
+            assignments.insert(
+                material.to_owned(),
+                TextureAssignment {
+                    none: true,
+                    ..Default::default()
+                },
+            );
+        }
+    }
+}
+
+/// The material's chosen assignment, switching it to Chosen first (as the choice does) when it is not.
+fn chosen<'a>(
+    assignments: &'a mut BTreeMap<String, TextureAssignment>,
+    auto: Option<&MaterialAssignment>,
+    material: &str,
+) -> &'a mut TextureAssignment {
+    if !assignments.get(material).is_some_and(|a| !a.none) {
+        choose_mode(assignments, auto, material, Mode::Chosen);
+    }
+    assignments.get_mut(material).expect("chosen")
+}
+
+/// Gives the material a texture set (Chosen, then the set dropdown; `""` is "As found").
+pub(super) fn use_set(
+    assignments: &mut BTreeMap<String, TextureAssignment>,
+    auto: Option<&MaterialAssignment>,
+    material: &str,
+    set: &str,
+) {
+    set.clone_into(&mut chosen(assignments, auto, material).texture_set);
+}
+
+/// Gives the material a single map (Chosen, then "Add a map", its role and its file).
+pub(super) fn use_map(
+    assignments: &mut BTreeMap<String, TextureAssignment>,
+    auto: Option<&MaterialAssignment>,
+    material: &str,
+    role: TextureRole,
+    path: &str,
+) {
+    chosen(assignments, auto, material)
+        .maps
+        .insert(role, path.to_owned());
+}
+
+/// What a texture-set dropdown offers: a set, or a loose file (added as a single map).
+#[derive(Clone, Debug, PartialEq)]
+enum Source {
+    Set(String),
+    File(String),
 }
 
 /// How a match reads: fine, worth a look, or nothing.
@@ -115,6 +194,46 @@ pub fn match_text(
     (i18n.tr_args(key, &args), tone, tip)
 }
 
+/// What the editor and its menus list: materials, sets, loose files, images and both assignments. Used by the
+/// Inputs tab's texture menus too.
+pub(crate) fn lists(c: &Ctx, used: Vec<MaterialAssignment>) -> Lists {
+    let Some(d) = c.derived else {
+        return Lists::default();
+    };
+    let sets = d
+        .texture_sets
+        .iter()
+        .map(|s| {
+            let group = match &s.source {
+                TextureSetSource::Painter { spp, .. } => file_name(spp),
+                TextureSetSource::Files => c.tr("config-texture-files"),
+            };
+            (s.name.clone(), group)
+        })
+        .collect();
+    let files = d
+        .texture_files
+        .iter()
+        .map(|f| (f.image.path.clone(), f.role))
+        .collect();
+    let mut images: Vec<String> = d
+        .texture_sets
+        .iter()
+        .flat_map(|s| s.maps.iter().map(|m| m.image.path.clone()))
+        .chain(d.texture_files.iter().map(|f| f.image.path.clone()))
+        .collect();
+    images.sort();
+    images.dedup();
+    Lists {
+        materials: c.material_names(),
+        sets,
+        files,
+        images,
+        used,
+        auto: d.assignments.clone(),
+    }
+}
+
 /// View-local state: the assignment with the user's choices (made again when they change), the materials whose
 /// single maps are open, the file name typed for a per-file size.
 #[derive(Default)]
@@ -141,45 +260,21 @@ impl State {
         &self.cache.as_ref().expect("filled above").2
     }
 
+    /// Opens a material's single maps after a menu or the source dropdown set one.
+    fn picked(&mut self, p: Option<Picked>) {
+        if let Some(Picked::Map(m)) = p {
+            self.single_maps.insert(m);
+        }
+    }
+
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
-        let materials = c.material_names();
-        let assignments = self.assignments(c, &config.textures).to_vec();
-        let derived_auto: Vec<MaterialAssignment> =
-            c.derived.map(|d| d.assignments.clone()).unwrap_or_default();
-        let sets: Vec<(String, String)> = c
-            .derived
-            .map(|d| {
-                d.texture_sets
-                    .iter()
-                    .map(|s| {
-                        let group = match &s.source {
-                            TextureSetSource::Painter { spp, .. } => file_name(spp),
-                            TextureSetSource::Files => c.tr("config-texture-files"),
-                        };
-                        (s.name.clone(), group)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let images: Vec<String> = c
-            .derived
-            .map(|d| {
-                let mut v: Vec<String> = d
-                    .texture_sets
-                    .iter()
-                    .flat_map(|s| s.maps.iter().map(|m| m.image.path.clone()))
-                    .chain(d.texture_files.iter().map(|f| f.image.path.clone()))
-                    .collect();
-                v.sort();
-                v.dedup();
-                v
-            })
-            .unwrap_or_default();
+        let used = self.assignments(c, &config.textures).to_vec();
+        let lists = lists(c, used);
 
         Section::new(c.tr("config-materials"))
             .tip(c.tr("config-textures-hint"))
             .show(ui, |ui| {
-                if materials.is_empty() {
+                if lists.materials.is_empty() {
                     c.muted(ui, c.tr("config-no-materials"));
                 }
                 egui::Grid::new("materials")
@@ -190,10 +285,8 @@ impl State {
                         c.label(ui, "config-texture-source");
                         ui.label("");
                         ui.end_row();
-                        for material in &materials {
-                            let used = assignments.iter().find(|a| &a.material == material);
-                            let auto = derived_auto.iter().find(|a| &a.material == material);
-                            self.material_row(ui, c, config, material, used, auto, &sets, &images);
+                        for material in &lists.materials {
+                            self.material_row(ui, c, config, material, &lists);
                         }
                     });
             });
@@ -202,14 +295,15 @@ impl State {
             .textures
             .assignments
             .keys()
-            .filter(|m| !materials.contains(m))
+            .filter(|m| !lists.materials.contains(m))
             .cloned()
             .collect();
         if let Some(m) = stale_list(ui, c, "config-textures-stale", &stale) {
             config.textures.assignments.remove(&m);
         }
 
-        unused_ui(ui, c, config, &assignments, &materials);
+        let picked = unused_ui(ui, c, config, &lists);
+        self.picked(picked);
         c.gap(ui);
         let out_cell = std::cell::RefCell::new(&mut *config);
         if c.unity() {
@@ -224,70 +318,80 @@ impl State {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn material_row(
         &mut self,
         ui: &mut egui::Ui,
         c: &Ctx,
         config: &mut AvatarConfig,
         material: &str,
-        used: Option<&MaterialAssignment>,
-        auto: Option<&MaterialAssignment>,
-        sets: &[(String, String)],
-        images: &[String],
+        lists: &Lists,
     ) {
-        let assignments = &mut config.textures.assignments;
-        ui.label(material);
-        // The maps in use, as thumbnails.
+        let used = lists.used.iter().find(|a| a.material == material);
+        let auto = lists.auto.iter().find(|a| a.material == material);
+        // The material's name: its menu picks a mode, a set, a file or a map.
+        let name = ui.add(egui::Label::new(material).sense(egui::Sense::click()));
+        let p = texture_menu::attach(
+            ui,
+            c,
+            &name,
+            &Subject::Material(material.to_owned()),
+            config,
+            || lists.clone(),
+        );
+        self.picked(p);
+        // The maps in use, as thumbnails; each one's menu uses it elsewhere or puts another file in its place.
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
             if let Some(a) = used {
                 for (role, path) in &a.maps {
-                    c.thumbnail(ui, path, c.metrics.thumbnail_size)
-                        .on_hover_text(format!("{}: {}", c.tr(role_key(*role)), file_name(path)));
+                    let r = c.thumbnail_target(ui, path).on_hover_text(format!(
+                        "{}: {}",
+                        c.tr(role_key(*role)),
+                        file_name(path)
+                    ));
+                    let subject = Subject::File {
+                        path: path.clone(),
+                        material: Some(material.to_owned()),
+                        slot: Some(*role),
+                    };
+                    let p = texture_menu::attach(ui, c, &r, &subject, config, || lists.clone());
+                    self.picked(p);
                 }
             }
         });
-        let mut mode = match assignments.get(material) {
+        let mut mode = match config.textures.assignments.get(material) {
             None => Mode::Automatic,
             Some(a) if a.none => Mode::None,
             Some(_) => Mode::Chosen,
         };
         ui.push_id((material, "mode"), |ui| {
             if seg_choice(ui, c, &mut mode, &MODES) {
-                match mode {
-                    Mode::Automatic => {
-                        assignments.remove(material);
-                    }
-                    Mode::Chosen => {
-                        // Start from what was found.
-                        let set = auto.and_then(|a| a.texture_set.clone()).unwrap_or_default();
-                        assignments.insert(
-                            material.to_owned(),
-                            TextureAssignment {
-                                texture_set: set,
-                                ..Default::default()
-                            },
-                        );
-                    }
-                    Mode::None => {
-                        assignments.insert(
-                            material.to_owned(),
-                            TextureAssignment {
-                                none: true,
-                                ..Default::default()
-                            },
-                        );
-                    }
-                }
+                choose_mode(&mut config.textures.assignments, auto, material, mode);
             }
         });
+        let mut picked = None;
         ui.push_id((material, "how"), |ui| match mode {
             Mode::Automatic => match (auto, c.derived) {
                 (Some(a), Some(d)) => {
                     let (text, tone, tip) = match_text(c.i18n, d, a);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(text).color(tone.color(&c.palette, c.palette.text)));
+                        let r = ui.add(
+                            egui::Label::new(
+                                RichText::new(text).color(tone.color(&c.palette, c.palette.text)),
+                            )
+                            .sense(egui::Sense::click()),
+                        );
+                        // The set that was found: its menu gives it to other materials.
+                        if let Some(set) = &a.texture_set {
+                            picked = texture_menu::attach(
+                                ui,
+                                c,
+                                &r,
+                                &Subject::Set(set.clone()),
+                                config,
+                                || lists.clone(),
+                            );
+                        }
                         if let Some(t) = tip {
                             widgets::tip(ui, t);
                         }
@@ -301,35 +405,19 @@ impl State {
                 ui.label("");
             }
             Mode::Chosen => {
-                let a = assignments.get_mut(material).expect("chosen");
                 ui.horizontal(|ui| {
-                    let mut entries = vec![MenuEntry::item(
-                        String::new(),
-                        c.tr("config-texture-set-auto"),
-                    )];
-                    let mut group = None;
-                    for (s, g) in sets {
-                        if group != Some(g) {
-                            entries.push(MenuEntry::Group(g.clone()));
-                            group = Some(g);
-                        }
-                        entries.push(MenuEntry::item(s.clone(), s.clone()));
+                    if let Some(p) = source_dropdown(ui, c, config, material, lists) {
+                        picked = Some(p);
                     }
-                    let shown = if a.texture_set.is_empty() {
-                        c.tr("config-texture-set-auto")
-                    } else if sets.iter().any(|(s, _)| *s == a.texture_set) {
-                        a.texture_set.clone()
-                    } else {
-                        c.tr_args("config-name-missing", &[("name", a.texture_set.clone())])
-                    };
-                    Dropdown::new("set", shown)
-                        .width(170.0)
-                        .search_hint(c.tr("config-search"))
-                        .show(ui, &mut a.texture_set, &entries);
+                    let count = config
+                        .textures
+                        .assignments
+                        .get(material)
+                        .map_or(0, |a| a.maps.len());
                     let open = self.single_maps.contains(material);
                     let label = c.tr_args(
                         "config-texture-single-maps",
-                        &[("count", a.maps.len().to_string())],
+                        &[("count", count.to_string())],
                     );
                     if widgets::ghost(ui, label).clicked() {
                         if open {
@@ -341,19 +429,34 @@ impl State {
                 });
             }
         });
+        self.picked(picked);
         ui.end_row();
-        if mode == Mode::Chosen && self.single_maps.contains(material) {
+        let assignments = &mut config.textures.assignments;
+        if mode == Mode::Chosen
+            && self.single_maps.contains(material)
+            && let Some(a) = assignments.get_mut(material)
+        {
             ui.label("");
             ui.label("");
             ui.label("");
-            let a = assignments.get_mut(material).expect("chosen");
-            ui.push_id((material, "maps"), |ui| {
-                ui.vertical(|ui| maps_ui(ui, c, a, images));
-            });
+            let thumbs = ui
+                .push_id((material, "maps"), |ui| {
+                    ui.vertical(|ui| maps_ui(ui, c, a, &lists.images)).inner
+                })
+                .inner;
+            // Each map's preview has the texture menu, given once the maps editor let go of the config.
+            for (r, role, path) in thumbs {
+                let subject = Subject::File {
+                    path,
+                    material: Some(material.to_owned()),
+                    slot: Some(role),
+                };
+                let p = texture_menu::attach(ui, c, &r, &subject, config, || lists.clone());
+                self.picked(p);
+            }
             ui.end_row();
         }
     }
-
     fn output_ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         let out = &mut config.textures.output;
         Section::untitled().show(ui, |ui| {
@@ -444,15 +547,90 @@ fn advanced_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
     });
 }
 
-/// The single maps of a chosen assignment: role, file, browse, remove; and "add map".
-fn maps_ui(ui: &mut egui::Ui, c: &Ctx, a: &mut TextureAssignment, images: &[String]) {
+/// A chosen material's source: "As found", every texture set (under its `.spp` or "Texture files") and every loose
+/// texture file (under "Single files"). A file is not a set: picking one adds it as a single map, in the role its
+/// name suggests (base colour when unknown), and opens the single maps so the role can be changed.
+fn source_dropdown(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    config: &mut AvatarConfig,
+    material: &str,
+    lists: &Lists,
+) -> Option<Picked> {
+    let auto = lists.auto.iter().find(|a| a.material == material);
+    let assignments = &mut config.textures.assignments;
+    let set = assignments
+        .get(material)
+        .map(|a| a.texture_set.clone())
+        .unwrap_or_default();
+    let mut entries = vec![MenuEntry::item(
+        Source::Set(String::new()),
+        c.tr("config-texture-set-auto"),
+    )];
+    let mut group = None;
+    for (s, g) in &lists.sets {
+        if group != Some(g) {
+            entries.push(MenuEntry::Group(g.clone()));
+            group = Some(g);
+        }
+        entries.push(MenuEntry::item(Source::Set(s.clone()), s.clone()));
+    }
+    if !lists.files.is_empty() {
+        entries.push(MenuEntry::Group(c.tr("config-texture-single-files")));
+    }
+    for (f, role) in &lists.files {
+        let note = c.tr(role.map_or("config-texture-role-unknown", role_key));
+        entries.push(MenuEntry::item(Source::File(f.clone()), file_name(f)).note(Some(note)));
+    }
+    let shown = if set.is_empty() {
+        c.tr("config-texture-set-auto")
+    } else if lists.sets.iter().any(|(s, _)| *s == set) {
+        set.clone()
+    } else {
+        c.tr_args("config-name-missing", &[("name", set.clone())])
+    };
+    let mut current = Source::Set(set);
+    if !Dropdown::new("set", shown)
+        .width(170.0)
+        .search_hint(c.tr("config-search"))
+        .show(ui, &mut current, &entries)
+    {
+        return None;
+    }
+    match current {
+        Source::Set(s) => {
+            use_set(assignments, auto, material, &s);
+            Some(Picked::Changed)
+        }
+        Source::File(f) => {
+            let role = lists
+                .files
+                .iter()
+                .find(|(p, _)| *p == f)
+                .and_then(|(_, r)| *r)
+                .unwrap_or(TextureRole::BaseColor);
+            use_map(assignments, auto, material, role, &f);
+            Some(Picked::Map(material.to_owned()))
+        }
+    }
+}
+
+/// The single maps of a chosen assignment: role, file, browse, remove; and "add map". Returns each map's
+/// thumbnail with its role and file, for the caller to give them the texture menu.
+fn maps_ui(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    a: &mut TextureAssignment,
+    images: &[String],
+) -> Vec<(egui::Response, TextureRole, String)> {
+    let mut thumbs = Vec::new();
     let mut remove = None;
     let mut retarget = None;
     for (role, path) in a.maps.iter_mut() {
         ui.push_id(role, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if !path.is_empty() {
-                    c.thumbnail(ui, path, c.metrics.thumbnail_size);
+                    thumbs.push((c.thumbnail_target(ui, path), *role, path.clone()));
                 }
                 let mut r = *role;
                 if choice_dropdown(ui, c, "role", &mut r, &ROLES, 150.0) {
@@ -512,48 +690,61 @@ fn maps_ui(ui: &mut egui::Ui, c: &Ctx, a: &mut TextureAssignment, images: &[Stri
     {
         a.maps.insert(role, String::new());
     }
+    thumbs
 }
 
-/// Loose texture files no material uses, each with "Use for…" (adds it to a material as a single map).
+/// Loose texture files no material uses, each with "Use for…" (adds it to a material as a single map) and the
+/// texture menu on its preview and name.
 fn unused_ui(
     ui: &mut egui::Ui,
     c: &Ctx,
     config: &mut AvatarConfig,
-    assignments: &[MaterialAssignment],
-    materials: &[String],
-) {
-    let Some(d) = c.derived else {
-        return;
-    };
-    let unused: Vec<_> = d
-        .texture_files
+    lists: &Lists,
+) -> Option<Picked> {
+    let unused: Vec<(String, Option<TextureRole>)> = lists
+        .files
         .iter()
-        .filter(|f| {
-            !assignments
-                .iter()
-                .any(|a| a.maps.values().any(|p| *p == f.image.path))
-        })
+        .filter(|(f, _)| !lists.used.iter().any(|a| a.maps.values().any(|p| p == f)))
+        .cloned()
         .collect();
     if unused.is_empty() {
-        return;
+        return None;
     }
+    let mut picked = None;
     c.gap(ui);
     Section::new(c.tr("config-unused-files"))
         .tip(c.tr("config-unused-files-hint"))
         .show(ui, |ui| {
-            for f in unused {
-                ui.push_id(&f.image.path, |ui| {
+            for (path, role) in &unused {
+                ui.push_id(path, |ui| {
                     ui.horizontal(|ui| {
-                        c.thumbnail(ui, &f.image.path, c.metrics.thumbnail_size);
-                        ui.label(file_name(&f.image.path))
-                            .on_hover_text(&f.image.path);
+                        let subject = Subject::File {
+                            path: path.clone(),
+                            material: None,
+                            slot: None,
+                        };
+                        let r = c.thumbnail_target(ui, path);
+                        if let Some(p) =
+                            texture_menu::attach(ui, c, &r, &subject, config, || lists.clone())
+                        {
+                            picked = Some(p);
+                        }
+                        let r = ui
+                            .add(egui::Label::new(file_name(path)).sense(egui::Sense::click()))
+                            .on_hover_text(path.as_str());
+                        if let Some(p) =
+                            texture_menu::attach(ui, c, &r, &subject, config, || lists.clone())
+                        {
+                            picked = Some(p);
+                        }
                         ui.colored_label(c.palette.warning, c.tr("config-unused-file"));
-                        let Some(role) = f.role else {
+                        let Some(role) = role else {
                             c.muted(ui, c.tr("config-unused-no-role"));
                             return;
                         };
                         let mut target = String::new();
-                        let entries: Vec<MenuEntry<String>> = materials
+                        let entries: Vec<MenuEntry<String>> = lists
+                            .materials
                             .iter()
                             .map(|m| MenuEntry::item(m.clone(), m.clone()))
                             .collect();
@@ -561,14 +752,15 @@ fn unused_ui(
                             .width(120.0)
                             .show(ui, &mut target, &entries)
                         {
-                            let a = config.textures.assignments.entry(target).or_default();
-                            a.none = false;
-                            a.maps.insert(role, f.image.path.clone());
+                            let auto = lists.auto.iter().find(|a| a.material == target);
+                            use_map(&mut config.textures.assignments, auto, &target, *role, path);
+                            picked = Some(Picked::Map(target));
                         }
                     });
                 });
             }
         });
+    picked
 }
 
 /// The max size for all textures: the common sizes as joined buttons, the others in a dropdown.

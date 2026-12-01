@@ -15,6 +15,7 @@ mod labels;
 mod physbones;
 mod resonite;
 mod shape_keys;
+pub(super) mod texture_menu;
 pub(super) mod textures;
 mod toggles;
 pub(super) mod variants;
@@ -117,15 +118,17 @@ impl Ctx<'_> {
             .map_or(0, |m| m.triangles)
     }
 
-    /// A texture thumbnail (see [`crate::thumbnails`]).
-    pub fn thumbnail(&self, ui: &mut egui::Ui, path: &str, size: f32) -> egui::Response {
-        crate::thumbnails::show(
+    /// A texture thumbnail (see [`crate::thumbnails`]) that senses clicks (focusable), for a texture menu
+    /// ([`texture_menu::attach`]).
+    pub fn thumbnail_target(&self, ui: &mut egui::Ui, path: &str) -> egui::Response {
+        crate::thumbnails::show_sense(
             ui,
             self.thumbs,
             std::path::Path::new(path),
-            size,
+            self.metrics.thumbnail_size,
             &self.palette,
             self.i18n,
+            egui::Sense::click(),
         )
     }
 
@@ -211,6 +214,48 @@ impl View for ConfigView {
             }
         }
     }
+}
+
+/// The texture menu ([`texture_menu`]) on a target outside the Avatar setup (the Inputs tab's texture inputs). Picks
+/// go into `config`, a copy of the project's config made only while a menu is open, which the caller saves through
+/// [`AppState::set_config`] afterwards. Nothing happens while the inputs are not read or the config can't be edited.
+pub(super) fn input_texture_menu(
+    ui: &mut egui::Ui,
+    state: &AppState,
+    target: &egui::Response,
+    subject: &texture_menu::Subject,
+    config: &mut Option<avipack_core::config::AvatarConfig>,
+) {
+    let Some(open) = &state.project else {
+        return;
+    };
+    let Some(derived) = open.derived.as_ref().filter(|_| !open.needs_derive) else {
+        return;
+    };
+    let Some(original) = open.config.as_ref().filter(|_| open.config_error.is_none()) else {
+        return;
+    };
+    let c = Ctx {
+        i18n: &state.i18n,
+        palette: theme::palette(ui),
+        metrics: theme::metrics(ui.ctx()),
+        derived: Some(derived),
+        thumbs: &state.thumbnails,
+        targets: original.targets,
+        own_toggles: original.own_toggles,
+        revision: state.revision,
+        project_name: open.project.info().name.clone(),
+    };
+    if !texture_menu::active(ui, target) {
+        texture_menu::decorate(ui, &c, target);
+        return;
+    }
+    let config = config.get_or_insert_with(|| original.clone());
+    let textures = config.textures.clone();
+    texture_menu::attach(ui, &c, target, subject, config, || {
+        let used = avipack_core::textures::assign::assign(derived, &textures).assignments;
+        textures::lists(&c, used)
+    });
 }
 
 // ---------------------------------------------------------------- shared widgets

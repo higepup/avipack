@@ -5,7 +5,8 @@ use avipack_core::derived::{DerivedData, TextureSetSource};
 use avipack_i18n::FluentArgs;
 use eframe::egui::{self, Align2, RichText, Sense, vec2};
 
-use super::{View, file_dialog, file_name};
+use super::config::texture_menu::Subject;
+use super::{View, config, file_dialog, file_name};
 use crate::inputs::{MODEL_EXTENSIONS, Role, TEXTURE_EXTENSIONS, is_unity_project};
 use crate::state::AppState;
 use crate::theme::{self, Palette};
@@ -49,6 +50,36 @@ fn name(ui: &mut egui::Ui, state: &AppState, p: &Palette, path: &Path) {
     }
 }
 
+/// What a texture input's menu offers: an image is a file; a `.spp` its texture sets; a folder the sets and loose
+/// files read from it. `None` before the inputs were read.
+fn texture_subject(derived: Option<&DerivedData>, path: &Path) -> Option<Subject> {
+    let d = derived?;
+    if avipack_core::textures::ingest::format_of(path).is_some() {
+        return Some(Subject::File {
+            path: path.display().to_string(),
+            material: None,
+            slot: None,
+        });
+    }
+    let inside = |p: &str| Path::new(p).starts_with(path);
+    let sets: Vec<String> = d
+        .texture_sets
+        .iter()
+        .filter(|s| match &s.source {
+            TextureSetSource::Painter { spp, .. } => Path::new(spp) == path,
+            TextureSetSource::Files => s.maps.iter().any(|m| inside(&m.image.path)),
+        })
+        .map(|s| s.name.clone())
+        .collect();
+    let files: Vec<String> = d
+        .texture_files
+        .iter()
+        .filter(|f| inside(&f.image.path))
+        .map(|f| f.image.path.clone())
+        .collect();
+    (!sets.is_empty() || !files.is_empty()).then_some(Subject::Group { sets, files })
+}
+
 /// What was read from a texture input: a Painter project's texture sets.
 fn texture_meta(state: &AppState, derived: Option<&DerivedData>, path: &Path) -> Option<String> {
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
@@ -79,6 +110,8 @@ impl View for InputSection {
         let tr = |k: &str| state.i18n.tr(k);
         let mut action = None;
         let remove = tr("inputs-remove");
+        // The texture menus edit a copy of the config (made while one is open), saved after drawing.
+        let mut menu_config = None;
 
         ui.add_enabled_ui(!busy, |ui| {
             // Model
@@ -137,22 +170,43 @@ impl View for InputSection {
                 .show(ui, |ui| {
                     for path in &inputs.textures {
                         ui.horizontal(|ui| {
+                            let subject = texture_subject(derived, path);
                             let image = avipack_core::textures::ingest::format_of(path).is_some();
                             if image {
-                                crate::thumbnails::show(
+                                let r = crate::thumbnails::show_sense(
                                     ui,
                                     &state.thumbnails,
                                     path,
                                     theme::metrics(ui.ctx()).thumbnail_size,
                                     &p,
                                     &state.i18n,
+                                    egui::Sense::click(),
                                 );
+                                if let Some(s) = &subject {
+                                    config::input_texture_menu(ui, state, &r, s, &mut menu_config);
+                                }
                             } else if path.is_dir() {
                                 icon(ui, &p, "DIR");
                             } else {
                                 icon(ui, &p, "SP");
                             }
-                            name(ui, state, &p, path);
+                            match &subject {
+                                // The name is the menu's target too (the only one of a `.spp` or folder).
+                                Some(s) => {
+                                    let r = ui
+                                        .add(
+                                            egui::Label::new(file_name(path))
+                                                .sense(egui::Sense::click()),
+                                        )
+                                        .on_hover_text(path.display().to_string());
+                                    config::input_texture_menu(ui, state, &r, s, &mut menu_config);
+                                    if !path.exists() {
+                                        ui.colored_label(p.error, state.i18n.tr("inputs-missing"))
+                                            .on_hover_text(state.i18n.tr("inputs-missing-hint"));
+                                    }
+                                }
+                                None => name(ui, state, &p, path),
+                            }
                             match texture_meta(state, derived, path) {
                                 Some(m) => {
                                     ui.label(RichText::new(m).color(p.success));
@@ -258,6 +312,9 @@ impl View for InputSection {
             },
         );
 
+        if let Some(cfg) = menu_config {
+            state.set_config(cfg);
+        }
         match action {
             Some(Action::Add(role, paths)) => state.add_inputs(Some(role), paths),
             Some(Action::Remove(p)) => state.remove_input(&p),
