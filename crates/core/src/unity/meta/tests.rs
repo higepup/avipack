@@ -185,7 +185,11 @@ fn mapped(a: &Armature) -> BTreeMap<String, String> {
 }
 
 fn codes(w: &[Warning]) -> Vec<(&str, Severity)> {
-    w.iter().map(|w| (w.code.as_str(), w.severity)).collect()
+    // the fixtures' partial hands (Resonite can't pose them) have their own test
+    w.iter()
+        .filter(|w| w.code != "warn-humanoid-hand-not-posed")
+        .map(|w| (w.code.as_str(), w.severity))
+        .collect()
 }
 
 #[test]
@@ -369,7 +373,13 @@ fn golden(name: &str, text: &str) {
 #[test]
 fn humanoid_model_meta() {
     let (import, warnings) = ModelImport::for_model(&model(Some(mixamo())));
-    assert!(warnings.is_empty(), "{warnings:#?}");
+    // the fixture's hands have a thumb and an index finger only: Resonite can't pose them
+    assert!(
+        warnings
+            .iter()
+            .all(|w| w.code == "warn-humanoid-hand-not-posed"),
+        "{warnings:#?}"
+    );
     assert!(matches!(import.rig, Rig::Humanoid(_)));
     let meta = model_meta(&import);
     golden("humanoid.fbx.meta", body(&meta));
@@ -622,12 +632,19 @@ fn warning_keys_are_translated() {
     }
     let mut missing = cats();
     missing.bones.retain(|b| b.name != "Left ankle");
-    for a in [None, Some(ambiguous), Some(wrong), Some(missing)] {
+    // mixamo maps, with hands Resonite can't pose
+    for a in [
+        None,
+        Some(ambiguous),
+        Some(wrong),
+        Some(missing),
+        Some(mixamo()),
+    ] {
         for w in ModelImport::for_model(&model(a)).1 {
             seen.entry(w.code).or_default().extend(w.args.into_keys());
         }
     }
-    assert_eq!(seen.len(), 5, "{seen:?}");
+    assert_eq!(seen.len(), 6, "{seen:?}");
     for (code, args) in seen {
         let line = ftl
             .lines()
@@ -736,4 +753,321 @@ fn rest_pose_in_unity_space() {
         y["ModelImporter"]["humanDescription"]["skeleton"],
         Value::Sequence(vec![])
     );
+}
+
+/// Fingers named `<finger>-base` -> `<finger>-1` and a three-bone thumb (`Thumb-base`, `Thumb-base.001`,
+/// `Thumb-1`; the user's Dergal): mapped by chain from the hand, so the unnumbered first bone is the proximal.
+/// Numbers alone took `-1` as the proximal (and the thumb's tip as Resonite's metacarpal): the fingers bent at the
+/// wrong joints.
+#[test]
+fn maps_unnumbered_finger_chains() {
+    let mut b: Vec<(String, Option<String>)> = vec![("Hips".into(), None)];
+    for (n, p) in [
+        ("Spine", "Hips"),
+        ("Chest", "Spine"),
+        ("Neck", "Chest"),
+        ("Head", "Neck"),
+    ] {
+        b.push((n.into(), Some(p.into())));
+    }
+    sided(
+        &mut b,
+        ["L", "R"],
+        &[
+            ("Shoulder.{s}", "Chest"),
+            ("Arm.{s}", "Shoulder.{s}"),
+            ("Forearm.{s}", "Arm.{s}"),
+            ("Hand.{s}", "Forearm.{s}"),
+            ("Thumb-base.{s}", "Hand.{s}"),
+            ("Thumb-base.{s}.001", "Thumb-base.{s}"),
+            ("Thumb-1.{s}", "Thumb-base.{s}.001"),
+            ("Index-finger-base.{s}", "Hand.{s}"),
+            ("Index-finger-1.{s}", "Index-finger-base.{s}"),
+            ("Middle-finger-base.{s}", "Hand.{s}"),
+            ("Middle-finger-1.{s}", "Middle-finger-base.{s}"),
+            ("Ring-finger-base.{s}", "Hand.{s}"),
+            ("Ring-finger-1.{s}", "Ring-finger-base.{s}"),
+            ("Little-finger-base.{s}", "Hand.{s}"),
+            ("Little-finger-1.{s}", "Little-finger-base.{s}"),
+            ("Thigh.{s}", "Hips"),
+            ("Shin.{s}", "Thigh.{s}"),
+            ("Foot.{s}", "Shin.{s}"),
+        ],
+    );
+    let m = mapped(&build(b));
+    let get = |h: &str| m.get(h).map(String::as_str);
+    assert_eq!(get("Left Index Proximal"), Some("Index-finger-base.L"));
+    assert_eq!(get("Left Index Intermediate"), Some("Index-finger-1.L"));
+    assert_eq!(get("Left Index Distal"), None);
+    assert_eq!(get("Right Little Proximal"), Some("Little-finger-base.R"));
+    assert_eq!(get("Left Thumb Proximal"), Some("Thumb-base.L"));
+    assert_eq!(get("Left Thumb Intermediate"), Some("Thumb-base.L.001"));
+    assert_eq!(get("Left Thumb Distal"), Some("Thumb-1.L"));
+}
+
+/// A rig with bone heads, `(name, parent, head)`: body, arms down to the hands, legs; `fingers` adds bones below
+/// the hands (`{s}` is the side, `L` / `R`; the left side at +X, the right mirrored).
+fn rig_with(fingers: &[(&str, &str, [f32; 3])]) -> Armature {
+    let mut bones: Vec<Bone> = Vec::new();
+    let mut add = |name: String, parent: Option<String>, head: [f32; 3]| {
+        bones.push(Bone { name, parent, head })
+    };
+    add("Hips".into(), None, [0.0, 0.0, 1.0]);
+    add("Spine".into(), Some("Hips".into()), [0.0, 0.0, 1.1]);
+    add("Chest".into(), Some("Spine".into()), [0.0, 0.0, 1.3]);
+    add("Neck".into(), Some("Chest".into()), [0.0, 0.0, 1.5]);
+    add("Head".into(), Some("Neck".into()), [0.0, 0.0, 1.6]);
+    for (s, k) in [("L", 1.0f32), ("R", -1.0)] {
+        let at = |x: f32, z: f32| [x * k, 0.0, z];
+        add(
+            format!("Shoulder.{s}"),
+            Some("Chest".into()),
+            at(0.05, 1.45),
+        );
+        add(
+            format!("Arm.{s}"),
+            Some(format!("Shoulder.{s}")),
+            at(0.15, 1.45),
+        );
+        add(
+            format!("Forearm.{s}"),
+            Some(format!("Arm.{s}")),
+            at(0.4, 1.45),
+        );
+        add(
+            format!("Hand.{s}"),
+            Some(format!("Forearm.{s}")),
+            at(0.65, 1.45),
+        );
+        add(format!("Thigh.{s}"), Some("Hips".into()), at(0.1, 1.0));
+        add(
+            format!("Shin.{s}"),
+            Some(format!("Thigh.{s}")),
+            at(0.1, 0.5),
+        );
+        add(format!("Foot.{s}"), Some(format!("Shin.{s}")), at(0.1, 0.1));
+        for (n, p, h) in fingers {
+            add(
+                n.replace("{s}", s),
+                Some(p.replace("{s}", s)),
+                [h[0] * k, h[1], h[2]],
+            );
+        }
+    }
+    Armature {
+        name: "Armature".into(),
+        bones,
+    }
+}
+
+/// A five-finger hand: per finger a chain of `n` bones named `{name}{i}.{s}` (i from 1), knuckles across the
+/// hand (the thumb's nearest the wrist), each bone 3 cm further out; `meta` starts each finger except the thumb
+/// with a bone at the wrist.
+fn hand(names: [&str; 5], n: usize, meta: bool) -> Vec<(String, String, [f32; 3])> {
+    // knuckle positions: x out along the hand from the wrist at 0.65, y across
+    let knuckles = [
+        [0.68, -0.04],
+        [0.75, -0.03],
+        [0.76, -0.01],
+        [0.755, 0.01],
+        [0.74, 0.03],
+    ];
+    let mut out = Vec::new();
+    for (f, name) in names.iter().enumerate() {
+        let mut parent = "Hand.{s}".to_owned();
+        let mut i = 1;
+        if meta && f > 0 {
+            let bone = format!("{name}{i}.{{s}}");
+            out.push((bone.clone(), parent, [0.66, knuckles[f][1] * 0.5, 1.45]));
+            parent = bone;
+            i += 1;
+        }
+        for j in 0..n {
+            let bone = format!("{name}{i}.{{s}}");
+            let x = knuckles[f][0] + 0.03 * j as f32;
+            out.push((bone.clone(), parent, [x, knuckles[f][1], 1.45]));
+            parent = bone;
+            i += 1;
+        }
+    }
+    out
+}
+
+fn rig_from(fingers: &[(String, String, [f32; 3])]) -> Armature {
+    let refs: Vec<(&str, &str, [f32; 3])> = fingers
+        .iter()
+        .map(|(n, p, h)| (n.as_str(), p.as_str(), *h))
+        .collect();
+    rig_with(&refs)
+}
+
+/// Resonite's short finger names (`NameToFingerType`): words of the name, not glued prefixes.
+#[test]
+fn maps_resonite_short_finger_names() {
+    let a = rig_from(&hand(["Thm_", "Point_", "Mid_", "Rin_", "Pnk_"], 3, false));
+    let m = mapped(&a);
+    let get = |h: &str| m.get(h).map(String::as_str);
+    assert_eq!(get("Left Thumb Proximal"), Some("Thm_1.L"));
+    assert_eq!(get("Left Index Distal"), Some("Point_3.L"));
+    assert_eq!(get("Right Middle Intermediate"), Some("Mid_2.R"));
+    assert_eq!(get("Right Ring Proximal"), Some("Rin_1.R"));
+    assert_eq!(get("Left Little Distal"), Some("Pnk_3.L"));
+}
+
+/// Five fingers whose names don't say which they are: told apart by the hand's shape (the thumb's knuckle is the
+/// nearest the wrist along the hand, then index to little by distance from it).
+#[test]
+fn tells_unnamed_fingers_apart_by_the_hand() {
+    let a = rig_from(&hand(["A", "B", "C", "D", "E"], 3, false));
+    let m = mapped(&a);
+    let get = |h: &str| m.get(h).map(String::as_str);
+    assert_eq!(get("Left Thumb Proximal"), Some("A1.L"));
+    assert_eq!(get("Left Index Proximal"), Some("B1.L"));
+    assert_eq!(get("Left Middle Intermediate"), Some("C2.L"));
+    assert_eq!(get("Right Ring Distal"), Some("D3.R"));
+    assert_eq!(get("Right Little Proximal"), Some("E1.R"));
+}
+
+/// Up to four bones per finger as Resonite has them: a first bone at the wrist is the metacarpal (for the
+/// `HandPoser` only; Unity gets the three phalanges after it); so is one named so. The thumb keeps its three bones
+/// as Unity's thumb (Resonite's thumb metacarpal is Unity's first thumb bone).
+#[test]
+fn maps_metacarpals_for_resonite() {
+    let a = rig_from(&hand(
+        ["Thumb", "Index", "Middle", "Ring", "Little"],
+        3,
+        true,
+    ));
+    let (map, _) = map_humanoid(&a);
+    let map = map.unwrap();
+    assert_eq!(map.metacarpal(Side::Left, Finger::Index), Some("Index1.L"));
+    assert_eq!(
+        map.get(HumanBone::Finger(Side::Left, Finger::Index, 0)),
+        Some("Index2.L")
+    );
+    assert_eq!(
+        map.get(HumanBone::Finger(Side::Right, Finger::Little, 2)),
+        Some("Little4.R")
+    );
+    assert_eq!(map.metacarpal(Side::Left, Finger::Thumb), None);
+    assert_eq!(
+        map.get(HumanBone::Finger(Side::Left, Finger::Thumb, 0)),
+        Some("Thumb1.L")
+    );
+    // named so, without the geometry (every head at the same place)
+    let named = rig_with(&[
+        ("Thumb1.{s}", "Hand.{s}", [0.0; 3]),
+        ("Thumb2.{s}", "Thumb1.{s}", [0.0; 3]),
+        ("IndexMetacarpal.{s}", "Hand.{s}", [0.0; 3]),
+        ("Index1.{s}", "IndexMetacarpal.{s}", [0.0; 3]),
+        ("Index2.{s}", "Index1.{s}", [0.0; 3]),
+        ("Middle1.{s}", "Hand.{s}", [0.0; 3]),
+        ("Middle2.{s}", "Middle1.{s}", [0.0; 3]),
+    ]);
+    let (map, _) = map_humanoid(&named);
+    let map = map.unwrap();
+    assert_eq!(
+        map.metacarpal(Side::Right, Finger::Index),
+        Some("IndexMetacarpal.R")
+    );
+    assert_eq!(
+        map.get(HumanBone::Finger(Side::Right, Finger::Index, 0)),
+        Some("Index1.R")
+    );
+    // Mixamo: four numbered bones, the fourth the tip, no metacarpal
+    let (map, _) = map_humanoid(&mixamo());
+    let map = map.unwrap();
+    for f in [Finger::Index, Finger::Middle, Finger::Ring, Finger::Little] {
+        assert_eq!(map.metacarpal(Side::Left, f), None);
+    }
+}
+
+/// `<NoIK>` anywhere in a name, any case: the bone is not mapped, its children are (the wiki's example: a twist
+/// bone that would otherwise be taken for the forearm).
+#[test]
+fn no_ik_bones_are_left_out() {
+    let mut a = rig_from(&hand(
+        ["Thumb", "Index", "Middle", "Ring", "Little"],
+        3,
+        false,
+    ));
+    for b in &mut a.bones {
+        if b.name == "Forearm.L" {
+            b.name = "Forearm.L <noIK>".into();
+        }
+        if b.parent.as_deref() == Some("Forearm.L") {
+            b.parent = Some("Forearm.L <noIK>".into());
+        }
+    }
+    a.bones.push(Bone {
+        name: "Forearm.L".into(),
+        parent: Some("Forearm.L <noIK>".into()),
+        head: [0.5, 0.0, 1.45],
+    });
+    let hand = a.bones.iter().position(|b| b.name == "Hand.L").unwrap();
+    a.bones[hand].parent = Some("Forearm.L".into());
+    let m = mapped(&a);
+    assert_eq!(m.get("LeftLowerArm").map(String::as_str), Some("Forearm.L"));
+    assert!(!m.values().any(|b| b.contains("<noIK>")));
+    assert_eq!(
+        m.get("Left Index Proximal").map(String::as_str),
+        Some("Index1.L")
+    );
+}
+
+/// Names Resonite's importer knows: `bicep` (upper arm), `palm` (hand), `root` (hips, when there is no `hips`),
+/// `hip` per side (the thigh).
+#[test]
+fn maps_resonite_alias_names() {
+    let a = armature(&[
+        ("Root", None),
+        ("Spine", Some("Root")),
+        ("Chest", Some("Spine")),
+        ("Neck", Some("Chest")),
+        ("Head", Some("Neck")),
+        ("Bicep.L", Some("Chest")),
+        ("Forearm.L", Some("Bicep.L")),
+        ("Palm.L", Some("Forearm.L")),
+        ("Bicep.R", Some("Chest")),
+        ("Forearm.R", Some("Bicep.R")),
+        ("Palm.R", Some("Forearm.R")),
+        ("Hip.L", Some("Root")),
+        ("Knee.L", Some("Hip.L")),
+        ("Foot.L", Some("Knee.L")),
+        ("Hip.R", Some("Root")),
+        ("Knee.R", Some("Hip.R")),
+        ("Foot.R", Some("Knee.R")),
+    ]);
+    let m = mapped(&a);
+    let get = |h: &str| m.get(h).map(String::as_str);
+    assert_eq!(get("Hips"), Some("Root"));
+    assert_eq!(get("LeftUpperArm"), Some("Bicep.L"));
+    assert_eq!(get("RightHand"), Some("Palm.R"));
+    assert_eq!(get("LeftUpperLeg"), Some("Hip.L"));
+    assert_eq!(get("RightLowerLeg"), Some("Knee.R"));
+}
+
+/// A hand Resonite can't pose (no thumb, or fewer than three fingers of two bones) is said so; the rig still maps.
+#[test]
+fn a_hand_without_a_thumb_is_reported() {
+    let a = rig_from(&hand(
+        ["Thumb", "Index", "Middle", "Ring", "Little"],
+        1,
+        false,
+    ));
+    let (map, w) = map_humanoid(&a);
+    assert!(map.is_some());
+    let hands: Vec<&Warning> = w
+        .iter()
+        .filter(|w| w.code == "warn-humanoid-hand-not-posed")
+        .collect();
+    assert_eq!(hands.len(), 2, "{w:#?}");
+    assert_eq!(hands[0].severity, Severity::Info);
+    let good = rig_from(&hand(
+        ["Thumb", "Index", "Middle", "Ring", "Little"],
+        2,
+        false,
+    ));
+    let (_, w) = map_humanoid(&good);
+    assert!(!w.iter().any(|w| w.code == "warn-humanoid-hand-not-posed"));
 }
