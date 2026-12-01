@@ -954,6 +954,16 @@ fn additional_models_are_added_attached_and_listed() {
         "the model's row counts its own meshes"
     );
     assert!(h.query_by_label_contains("1 bone added").is_some());
+    // the jacket's `J_Bip_C_Hips` is the model's Hips through the humanoid rig (task 044): matched, not renamed
+    assert_eq!(
+        derived.additional_models[0].humanoid_bones["J_Bip_C_Hips"],
+        "Hips"
+    );
+    assert!(
+        h.query_by_label_contains("1 bone matched, 1 bone added")
+            .is_some()
+    );
+    assert!(h.query_by_label("· 1 through the humanoid rig").is_some());
     // saved in inputs.json with the settings
     let records = open.project.read_inputs().unwrap();
     let rec = records.get(&body).unwrap();

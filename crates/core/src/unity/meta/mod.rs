@@ -16,7 +16,7 @@ mod model;
 mod skeleton;
 mod texture;
 
-pub use humanoid::{Finger, HumanBone, HumanoidMap, Limb, Side, map_humanoid};
+pub use humanoid::{Finger, HumanBone, HumanoidMap, Limb, Side, humanoid_bones, map_humanoid};
 pub use model::{MODEL_AVATAR_FILE_ID, MODEL_PREFAB_FILE_ID, ModelImport, Rig, model_meta};
 pub use skeleton::{SkeletonBone, rest_pose};
 pub use texture::{

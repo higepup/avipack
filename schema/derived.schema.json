@@ -148,6 +148,13 @@
           "description": "What Blender read from the file, with the file's own names.",
           "$ref": "#/$defs/ModelData"
         },
+        "humanoidBones": {
+          "description": "The shared bones found through the humanoid mapping of both armatures rather than by name (task 044): bone\nname in the file -> the main armature's bone (also in `bones`). Bones in `bones` that are neither here nor\nin `added_bones` were matched by name.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "materials": {
           "description": "Material name in the file -> name in the merged model.",
           "type": "object",

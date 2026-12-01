@@ -108,6 +108,7 @@ fn additional(path: &str, mode: AttachMode, data: ModelData) -> AdditionalModel 
         materials: Default::default(),
         bones: Default::default(),
         added_bones: Vec::new(),
+        humanoid_bones: Default::default(),
     }
 }
 
@@ -343,4 +344,215 @@ fn source_of_finds_the_file_and_its_name() {
     assert!(source_of(&extra, "Body").is_none());
     assert_eq!(suffix("/x/My  Hair v2.blend"), "My_Hair_v2");
     assert_eq!(label("/x/Hair.fbx"), "Hair.fbx");
+}
+
+/// Clothing rigged on a VRM-named rig (`J_Bip_*`): upper body and legs, no head, a skirt bone and toes the main
+/// armature doesn't have.
+fn vrm_clothing() -> ModelData {
+    let mut bones = vec![
+        bone("J_Bip_C_Hips", None, [0.0, 0.0, 1.0]),
+        bone("J_Bip_C_Spine", Some("J_Bip_C_Hips"), [0.0, 0.0, 1.1]),
+        bone("J_Bip_C_Chest", Some("J_Bip_C_Spine"), [0.0, 0.0, 1.2]),
+        bone("Skirt_Front", Some("J_Bip_C_Hips"), [0.0, -0.1, 0.95]),
+    ];
+    for (s, x) in [("L", 0.2), ("R", -0.2)] {
+        let b = |n: &str| format!("J_Bip_{s}_{n}");
+        bones.push(bone(&b("UpperArm"), Some("J_Bip_C_Chest"), [x, 0.0, 1.35]));
+        bones.push(bone(
+            &b("LowerArm"),
+            Some(&b("UpperArm")),
+            [x * 2.0, 0.0, 1.35],
+        ));
+        bones.push(bone(
+            &b("UpperLeg"),
+            Some("J_Bip_C_Hips"),
+            [x / 2.0, 0.0, 0.9],
+        ));
+        bones.push(bone(
+            &b("LowerLeg"),
+            Some(&b("UpperLeg")),
+            [x / 2.0, 0.0, 0.5],
+        ));
+        bones.push(bone(&b("Foot"), Some(&b("LowerLeg")), [x / 2.0, 0.0, 0.1]));
+        bones.push(bone(&b("ToeBase"), Some(&b("Foot")), [x / 2.0, -0.1, 0.0]));
+    }
+    model(
+        Some(armature("Armature", bones)),
+        vec![mesh("Dress", "Cloth")],
+        &["Cloth"],
+    )
+}
+
+#[test]
+fn same_names_match_by_name_only() {
+    let main = main_model();
+    let m = match_bones(
+        main.armature.as_ref().unwrap(),
+        clothing().armature.as_ref().unwrap(),
+    );
+    assert_eq!(m.by_name.iter().collect::<Vec<_>>(), ["Hips", "Spine"]);
+    assert!(m.by_humanoid.is_empty());
+    assert!(m.unmatched_humanoid.is_empty());
+}
+
+#[test]
+fn differing_names_match_through_the_humanoid_rig() {
+    // `pelvis` (Unreal style) on the main side, `J_Bip_C_Hips` (VRM) and `Hips` on the pieces
+    let main = armature(
+        "Armature",
+        vec![
+            bone("pelvis", None, [0.0, 0.0, 1.0]),
+            bone("spine_01", Some("pelvis"), [0.0, 0.0, 1.1]),
+            bone("head", Some("spine_01"), [0.0, 0.0, 1.5]),
+        ],
+    );
+    let vrm = armature(
+        "Armature",
+        vec![
+            bone("J_Bip_C_Hips", None, [0.0, 0.0, 1.0]),
+            bone("J_Bip_C_Spine", Some("J_Bip_C_Hips"), [0.0, 0.0, 1.1]),
+            bone("Ribbon", Some("J_Bip_C_Spine"), [0.0, 0.1, 1.1]),
+        ],
+    );
+    let m = match_bones(&main, &vrm);
+    assert!(m.by_name.is_empty());
+    let pairs: Vec<(&str, &str)> = m
+        .by_humanoid
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    assert_eq!(
+        pairs,
+        [("J_Bip_C_Hips", "pelvis"), ("J_Bip_C_Spine", "spine_01")]
+    );
+    assert!(
+        m.unmatched_humanoid.is_empty(),
+        "Ribbon is no humanoid bone"
+    );
+
+    let plain = armature(
+        "Armature",
+        vec![
+            bone("Hips", None, [0.0, 0.0, 1.0]),
+            bone("Head", Some("Hips"), [0.0, 0.0, 1.5]),
+        ],
+    );
+    let m = match_bones(&main, &plain);
+    assert_eq!(m.by_humanoid["Hips"], "pelvis");
+    assert_eq!(m.by_humanoid["Head"], "head");
+}
+
+#[test]
+fn a_name_match_wins_and_each_main_bone_is_matched_once() {
+    let main = main_model();
+    // `Hips` matches by name; the main `Hips` is then not matched again through the humanoid rig, the rest is
+    let piece = armature(
+        "Armature",
+        vec![
+            bone("Hips", None, [0.0, 0.0, 1.0]),
+            bone("J_Bip_C_Spine", Some("Hips"), [0.0, 0.0, 1.1]),
+        ],
+    );
+    let m = match_bones(main.armature.as_ref().unwrap(), &piece);
+    assert_eq!(m.by_name.iter().collect::<Vec<_>>(), ["Hips"]);
+    assert_eq!(m.by_humanoid.len(), 1);
+    assert_eq!(m.by_humanoid["J_Bip_C_Spine"], "Spine");
+    // a second hips under another name finds the main hips taken: unmatched
+    let piece = armature(
+        "Armature",
+        vec![
+            bone("Hips", None, [0.0, 0.0, 1.0]),
+            bone("Hips.001", None, [0.0, 0.0, 1.0]),
+            bone("J_Bip_C_Hips", None, [0.0, 0.0, 1.0]),
+        ],
+    );
+    let m = match_bones(main.armature.as_ref().unwrap(), &piece);
+    assert!(!m.by_humanoid.values().any(|b| b == "Hips"));
+}
+
+#[test]
+fn humanoid_matches_bind_to_main_bones_and_the_rest_is_added() {
+    let main = main_model();
+    let mut extra = [additional(
+        "/m/Dress.fbx",
+        AttachMode::ArmatureLinked,
+        vrm_clothing(),
+    )];
+    let (merged, warnings) = merge(&main, &mut extra);
+    let m = &extra[0];
+    assert_eq!(m.bones["J_Bip_C_Hips"], "Hips");
+    assert_eq!(m.bones["J_Bip_C_Chest"], "Chest");
+    assert_eq!(m.bones["J_Bip_L_UpperArm"], "LeftUpperArm");
+    assert_eq!(m.bones["J_Bip_R_Foot"], "RightFoot");
+    assert_eq!(m.humanoid_bones["J_Bip_L_LowerLeg"], "LeftLowerLeg");
+    // 3 centre bones + 5 per side
+    assert_eq!(m.humanoid_bones.len(), 13);
+    // the skirt goes under the main hips; the toes have no main bone, so they are added under the foot
+    assert_eq!(
+        m.added_bones,
+        ["Skirt_Front", "J_Bip_L_ToeBase", "J_Bip_R_ToeBase"]
+    );
+    assert_eq!(parent_of(&merged, "Skirt_Front"), Some("Hips"));
+    assert_eq!(parent_of(&merged, "J_Bip_L_ToeBase"), Some("LeftFoot"));
+    let arm = merged.armature.as_ref().unwrap();
+    assert_eq!(
+        arm.bones.len(),
+        main.armature.as_ref().unwrap().bones.len() + 3
+    );
+    assert_eq!(
+        codes(&warnings),
+        [WARN_BONES_HUMANOID, WARN_BONES_UNMATCHED, WARN_BONES_ADDED]
+    );
+    let unmatched = &warnings[1];
+    assert_eq!(unmatched.severity, Severity::Warning);
+    assert_eq!(unmatched.args["bones"], "J_Bip_L_ToeBase, J_Bip_R_ToeBase");
+    assert!(
+        warnings[0].args["bones"].contains("J_Bip_C_Chest → Chest"),
+        "{:?}",
+        warnings[0].args
+    );
+    // matched bones are no clash: nothing renamed
+    assert!(!codes(&warnings).contains(&WARN_RENAMED));
+    // the main armature still maps alone
+    assert!(map_humanoid(arm).0.is_some());
+    // merging again gives the same result
+    let again = merge(&main, &mut extra.clone());
+    assert_eq!(again.0, merged);
+}
+
+#[test]
+fn humanoid_matches_are_checked_for_offsets() {
+    let main = main_model();
+    let mut moved = vrm_clothing();
+    moved.armature.as_mut().unwrap().bones[2].head = [0.0, 0.0, 1.3];
+    let mut extra = [additional(
+        "/m/Dress.fbx",
+        AttachMode::ArmatureLinked,
+        moved,
+    )];
+    let (_, warnings) = merge(&main, &mut extra);
+    let offset = warnings
+        .iter()
+        .find(|w| w.code == WARN_BONES_OFFSET)
+        .unwrap();
+    assert_eq!(offset.args["bones"], "Chest");
+}
+
+#[test]
+fn a_parented_model_never_matches_by_humanoid() {
+    let main = main_model();
+    let mut extra = [additional(
+        "/m/Dress.fbx",
+        AttachMode::Parented,
+        vrm_clothing(),
+    )];
+    let (_, warnings) = merge(&main, &mut extra);
+    assert!(extra[0].humanoid_bones.is_empty());
+    assert_eq!(
+        extra[0].added_bones.len(),
+        vrm_clothing().armature.unwrap().bones.len()
+    );
+    let c = codes(&warnings);
+    assert!(!c.contains(&WARN_BONES_HUMANOID), "{c:?}");
+    assert!(!c.contains(&WARN_BONES_UNMATCHED), "{c:?}");
 }

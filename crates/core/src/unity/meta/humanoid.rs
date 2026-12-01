@@ -180,6 +180,11 @@ impl HumanoidMap {
         self.bones.iter().map(|(h, b)| (*h, b.as_str()))
     }
 
+    /// The metacarpals in a fixed order.
+    pub fn metacarpals(&self) -> impl Iterator<Item = ((Side, Finger), &str)> {
+        self.metacarpals.iter().map(|(k, b)| (*k, b.as_str()))
+    }
+
     pub fn len(&self) -> usize {
         self.bones.len()
     }
@@ -557,6 +562,36 @@ fn warning(severity: Severity, code: &str, args: &[(&str, String)], bone: Option
 /// Maps the armature's bones to Unity's human bones. `None` when a required bone can't be mapped; the warnings
 /// say why (and which optional bones were left out).
 pub fn map_humanoid(armature: &Armature) -> (Option<HumanoidMap>, Vec<Warning>) {
+    let m = mapping(armature);
+    if m.failed {
+        return (None, m.warnings);
+    }
+    let mut warnings = m.warnings;
+    // after the rest: a hand that can't be posed matters only once the rig maps
+    warnings.extend(m.hand_warnings);
+    (Some(m.map), warnings)
+}
+
+/// The bones that map even when the rig as a whole doesn't (a required bone missing, ambiguous or misplaced):
+/// every bone that passes the same name and hierarchy checks as in [`map_humanoid`]. For matching the bones of
+/// two rigs whose names differ (additional models, task 044), where a partial rig (a shirt's upper body) is
+/// normal.
+pub fn humanoid_bones(armature: &Armature) -> HumanoidMap {
+    mapping(armature).map
+}
+
+/// What [`mapping`] found.
+struct Mapping {
+    /// The bones that passed every check.
+    map: HumanoidMap,
+    warnings: Vec<Warning>,
+    /// Hands that can't be posed (said only once the rig maps).
+    hand_warnings: Vec<Warning>,
+    /// A required bone is missing, ambiguous or misplaced: the rig does not map.
+    failed: bool,
+}
+
+fn mapping(armature: &Armature) -> Mapping {
     // The main model defines the humanoid: bones an additional model added are left out (task 043).
     if !armature.added_bones.is_empty() {
         let main = Armature {
@@ -569,7 +604,7 @@ pub fn map_humanoid(armature: &Armature) -> (Option<HumanoidMap>, Vec<Warning>) 
                 .collect(),
             added_bones: Default::default(),
         };
-        return map_humanoid(&main);
+        return mapping(&main);
     }
     let index: HashMap<&str, usize> = armature
         .bones
@@ -866,19 +901,21 @@ pub fn map_humanoid(armature: &Armature) -> (Option<HumanoidMap>, Vec<Warning>) 
             &[("armature", armature.name.clone())],
             None,
         ));
-        return (None, warnings);
     }
     let bones = mapped
         .into_iter()
         .map(|(h, i)| (h, name(i).to_owned()))
         .collect();
-    // after the rest: a hand that can't be posed matters only once the rig maps
-    warnings.extend(hand_warnings);
     let metacarpals = metacarpals
         .into_iter()
         .map(|(k, i)| (k, name(i).to_owned()))
         .collect();
-    (Some(HumanoidMap { bones, metacarpals }), warnings)
+    Mapping {
+        map: HumanoidMap { bones, metacarpals },
+        warnings,
+        hand_warnings,
+        failed,
+    }
 }
 
 #[cfg(test)]

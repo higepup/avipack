@@ -197,6 +197,12 @@ fn additional_models_are_merged_bound_and_exported() {
     assert_eq!(hat.material_slots, [Some("Hat_outfit".to_owned())]);
     let outfit = &derived.additional_models[0];
     assert_eq!(outfit.added_bones, ["Skirt", "Skirt.001"]);
+    // the VRM-named chest found through the humanoid mapping (task 044)
+    assert_eq!(
+        outfit.humanoid_bones,
+        BTreeMap::from([("J_Bip_C_Chest".to_owned(), "Chest".to_owned())])
+    );
+    assert_eq!(outfit.bones["Hips"], "Hips");
     let hair = &derived.additional_models[1];
     assert_eq!(hair.attached_to.as_deref(), Some("Head"));
     assert_eq!(hair.scene.as_deref(), Some("Scene"));
@@ -206,6 +212,8 @@ fn additional_models_are_merged_bound_and_exported() {
     let codes: BTreeSet<&str> = derived.warnings.iter().map(|w| w.code.as_str()).collect();
     assert!(codes.contains(additional::WARN_RENAMED), "{codes:?}");
     assert!(codes.contains(additional::WARN_BONES_ADDED));
+    assert!(codes.contains(additional::WARN_BONES_HUMANOID));
+    assert!(!codes.contains(additional::WARN_BONES_UNMATCHED));
     assert!(
         !codes.contains(additional::WARN_BONES_OFFSET),
         "5 mm is fine"
@@ -289,6 +297,7 @@ fn additional_models_are_merged_bound_and_exported() {
             .weighted_bones
             .clone()
     };
+    // `J_Bip_C_Chest`'s weights went to the main `Chest`
     assert_eq!(weights("Shirt"), ["Chest", "Spine"]);
     assert_eq!(weights("Skirt"), ["Skirt.001"]);
     assert_eq!(weights("Hat_outfit"), ["Head"]);

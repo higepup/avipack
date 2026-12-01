@@ -63,7 +63,8 @@ Choices made where the docs left things open (change freely, the schema follows 
 - **additional models** (task 043, generation.md): `derived.json` keeps the merged model in `model` (what every
   part of the app reads), the main model alone in `mainModel` and per file `additionalModels` (path, mode, bone, the
   bone it was attached to, the scene read, what Blender read with the file's names, its warnings and the name mapping
-  of meshes, materials and bones, the bones it added). `armature.addedBones` lists the bones the files added (bone ->
+  of meshes, materials and bones, the bones it added, and `humanoidBones`: the bones matched through the humanoid
+  mapping rather than by name, task 044, left out when empty). `armature.addedBones` lists the bones the files added (bone ->
   file), which the humanoid mapping leaves out. All three are left out without additional models, so files from before
   read unchanged and no migration is needed. The config refers to the merged names
 - derived warnings hold a Fluent key, its arguments and the thing they are about, never display text
