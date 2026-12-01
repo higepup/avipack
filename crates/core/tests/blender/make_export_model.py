@@ -3,7 +3,8 @@
 (crates/core/tests/blender_export.rs). Writes rigged.blend, rigged.fbx, rigged.gltf (+ .bin), rigged.glb and
 units.blend (rigged.blend with a scene unit scale of 0.01).
 
-args: {"dir": <output folder>, "topology": true -> only weld.blend, see topology()}
+args: {"dir": <output folder>, "topology": true -> only weld.blend, see topology(); "backwards": true -> only
+backwards.blend, see backwards()}
 Scene (nothing at the origin, nothing at scale 1):
   Armature "Armature" at (1, 2, 0), rotated 90 deg about Z, scale 2: Hips > Spine > Head
   "Body"     deformed by Armature, rotated and scaled; a Mirror modifier (X) before the armature modifier, a
@@ -91,12 +92,33 @@ def topology(out):
     return {"paths": {"blend": path}}
 
 
+def backwards(out):
+    """backwards.blend: a character facing +Y (its left hand at -X), Hips > Hand.L / Hand.R, and a mesh "Body"
+    deformed by Hips, off-centre towards the left hand (-X)."""
+    arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature"))
+    bpy.context.scene.collection.objects.link(arm)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm.data.edit_bones
+    hips = eb.new("Hips"); hips.head = (0, 0, 1); hips.tail = (0, 0, 1.1)
+    for name, x in (("Hand.L", -0.6), ("Hand.R", 0.6)):
+        b = eb.new(name); b.head = (x, 0, 1.4); b.tail = (x * 1.2, 0, 1.4); b.parent = hips
+    bpy.ops.object.mode_set(mode="OBJECT")
+    body = mesh_object("Body", 0.2, (-0.5, 0.1, 1.0))
+    deform(body, arm, "Hips")
+    path = os.path.join(out, "backwards.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    return {"paths": {"blend": path}}
+
+
 def main(args):
     out = args["dir"]
     bpy.ops.wm.read_homefile(use_empty=True)
     scene = bpy.context.scene
     if args.get("topology"):
         return topology(out)
+    if args.get("backwards"):
+        return backwards(out)
 
     arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature"))
     scene.collection.objects.link(arm)
