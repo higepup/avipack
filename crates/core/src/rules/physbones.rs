@@ -5,7 +5,9 @@
 //!    its root bone's name suggests, its settings stay the project's).
 //! 2. Otherwise chains are guessed from bone names: a bone whose name says hair, tail, ear, skirt or breast,
 //!    whose parent does not, and that is not already inside a chosen chain, is a chain root; the chain is the
-//!    root and everything below it. Bones mapped to Unity human bones are never chain roots. No colliders.
+//!    root and everything below it. A bone an additional model added whose name says none of these takes the kind
+//!    its model file's name says (`Wolftail.01` from `Wolf-tail.fbx`). Bones mapped to Unity human bones are never
+//!    chain roots. No colliders.
 //! 3. Neither: no physbones (info).
 
 use std::collections::{HashMap, HashSet};
@@ -147,10 +149,21 @@ fn guess(armature: &Armature) -> Vec<PhysBoneChain> {
         .0
         .map(|m| m.iter().map(|(_, b)| b.to_owned()).collect())
         .unwrap_or_default();
+    // a bone an additional model added whose name says nothing takes the kind its file's name says (task 055:
+    // `Wolftail.01` from `Wolf-tail.fbx`)
     let kinds: HashMap<&str, Option<ChainKind>> = armature
         .bones
         .iter()
-        .map(|b| (b.name.as_str(), chain_kind(&b.name)))
+        .map(|b| {
+            let from_file = || {
+                armature
+                    .added_bones
+                    .get(&b.name)
+                    .and_then(|path| std::path::Path::new(path).file_stem())
+                    .and_then(|stem| chain_kind(&stem.to_string_lossy()))
+            };
+            (b.name.as_str(), chain_kind(&b.name).or_else(from_file))
+        })
         .collect();
     let mut covered: HashSet<&str> = HashSet::new();
     let mut chains = Vec::new();

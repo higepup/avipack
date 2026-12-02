@@ -66,7 +66,8 @@ Choices made where the docs left things open (change freely, the schema follows 
 - **additional models** (task 043, generation.md): `derived.json` keeps the merged model in `model` (what every
   part of the app reads), the main model alone in `mainModel` and per file `additionalModels` (path, mode, bone, the
   bone it was attached to, the scene read, what Blender read with the file's names, its warnings and the name mapping
-  of meshes, materials and bones, the bones it added, and `humanoidBones`: the bones matched through the humanoid
+  of meshes, materials and bones, the bones it added, `placedBones` (bones matched by place, task 055) and
+  `humanoidBones`: the bones matched through the humanoid
   mapping rather than by name, task 044, left out when empty). `armature.addedBones` lists the bones the files added (bone ->
   file), which the humanoid mapping leaves out. All three are left out without additional models, so files from before
   read unchanged and no migration is needed. The config refers to the merged names
@@ -129,6 +130,9 @@ derived data, nothing is stored besides the config; warnings in `locales/en/rule
     - ear: `ear(s)`, `kemomimi`, `耳` (`earring` is no ear)
     - skirt: `skirt(s)`, `スカート`
     - breast: `breast(s)`, `boob(s)`, `bust`, `oppai`, `乳`
+
+  A bone an additional model added whose own name is of no kind takes the kind its file's name has (task 055:
+  `Wolftail.01` from `Wolf-tail.fbx` is a tail; a glued `wolftail` is one word and no tail by itself).
 
   A bone of a kind that is not inside an earlier chain and not mapped to a Unity human bone is a chain root; the
   chain is the root and everything below it. No colliders are guessed. A root without children (a single

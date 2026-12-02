@@ -1454,6 +1454,7 @@ fn an_additional_models_mesh_is_written_like_the_main_models() {
         bones: Default::default(),
         added_bones: Vec::new(),
         humanoid_bones: Default::default(),
+        placed_bones: Default::default(),
     }];
     let (merged, warnings) = additional::merge(&main, &mut added);
     // the sample has no armature: nothing to attach to, said once

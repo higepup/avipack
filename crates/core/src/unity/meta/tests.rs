@@ -1073,3 +1073,97 @@ fn a_hand_without_a_thumb_is_reported() {
     let (_, w) = map_humanoid(&good);
     assert!(!w.iter().any(|w| w.code == "warn-humanoid-hand-not-posed"));
 }
+
+fn placed(name: &str, parent: Option<&str>, head: [f32; 3]) -> Bone {
+    Bone {
+        name: name.into(),
+        parent: parent.map(Into::into),
+        head,
+    }
+}
+
+/// A clothing rig like the ones made for a base: the bones sit where the base's are, but the legs are named for the
+/// wrong side halfway down (`Right_leg` > `Left_knee` > `Left_Foot`), and a leaf `Hip_R` (a jiggle bone) would
+/// be taken for the upper leg by its name. `left` is the x of the character's left (+1 in Blender's axes).
+fn misnamed_legs(left: f32) -> Armature {
+    let mut bones = vec![
+        placed("Hips", None, [0.0, 0.0, 1.0]),
+        placed("Spine", Some("Hips"), [0.0, 0.0, 1.1]),
+        placed("Chest", Some("Spine"), [0.0, 0.0, 1.2]),
+        placed("Left_arm", Some("Chest"), [0.15 * left, 0.0, 1.4]),
+        placed("Right_arm", Some("Chest"), [-0.15 * left, 0.0, 1.4]),
+    ];
+    for (named, wrong, x) in [
+        ("Right", "Left", -0.1 * left),
+        ("Left", "Right", 0.1 * left),
+    ] {
+        let (n, w) = (&named[..1], &wrong[..1]);
+        let leg = format!("{named}_leg");
+        let knee = format!("{wrong}_knee");
+        let foot = format!("{wrong}_Foot");
+        let toes = format!("Toe_End.{w}");
+        let butt = format!("Butt_{n}");
+        bones.extend([
+            placed(&format!("Hip_{n}"), Some("Hips"), [x * 0.9, 0.0, 1.05]),
+            placed(&butt, Some("Hips"), [x * 0.6, 0.1, 0.95]),
+            placed(&format!("{butt}.001"), Some(&butt), [x * 0.6, 0.1, 0.85]),
+            placed(&leg, Some("Hips"), [x, 0.0, 0.95]),
+            placed(&knee, Some(&leg), [x, 0.0, 0.5]),
+            placed(&format!("Jiggle.{n}"), Some(&leg), [x * 1.2, 0.0, 0.8]),
+            placed(&foot, Some(&knee), [x, 0.0, 0.1]),
+            placed(&toes, Some(&foot), [x, -0.05, 0.03]),
+            placed(&format!("Toe_A.{w}"), Some(&toes), [x, -0.1, 0.02]),
+        ]);
+    }
+    Armature {
+        name: "Armature".into(),
+        bones,
+        added_bones: Default::default(),
+    }
+}
+
+/// The lenient mapping takes a leg the names leave incomplete from the rig's shape (task 055), whichever way the
+/// rig faces.
+#[test]
+fn humanoid_bones_take_misnamed_legs_from_the_shape() {
+    for left in [1.0, -1.0] {
+        let m = humanoid_bones(&misnamed_legs(left));
+        let get = |s: Side, l: Limb| m.get(HumanBone::Limb(s, l));
+        assert_eq!(get(Side::Right, Limb::UpperLeg), Some("Right_leg"));
+        assert_eq!(get(Side::Right, Limb::LowerLeg), Some("Left_knee"));
+        assert_eq!(get(Side::Right, Limb::Foot), Some("Left_Foot"));
+        assert_eq!(get(Side::Right, Limb::Toes), Some("Toe_End.L"));
+        assert_eq!(get(Side::Left, Limb::UpperLeg), Some("Left_leg"));
+        assert_eq!(get(Side::Left, Limb::Foot), Some("Right_Foot"));
+        // the names still give the rest
+        assert_eq!(get(Side::Left, Limb::UpperArm), Some("Left_arm"));
+        assert_eq!(m.get(HumanBone::Chest), Some("Chest"));
+        assert!(
+            !m.iter()
+                .any(|(_, b)| b.starts_with("Hip_") || b.starts_with("Butt")),
+            "{m:?}"
+        );
+    }
+}
+
+/// A rig whose names give whole legs keeps them; a piece with only thighs (shorts) keeps its named upper legs.
+#[test]
+fn humanoid_bones_keep_named_legs() {
+    let a = vroid();
+    assert_eq!(humanoid_bones(&a), map_humanoid(&a).0.unwrap());
+    let shorts = Armature {
+        name: "Armature".into(),
+        bones: vec![
+            placed("Hips", None, [0.0, 0.0, 1.0]),
+            placed("UpperLeg.L", Some("Hips"), [0.1, 0.0, 0.95]),
+            placed("UpperLeg.R", Some("Hips"), [-0.1, 0.0, 0.95]),
+        ],
+        added_bones: Default::default(),
+    };
+    let m = humanoid_bones(&shorts);
+    assert_eq!(
+        m.get(HumanBone::Limb(Side::Left, Limb::UpperLeg)),
+        Some("UpperLeg.L")
+    );
+    assert_eq!(m.len(), 3);
+}
