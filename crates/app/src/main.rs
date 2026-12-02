@@ -37,6 +37,7 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title(identity::window_title())
             .with_inner_size([1100.0, 720.0])
+            .with_maximized(true)
             .with_min_inner_size([480.0, 320.0]),
         ..Default::default()
     };

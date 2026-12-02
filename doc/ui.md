@@ -362,11 +362,17 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   variant is made for VRChat only
 
 ### built (task 049): material preview
-- **what**: in Avatar setup › Textures, a box "Preview · <material>" beside the materials table (under it when the
-  centre is too narrow: less than the preview plus ~480 px for the table) shows the faces the material is on as a
+- **what**: in Avatar setup › Textures, a box "Preview · <material>" shows the faces the material is on as a
   wireframe in the accent purple, with the rest of the model in a very faint muted colour behind it for context
   (decided: without it a small part such as an eye or a strap floats in empty space and is hard to place). Materials
   are often called `Material.002`; seeing the part tells which texture it needs
+- **where** (changed after the first try): on a wide page the preview is a column of its own on the right, 40 % of
+  the page (320–1200 px), as tall as the visible page down to the messages bar; the materials table, the unused files
+  and the output / advanced settings stay in the column on its left. Decided because a 240 px box was too small to
+  tell parts apart, and the right side was empty. When the materials would get less than 760 px, the preview goes
+  under the materials table at the theme's `preview_size` (`material_preview::column_width`)
+- **window**: the app opens maximized (`with_maximized`), so the column shows at once; 1100 x 720 stays the size
+  when un-maximized
 - **which material**: the first one, until a material's name in the table is clicked (left click; the right-click
   menu of task 042 stays); the shown one's name is in inverse video. The pick is kept while the app runs (not saved)
 - **view**: orthographic, auto-framed on the material's bounds (its bounding sphere fills 90 % of the view's smaller
