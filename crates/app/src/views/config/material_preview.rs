@@ -4,29 +4,25 @@
 //! The edges come from the derive step ([`avipack_core::model::wireframe`]); the rest of the model is drawn faintly
 //! behind them. The view itself (drawing, camera, pointer and keys) is [`crate::views::wire_view`].
 //!
-//! A switch at the top (task 051) shows the material's faces filled with its base colour texture instead (shaded
-//! plainly when it has none), with the faint model still around it. A second switch (task 053) frames the whole
-//! avatar instead: the material's edges on the whole model, or every material's faces with its own texture.
+//! A switch at the top, `[ Wireframe | Solid | Texture ]` (tasks 051, 054), shows the material's faces filled
+//! instead: plainly in the accent colour, or with its base colour texture (shaded plainly when it has none), with the
+//! faint model still around them. A second switch (task 053) frames the whole avatar instead: the material's edges on
+//! the whole model, or every material's faces, plain or with its own texture.
 
-use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 
 use avipack_core::model::wireframe::{Bounds, MaterialWire, ModelWireframe};
-use eframe::egui::{self, Color32, RichText, Vec2};
+use eframe::egui::{self, Color32, Vec2};
 
 use super::Ctx;
 use crate::thumbnails::Thumb;
-use crate::views::wire_view::{self, Layer, Scene, SurfaceLayer, WireView};
+use crate::views::wire_view::{self, Layer, Look, Scene, SurfaceLayer, WireView};
 use crate::widgets::{self, SegItem};
-
-/// The texture is shown at most this many pixels wide and high.
-const TEXTURE_EDGE: u32 = 1024;
 
 /// The subject of the whole avatar's view (no material name has a NUL in it).
 const WHOLE: &str = "\u{0}whole avatar";
 
-/// The base colour texture each material uses now, by material name.
-pub type BaseColors = BTreeMap<String, String>;
+pub use crate::views::wire_view::BaseColors;
 
 /// The preview's state: the material's view, the whole avatar's view and the switches.
 #[derive(Default)]
@@ -34,8 +30,8 @@ pub struct Preview {
     view: WireView,
     /// The whole avatar's view (task 053), with a camera of its own so switching back and forth keeps both.
     whole_view: WireView,
-    /// The faces filled with the texture instead of the wireframe (kept while the app runs).
-    textured: bool,
+    /// Edges, plain faces or textured faces (kept while the app runs).
+    look: Look,
     /// The whole avatar framed instead of the material (kept while the app runs).
     whole: bool,
 }
@@ -63,37 +59,26 @@ impl Preview {
             c.tr("config-preview-hint"),
             outer,
             |ui, size| {
-                let top = ui.cursor().top();
-                let row = ui
-                    .horizontal(|ui| {
-                        let framing = [
-                            SegItem::new(false, c.tr("config-preview-material")),
-                            SegItem::new(true, c.tr("config-preview-whole")),
-                        ];
-                        widgets::seg(ui, &mut self.whole, &framing);
-                        let looks = [
-                            SegItem::new(false, c.tr("config-preview-wireframe")),
-                            SegItem::new(true, c.tr("config-preview-texture")),
-                        ];
-                        widgets::seg(ui, &mut self.textured, &looks);
-                        let note = if !self.textured {
-                            None
-                        } else if self.whole {
-                            whole_note(ui, c, bases)
-                        } else {
-                            texture_note(ui, c, bases.get(material).map(String::as_str))
-                        };
-                        if let Some(note) = &note {
-                            // one line, so the view stays put; the whole note on hover
-                            ui.add(
-                                egui::Label::new(RichText::new(note).color(c.palette.muted))
-                                    .truncate(),
-                            );
-                        }
-                    })
-                    .response;
-                let used = row.rect.bottom() - top + ui.spacing().item_spacing.y;
-                let size = egui::vec2(size.x, (size.y - used).max(wire_view::MIN_HEIGHT / 2.0));
+                let size = wire_view::switch_row(ui, &c.palette, size, |ui| {
+                    let framing = [
+                        SegItem::new(false, c.tr("config-preview-material")),
+                        SegItem::new(true, c.tr("config-preview-whole")),
+                    ];
+                    widgets::seg(ui, &mut self.whole, &framing);
+                    wire_view::look_switch(ui, c.i18n, &mut self.look);
+                    if self.look != Look::Texture {
+                        None
+                    } else if self.whole {
+                        wire_view::textures_note(
+                            ui,
+                            c.i18n,
+                            c.thumbs,
+                            bases.values().map(String::as_str),
+                        )
+                    } else {
+                        texture_note(ui, c, bases.get(material).map(String::as_str))
+                    }
+                });
                 self.body(ui, c, material, bases, size)
             },
         );
@@ -134,13 +119,13 @@ impl Preview {
         } else {
             !wire.surface.is_empty()
         };
-        if self.textured && !has_faces {
+        if self.look.filled() && !has_faces {
             view.placeholder(
                 ui,
                 p,
                 m,
                 size,
-                &c.tr("config-preview-no-surface"),
+                &c.tr("preview-no-surface"),
                 Some(&mut |ui| read_again(ui, c)),
             );
             return;
@@ -152,11 +137,19 @@ impl Preview {
         };
         let hint = c.tr("config-preview-hint");
         let all = layers(model, wire, [p.accent, p.muted]);
+        // Solid: no textures; the material alone in the accent colour (as its edges), the whole avatar in grey
+        let textured = self.look == Look::Texture;
         let (layers, surfaces): (&[Layer<'_>], Vec<SurfaceLayer<'_>>) =
-            match (self.textured, self.whole) {
+            match (self.look.filled(), self.whole) {
                 (false, _) => (&all[..], Vec::new()),
                 // the material's faces over the faint model
-                (true, false) => (&all[..1], vec![surface(ui, c, wire, bases)]),
+                (true, false) => {
+                    let plain = if textured { p.text } else { p.accent };
+                    (
+                        &all[..1],
+                        vec![surface(ui, c, wire, bases, textured, plain)],
+                    )
+                }
                 // every material's faces: they hide the model, so no edges
                 (true, true) => (
                     &[],
@@ -164,7 +157,7 @@ impl Preview {
                         .materials
                         .iter()
                         .filter(|w| !w.surface.is_empty())
-                        .map(|w| surface(ui, c, w, bases))
+                        .map(|w| surface(ui, c, w, bases, textured, p.text))
                         .collect(),
                 ),
             };
@@ -191,28 +184,27 @@ impl Preview {
     }
 }
 
-/// The faces of `wire` with its base colour texture when it is loaded (white shows it as it is), else plain in a
-/// light grey.
+/// The faces of `wire`: with its base colour texture when `textured` and it is loaded (white shows it as it is),
+/// else plain in `plain`.
 fn surface<'a>(
     ui: &egui::Ui,
     c: &Ctx,
     wire: &'a MaterialWire,
     bases: &BaseColors,
+    textured: bool,
+    plain: Color32,
 ) -> SurfaceLayer<'a> {
-    let texture = match bases
+    let texture = bases
         .get(&wire.name)
-        .map(|path| c.thumbs.get(ui.ctx(), path.as_ref(), TEXTURE_EDGE))
-    {
-        Some(Thumb::Ready(t)) => Some(t.id()),
-        _ => None,
-    };
+        .filter(|_| textured)
+        .and_then(|path| wire_view::texture(ui, c.thumbs, path));
     SurfaceLayer {
         surface: &wire.surface,
         texture,
         tint: if texture.is_some() {
             Color32::WHITE
         } else {
-            c.palette.text
+            plain
         },
         offset: [0.0; 3],
     }
@@ -242,33 +234,13 @@ fn texture_note(ui: &egui::Ui, c: &Ctx, base_color: Option<&str>) -> Option<Stri
     let Some(path) = base_color else {
         return Some(c.tr("config-preview-no-texture"));
     };
-    match c.thumbs.get(ui.ctx(), path.as_ref(), TEXTURE_EDGE) {
+    match c
+        .thumbs
+        .get(ui.ctx(), path.as_ref(), wire_view::TEXTURE_EDGE)
+    {
         Thumb::Ready(_) => None,
         Thumb::Loading => Some(c.tr("config-preview-texture-loading")),
         Thumb::Failed(e) => Some(c.tr_args("config-preview-texture-failed", &[("detail", e)])),
-    }
-}
-
-/// The note of the whole avatar in texture mode: textures still loading, else how many could not be read.
-fn whole_note(ui: &egui::Ui, c: &Ctx, bases: &BaseColors) -> Option<String> {
-    let mut loading = false;
-    let mut failed = 0usize;
-    for path in bases.values() {
-        match c.thumbs.get(ui.ctx(), path.as_ref(), TEXTURE_EDGE) {
-            Thumb::Ready(_) => {}
-            Thumb::Loading => loading = true,
-            Thumb::Failed(_) => failed += 1,
-        }
-    }
-    if loading {
-        Some(c.tr("config-preview-textures-loading"))
-    } else if failed > 0 {
-        Some(c.tr_args(
-            "config-preview-textures-failed",
-            &[("count", failed.to_string())],
-        ))
-    } else {
-        None
     }
 }
 

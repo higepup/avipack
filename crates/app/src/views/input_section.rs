@@ -1,18 +1,20 @@
 use std::path::{Path, PathBuf};
 
 use avipack_core::config::Platform;
-use avipack_core::derived::{AttachMode, DerivedData, TextureSetSource};
+use avipack_core::config::TextureConfig;
+use avipack_core::derived::{AttachMode, DerivedData, TextureRole, TextureSetSource};
 use avipack_core::model::additional;
+use avipack_core::textures::assign as texture_assign;
 use avipack_i18n::FluentArgs;
 use eframe::egui::{self, Align2, RichText, Sense, Vec2, vec2};
 
 use super::config::texture_menu::Subject;
-use super::wire_view::{self, Layer, Scene, WireView};
+use super::wire_view::{self, BaseColors, Layer, Look, Scene, SurfaceLayer, WireView};
 use super::{View, config, file_dialog, file_name};
 use crate::inputs::{
     AdditionalInput, MODEL_EXTENSIONS, Role, TEXTURE_EXTENSIONS, is_unity_project,
 };
-use crate::state::{AppState, Placement};
+use crate::state::{AppState, PlacedModel, Placement};
 use crate::theme::{self, Palette};
 use crate::widgets::{self, Dropdown, MenuEntry, Section, SegItem, Slider};
 
@@ -25,7 +27,52 @@ pub struct InputSection {
     /// The additional model the placement preview shows (its name was clicked or its settings changed); none = the
     /// first.
     picked: Option<PathBuf>,
-    placement: WireView,
+    placement: Placer,
+    /// The base colour texture of each material, for the Texture look (task 054): made again when the derived
+    /// data (revision) or the texture choices change.
+    bases: Option<(u64, Option<TextureConfig>, std::sync::Arc<BaseColors>)>,
+}
+
+/// The placement preview's view and how it draws the models (task 054; kept while the app runs).
+#[derive(Default)]
+struct Placer {
+    view: WireView,
+    look: Look,
+}
+
+impl InputSection {
+    /// The base colour texture each material uses now: the texture assignment with the user's choices (as the
+    /// Textures page shows it) when there is a config, else the derive's automatic one. Empty before the first
+    /// derive.
+    fn base_colors(&mut self, state: &AppState) -> std::sync::Arc<BaseColors> {
+        let open = state.project.as_ref();
+        let config = open
+            .and_then(|o| o.config.as_ref())
+            .map(|c| c.textures.clone());
+        if let Some((revision, c, bases)) = &self.bases
+            && *revision == state.revision
+            && *c == config
+        {
+            return bases.clone();
+        }
+        let bases: BaseColors = open
+            .and_then(|o| o.derived.as_ref())
+            .map(|d| match &config {
+                Some(c) => texture_assign::assign(d, c).assignments,
+                None => d.assignments.clone(),
+            })
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|mut a| {
+                a.maps
+                    .remove(&TextureRole::BaseColor)
+                    .map(|path| (a.material, path))
+            })
+            .collect();
+        let bases = std::sync::Arc::new(bases);
+        self.bases = Some((state.revision, config, bases.clone()));
+        bases
+    }
 }
 
 /// What a button asked for; applied after drawing, when `state` is free again.
@@ -158,17 +205,17 @@ impl View for InputSection {
             .or_else(|| inputs.additional.first().map(|a| a.path.clone()));
         // a "Read files again" button in the preview's placeholder
         let read_clicked = std::cell::Cell::new(false);
-        let preview = |view: &mut WireView, ui: &mut egui::Ui, outer: Vec2| {
+        // the base colours only for the Texture look
+        let bases = (picked.is_some() && self.placement.look == Look::Texture)
+            .then(|| self.base_colors(state));
+        let preview = |view: &mut Placer, ui: &mut egui::Ui, outer: Vec2| {
             if let Some(picked) = &picked {
-                placement_box(
-                    ui,
-                    view,
-                    state,
-                    placement.as_ref(),
+                let shown = Shown {
+                    placement: placement.as_ref(),
                     picked,
-                    outer,
-                    &read_clicked,
-                );
+                    bases: bases.as_deref(),
+                };
+                placement_box(ui, view, state, &shown, outer, &read_clicked);
             }
         };
 
@@ -684,21 +731,31 @@ fn additional_row(
     action
 }
 
-/// The placement preview of the additional model at `picked` (task 050), in a box of its own `outer` size: the
-/// main model faint, the other additional models dimmer, `picked` in the accent colour, each moved by its offset.
-/// Its placeholders say when the files are to be read first, with the button; `clicked` is set when it is used.
+/// What the placement preview shows: the models' wireframes, the picked additional model and, for the Texture look,
+/// each material's base colour texture.
+struct Shown<'a> {
+    placement: Option<&'a std::sync::Arc<Placement>>,
+    picked: &'a Path,
+    bases: Option<&'a BaseColors>,
+}
+
+/// The placement preview of the additional model `shown.picked` (task 050), in a box of its own `outer` size: the
+/// main model faint, the other additional models dimmer, the picked one in the accent colour, each moved by its
+/// offset. Solid fills the faces (the main model and the others in the text colour, the picked one in the accent
+/// colour), Texture with each material's base colour texture (task 054). Its placeholders say when the files are to
+/// be read first, with the button; `clicked` is set when it is used.
 fn placement_box(
     ui: &mut egui::Ui,
-    view: &mut WireView,
+    placer: &mut Placer,
     state: &AppState,
-    placement: Option<&std::sync::Arc<Placement>>,
-    picked: &Path,
+    shown: &Shown<'_>,
     outer: Vec2,
     clicked: &std::cell::Cell<bool>,
 ) {
     let Some(open) = &state.project else {
         return;
     };
+    let picked = shown.picked;
     let read = super::ReadFiles::of(state);
     let p = theme::palette(ui);
     let m = theme::metrics(ui.ctx());
@@ -711,6 +768,7 @@ fn placement_box(
         state.i18n.tr_args(k, &a)
     };
     let title = tr_args("inputs-placement", &[("model", model.clone())]);
+    let thumbs = &state.thumbnails;
     wire_view::boxed(
         ui,
         &m,
@@ -718,21 +776,42 @@ fn placement_box(
         state.i18n.tr("inputs-placement-hint"),
         outer,
         |ui, size| {
-            let main = placement.and_then(|w| {
-                let main = w.main.as_ref()?;
-                Some((w, main, main.bounds()?))
+            let look = &mut placer.look;
+            let size = wire_view::switch_row(ui, &p, size, |ui| {
+                wire_view::look_switch(ui, &state.i18n, look);
+                match shown.bases {
+                    Some(b) if *look == Look::Texture && b.is_empty() => {
+                        Some(state.i18n.tr("inputs-placement-no-textures"))
+                    }
+                    Some(b) if *look == Look::Texture => wire_view::textures_note(
+                        ui,
+                        &state.i18n,
+                        thumbs,
+                        b.values().map(String::as_str),
+                    ),
+                    _ => None,
+                }
             });
-            let Some((wires, main, main_bounds)) = main else {
+            let look = placer.look;
+            let view = &mut placer.view;
+            let mut placeholder = |ui: &mut egui::Ui, text: &str| {
                 if view.placeholder(
                     ui,
                     &p,
                     &m,
                     size,
-                    &state.i18n.tr("inputs-placement-missing"),
+                    text,
                     Some(&mut |ui| super::read_files_button(ui, &state.i18n, read)),
                 ) {
                     clicked.set(true);
                 }
+            };
+            let main = shown.placement.and_then(|w| {
+                let main = w.main.as_ref()?;
+                Some((w, main, main.wire.bounds()?))
+            });
+            let Some((wires, main, main_bounds)) = main else {
+                placeholder(ui, &state.i18n.tr("inputs-placement-missing"));
                 return;
             };
             let offset_of = |path: &Path| {
@@ -742,56 +821,68 @@ fn placement_box(
                     .find(|a| a.path == path)
                     .map_or([0.0; 3], |a| a.settings.offset)
             };
-            let shown = wires
+            let found = wires
                 .additional
                 .iter()
                 .find(|(path, _)| path == picked)
-                .and_then(|(_, w)| w.bounds().map(|b| (w, b)));
-            let Some((shown, shown_bounds)) = shown else {
+                .and_then(|(_, w)| w.wire.bounds().map(|b| (w, b)));
+            let Some((picked_model, picked_bounds)) = found else {
                 let text = tr_args("inputs-placement-not-read", &[("model", model.clone())]);
-                if view.placeholder(
-                    ui,
-                    &p,
-                    &m,
-                    size,
-                    &text,
-                    Some(&mut |ui| super::read_files_button(ui, &state.i18n, read)),
-                ) {
-                    clicked.set(true);
-                }
+                placeholder(ui, &text);
                 return;
             };
+            // a file from before the faces were written has none to fill
+            if look.filled() && (main.surfaces.is_empty() || picked_model.surfaces.is_empty()) {
+                placeholder(ui, &state.i18n.tr("preview-no-surface"));
+                return;
+            }
             let offset = offset_of(picked);
-            let mut layers = vec![Layer {
-                wire: main,
-                color: p.muted.gamma_multiply(wire_view::CONTEXT_ALPHA * 1.5),
-                offset: [0.0; 3],
-            }];
-            layers.extend(
+            let others = || {
                 wires
                     .additional
                     .iter()
                     .filter(|(path, _)| path != picked)
-                    .map(|(path, wire)| Layer {
-                        wire,
-                        color: p.muted.gamma_multiply(0.5),
-                        offset: offset_of(path),
-                    }),
-            );
-            layers.push(Layer {
-                wire: shown,
-                color: p.accent,
-                offset,
-            });
+                    .map(|(path, w)| (w, offset_of(path)))
+            };
+            let mut layers = Vec::new();
+            let mut surfaces = Vec::new();
+            if look.filled() {
+                // the faces hide the edges: faces only, all sorted together
+                let bases = shown.bases.filter(|_| look == Look::Texture);
+                let mut add = |placed, plain, offset| {
+                    surfaces.extend(faces(ui, thumbs, bases, placed, plain, offset));
+                };
+                add(main, p.text, [0.0; 3]);
+                for (w, o) in others() {
+                    add(w, p.text, o);
+                }
+                add(picked_model, p.accent, offset);
+            } else {
+                layers.push(Layer {
+                    wire: &main.wire,
+                    color: p.muted.gamma_multiply(wire_view::CONTEXT_ALPHA * 1.5),
+                    offset: [0.0; 3],
+                });
+                layers.extend(others().map(|(w, offset)| Layer {
+                    wire: &w.wire,
+                    color: p.muted.gamma_multiply(0.5),
+                    offset,
+                }));
+                layers.push(Layer {
+                    wire: &picked_model.wire,
+                    color: p.accent,
+                    offset,
+                });
+            }
             let subject = picked.display().to_string();
             let label = tr_args("inputs-placement-label", &[("model", model.clone())]);
             let hint = state.i18n.tr("inputs-placement-hint");
             let scene = Scene {
                 subject: &subject,
                 content: std::sync::Arc::as_ptr(wires) as usize as u64,
-                frame: wire_view::union(main_bounds, wire_view::moved(shown_bounds, offset)),
+                frame: wire_view::union(main_bounds, wire_view::moved(picked_bounds, offset)),
                 layers: &layers,
-                surfaces: &[],
+                surfaces: &surfaces,
                 label: &label,
                 hint: &hint,
             };
@@ -800,6 +891,37 @@ fn placement_box(
             });
         },
     );
+}
+
+/// The faces of `placed`, each material with its base colour texture from `bases` when it is loaded (white shows it
+/// as it is), else plain in `plain`; moved by `offset`.
+fn faces<'a>(
+    ui: &egui::Ui,
+    thumbs: &crate::thumbnails::Thumbnails,
+    bases: Option<&BaseColors>,
+    placed: &'a PlacedModel,
+    plain: egui::Color32,
+    offset: [f32; 3],
+) -> Vec<SurfaceLayer<'a>> {
+    placed
+        .surfaces
+        .iter()
+        .map(|(name, surface)| {
+            let texture = bases
+                .and_then(|b| b.get(name))
+                .and_then(|path| wire_view::texture(ui, thumbs, path));
+            SurfaceLayer {
+                surface,
+                texture,
+                tint: if texture.is_some() {
+                    egui::Color32::WHITE
+                } else {
+                    plain
+                },
+                offset,
+            }
+        })
+        .collect()
 }
 
 /// One model file from the file dialog. UI tests queue the "picked" file in `AppState::test_picks` instead (a
