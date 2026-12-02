@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Reads a model input and returns the "model" part of derived.json (doc/generation.md, doc/app_control.md).
 
-args: {"model": <absolute path>, "kind": "blend" | "fbx" | "gltf" | "glb"}
+args: {"model": <absolute path>, "kind": "blend" | "fbx" | "gltf" | "glb", "preview": <absolute path> (optional)}
 
 A .blend is opened by the runner (on the command line); FBX / glTF / GLB are imported here on an empty scene.
 Nothing is ever saved. Returns {"model": ModelData, "warnings": [Warning, ...], "scene": <scene read>} in the shape of the Rust types
@@ -16,6 +16,7 @@ import re
 import bpy
 from mathutils import Matrix
 
+import avipack_wireframe
 from avipack_scene import load, ordered_bones, triangles
 
 EPS = 1e-6
@@ -118,6 +119,10 @@ def main(args):
                                 count=len(bpy.data.scenes)))
 
     objects = list(scene.objects)
+    if kind == "fbx":
+        # Blender's FBX importer links an armature's meshes from a Python set (io_scene_fbx, collect_armature_meshes),
+        # so their order follows memory addresses and changes between runs. By name, every run reads the same order.
+        objects.sort(key=lambda o: o.name)
     helpers = set()
     for o in objects:
         if any(c.name in HELPER_COLLECTIONS for c in o.users_collection):
@@ -151,7 +156,7 @@ def main(args):
             return True
         return any(p == main_arm for p in ancestors(o))
 
-    out_meshes, materials, skipped = [], {}, []
+    out_meshes, materials, skipped, picked_objects = [], {}, [], []
     for o in objects:
         if o.name in helpers:
             skipped.append({"name": o.name, "reason": "helper"})
@@ -165,6 +170,7 @@ def main(args):
         else:
             me = o.data
             slots = [s.material.name if s.material else None for s in o.material_slots]
+            picked_objects.append(o)
             out_meshes.append({
                 "name": o.name,
                 "parent": o.parent.name if o.parent else None,
@@ -203,6 +209,11 @@ def main(args):
             {"name": b.name, "parent": b.parent.name if b.parent else None,
              "head": [round(float(c), 6) for c in (mw @ b.head_local)]}
             for b in ordered_bones(main_arm)]}
+
+    # The material preview (task 049): last, since it evaluates the scene.
+    if args.get("preview"):
+        scale = Matrix.Scale(scene.unit_settings.scale_length or 1.0, 4)
+        avipack_wireframe.write(args["preview"], picked_objects, scale)
 
     return {
         "model": {"kind": kind, "armature": armature, "meshes": out_meshes,

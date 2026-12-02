@@ -1,8 +1,9 @@
 //! The derive step: reads every input and builds `derived.json` and `inputs.json` (doc/generation.md,
 //! doc/storage.md).
 //!
-//! - model (required): through headless Blender ([`crate::model`]); skipped when its hash is unchanged and the
-//!   previous `derived.json` has its data, in which case the earlier model data and `warn-blender-*` warnings are
+//! - model (required): through headless Blender ([`crate::model`]), which also writes the material preview
+//!   ([`crate::model::wireframe`], `<cache>/preview/<hash>.wire`); skipped when its hash is unchanged, the previous
+//!   `derived.json` has its data and its preview file is still there, in which case the earlier model data and `warn-blender-*` warnings are
 //!   kept (the "open in Blender" check runs again)
 //! - `.spp` files: exported in the app's own Painter instance ([`crate::painter::export`], one session for all of
 //!   them); skipped when the project's hash is unchanged and every map of its earlier export is still in the
@@ -232,6 +233,7 @@ pub fn run(
         .filter(|prev| prev.app_version == APP_VERSION);
     let model_kind = model::kind_of(&model_path);
     let mut blender = LazyBlender::default();
+    let model_preview = preview_path(req, &inputs, &model_path);
     let reuse = previous.and_then(|prev| {
         let unchanged = match (
             inputs.get(&model_path),
@@ -240,6 +242,8 @@ pub fn run(
             (Some(now), Some(before)) => now.hash == before.hash && now.kind == before.kind,
             _ => false,
         };
+        // The material preview's file is part of the result: gone (cache cleared) = read again.
+        let unchanged = unchanged && model_preview.as_ref().is_some_and(|p| p.is_file());
         // the main model alone (the merged one holds the additional models too)
         let model = prev.main_model.as_ref().or(prev.model.as_ref())?;
         (unchanged && Some(model.kind) == model_kind).then(|| (model.clone(), prev))
@@ -279,7 +283,13 @@ pub fn run(
                 cancel: Some(cancel.clone()),
                 ..RunOptions::default()
             };
-            let result = model::derive(&blender, &model_path, &work, &options);
+            let result = model::derive_with_preview(
+                &blender,
+                &model_path,
+                &work,
+                &options,
+                model_preview.as_deref(),
+            );
             match result {
                 Ok(m) => {
                     let _ = storage::fsutil::remove_dir_all(&work);
@@ -399,6 +409,8 @@ pub fn run(
         crate::textures::assign::resolve_channel_roles(&mut derived.texture_sets);
     derived.warnings.extend(channel_warnings);
     crate::textures::assign::apply(&mut derived, &Default::default());
+    // Material previews of models that are no longer inputs (or changed since).
+    model::wireframe::prune(&req.cache_dir, &inputs);
     Ok(Outcome {
         derived,
         inputs,
@@ -411,6 +423,13 @@ pub fn run(
 pub const ADDITIONAL_ARG: &str = "additionalModel";
 /// An additional model could not be read in Blender.
 pub const WARN_ADDITIONAL_UNREADABLE: &str = "warn-additional-unreadable";
+
+/// Where the material preview of the model input `path` goes ([`model::wireframe::file_path`], by its hash).
+fn preview_path(req: &Request, inputs: &Inputs, path: &Path) -> Option<PathBuf> {
+    inputs
+        .get(path)
+        .map(|r| model::wireframe::file_path(&req.cache_dir, &r.hash))
+}
 
 /// Blender, looked for once and only when a model has to be read.
 #[derive(Default)]
@@ -446,8 +465,10 @@ fn additional_models(
         let path = std::path::absolute(&add.path).unwrap_or_else(|_| add.path.clone());
         let path_text = path.to_string_lossy().into_owned();
         let kind = model::kind_of(&path);
+        let preview = preview_path(req, inputs, &path);
         let earlier = previous
             .filter(|_| same_hash(inputs, &req.previous_inputs, &path))
+            .filter(|_| preview.as_ref().is_some_and(|p| p.is_file()))
             .and_then(|prev| {
                 prev.additional_models
                     .iter()
@@ -469,7 +490,7 @@ fn additional_models(
                     cancel: Some(cancel.clone()),
                     ..RunOptions::default()
                 };
-                match model::derive(&b, &path, &work, &options) {
+                match model::derive_with_preview(&b, &path, &work, &options, preview.as_deref()) {
                     Ok(m) => {
                         let _ = storage::fsutil::remove_dir_all(&work);
                         (m.model, m.scene, m.warnings)
