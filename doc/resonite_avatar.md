@@ -84,6 +84,7 @@ eyes, Hips `Target` (0, 0.101, 0), the feet (0, 0, 0.091). The `_objectSlot` / `
 - **head** (`Head`): `SphereCollider` (radius 0.12, offset up and back), `AvatarUserViewHeadOverride` with two
   `RenderTransformOverride`s (`Context` UserView). One shifts the head slightly for the user's own view, the other
   scales the head bone to 0 for the user's own view on the meshes it lists. That hides the head in first person.
+  (Built as one override, enabled on its own, not driven by the head override, see "first person in VR" below.)
   The app can derive the override. Which meshes it lists needs a rule (meshes weighted to the head bone) or a user
   setting
 - **eyes**: an `Eye Manager` slot under the head at the eyes (`EyeManager` with blink and saccade timings,
@@ -191,6 +192,18 @@ load or on equip:
   to nothing in the wearer's own view (`Context` UserView) for the meshes it lists. The creator leaves it unset; the
   head then stays in front of the camera (on the test humanoid the eye point is inside the glasses, double-sided
   like most Blender materials, and the wearer sees nothing)
+- **first person in VR** (task 048): the `RenderTransformOverride` is written enabled and nothing drives its
+  `Enabled`. The creator writes it disabled with the `AvatarUserViewHeadOverride`'s `_overrideEnabled` driving it,
+  and that component (read from the installed `FrooxEngine.dll`) sets it to `!IsUserPresentInVR` while the local
+  user wears the avatar, false otherwise. So the creator's override is a desktop helper only: on desktop it moves
+  the head to the unfiltered head pose in the wearer's view (`_posOverride` / `_rotOverride`); in VR it is off, and
+  the scale override with it, so the head showed in VR (user report, fixed by unlinking `_overrideEnabled` by hand).
+  Always enabled is safe for the other users: `RenderContextOverride.IsRenderable` is false for a `UserView`
+  override that is not under the local user, so it only renders for the wearer (an avatar lying in the world is
+  under nobody). The `AvatarUserViewHeadOverride` stays: it still drives the position and rotation overrides and
+  registers with the `UserPoseController` as in the creator's setup (the listed meshes are scaled to nothing
+  wherever it puts them); only `_overrideEnabled` is left empty. Not a second override just for hiding: two
+  `RenderTransformOverride`s on the same bone and renderers would compete
 - test in a fresh world: in the world of the first tries (broken drops, several test avatars) the worn avatar's left
   hand stayed put and its legs did not step, also with the creator's own package; in a new world the same package
   (`Avipack Avatar Test 4`) tracks both hands and walks
