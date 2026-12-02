@@ -57,6 +57,12 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 041 | [messages drawer: open rows, copy, filters](041-messages-drawer.md) | ui | 037 |
 | 042 | [textures assignable by right-click](042-texture-right-click.md) | ui | 025, 037 |
 | 043 | [additional models: clothing and hair from other model files](043-additional-models.md) | blender | 006, 024, 025 |
+| 044 | [additional models: bone matching through a humanoid map](044-additional-bone-matching.md) | blender | 043 |
+| 045 | [additional models: change the file](045-additional-model-change.md) | ui | 043 |
+| 046 | [texture assignment: word matching fallback](046-texture-word-matching.md) | textures | 012 |
+| 047 | [toggles: name a new toggle after its action](047-toggle-label-from-action.md) | ui | 025 |
+| 048 | [first-person hide fix in VR](048-first-person-hide-fix.md) | resonite | 038 |
+| 049 | [material preview: wireframe of the material's faces](049-material-preview.md) | ui | 005, 012, 037 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
