@@ -254,14 +254,17 @@ pub struct State {
     preview: material_preview::Preview,
 }
 
-/// The base colour texture `material` uses now (task 051, the textured preview).
-fn base_color<'a>(lists: &'a Lists, material: &str) -> Option<&'a str> {
+/// The base colour texture each material uses now (task 051, the textured preview; task 053, the whole avatar).
+fn base_colors(lists: &Lists) -> material_preview::BaseColors {
     lists
         .used
         .iter()
-        .find(|a| a.material == material)
-        .and_then(|a| a.maps.get(&TextureRole::BaseColor))
-        .map(String::as_str)
+        .filter_map(|a| {
+            a.maps
+                .get(&TextureRole::BaseColor)
+                .map(|path| (a.material.clone(), path.clone()))
+        })
+        .collect()
 }
 
 impl State {
@@ -309,7 +312,7 @@ impl State {
             |s, ui, under| s.content(ui, c, config, &lists, shown, under),
             |s, ui, outer| {
                 let shown = shown.expect("a column only with a material");
-                s.preview.ui(ui, c, shown, base_color(&lists, shown), outer);
+                s.preview.ui(ui, c, shown, &base_colors(&lists), outer);
             },
         );
     }
@@ -346,8 +349,7 @@ impl State {
                     });
                 if let Some(shown) = shown.filter(|_| preview_under) {
                     let size = material_preview::under_table_size(ui, c);
-                    self.preview
-                        .ui(ui, c, shown, base_color(lists, shown), size);
+                    self.preview.ui(ui, c, shown, &base_colors(lists), size);
                 }
             });
         // Settings for materials the model no longer has.

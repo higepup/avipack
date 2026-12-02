@@ -791,7 +791,7 @@ fn placement_box(
                 content: std::sync::Arc::as_ptr(wires) as usize as u64,
                 frame: wire_view::union(main_bounds, wire_view::moved(shown_bounds, offset)),
                 layers: &layers,
-                surface: None,
+                surfaces: &[],
                 label: &label,
                 hint: &hint,
             };
