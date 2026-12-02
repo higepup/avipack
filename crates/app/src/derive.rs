@@ -712,7 +712,8 @@ mod tests {
             .chain(avipack_core::unity::poiyomi::codes::ALL)
             .chain(avipack_core::unity::prefab::codes::ALL)
             .chain(avipack_core::unity::quest::codes::ALL)
-            .chain(avipack_core::resonite::codes::ALL);
+            .chain(avipack_core::resonite::codes::ALL)
+            .chain(avipack_core::menu::codes::ALL);
         for k in codes {
             assert!(i18n.has(k), "{k} missing from locales/en");
         }

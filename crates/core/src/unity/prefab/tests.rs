@@ -340,6 +340,15 @@ fn quest_guids() -> BTreeMap<String, UnityGuid> {
 }
 
 fn make_with(d: &DerivedData, c: &AvatarConfig, quest: &BTreeMap<String, UnityGuid>) -> Made {
+    make_full(d, c, quest, &BTreeMap::new())
+}
+
+fn make_full(
+    d: &DerivedData,
+    c: &AvatarConfig,
+    quest: &BTreeMap<String, UnityGuid>,
+    menu_icons: &BTreeMap<String, UnityGuid>,
+) -> Made {
     let e = exported(d, c);
     // Body, Skin, Hat, Glasses, HatGold, then any merged in (task 043)
     let materials: BTreeMap<String, UnityGuid> = d
@@ -358,6 +367,7 @@ fn make_with(d: &DerivedData, c: &AvatarConfig, quest: &BTreeMap<String, UnityGu
         fbx_guid: guid(1),
         materials: &materials,
         quest_materials: quest,
+        menu_icons,
     };
     let prefabs = prefabs(&input, guid(2)).unwrap();
     let names = unity_names(d.model.as_ref().unwrap(), c);
@@ -994,6 +1004,7 @@ fn nothing_without_unity() {
         fbx_guid: guid(1),
         materials: &materials,
         quest_materials: &BTreeMap::new(),
+        menu_icons: &BTreeMap::new(),
     };
     assert!(prefabs(&input, guid(2)).is_none());
 }
@@ -1145,4 +1156,250 @@ fn an_additional_models_meshes_are_ordinary_meshes() {
         base_instance,
         fbx("GameObject", "Hat_Outfit")
     )));
+}
+
+/// The VRCFury components of a prefab as (feature class, its data).
+fn vrcfury_features(yaml: &str) -> Vec<(String, Yaml)> {
+    let f = parse(yaml);
+    f.docs
+        .iter()
+        .filter(|d| d.class_id == 114 && script_id(d) == VRCFURY_SCRIPT.file_id)
+        .map(|d| {
+            let r = &d.body["references"]["RefIds"][0];
+            (
+                r["type"]["class"].as_str().unwrap().to_owned(),
+                r["data"].clone(),
+            )
+        })
+        .collect()
+}
+
+fn toggle_names(features: &[(String, Yaml)]) -> BTreeSet<String> {
+    features
+        .iter()
+        .filter(|(c, _)| c == "Toggle")
+        .map(|(_, d)| d["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn without_a_top_menu_look_the_toggles_stay_in_the_root_menu() {
+    let m = make(&derived(), &config());
+    let features = vrcfury_features(&m.prefabs.base.yaml);
+    assert!(features.iter().all(|(c, _)| c == "Toggle"));
+    assert!(toggle_names(&features).contains("Clothes/Hat"));
+}
+
+#[test]
+fn the_top_menu_and_submenus_get_their_look() {
+    let mut c = config();
+    c.menu.top = crate::config::MenuLook {
+        label: "My/Avatar".into(),
+        icon: "top.png".into(),
+        color: "#FF8800".into(),
+    };
+    c.toggles[0].menu = "Appearance / Clothes".into();
+    c.toggles[1].menu = "Appearance/Accessories/Glasses".into();
+    c.menu.submenus = vec![
+        crate::config::Submenu {
+            path: "Unused".into(),
+            icon: "unused.png".into(),
+            color: "#00ff00".into(),
+        },
+        crate::config::Submenu {
+            path: "Appearance/Accessories".into(),
+            icon: "acc.png".into(),
+            color: "not a colour".into(),
+        },
+        crate::config::Submenu {
+            path: "Appearance".into(),
+            icon: "missing.png".into(),
+            color: "0000ff".into(),
+        },
+    ];
+    let icons = BTreeMap::from([
+        ("top.png".to_owned(), guid(40)),
+        ("acc.png".to_owned(), guid(41)),
+        ("unused.png".to_owned(), guid(42)),
+    ]);
+    let m = make_full(&derived(), &c, &BTreeMap::new(), &icons);
+    let features = vrcfury_features(&m.prefabs.base.yaml);
+    // every toggle under the top menu (its slash escaped), nested paths kept
+    assert_eq!(
+        toggle_names(&features),
+        BTreeSet::from(
+            [
+                "My\\/Avatar/Appearance/Clothes/Hat",
+                "My\\/Avatar/Appearance/Accessories/Glasses/No glasses",
+                "My\\/Avatar/Face/Cheeks",
+                "My\\/Avatar/Sock",
+            ]
+            .map(String::from)
+        )
+    );
+    let of = |class: &str| -> Vec<&Yaml> {
+        features
+            .iter()
+            .filter(|(c, _)| c == class)
+            .map(|(_, d)| d)
+            .collect()
+    };
+    // icons: the top menu's and the used submenu's whose icon was read; not the unused or unread ones
+    let icons: Vec<(String, String)> = of("SetIcon")
+        .iter()
+        .map(|d| {
+            assert_eq!(d["version"].as_i64(), Some(1));
+            assert_eq!(d["icon"]["objRef"]["fileID"].as_i64(), Some(2800000));
+            assert_eq!(d["icon"]["objRef"]["type"].as_i64(), Some(3));
+            (
+                d["path"].as_str().unwrap().to_owned(),
+                d["icon"]["objRef"]["guid"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        icons,
+        [
+            ("My\\/Avatar".to_owned(), guid(40).to_string()),
+            (
+                "My\\/Avatar/Appearance/Accessories".to_owned(),
+                guid(41).to_string()
+            ),
+        ]
+    );
+    // order: in the top menu Appearance is listed (first), Face is not; in Appearance only Accessories is
+    let order: Vec<(String, i64)> = of("ReorderMenuItem")
+        .iter()
+        .map(|d| {
+            (
+                d["path"].as_str().unwrap().to_owned(),
+                d["position"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        order,
+        [
+            ("My\\/Avatar/Appearance".to_owned(), 0),
+            ("My\\/Avatar/Appearance/Accessories".to_owned(), 0),
+        ]
+    );
+    // colours as rich text renames, innermost first, the top menu last; the invalid colour is left out
+    let moves: Vec<(String, String)> = of("MoveMenuItem")
+        .iter()
+        .map(|d| {
+            assert_eq!(d["version"].as_i64(), Some(3));
+            (
+                d["fromPath"].as_str().unwrap().to_owned(),
+                d["toPath"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        moves,
+        [
+            (
+                "My\\/Avatar/Appearance".to_owned(),
+                "My\\/Avatar/<color=#0000ff>Appearance<\\/color>".to_owned()
+            ),
+            (
+                "My\\/Avatar".to_owned(),
+                "<color=#ff8800>My\\/Avatar<\\/color>".to_owned()
+            ),
+        ]
+    );
+    // the variant (which removes Glasses) keeps the Base's menu features that still apply and drops the rest
+    let v = vrcfury_features(&m.prefabs.variants[0].yaml);
+    assert!(
+        v.iter().all(|(c, _)| c == "Toggle"),
+        "a variant re-adds only toggles"
+    );
+    let vf = parse(&m.prefabs.variants[0].yaml);
+    let removed = id_list(&vf, "m_RemovedComponents");
+    let accessories = component_id("base", "menu\0icon\0My\\/Avatar/Appearance/Accessories");
+    assert!(removed.contains(&accessories));
+    assert!(!removed.contains(&component_id("base", "menu\0icon\0My\\/Avatar")));
+}
+
+#[test]
+fn a_top_label_alone_names_the_menu_every_toggle_is_in() {
+    let mut c = config();
+    c.menu.top.label = "Outfits".into();
+    let m = make(&derived(), &c);
+    let features = vrcfury_features(&m.prefabs.base.yaml);
+    assert!(toggle_names(&features).contains("Outfits/Clothes/Hat"));
+    assert!(features.iter().all(|(c, _)| c == "Toggle"));
+    // a colour alone also makes the top menu, named after the avatar
+    let mut c = config();
+    c.menu.top.color = "#123456".into();
+    let m = make(&derived(), &c);
+    let features = vrcfury_features(&m.prefabs.base.yaml);
+    assert!(toggle_names(&features).contains("AvipackReference/Sock"));
+}
+
+#[test]
+fn menu_icons_are_textures_in_the_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let icon = dir.path().join("my icon.png");
+    image::RgbaImage::from_pixel(512, 512, image::Rgba([0, 0, 255, 255]))
+        .save(&icon)
+        .unwrap();
+    let icon = icon.to_string_lossy().into_owned();
+    let mut c = config();
+    c.menu.top.icon = icon.clone();
+    c.menu.submenus = vec![
+        crate::config::Submenu {
+            path: "Clothes".into(),
+            icon: icon.clone(),
+            color: String::new(),
+        },
+        crate::config::Submenu {
+            path: "Face".into(),
+            icon: dir
+                .path()
+                .join("missing.png")
+                .to_string_lossy()
+                .into_owned(),
+            color: String::new(),
+        },
+    ];
+    let mut pkg = AvatarPackage::new(&c.name);
+    let icons = add_menu_icons(&mut pkg, &c).unwrap();
+    // one texture for the file both menus use; the missing one is left out
+    assert_eq!(icons.len(), 1);
+    let entries = pkg.entries().unwrap();
+    let e = entries
+        .iter()
+        .find(|e| e.pathname.ends_with("/Menu icons/my icon.png"))
+        .unwrap();
+    assert_eq!(e.guid, icons[&icon]);
+    assert!(e.meta.contains("TextureImporter:"));
+    assert!(e.meta.contains("maxTextureSize: 256"));
+    assert!(e.meta.contains("alphaIsTransparency: 1"));
+    let png = image::load_from_memory(e.asset.as_ref().unwrap()).unwrap();
+    assert_eq!(png.width(), 256);
+    // nothing without Unity
+    c.targets = crate::config::Targets::only(Platform::Resonite);
+    assert!(
+        add_menu_icons(&mut AvatarPackage::new(&c.name), &c)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// A shape key slider moved to the top level stores `menu: "/"`: no Blender section, no `//` in the name; with a
+/// top menu it goes straight into it.
+#[test]
+fn a_slash_menu_puts_a_shape_key_slider_at_the_top() {
+    let mut c = config();
+    for s in &mut c.shape_keys {
+        if let ShapeKeyPurpose::Slider(sl) = &mut s.purpose {
+            sl.menu = "/".into();
+        }
+    }
+    let names = toggle_names(&vrcfury_features(&make(&derived(), &c).prefabs.base.yaml));
+    assert!(names.contains("Cheeks"), "{names:?}");
+    c.menu.top.label = "Top".into();
+    let names = toggle_names(&vrcfury_features(&make(&derived(), &c).prefabs.base.yaml));
+    assert!(names.contains("Top/Cheeks"), "{names:?}");
 }

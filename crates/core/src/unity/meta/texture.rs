@@ -76,6 +76,22 @@ impl TextureImport {
     }
 }
 
+/// The `.meta` of a menu icon (task 056): a colour texture whose alpha is transparency, at most
+/// [`crate::menu::ICON_MAX_SIZE`] (the PNG is already that small), with the Android override when the project
+/// builds Quest variants.
+pub fn menu_icon_meta(config: &crate::config::AvatarConfig) -> Meta {
+    let mut t = TextureImport {
+        kind: TextureKind::Color,
+        max_size: crate::menu::ICON_MAX_SIZE,
+        alpha_is_transparency: true,
+        android_max_size: None,
+    };
+    if config.builds_quest() {
+        t = t.with_android(&config.textures.output);
+    }
+    texture_meta(&t)
+}
+
 /// Unity's ASTC 6x6 format (`TextureImporterFormat.ASTC_6x6`), the Android override's format.
 pub const ANDROID_FORMAT_ASTC_6X6: i32 = 50;
 
