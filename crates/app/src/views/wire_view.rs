@@ -66,8 +66,8 @@ pub struct Scene<'a> {
     pub content: u64,
     pub frame: Bounds,
     pub layers: &'a [Layer<'a>],
-    /// Drawn over the layers (task 051).
-    pub surface: Option<SurfaceLayer<'a>>,
+    /// Faces drawn over the layers (task 051), all sorted together back to front (task 053: the whole avatar).
+    pub surfaces: &'a [SurfaceLayer<'a>],
     /// The accessible name.
     pub label: &'a str,
     /// The accessible description (how to use it).
@@ -88,14 +88,14 @@ struct CacheKey {
     view: View,
     rect: Rect,
     looks: Vec<(Color32, [f32; 3])>,
-    surface: Option<(Option<egui::TextureId>, Color32, [f32; 3])>,
+    surfaces: Vec<(Option<egui::TextureId>, Color32, [f32; 3])>,
     width: f32,
 }
 
 struct Cached {
     key: CacheKey,
     mesh: Arc<Mesh>,
-    surface: Option<Arc<Mesh>>,
+    surfaces: Vec<Arc<Mesh>>,
 }
 
 impl WireView {
@@ -143,24 +143,29 @@ impl WireView {
             view: *view,
             rect,
             looks: scene.layers.iter().map(|l| (l.color, l.offset)).collect(),
-            surface: scene.surface.map(|s| (s.texture, s.tint, s.offset)),
+            surfaces: scene
+                .surfaces
+                .iter()
+                .map(|s| (s.texture, s.tint, s.offset))
+                .collect(),
             width: m.preview_line_width,
         };
         if self.cache.as_ref().is_none_or(|c| c.key != key) {
             let mesh = build(scene.layers, view, rect, key.width);
-            let surface = scene
-                .surface
-                .map(|s| Arc::new(build_surface(&s, view, rect)));
+            let surfaces = build_surfaces(scene.surfaces, view, rect)
+                .into_iter()
+                .map(Arc::new)
+                .collect();
             self.cache = Some(Cached {
                 key,
                 mesh: Arc::new(mesh),
-                surface,
+                surfaces,
             });
         }
         let cached = self.cache.as_ref().expect("built above");
         let painter = ui.painter_at(rect);
         painter.add(Shape::Mesh(cached.mesh.clone()));
-        if let Some(surface) = &cached.surface {
+        for surface in &cached.surfaces {
             painter.add(Shape::Mesh(surface.clone()));
         }
         if response.has_focus() {
@@ -354,38 +359,64 @@ pub fn build(layers: &[Layer<'_>], view: &View, rect: Rect, width: f32) -> Mesh 
     mesh
 }
 
-/// The mesh of a surface: its triangles back to front, each shaded flat by how much it faces the viewer, with the
-/// UVs flipped to egui's convention (v down).
+/// The mesh of one surface (see [`build_surfaces`]).
+#[cfg(test)]
 pub fn build_surface(layer: &SurfaceLayer<'_>, view: &View, rect: Rect) -> Mesh {
+    build_surfaces(std::slice::from_ref(layer), view, rect)
+        .into_iter()
+        .next()
+        .unwrap_or_default()
+}
+
+/// The meshes of the surfaces: every triangle of every layer sorted together back to front (so faces of different
+/// materials overlap rightly), each shaded flat by how much it faces the viewer, with the UVs flipped to egui's
+/// convention (v down). A mesh has one texture: a new one starts wherever the next triangle's texture differs.
+pub fn build_surfaces(layers: &[SurfaceLayer<'_>], view: &View, rect: Rect) -> Vec<Mesh> {
     let size = [rect.width(), rect.height()];
     let pr = view.projector(size);
     // depth in pixels, so the normal is worked out in one unit
     let depth_px = view.radius * view.scale(size);
-    let o = layer.offset;
-    let sf = layer.surface;
-    let points: Vec<[f32; 3]> = sf
-        .positions
+    let points: Vec<Vec<[f32; 3]>> = layers
         .iter()
-        .map(|p| {
-            let q = pr.project([p[0] + o[0], p[1] + o[1], p[2] + o[2]]);
-            [rect.min.x + q.x, rect.min.y + q.y, q.depth * depth_px]
+        .map(|layer| {
+            let o = layer.offset;
+            layer
+                .surface
+                .positions
+                .iter()
+                .map(|p| {
+                    let q = pr.project([p[0] + o[0], p[1] + o[1], p[2] + o[2]]);
+                    [rect.min.x + q.x, rect.min.y + q.y, q.depth * depth_px]
+                })
+                .collect()
         })
         .collect();
-    let mut order: Vec<(f32, usize)> = sf
-        .triangles
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| t.iter().all(|&i| (i as usize) < points.len()))
-        .map(|(n, t)| (t.iter().map(|&i| points[i as usize][2]).sum::<f32>(), n))
-        .collect();
+    let mut order: Vec<(f32, usize, usize)> = Vec::new();
+    for (l, layer) in layers.iter().enumerate() {
+        let pts = &points[l];
+        order.extend(
+            layer
+                .surface
+                .triangles
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.iter().all(|&i| (i as usize) < pts.len()))
+                .map(|(n, t)| (t.iter().map(|&i| pts[i as usize][2]).sum::<f32>(), l, n)),
+        );
+    }
     // farthest first (larger depth is farther)
     order.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let mut mesh = Mesh::with_texture(layer.texture.unwrap_or_default());
-    mesh.reserve_vertices(order.len() * 3);
-    mesh.reserve_triangles(order.len());
-    for (_, n) in order {
+    let mut meshes: Vec<Mesh> = Vec::new();
+    for (_, l, n) in order {
+        let layer = &layers[l];
+        let texture = layer.texture.unwrap_or_default();
+        if meshes.last().is_none_or(|m| m.texture_id != texture) {
+            meshes.push(Mesh::with_texture(texture));
+        }
+        let mesh = meshes.last_mut().expect("pushed above");
+        let sf = layer.surface;
         let t = sf.triangles[n];
-        let [a, b, c] = t.map(|i| points[i as usize]);
+        let [a, b, c] = t.map(|i| points[l][i as usize]);
         let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
         let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
         let normal = [
@@ -423,7 +454,7 @@ pub fn build_surface(layer: &SurfaceLayer<'_>, view: &View, rect: Rect) -> Mesh 
         }
         mesh.add_triangle(i, i + 1, i + 2);
     }
-    mesh
+    meshes
 }
 
 /// Adds each edge of `layer` as a quad of `width` points.
@@ -638,6 +669,45 @@ mod tests {
         let mesh = build_surface(&textured, &view, rect);
         assert_eq!(mesh.texture_id, egui::TextureId::User(1));
         assert_eq!(mesh.vertices[8].uv, pos2(1.0, 0.0));
+    }
+
+    #[test]
+    fn surfaces_of_several_textures_are_sorted_together() {
+        // three squares one behind the other: textures 1, 2, 1 from far to near, so three meshes in that order
+        let square = |y: f32| Surface {
+            positions: vec![[0.0, y, 0.0], [1.0, y, 0.0], [1.0, y, 1.0]],
+            uvs: vec![[0.0, 0.0]; 3],
+            triangles: vec![[0, 1, 2]],
+        };
+        let mut one = square(1.0);
+        let near = square(-1.0);
+        one.positions.extend(near.positions);
+        one.uvs.extend(near.uvs);
+        one.triangles.push([3, 4, 5]);
+        let two = square(0.0);
+        let mut view = View::framed(Bounds {
+            min: [-1.0; 3],
+            max: [1.0; 3],
+        });
+        view.yaw = 0.0;
+        view.pitch = 0.0;
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(200.0, 200.0));
+        let layer = |surface, id| SurfaceLayer {
+            surface,
+            texture: Some(egui::TextureId::User(id)),
+            tint: Color32::WHITE,
+            offset: [0.0; 3],
+        };
+        let meshes = build_surfaces(&[layer(&one, 1), layer(&two, 2)], &view, rect);
+        let ids: Vec<_> = meshes.iter().map(|m| m.texture_id).collect();
+        assert_eq!(
+            ids,
+            [1, 2, 1].map(egui::TextureId::User),
+            "far to near, a mesh per change"
+        );
+        assert!(meshes.iter().all(|m| m.indices.len() == 3));
+        // one texture: one mesh
+        assert_eq!(build_surfaces(&[layer(&one, 1)], &view, rect).len(), 1);
     }
 
     #[test]

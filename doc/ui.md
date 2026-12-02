@@ -402,6 +402,15 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   texture…", or why the file could not be read. A preview file from before has no faces: "No faces to fill yet.
   Read the files again to see the texture." (the next derive reads the model again for it). Decided: only the base
   colour; normal maps or lighting would not help to recognise the part
+- **whole avatar** (task 053): a second switch left of the first, `[ Material | Whole avatar ] [ Wireframe | Texture ]`
+  (Material at first, kept while the app runs; the switches and the note stay on one line, the note cut short with
+  the rest on hover, so the view never jumps). Whole avatar frames the whole model (every material's bounds) with a
+  camera of its own, so switching back and forth keeps both views; the title reads "Preview · whole avatar".
+  Wireframe: the picked material's edges in purple on the faint model (picking another material keeps the camera).
+  Texture: every material's faces, each with its own base colour texture (plain grey without one), all triangles
+  sorted back to front together so materials overlap rightly; a new egui mesh starts wherever the texture changes
+  in that order. No edges in that mode (the faces hide the model). Beside the switches: "loading the textures…", or
+  how many could not be read
 
 ### built (task 050): additional models placed
 - **spacing**: the models in the Additional models box have half a section gap, a thin line and another half gap

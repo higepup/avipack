@@ -2743,6 +2743,44 @@ fn material_preview_shows_the_texture() {
     assert!(h.query_by_label_contains("no base colour").is_none());
 }
 
+/// Task 053: the preview frames the whole avatar: the material's edges on the whole model, or every material with
+/// its own texture.
+#[test]
+fn material_preview_shows_the_whole_avatar() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _) = textures_project(dir.path());
+    h.set_size(egui::vec2(1600.0, 1000.0));
+    setup(&mut h, "Textures");
+    h.run_steps(2);
+    let material_rect = h.get(by().label("Preview of Skin")).rect();
+    choose(&mut h, "Whole avatar", 0);
+    let view = h.get(by().label("Preview of the whole avatar"));
+    assert!((view.rect().top() - material_rect.top()).abs() < 1.0);
+    assert!(h.query_by_label("Preview · whole avatar").is_some());
+    assert!(h.query_by_label("Preview of Skin").is_none());
+    snapshot(&mut h, "material-preview-whole-wireframe");
+    // another material: still the whole avatar
+    h.get(by().label("Cloth").role(Role::Label)).click();
+    h.run_steps(2);
+    assert!(h.query_by_label("Preview of the whole avatar").is_some());
+    // with the textures: loaded off the UI thread
+    choose(&mut h, "Texture", 0);
+    for _ in 0..200 {
+        h.run_steps(1);
+        if h.query_by_label("loading the textures…").is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.run_steps(2);
+    assert!(h.query_by_label("Preview of the whole avatar").is_some());
+    assert!(h.query_by_label_contains("could not be read").is_none());
+    snapshot(&mut h, "material-preview-whole-texture");
+    // back to the material
+    choose(&mut h, "Material", 0);
+    assert!(h.query_by_label("Preview of Cloth").is_some());
+}
+
 /// Wherever a message asks to read the files (again), the button that does it is next to it.
 #[test]
 fn read_files_buttons_sit_where_they_are_asked_for() {
