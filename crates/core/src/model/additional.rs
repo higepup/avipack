@@ -4,7 +4,10 @@
 //! Each additional model is read by Blender like the main model (`derive.py`, its own names). [`merge`] then
 //! builds the merged [`ModelData`] the rest of the app sees, pure Rust:
 //! - **armature-linked** (clothing): its meshes are bound to the main armature by bone name. A bone the main
-//!   armature has (same name) is that bone; a bone it lacks is added to the main armature under its parent (the
+//!   armature has (same name) is that bone; a bone named differently that maps to the same humanoid bone as a main
+//!   bone not matched by name is that bone ([`match_bones`], task 044, `warn-additional-bones-humanoid`, info; a
+//!   humanoid bone without a counterpart gets `warn-additional-bones-unmatched`); any other bone is added to the
+//!   main armature under its parent (the
 //!   bone of the same name, or one added before it), a root bone under the main armature's first root bone
 //!   (`warn-additional-bones-added`, info). Shared bones whose heads are more than 1 cm apart get
 //!   `warn-additional-bones-offset` (the piece was modelled on another body). Without an armature of its own it
@@ -28,7 +31,7 @@ use std::path::Path;
 use crate::derived::{
     AdditionalModel, Armature, AttachMode, Bone, Mesh, ModelData, Severity, Subject, Warning,
 };
-use crate::unity::meta::{HumanBone, map_humanoid};
+use crate::unity::meta::{Finger, HumanBone, HumanoidMap, Side, humanoid_bones, map_humanoid};
 
 /// The export's module for additional models (GPL-2.0-or-later, see `scripts/blender/README.md`).
 pub const MODULE: crate::tools::Script<'static> = crate::tools::Script {
@@ -43,6 +46,8 @@ pub const WARN_BONES_OFFSET: &str = "warn-additional-bones-offset";
 pub const WARN_NO_ARMATURE: &str = "warn-additional-no-armature";
 pub const WARN_BONE_UNKNOWN: &str = "warn-additional-bone-unknown";
 pub const WARN_MAIN_NO_ARMATURE: &str = "warn-additional-main-no-armature";
+pub const WARN_BONES_HUMANOID: &str = "warn-additional-bones-humanoid";
+pub const WARN_BONES_UNMATCHED: &str = "warn-additional-bones-unmatched";
 
 /// Every warning code of this module.
 pub const WARNING_CODES: &[&str] = &[
@@ -52,6 +57,8 @@ pub const WARNING_CODES: &[&str] = &[
     WARN_NO_ARMATURE,
     WARN_BONE_UNKNOWN,
     WARN_MAIN_NO_ARMATURE,
+    WARN_BONES_HUMANOID,
+    WARN_BONES_UNMATCHED,
 ];
 
 /// Every code starts with this.
@@ -118,6 +125,78 @@ pub fn default_bone(armature: &Armature) -> Option<String> {
     first
 }
 
+/// A place in the humanoid mapping both armatures are put on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Slot {
+    Bone(HumanBone),
+    Metacarpal(Side, Finger),
+}
+
+fn slots(map: &HumanoidMap) -> BTreeMap<Slot, &str> {
+    map.iter()
+        .map(|(h, b)| (Slot::Bone(h), b))
+        .chain(
+            map.metacarpals()
+                .map(|((s, f), b)| (Slot::Metacarpal(s, f), b)),
+        )
+        .collect()
+}
+
+/// How the bones of an armature-linked model match the main armature's (task 044).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BoneMatch {
+    /// Bones the main armature has with the same name.
+    pub by_name: BTreeSet<String>,
+    /// Bone in the file -> the main armature's bone, both mapped to the same humanoid bone.
+    pub by_humanoid: BTreeMap<String, String>,
+    /// Bones of the file that map to a humanoid bone but have no match: the main armature has no bone there, or
+    /// its bone there is taken by a bone of the same name. In the file's order.
+    pub unmatched_humanoid: Vec<String>,
+}
+
+/// Matches the bones of `piece` (an additional model's armature) to `main` (the main model's): first by name,
+/// then each bone left over through the humanoid mapping of both armatures ([`humanoid_bones`]: the bones that
+/// map even when a rig doesn't map as a whole, so a partial rig counts): a bone of the piece and a bone of the
+/// main armature not matched by name that map to the same human bone (or finger metacarpal) are matched
+/// (`J_Bip_C_Hips` / `Hips` / `pelvis`). Each main bone is matched at most once. The rest is unmatched (added).
+pub fn match_bones(main: &Armature, piece: &Armature) -> BoneMatch {
+    let main_names: BTreeSet<&str> = main.bones.iter().map(|b| b.name.as_str()).collect();
+    let by_name: BTreeSet<String> = piece
+        .bones
+        .iter()
+        .filter(|b| main_names.contains(b.name.as_str()))
+        .map(|b| b.name.clone())
+        .collect();
+    let main_map = humanoid_bones(main);
+    let main_slots = slots(&main_map);
+    let piece_map = humanoid_bones(piece);
+    let mut by_humanoid = BTreeMap::new();
+    let mut slot_of = BTreeMap::new();
+    for (slot, bone) in slots(&piece_map) {
+        if by_name.contains(bone) {
+            continue;
+        }
+        slot_of.insert(bone, slot);
+        match main_slots.get(&slot) {
+            Some(target) if !by_name.contains(*target) => {
+                by_humanoid.insert(bone.to_owned(), (*target).to_owned());
+            }
+            _ => {}
+        }
+    }
+    let unmatched_humanoid = piece
+        .bones
+        .iter()
+        .filter(|b| slot_of.contains_key(b.name.as_str()) && !by_humanoid.contains_key(&b.name))
+        .map(|b| b.name.clone())
+        .collect();
+    BoneMatch {
+        by_name,
+        by_humanoid,
+        unmatched_humanoid,
+    }
+}
+
 fn warning(
     severity: Severity,
     code: &str,
@@ -181,6 +260,7 @@ pub fn merge(main: &ModelData, additional: &mut [AdditionalModel]) -> (ModelData
         model.materials.clear();
         model.bones.clear();
         model.added_bones.clear();
+        model.humanoid_bones.clear();
         model.attached_to = None;
         let renamed = |kind: &str, from: &str, to: &str, subject: Subject| {
             warning(
@@ -243,21 +323,34 @@ pub fn merge(main: &ModelData, additional: &mut [AdditionalModel]) -> (ModelData
 
         // bones
         if let (Some(arm), Some(target)) = (&own, merged.armature.as_mut()) {
+            let matched = match (mode, &main.armature) {
+                (AttachMode::ArmatureLinked, Some(main_arm)) => match_bones(main_arm, arm),
+                _ => BoneMatch::default(),
+            };
             let mut offset = Vec::new();
             let mut added = Vec::new();
             for bone in &arm.bones {
-                let shared = mode == AttachMode::ArmatureLinked && main_bones.contains(&bone.name);
-                if shared {
-                    if let Some(m) = target.bones.iter().find(|b| b.name == bone.name) {
+                let shared = if matched.by_name.contains(&bone.name) {
+                    Some(bone.name.clone())
+                } else {
+                    matched.by_humanoid.get(&bone.name).cloned()
+                };
+                if let Some(shared) = shared {
+                    if let Some(m) = target.bones.iter().find(|b| b.name == shared) {
                         let d: f32 = (0..3)
                             .map(|i| (m.head[i] - bone.head[i]).powi(2))
                             .sum::<f32>()
                             .sqrt();
                         if d > OFFSET_TOLERANCE {
-                            offset.push(bone.name.clone());
+                            offset.push(shared.clone());
                         }
                     }
-                    model.bones.insert(bone.name.clone(), bone.name.clone());
+                    if shared != bone.name {
+                        model
+                            .humanoid_bones
+                            .insert(bone.name.clone(), shared.clone());
+                    }
+                    model.bones.insert(bone.name.clone(), shared);
                     continue;
                 }
                 let new = unique(&bone.name, &sfx, &mut bone_names);
@@ -285,6 +378,35 @@ pub fn merge(main: &ModelData, additional: &mut [AdditionalModel]) -> (ModelData
                 model.bones.insert(bone.name.clone(), new.clone());
                 model.added_bones.push(bone.name.clone());
                 added.push(new);
+            }
+            if !model.humanoid_bones.is_empty() {
+                let pairs: Vec<String> = model
+                    .humanoid_bones
+                    .iter()
+                    .map(|(a, b)| format!("{a} → {b}"))
+                    .collect();
+                warnings.push(warning(
+                    Severity::Info,
+                    WARN_BONES_HUMANOID,
+                    None,
+                    &[
+                        ("model", name.clone()),
+                        ("count", pairs.len().to_string()),
+                        ("bones", listed(&pairs)),
+                    ],
+                ));
+            }
+            if !matched.unmatched_humanoid.is_empty() {
+                warnings.push(warning(
+                    Severity::Warning,
+                    WARN_BONES_UNMATCHED,
+                    None,
+                    &[
+                        ("model", name.clone()),
+                        ("count", matched.unmatched_humanoid.len().to_string()),
+                        ("bones", listed(&matched.unmatched_humanoid)),
+                    ],
+                ));
             }
             if !added.is_empty() {
                 warnings.push(warning(

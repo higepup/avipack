@@ -4,9 +4,10 @@ crates/core/tests/blender_additional.rs (task 043).
 
 args: {"dir": <output folder>}
 Writes:
-  outfit.fbx  clothing on the humanoid's bones: Armature "Armature" with Hips > Spine > Chest > Neck > Head at the
-              humanoid's places (Spine 5 mm off: below the 1 cm offset warning) plus
-              Skirt > Skirt.001 below Hips (the humanoid has none). Meshes "Shirt" (weighted to Spine and Chest,
+  outfit.fbx  clothing on the humanoid's bones: Armature "Armature" with Hips > Spine > J_Bip_C_Chest > Neck > Head
+              at the humanoid's places (Spine 5 mm off: below the 1 cm offset warning; the chest named VRM style, so
+              it matches the humanoid's Chest through the humanoid mapping, task 044) plus
+              Skirt > Skirt.001 below Hips (the humanoid has none). Meshes "Shirt" (weighted to Spine and J_Bip_C_Chest,
               material "Cloth", shape key "Shirt_off"), "Skirt" (weighted to Skirt.001, material "Cloth") and "Hat"
               (weighted to Head, material "Hat": both names clash with the humanoid's)
   hair.blend  a separately rigged piece: Armature "HairRig" whose object sits at (0, 0, 1.5) rotated 90 deg about Z,
@@ -78,8 +79,8 @@ def outfit(path):
     arm = armature("Armature", [
         ("Hips", (0, 0, 0.95), (0, 0, 1.05), None),
         ("Spine", (0, 0.005, 1.05), (0, 0, 1.2), "Hips"),
-        ("Chest", (0, 0, 1.2), (0, 0, 1.38), "Spine"),
-        ("Neck", (0, 0, 1.45), (0, 0, 1.55), "Chest"),
+        ("J_Bip_C_Chest", (0, 0, 1.2), (0, 0, 1.38), "Spine"),
+        ("Neck", (0, 0, 1.45), (0, 0, 1.55), "J_Bip_C_Chest"),
         ("Head", (0, 0, 1.55), (0, 0, 1.78), "Neck"),
         ("Skirt", (0, -0.12, 0.9), (0, -0.14, 0.75), "Hips"),
         ("Skirt.001", (0, -0.14, 0.75), (0, -0.16, 0.6), "Skirt"),
@@ -87,7 +88,7 @@ def outfit(path):
     shirt = box("Shirt", (-0.18, -0.12, 1.05), (0.18, 0.12, 1.4), "Cloth")
     low = [i for i, v in enumerate(shirt.data.vertices) if v.co.z < 1.2]
     high = [i for i, v in enumerate(shirt.data.vertices) if v.co.z >= 1.2]
-    weigh(shirt, arm, [("Spine", low), ("Chest", high)])
+    weigh(shirt, arm, [("Spine", low), ("J_Bip_C_Chest", high)])
     shirt.shape_key_add(name="Basis")
     off = shirt.shape_key_add(name="Shirt_off", from_mix=False)
     for d in off.data:

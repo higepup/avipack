@@ -85,7 +85,7 @@ inputs-spp-read = √ { $count ->
    *[other] { $count } texture sets
 }
 inputs-additional = Additional models
-inputs-additional-hint = Clothing, hair or other pieces in model files of their own (.blend, FBX, glTF, GLB), used like the model's own meshes. "Follows the armature": rigged to bones named like the model's (clothing); bones the model lacks are added. "Attached to a bone": moves with one bone of the model (hair, props) and stays where it was modelled; its own bones are added below that bone. A name the model already uses gets the file's name added.
+inputs-additional-hint = Clothing, hair or other pieces in model files of their own (.blend, FBX, glTF, GLB), used like the model's own meshes. "Follows the armature": rigged to the model's bones (clothing), found by name, else by what they are in a humanoid rig (J_Bip_C_Hips is Hips); bones the model lacks are added. "Attached to a bone": moves with one bone of the model (hair, props) and stays where it was modelled; its own bones are added below that bone. A name the model already uses gets the file's name added.
 inputs-pick-additional = Add models…
 inputs-additional-linked = Follows the armature
 inputs-additional-parented = Attached to a bone
@@ -96,11 +96,20 @@ inputs-additional-bone-unknown = This bone is not in the model's armature: the a
 inputs-additional-read = √ read · { $meshes ->
     [one] 1 mesh
    *[other] { $meshes } meshes
+}{ $matched ->
+    [0] {""}
+    [one] , 1 bone matched
+   *[other] , { $matched } bones matched
 }{ $bones ->
     [0] {""}
     [one] , 1 bone added
    *[other] , { $bones } bones added
 }
+inputs-additional-humanoid = · { $count ->
+    [one] 1 through the humanoid rig
+   *[other] { $count } through the humanoid rig
+}
+inputs-additional-humanoid-hint = These bones are named differently from the model's; they were matched by what they are in a humanoid rig (hips, upper arm…):
 inputs-additional-renamed = · { $count ->
     [one] 1 name changed
    *[other] { $count } names changed

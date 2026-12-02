@@ -515,6 +515,7 @@ fn additional_models(
             materials: Default::default(),
             bones: Default::default(),
             added_bones: Vec::new(),
+            humanoid_bones: Default::default(),
         });
     }
     let Some(main) = derived.model.take() else {
