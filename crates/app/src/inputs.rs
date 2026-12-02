@@ -58,6 +58,17 @@ pub struct AdditionalInput {
     pub settings: AdditionalModelInput,
 }
 
+/// What [`InputSet::replace_additional`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Replaced {
+    /// The entry has the new file now.
+    Done,
+    /// Nothing changed: the same file was picked again (or there is no such entry).
+    Same,
+    /// Refused: the file already is the main model or another additional model.
+    Taken,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InputSet {
     pub model: Option<PathBuf>,
@@ -114,6 +125,26 @@ impl InputSet {
         }
         self.textures.retain(|t| t != path);
         self.additional.retain(|a| a.path != path);
+    }
+
+    /// Replaces the file of the additional model at `old` with `new` (task 045), keeping its settings (mode, bone)
+    /// and its place in the list. Its record then has no hash, so the new file is read on the next derive. A file
+    /// that already is the main model or another additional model is refused.
+    pub fn replace_additional(&mut self, old: &Path, new: PathBuf) -> Replaced {
+        let new = std::path::absolute(&new).unwrap_or(new);
+        if new == old {
+            return Replaced::Same;
+        }
+        if self.model.as_ref() == Some(&new) || self.additional.iter().any(|a| a.path == new) {
+            return Replaced::Taken;
+        }
+        match self.additional.iter_mut().find(|a| a.path == old) {
+            Some(a) => {
+                a.path = new;
+                Replaced::Done
+            }
+            None => Replaced::Same,
+        }
     }
 
     /// The settings of the additional model at `path`, if it is one.
@@ -309,5 +340,71 @@ mod tests {
         assert_eq!(set.additional.len(), 1);
         set.remove(&set.additional[0].path.clone());
         assert!(set.additional.is_empty());
+    }
+
+    #[test]
+    fn changing_an_additional_model_keeps_its_settings_and_place() {
+        let mut set = InputSet::default();
+        set.add("main.blend".into());
+        set.set(Role::AdditionalModel, "hair.fbx".into());
+        set.set(Role::AdditionalModel, "outfit.glb".into());
+        set.add("t.png".into());
+        let hair = set.additional[0].path.clone();
+        let outfit = set.additional[1].path.clone();
+        set.set_additional_mode(&hair, AttachMode::Parented);
+        set.set_additional_bone(&hair, Some("Head".into()));
+        let mut previous = set.to_records(&Inputs::default());
+        for r in &mut previous.inputs {
+            r.hash = "blake3:aa".into();
+        }
+
+        // the new file takes the old one's place, mode and bone; it is absolute like every input
+        assert_eq!(
+            set.replace_additional(&hair, "hair2.fbx".into()),
+            Replaced::Done
+        );
+        let hair2 = set.additional[0].path.clone();
+        assert!(hair2.is_absolute() && hair2.ends_with("hair2.fbx"));
+        assert_eq!(set.additional[0].settings.mode, AttachMode::Parented);
+        assert_eq!(set.additional[0].settings.bone.as_deref(), Some("Head"));
+        assert_eq!(set.additional[1].path, outfit);
+
+        // inputs.json: same order, the old record gone, the new one unread with the settings, the others kept
+        let records = set.to_records(&previous);
+        let names: Vec<_> = records
+            .inputs
+            .iter()
+            .map(|r| r.path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["main.blend", "hair2.fbx", "outfit.glb", "t.png"]);
+        assert!(records.get(&hair).is_none());
+        let rec = records.get(&hair2).unwrap();
+        assert!(rec.hash.is_empty(), "the new file is read again");
+        assert_eq!(
+            rec.additional_model.as_ref().unwrap().bone.as_deref(),
+            Some("Head")
+        );
+        assert_eq!(records.get(&outfit).unwrap().hash, "blake3:aa");
+        assert_eq!(InputSet::from_records(&records), set);
+
+        // the same file again changes nothing; the main model or another additional model is refused
+        let before = set.clone();
+        assert_eq!(
+            set.replace_additional(&hair2, hair2.clone()),
+            Replaced::Same
+        );
+        assert_eq!(
+            set.replace_additional(&hair2, "main.blend".into()),
+            Replaced::Taken
+        );
+        assert_eq!(
+            set.replace_additional(&hair2, outfit.clone()),
+            Replaced::Taken
+        );
+        assert_eq!(
+            set.replace_additional(&hair, "x.fbx".into()),
+            Replaced::Same
+        );
+        assert_eq!(set, before);
     }
 }

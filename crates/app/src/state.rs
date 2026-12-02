@@ -15,7 +15,7 @@ use eframe::egui;
 
 use crate::derive::{DeriveRequest, DeriveResult, Deriver, default_deriver};
 use crate::generate::{GenerateRequest, GenerateResult, Generator, default_generator};
-use crate::inputs::{InputSet, Role};
+use crate::inputs::{InputSet, Replaced, Role};
 use crate::jobs::{Job, JobError, Message};
 use crate::settings::Settings;
 use crate::theme::Theme;
@@ -324,6 +324,9 @@ pub struct AppState {
     pub updates: crate::update::Updates,
     deriver: Arc<dyn Deriver>,
     generator: Arc<dyn Generator>,
+    /// UI tests only: the files the next file dialogs "pick" (native dialogs can't be driven; in tests none opens).
+    #[cfg(test)]
+    pub test_picks: std::sync::Mutex<std::collections::VecDeque<PathBuf>>,
 }
 
 /// What a finished job hands back.
@@ -367,6 +370,8 @@ impl AppState {
             updates: crate::update::Updates::new(crate::update::default_updates()),
             deriver: default_deriver(),
             generator: default_generator(),
+            #[cfg(test)]
+            test_picks: Default::default(),
         };
         if let Some(s) = storage {
             state.attach_storage(s);
@@ -743,6 +748,28 @@ impl AppState {
             && open.inputs.set_additional_bone(path, bone)
         {
             self.save_inputs();
+        }
+    }
+
+    /// Replaces an additional model's file, keeping its mode, bone and place (task 045); the new file is read on the
+    /// next derive. The config is left as it is, like when the main model is replaced (doc/ui.md, built (task 045)).
+    pub fn change_additional(&mut self, old: &Path, new: PathBuf) {
+        if self.job.is_some() {
+            return;
+        }
+        let Some(open) = &mut self.project else {
+            return;
+        };
+        match open.inputs.replace_additional(old, new.clone()) {
+            Replaced::Done => {
+                self.remember_folder(&new);
+                self.save_inputs();
+            }
+            Replaced::Same => {}
+            Replaced::Taken => self.report(
+                Severity::Warning,
+                Message::new("inputs-error-already-added").arg("file", new.display().to_string()),
+            ),
         }
     }
 
