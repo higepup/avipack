@@ -106,13 +106,21 @@ of the avatar. Code: `avipack_core::model::additional` (`merge`, pure Rust), `sc
   `bind` already renames the vertex groups through `bones` (`J_Bip_C_Chest` -> `Chest`); a group already named like
   the target gets the weights added. Decided over a user-edited bone map: the humanoid names cover the common rigs
   (VRM, Mixamo, Unreal, Rigify, MMD), and a map can still be added later on top
+- **offset** (task 050): the user can move each additional model, `[x, y, z]` metres in Blender's world axes (Z
+  up, the character facing -Y), stored in `inputs.json` and copied to `additionalModels[].offset`. The derive reads
+  the file unmoved (its wireframe too); the merge adds the offset to the file's bone heads (an added bone's head, the
+  1 cm shared-bone check, so moving a piece onto the body clears `warn-additional-bones-offset`); the export's
+  `avipack_additional.load_one` moves the file's top-level objects by it (divided by the scene's unit scale; the view
+  layer is updated first, as an appended `.blend`'s world matrices are stale until then), before normalise bakes the
+  transforms, so meshes and bones move together; the material preview draws the piece moved. Rotation and scale are
+  not offered
 - changing an additional model's file (task 045): the entry keeps its mode, bone and place, its record gets the new
   path with no hash, so the next derive reads the new file in Blender and merges every file again (the others are
   reused while unchanged). Its meshes, materials and bones take their merged names from the new file (a clash is
   renamed with the new file's name). The config is not changed, as when the main model is replaced: settings for
   names the new file doesn't have stay and are shown as no longer in the model, with their remove buttons; settings for
   names it has too (a new version of the same piece) keep working
-- not done: a user-edited bone map, fitting a piece made for another body, dropping a file as an additional model (a dropped model replaces the main one; additional models are added with "Add models…")
+- not done: a user-edited bone map, fitting a piece made for another body (beyond moving it, task 050), dropping a file as an additional model (a dropped model replaces the main one; additional models are added with "Add models…")
 - test: `crates/core/tests/blender_additional.rs` (the test humanoid, a clothing FBX with two skirt bones, a
   VRM-named `J_Bip_C_Chest` matched to `Chest` through the humanoid mapping and a clashing `Hat`, a hair `.blend` with its own rotated rig and a bone-parented clip: the merge, the default rules, the
   export's weights, bones and bounds, both packages, the inputs untouched, a mode change merged without Blender)

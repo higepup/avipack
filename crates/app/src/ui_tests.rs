@@ -2557,3 +2557,106 @@ fn a_new_toggle_is_named_after_its_action() {
     pick(&mut h, "Body", "Hair");
     assert_eq!(labels(&h)[3], "Toggle outfit");
 }
+
+/// Task 050: the additional models are spaced, each has an offset, and the placement preview shows the picked one
+/// moved by it (under the box when narrow, a column on the right when wide).
+#[test]
+fn additional_models_are_placed_with_an_offset() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    let hat = dir.path().join("Hat.fbx");
+    let bag = dir.path().join("Bag.fbx");
+    std::fs::write(&hat, b"h").unwrap();
+    std::fs::write(&bag, b"b").unwrap();
+    h.state_mut().state.add_inputs(
+        Some(crate::inputs::Role::AdditionalModel),
+        vec![hat.clone(), bag.clone()],
+    );
+    read_inputs(&mut h);
+    tab(&mut h, "Inputs");
+    h.set_size(egui::vec2(1100.0, 900.0));
+    h.run_steps(2);
+
+    // the first is shown, under the box; the rows have room between them
+    assert!(h.query_by_label("Placement · Hat.fbx").is_some());
+    let view = h.get(by().label("Placement of Hat.fbx")).rect();
+    assert!(view.height() < 300.0, "{view:?}");
+    let z = h
+        .get_all(by().role(Role::SpinButton).label("Z"))
+        .next()
+        .unwrap()
+        .rect();
+    let second = h.get(by().label("Bag.fbx").role(Role::Label)).rect();
+    assert!(second.top() > z.bottom() + 8.0, "{z:?} {second:?}");
+    assert!(view.top() > second.bottom(), "{view:?} {second:?}");
+    assert_eq!(
+        h.get(by().label("Placement of Hat.fbx"))
+            .value()
+            .unwrap_or_default(),
+        "turned -26°, tilted 14°, zoom 100 %"
+    );
+    snapshot(&mut h, "placement-narrow");
+
+    // the offset: centimetres on screen, metres saved; the inputs are to be read again
+    h.get_all(by().role(Role::SpinButton).label("Z"))
+        .next()
+        .unwrap()
+        .set_value_accesskit(-15.0);
+    h.run_steps(2);
+    let open = h.state().state.project.as_ref().unwrap();
+    assert_eq!(open.inputs.additional[0].settings.offset, [0.0, 0.0, -0.15]);
+    assert!(open.needs_derive);
+    let records = open.project.read_inputs().unwrap();
+    let rec = records.get(&hat).unwrap();
+    assert_eq!(
+        rec.additional_model.as_ref().unwrap().offset,
+        [0.0, 0.0, -0.15]
+    );
+    // still the hat, framed as before (the view follows the offset, it does not jump)
+    assert!(h.query_by_label("Placement of Hat.fbx").is_some());
+    assert!(h.query_by_label("Reset").is_some());
+    snapshot(&mut h, "placement-offset");
+
+    // clicking the other model's name shows it
+    h.get(by().label("Bag.fbx").role(Role::Label)).click();
+    h.run_steps(2);
+    assert!(h.query_by_label("Placement of Bag.fbx").is_some());
+    assert!(h.query_by_label("Placement of Hat.fbx").is_none());
+
+    // a wide window: a column on the right, about as tall as the page
+    h.set_size(egui::vec2(1920.0, 1040.0));
+    h.run_steps(2);
+    let view = h.get(by().label("Placement of Bag.fbx")).rect();
+    let name = h.get(by().label("Bag.fbx").role(Role::Label)).rect();
+    assert!(view.left() > name.right() + 200.0, "{view:?} {name:?}");
+    assert!(view.right() > 1850.0, "{view:?}");
+    assert!(view.height() > 600.0, "{view:?}");
+    snapshot(&mut h, "placement-wide");
+
+    // a model not read yet says so
+    let cape = dir.path().join("Cape.fbx");
+    std::fs::write(&cape, b"c").unwrap();
+    h.state_mut()
+        .state
+        .add_inputs(Some(crate::inputs::Role::AdditionalModel), vec![cape]);
+    h.run_steps(2);
+    h.get(by().label("Cape.fbx").role(Role::Label)).click();
+    h.run_steps(2);
+    assert!(
+        h.query_by_label_contains("Cape.fbx was not read yet")
+            .is_some()
+    );
+
+    // reading again merges the hat moved
+    read_inputs(&mut h);
+    let open = h.state().state.project.as_ref().unwrap();
+    let derived = open.derived.as_ref().unwrap();
+    assert_eq!(derived.additional_models[0].offset, [0.0, 0.0, -0.15]);
+    assert_eq!(derived.additional_models[1].offset, [0.0; 3]);
+
+    // Reset puts it back
+    tab(&mut h, "Inputs");
+    click(&mut h, "Reset");
+    let open = h.state().state.project.as_ref().unwrap();
+    assert_eq!(open.inputs.additional[0].settings.offset, [0.0; 3]);
+}

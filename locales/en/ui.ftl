@@ -116,6 +116,15 @@ inputs-additional-renamed = · { $count ->
    *[other] { $count } names changed
 }
 inputs-additional-renamed-hint = These names were already taken, so the file's name was added:
+inputs-additional-show = Click to show it in the placement preview.
+inputs-additional-offset = Offset
+inputs-additional-offset-hint = Moves the whole model, in centimetres, before it is attached: X to the model's left, Y to its back, Z up (Blender's axes). Use it when a piece was made for another body or exported somewhere else. Read the files again to use it.
+inputs-additional-offset-reset = Reset
+inputs-placement = Placement · { $model }
+inputs-placement-hint = Where the additional model sits on the model: the model faint, this one in colour, the other additional models dimmer. Follows the offset as you change it. Click a model's name to show it here. Drag to turn, Shift+drag or the middle button to move, scroll to zoom, double-click to frame it again. With the keyboard: arrow keys turn, + and - zoom, Home frames it again.
+inputs-placement-label = Placement of { $model }
+inputs-placement-missing = No preview yet. Read the files to make it.
+inputs-placement-not-read = { $model } was not read yet. Read the files again to see it here.
 inputs-texture-image = texture image
 inputs-texture-folder = folder
 derive-run-again = Read files again

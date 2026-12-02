@@ -1445,6 +1445,7 @@ fn an_additional_models_mesh_is_written_like_the_main_models() {
         mode: AttachMode::Parented,
         bone: None,
         attached_to: None,
+        offset: [0.0; 3],
         scene: None,
         data: piece,
         warnings: Vec::new(),

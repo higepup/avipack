@@ -77,6 +77,14 @@ fn listing(dir: &Path) -> BTreeMap<PathBuf, (u64, std::time::SystemTime, String)
     out
 }
 
+/// The hair's offset (task 050): 5 cm up.
+const HAIR_OFFSET: [f32; 3] = [0.0, 0.0, 0.05];
+
+/// `b` moved by `o`.
+fn moved(b: [[f32; 3]; 2], o: [f32; 3]) -> [[f32; 3]; 2] {
+    b.map(|p| [0, 1, 2].map(|i| p[i] + o[i]))
+}
+
 fn request(
     blend: &Path,
     made: &Made,
@@ -92,6 +100,7 @@ fn request(
                 settings: AdditionalModelInput {
                     mode: AttachMode::ArmatureLinked,
                     bone: None,
+                    ..Default::default()
                 },
             },
             AdditionalRequest {
@@ -99,6 +108,8 @@ fn request(
                 settings: AdditionalModelInput {
                     mode: hair_mode,
                     bone: None,
+                    // moved up (task 050): its meshes and added bones end up this much higher
+                    offset: HAIR_OFFSET,
                 },
             },
         ],
@@ -205,6 +216,7 @@ fn additional_models_are_merged_bound_and_exported() {
     assert_eq!(outfit.bones["Hips"], "Hips");
     let hair = &derived.additional_models[1];
     assert_eq!(hair.attached_to.as_deref(), Some("Head"));
+    assert_eq!(hair.offset, HAIR_OFFSET);
     assert_eq!(hair.scene.as_deref(), Some("Scene"));
     assert_eq!(parent(&derived, "Skirt").as_deref(), Some("Hips"));
     assert_eq!(parent(&derived, "HairRoot").as_deref(), Some("Head"));
@@ -307,22 +319,20 @@ fn additional_models_are_merged_bound_and_exported() {
         let e = exported.exported.mesh(name).unwrap();
         assert!(e.skinned, "{name}");
     }
-    // in place: the bounds the files had (Strands is decimated, so it can only shrink)
-    for (file, merged) in [
-        ("Shirt", "Shirt"),
-        ("Skirt", "Skirt"),
-        ("Hat", "Hat_outfit"),
-        ("Clip", "Clip"),
+    // in place: the bounds the files had, the hair's moved by its offset (Strands is decimated, so it can only
+    // shrink)
+    for (file, merged, offset) in [
+        ("Shirt", "Shirt", [0.0; 3]),
+        ("Skirt", "Skirt", [0.0; 3]),
+        ("Hat", "Hat_outfit", [0.0; 3]),
+        ("Clip", "Clip", HAIR_OFFSET),
     ] {
         let got = exported.exported.mesh(merged).unwrap().bounds;
-        assert!(
-            close(got, made.bounds[file]),
-            "{merged}: {got:?} != {:?}",
-            made.bounds[file]
-        );
+        let want = moved(made.bounds[file], offset);
+        assert!(close(got, want), "{merged}: {got:?} != {want:?}");
     }
     let strands = exported.exported.mesh("Strands").unwrap().bounds;
-    let want = made.bounds["Strands"];
+    let want = moved(made.bounds["Strands"], HAIR_OFFSET);
     assert!(
         (0..3).all(|i| strands[0][i] >= want[0][i] - 1e-3 && strands[1][i] <= want[1][i] + 1e-3),
         "{strands:?} in {want:?}"
@@ -338,10 +348,10 @@ fn additional_models_are_merged_bound_and_exported() {
     };
     assert_eq!(bone_parent("Skirt.001").as_deref(), Some("Skirt"));
     assert_eq!(bone_parent("HairRoot").as_deref(), Some("Head"));
-    // the hair's bones keep their world place (HairRig was rotated and moved)
+    // the hair's bones keep their world place (HairRig was rotated and moved), moved by the offset
     let root = arm.bones.iter().find(|b| b.name == "HairRoot").unwrap();
     assert!(
-        (root.head[2] - 1.6).abs() < 1e-3 && root.head[0].abs() < 1e-3,
+        (root.head[2] - 1.65).abs() < 1e-3 && root.head[0].abs() < 1e-3,
         "{:?}",
         root.head
     );

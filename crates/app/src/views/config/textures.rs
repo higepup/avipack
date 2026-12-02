@@ -21,6 +21,7 @@ use super::texture_menu::{self, Lists, Picked, Subject};
 use super::{Ctx, choice_dropdown, seg_choice, stale_list};
 use crate::inputs::TEXTURE_EXTENSIONS;
 use crate::theme::Palette;
+use crate::views::wire_view;
 use crate::widgets::{self, Dropdown, MenuEntry, Section, SegItem};
 
 /// Unity's texture max sizes.
@@ -289,29 +290,18 @@ impl State {
             .or_else(|| lists.materials.first().cloned());
         // A wide page has the preview as a column on its right, as tall as the visible page (task 049 follow-up);
         // a narrow one has it under the materials table.
-        let column = shown
-            .as_ref()
-            .and_then(|_| material_preview::column_width(ui.available_width()));
-        let Some(column) = column else {
-            self.content(ui, c, config, &lists, shown.as_deref(), true);
-            return;
-        };
-        let top = ui.cursor().top();
-        let visible = ui.clip_rect().bottom() - top - c.metrics.section_gap;
-        ui.horizontal_top(|ui| {
-            let left = ui.available_width() - column - ui.spacing().item_spacing.x;
-            ui.allocate_ui_with_layout(
-                egui::vec2(left, 0.0),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    ui.set_width(left);
-                    self.content(ui, c, config, &lists, shown.as_deref(), false);
-                },
-            );
-            let shown = shown.as_deref().expect("a column only with a material");
-            self.preview
-                .ui(ui, c, shown, egui::vec2(column, visible.max(0.0)));
-        });
+        let shown = shown.as_deref();
+        wire_view::with_column(
+            ui,
+            c.metrics.section_gap,
+            shown.is_some(),
+            self,
+            |s, ui, under| s.content(ui, c, config, &lists, shown, under),
+            |s, ui, outer| {
+                let shown = shown.expect("a column only with a material");
+                s.preview.ui(ui, c, shown, outer);
+            },
+        );
     }
 
     /// The materials table, the stale and unused lists and the output settings; `preview_under` puts the preview

@@ -21,6 +21,14 @@ use crate::settings::Settings;
 use crate::theme::Theme;
 use crate::views::ViewId;
 
+/// The placement preview's wireframes (task 050): the main model's and each read additional model's, every
+/// material together, thinned.
+#[derive(Debug, Default)]
+pub struct Placement {
+    pub main: Option<avipack_core::model::wireframe::MaterialWire>,
+    pub additional: Vec<(PathBuf, avipack_core::model::wireframe::MaterialWire)>,
+}
+
 /// The kinds of messages the drawer lists; each kind is switched on its own from the drawer's bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MessageFilter {
@@ -325,6 +333,8 @@ pub struct AppState {
         u64,
         Option<Arc<avipack_core::model::wireframe::ModelWireframe>>,
     )>,
+    /// The placement preview's wireframes (task 050), read for these input hashes in this revision.
+    placement: Option<(u64, Vec<String>, Arc<Placement>)>,
     /// The updater: its last check, the release it found, its running check or download.
     pub updates: crate::update::Updates,
     deriver: Arc<dyn Deriver>,
@@ -373,6 +383,7 @@ impl AppState {
             revision: 0,
             thumbnails: Default::default(),
             wireframe: None,
+            placement: None,
             updates: crate::update::Updates::new(crate::update::default_updates()),
             deriver: default_deriver(),
             generator: default_generator(),
@@ -757,6 +768,18 @@ impl AppState {
         }
     }
 
+    /// Moves an additional model (task 050, metres). Saved like its mode; the next derive merges it moved.
+    pub fn set_additional_offset(&mut self, path: &Path, offset: [f32; 3]) {
+        if self.job.is_some() {
+            return;
+        }
+        if let Some(open) = &mut self.project
+            && open.inputs.set_additional_offset(path, offset)
+        {
+            self.save_inputs();
+        }
+    }
+
     /// Replaces an additional model's file, keeping its mode, bone and place (task 045); the new file is read on the
     /// next derive. The config is left as it is, like when the main model is replaced (doc/ui.md, built (task 045)).
     pub fn change_additional(&mut self, old: &Path, new: PathBuf) {
@@ -817,6 +840,44 @@ impl AppState {
         })();
         self.wireframe = Some((self.revision, w.clone()));
         w
+    }
+
+    /// The placement preview's wireframes of the open project's models (task 050): each file alone, not moved,
+    /// as the last derive wrote it. Read again when the revision or an input's hash changes (a changed file).
+    pub fn placement_wireframes(&mut self) -> Option<Arc<Placement>> {
+        let open = self.project.as_ref()?;
+        let storage = self.storage.as_ref()?;
+        let model = open.inputs.model.as_ref()?;
+        let paths: Vec<&PathBuf> = std::iter::once(model)
+            .chain(open.inputs.additional.iter().map(|a| &a.path))
+            .collect();
+        let hashes: Vec<String> = paths
+            .iter()
+            .map(|p| {
+                open.records
+                    .get(p)
+                    .map(|r| r.hash.clone())
+                    .unwrap_or_default()
+            })
+            .collect();
+        if let Some((revision, h, w)) = &self.placement
+            && *revision == self.revision
+            && *h == hashes
+        {
+            return Some(w.clone());
+        }
+        use avipack_core::model::wireframe::{CONTEXT_EDGES, for_input};
+        let cache = storage.project_cache_dir(open.project.id());
+        let read = |p: &Path| for_input(&cache, &open.records, p).map(|w| w.whole(CONTEXT_EDGES));
+        let w = Arc::new(Placement {
+            main: read(model),
+            additional: paths[1..]
+                .iter()
+                .filter_map(|p| read(p).map(|w| ((*p).clone(), w)))
+                .collect(),
+        });
+        self.placement = Some((self.revision, hashes, w.clone()));
+        Some(w)
     }
 
     pub fn can_derive(&self) -> bool {

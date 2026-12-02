@@ -18,7 +18,7 @@ pub enum InputKind {
 }
 
 /// One input path and the hash of its content when it was last derived.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InputRecord {
     /// Absolute path.
@@ -33,7 +33,7 @@ pub struct InputRecord {
 }
 
 /// The user's settings of an additional model input (task 043, doc/storage.md).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AdditionalModelInput {
     /// How it is attached to the main model.
@@ -43,6 +43,9 @@ pub struct AdditionalModelInput {
     /// `model::additional`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bone: Option<String>,
+    /// Moves the whole model (task 050): metres, Blender's axes (X to the character's left, Y to its back, Z up).
+    #[serde(default, skip_serializing_if = "crate::derived::is_zero_offset")]
+    pub offset: [f32; 3],
 }
 
 impl InputRecord {
@@ -71,7 +74,7 @@ impl InputRecord {
 }
 
 /// Contents of `inputs.json`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Inputs {
     pub inputs: Vec<InputRecord>,
 }

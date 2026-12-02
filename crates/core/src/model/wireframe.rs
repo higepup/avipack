@@ -8,8 +8,9 @@
 //! megabytes of numbers).
 //!
 //! [`for_model`] puts the main model's and the additional models' files together under the merged material names,
-//! with a thinned copy of the whole model as faint context. [`View`] is the preview's camera: an orthographic orbit
-//! around the material's bounds, auto-framed so the material fits at any angle.
+//! with a thinned copy of the whole model as faint context, each additional model moved by its offset (task 050).
+//! [`for_input`] reads one file alone (the placement preview of the Inputs tab). [`View`] is the preview's camera:
+//! an orthographic orbit around the material's bounds, auto-framed so the material fits at any angle.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -108,6 +109,18 @@ impl MaterialWire {
         Bounds::of(&points)
     }
 
+    /// Moves every point by `offset` (an additional model's offset, task 050).
+    pub fn translate(&mut self, offset: [f32; 3]) {
+        if offset == [0.0; 3] {
+            return;
+        }
+        for p in &mut self.positions {
+            for i in 0..3 {
+                p[i] += offset[i];
+            }
+        }
+    }
+
     /// Adds `other`'s edges (another mesh, or another file with a material of the same name).
     pub fn append(&mut self, other: &MaterialWire) {
         let offset = self.positions.len() as u32;
@@ -142,6 +155,17 @@ impl MaterialWire {
             positions,
             edges,
         }
+    }
+}
+
+impl Wireframe {
+    /// Every material together, thinned to at most `max` edges (a model file as one wire).
+    pub fn whole(&self, max: usize) -> MaterialWire {
+        let mut all = MaterialWire::default();
+        for m in &self.materials {
+            all.append(m);
+        }
+        all.thinned(max)
     }
 }
 
@@ -355,12 +379,21 @@ pub fn for_model(
         let Some(record) = inputs.get(Path::new(&add.path)) else {
             continue;
         };
-        let Ok(w) = read(&file_path(cache_dir, &record.hash)) else {
+        let Ok(mut w) = read(&file_path(cache_dir, &record.hash)) else {
             continue;
         };
+        for m in &mut w.materials {
+            m.translate(add.offset);
+        }
         files.push((w, add.materials.clone()));
     }
     Some(ModelWireframe::from_files(files))
+}
+
+/// The wireframe the last derive wrote for the input at `path` (the main model or an additional one, with the
+/// file's own material names, not moved); none when it has no record or no readable file.
+pub fn for_input(cache_dir: &Path, inputs: &Inputs, path: &Path) -> Option<Wireframe> {
+    read(&file_path(cache_dir, &inputs.get(path)?.hash)).ok()
 }
 
 // ---------------------------------------------------------------- camera

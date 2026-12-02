@@ -52,7 +52,7 @@ pub fn is_unity_project(dir: &Path) -> bool {
 }
 
 /// An additional model and the user's settings for it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct AdditionalInput {
     pub path: PathBuf,
     pub settings: AdditionalModelInput,
@@ -69,7 +69,7 @@ pub enum Replaced {
     Taken,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct InputSet {
     pub model: Option<PathBuf>,
     /// Additional models in the user's order (task 043).
@@ -171,6 +171,17 @@ impl InputSet {
         match self.additional_mut(path) {
             Some(s) if s.bone != bone => {
                 s.bone = bone;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Moves an additional model (task 050): metres, Blender's axes.
+    pub fn set_additional_offset(&mut self, path: &Path, offset: [f32; 3]) -> bool {
+        match self.additional_mut(path) {
+            Some(s) if s.offset != offset => {
+                s.offset = offset;
                 true
             }
             _ => false,
@@ -316,6 +327,9 @@ mod tests {
         assert!(set.set_additional_mode(&hair, AttachMode::Parented));
         assert!(!set.set_additional_mode(&hair, AttachMode::Parented));
         assert!(set.set_additional_bone(&hair, Some("Head".into())));
+        let outfit = set.additional[1].path.clone();
+        assert!(set.set_additional_offset(&outfit, [0.0, 0.0, 0.25]));
+        assert!(!set.set_additional_offset(&outfit, [0.0, 0.0, 0.25]));
         let records = set.to_records(&Inputs::default());
         let names: Vec<_> = records
             .inputs
@@ -326,6 +340,11 @@ mod tests {
         let json = serde_json::to_string(&records).unwrap();
         assert!(
             json.contains(r#""additionalModel":{"mode":"parented","bone":"Head"}"#),
+            "{json}"
+        );
+        // an offset is written only when there is one
+        assert!(
+            json.contains(r#""additionalModel":{"mode":"armatureLinked","offset":[0.0,0.0,0.25]}"#),
             "{json}"
         );
         let back: Inputs = serde_json::from_str(&json).unwrap();

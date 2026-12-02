@@ -206,6 +206,7 @@ fn for_model_reads_main_and_additional_files() {
             mode: Default::default(),
             bone: None,
             attached_to: None,
+            offset: [0.0; 3],
             scene: None,
             data: ModelData {
                 kind: ModelKind::Fbx,
@@ -239,6 +240,21 @@ fn for_model_reads_main_and_additional_files() {
     let w = for_model(&cache, &inputs, &model, &derived).unwrap();
     assert!(w.material("Body_hat").is_some());
     assert_eq!(w.material("Body").unwrap().edges.len(), 12);
+    let hat_min = |w: &ModelWireframe| w.material("Body_hat").unwrap().bounds().unwrap().min;
+    assert_eq!(hat_min(&w), [4.0, 0.0, 0.0]);
+
+    // the offset moves the additional model's part (task 050), not the main model's
+    let mut moved = derived.clone();
+    moved.additional_models[0].offset = [0.0, 0.5, -1.0];
+    let w = for_model(&cache, &inputs, &model, &moved).unwrap();
+    assert_eq!(hat_min(&w), [4.0, 0.5, -1.0]);
+    assert_eq!(w.material("Body").unwrap().bounds().unwrap().min, [0.0; 3]);
+
+    // one file alone, not moved
+    let hat_wire = for_input(&cache, &inputs, &hat).unwrap();
+    assert_eq!(hat_wire.materials[0].name, "Body");
+    assert_eq!(hat_wire.whole(5).edges.len(), 5);
+    assert!(for_input(&cache, &inputs, &dir.path().join("other.fbx")).is_none());
 }
 
 fn unit_view() -> View {
