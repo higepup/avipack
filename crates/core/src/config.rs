@@ -50,6 +50,9 @@ pub struct AvatarConfig {
     /// The order the editors list toggles, variants, chains and colliders in (display only, see [`ListOrder`]).
     #[serde(skip_serializing_if = "ListOrder::is_empty")]
     pub list_order: ListOrder,
+    /// The toggles' menu: the top menu's name, icon and colour, and the submenus made in the editor (task 056).
+    #[serde(skip_serializing_if = "MenuConfig::is_empty")]
+    pub menu: MenuConfig,
 }
 
 impl Default for AvatarConfig {
@@ -69,6 +72,7 @@ impl Default for AvatarConfig {
             textures: TextureConfig::default(),
             resonite: ResoniteConfig::default(),
             list_order: ListOrder::default(),
+            menu: MenuConfig::default(),
         }
     }
 }
@@ -95,6 +99,84 @@ impl AvatarConfig {
                 .and_then(|c| own.get(&c.source).copied())
         })
     }
+}
+
+// ---------------------------------------------------------------- menu
+
+/// The toggles' menu (doc/config.md, menu). Toggles and sliders say where they go with their `menu` path (`a/b`
+/// nests); this holds what a path alone can't: the top menu's look and submenus with a look of their own or no
+/// toggles yet.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct MenuConfig {
+    /// The top menu every toggle is under.
+    pub top: MenuLook,
+    /// Submenus by path, in the order the editor lists them. A submenu used by a toggle needs no entry; one
+    /// listed without toggles under it is kept in the editor but builds nothing.
+    pub submenus: Vec<Submenu>,
+}
+
+impl MenuConfig {
+    pub fn is_empty(&self) -> bool {
+        self.top.is_empty() && self.submenus.is_empty()
+    }
+}
+
+/// How a menu button looks.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct MenuLook {
+    /// The button's name; empty = the default (the top menu: the avatar's name; a submenu: its path's last part).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    /// An image file for the button's icon (the user's file, read only); empty = none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub icon: String,
+    /// The button's colour as `#rrggbb`; empty = the platform's default.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub color: String,
+}
+
+impl MenuLook {
+    pub fn is_empty(&self) -> bool {
+        self.label.is_empty() && self.icon.is_empty() && self.color.is_empty()
+    }
+
+    /// The colour as RGB, if set and valid (`#rrggbb` or `rrggbb`).
+    pub fn rgb(&self) -> Option<[u8; 3]> {
+        parse_rgb(&self.color)
+    }
+}
+
+/// A submenu made or styled in the editor.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct Submenu {
+    /// Its path from the top menu, parts separated by `/` (the same path a toggle's `menu` names).
+    pub path: String,
+    /// An image file for the button's icon (the label is the path's last part: renaming changes the path).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub icon: String,
+    /// The button's colour as `#rrggbb`; empty = the platform's default.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub color: String,
+}
+
+impl Submenu {
+    /// The colour as RGB, if set and valid.
+    pub fn rgb(&self) -> Option<[u8; 3]> {
+        parse_rgb(&self.color)
+    }
+}
+
+/// `#rrggbb` (or `rrggbb`) as RGB.
+pub fn parse_rgb(color: &str) -> Option<[u8; 3]> {
+    let hex = color.trim().trim_start_matches('#');
+    if hex.len() != 6 || !hex.is_ascii() {
+        return None;
+    }
+    let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
+    Some([byte(0)?, byte(2)?, byte(4)?])
 }
 
 // ---------------------------------------------------------------- list order

@@ -39,6 +39,10 @@
       "description": "The order the editors list toggles, variants, chains and colliders in (display only, see [`ListOrder`]).",
       "$ref": "#/$defs/ListOrder"
     },
+    "menu": {
+      "description": "The toggles' menu: the top menu's name, icon and colour, and the submenus made in the editor (task 056).",
+      "$ref": "#/$defs/MenuConfig"
+    },
     "name": {
       "description": "Avatar name: Unity folder `Assets/<app>/<name>`, package file names.",
       "type": "string",
@@ -417,6 +421,45 @@
             "format": "uint",
             "minimum": 0
           }
+        }
+      },
+      "additionalProperties": false
+    },
+    "MenuConfig": {
+      "description": "The toggles' menu (doc/config.md, menu). Toggles and sliders say where they go with their `menu` path (`a/b`\nnests); this holds what a path alone can't: the top menu's look and submenus with a look of their own or no\ntoggles yet.",
+      "type": "object",
+      "properties": {
+        "submenus": {
+          "description": "Submenus by path, in the order the editor lists them. A submenu used by a toggle needs no entry; one\nlisted without toggles under it is kept in the editor but builds nothing.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Submenu"
+          }
+        },
+        "top": {
+          "description": "The top menu every toggle is under.",
+          "$ref": "#/$defs/MenuLook",
+          "default": {}
+        }
+      },
+      "additionalProperties": false
+    },
+    "MenuLook": {
+      "description": "How a menu button looks.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "The button's colour as `#rrggbb`; empty = the platform's default.",
+          "type": "string"
+        },
+        "icon": {
+          "description": "An image file for the button's icon (the user's file, read only); empty = none.",
+          "type": "string"
+        },
+        "label": {
+          "description": "The button's name; empty = the default (the top menu: the avatar's name; a submenu: its path's last part).",
+          "type": "string"
         }
       },
       "additionalProperties": false
@@ -933,6 +976,26 @@
           ]
         }
       ]
+    },
+    "Submenu": {
+      "description": "A submenu made or styled in the editor.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "The button's colour as `#rrggbb`; empty = the platform's default.",
+          "type": "string"
+        },
+        "icon": {
+          "description": "An image file for the button's icon (the label is the path's last part: renaming changes the path).",
+          "type": "string"
+        },
+        "path": {
+          "description": "Its path from the top menu, parts separated by `/` (the same path a toggle's `menu` names).",
+          "type": "string",
+          "default": ""
+        }
+      },
+      "additionalProperties": false
     },
     "Targets": {
       "description": "The platforms the project is built for (doc/config.md, targets): Unity, Resonite or both (the default), never\nneither; a file with both off is refused when read. A target that is off generates nothing and skips what only\nit needs.",
