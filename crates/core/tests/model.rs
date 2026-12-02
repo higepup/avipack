@@ -500,3 +500,31 @@ fn config_schema_is_up_to_date() {
 fn derived_schema_is_up_to_date() {
     check_schema("derived.schema.json", schemars::schema_for!(DerivedData));
 }
+
+#[test]
+fn the_menu_round_trips() {
+    use avipack_core::config::{AvatarConfig, MenuConfig, MenuLook, Submenu, parse_rgb};
+    let mut c = AvatarConfig::default();
+    assert!(
+        !c.to_json().contains("\"menu\""),
+        "an untouched menu is not written"
+    );
+    c.menu = MenuConfig {
+        top: MenuLook {
+            label: "Bee".into(),
+            icon: "C:/icons/bee.png".into(),
+            color: "#ffcc00".into(),
+        },
+        submenus: vec![Submenu {
+            path: "Appearance/Accessories".into(),
+            icon: String::new(),
+            color: "#00ff00".into(),
+        }],
+    };
+    let back = AvatarConfig::from_json(&c.to_json()).unwrap();
+    assert_eq!(back, c);
+    assert_eq!(c.menu.top.rgb(), Some([255, 204, 0]));
+    assert_eq!(parse_rgb("00ff00"), Some([0, 255, 0]));
+    assert_eq!(parse_rgb("#fff"), None);
+    assert_eq!(parse_rgb(""), None);
+}
