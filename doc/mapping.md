@@ -76,7 +76,7 @@ In Resonite a toggle is a menu item that flips a bool, and drivers that follow t
 - UV tile discard (Poiyomi) -> Resonite has no tile discard; the hidden part is hidden with its shape key or by turning off its mesh
 
 Built (task 023, `avipack_core::resonite::toggles`), following the reference package:
-- slots `Context menu` (`ContextMenuItemSource` labelled with the avatar's name, `ContextMenuSubmenu` on itself,
+- slots `Context menu` (`ContextMenuItemSource` labelled with the top menu's name (menus below), `ContextMenuSubmenu` on itself,
   `RootContextMenuItem`) and `Toggle logic` under the package root. A toggle's `menu` (`a/b` nests) is a submenu:
   a child slot with `ContextMenuItemSource` + `ContextMenuSubmenu`; a shape key toggle / slider without a menu uses
   the key's Blender section. Label: the toggle's, else the key name without `_off` / `_on` / `_toggle`
@@ -102,7 +102,7 @@ Built (task 023, `avipack_core::resonite::toggles`), following the reference pac
   buttons one menu shows, **the back button included**: the top menu shows up to that many entries, a submenu or page
   one fewer next to its back button. A longer menu is split into pages, submenus "<menu> (1/n)", paged again when
   the pages don't fit (the default rules gave Example 39 items in one list). Entries keep their order (submenus and
-  items as first used)
+  items as first used; submenus `menu.submenus` lists first, see menus)
 - exclusive groups (not `BooleanSwitcher`, which drives a list of bools from an index and has no "none"): a
   `ValueField<int>` in `Toggle logic` holds the index of the member that is on (-1 none; the first member that starts
   on). Each member keeps its `ValueField<bool>` state and drivers; a `ValueEqualityDriver<int>` (group == its index)
@@ -115,6 +115,51 @@ Built (task 023, `avipack_core::resonite::toggles`), following the reference pac
   two toggles: `warn-resonite-driven-twice`
 - checked in Resonite 2026.11.26.1331 (2026-11-30) on the reference item: the hats are exclusive (a second press turns
   the hat off), the swap switches the material, the colours follow the state
+
+## menus
+Task 056; the config is `menu` (doc/config.md, menu), shared code in `avipack_core::menu`.
+
+- **paths nest on both platforms**: a toggle's `menu` is a path, `appearance/accessories/toggle1`-style paths make
+  nested submenus (`appearance` > `accessories`, the toggle inside). Unity: the VRCFury toggle's name is the path
+  plus its label (`appearance/accessories/Hat`), VRCFury makes the submenus. Resonite: one submenu slot per level.
+  Parts are trimmed and empty parts dropped on both (`menu::split_path`). Tested: `the_top_menu_and_submenus_get_their_look`
+  (prefab tests), `the_menu_takes_its_look_from_the_config` (resonite_writer)
+- **order**: in every menu the submenus `menu.submenus` lists come first, in its order, then the other submenus and
+  the items in the order toggles first use them. A listed submenu no toggle uses (in the package or variant) builds
+  nothing
+- **Resonite**: the top `Context menu` item is labelled `menu.top.label`, else the avatar's name; its
+  `ContextMenuItemSource.Color` is `menu.top.color`, else the purple it had. A submenu's colour is its entry's colour,
+  else the same purple; pages of a split menu take the colour of the menu they split. **Icons are left out**: an
+  icon needs a sprite asset (`ContextMenuItemSource.Sprite` takes an `IAssetProvider<Sprite>`, in Resonite a
+  `SpriteProvider` with the texture, its `Rect`, `Borders`, `Scale` and filtering), and neither the reference package
+  nor the avatar references have one, so its members and their serialization are not known. Rather than guessing,
+  a package whose menu would show an icon gets the info `warn-resonite-menu-icon` (which menus). To add icons: put an
+  item with a sprite (a `StaticTexture2D` + `SpriteProvider` on the menu item) into the reference package
+  (021's script), then write the texture under `Assets/Textures` and the provider like the reference
+- **Unity**: VRChat's root expressions menu has no name, icon or colour of its own. So when `menu.top` sets anything
+  (label, icon or colour), every toggle goes into one submenu of that name (the top label, else the avatar's name;
+  a `/` in it is escaped `\/` for VRCFury, whose paths split at unescaped `/`); with an empty `menu.top` the toggles
+  stay in the root menu as before. The looks are VRCFury features on the root, which VRCFury applies after it built
+  the menu from the toggles (`MenuChangesService`, `FeatureOrder.MoveMenuItems`; `FinalizeMenuService`), so the
+  toggles' names and parameters don't change with them:
+  - icon: `SetIcon` ("Override Menu Icon") with the menu's path and the icon as a texture in the package
+    (`Menu icons/<file name>.png`, the image read and scaled to at most 256 px, a TextureImporter colour texture with
+    alpha transparency, `unity::meta::menu_icon_meta`; one texture per file). An icon that can't be read is left out
+    (`warn-menu-icon-unreadable`)
+  - colour: VRChat's expression menu shows rich text, so a coloured menu is renamed to `<color=#rrggbb>name</color>`
+    with `MoveMenuItem` (from the path to the same path with the coloured name; the `/` of the end tag escaped).
+    Decided over putting the tag into the toggles' names: those become the parameter names and the menu paths,
+    and a rename keeps them plain. VRCFury finds a menu by its name with tags ignored (`MenuManager.FindControlsWithName`),
+    so the icon, order and deeper renames still find it; renames go innermost first, the top menu last
+  - order: `ReorderMenuItem` (position 0, 1, ... in its menu) for the listed submenus a toggle uses; the others keep
+    VRCFury's order (the toggles' component order)
+  - a variant keeps the Base's features; one whose menu the variant no longer uses (all its toggles removed) is
+    removed there like a toggle (`m_RemovedComponents`)
+  - not checked in Unity or VRChat yet (written from VRCFury 1.1526.0's sources: `SetIcon` version 1,
+    `MoveMenuItem` 3, `ReorderMenuItem` 0, the icon a `GuidTexture2d` like `MaterialAction`'s `mat`). The safe subset
+    if rich text turns out not to show: drop the colour renames, keep icons and order
+- **colour or icon on a toggle itself**: not part of this (VRCFury toggles have their own `icon`; Resonite items
+  keep their red / green state colours)
 
 ## sliders
 A VRChat radial (float parameter 0-1) becomes a Resonite cycling value: each press steps the value, and after the max it wraps back to the min.

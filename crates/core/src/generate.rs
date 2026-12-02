@@ -327,6 +327,8 @@ pub fn run_with(
         e => e.into(),
     })?;
     warn(&mut out, &repacked.warnings);
+    // the menu's icons and colours (both platforms)
+    warn(&mut out, &crate::menu::check(config));
 
     std::fs::create_dir_all(req.out_dir).map_err(|source| GenerateError::Write {
         path: req.out_dir.to_owned(),
@@ -457,6 +459,7 @@ pub fn unity_package(
     warnings.extend(mats.warnings.iter().cloned());
     let quest = crate::unity::quest::add_to_package(&mut pkg, config, &mats)?;
     warnings.extend(quest.warnings.iter().cloned());
+    let menu_icons = prefab::add_menu_icons(&mut pkg, config)?;
     let input = prefab::Input {
         derived,
         config,
@@ -464,6 +467,7 @@ pub fn unity_package(
         fbx_guid,
         materials: &mats.guids,
         quest_materials: &quest.guids,
+        menu_icons: &menu_icons,
     };
     if let Some(made) = prefab::add_to_package(&mut pkg, &input)? {
         warnings.extend(made.warnings);
