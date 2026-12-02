@@ -158,6 +158,7 @@ texture-mode-override = Chosen
 texture-mode-none = None
 match-unity = { $what } · as in the Unity project
 match-similar-name = { $what } · similar name, check this
+match-word-match = { $what } · only some words match, check this
 config-unity-max-size = Max size
 config-unity-max-size-hint = Largest size Unity imports the textures at. Smaller textures use less memory in VRChat.
 config-unity-max-size-per-texture = Per texture

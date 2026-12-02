@@ -606,3 +606,188 @@ fn every_code_is_translated() {
         assert!(ftl.lines().any(|l| l.starts_with(&format!("{c} ="))), "{c}");
     }
 }
+
+// ---------------------------------------------------------------- word matching (task 046)
+
+/// A loose file without a role.
+fn loose(path: &str) -> TextureFile {
+    TextureFile {
+        role: None,
+        image: image(path),
+    }
+}
+
+#[test]
+fn name_words_split_and_drop_slot_words() {
+    let w = |s| name_words(s).join(" ");
+    assert_eq!(
+        w("Baggy_jeans_-_Black_-_Dragon.png"),
+        "baggy jeans black dragon"
+    );
+    assert_eq!(w("T_BaggyJeans_BaseColor.PNG"), "baggy jeans");
+    assert_eq!(w("Shirt (Red) [v2]_Normal_GL.tga"), "shirt red");
+    assert_eq!(w("baggy_jeans_mat"), "baggy jeans");
+    assert_eq!(w("Hoodie_AO_Roughness_Metallic_Emission_mask_2k"), "hoodie");
+    assert_eq!(w("Jeans.001"), "jeans");
+    assert_eq!(w("jeans_Jeans"), "jeans");
+    assert_eq!(w("Body.blend.v1"), "body blend");
+    assert_eq!(w("髪_BaseColor"), "髪");
+    assert!(w("BaseColor_01.png").is_empty());
+}
+
+#[test]
+fn word_scores() {
+    let file = "Baggy_jeans_-_Black_-_Dragon.png";
+    assert!((word_score("Jeans", file) - 0.8125).abs() < 1e-6);
+    assert!((word_score("baggy_jeans_mat", file) - 0.875).abs() < 1e-6);
+    // a prefix counts in part: jean / jeans
+    let jean = 0.75 * 0.6 + 0.25 * 0.6 / 4.0;
+    assert!((word_score("Jean", file) - jean).abs() < 1e-6);
+    assert_eq!(word_score("Shirt", file), 0.0);
+    assert_eq!(word_score("Mat", file), 0.0);
+    // two-letter words don't match as prefixes
+    assert_eq!(word_score("ba", file), 0.0);
+}
+
+#[test]
+fn word_match_is_the_fallback_for_materials_without_textures() {
+    let mut d = derived(
+        vec![mesh("A", &["Jeans", "baggy_jeans_mat", "Shirt"])],
+        Vec::new(),
+    );
+    d.texture_files = vec![loose("/t/Baggy_jeans_-_Black_-_Dragon.png")];
+    let r = assign(&d, &TextureConfig::default());
+    for m in ["Jeans", "baggy_jeans_mat"] {
+        let a = of(&r, m);
+        assert_eq!(a.matched_by, MatchSource::WordMatch, "{m}");
+        assert_eq!(a.texture_set, None);
+        assert_eq!(
+            a.maps,
+            BTreeMap::from([(BaseColor, "/t/Baggy_jeans_-_Black_-_Dragon.png".to_owned())])
+        );
+        assert!(
+            a.confidence > 0.2 && a.confidence < MIN_SCORE,
+            "{m}: {}",
+            a.confidence
+        );
+    }
+    assert!(of(&r, "baggy_jeans_mat").confidence > of(&r, "Jeans").confidence);
+    let shirt = of(&r, "Shirt");
+    assert_eq!(shirt.matched_by, MatchSource::None);
+    assert!(shirt.maps.is_empty());
+    let notes: Vec<_> = r
+        .warnings
+        .iter()
+        .filter(|w| w.code == codes::WORD_MATCH)
+        .collect();
+    assert_eq!(notes.len(), 2);
+    assert_eq!(notes[0].severity, Severity::Info);
+    assert_eq!(notes[0].args["material"], "Jeans");
+    assert_eq!(notes[0].args["set"], "Baggy_jeans_-_Black_-_Dragon.png");
+    assert!(codes_of(&r).contains(&codes::MATERIAL_NO_TEXTURES));
+    assert!(!codes_of(&r).contains(&codes::FILE_UNUSED));
+}
+
+#[test]
+fn word_match_picks_the_closest_set() {
+    let d = derived(
+        vec![mesh("A", &["Baggy_Jeans"])],
+        vec![
+            file_set("Black_Baggy_Dragon_Jeans"),
+            file_set("Baggy_Black_Jeans"),
+            file_set("Baggy_Shirt"),
+        ],
+    );
+    let r = assign(&d, &TextureConfig::default());
+    let a = of(&r, "Baggy_Jeans");
+    // all words found, fewest other words
+    assert_eq!(a.texture_set.as_deref(), Some("Baggy_Black_Jeans"));
+    assert_eq!(a.matched_by, MatchSource::WordMatch);
+    assert_eq!(a.maps.len(), 2);
+    assert!(!codes_of(&r).contains(&codes::AMBIGUOUS));
+}
+
+#[test]
+fn word_match_leaves_name_matches_alone() {
+    // set Baggy_Jeans goes to its material by name; Baggy_Leather_Jeans would fit by words but gets nothing
+    let d = derived(
+        vec![mesh("A", &["Baggy_Jeans", "Baggy_Leather_Jeans"])],
+        vec![file_set("Baggy_Jeans")],
+    );
+    assert!(word_score("Baggy_Leather_Jeans", "Baggy_Jeans") >= MIN_WORD_SCORE);
+    let r = assign(&d, &TextureConfig::default());
+    let jeans = of(&r, "Baggy_Jeans");
+    assert_eq!(jeans.matched_by, MatchSource::MaterialName);
+    assert_eq!(jeans.confidence, 1.0);
+    assert_eq!(of(&r, "Baggy_Leather_Jeans").matched_by, MatchSource::None);
+    assert!(!codes_of(&r).contains(&codes::WORD_MATCH));
+}
+
+#[test]
+fn word_match_ties_are_reported() {
+    let d = derived(
+        vec![mesh("A", &["Baggy_Jeans"])],
+        vec![file_set("Baggy_Black_Jeans"), file_set("Baggy_Blue_Jeans")],
+    );
+    let r = assign(&d, &TextureConfig::default());
+    let a = of(&r, "Baggy_Jeans");
+    assert_eq!(a.texture_set.as_deref(), Some("Baggy_Black_Jeans"));
+    let w = r
+        .warnings
+        .iter()
+        .find(|w| w.code == codes::AMBIGUOUS)
+        .unwrap();
+    assert_eq!(w.args["other"], "Baggy_Blue_Jeans");
+    let plain = WORD_CONFIDENCE_BASE
+        + WORD_CONFIDENCE_SPAN * word_score("Baggy_Jeans", "Baggy_Black_Jeans");
+    assert!((a.confidence - plain * AMBIGUOUS_FACTOR).abs() < 1e-6);
+}
+
+#[test]
+fn word_match_does_not_take_files_the_user_assigned() {
+    // the file is picked by hand (right-click / source dropdown) for Shirt: Jeans no longer gets it by words
+    let mut d = derived(vec![mesh("A", &["Jeans", "Shirt"])], Vec::new());
+    let file = "/t/Baggy_jeans_-_Black_-_Dragon.png";
+    d.texture_files = vec![loose(file)];
+    let config = TextureConfig {
+        assignments: BTreeMap::from([(
+            "Shirt".to_owned(),
+            TextureAssignment {
+                maps: BTreeMap::from([(BaseColor, file.to_owned())]),
+                ..Default::default()
+            },
+        )]),
+        ..Default::default()
+    };
+    let r = assign(&d, &config);
+    assert_eq!(of(&r, "Shirt").matched_by, MatchSource::User);
+    assert_eq!(of(&r, "Jeans").matched_by, MatchSource::None);
+    assert!(!codes_of(&r).contains(&codes::WORD_MATCH));
+    // "Chosen" with "As found" (an empty override) keeps the automatic word match
+    let config = TextureConfig {
+        assignments: BTreeMap::from([("Jeans".to_owned(), TextureAssignment::default())]),
+        ..Default::default()
+    };
+    let r = assign(&d, &config);
+    assert_eq!(of(&r, "Jeans").matched_by, MatchSource::WordMatch);
+}
+
+#[test]
+fn word_match_skips_materials_set_to_none() {
+    let mut d = derived(vec![mesh("A", &["Jeans"])], Vec::new());
+    d.texture_files = vec![loose("/t/Baggy_jeans.png")];
+    let config = TextureConfig {
+        assignments: BTreeMap::from([(
+            "Jeans".to_owned(),
+            TextureAssignment {
+                none: true,
+                ..Default::default()
+            },
+        )]),
+        ..Default::default()
+    };
+    let r = assign(&d, &config);
+    assert_eq!(of(&r, "Jeans").matched_by, MatchSource::User);
+    assert!(of(&r, "Jeans").maps.is_empty());
+    assert!(!codes_of(&r).contains(&codes::WORD_MATCH));
+}

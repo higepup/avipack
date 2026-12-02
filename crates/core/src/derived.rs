@@ -539,6 +539,9 @@ pub enum MatchSource {
     MeshName,
     /// Similar names (case, prefixes, suffixes, numbering).
     SimilarName,
+    /// Only some words of the names are shared (`Jeans` / `Baggy_jeans_-_Black`): the fallback when nothing else
+    /// matched, low confidence.
+    WordMatch,
     /// No match: the material gets no textures.
     None,
 }

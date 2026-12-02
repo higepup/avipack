@@ -3,6 +3,7 @@
 
 warn-assign-material-no-textures = No textures were found for the material { $material }. Choose a texture set for it, or leave it without textures.
 warn-assign-ambiguous = Several texture sets fit the material { $material } equally well; { $set } is used, { $other } would fit too.
+warn-assign-word-match = No texture set or file has the name of the material { $material }, so { $set } is used because some words of the names match. Check that it fits, or choose the textures by hand.
 warn-assign-set-unused = The texture set { $set } is not used by any material. Assign it to a material by hand if it belongs to one.
 warn-assign-map-unused = { $file } of texture set { $set } is not used: the material already gets another { $role ->
         [baseColor] base colour

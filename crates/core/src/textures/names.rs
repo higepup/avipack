@@ -8,7 +8,7 @@
 use crate::derived::TextureRole::{self, *};
 
 /// Lowercased, separator-free suffix -> role. Single letters only where they are an established convention.
-const SUFFIXES: &[(&str, TextureRole)] = &[
+pub(crate) const SUFFIXES: &[(&str, TextureRole)] = &[
     // base colour
     ("basecolor", BaseColor),
     ("basecolour", BaseColor),
