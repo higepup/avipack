@@ -1,6 +1,7 @@
 //! Additional models (task 043) through the real Blender: the test humanoid (`test/unity/make_humanoid.py`) with
-//! a clothing FBX on its bones (armature-linked) and a separately rigged hair `.blend` (parented to the head),
-//! made by `tests/blender/make_additional_models.py`. Derive merges them, the export imports them into the main
+//! a clothing FBX on its bones (armature-linked), a separately rigged hair `.blend` (parented to the head), jeans
+//! whose leg bones are named for the wrong side (armature-linked, task 055) and a tail rigged from its own `Hips`
+//! (parented to the hips, task 055), made by `tests/blender/make_additional_models.py`. Derive merges them, the export imports them into the main
 //! scene and binds them, the generation writes both packages. Skipped (passes with a note) when no supported Blender
 //! is installed; `AVIPACK_BLENDER` picks one.
 
@@ -112,6 +113,21 @@ fn request(
                     offset: HAIR_OFFSET,
                 },
             },
+            AdditionalRequest {
+                path: made.paths["pants"].clone(),
+                settings: AdditionalModelInput {
+                    mode: AttachMode::ArmatureLinked,
+                    ..Default::default()
+                },
+            },
+            AdditionalRequest {
+                path: made.paths["tail"].clone(),
+                settings: AdditionalModelInput {
+                    mode: AttachMode::Parented,
+                    bone: Some("Hips".into()),
+                    ..Default::default()
+                },
+            },
         ],
         avatar_name: "Extra Test".into(),
         blender: Some(exe.to_owned()),
@@ -200,7 +216,9 @@ fn additional_models_are_merged_bound_and_exported() {
             "Shirt",
             "Skirt",
             "Strands",
-            "Clip"
+            "Clip",
+            "Pants",
+            "Brush"
         ]
     );
     assert_eq!(derived.main_model.as_ref().unwrap().meshes.len(), 3);
@@ -221,6 +239,27 @@ fn additional_models_are_merged_bound_and_exported() {
     assert_eq!(parent(&derived, "Skirt").as_deref(), Some("Hips"));
     assert_eq!(parent(&derived, "HairRoot").as_deref(), Some("Head"));
     assert_eq!(parent(&derived, "Hair_Back").as_deref(), Some("HairRoot"));
+    // the jeans' legs, named for the wrong side below the thigh, are the humanoid's legs (task 055)
+    let pants = &derived.additional_models[2];
+    for (file, main) in [
+        ("Right_leg", "UpperLeg.R"),
+        ("Left_knee", "LowerLeg.R"),
+        ("Left_Foot", "Foot.R"),
+        ("Toe_End.L", "Toes.R"),
+        ("Left_leg", "UpperLeg.L"),
+        ("Right_knee", "LowerLeg.L"),
+    ] {
+        assert_eq!(pants.bones[file], main, "{file}");
+    }
+    // only what the humanoid has no bone for (the importer's order)
+    assert_eq!(pants.added_bones, ["Pocket", "Hip_R"]);
+    assert_eq!(parent(&derived, "Pocket").as_deref(), Some("UpperLeg.R"));
+    // the tail's own `Hips` is the main hips: no second hips, its chain below them
+    let tail = &derived.additional_models[3];
+    assert_eq!(tail.attached_to.as_deref(), Some("Hips"));
+    assert_eq!(tail.bones["Hips"], "Hips");
+    assert_eq!(tail.added_bones, ["Wolftail.01", "Wolftail.02"]);
+    assert_eq!(parent(&derived, "Wolftail.01").as_deref(), Some("Hips"));
     let codes: BTreeSet<&str> = derived.warnings.iter().map(|w| w.code.as_str()).collect();
     assert!(codes.contains(additional::WARN_RENAMED), "{codes:?}");
     assert!(codes.contains(additional::WARN_BONES_ADDED));
@@ -261,6 +300,8 @@ fn additional_models_are_merged_bound_and_exported() {
         roots.contains(&"Skirt") && roots.contains(&"HairRoot"),
         "{roots:?}"
     );
+    // `Wolftail.01` says no kind; its file `tail.fbx` does
+    assert!(roots.contains(&"Wolftail.01"), "{roots:?}");
     config
         .decimation
         .insert("Strands".into(), Decimation { ratio: 0.5 });
@@ -315,7 +356,13 @@ fn additional_models_are_merged_bound_and_exported() {
     assert_eq!(weights("Hat_outfit"), ["Head"]);
     assert_eq!(weights("Strands"), ["Hair_Back"]);
     assert_eq!(weights("Clip"), ["HairRoot"]);
-    for name in ["Shirt", "Skirt", "Strands", "Clip"] {
+    // the jeans follow the main legs, the tail's base the main hips
+    assert_eq!(
+        weights("Pants"),
+        ["LowerLeg.L", "LowerLeg.R", "UpperLeg.L", "UpperLeg.R"]
+    );
+    assert_eq!(weights("Brush"), ["Hips", "Wolftail.01", "Wolftail.02"]);
+    for name in ["Shirt", "Skirt", "Strands", "Clip", "Pants", "Brush"] {
         let e = exported.exported.mesh(name).unwrap();
         assert!(e.skinned, "{name}");
     }
@@ -326,6 +373,8 @@ fn additional_models_are_merged_bound_and_exported() {
         ("Skirt", "Skirt", [0.0; 3]),
         ("Hat", "Hat_outfit", [0.0; 3]),
         ("Clip", "Clip", HAIR_OFFSET),
+        ("Pants", "Pants", [0.0; 3]),
+        ("Brush", "Brush", [0.0; 3]),
     ] {
         let got = exported.exported.mesh(merged).unwrap().bounds;
         let want = moved(made.bounds[file], offset);
@@ -348,6 +397,18 @@ fn additional_models_are_merged_bound_and_exported() {
     };
     assert_eq!(bone_parent("Skirt.001").as_deref(), Some("Skirt"));
     assert_eq!(bone_parent("HairRoot").as_deref(), Some("Head"));
+    // one skeleton: none of the files' own leg or hips bones came along
+    for b in [
+        "Right_leg",
+        "Left_knee",
+        "Toe_End.L",
+        "Hips_tail",
+        "Hips.001",
+    ] {
+        assert!(!arm.bones.iter().any(|x| x.name == b), "{b}");
+    }
+    assert_eq!(bone_parent("Pocket").as_deref(), Some("UpperLeg.R"));
+    assert_eq!(bone_parent("Wolftail.01").as_deref(), Some("Hips"));
     // the hair's bones keep their world place (HairRig was rotated and moved), moved by the offset
     let root = arm.bones.iter().find(|b| b.name == "HairRoot").unwrap();
     assert!(
@@ -462,7 +523,7 @@ fn additional_models_are_merged_bound_and_exported() {
             .iter()
             .filter(|s| matches!(s, Step::ModelUnchanged(_)))
             .count(),
-        3
+        5
     );
     // the hair's root is not a bone of the humanoid: added under its first root bone
     assert_eq!(parent(&relinked, "HairRoot").as_deref(), Some("Hips"));

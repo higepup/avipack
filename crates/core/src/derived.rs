@@ -339,10 +339,15 @@ pub struct AdditionalModel {
     #[serde(default)]
     pub bones: BTreeMap<String, String>,
     /// The shared bones found through the humanoid mapping of both armatures rather than by name (task 044): bone
-    /// name in the file -> the main armature's bone (also in `bones`). Bones in `bones` that are neither here nor
-    /// in `added_bones` were matched by name.
+    /// name in the file -> the main armature's bone (also in `bones`). Bones in `bones` that are neither here, nor
+    /// in `placed_bones`, nor in `added_bones` were matched by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub humanoid_bones: BTreeMap<String, String>,
+    /// The shared bones found by place rather than by name or the humanoid mapping (task 055): bone name in the
+    /// file -> the main armature's bone in its place, a child of the bone its parent matched (`Hip_R` ->
+    /// `Hip.R<NoIK>`; also in `bones`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub placed_bones: BTreeMap<String, String>,
     /// Bones of the file added to the main armature, by their name in the file, parents first.
     #[serde(default)]
     pub added_bones: Vec<String>,

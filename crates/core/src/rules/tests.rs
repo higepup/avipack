@@ -419,6 +419,44 @@ fn guesses_chains_from_bone_names() {
     assert_eq!(w.args["count"], "8");
 }
 
+/// Bones an additional model added whose names say nothing take the kind their file's name says (task 055); a
+/// named bone keeps its own, the main model's bones never look at a file.
+#[test]
+fn added_bones_take_the_kind_of_their_file() {
+    let mut a = rig(&[
+        ("Wolftail.01", "Hips"),
+        ("Wolftail.02", "Wolftail.01"),
+        ("Pocket", "LeftUpperLeg"),
+        ("Hair_Root", "Head"),
+        ("Bone.001", "Hair_Root"),
+        ("Strap", "Chest"),
+    ]);
+    for (bone, file) in [
+        ("Wolftail.01", "/m/Wolf-tail.fbx"),
+        ("Wolftail.02", "/m/Wolf-tail.fbx"),
+        ("Pocket", "/m/KB Clothing.fbx"),
+        ("Hair_Root", "/m/Tail.fbx"),
+        ("Bone.001", "/m/Tail.fbx"),
+    ] {
+        a.added_bones.insert(bone.into(), file.into());
+    }
+    let d = defaults("Avi", &derived(model(Some(a), Vec::new())));
+    let chains: Vec<(&str, ChainKind)> = d
+        .config
+        .physbones
+        .chains
+        .iter()
+        .map(|c| (c.root_bone.as_str(), c.kind))
+        .collect();
+    assert_eq!(
+        chains,
+        [
+            ("Wolftail.01", ChainKind::Tail),
+            ("Hair_Root", ChainKind::Hair)
+        ]
+    );
+}
+
 #[test]
 fn human_bones_are_never_chain_roots() {
     // A "Breast" bone that the humanoid mapping doesn't use stays a chain; the mapped "Chest" never is one.

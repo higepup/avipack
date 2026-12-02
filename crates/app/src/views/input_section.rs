@@ -562,11 +562,10 @@ fn additional_row(
                     .meshes
                     .iter()
                     .chain(&m.materials)
-                    .chain(
-                        m.bones
-                            .iter()
-                            .filter(|(a, _)| !m.humanoid_bones.contains_key(*a)),
-                    )
+                    .chain(m.bones.iter().filter(|(a, _)| {
+                        // matched, not renamed (tasks 044, 055)
+                        !m.humanoid_bones.contains_key(*a) && !m.placed_bones.contains_key(*a)
+                    }))
                     .filter(|(a, b)| a != b)
                     .map(|(a, b)| format!("{a} → {b}"))
                     .collect();

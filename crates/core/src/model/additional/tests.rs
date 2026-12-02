@@ -110,6 +110,7 @@ fn additional(path: &str, mode: AttachMode, data: ModelData) -> AdditionalModel 
         bones: Default::default(),
         added_bones: Vec::new(),
         humanoid_bones: Default::default(),
+        placed_bones: Default::default(),
     }
 }
 
@@ -595,4 +596,189 @@ fn the_offset_moves_added_bones_and_the_offset_check() {
         extra[0].data.armature.as_ref().unwrap().bones[2].head[2],
         0.75
     );
+}
+
+/// [`main_model`] with what a real base has besides: `<NoIK>` hip bones, toes with a toe bone each.
+fn base_model() -> ModelData {
+    let mut main = main_model();
+    let arm = main.armature.as_mut().unwrap();
+    for (s, x) in [("L", 0.1), ("R", -0.1)] {
+        let side = if s == "L" { "Left" } else { "Right" };
+        arm.bones.extend([
+            bone(
+                &format!("Hip.{s}<NoIK>"),
+                Some("Hips"),
+                [x * 0.9, 0.0, 1.05],
+            ),
+            bone(
+                &format!("{side}Toes"),
+                Some(&format!("{side}Foot")),
+                [x, -0.05, 0.03],
+            ),
+            bone(
+                &format!("Toe_A.{s}"),
+                Some(&format!("{side}Toes")),
+                [x, -0.1, 0.02],
+            ),
+        ]);
+    }
+    main
+}
+
+/// Jeans made for [`base_model`] (the bee's `KB Clothing.fbx`, task 055): every bone where the base has one, but
+/// named carelessly: `Right_leg` > `Left_knee` > `Left_Foot` > `Toe_End.L` > `Toe_A.L` is the right leg, `Hip_R`
+/// is the base's `Hip.R<NoIK>`. Plus a pocket bone the base has no bone for.
+fn jeans() -> ModelData {
+    let mut bones = vec![
+        bone("Hips", None, [0.0, 0.0, 1.0]),
+        bone("Spine", Some("Hips"), [0.0, 0.0, 1.1]),
+    ];
+    for (named, wrong, x) in [("Right", "Left", -0.1), ("Left", "Right", 0.1)] {
+        let (n, w) = (&named[..1], &wrong[..1]);
+        let leg = format!("{named}_leg");
+        let knee = format!("{wrong}_knee");
+        let foot = format!("{wrong}_Foot");
+        let toes = format!("Toe_End.{w}");
+        bones.extend([
+            bone(&format!("Hip_{n}"), Some("Hips"), [x * 0.9, 0.0, 1.05]),
+            bone(&leg, Some("Hips"), [x, 0.0, 0.9]),
+            bone(&knee, Some(&leg), [x, 0.0, 0.5]),
+            bone(&foot, Some(&knee), [x, 0.0, 0.1]),
+            bone(&toes, Some(&foot), [x, -0.05, 0.03]),
+            bone(&format!("Toe_A.{w}"), Some(&toes), [x, -0.1, 0.02]),
+        ]);
+    }
+    bones.push(bone("Pocket", Some("Right_leg"), [-0.15, 0.05, 0.85]));
+    model(
+        Some(armature("Armature.001", bones)),
+        vec![mesh("Jeans", "Denim")],
+        &["Denim"],
+    )
+}
+
+/// The bee's jeans (task 055): bound to the main legs through the humanoid rig even though their names say the
+/// wrong side, the toes and hip bones found by place, only the pocket added, below the main upper leg.
+#[test]
+fn misnamed_clothing_bones_bind_to_the_main_legs() {
+    let main = base_model();
+    let mut extra = [additional(
+        "/m/KB Clothing.fbx",
+        AttachMode::ArmatureLinked,
+        jeans(),
+    )];
+    let (merged, warnings) = merge(&main, &mut extra);
+    let m = &extra[0];
+    for (file, main_bone) in [
+        ("Right_leg", "RightUpperLeg"),
+        ("Left_knee", "RightLowerLeg"),
+        ("Left_Foot", "RightFoot"),
+        ("Toe_End.L", "RightToes"),
+        ("Left_leg", "LeftUpperLeg"),
+        ("Right_knee", "LeftLowerLeg"),
+        ("Right_Foot", "LeftFoot"),
+        ("Toe_End.R", "LeftToes"),
+    ] {
+        assert_eq!(m.bones[file], main_bone, "{file}");
+        assert_eq!(m.humanoid_bones[file], main_bone, "{file}");
+    }
+    // `Toe_A.L` is under the right foot here: not the main left toe by name, the right one by place
+    assert_eq!(m.bones["Toe_A.L"], "Toe_A.R");
+    assert_eq!(m.bones["Toe_A.R"], "Toe_A.L");
+    assert_eq!(m.bones["Hip_R"], "Hip.R<NoIK>");
+    assert_eq!(m.placed_bones.len(), 4, "{:?}", m.placed_bones);
+    assert_eq!(m.added_bones, ["Pocket"]);
+    assert_eq!(parent_of(&merged, "Pocket"), Some("RightUpperLeg"));
+    // one skeleton: only the pocket is new
+    assert_eq!(
+        merged.armature.as_ref().unwrap().bones.len(),
+        main.armature.as_ref().unwrap().bones.len() + 1
+    );
+    let c = codes(&warnings);
+    assert_eq!(
+        c,
+        [WARN_BONES_HUMANOID, WARN_BONES_PLACED, WARN_BONES_ADDED],
+        "{warnings:?}"
+    );
+    assert!(warnings[1].args["bones"].contains("Hip_R → Hip.R<NoIK>"));
+}
+
+/// A name match must lie below the bone its parent matched; a place match needs the head within 1 cm.
+#[test]
+fn name_and_place_matches_follow_the_parent() {
+    let main = base_model();
+    let piece = armature(
+        "Armature",
+        vec![
+            bone("Hips", None, [0.0, 0.0, 1.0]),
+            bone("RightUpperLeg", Some("Hips"), [-0.1, 0.0, 0.9]),
+            // named like the main left toe, but under the right leg and nowhere near a main bone
+            bone("Toe_A.L", Some("RightUpperLeg"), [-0.1, -0.3, 0.5]),
+            // 2 cm from the main `Hip.L<NoIK>`
+            bone("Strap_L", Some("Hips"), [0.09, 0.02, 1.05]),
+        ],
+    );
+    let m = match_bones(main.armature.as_ref().unwrap(), &piece);
+    assert_eq!(
+        m.by_name.iter().collect::<Vec<_>>(),
+        ["Hips", "RightUpperLeg"]
+    );
+    assert!(m.by_place.is_empty(), "{:?}", m.by_place);
+    assert_eq!(m.target("Toe_A.L"), None);
+    assert_eq!(m.target("Strap_L"), None);
+}
+
+/// A tail rigged from its own `Hips`, parented to the hips: its root is the main hips, its chain is added below
+/// them (no second hips). A root named for another bone is still added, renamed.
+#[test]
+fn a_parented_root_named_like_its_bone_is_that_bone() {
+    let main = main_model();
+    let tail = || {
+        model(
+            Some(armature(
+                "Armature",
+                vec![
+                    bone("Hips", None, [0.0, 0.05, 1.0]),
+                    bone("Tail.01", Some("Hips"), [0.0, 0.1, 1.0]),
+                    bone("Tail.02", Some("Tail.01"), [0.0, 0.2, 0.95]),
+                ],
+            )),
+            vec![mesh("Tail", "Fur")],
+            &["Fur"],
+        )
+    };
+    let mut on_hips = additional("/m/Wolf-tail.fbx", AttachMode::Parented, tail());
+    on_hips.bone = Some("Hips".into());
+    let mut on_head = additional("/m/Head-tail.fbx", AttachMode::Parented, tail());
+    on_head.bone = Some("Head".into());
+    let mut extra = [on_hips, on_head];
+    let (merged, warnings) = merge(&main, &mut extra);
+    assert_eq!(extra[0].bones["Hips"], "Hips");
+    assert_eq!(extra[0].added_bones, ["Tail.01", "Tail.02"]);
+    assert_eq!(parent_of(&merged, "Tail.01"), Some("Hips"));
+    // on the head the root is a bone of its own
+    assert_eq!(extra[1].bones["Hips"], "Hips_Head-tail");
+    assert_eq!(parent_of(&merged, "Hips_Head-tail"), Some("Head"));
+    let renamed: Vec<&str> = warnings
+        .iter()
+        .filter(|w| w.code == WARN_RENAMED && w.args["kind"] == "bone")
+        .map(|w| w.args["from"].as_str())
+        .collect();
+    assert_eq!(renamed, ["Hips", "Tail.01", "Tail.02"]);
+
+    // a VRM-named head root, parented to the head: the same through the humanoid rig
+    let hair = model(
+        Some(armature(
+            "Armature",
+            vec![
+                bone("J_Bip_C_Head", None, [0.0, 0.0, 1.5]),
+                bone("Hair_Front", Some("J_Bip_C_Head"), [0.0, -0.1, 1.6]),
+            ],
+        )),
+        vec![mesh("Bangs", "HairMat")],
+        &["HairMat"],
+    );
+    let mut extra = [additional("/m/Bangs.fbx", AttachMode::Parented, hair)];
+    let (merged, _) = merge(&main, &mut extra);
+    assert_eq!(extra[0].bones["J_Bip_C_Head"], "Head");
+    assert_eq!(parent_of(&merged, "Hair_Front"), Some("Head"));
 }

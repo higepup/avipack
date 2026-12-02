@@ -546,6 +546,7 @@ fn additional_models(
             bones: Default::default(),
             added_bones: Vec::new(),
             humanoid_bones: Default::default(),
+            placed_bones: Default::default(),
         });
     }
     let Some(main) = derived.model.take() else {

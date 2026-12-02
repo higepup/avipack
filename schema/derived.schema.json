@@ -149,7 +149,7 @@
           "$ref": "#/$defs/ModelData"
         },
         "humanoidBones": {
-          "description": "The shared bones found through the humanoid mapping of both armatures rather than by name (task 044): bone\nname in the file -> the main armature's bone (also in `bones`). Bones in `bones` that are neither here nor\nin `added_bones` were matched by name.",
+          "description": "The shared bones found through the humanoid mapping of both armatures rather than by name (task 044): bone\nname in the file -> the main armature's bone (also in `bones`). Bones in `bones` that are neither here, nor\nin `placed_bones`, nor in `added_bones` were matched by name.",
           "type": "object",
           "additionalProperties": {
             "type": "string"
@@ -188,6 +188,13 @@
         "path": {
           "description": "The input's absolute path.",
           "type": "string"
+        },
+        "placedBones": {
+          "description": "The shared bones found by place rather than by name or the humanoid mapping (task 055): bone name in the\nfile -> the main armature's bone in its place, a child of the bone its parent matched (`Hip_R` ->\n`Hip.R<NoIK>`; also in `bones`).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         },
         "scene": {
           "description": "The scene Blender read (a `.blend`'s active scene), so the export takes the same objects.",

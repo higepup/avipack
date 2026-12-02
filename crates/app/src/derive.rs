@@ -372,7 +372,8 @@ fn stub_additional(set: &InputSet, records: &Inputs, derived: &mut DerivedData) 
                     Bone {
                         name: format!("{stem}_Bone"),
                         parent: Some("J_Bip_C_Hips".into()),
-                        head: [0.0; 3],
+                        // away from every main bone, or it would be matched by place (task 055)
+                        head: [0.0, 0.5, 0.5],
                     },
                 ],
                 added_bones: Default::default(),
@@ -410,6 +411,7 @@ fn stub_additional(set: &InputSet, records: &Inputs, derived: &mut DerivedData) 
                 bones: Default::default(),
                 added_bones: Vec::new(),
                 humanoid_bones: Default::default(),
+                placed_bones: Default::default(),
             }
         })
         .collect();
