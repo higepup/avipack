@@ -68,6 +68,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 052 | [a "Read files" button wherever reading is asked for](052-read-files-buttons.md) | ui | 049, 050 |
 | 053 | [material preview: the whole avatar](053-whole-avatar-preview.md) | ui | 051 |
 | 054 | [inputs preview: wireframe, solid, texture](054-inputs-preview-modes.md) | ui | 050, 053 |
+| 055 | [additional models: one skeleton, children follow](055-additional-armature-merge-fix.md) | blender | 043, 044 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
