@@ -196,7 +196,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - **shape keys**: one table grouped by mesh and section, columns VRChat / Resonite only for targets that are on;
   clicking a key's name shows its label, menu, start and values under the table (a key that becomes a toggle or a
   slider is picked automatically). The label hint is the key's name without `_off` / `_on` / `_toggle`
-- **toggles**: the "set up toggles myself" switches stay above the list (not in the mockups)
+- **toggles**: the "set up toggles myself" switches stay above the list (not in the mockups); the list is the
+  menu as a tree since task 057 (see "built (task 057)" below)
 - **lists** (list / detail split: variants, toggles, PhysBone chains and colliders; 2026-12-01): a row's name is
   never cut. The name takes the space it needs (wrapping onto a second line when it is wider than the row) and the
   dim note on the right ("under Head", "2 actions", a triangle count) gets what is left, elided with `…`, or is left
@@ -468,3 +469,39 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   of `copy`
 - not in tooltips (the offset's ⓘ, a missing name's hover): a tooltip can't hold a button; the Inputs tab's button
   is the one for those
+
+### built (task 057): the toggles' menu as a tree
+- **the list is the menu** (`views/config/toggles.rs`, the tree logic in `views/config/menu_tree.rs` with unit
+  tests): the top menu first (its name, "top menu"), its entries, then each submenu indented under its parent with
+  a `▸` / `▾` to close / open it (the top is always open) and its own entries. Entries are the toggles (in the
+  user's list order), then the shape key toggles and sliders of Shape keys ("shape key" / "slider"); toggles come
+  before the submenus of the same level. The submenus are `menu.submenus` plus every path a toggle, shape key toggle
+  or slider names, with their parents (`menu_tree::levels`, parents first); a shape key with no menu of its own is
+  in its Blender section's submenu, as the writers place it
+- **pick a level**: the top, a submenu, or an entry (an entry's level is its own). "Add toggle" and "New submenu"
+  under the tree add on the picked level (hover says which); a new submenu is named "Submenu" ("Submenu 2" when
+  taken), stored in `menu.submenus` and picked, ready to rename. `[ ▴ ] [ ▾ ]` move the picked toggle among the
+  toggles of its own level (display order only, as before)
+- **top menu** (picked first): Name (placeholder: the avatar's name, which is the default), Icon (thumbnail, the path,
+  `[ Browse… ]` with a PNG / JPG filter, ✕ to remove, "missing" when the file is gone), Colour (egui's colour
+  swatch opens the picker, the `#rrggbb` text beside it, ✕ back to the default, an error line for text that is no
+  colour). Stored in `menu.top`
+- **submenu**: Name, In (the level it is in: a dropdown of the top and every submenu not inside it), Icon, Colour
+  (stored in its `menu.submenus` entry, made when first set), Delete in the box's title line. The name is applied on
+  Enter, when the field loses the keyboard, or by `[ Rename ]`, never per key typed: renaming per keystroke would
+  merge with every submenu whose name the typing passes through ("Ha" on the way to "Hair"). A `/` in the name makes
+  nested submenus (typing a path is still possible here). Renaming or moving (In) rewrites the path start of every
+  toggle, shape key toggle, slider and submenu inside it (`menu_tree::move_level`); onto a name that is there
+  already the two merge, and the field says so in the warning colour before it is applied ("Outfit is here already:
+  renaming merges the two submenus."); the merged entry keeps the first look and takes the other's icon / colour
+  where it has none. Delete moves its entries and submenus up into its parent (`menu_tree::delete_level`, no
+  question: nothing is lost, and a submenu named like one in the parent merges with it)
+- **toggle**: as before, but Menu is a dropdown of the levels ("Example (top)", "Outfits / Winter", with a search
+  field) instead of free text; the shape key editor keeps its free-text Menu field. A shape key toggle or slider
+  picked in the tree shows its label and Menu dropdown (values stay in Shape keys, ⓘ says so). Putting a shape key
+  that is in a Blender section on the top stores the menu `/` (doc/config.md, toggles), on its own section an empty
+  menu
+- no undo: the app has no undo; every edit is saved at once as in the other editors (`AppState::set_config`)
+- plural forms: `Ctx::tr_count` passes `$count` as a number, so `[one]` matches ("1 action", "1 entry"; with the
+  count as text Fluent always took the other form, "1 actions")
+- no mockup was made: the tree follows the list / detail layout of the other parts

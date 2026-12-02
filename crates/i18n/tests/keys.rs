@@ -1,5 +1,5 @@
 //! Checks the `.ftl` files against the code:
-//! - every key used in code (`.tr("key")` / `.tr_args("key", ...)` in any `crates/*/src` file) exists in `en`;
+//! - every key used in code (`.tr("key")` / `.tr_args("key", ...)` / `.tr_count("key", n)` in any `crates/*/src` file) exists in `en`;
 //! - every `.ftl` file parses without errors and has no duplicate keys;
 //! - every locale has `language-name` and only keys that `en` also has;
 //! - no message types the app's display name (it must come from the `{ $app }` variable).
@@ -15,7 +15,7 @@ use fluent_bundle::concurrent::FluentBundle;
 use fluent_syntax::ast;
 
 /// Calls whose first argument is a translation key.
-const CALLS: &[&str] = &[".tr(\"", ".tr_args(\""];
+const CALLS: &[&str] = &[".tr(\"", ".tr_args(\"", ".tr_count(\""];
 
 /// The keys passed as string literals to [`CALLS`] in `source`.
 fn keys_used_in(source: &str) -> BTreeSet<String> {

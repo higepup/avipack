@@ -100,7 +100,7 @@ fn purpose_of(kind: Kind, key: &str, config: &AvatarConfig) -> ShapeKeyPurpose {
 }
 
 /// The key name without a toggle suffix (`Jacket_off` -> `Jacket`): the label a toggle gets when none is typed.
-fn auto_label(key: &str) -> &str {
+pub(super) fn auto_label(key: &str) -> &str {
     let lower = key.to_lowercase();
     for suffix in ["_off", "_on", "_toggle"] {
         if lower.ends_with(suffix) && key.len() > suffix.len() {

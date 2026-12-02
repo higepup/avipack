@@ -2989,3 +2989,153 @@ fn read_files_buttons_sit_where_they_are_asked_for() {
     assert!(h.state().state.job.is_some(), "reading started");
     finish_job(&mut h);
 }
+
+/// Replaces the text of the field labelled `label` with `text` and presses Enter.
+fn retype(h: &mut Harness<'_, AvipackApp>, label: &str, text: &str) {
+    h.get(by().role(Role::TextInput).label(label)).focus();
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(1);
+    h.get(by().role(Role::TextInput).label(label))
+        .type_text(text);
+    h.run_steps(1);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+}
+
+/// Clicks the menu tree's row labelled `label`.
+fn tree_row(h: &mut Harness<'_, AvipackApp>, label: &str) {
+    click_nth(h, Role::Button, label, 0);
+}
+
+/// Task 057: the Toggles part is the menu as a tree: the top menu's name, icon and colour, submenus made, nested,
+/// renamed and deleted there, and toggles added on the picked level or moved to another one.
+#[test]
+fn toggles_menu_is_a_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    let icon = dir.path().join("menu_icon.png");
+    image::RgbaImage::from_pixel(32, 32, image::Rgba([60, 180, 120, 255]))
+        .save(&icon)
+        .unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    setup(&mut h, "Toggles");
+    let menu_of = |h: &Harness<'_, AvipackApp>, label: &str| -> String {
+        saved_config(h)
+            .toggles
+            .iter()
+            .find(|t| t.label == label)
+            .map(|t| t.menu.clone())
+            .unwrap_or_else(|| panic!("no toggle {label}"))
+    };
+    let submenus = |h: &Harness<'_, AvipackApp>| -> Vec<String> {
+        saved_config(h)
+            .menu
+            .submenus
+            .iter()
+            .map(|s| s.path.clone())
+            .collect()
+    };
+    let key_menu = |h: &Harness<'_, AvipackApp>| -> String {
+        saved_config(h)
+            .shape_keys
+            .iter()
+            .find_map(|k| match &k.purpose {
+                avipack_core::config::ShapeKeyPurpose::Toggle(t) if k.key == "Jacket_off" => {
+                    Some(t.menu.clone())
+                }
+                _ => None,
+            })
+            .expect("Jacket_off is a toggle")
+    };
+
+    // The top menu is picked first: its name (the avatar's name until set), icon and colour.
+    assert!(h.query_by_label("Top menu").is_some());
+    // The shape key toggle in the Blender section "Outfit" is listed in that submenu.
+    assert!(h.query_by_label("Outfit").is_some());
+    assert!(h.query_by_label("Jacket").is_some());
+    type_into(&mut h, "Name", "Example menu");
+    type_into(&mut h, "Icon", &icon.display().to_string());
+    type_into(&mut h, "Colour", "#ff8800");
+    let top = saved_config(&h).menu.top;
+    assert_eq!(top.label, "Example menu");
+    assert_eq!(top.icon, icon.display().to_string());
+    assert_eq!(top.rgb(), Some([0xff, 0x88, 0x00]));
+    h.run_steps(4);
+    snapshot(&mut h, "menu-1-top");
+    // A colour that is no #rrggbb says so; the clear button puts the default back.
+    type_into(&mut h, "Colour", "x");
+    assert!(
+        h.query_by_label("Write the colour as #rrggbb, e.g. #a259f0.")
+            .is_some()
+    );
+    click(&mut h, "Back to the default colour");
+    assert_eq!(saved_config(&h).menu.top.color, "");
+
+    // A submenu on the top, renamed; a nested one in it; a toggle added on the picked level.
+    click(&mut h, "New submenu");
+    assert_eq!(submenus(&h), ["Submenu"]);
+    retype(&mut h, "Name", "Outfits");
+    assert_eq!(submenus(&h), ["Outfits"]);
+    click(&mut h, "New submenu");
+    retype(&mut h, "Name", "Winter");
+    assert_eq!(submenus(&h), ["Outfits", "Outfits/Winter"]);
+    click(&mut h, "Add toggle");
+    assert_eq!(menu_of(&h, "Toggle"), "Outfits/Winter");
+    // A new toggle with its own level picked goes next to it.
+    click(&mut h, "Add toggle");
+    assert_eq!(menu_of(&h, "Toggle 2"), "Outfits/Winter");
+    tree_row(&mut h, "Outfits");
+    click(&mut h, "Add toggle");
+    assert_eq!(menu_of(&h, "Toggle 3"), "Outfits");
+    tree_row(&mut h, "Winter");
+    type_into(&mut h, "Colour", "#3366cc");
+    assert_eq!(saved_config(&h).menu.submenus[1].color, "#3366cc");
+    snapshot(&mut h, "menu-2-nested");
+
+    // Renaming a submenu rewrites the path of everything in it.
+    tree_row(&mut h, "Outfits");
+    retype(&mut h, "Name", "Clothes");
+    assert_eq!(submenus(&h), ["Clothes", "Clothes/Winter"]);
+    assert_eq!(menu_of(&h, "Toggle"), "Clothes/Winter");
+    assert_eq!(menu_of(&h, "Toggle 3"), "Clothes");
+    assert_eq!(saved_config(&h).menu.submenus[1].color, "#3366cc");
+    // Onto a name that is there already: it says it merges before it does.
+    h.get(by().role(Role::TextInput).label("Name")).focus();
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.get(by().role(Role::TextInput).label("Name"))
+        .type_text("Outfit");
+    h.run_steps(2);
+    assert!(
+        h.query_by_label("Outfit is here already: renaming merges the two submenus.")
+            .is_some()
+    );
+    snapshot(&mut h, "menu-3-merge-note");
+    // Typing the old name back changes nothing.
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.get(by().role(Role::TextInput).label("Name"))
+        .type_text("Clothes");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(submenus(&h), ["Clothes", "Clothes/Winter"]);
+
+    // The shape key toggle moved from its section into another submenu.
+    tree_row(&mut h, "Jacket");
+    assert_eq!(key_menu(&h), "");
+    pick(&mut h, "Outfit", "Clothes");
+    assert_eq!(key_menu(&h), "Clothes");
+
+    // Deleting a submenu moves what is in it up a level.
+    tree_row(&mut h, "Winter");
+    click(&mut h, "Delete");
+    assert_eq!(menu_of(&h, "Toggle"), "Clothes");
+    assert_eq!(menu_of(&h, "Toggle 2"), "Clothes");
+    assert!(!submenus(&h).contains(&"Clothes/Winter".to_owned()));
+
+    // A toggle moved to another level by its Menu dropdown, here to the top.
+    tree_row(&mut h, "Toggle 2");
+    pick(&mut h, "Clothes", "Example menu (top)");
+    assert_eq!(menu_of(&h, "Toggle 2"), "");
+    snapshot(&mut h, "menu-4-moved");
+}

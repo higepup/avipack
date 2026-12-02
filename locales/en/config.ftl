@@ -77,6 +77,40 @@ config-own-toggles-resonite = I set up the toggles in Resonite myself
 config-own-toggles-hint = No toggles or sliders are made for this platform. Each one stays as it starts: a mesh that starts hidden is left out, a shape key keeps its start value.
 config-toggle-default-label = Toggle
 config-toggle-label-taken = The menu label must be filled in and differ from every other toggle.
+
+## toggles: the menu tree (task 057)
+config-menu-new-submenu = New submenu
+config-menu-add-where = New toggles and submenus go in { $level }, the level picked in the list.
+config-menu-submenu-default = Submenu
+config-menu-top-title = Top menu
+config-menu-top-hint = The menu every toggle and slider is in: in VRChat its button in the Expressions menu, in Resonite the avatar's entry in the context menu.
+config-menu-top-level = { $name } (top)
+config-menu-top-note = top menu
+config-menu-items = { $count ->
+    [one] 1 entry
+   *[other] { $count } entries
+}
+config-menu-open = Open { $name }
+config-menu-close = Close { $name }
+config-menu-name = Name
+config-menu-name-empty = The name must be filled in.
+config-menu-rename = Rename
+config-menu-rename-hint = Enter or Rename applies the name, and every toggle and submenu in it follows. A / in the name makes nested submenus (Outfits/Winter).
+config-menu-rename-merge = { $name } is here already: renaming merges the two submenus.
+config-menu-submenu-hint = A submenu: its toggles and submenus are listed under it on the left. Deleting it moves them up into { $parent }.
+config-menu-in = In
+config-menu-icon = Icon
+config-menu-icon-none = no icon
+config-menu-icon-hint = An image file (PNG or JPG) shown on the menu's button. It is read, never changed.
+config-menu-icon-clear = Remove the icon
+config-menu-color = Colour
+config-menu-color-none = default
+config-menu-color-pick = Pick a colour
+config-menu-color-clear = Back to the default colour
+config-menu-color-invalid = Write the colour as #rrggbb, e.g. #a259f0.
+config-menu-color-hint = The button's colour as #rrggbb. Empty: the platform's default.
+config-menu-key-toggle = shape key
+config-menu-key-hint = A toggle or slider on one shape key: its values are set in Shape keys.
 config-exclusive-group = Exclusive group
 config-exclusive-group-hint = Toggles in the same group turn each other off, e.g. one of several outfits.
 config-exclusive-none = None
