@@ -208,6 +208,7 @@ match-loose-files = single files
 match-nothing = no textures found
 match-same-name = { $what } · same name
 match-similar-hint = The material is called { $material }, the texture set { $set }: the names only match in part.
+match-word-hint = Nothing is named like the material { $material }; these textures were picked because some words of their names match. Choose others if they don't fit.
 match-chosen = { $what } (chosen)
 
 ## validation
