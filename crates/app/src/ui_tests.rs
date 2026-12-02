@@ -1013,6 +1013,131 @@ fn additional_models_are_added_attached_and_listed() {
     assert_eq!(open.inputs.additional[0].path, body);
 }
 
+/// Task 045: "Change…" on an additional model replaces its file, keeping its mode, bone and place; the new file is
+/// read and merged again, and the config is left as it is (settings of meshes that are gone are listed as stale,
+/// like after replacing the main model).
+#[test]
+fn additional_model_file_is_changed() {
+    use avipack_core::derived::AttachMode;
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let jacket = dir.path().join("Jacket.fbx");
+    let body = dir.path().join("Body.glb");
+    let coat = dir.path().join("Coat.fbx");
+    for f in [&jacket, &body, &coat] {
+        std::fs::write(f, b"m").unwrap();
+    }
+    h.state_mut().state.add_inputs(
+        Some(crate::inputs::Role::AdditionalModel),
+        vec![jacket.clone(), body.clone()],
+    );
+    tab(&mut h, "Inputs");
+    choose(&mut h, "Attached to a bone", 0);
+    pick(&mut h, "Automatic (Head)", "Spine");
+    read_inputs(&mut h);
+    // the user turned the jacket's mesh off before changing the file
+    let mut cfg = h
+        .state()
+        .state
+        .project
+        .as_ref()
+        .unwrap()
+        .config
+        .clone()
+        .unwrap();
+    cfg.excluded_meshes.push("Jacket".into());
+    h.state_mut().state.set_config(cfg);
+    tab(&mut h, "Inputs");
+    // one Change… per row: the model's first, then each additional model's
+    assert_eq!(
+        h.query_all(by().label("Change…").role(Role::Button))
+            .count(),
+        3
+    );
+    snapshot(&mut h, "additional-change-1-before");
+
+    // the file dialog "picks" Coat.fbx for the jacket's row
+    let queue = |h: &mut Harness<'_, AvipackApp>, p: &Path| {
+        h.state()
+            .state
+            .test_picks
+            .lock()
+            .unwrap()
+            .push_back(p.to_path_buf());
+    };
+    queue(&mut h, &coat);
+    click_nth(&mut h, Role::Button, "Change…", 1);
+    let open = h.state().state.project.as_ref().unwrap();
+    let paths: Vec<&Path> = open
+        .inputs
+        .additional
+        .iter()
+        .map(|a| a.path.as_path())
+        .collect();
+    assert_eq!(paths, [coat.as_path(), body.as_path()], "same place");
+    let settings = &open.inputs.additional[0].settings;
+    assert_eq!(settings.mode, AttachMode::Parented);
+    assert_eq!(settings.bone.as_deref(), Some("Spine"));
+    assert!(open.needs_derive);
+    // inputs.json: the new file unread with the settings, the old one gone
+    let records = open.project.read_inputs().unwrap();
+    assert!(records.get(&jacket).is_none());
+    let rec = records.get(&coat).unwrap();
+    assert!(rec.hash.is_empty());
+    assert_eq!(
+        rec.additional_model.as_ref().unwrap().bone.as_deref(),
+        Some("Spine")
+    );
+    assert!(h.query_by_label("Coat.fbx").is_some());
+    assert!(h.query_by_label("Jacket.fbx").is_none());
+    assert!(h.query_by_label("Read files again").is_some());
+    snapshot(&mut h, "additional-change-2-changed");
+
+    // read again: the new file is merged in the old one's place, attached to the same bone
+    read_inputs(&mut h);
+    let open = h.state().state.project.as_ref().unwrap();
+    let derived = open.derived.as_ref().unwrap();
+    let meshes: Vec<&str> = derived
+        .model
+        .as_ref()
+        .unwrap()
+        .meshes
+        .iter()
+        .map(|m| m.name.as_str())
+        .collect();
+    assert_eq!(meshes, ["Body", "Hair", "Coat", "Body_Body"]);
+    assert_eq!(
+        derived.additional_models[0].attached_to.as_deref(),
+        Some("Spine")
+    );
+    // the config is untouched: the jacket's setting stays and is listed as no longer in the model
+    let cfg = open.config.as_ref().unwrap();
+    assert_eq!(cfg.excluded_meshes, ["Jacket"]);
+    setup(&mut h, "Meshes & variants");
+    assert!(
+        h.query_by_label_contains("no longer in the model")
+            .is_some(),
+        "the old mesh's setting is listed"
+    );
+    assert!(h.query_by_label("Coat").is_some());
+    snapshot(&mut h, "additional-change-3-meshes");
+
+    // the same file again changes nothing; a file that already is a model is refused with a warning
+    tab(&mut h, "Inputs");
+    queue(&mut h, &coat);
+    click_nth(&mut h, Role::Button, "Change…", 1);
+    assert!(!h.state().state.project.as_ref().unwrap().needs_derive);
+    queue(&mut h, &body);
+    click_nth(&mut h, Role::Button, "Change…", 1);
+    let open = h.state().state.project.as_ref().unwrap();
+    assert_eq!(open.inputs.additional[0].path, coat);
+    assert!(!open.needs_derive);
+    let status = h.state().state.status.as_ref().unwrap();
+    assert_eq!(status.message.key, "inputs-error-already-added");
+    snapshot(&mut h, "additional-change-4-refused");
+}
+
 fn unity_project(dir: &Path, name: &str) -> PathBuf {
     let p = dir.join(name);
     std::fs::create_dir_all(p.join("Assets")).unwrap();

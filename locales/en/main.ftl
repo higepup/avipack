@@ -39,6 +39,7 @@ inputs-missing = missing
 inputs-missing-hint = This file or folder can no longer be found.
 inputs-error-no-project = Create or open a project first, then add files.
 inputs-error-unsupported = These files can't be used: { $files }
+inputs-error-already-added = This file is already one of the project's models: { $file }
 inputs-error-unity-off = A Unity project is only used for VRChat, which is turned off for this project: { $files }
 drop-files-here = Drop files to add them as inputs
 filter-models = Models

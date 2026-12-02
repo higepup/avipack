@@ -22,7 +22,8 @@ All names come from the app identity constants (see Naming in distribution.md), 
     - `inputs.json` the input paths (absolute) and their BLAKE3 hashes, so unchanged inputs are not derived again; a folder input hashes every file's relative path and content. The Unity project folder is the exception: its hash covers only what the reader reads (the avatar name searched for, `ProjectVersion.txt`, and the text files under `Assets/`, `Packages/` and `Library/PackageCache/`: `.meta`, prefabs, scenes, materials, shaders, package manifests), not the rest of `Library/`, `Temp/`, `Logs/` or binary assets, so it stays cheap on a large project and doesn't change while the editor has it open
     - an additional model (task 043, generation.md) is a record with `additionalModel: {mode, bone}` (`mode`
       `armatureLinked` / `parented`, `bone` only when the user chose one); every other record leaves it out, so older
-      files read unchanged. It is hashed and skipped like the model. Its records follow the model's
+      files read unchanged. It is hashed and skipped like the model. Its records follow the model's. Changing its file (task 045) keeps
+      the settings and the place in the list; the record has the new path and no hash until it is read
     - what is skipped when unchanged: the model (no Blender run), each `.spp` (no Painter run, if its export is still in the cache), the texture files and folders as a whole (no ingest), the Unity project (no read); texture assignment always runs. Earlier results are only reused from a `derived.json` written by the same app version (`appVersion`), since a newer app may read inputs differently
 - **cache / temp**: anything that can be rebuilt, one `<project id>/` folder per project:
     - the `.spp` copy that Painter opens (`painter/session/project/<n>/`, one folder per `.spp` in the session, with Painter's log and script runs), removed after the derive step
