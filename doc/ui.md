@@ -212,6 +212,15 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   order), PhysBone chains and colliders (each its own order, one pair of buttons for the picked entry). Not
   reordered: shape keys and meshes (model order, grouped by mesh / section), texture materials (model order), mesh
   copies (made by the variants editor, not listed). The order is display only (doc/config.md, list order)
+- **toggle label from its action** (task 047): a new toggle is labelled "Toggle" ("Toggle 2", ... when taken,
+  `unique_name`). While its label is still such a default label, picking an action's target names the toggle after
+  it: the mesh of a "Show / hide mesh" action, the key of a "Set shape key" action (not its mesh, not a material
+  swap). This happens whenever the label is still a default one, not only for the first action; once named (or
+  once the user typed anything into the label) it is never rewritten. A name another toggle has is numbered
+  (`Hair 2`). The new action that "Add action" fills with the first mesh is not a pick. The default label is the
+  current language's `config-toggle-default-label`, so a default label from another language counts as typed.
+  Sliders and single-key toggles in Shape keys have no default label (an empty label shows the key's name as hint),
+  so this only applies to the Toggles part (`views/config/toggles.rs`, `is_default_label`, `label_from_target`)
 - **PhysBones**: the guess Detect goes back to is the default rules' chain on the same root bone (so a chain taken
   from the Unity project goes back to its Unity values), else the type the bone name suggests with its preset;
   Detect also puts the chain's origin back. Colliders are edited in the same list (name, bone, shape, size,
