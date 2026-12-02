@@ -150,14 +150,11 @@ collider-plane = Plane
 ## textures
 config-textures-hint = Which textures each material uses. Automatic picks them from names and the Unity project.
 config-preview = Preview · { $material }
-config-preview-hint = The faces this material is on, with the rest of the model faint behind them. Click a material's name to show it here. Texture fills the faces with the material's base colour texture. Whole avatar shows the whole model: the material's edges on it, or with Texture every material with its own texture. Drag to turn, Shift+drag or the middle button to move, scroll to zoom, double-click to frame it again. With the keyboard: arrow keys turn, + and - zoom, Home frames it again.
+config-preview-hint = The faces this material is on, with the rest of the model faint behind them. Click a material's name to show it here. Solid fills the faces in one colour, Texture with the material's base colour texture. Whole avatar shows the whole model: the material's edges on it, or with Solid or Texture every material's faces, Texture with each one's own texture. Drag to turn, Shift+drag or the middle button to move, scroll to zoom, double-click to frame it again. With the keyboard: arrow keys turn, + and - zoom, Home frames it again.
 config-preview-label = Preview of { $material }
 config-preview-value = turned { $yaw }°, tilted { $pitch }°, zoom { $zoom } %
 config-preview-missing = No preview yet. Read the files again to make it.
 config-preview-no-faces = This material is on no faces of the model.
-config-preview-wireframe = Wireframe
-config-preview-texture = Texture
-config-preview-no-surface = No faces to fill yet. Read the files again to see the texture.
 config-preview-no-texture = no base colour texture: shaded only
 config-preview-texture-loading = loading the texture…
 config-preview-texture-failed = the texture could not be read: { $detail }
@@ -165,11 +162,6 @@ config-preview-material = Material
 config-preview-whole = Whole avatar
 config-preview-whole-title = Preview · whole avatar
 config-preview-whole-label = Preview of the whole avatar
-config-preview-textures-loading = loading the textures…
-config-preview-textures-failed = { $count ->
-    [one] one texture could not be read: shaded only
-   *[other] { $count } textures could not be read: shaded only
-}
 config-texture-set-auto = As found
 config-texture-add-map = Add a map
 config-texture-browse = Browse…

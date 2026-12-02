@@ -21,12 +21,44 @@ use crate::settings::Settings;
 use crate::theme::Theme;
 use crate::views::ViewId;
 
-/// The placement preview's wireframes (task 050): the main model's and each read additional model's, every
-/// material together, thinned.
+/// The placement preview's wireframes (task 050): the main model's and each read additional model's.
 #[derive(Debug, Default)]
 pub struct Placement {
-    pub main: Option<avipack_core::model::wireframe::MaterialWire>,
-    pub additional: Vec<(PathBuf, avipack_core::model::wireframe::MaterialWire)>,
+    pub main: Option<PlacedModel>,
+    pub additional: Vec<(PathBuf, PlacedModel)>,
+}
+
+/// One model file in the placement preview.
+#[derive(Debug, Default)]
+pub struct PlacedModel {
+    /// Every material's edges together, thinned (the wireframe).
+    pub wire: avipack_core::model::wireframe::MaterialWire,
+    /// Each material's faces (task 054: Solid and Texture), by the merged model's material name (an additional
+    /// model's clashing names renamed as the last derive did), so its base colour texture can be found.
+    pub surfaces: Vec<(String, avipack_core::model::wireframe::Surface)>,
+}
+
+impl PlacedModel {
+    /// The model's wire and faces from its file `w`, its materials renamed by `renames` (file name -> merged name).
+    pub fn new(
+        w: avipack_core::model::wireframe::Wireframe,
+        renames: Option<&std::collections::BTreeMap<String, String>>,
+    ) -> Self {
+        use avipack_core::model::wireframe::CONTEXT_EDGES;
+        let wire = w.whole(CONTEXT_EDGES);
+        let surfaces = w
+            .materials
+            .into_iter()
+            .filter(|m| !m.surface.is_empty())
+            .map(|m| {
+                let name = renames
+                    .and_then(|r| r.get(&m.name).cloned())
+                    .unwrap_or(m.name);
+                (name, m.surface)
+            })
+            .collect();
+        Self { wire, surfaces }
+    }
 }
 
 /// The kinds of messages the drawer lists; each kind is switched on its own from the drawer's bar.
@@ -866,14 +898,26 @@ impl AppState {
         {
             return Some(w.clone());
         }
-        use avipack_core::model::wireframe::{CONTEXT_EDGES, for_input};
+        use avipack_core::model::wireframe::for_input;
         let cache = storage.project_cache_dir(open.project.id());
-        let read = |p: &Path| for_input(&cache, &open.records, p).map(|w| w.whole(CONTEXT_EDGES));
+        // an additional model's material renames, as the last derive merged it
+        let renames = |p: &Path| {
+            open.derived.as_ref().and_then(|d| {
+                d.additional_models
+                    .iter()
+                    .find(|a| Path::new(&a.path) == p)
+                    .map(|a| &a.materials)
+            })
+        };
+        let read = |p: &Path, main: bool| {
+            for_input(&cache, &open.records, p)
+                .map(|w| PlacedModel::new(w, if main { None } else { renames(p) }))
+        };
         let w = Arc::new(Placement {
-            main: read(model),
+            main: read(model, true),
             additional: paths[1..]
                 .iter()
-                .filter_map(|p| read(p).map(|w| ((*p).clone(), w)))
+                .filter_map(|p| read(p, false).map(|w| ((*p).clone(), w)))
                 .collect(),
         });
         self.placement = Some((self.revision, hashes, w.clone()));
