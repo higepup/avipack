@@ -340,6 +340,7 @@ fn run() -> Result<(), Error> {
             fbx_guid,
             materials: &mats.guids,
             quest_materials: &quest_mats.guids,
+            menu_icons: &prefab::add_menu_icons(&mut pkg, &config)?,
         };
         let made = prefab::add_to_package(&mut pkg, &input)?.ok_or("no prefabs made")?;
         print_warnings("prefabs", &made.warnings);

@@ -1,9 +1,11 @@
 //! Toggles and sliders of a package (task 023; doc/mapping.md, toggles and sliders), as in the reference package:
 //!
 //! ```text
-//! Context menu      ContextMenuItemSource (the avatar's name) + ContextMenuSubmenu + RootContextMenuItem
-//!   <group>         ContextMenuItemSource + ContextMenuSubmenu (a toggle's menu, `a/b` nests; a menu with more
-//!                   buttons than `resonite.menuPageSize` is split into pages "<menu> (1/n)")
+//! Context menu      ContextMenuItemSource (`menu.top`'s label and colour, else the avatar's name) +
+//!                   ContextMenuSubmenu + RootContextMenuItem
+//!   <group>         ContextMenuItemSource + ContextMenuSubmenu (a toggle's menu, `a/b` nests; colour and order
+//!                   from `menu.submenus`; a menu with more buttons than `resonite.menuPageSize` is split into
+//!                   pages "<menu> (1/n)")
 //!     Back          first in every submenu: ContextMenuItemSource + ContextMenuSubmenu on the menu it came from
 //!     <toggle>      ContextMenuItemSource + ValueField<bool> (the state) + ButtonToggle, and
 //!                   BooleanValueDriver<colorX> + ValueCopy<bool>: the item is green while on, red while off
@@ -30,7 +32,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::bson::Value;
 use super::record::SlotId;
 use super::{Built, codes, color, warning};
-use crate::config::{AvatarConfig, Platform, ToggleAction, Variant};
+use crate::config::{AvatarConfig, MenuConfig, Platform, ToggleAction, Variant};
 use crate::derived::{DerivedData, Severity, Subject, Warning};
 use crate::targets::{ToggleRef, action_mesh};
 
@@ -264,7 +266,7 @@ pub fn resolve(
         }
         items.push(Item {
             label,
-            menu: menu_path(&t, derived),
+            menu: crate::menu::toggle_menu(&t, derived),
             kind,
             targets,
             group,
@@ -301,37 +303,6 @@ fn toggle_label(t: &ToggleRef<'_>) -> String {
         }
     }
     key.to_owned()
-}
-
-/// The submenu path: the toggle's `menu` split at `/`, else (on a shape key) the key's Blender section.
-fn menu_path(t: &ToggleRef<'_>, derived: &DerivedData) -> Vec<String> {
-    let (menu, mesh, key) = match t {
-        ToggleRef::Toggle(t) => (&t.menu, None, None),
-        ToggleRef::ShapeKey {
-            mesh, key, toggle, ..
-        } => (&toggle.menu, Some(*mesh), Some(*key)),
-        ToggleRef::Slider {
-            mesh, key, slider, ..
-        } => (&slider.menu, Some(*mesh), Some(*key)),
-    };
-    let menu = if menu.trim().is_empty() {
-        let section = derived.model.as_ref().and_then(|m| {
-            let mesh = m.meshes.iter().find(|x| Some(x.name.as_str()) == mesh)?;
-            let k = mesh
-                .shape_keys
-                .iter()
-                .find(|k| Some(k.name.as_str()) == key)?;
-            k.section.clone()
-        });
-        section.unwrap_or_default()
-    } else {
-        menu.clone()
-    };
-    menu.split('/')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .collect()
 }
 
 /// The meshes of a package as derived (for the UI): the exported meshes and clones minus what the variant (and
@@ -427,38 +398,86 @@ const ON_COLOR: [f32; 4] = [0.2, 0.8, 0.3, 1.0];
 const BACK_COLOR: [f32; 4] = [1.0, 0.5, 0.0, 1.0];
 pub const BACK_LABEL: &str = "Back";
 
-/// A menu entry: an item (index into the items) or a submenu.
+/// A menu entry: an item (index into the items) or a submenu (its button's label and colour, its entries).
 enum Entry {
     Item(usize),
-    Menu(String, Vec<Entry>),
+    Menu(String, [f32; 4], Vec<Entry>),
 }
 
-/// The menu tree of `items`, entries in first-use order.
-fn menu_tree(items: &[Item]) -> Vec<Entry> {
-    let mut root = Vec::new();
-    for (i, it) in items.iter().enumerate() {
-        let mut list = &mut root;
-        for name in &it.menu {
-            let pos = list
-                .iter()
-                .position(|e| matches!(e, Entry::Menu(n, _) if n == name))
-                .unwrap_or_else(|| {
-                    list.push(Entry::Menu(name.clone(), Vec::new()));
-                    list.len() - 1
-                });
-            let Entry::Menu(_, children) = &mut list[pos] else {
-                unreachable!()
-            };
-            list = children;
-        }
-        list.push(Entry::Item(i));
+/// A menu colour from the config (`#rrggbb`), else `default`.
+fn menu_color(color: &str, default: [f32; 4]) -> [f32; 4] {
+    crate::config::parse_rgb(color).map_or(default, |[r, g, b]| {
+        [
+            f32::from(r) / 255.0,
+            f32::from(g) / 255.0,
+            f32::from(b) / 255.0,
+            1.0,
+        ]
+    })
+}
+
+/// The menu tree of `items`. In every menu the submenus `menu.submenus` lists come first, in its order, then the
+/// other submenus and the items in first-use order; a submenu takes its colour from its entry there.
+fn menu_tree(items: &[Item], menu: &MenuConfig) -> Vec<Entry> {
+    /// A menu while it is built: its own path, its entries (submenus by their index in `menus`).
+    enum Raw {
+        Item(usize),
+        Menu(usize),
     }
-    root
+    let mut menus: Vec<(Vec<String>, Vec<Raw>)> = vec![(Vec::new(), Vec::new())];
+    for (i, it) in items.iter().enumerate() {
+        let mut at = 0;
+        for n in 1..=it.menu.len() {
+            let path = &it.menu[..n];
+            at = match menus.iter().position(|(p, _)| p.as_slice() == path) {
+                Some(m) => m,
+                None => {
+                    menus.push((path.to_vec(), Vec::new()));
+                    let m = menus.len() - 1;
+                    menus[at].1.push(Raw::Menu(m));
+                    m
+                }
+            };
+        }
+        menus[at].1.push(Raw::Item(i));
+    }
+    fn build(menus: &mut Vec<(Vec<String>, Vec<Raw>)>, at: usize, menu: &MenuConfig) -> Vec<Entry> {
+        let raw = std::mem::take(&mut menus[at].1);
+        let paths: Vec<Vec<String>> = raw
+            .iter()
+            .map(|r| match r {
+                Raw::Menu(m) => menus[*m].0.clone(),
+                Raw::Item(_) => Vec::new(),
+            })
+            .collect();
+        // items sort with the unlisted submenus (an empty path is never listed)
+        let order = crate::menu::submenu_order(menu, &paths);
+        order
+            .into_iter()
+            .map(|k| match raw[k] {
+                Raw::Item(i) => Entry::Item(i),
+                Raw::Menu(m) => {
+                    let path = menus[m].0.clone();
+                    let color = crate::menu::submenu(menu, &path)
+                        .map_or(ROOT_COLOR, |(_, s)| menu_color(&s.color, ROOT_COLOR));
+                    let name = path.last().cloned().unwrap_or_default();
+                    Entry::Menu(name, color, build(menus, m, menu))
+                }
+            })
+            .collect()
+    }
+    build(&mut menus, 0, menu)
 }
 
-/// Splits a list that doesn't fit `fits` buttons into pages "<label> (k/n)", each a submenu of `page` entries
-/// (its back button takes the rest of the page), again as long as the pages don't fit.
-fn paged(entries: Vec<Entry>, label: &str, fits: usize, page: usize) -> Vec<Entry> {
+/// Splits a list that doesn't fit `fits` buttons into pages "<label> (k/n)" (in the menu's colour), each a
+/// submenu of `page` entries (its back button takes the rest of the page), again as long as the pages don't fit.
+fn paged(
+    entries: Vec<Entry>,
+    label: &str,
+    color: [f32; 4],
+    fits: usize,
+    page: usize,
+) -> Vec<Entry> {
     if entries.len() <= fits {
         return entries;
     }
@@ -473,9 +492,9 @@ fn paged(entries: Vec<Entry>, label: &str, fits: usize, page: usize) -> Vec<Entr
     let pages = pages
         .into_iter()
         .enumerate()
-        .map(|(k, p)| Entry::Menu(format!("{label} ({}/{n})", k + 1), p))
+        .map(|(k, p)| Entry::Menu(format!("{label} ({}/{n})", k + 1), color, p))
         .collect();
-    paged(pages, label, fits, page)
+    paged(pages, label, color, fits, page)
 }
 
 /// What [`emit`] lays out the menu with.
@@ -489,11 +508,13 @@ struct MenuLayout<'a> {
 
 /// Makes the menu slots under `parent`: a back button to `back` first (in a submenu), then submenus and item
 /// slots in order; records each item's slot.
+#[allow(clippy::too_many_arguments)]
 fn emit(
     tree: &mut super::record::Tree,
     parent: SlotId,
     entries: Vec<Entry>,
     label: &str,
+    color: [f32; 4],
     back: Option<SlotId>,
     layout: &mut MenuLayout<'_>,
 ) {
@@ -505,25 +526,75 @@ fn emit(
         submenu_of(tree, s, &target);
     }
     let fits = if back.is_some() { size - 1 } else { size };
-    for e in paged(entries, label, fits, size - 1) {
+    for e in paged(entries, label, color, fits, size - 1) {
         match e {
             Entry::Item(i) => {
                 let s = tree.add_slot(parent, &layout.items[i].label);
                 layout.slots.insert(i, s);
             }
-            Entry::Menu(name, children) => {
+            Entry::Menu(name, color, children) => {
                 let s = tree.add_slot(parent, &name);
-                menu_source(tree, s, &name, ROOT_COLOR);
+                menu_source(tree, s, &name, color);
                 submenu(tree, s);
-                emit(tree, s, children, &name, Some(parent), layout);
+                emit(tree, s, children, &name, color, Some(parent), layout);
             }
         }
     }
 }
 
+/// What the menu looks like: the top menu's name and colour, the submenus' colours and order
+/// (doc/mapping.md, menus).
+pub struct MenuStyle<'a> {
+    /// The top menu's button label ([`crate::menu::top_label`]).
+    pub label: String,
+    pub menu: &'a MenuConfig,
+    /// Most buttons one menu shows, its back button included (`resonite.menuPageSize`).
+    pub page_size: usize,
+}
+
+impl<'a> MenuStyle<'a> {
+    pub fn of(config: &'a AvatarConfig) -> Self {
+        MenuStyle {
+            label: crate::menu::top_label(config),
+            menu: &config.menu,
+            page_size: config.resonite.page_size(),
+        }
+    }
+}
+
+/// The Resonite warning about menu icons, when the menu of `items` would show one: icons are not built yet (no
+/// sprite type in the reference package, doc/mapping.md, menus).
+pub fn icon_warning(items: &[Item], style: &MenuStyle<'_>) -> Option<Warning> {
+    if items.is_empty() {
+        return None;
+    }
+    let mut menus = Vec::new();
+    if !style.menu.top.icon.trim().is_empty() {
+        menus.push(style.label.clone());
+    }
+    for s in &style.menu.submenus {
+        let path = crate::menu::split_path(&s.path);
+        if !s.icon.trim().is_empty()
+            && !path.is_empty()
+            && items.iter().any(|it| it.menu.starts_with(&path))
+        {
+            menus.push(path.join("/"));
+        }
+    }
+    if menus.is_empty() {
+        return None;
+    }
+    Some(warning(
+        Severity::Info,
+        codes::MENU_ICON,
+        &[("menus", &menus.join(", "))],
+        None,
+    ))
+}
+
 /// Adds the menu and the drivers of `items` to a built package; nothing when there are no items. Every material
 /// a swap shows must be in `built.materials`.
-pub fn add(built: &mut Built, items: &[Item], menu_label: &str, page_size: usize) {
+pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
     if items.is_empty() {
         return;
     }
@@ -588,7 +659,8 @@ pub fn add(built: &mut Built, items: &[Item], menu_label: &str, page_size: usize
     let tree = &mut built.builder.tree;
     let root = tree.root();
     let menu = tree.add_slot(root, "Context menu");
-    let source = menu_source(tree, menu, menu_label, ROOT_COLOR).id;
+    let top_color = menu_color(&style.menu.top.color, ROOT_COLOR);
+    let source = menu_source(tree, menu, &style.label, top_color).id;
     submenu(tree, menu);
     {
         let mut c = tree.component(menu, "RootContextMenuItem");
@@ -601,11 +673,19 @@ pub fn add(built: &mut Built, items: &[Item], menu_label: &str, page_size: usize
     }
     let logic = tree.add_slot(root, "Toggle logic");
     let mut layout = MenuLayout {
-        size: page_size.max(3),
+        size: style.page_size.max(3),
         items,
         slots: BTreeMap::new(),
     };
-    emit(tree, menu, menu_tree(items), menu_label, None, &mut layout);
+    emit(
+        tree,
+        menu,
+        menu_tree(items, style.menu),
+        &style.label,
+        top_color,
+        None,
+        &mut layout,
+    );
     let item_slots = layout.slots;
 
     // exclusive groups: the group's index field, each member's index in it
@@ -867,9 +947,21 @@ mod tests {
             .iter()
             .map(|e| match e {
                 Entry::Item(i) => i.to_string(),
-                Entry::Menu(n, c) => format!("{n}[{}]", shape(c).join(",")),
+                Entry::Menu(n, _, c) => format!("{n}[{}]", shape(c).join(",")),
             })
             .collect()
+    }
+
+    fn tree(items: &[Item]) -> Vec<Entry> {
+        menu_tree(items, &MenuConfig::default())
+    }
+
+    fn sub(path: &str, color: &str) -> crate::config::Submenu {
+        crate::config::Submenu {
+            path: path.to_owned(),
+            icon: String::new(),
+            color: color.to_owned(),
+        }
     }
 
     #[test]
@@ -880,14 +972,63 @@ mod tests {
             item("c", &["X", "Y"]),
             item("d", &["X"]),
         ];
-        assert_eq!(shape(&menu_tree(&items)), ["X[0,Y[2],3]", "1"]);
+        assert_eq!(shape(&tree(&items)), ["X[0,Y[2],3]", "1"]);
+    }
+
+    #[test]
+    fn listed_submenus_come_first_in_their_order_with_their_colour() {
+        let items = [
+            item("a", &["appearance", "hair"]),
+            item("b", &[]),
+            item("c", &["clothes"]),
+            item("d", &["appearance", "accessories"]),
+            item("e", &["appearance"]),
+        ];
+        let menu = MenuConfig {
+            submenus: vec![
+                sub("clothes", "#ff0000"),
+                sub("unused", ""),
+                sub(" appearance / accessories ", "00ff00"),
+            ],
+            ..MenuConfig::default()
+        };
+        let t = menu_tree(&items, &menu);
+        // listed first (clothes), then the rest in first-use order; inside appearance the listed accessories
+        // first, then hair and the item; the unused submenu builds nothing
+        assert_eq!(
+            shape(&t),
+            ["clothes[2]", "appearance[accessories[3],hair[0],4]", "1"]
+        );
+        let Entry::Menu(_, red, _) = &t[0] else {
+            panic!()
+        };
+        assert_eq!(*red, [1.0, 0.0, 0.0, 1.0]);
+        let Entry::Menu(_, default, children) = &t[1] else {
+            panic!()
+        };
+        assert_eq!(*default, ROOT_COLOR);
+        assert!(
+            matches!(&children[0], Entry::Menu(n, c, _) if n == "accessories" && *c == [0.0, 1.0, 0.0, 1.0])
+        );
+    }
+
+    #[test]
+    fn pages_keep_the_menu_colour() {
+        let items: Vec<Item> = (0..10).map(|i| item(&i.to_string(), &[])).collect();
+        let red = [1.0, 0.0, 0.0, 1.0];
+        let pages = paged(tree(&items), "A", red, 8, 7);
+        assert!(
+            pages
+                .iter()
+                .all(|p| matches!(p, Entry::Menu(_, c, _) if *c == red))
+        );
     }
 
     #[test]
     fn long_menus_are_split_into_pages() {
         // 8 buttons per menu: the top level shows 8, a page 7 and its back button
         let items: Vec<Item> = (0..20).map(|i| item(&i.to_string(), &[])).collect();
-        let pages = paged(menu_tree(&items), "Avatar", 8, 7);
+        let pages = paged(tree(&items), "Avatar", ROOT_COLOR, 8, 7);
         assert_eq!(
             shape(&pages),
             [
@@ -896,13 +1037,13 @@ mod tests {
                 "Avatar (3/3)[14,15,16,17,18,19]"
             ]
         );
-        assert_eq!(paged(menu_tree(&items[..8]), "A", 8, 7).len(), 8);
+        assert_eq!(paged(tree(&items[..8]), "A", ROOT_COLOR, 8, 7).len(), 8);
         // inside a submenu only 7 fit next to the back button
-        assert_eq!(paged(menu_tree(&items[..8]), "A", 7, 7).len(), 2);
+        assert_eq!(paged(tree(&items[..8]), "A", ROOT_COLOR, 7, 7).len(), 2);
         // more pages than fit: the pages are paged again
         let many: Vec<Item> = (0..80).map(|i| item(&i.to_string(), &[])).collect();
-        let top = paged(menu_tree(&many), "A", 8, 7);
+        let top = paged(tree(&many), "A", ROOT_COLOR, 8, 7);
         assert_eq!(top.len(), 2);
-        assert!(matches!(&top[0], Entry::Menu(n, c) if n == "A (1/2)" && c.len() == 7));
+        assert!(matches!(&top[0], Entry::Menu(n, _, c) if n == "A (1/2)" && c.len() == 7));
     }
 }

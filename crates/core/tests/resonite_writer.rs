@@ -1500,3 +1500,92 @@ fn an_additional_models_mesh_is_written_like_the_main_models() {
     let tree = Tree::of(&read_package(&b[0]));
     assert!(tree.paths().iter().any(|p| p.ends_with("/Model/Hat")));
 }
+
+/// Task 056: the top menu's label and colour, the submenus' colours and order; icons are left out with a warning.
+#[test]
+fn the_menu_takes_its_look_from_the_config() {
+    use avipack_core::config::{MenuLook, Submenu};
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, warnings) = write_full_with(dir.path(), |c| {
+        c.menu.top = MenuLook {
+            label: "Outfits".into(),
+            icon: "top.png".into(),
+            color: "#ff0000".into(),
+        };
+        let sub = |path: &str, color: &str| Submenu {
+            path: path.into(),
+            icon: String::new(),
+            color: color.into(),
+        };
+        c.menu.submenus = vec![
+            sub("Face", "#00ff00"),
+            sub("Clothes/Head", "0000ff"),
+            sub("Empty", "#ffffff"),
+        ];
+    });
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let menu = "Test Avatar/Context menu";
+    let rgb = |path: &str| {
+        let c = component(&tree.slot(path), &tree.types, "ContextMenuItemSource")
+            .at("Color")
+            .data()
+            .arr()[..3]
+            .to_vec();
+        f64s(&Bson::Array(c))
+    };
+    assert_eq!(
+        component(&tree.slot(menu), &tree.types, "ContextMenuItemSource")
+            .at("Label")
+            .data()
+            .str(),
+        "Outfits"
+    );
+    assert_eq!(rgb(menu), [1.0, 0.0, 0.0]);
+    // the listed Face first, then Clothes and the Sparse slider as first used; nothing for the unused submenu
+    let names: Vec<String> = tree
+        .slot(menu)
+        .at("Children")
+        .arr()
+        .iter()
+        .map(|c| c.at("Name").data().str().to_owned())
+        .collect();
+    assert_eq!(names, ["Face", "Clothes", "Sparse"]);
+    assert_eq!(rgb(&format!("{menu}/Face")), [0.0, 1.0, 0.0]);
+    assert_eq!(rgb(&format!("{menu}/Clothes/Head")), [0.0, 0.0, 1.0]);
+    // a submenu without a look keeps the default colour
+    assert!((rgb(&format!("{menu}/Clothes"))[2] - 0.9).abs() < 1e-6);
+    // nested paths: the hat sits in Clothes/Head
+    assert!(tree.paths().contains(&format!("{menu}/Clothes/Head/Hat")));
+    assert!(warnings.contains(&writer::codes::MENU_ICON.to_owned()));
+
+    // without a look: the avatar's name, no icon warning
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, warnings) = write_full(dir.path());
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    assert_eq!(
+        component(&tree.slot(menu), &tree.types, "ContextMenuItemSource")
+            .at("Label")
+            .data()
+            .str(),
+        "Test Avatar"
+    );
+    assert!(!warnings.contains(&writer::codes::MENU_ICON.to_owned()));
+}
+
+/// A shape key toggle moved to the top level stores `menu: "/"`: no Blender section, no empty submenu.
+#[test]
+fn a_slash_menu_puts_a_shape_key_toggle_at_the_top() {
+    use avipack_core::config::ShapeKeyPurpose;
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full_with(dir.path(), |c| {
+        let ShapeKeyPurpose::Toggle(t) = &mut c.shape_keys[0].purpose else {
+            panic!("Smile is a toggle")
+        };
+        t.menu = "/".into();
+    });
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let menu = "Test Avatar/Context menu";
+    let paths = tree.paths();
+    assert!(paths.contains(&format!("{menu}/Smile")));
+    assert!(!paths.iter().any(|p| p.starts_with(&format!("{menu}/Face"))));
+}

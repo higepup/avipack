@@ -65,7 +65,23 @@ pub(crate) enum Data {
     PhysBone(PhysBone),
     Collider(Collider),
     Toggle(VrcToggle),
+    Menu(MenuFeature),
 }
+
+/// A VRCFury feature that changes the menu VRCFury built from the toggles (applied after them, at
+/// `FeatureOrder.MoveMenuItems` / `FinalizeMenu`; paths match menu names with rich text tags ignored).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum MenuFeature {
+    /// `SetIcon` (Override Menu Icon): the icon of the menu button at `path`.
+    SetIcon { path: String, texture: UnityGuid },
+    /// `MoveMenuItem`: renames (moves) the button at `from` to `to` (a colour as rich text).
+    Move { from: String, to: String },
+    /// `ReorderMenuItem`: puts the button at `path` at `position` in its menu.
+    Reorder { path: String, position: i32 },
+}
+
+/// The fileID of a texture's `Texture2D` in its asset.
+pub(crate) const TEXTURE_FILE_ID: i64 = 2800000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Descriptor {
@@ -100,6 +116,8 @@ pub(crate) struct Collider {
 pub(crate) struct VrcToggle {
     /// Menu path.
     pub name: String,
+    /// The submenu path below the top menu (not written; the menu features are made from it).
+    pub menu: Vec<String>,
     pub saved: bool,
     pub slider: bool,
     pub default_on: bool,
@@ -142,7 +160,7 @@ impl Component {
             Data::Descriptor(_) => DESCRIPTOR_SCRIPT,
             Data::PhysBone(_) => PHYSBONE_SCRIPT,
             Data::Collider(_) => COLLIDER_SCRIPT,
-            Data::Toggle(_) => VRCFURY_SCRIPT,
+            Data::Toggle(_) | Data::Menu(_) => VRCFURY_SCRIPT,
         }
     }
 
@@ -154,7 +172,42 @@ impl Component {
             Data::PhysBone(p) => physbone(p, r),
             Data::Collider(c) => collider(c),
             Data::Toggle(t) => toggle(t, r, rid),
+            Data::Menu(m) => menu_feature(m, rid),
         }
+    }
+}
+
+/// The start of a VRCFury component holding one feature (`content`), up to its `data:` line.
+fn vrcfury_header(rid: i64, class: &str) -> String {
+    format!(
+        "  version: 3\n  unityVersion: {SCRIPT_UNITY_VERSION}\n  vrcfuryVersion: {VRCFURY_VERSION}\n  \
+         somethingIsBroken: 0\n  config:\n    features: []\n  content:\n    rid: {rid}\n  references:\n    \
+         version: 2\n    RefIds:\n    - rid: {rid}\n      type: {{class: {class}, ns: VF.Model.Feature, asm: VRCFury}}\n      \
+         data:\n"
+    )
+}
+
+/// A menu feature; `version` the feature's latest (`GetLatestVersion` in VRCFury 1.1526.0: SetIcon 1,
+/// MoveMenuItem 3, ReorderMenuItem 0), so VRCFury upgrades nothing.
+fn menu_feature(m: &MenuFeature, rid: i64) -> String {
+    match m {
+        MenuFeature::SetIcon { path, texture } => format!(
+            "{}        version: 1\n        path: {}\n        icon:\n          version: 1\n          fileID: 0\n          \
+             guid: \n          id: \n          objRef: {{fileID: {TEXTURE_FILE_ID}, guid: {texture}, type: 3}}\n",
+            vrcfury_header(rid, "SetIcon"),
+            yaml_str(path)
+        ),
+        MenuFeature::Move { from, to } => format!(
+            "{}        version: 3\n        fromPath: {}\n        toPath: {}\n",
+            vrcfury_header(rid, "MoveMenuItem"),
+            yaml_str(from),
+            yaml_str(to)
+        ),
+        MenuFeature::Reorder { path, position } => format!(
+            "{}        version: 0\n        path: {}\n        position: {position}\n",
+            vrcfury_header(rid, "ReorderMenuItem"),
+            yaml_str(path)
+        ),
     }
 }
 

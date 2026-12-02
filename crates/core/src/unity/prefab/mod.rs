@@ -5,7 +5,9 @@
 //! - **Base** (`<avatar>.prefab`): a prefab variant of the FBX. It adds the Avatar Descriptor (visemes and
 //!   eyelids from the config's shape key purposes, eye look and view position from `rules::avatar_setup`), one
 //!   PhysBone per chain, one collider per collider, and one VRCFury component per toggle or slider built for
-//!   Unity (`targets`), all as added components on stand-ins of the FBX's objects. Its modifications set the
+//!   Unity (`targets`) plus VRCFury menu features for the menu's look (task 056: a top menu every toggle goes in,
+//!   icons, colours, submenu order; doc/mapping.md, menus), all as added components on stand-ins of the FBX's
+//!   objects. Its modifications set the
 //!   Poiyomi material of every renderer slot, the rest state of the meshes and the blendshape rest weights.
 //! - **Variants** (`<avatar> <variant>.prefab`): prefab variants of the Base. What the variant removes (and what
 //!   left-out toggles remove there) is in `m_RemovedGameObjects`; a kept clone whose source is removed takes the
@@ -47,7 +49,7 @@ use crate::unity::model_ids::{FbxObjects, class, unity_names};
 use crate::unity::poiyomi::MATERIAL_FILE_ID;
 use crate::unity::{AvatarPackage, Meta, PackageError, UnityGuid};
 
-use components::{Action, Collider, Component, Data, Descriptor, PhysBone, VrcToggle};
+use components::{Action, Collider, Component, Data, Descriptor, MenuFeature, PhysBone, VrcToggle};
 pub use components::{
     COLLIDER_SCRIPT, DESCRIPTOR_SCRIPT, PHYSBONE_SCRIPT, SCRIPT_UNITY_VERSION, Script,
     VRCFURY_SCRIPT, VRCFURY_VERSION,
@@ -84,6 +86,9 @@ pub struct Input<'a> {
     pub materials: &'a BTreeMap<String, UnityGuid>,
     /// Material name -> its Quest version's GUID (`quest::QuestMaterials::guids`); empty without Quest variants.
     pub quest_materials: &'a BTreeMap<String, UnityGuid>,
+    /// Menu icon file (as `menu` names it) -> its texture's GUID ([`add_menu_icons`]); an icon not in it is left
+    /// out.
+    pub menu_icons: &'a BTreeMap<String, UnityGuid>,
 }
 
 /// Warning codes (`locales/en/unity.ftl`).
@@ -166,6 +171,38 @@ pub fn prefabs(input: &Input<'_>, base_guid: UnityGuid) -> Option<Prefabs> {
     })
 }
 
+/// The folder of the menu icons in the avatar folder.
+pub const MENU_ICONS_FOLDER: &str = "Menu icons";
+
+/// Adds the menu icons `menu` names to `pkg` as textures (`Menu icons/<file name>.png`, read and scaled by
+/// [`crate::menu::read_icons`]; one that can't be read is left out, `menu::check` warns about it) and returns
+/// icon file -> texture GUID, for [`Input::menu_icons`]. Only when Unity is a target.
+pub fn add_menu_icons(
+    pkg: &mut AvatarPackage,
+    config: &AvatarConfig,
+) -> Result<BTreeMap<String, UnityGuid>, PackageError> {
+    let mut out = BTreeMap::new();
+    if !config.targets.has(Platform::Unity) {
+        return Ok(out);
+    }
+    let mut taken = BTreeSet::new();
+    for (file, icon) in crate::menu::read_icons(&config.menu) {
+        let stem = std::path::Path::new(&file)
+            .file_stem()
+            .map(|s| fsutil::safe_file_name(&s.to_string_lossy()))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Icon".to_owned());
+        let name = unique_name(&stem, &mut taken);
+        let guid = pkg.add_asset(
+            &format!("{MENU_ICONS_FOLDER}/{name}.png"),
+            icon.png,
+            crate::unity::meta::menu_icon_meta(config),
+        )?;
+        out.insert(file, guid);
+    }
+    Ok(out)
+}
+
 /// Adds the prefabs to `pkg` (next to the FBX and materials the input names). `None` when [`prefabs`] makes none.
 pub fn add_to_package(
     pkg: &mut AvatarPackage,
@@ -244,6 +281,7 @@ struct Cx<'a> {
     fbx_guid: UnityGuid,
     materials: &'a BTreeMap<String, UnityGuid>,
     quest_materials: &'a BTreeMap<String, UnityGuid>,
+    menu_icons: &'a BTreeMap<String, UnityGuid>,
     /// Meshes and clones in the FBX, in export order, with the derived mesh (a clone's source).
     meshes: Vec<(String, &'a Mesh)>,
     clones: BTreeMap<&'a str, &'a MeshClone>,
@@ -305,6 +343,7 @@ impl<'a> Cx<'a> {
             fbx_guid: input.fbx_guid,
             materials: input.materials,
             quest_materials: input.quest_materials,
+            menu_icons: input.menu_icons,
             meshes,
             clones: config.clones.iter().map(|c| (c.name.as_str(), c)).collect(),
             tiles,
@@ -563,6 +602,14 @@ impl<'a> Cx<'a> {
                 data: Data::Toggle(toggle),
             });
         }
+        let menus: Vec<Vec<String>> = components
+            .iter()
+            .filter_map(|c| match &c.data {
+                Data::Toggle(t) => Some(t.menu.clone()),
+                _ => None,
+            })
+            .collect();
+        components.extend(self.menu_features(&menus));
         State {
             present,
             removed,
@@ -757,13 +804,13 @@ impl<'a> Cx<'a> {
                 .starts_on(t, variant, Platform::Unity)
                 .unwrap_or(default_on)
         };
-        let name = if menu.is_empty() {
-            label
-        } else {
-            format!("{menu}/{label}")
-        };
+        let menu = crate::menu::split_path(&menu);
+        let mut path: Vec<String> = self.top_menu().into_iter().collect();
+        path.extend(menu.iter().cloned());
+        path.push(label);
         VrcToggle {
-            name,
+            name: path.join("/"),
+            menu,
             saved,
             slider,
             default_on,
@@ -773,7 +820,135 @@ impl<'a> Cx<'a> {
         }
     }
 
-    /// A shape key toggle's menu: the one set, else the key's Blender section.
+    /// The submenu every toggle goes in when the top menu has a look (VRChat's root menu has no name, icon or
+    /// colour of its own): the top menu's name, `/` escaped for VRCFury. `None` without a look.
+    fn top_menu(&self) -> Option<String> {
+        (!self.config.menu.top.is_empty())
+            .then(|| crate::menu::top_label(self.config).replace('/', "\\/"))
+    }
+
+    /// The VRCFury menu features for the menus the toggles of a prefab use (`menus`: each toggle's submenu path,
+    /// in component order): the icons (`SetIcon`), the colours as a rich text rename (`MoveMenuItem` to
+    /// `<color=#rrggbb>name<\/color>`, innermost first) and the order of the submenus `menu.submenus` lists
+    /// (`ReorderMenuItem`, positions 0.. in their menu). A submenu no toggle uses gets nothing.
+    fn menu_features(&self, menus: &[Vec<String>]) -> Vec<Component> {
+        let menu = &self.config.menu;
+        let top = self.top_menu();
+        let mut out = Vec::new();
+        if menus.is_empty() {
+            return out;
+        }
+        let full = |p: &[String]| -> String {
+            top.iter()
+                .cloned()
+                .chain(p.iter().cloned())
+                .collect::<Vec<_>>()
+                .join("/")
+        };
+        // every submenu in use, parents first, in first-use order
+        let mut used: Vec<Vec<String>> = Vec::new();
+        for m in menus {
+            for n in 1..=m.len() {
+                if !used.iter().any(|u| u.as_slice() == &m[..n]) {
+                    used.push(m[..n].to_vec());
+                }
+            }
+        }
+        let mut push = |key: String, feature: MenuFeature| {
+            out.push(Component {
+                key: format!("menu\0{key}"),
+                owner: Obj::Root,
+                data: Data::Menu(feature),
+            });
+        };
+        let colored =
+            |name: &str, rgb: [u8; 3]| format!("<color={}>{name}<\\/color>", crate::menu::hex(rgb));
+        // icons
+        if let Some(top) = &top
+            && let Some(guid) = self.menu_icons.get(&menu.top.icon)
+        {
+            push(
+                format!("icon\0{top}"),
+                MenuFeature::SetIcon {
+                    path: top.clone(),
+                    texture: *guid,
+                },
+            );
+        }
+        for p in &used {
+            if let Some((_, s)) = crate::menu::submenu(menu, p)
+                && let Some(guid) = self.menu_icons.get(&s.icon)
+            {
+                push(
+                    format!("icon\0{}", full(p)),
+                    MenuFeature::SetIcon {
+                        path: full(p),
+                        texture: *guid,
+                    },
+                );
+            }
+        }
+        // order of the listed submenus, per menu
+        let mut parents: Vec<&[String]> = Vec::new();
+        for p in &used {
+            let parent = &p[..p.len() - 1];
+            if !parents.contains(&parent) {
+                parents.push(parent);
+            }
+        }
+        for parent in parents {
+            let mut listed: Vec<(usize, &Vec<String>)> = used
+                .iter()
+                .filter(|p| &p[..p.len() - 1] == parent)
+                .filter_map(|p| Some((crate::menu::submenu(menu, p)?.0, p)))
+                .collect();
+            listed.sort_by_key(|(i, _)| *i);
+            for (position, (_, p)) in listed.into_iter().enumerate() {
+                push(
+                    format!("order\0{}", full(p)),
+                    MenuFeature::Reorder {
+                        path: full(p),
+                        position: position as i32,
+                    },
+                );
+            }
+        }
+        // colours, innermost first, the top menu last
+        let mut deepest = used.clone();
+        deepest.sort_by_key(|p| std::cmp::Reverse(p.len()));
+        for p in &deepest {
+            if let Some((_, s)) = crate::menu::submenu(menu, p)
+                && let Some(rgb) = s.rgb()
+            {
+                let name = &p[p.len() - 1];
+                let mut to: Vec<String> = top.iter().cloned().collect();
+                to.extend(p[..p.len() - 1].iter().cloned());
+                to.push(colored(name, rgb));
+                push(
+                    format!("color\0{}", full(p)),
+                    MenuFeature::Move {
+                        from: full(p),
+                        to: to.join("/"),
+                    },
+                );
+            }
+        }
+        if let Some(top) = &top
+            && let Some(rgb) = menu.top.rgb()
+        {
+            push(
+                format!("color\0{top}"),
+                MenuFeature::Move {
+                    from: top.clone(),
+                    to: colored(top, rgb),
+                },
+            );
+        }
+        out
+    }
+
+    /// A shape key toggle's menu: the one set, else the key's Blender section. `/` (moved to the top level in
+    /// the editor) is set, so no section; its empty parts are dropped by `menu::split_path`.
     fn menu(&self, menu: &str, mesh: &str, key: &str) -> String {
         if !menu.is_empty() {
             return menu.to_owned();

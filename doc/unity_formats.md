@@ -128,7 +128,8 @@ Code: `avipack_core::unity::prefab` (`prefabs`, `add_to_package`; component YAML
 - PhysBone: the chain's values, ignored bones, its colliders; `allowCollision` 1 with self collision, else 2 with
   `allowSelf: 0`; a chain root without children gets `endpointPosition (0, 0.1, 0)` (its length is not known);
   curves empty, the rest the component's defaults
-- VRCFury: one component per toggle / slider built for Unity, menu path `<menu>/<label>` (a shape key toggle's menu
+- VRCFury: one component per toggle / slider built for Unity, menu path `<menu>/<label>` (with a top menu look,
+  `<top>/<menu>/<label>`, and menu features for icons, colours and order: mapping.md, menus; a shape key toggle's menu
   is its Blender section, its label the key without `_on` / `_off` / `_toggle`); actions `ObjectToggleAction`
   (mode 0 turn on / 1 turn off), `BlendShapeAction` on the one renderer, `MaterialAction` (`mat` is a GUID wrapper:
   `version: 1`, `objRef`, the rest empty), and for UV tile discard a `MaterialPropertyAction` (`version: 2`, Float,
@@ -206,6 +207,19 @@ numbers. `Toggle` `data`: `version: 3`, `name` (the menu path, `Clothes/Hat`), `
 turn on) and `BlendShapeAction` (`version: 0`, `blendShape` name, `blendShapeValue: 100`, `renderer`,
 `allRenderers: 0`); both have `desktopActive`, `androidActive`, `localOnly`, `remoteOnly` 0. A slider is a toggle
 with `slider: 1`. VRCFury upgrades older `version`s on load; writing the current ones avoids that.
+
+**VRCFury menu features** (task 056, mapping.md, menus): one component per feature on the root, the same header as a
+toggle with `type: {class: <Feature>, ns: VF.Model.Feature, asm: VRCFury}`. Fields from VRCFury 1.1526.0's sources
+(`Runtime/Model/Feature/*.cs`; `version` is the feature's `GetLatestVersion`, -1 would also mean "latest"); not in
+the reference avatar and not checked in Unity yet:
+- `SetIcon` (`version: 1`): `path` (menu path, VRCFury's `/` split with `\/` for a literal slash), `icon` a
+  `GuidTexture2d` like `MaterialAction`'s `mat`: `version: 1`, `fileID: 0`, `guid:`, `id:` empty, `objRef: {fileID:
+  2800000, guid: <texture>, type: 3}`
+- `MoveMenuItem` (`version: 3`): `fromPath`, `toPath`
+- `ReorderMenuItem` (`version: 0`): `path`, `position` (index in its menu; negative counts from the end)
+
+The menu icons are PNG textures under `Menu icons/` in the avatar folder (`prefab::add_menu_icons`, importer:
+`meta::menu_icon_meta`).
 
 How the reference was built (dev only, `test/unity2022/Editor/AvipackReference.cs`): VRChat and VRCFury types are
 not compiled against (VRChat's DLLs and VRCFury's `VRCFury` / `com.vrcfury.api` assemblies are not auto-referenced),
