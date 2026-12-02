@@ -218,6 +218,7 @@ fn for_model_reads_main_and_additional_files() {
             meshes: Default::default(),
             materials: BTreeMap::from([("Body".to_owned(), "Body_hat".to_owned())]),
             bones: Default::default(),
+            humanoid_bones: Default::default(),
             added_bones: vec![],
         }],
         ..Default::default()
