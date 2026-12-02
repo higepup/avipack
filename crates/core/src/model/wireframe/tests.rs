@@ -22,11 +22,68 @@ fn cube(name: &str, offset: f32) -> MaterialWire {
             }
         }
     }
+    // the bottom face as two triangles with UVs
+    let surface = Surface {
+        positions: vec![
+            [offset, 0.0, 0.0],
+            [offset + 1.0, 0.0, 0.0],
+            [offset + 1.0, 1.0, 0.0],
+            [offset, 1.0, 0.0],
+        ],
+        uvs: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+        triangles: vec![[0, 1, 2], [0, 2, 3]],
+    };
     MaterialWire {
         name: name.into(),
         positions,
         edges,
+        surface,
     }
+}
+
+#[test]
+fn version_1_files_read_without_surfaces_and_are_not_current() {
+    let dir = tempfile::tempdir().unwrap();
+    // version 1: the same bytes without the surface part
+    let mut w = sample();
+    for m in &mut w.materials {
+        m.surface = Surface::default();
+    }
+    let mut old = Vec::new();
+    old.extend_from_slice(MAGIC);
+    old.extend_from_slice(&1u32.to_le_bytes());
+    old.extend_from_slice(&(w.materials.len() as u32).to_le_bytes());
+    for m in &w.materials {
+        old.extend_from_slice(&(m.name.len() as u32).to_le_bytes());
+        old.extend_from_slice(m.name.as_bytes());
+        old.extend_from_slice(&(m.positions.len() as u32).to_le_bytes());
+        old.extend_from_slice(&(m.edges.len() as u32).to_le_bytes());
+        for c in m.positions.iter().flatten() {
+            old.extend_from_slice(&c.to_le_bytes());
+        }
+        for i in m.edges.iter().flatten() {
+            old.extend_from_slice(&i.to_le_bytes());
+        }
+    }
+    assert_eq!(parse(&old).unwrap(), w);
+    let path = dir.path().join("old.wire");
+    std::fs::write(&path, &old).unwrap();
+    assert!(!is_current(&path));
+    write(&path, &sample()).unwrap();
+    assert!(is_current(&path));
+    assert!(!is_current(&dir.path().join("missing.wire")));
+}
+
+#[test]
+fn surfaces_append_translate_and_thin_away() {
+    let mut a = cube("A", 0.0);
+    a.append(&cube("A", 2.0));
+    assert_eq!(a.surface.triangles.len(), 4);
+    assert_eq!(a.surface.triangles[2], [4, 5, 6]);
+    a.translate([0.0, 0.0, 1.0]);
+    assert_eq!(a.surface.positions[0], [0.0, 0.0, 1.0]);
+    assert!(a.thinned(5).surface.is_empty());
+    assert!(a.thinned(1000).surface.is_empty());
 }
 
 fn sample() -> Wireframe {
@@ -63,9 +120,16 @@ fn broken_files_are_refused() {
             "cut at {cut}"
         );
     }
-    let mut v2 = bytes.clone();
-    v2[4] = 2;
-    assert!(matches!(parse(&v2), Err(FormatError::Version(2))));
+    let mut v3 = bytes.clone();
+    v3[4] = 3;
+    assert!(matches!(parse(&v3), Err(FormatError::Version(3))));
+    // a triangle pointing past the surface's vertices
+    let mut bad = cube("x", 0.0);
+    bad.surface.triangles.push([0, 1, 4]);
+    let w = Wireframe {
+        materials: vec![bad],
+    };
+    assert!(matches!(parse(&encode(&w)), Err(FormatError::Index)));
     // an edge pointing past the positions
     let mut bad = cube("x", 0.0);
     bad.edges.push([0, 8]);

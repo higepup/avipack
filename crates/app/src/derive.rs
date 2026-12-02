@@ -445,6 +445,25 @@ pub fn sample_wireframe() -> avipack_core::model::wireframe::Wireframe {
                 }
             }
         }
+        // the faces too (task 051): the grid's quads as triangles, the seam column doubled for its UVs
+        let sf = &mut wire.surface;
+        let sbase = sf.positions.len() as u32;
+        for j in 0..=nv {
+            for i in 0..=nu {
+                let (u, v) = (i as f32 / nu as f32, j as f32 / nv as f32);
+                sf.positions.push(f(u % 1.0, v));
+                sf.uvs.push([u, v]);
+            }
+        }
+        let sat = |i: u32, j: u32| sbase + j * (nu + 1) + i;
+        for j in 0..nv {
+            for i in 0..nu {
+                sf.triangles
+                    .push([sat(i, j), sat(i + 1, j), sat(i + 1, j + 1)]);
+                sf.triangles
+                    .push([sat(i, j), sat(i + 1, j + 1), sat(i, j + 1)]);
+            }
+        }
     }
     fn tube(wire: &mut MaterialWire, c: [f32; 2], z: [f32; 2], r: [f32; 2], nu: u32, nv: u32) {
         surface(wire, nu, nv, |u, v| {

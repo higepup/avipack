@@ -64,6 +64,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 048 | [first-person hide fix in VR](048-first-person-hide-fix.md) | resonite | 038 |
 | 049 | [material preview: wireframe of the material's faces](049-material-preview.md) | ui | 005, 012, 037 |
 | 050 | [additional models: spacing, offset, placement preview](050-additional-placement.md) | ui | 043, 049 |
+| 051 | [material preview: the texture on the faces](051-material-preview-texture.md) | ui | 049 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

@@ -399,3 +399,31 @@ fn a_missing_material_preview_reads_the_model_again() {
             .any(|st| matches!(st, Step::FindingBlender))
     );
 }
+
+/// Task 051: a material preview of an older format (edges only, no faces for the textured view) counts as missing:
+/// the unchanged model is read again.
+#[test]
+fn an_old_material_preview_reads_the_model_again() {
+    let s = setup();
+    let model = s.req.model.clone().unwrap();
+    let preview = wireframe::file_path(
+        &s.req.cache_dir,
+        &s.req.previous_inputs.get(&model).unwrap().hash,
+    );
+    // version 1, no materials
+    let mut old = wireframe::MAGIC.to_vec();
+    old.extend_from_slice(&1u32.to_le_bytes());
+    old.extend_from_slice(&0u32.to_le_bytes());
+    fs::write(&preview, old).unwrap();
+    let steps = std::cell::RefCell::new(Vec::new());
+    let result = derive::run(&s.req, &Arc::new(AtomicBool::new(false)), &mut |_, st| {
+        steps.borrow_mut().push(st)
+    });
+    assert!(result.is_err());
+    assert!(
+        steps
+            .borrow()
+            .iter()
+            .any(|st| matches!(st, Step::FindingBlender))
+    );
+}

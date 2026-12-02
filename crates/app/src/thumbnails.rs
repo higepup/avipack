@@ -118,7 +118,10 @@ impl Thumbnails {
             inner.queued.remove(&done.key);
             let name = format!("thumb:{}:{}", done.key.0.display(), done.key.1);
             let thumb = match done.result {
-                Ok(image) => Thumb::Ready(ctx.load_texture(name, image, Default::default())),
+                // repeating, so a UV outside 0..1 of the textured preview (task 051) tiles; a thumbnail shows 0..1 only
+                Ok(image) => {
+                    Thumb::Ready(ctx.load_texture(name, image, egui::TextureOptions::LINEAR_REPEAT))
+                }
                 Err(e) => Thumb::Failed(e),
             };
             inner.entries.insert(
