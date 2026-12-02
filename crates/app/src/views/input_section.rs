@@ -385,15 +385,39 @@ fn additional_row(
                 let mut args = FluentArgs::new();
                 args.set("meshes", m.meshes.len());
                 args.set("bones", m.added_bones.len());
+                // shared bones: matched by name or through the humanoid rig (task 044)
+                args.set("matched", m.bones.len().saturating_sub(m.added_bones.len()));
                 ui.label(
                     RichText::new(state.i18n.tr_args("inputs-additional-read", &args))
                         .color(p.success),
                 );
+                if !m.humanoid_bones.is_empty() {
+                    let mut args = FluentArgs::new();
+                    args.set("count", m.humanoid_bones.len());
+                    let pairs: Vec<String> = m
+                        .humanoid_bones
+                        .iter()
+                        .map(|(a, b)| format!("{a} → {b}"))
+                        .collect();
+                    ui.label(
+                        RichText::new(state.i18n.tr_args("inputs-additional-humanoid", &args))
+                            .color(p.muted),
+                    )
+                    .on_hover_text(format!(
+                        "{}\n{}",
+                        tr("inputs-additional-humanoid-hint"),
+                        pairs.join("\n")
+                    ));
+                }
                 let renamed: Vec<String> = m
                     .meshes
                     .iter()
                     .chain(&m.materials)
-                    .chain(&m.bones)
+                    .chain(
+                        m.bones
+                            .iter()
+                            .filter(|(a, _)| !m.humanoid_bones.contains_key(*a)),
+                    )
                     .filter(|(a, b)| a != b)
                     .map(|(a, b)| format!("{a} → {b}"))
                     .collect();

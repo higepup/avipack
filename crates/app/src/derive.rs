@@ -320,7 +320,8 @@ impl Deriver for StubDeriver {
 }
 
 /// The stub's additional models: each file `<stem>.<ext>` is one mesh `<stem>` with the material `<stem>Mat`; a
-/// linked one brings a bone `<stem>_Bone` below Hips. Merged by the real rule (`model::additional::merge`).
+/// linked one has `J_Bip_C_Hips` (the main Hips through the humanoid mapping, task 044) and a bone `<stem>_Bone`
+/// below it. Merged by the real rule (`model::additional::merge`).
 #[cfg(test)]
 fn stub_additional(set: &InputSet, records: &Inputs, derived: &mut DerivedData) {
     use avipack_core::derived::{
@@ -346,13 +347,13 @@ fn stub_additional(set: &InputSet, records: &Inputs, derived: &mut DerivedData) 
                 name: "Armature".into(),
                 bones: vec![
                     Bone {
-                        name: "Hips".into(),
+                        name: "J_Bip_C_Hips".into(),
                         parent: None,
                         head: [0.0; 3],
                     },
                     Bone {
                         name: format!("{stem}_Bone"),
-                        parent: Some("Hips".into()),
+                        parent: Some("J_Bip_C_Hips".into()),
                         head: [0.0; 3],
                     },
                 ],
@@ -389,6 +390,7 @@ fn stub_additional(set: &InputSet, records: &Inputs, derived: &mut DerivedData) 
                 materials: Default::default(),
                 bones: Default::default(),
                 added_bones: Vec::new(),
+                humanoid_bones: Default::default(),
             }
         })
         .collect();
