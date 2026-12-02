@@ -119,6 +119,10 @@ def main(args):
                                 count=len(bpy.data.scenes)))
 
     objects = list(scene.objects)
+    if kind == "fbx":
+        # Blender's FBX importer links an armature's meshes from a Python set (io_scene_fbx, collect_armature_meshes),
+        # so their order follows memory addresses and changes between runs. By name, every run reads the same order.
+        objects.sort(key=lambda o: o.name)
     helpers = set()
     for o in objects:
         if any(c.name in HELPER_COLLECTIONS for c in o.users_collection):
