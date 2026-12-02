@@ -1097,6 +1097,7 @@ fn an_additional_models_meshes_are_ordinary_meshes() {
         bones: Default::default(),
         added_bones: Vec::new(),
         humanoid_bones: Default::default(),
+        placed_bones: Default::default(),
     }];
     let (merged, _) = crate::model::additional::merge(&main, &mut added);
     d.model = Some(merged);

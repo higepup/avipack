@@ -576,8 +576,147 @@ pub fn map_humanoid(armature: &Armature) -> (Option<HumanoidMap>, Vec<Warning>) 
 /// every bone that passes the same name and hierarchy checks as in [`map_humanoid`]. For matching the bones of
 /// two rigs whose names differ (additional models, task 044), where a partial rig (a shirt's upper body) is
 /// normal.
+///
+/// A leg the names don't give whole (upper leg, lower leg and foot all mapped) is then taken from the rig's shape
+/// ([`legs_by_shape`], task 055): clothing rigs are often named carelessly (`Right_leg` > `Left_knee` >
+/// `Left_Foot`), and a leaf `Hip_R` must not stand in for the upper leg.
 pub fn humanoid_bones(armature: &Armature) -> HumanoidMap {
-    mapping(armature).map
+    let main = without_added(armature);
+    let mut map = mapping(&main).map;
+    legs_by_shape(&main, &mut map);
+    map
+}
+
+/// The armature without the bones additional models added (the main model defines the humanoid, task 043).
+fn without_added(armature: &Armature) -> Armature {
+    Armature {
+        name: armature.name.clone(),
+        bones: armature
+            .bones
+            .iter()
+            .filter(|b| !armature.added_bones.contains_key(&b.name))
+            .cloned()
+            .collect(),
+        added_bones: Default::default(),
+    }
+}
+
+/// Fills a side's leg from the rig's shape when the names left it incomplete: below the hips (through `<NoIK>`
+/// bones), on that side, the child whose bones reach lowest (the foot is the lowest part of a leg), and down
+/// from it the path to its lowest bone: upper leg, lower leg, foot and, if there is a fourth bone, toes. The side
+/// is the one of the bones the names mapped (Blender's left is +X when none did). Needs the hips, a path of three
+/// bones or more ending lower than it starts, and none of its bones mapped elsewhere; otherwise nothing changes.
+fn legs_by_shape(armature: &Armature, map: &mut HumanoidMap) {
+    use Limb::{Foot, LowerLeg, Toes, UpperLeg};
+    let index: HashMap<&str, usize> = armature
+        .bones
+        .iter()
+        .enumerate()
+        .map(|(i, b)| (b.name.as_str(), i))
+        .collect();
+    let Some(&hips) = map.get(HumanBone::Hips).and_then(|h| index.get(h)) else {
+        return;
+    };
+    let n = armature.bones.len();
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for (i, b) in armature.bones.iter().enumerate() {
+        if let Some(p) = b.parent.as_deref().and_then(|p| index.get(p)) {
+            children[*p].push(i);
+        }
+    }
+    let head = |i: usize| armature.bones[i].head;
+    // the lowest head in each bone's subtree, and the child leading to it
+    fn lowest(
+        i: usize,
+        children: &[Vec<usize>],
+        z: &dyn Fn(usize) -> f32,
+        depth: usize,
+    ) -> (f32, Option<usize>) {
+        let mut best = (z(i), None);
+        if depth > children.len() {
+            return best;
+        }
+        for &c in &children[i] {
+            let (cz, _) = lowest(c, children, z, depth + 1);
+            if cz < best.0 || best.1.is_none() && cz <= best.0 {
+                best = (cz, Some(c));
+            }
+        }
+        best
+    }
+    let z = |i: usize| head(i)[2];
+    // which way is left: the side-mapped bones vote (x against the hips)
+    let hx = head(hips)[0];
+    let mut vote = 0i32;
+    for (h, b) in map.iter() {
+        let side = match h {
+            HumanBone::Limb(s, _) | HumanBone::Finger(s, _, _) => s,
+            _ => continue,
+        };
+        let Some(&i) = index.get(b) else { continue };
+        let dx = head(i)[0] - hx;
+        if dx.abs() > 1e-4 {
+            vote += i32::from((dx > 0.0) == (side == Side::Left)) * 2 - 1;
+        }
+    }
+    let left_sign = if vote < 0 { -1.0 } else { 1.0 };
+    // the hips' children, `<NoIK>` bones skipped over
+    let mut starts = Vec::new();
+    let mut stack = children[hips].clone();
+    while let Some(c) = stack.pop() {
+        if no_ik(&armature.bones[c].name) {
+            stack.extend(children[c].iter().copied());
+        } else {
+            starts.push(c);
+        }
+    }
+    let name = |i: usize| armature.bones[i].name.clone();
+    for side in SIDES {
+        let slots = [UpperLeg, LowerLeg, Foot, Toes].map(|l| HumanBone::Limb(side, l));
+        if slots[..3].iter().all(|s| map.get(*s).is_some()) {
+            continue;
+        }
+        let sign = if side == Side::Left {
+            left_sign
+        } else {
+            -left_sign
+        };
+        let Some(start) = starts
+            .iter()
+            .copied()
+            .filter(|&c| (head(c)[0] - hx) * sign > 1e-4)
+            .min_by(|a, b| {
+                lowest(*a, &children, &z, 0)
+                    .0
+                    .total_cmp(&lowest(*b, &children, &z, 0).0)
+            })
+        else {
+            continue;
+        };
+        let mut path = vec![start];
+        while let (_, Some(next)) = lowest(*path.last().unwrap(), &children, &z, 0) {
+            if path.len() > n {
+                break;
+            }
+            path.push(next);
+        }
+        if path.len() < 3 || z(path[2]) >= z(path[0]) {
+            continue;
+        }
+        let leg: Vec<String> = path.iter().take(4).map(|i| name(*i)).collect();
+        let elsewhere = map
+            .iter()
+            .any(|(h, b)| !slots.contains(&h) && leg.iter().any(|l| l == b));
+        if elsewhere {
+            continue;
+        }
+        for s in slots {
+            map.bones.remove(&s);
+        }
+        for (s, b) in slots.into_iter().zip(leg) {
+            map.bones.insert(s, b);
+        }
+    }
 }
 
 /// What [`mapping`] found.

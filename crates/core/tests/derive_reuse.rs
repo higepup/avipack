@@ -336,6 +336,7 @@ fn unchanged_additional_models_are_merged_again_without_blender() {
         bones: Default::default(),
         added_bones: vec![],
         humanoid_bones: Default::default(),
+        placed_bones: Default::default(),
     }];
     // a Blender that doesn't exist: nothing may need it
     s.req.blender = Some(PathBuf::from("/no/blender"));
