@@ -298,6 +298,11 @@ pub enum AttachMode {
     Parented,
 }
 
+/// Whether an additional model's offset is none (left out of the JSON files).
+pub fn is_zero_offset(offset: &[f32; 3]) -> bool {
+    offset.iter().all(|v| *v == 0.0)
+}
+
 /// An additional model as the last derive merged it into the main model (task 043).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -313,6 +318,9 @@ pub struct AdditionalModel {
     /// when it is bound by bone names, or the main model has no armature.
     #[serde(default)]
     pub attached_to: Option<String>,
+    /// The user's offset (task 050): metres in Blender's axes, added to every point of the file (meshes and bones).
+    #[serde(default, skip_serializing_if = "is_zero_offset")]
+    pub offset: [f32; 3],
     /// The scene Blender read (a `.blend`'s active scene), so the export takes the same objects.
     #[serde(default)]
     pub scene: Option<String>,

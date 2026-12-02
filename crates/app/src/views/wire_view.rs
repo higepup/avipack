@@ -1,0 +1,491 @@
+//! A wireframe in a small 3D view, shared by the material preview (task 049, Avatar setup › Textures) and the
+//! placement preview of additional models (task 050, Inputs); doc/ui.md.
+//!
+//! The edges come from the derive step ([`avipack_core::model::wireframe`]) as layers, each in its colour and moved
+//! by its offset. Drawn with egui's painter (no GPU callback): every edge is a thin quad of one mesh, its
+//! brightness falling off with depth. The projection is orthographic ([`View`]); drag turns it, Shift+drag or a
+//! middle drag moves it, scroll zooms, a double-click frames the subject again; with the keyboard focus the arrow
+//! keys turn, `+` / `-` zoom and Home frames again. The built mesh is kept while nothing changes, so a still view
+//! costs nothing.
+
+use std::sync::Arc;
+
+use avipack_core::model::wireframe::{Bounds, MaterialWire, Projector, View};
+use eframe::egui::{
+    self, Color32, Key, Mesh, PointerButton, Pos2, Rect, Sense, Shape, Vec2, WidgetInfo, pos2, vec2,
+};
+
+use crate::theme::{Metrics, Palette};
+use crate::widgets::Section;
+
+/// How much darker the farthest edges are than the nearest (share of the colour).
+const DEPTH_FADE: f32 = 0.6;
+/// The strength of a faint context layer (share of the muted colour).
+pub const CONTEXT_ALPHA: f32 = 0.22;
+/// A key press turns the view like a drag of this many pixels.
+const KEY_STEP: f32 = 12.0;
+/// The smallest view, whatever the window leaves.
+pub const MIN_WIDTH: f32 = 200.0;
+pub const MIN_HEIGHT: f32 = 200.0;
+/// The preview column's share of the page's width beside the page's other content, and its limits.
+const COLUMN_SHARE: f32 = 0.4;
+const COLUMN_MIN: f32 = 320.0;
+const COLUMN_MAX: f32 = 1200.0;
+/// The page's other content needs this much width beside the preview column, else the preview goes under it.
+const CONTENT_MIN: f32 = 760.0;
+
+/// One set of edges to draw: in `color`, moved by `offset` (world units).
+#[derive(Clone, Copy)]
+pub struct Layer<'a> {
+    pub wire: &'a MaterialWire,
+    pub color: Color32,
+    pub offset: [f32; 3],
+}
+
+/// What a view shows and says: `subject` names what is framed (a new subject gets a fresh view framed on
+/// `frame`), `content` changes whenever the layers' data does (with the subject, it decides when the mesh is built
+/// again; colours and offsets are compared too).
+pub struct Scene<'a> {
+    pub subject: &'a str,
+    pub content: u64,
+    pub frame: Bounds,
+    pub layers: &'a [Layer<'a>],
+    /// The accessible name.
+    pub label: &'a str,
+    /// The accessible description (how to use it).
+    pub hint: &'a str,
+}
+
+/// The view's state: the subject's camera and the mesh built for it.
+#[derive(Default)]
+pub struct WireView {
+    view: Option<(String, View)>,
+    cache: Option<Cached>,
+}
+
+#[derive(PartialEq)]
+struct CacheKey {
+    subject: String,
+    content: u64,
+    view: View,
+    rect: Rect,
+    looks: Vec<(Color32, [f32; 3])>,
+    width: f32,
+}
+
+struct Cached {
+    key: CacheKey,
+    mesh: Arc<Mesh>,
+}
+
+impl WireView {
+    /// The camera of the shown subject, if any.
+    #[cfg(test)]
+    pub fn view(&self) -> Option<(&str, &View)> {
+        self.view.as_ref().map(|(s, v)| (s.as_str(), v))
+    }
+
+    /// The mesh drawn last (tests compare it across frames).
+    #[cfg(test)]
+    pub fn mesh(&self) -> Option<&Arc<Mesh>> {
+        self.cache.as_ref().map(|c| &c.mesh)
+    }
+
+    /// Draws `scene` in a view of `size`; `describe` tells screen readers how the view is turned.
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        p: &Palette,
+        m: &Metrics,
+        size: Vec2,
+        scene: &Scene<'_>,
+        describe: impl FnOnce(&View) -> String,
+    ) -> egui::Response {
+        if self.view.as_ref().is_none_or(|(s, _)| s != scene.subject) {
+            self.view = Some((scene.subject.to_owned(), View::framed(scene.frame)));
+        }
+        let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        let label = scene.label.to_owned();
+        response.widget_info(|| WidgetInfo::labeled(egui::accesskit::Role::Canvas, true, &label));
+        let view = &mut self.view.as_mut().expect("set above").1;
+        interact(ui, &response, view, rect, scene.frame);
+        let value = describe(view);
+        let hint = scene.hint.to_owned();
+        ui.ctx().accesskit_node_builder(response.id, |b| {
+            b.set_description(hint);
+            b.set_value(value);
+        });
+        ui.painter_at(rect)
+            .rect_filled(rect, 0.0, p.field.gamma_multiply(0.35));
+        let key = CacheKey {
+            subject: scene.subject.to_owned(),
+            content: scene.content,
+            view: *view,
+            rect,
+            looks: scene.layers.iter().map(|l| (l.color, l.offset)).collect(),
+            width: m.preview_line_width,
+        };
+        if self.cache.as_ref().is_none_or(|c| c.key != key) {
+            let mesh = build(scene.layers, view, rect, key.width);
+            self.cache = Some(Cached {
+                key,
+                mesh: Arc::new(mesh),
+            });
+        }
+        let mesh = self.cache.as_ref().expect("built above").mesh.clone();
+        ui.painter_at(rect).add(Shape::Mesh(mesh));
+        if response.has_focus() {
+            ui.painter().rect_stroke(
+                rect,
+                0.0,
+                egui::Stroke::new(1.0, p.accent),
+                egui::StrokeKind::Inside,
+            );
+        }
+        response
+    }
+
+    /// A box of `size` with `text` instead of the view.
+    pub fn placeholder(
+        &mut self,
+        ui: &mut egui::Ui,
+        p: &Palette,
+        m: &Metrics,
+        size: Vec2,
+        text: &str,
+    ) {
+        self.cache = None;
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        ui.painter()
+            .rect_filled(rect, 0.0, p.field.gamma_multiply(0.35));
+        let mut inner = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(rect.shrink(m.section_padding))
+                .layout(egui::Layout::centered_and_justified(
+                    egui::Direction::TopDown,
+                )),
+        );
+        inner.add(egui::Label::new(egui::RichText::new(text).color(p.muted)).wrap());
+    }
+}
+
+/// A preview box (a [`Section`] titled `title`, ⓘ `tip`) of its own `outer` size, title and border included; `body`
+/// gets the size the box leaves for the view.
+pub fn boxed(
+    ui: &mut egui::Ui,
+    m: &Metrics,
+    title: String,
+    tip: String,
+    outer: Vec2,
+    body: impl FnOnce(&mut egui::Ui, Vec2),
+) {
+    let bottom = ui.cursor().top() + outer.y;
+    ui.allocate_ui_with_layout(
+        vec2(outer.x, 0.0),
+        egui::Layout::top_down(egui::Align::Min),
+        |ui| {
+            ui.set_width(outer.x);
+            Section::new(title).tip(tip).show(ui, |ui| {
+                let height = (bottom - ui.cursor().top() - m.section_padding - 2.0).max(MIN_HEIGHT);
+                body(ui, vec2(ui.available_width().max(MIN_WIDTH), height));
+            });
+        },
+    );
+}
+
+/// The width of a preview column on the right of a page, or none when the page is too narrow for it beside its
+/// other content (the preview then goes under that content).
+pub fn column_width(available: f32) -> Option<f32> {
+    if available < COLUMN_MIN + CONTENT_MIN {
+        return None;
+    }
+    Some(
+        (available * COLUMN_SHARE)
+            .clamp(COLUMN_MIN, COLUMN_MAX)
+            .min(available - CONTENT_MIN),
+    )
+}
+
+/// The box size of a preview inside the page: the theme's preview size plus the box around it.
+pub fn inline_size(ui: &egui::Ui, m: &Metrics) -> Vec2 {
+    let chrome = 2.0 * m.section_padding + 2.0;
+    let title = ui.text_style_height(&egui::TextStyle::Body);
+    m.preview_size + vec2(chrome, chrome + title)
+}
+
+/// Lays a page out with a preview column on its right when it is wide enough (the column as tall as the visible
+/// page): `content(state, ui, false)` on the left, then `preview(state, ui, outer size)`. A narrow page gets
+/// `content(state, ui, true)` alone, which then draws the preview itself, under its content. `wanted` false draws
+/// the content alone, with `false`.
+pub fn with_column<S>(
+    ui: &mut egui::Ui,
+    gap: f32,
+    wanted: bool,
+    state: &mut S,
+    content: impl FnOnce(&mut S, &mut egui::Ui, bool),
+    preview: impl FnOnce(&mut S, &mut egui::Ui, Vec2),
+) {
+    let column = wanted.then(|| column_width(ui.available_width())).flatten();
+    let Some(column) = column else {
+        content(state, ui, wanted);
+        return;
+    };
+    let top = ui.cursor().top();
+    let visible = ui.clip_rect().bottom() - top - gap;
+    ui.horizontal_top(|ui| {
+        let left = ui.available_width() - column - ui.spacing().item_spacing.x;
+        ui.allocate_ui_with_layout(
+            vec2(left, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_width(left);
+                content(state, ui, false);
+            },
+        );
+        preview(state, ui, vec2(column, visible.max(0.0)));
+    });
+}
+
+/// Turns, moves and zooms `view` from the pointer and the keyboard.
+fn interact(ui: &egui::Ui, r: &egui::Response, view: &mut View, rect: Rect, bounds: Bounds) {
+    let size = [rect.width(), rect.height()];
+    let shift = ui.input(|i| i.modifiers.shift);
+    let delta = r.drag_delta();
+    if r.dragged_by(PointerButton::Middle) || (r.dragged_by(PointerButton::Primary) && shift) {
+        view.pan_by(delta.x, delta.y, size);
+    } else if r.dragged_by(PointerButton::Primary) {
+        view.orbit(delta.x, delta.y);
+    }
+    if r.hovered() {
+        let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+        if scroll != 0.0 {
+            view.zoom_by(scroll);
+            // The page under the preview does not scroll with it.
+            ui.ctx().input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
+        }
+    }
+    if r.double_clicked() {
+        *view = View::framed(bounds);
+    }
+    if r.gained_focus() {
+        // egui takes the lock below only from the focus's second frame: draw it now, before the next key.
+        ui.ctx().request_repaint();
+    }
+    if r.has_focus() {
+        // The arrow keys turn the view instead of moving the focus.
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                r.id,
+                egui::EventFilter {
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            );
+        });
+        ui.input(|i| {
+            let k = |key| if i.key_pressed(key) { 1.0 } else { 0.0 };
+            let dx = k(Key::ArrowRight) - k(Key::ArrowLeft);
+            let dy = k(Key::ArrowDown) - k(Key::ArrowUp);
+            if dx != 0.0 || dy != 0.0 {
+                view.orbit(dx * KEY_STEP, dy * KEY_STEP);
+            }
+            let zoom = k(Key::Plus) + k(Key::Equals) - k(Key::Minus);
+            if zoom != 0.0 {
+                view.zoom_by(zoom * 100.0);
+            }
+            if i.key_pressed(Key::Home) {
+                *view = View::framed(bounds);
+            }
+        });
+    }
+}
+
+/// The mesh of the view: each layer's edges in its colour, darker with depth, later layers on top.
+pub fn build(layers: &[Layer<'_>], view: &View, rect: Rect, width: f32) -> Mesh {
+    let pr = view.projector([rect.width(), rect.height()]);
+    let mut mesh = Mesh::default();
+    let edges: usize = layers.iter().map(|l| l.wire.edges.len()).sum();
+    mesh.reserve_vertices(edges * 4);
+    mesh.reserve_triangles(edges * 2);
+    for l in layers {
+        add_edges(&mut mesh, l, &pr, rect.min, width);
+    }
+    mesh
+}
+
+/// Adds each edge of `layer` as a quad of `width` points.
+fn add_edges(mesh: &mut Mesh, layer: &Layer<'_>, pr: &Projector, origin: Pos2, width: f32) {
+    let o = layer.offset;
+    let points: Vec<(Pos2, f32)> = layer
+        .wire
+        .positions
+        .iter()
+        .map(|p| {
+            let q = pr.project([p[0] + o[0], p[1] + o[1], p[2] + o[2]]);
+            (pos2(origin.x + q.x, origin.y + q.y), q.depth)
+        })
+        .collect();
+    let half = width / 2.0;
+    for [a, b] in &layer.wire.edges {
+        let (Some(&(pa, da)), Some(&(pb, db))) = (points.get(*a as usize), points.get(*b as usize))
+        else {
+            continue;
+        };
+        let d = pb - pa;
+        let len = d.length();
+        // A point-sized edge still shows as a dot.
+        let n = if len > 1e-4 {
+            vec2(-d.y, d.x) * (half / len)
+        } else {
+            vec2(half, 0.0)
+        };
+        let along = if len > 1e-4 {
+            d * (half / len)
+        } else {
+            vec2(0.0, half)
+        };
+        // nearest (-1) full colour, farthest (1) faded
+        let shade = 1.0 - DEPTH_FADE * ((da + db) / 2.0 + 1.0) / 2.0;
+        let c = layer.color.gamma_multiply(shade);
+        let i = mesh.vertices.len() as u32;
+        mesh.colored_vertex(pa + n - along * 0.5, c);
+        mesh.colored_vertex(pa - n - along * 0.5, c);
+        mesh.colored_vertex(pb - n + along * 0.5, c);
+        mesh.colored_vertex(pb + n + along * 0.5, c);
+        mesh.add_triangle(i, i + 1, i + 2);
+        mesh.add_triangle(i, i + 2, i + 3);
+    }
+}
+
+/// How the view is turned, for screen readers (and the tests): `config-preview-value` through `tr`.
+pub fn describe(tr: impl Fn(&str, &[(&str, String)]) -> String, view: &View) -> String {
+    let degrees = |a: f32| (a.to_degrees().round() as i32).to_string();
+    tr(
+        "config-preview-value",
+        &[
+            ("yaw", degrees(view.yaw)),
+            ("pitch", degrees(view.pitch)),
+            ("zoom", ((view.zoom * 100.0).round() as i32).to_string()),
+        ],
+    )
+}
+
+/// `b` moved by `offset`.
+pub fn moved(b: Bounds, offset: [f32; 3]) -> Bounds {
+    Bounds {
+        min: [0, 1, 2].map(|i| b.min[i] + offset[i]),
+        max: [0, 1, 2].map(|i| b.max[i] + offset[i]),
+    }
+}
+
+/// The union of two boxes.
+pub fn union(a: Bounds, b: Bounds) -> Bounds {
+    Bounds {
+        min: [0, 1, 2].map(|i| a.min[i].min(b.min[i])),
+        max: [0, 1, 2].map(|i| a.max[i].max(b.max[i])),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn square() -> MaterialWire {
+        MaterialWire {
+            name: "A".into(),
+            positions: vec![
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 0.0, 1.0],
+                [0.0, 0.0, 1.0],
+            ],
+            edges: vec![[0, 1], [1, 2], [2, 3], [3, 0]],
+        }
+    }
+
+    #[test]
+    fn nearer_edges_are_brighter() {
+        let wire = MaterialWire {
+            name: "A".into(),
+            positions: vec![
+                [0.0, -1.0, 0.0],
+                [0.0, -1.0, 1.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 1.0, 1.0],
+            ],
+            edges: vec![[0, 1], [2, 3]],
+        };
+        let mut view = View::framed(wire.bounds().unwrap());
+        view.yaw = 0.0;
+        view.pitch = 0.0;
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(100.0, 100.0));
+        let layers = [Layer {
+            wire: &wire,
+            color: Color32::WHITE,
+            offset: [0.0; 3],
+        }];
+        let mesh = build(&layers, &view, rect, 1.0);
+        let near = mesh.vertices[0].color;
+        let far = mesh.vertices[4].color;
+        assert!(near.r() > far.r(), "{near:?} {far:?}");
+    }
+
+    #[test]
+    fn a_layer_is_drawn_where_its_offset_puts_it() {
+        let wire = square();
+        let mut view = View::framed(Bounds {
+            min: [-2.0; 3],
+            max: [2.0; 3],
+        });
+        view.yaw = 0.0;
+        view.pitch = 0.0;
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(200.0, 200.0));
+        let at = |offset| {
+            let layers = [Layer {
+                wire: &wire,
+                color: Color32::WHITE,
+                offset,
+            }];
+            let mesh = build(&layers, &view, rect, 1.0);
+            let x: f32 =
+                mesh.vertices.iter().map(|v| v.pos.x).sum::<f32>() / mesh.vertices.len() as f32;
+            let y: f32 =
+                mesh.vertices.iter().map(|v| v.pos.y).sum::<f32>() / mesh.vertices.len() as f32;
+            (x, y)
+        };
+        let (x0, y0) = at([0.0; 3]);
+        // up (Z) is up on the screen; X goes right from the front
+        let (x1, y1) = at([0.0, 0.0, 1.0]);
+        assert!(
+            (x1 - x0).abs() < 0.01 && y1 < y0 - 10.0,
+            "{x0} {y0} {x1} {y1}"
+        );
+        let (x2, _) = at([1.0, 0.0, 0.0]);
+        assert!(x2 > x0 + 10.0, "{x0} {x2}");
+    }
+
+    #[test]
+    fn the_column_takes_the_right_side_only_when_the_content_keeps_room() {
+        assert_eq!(column_width(900.0), None);
+        // 40 % of a wide page, the content keeping at least its minimum
+        assert_eq!(column_width(1700.0), Some(680.0));
+        assert_eq!(column_width(COLUMN_MIN + CONTENT_MIN), Some(COLUMN_MIN));
+        assert_eq!(column_width(5000.0), Some(COLUMN_MAX));
+    }
+
+    #[test]
+    fn union_covers_both() {
+        let a = Bounds {
+            min: [0.0, 0.0, 0.0],
+            max: [1.0, 1.0, 1.0],
+        };
+        let b = Bounds {
+            min: [-1.0, 0.5, 0.5],
+            max: [0.5, 2.0, 0.6],
+        };
+        let u = union(a, b);
+        assert_eq!(u.min, [-1.0, 0.0, 0.0]);
+        assert_eq!(u.max, [1.0, 2.0, 1.0]);
+    }
+}

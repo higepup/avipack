@@ -244,6 +244,16 @@ impl Deriver for StubDeriver {
                 &sample_wireframe(),
             );
         }
+        // and each additional model's (the placement preview, task 050): a hat
+        for a in &req.inputs.additional {
+            if let Some(r) = inputs.get(&a.path) {
+                use avipack_core::model::wireframe;
+                let _ = wireframe::write(
+                    &wireframe::file_path(&req.cache_dir, &r.hash),
+                    &sample_additional_wireframe(),
+                );
+            }
+        }
         let w = |severity, code: &str, args: &[(&str, String)], subject| Warning {
             severity,
             code: code.to_owned(),
@@ -372,6 +382,7 @@ fn stub_additional(set: &InputSet, records: &Inputs, derived: &mut DerivedData) 
                 mode: a.settings.mode,
                 bone: a.settings.bone.clone(),
                 attached_to: None,
+                offset: a.settings.offset,
                 scene: None,
                 data: ModelData {
                     kind: ModelKind::Fbx,
@@ -481,6 +492,31 @@ pub fn sample_wireframe() -> avipack_core::model::wireframe::Wireframe {
     sphere(&mut hair, [0.0, 0.01, 1.63], 0.13, -0.2, 18, 6);
     Wireframe {
         materials: vec![skin, cloth, hair],
+    }
+}
+
+/// An additional model's preview for the UI tests (task 050): a hat, a little too high above the sample's head.
+#[cfg(test)]
+pub fn sample_additional_wireframe() -> avipack_core::model::wireframe::Wireframe {
+    use avipack_core::model::wireframe::{MaterialWire, Wireframe};
+    let mut hat = MaterialWire {
+        name: "HatMat".into(),
+        ..Default::default()
+    };
+    let n = 16u32;
+    for (z, r) in [(1.8f32, 0.18f32), (1.8, 0.11), (1.95, 0.1)] {
+        let base = hat.positions.len() as u32;
+        for i in 0..n {
+            let a = i as f32 / n as f32 * std::f32::consts::TAU;
+            hat.positions.push([r * a.cos(), r * a.sin(), z]);
+            hat.edges.push([base + i, base + (i + 1) % n]);
+        }
+    }
+    for i in 0..n {
+        hat.edges.push([n + i, 2 * n + i]);
+    }
+    Wireframe {
+        materials: vec![hat],
     }
 }
 

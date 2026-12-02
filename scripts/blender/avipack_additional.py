@@ -6,6 +6,7 @@ The Rust side (avipack_core::model::additional::merge) decides every name; this 
 scene. Each spec (export.py's args["additional"]):
   {"path", "kind", "scene" (a .blend's scene derive read), "mode": "armatureLinked" | "parented",
    "armature": <its armature's name in the file> | null, "attachedTo": <main bone> | null,
+   "offset": [x, y, z] (metres, world axes, task 050; missing = none),
    "meshes": {<name in the file>: <merged name>} (only the meshes the export keeps),
    "materials": {<name in the file>: <merged name>},
    "bones": {<name in the file>: <merged name>} (a shared bone matched by name or through the humanoid mapping,
@@ -15,7 +16,8 @@ scene. Each spec (export.py's args["additional"]):
 load_all() brings every file into the open scene (FBX / glTF through the importers, a .blend by appending the
 scene derive read; nothing is saved) with the merged names: before each import every existing object and
 material is renamed out of the way, so the file's own names come in unchanged and can be looked up; then the
-originals get their names back and the file's meshes and materials take their merged names. Other objects of the
+originals get their names back and the file's meshes and materials take their merged names. The file's top-level
+objects are then moved by the spec's offset (children move with them), before export.py bakes the transforms. Other objects of the
 file get `avipack_extra_<n>_<name>`, its armature `avipack_extra_<n>`.
 
 bind() runs inside export.py's normalise, after every transform is baked: the added bones go into the main
@@ -26,6 +28,7 @@ weight, any other mesh of a parented model gets the bone it is attached to with 
 is removed afterwards.
 """
 import bpy
+from mathutils import Vector
 
 from avipack_scene import import_file
 
@@ -102,7 +105,22 @@ def load_one(index, spec):
     for m, name in file_materials:
         merged = spec["materials"].get(name)
         take_name(m, merged or f"avipack_extra_{index}_{name}", bpy.data.materials)
+    move(objects, spec.get("offset"))
     return arm, meshes
+
+
+def move(objects, offset):
+    """Moves the objects without a parent among `objects` by `offset` in world space; their children follow."""
+    if not offset or not any(offset):
+        return
+    # metres; the scene's objects are in its units (export.py's normalise scales them to metres later)
+    d = Vector(offset) / (bpy.context.scene.unit_settings.scale_length or 1.0)
+    added = set(objects)
+    # an appended .blend's world matrices are only worked out by an update: without it the rig's own place is lost
+    bpy.context.view_layer.update()
+    for o in objects:
+        if o.parent is None or o.parent not in added:
+            o.matrix_world.translation += d
 
 
 def load_all(specs):

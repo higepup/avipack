@@ -21,6 +21,9 @@
 //!   main armature or an earlier added one get `_<model file stem>` appended, then `_2`, `_3`... until unique
 //!   (`warn-additional-renamed`, info, one per name). The main model's names never change
 //!
+//! - **offset** (task 050): the user's offset moves the whole file (meshes and bones) before anything above: an
+//!   added bone's head and the shared-bone distance check use the moved heads
+//!
 //! Added bones are listed in [`Armature::added_bones`]; the humanoid mapping leaves them out. The export
 //! (`export.py`) imports each file into the main scene and does the same binding with the mapping stored here
 //! ([`AdditionalModel`]).
@@ -335,10 +338,12 @@ pub fn merge(main: &ModelData, additional: &mut [AdditionalModel]) -> (ModelData
                 } else {
                     matched.by_humanoid.get(&bone.name).cloned()
                 };
+                // where the bone is once the user's offset moved the model (task 050)
+                let head = [0, 1, 2].map(|i| bone.head[i] + model.offset[i]);
                 if let Some(shared) = shared {
                     if let Some(m) = target.bones.iter().find(|b| b.name == shared) {
                         let d: f32 = (0..3)
-                            .map(|i| (m.head[i] - bone.head[i]).powi(2))
+                            .map(|i| (m.head[i] - head[i]).powi(2))
                             .sum::<f32>()
                             .sqrt();
                         if d > OFFSET_TOLERANCE {
@@ -372,7 +377,7 @@ pub fn merge(main: &ModelData, additional: &mut [AdditionalModel]) -> (ModelData
                 target.bones.push(Bone {
                     name: new.clone(),
                     parent,
-                    head: bone.head,
+                    head,
                 });
                 target.added_bones.insert(new.clone(), model.path.clone());
                 model.bones.insert(bone.name.clone(), new.clone());

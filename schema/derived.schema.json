@@ -175,6 +175,16 @@
           "description": "How it is attached.",
           "$ref": "#/$defs/AttachMode"
         },
+        "offset": {
+          "description": "The user's offset (task 050): metres in Blender's axes, added to every point of the file (meshes and bones).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
         "path": {
           "description": "The input's absolute path.",
           "type": "string"

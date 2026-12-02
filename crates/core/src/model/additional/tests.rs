@@ -101,6 +101,7 @@ fn additional(path: &str, mode: AttachMode, data: ModelData) -> AdditionalModel 
         mode,
         bone: None,
         attached_to: None,
+        offset: [0.0; 3],
         scene: None,
         data,
         warnings: Vec::new(),
@@ -555,4 +556,43 @@ fn a_parented_model_never_matches_by_humanoid() {
     let c = codes(&warnings);
     assert!(!c.contains(&WARN_BONES_HUMANOID), "{c:?}");
     assert!(!c.contains(&WARN_BONES_UNMATCHED), "{c:?}");
+}
+
+#[test]
+fn the_offset_moves_added_bones_and_the_offset_check() {
+    let main = main_model();
+    // modelled 20 cm too low: every shared bone is off until the offset lifts it back
+    let mut low = clothing();
+    for b in &mut low.armature.as_mut().unwrap().bones {
+        b.head[2] -= 0.2;
+    }
+    let mut extra = [additional(
+        "/m/Outfit.fbx",
+        AttachMode::ArmatureLinked,
+        low.clone(),
+    )];
+    let (_, warnings) = merge(&main, &mut extra);
+    assert!(codes(&warnings).contains(&WARN_BONES_OFFSET));
+
+    let mut extra = [additional("/m/Outfit.fbx", AttachMode::ArmatureLinked, low)];
+    extra[0].offset = [0.0, 0.0, 0.2];
+    let (merged, warnings) = merge(&main, &mut extra);
+    assert!(
+        !codes(&warnings).contains(&WARN_BONES_OFFSET),
+        "{warnings:?}"
+    );
+    let skirt = merged
+        .armature
+        .as_ref()
+        .unwrap()
+        .bones
+        .iter()
+        .find(|b| b.name == "Skirt")
+        .unwrap();
+    assert!((skirt.head[2] - 0.95).abs() < 1e-5, "{:?}", skirt.head);
+    // the file's own data is not moved
+    assert_eq!(
+        extra[0].data.armature.as_ref().unwrap().bones[2].head[2],
+        0.75
+    );
 }

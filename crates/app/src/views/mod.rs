@@ -20,6 +20,7 @@ mod start;
 mod top_bar;
 mod update_dialog;
 mod validation;
+pub(crate) mod wire_view;
 
 use avipack_core::config::Platform;
 use eframe::egui;

@@ -391,3 +391,24 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   the model." for a material no face uses (an unused slot)
 - size and line width in `Metrics` (`preview_size` 240 x 260, `preview_line_width`); colours from the palette
   (accent, muted)
+- the view (drawing, camera, pointer and keys, the column layout) is shared with the placement preview of task 050:
+  `views::wire_view`
+
+### built (task 050): additional models placed
+- **spacing**: the models in the Additional models box have half a section gap, a thin line and another half gap
+  between them, and a gap before "Add models…" (they ran together with three rows each)
+- **offset**: a third row per model, "Offset ⓘ [X] [Y] [Z] Reset": three sliders in centimetres (dragging covers
+  ±50 cm, typing up to ±10 m, one decimal), Blender's axes (X to the model's left, Y to its back, Z up; the ⓘ says
+  so), Reset only while one is set. Saved in `inputs.json` like the mode, so it marks the inputs to be read again
+  (the merge and the export use it, generation.md, additional models). Decided: a translation only; rotation and
+  scale were left out (a piece in another scale or turned is better fixed in its file)
+- **placement preview**: a box "Placement · <file>" drawn like the material preview: the main model faint, the other
+  additional models dimmer, the shown one in the accent colour, each moved by its offset as it is changed (live,
+  before reading again; the view is framed on the model and the shown piece when the piece is picked, and does not
+  jump while the offset changes). On a wide page it is the column on the right of the Inputs tab (the same rule as
+  the material preview); narrower, it sits in the Additional models box under the models. Shown: the first model,
+  or the one whose name was clicked or whose settings were changed last; with several, its name is in the accent
+  colour. A model not read yet: "<file> was not read yet. Read the files again to see it here."; no main model's
+  file: "No preview yet. Read the files to make it."
+- the wireframes are each file's own, as the derive wrote them (`wireframe::for_input`, every material together,
+  thinned to the context's 20 000 edges), read again when the data revision or an input's hash changes

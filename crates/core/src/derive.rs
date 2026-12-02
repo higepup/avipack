@@ -529,6 +529,7 @@ fn additional_models(
             mode: add.settings.mode,
             bone: add.settings.bone.clone(),
             attached_to: None,
+            offset: add.settings.offset,
             scene,
             data,
             warnings: stored,

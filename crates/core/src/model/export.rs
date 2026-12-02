@@ -390,6 +390,7 @@ fn additional_specs(req: &Request<'_>) -> Result<serde_json::Value, ModelError> 
             "mode": m.mode,
             "armature": m.data.armature.as_ref().map(|a| &a.name),
             "attachedTo": m.attached_to,
+            "offset": m.offset,
             "meshes": super::additional::export_meshes(m, &exported),
             "materials": m.materials,
             "bones": m.bones,

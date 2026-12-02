@@ -310,6 +310,7 @@ fn unchanged_additional_models_are_merged_again_without_blender() {
         settings: AdditionalModelInput {
             mode: AttachMode::Parented,
             bone: None,
+            ..Default::default()
         },
     }];
     s.req
@@ -326,6 +327,7 @@ fn unchanged_additional_models_are_merged_again_without_blender() {
         mode: AttachMode::ArmatureLinked,
         bone: None,
         attached_to: None,
+        offset: [0.0; 3],
         scene: None,
         data: hair,
         warnings: vec![],

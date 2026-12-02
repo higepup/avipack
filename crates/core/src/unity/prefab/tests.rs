@@ -1088,6 +1088,7 @@ fn an_additional_models_meshes_are_ordinary_meshes() {
         mode: AttachMode::ArmatureLinked,
         bone: None,
         attached_to: None,
+        offset: [0.0; 3],
         scene: None,
         data: piece,
         warnings: Vec::new(),
