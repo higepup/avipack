@@ -22,7 +22,9 @@ mod update_dialog;
 mod validation;
 pub(crate) mod wire_view;
 
+use crate::widgets;
 use avipack_core::config::Platform;
+use avipack_i18n::Localizer;
 use eframe::egui;
 
 use crate::state::AppState;
@@ -140,6 +142,50 @@ fn file_name(path: &std::path::Path) -> String {
 
 /// Shows the status message when it is a warning or an error (info is not shown: doc/ui.md, no "done" text),
 /// with a button that dismisses it.
+/// The "Read files" button (`derive-run`, or `derive-run-again` once read) wherever a message asks the user to read
+/// the inputs (again): the preview placeholders, the Build tab, the drawer's rows. Disabled while they can't be
+/// read (a job running, no model). Returns whether it was clicked; the caller starts the derive
+/// ([`AppState::start_derive`]) when `state` is free.
+pub(crate) fn read_files_button(ui: &mut egui::Ui, i18n: &Localizer, read: ReadFiles) -> bool {
+    let key = if read.before {
+        "derive-run-again"
+    } else {
+        "derive-run"
+    };
+    widgets::button_enabled(ui, read.can, i18n.tr(key)).clicked()
+}
+
+/// Whether the inputs can be read now, and whether they were read before (for the button's words).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct ReadFiles {
+    pub can: bool,
+    pub before: bool,
+}
+
+impl ReadFiles {
+    pub fn of(state: &AppState) -> Self {
+        Self {
+            can: state.can_derive(),
+            before: state.project.as_ref().is_some_and(|o| o.derived.is_some()),
+        }
+    }
+}
+
+/// "Read the inputs first: …" with the button that reads them, for a page that shows nothing before the first read
+/// (Avatar setup, Validation, Build). Starts reading when it is clicked.
+pub(crate) fn not_read(ui: &mut egui::Ui, state: &mut AppState) {
+    let read = ReadFiles::of(state);
+    let p = crate::theme::palette(ui);
+    let mut clicked = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(egui::RichText::new(state.i18n.tr("config-not-derived")).color(p.muted));
+        clicked = read_files_button(ui, &state.i18n, read);
+    });
+    if clicked {
+        state.start_derive(Some(ui.ctx().clone()));
+    }
+}
+
 fn status_line(ui: &mut egui::Ui, state: &mut AppState) {
     use avipack_core::derived::Severity;
     let Some(status) = &state.status else {

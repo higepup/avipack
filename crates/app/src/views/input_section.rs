@@ -156,9 +156,19 @@ impl View for InputSection {
             .clone()
             .filter(|p| inputs.additional.iter().any(|a| &a.path == p))
             .or_else(|| inputs.additional.first().map(|a| a.path.clone()));
+        // a "Read files again" button in the preview's placeholder
+        let read_clicked = std::cell::Cell::new(false);
         let preview = |view: &mut WireView, ui: &mut egui::Ui, outer: Vec2| {
             if let Some(picked) = &picked {
-                placement_box(ui, view, state, placement.as_ref(), picked, outer);
+                placement_box(
+                    ui,
+                    view,
+                    state,
+                    placement.as_ref(),
+                    picked,
+                    outer,
+                    &read_clicked,
+                );
             }
         };
 
@@ -448,6 +458,9 @@ impl View for InputSection {
         if let Some(cfg) = menu_config {
             state.set_config(cfg);
         }
+        if read_clicked.get() {
+            action = Some(Action::Derive);
+        }
         if let Some(p) = action.as_ref().and_then(Action::additional) {
             self.picked = Some(p.to_owned());
         }
@@ -673,6 +686,7 @@ fn additional_row(
 
 /// The placement preview of the additional model at `picked` (task 050), in a box of its own `outer` size: the
 /// main model faint, the other additional models dimmer, `picked` in the accent colour, each moved by its offset.
+/// Its placeholders say when the files are to be read first, with the button; `clicked` is set when it is used.
 fn placement_box(
     ui: &mut egui::Ui,
     view: &mut WireView,
@@ -680,10 +694,12 @@ fn placement_box(
     placement: Option<&std::sync::Arc<Placement>>,
     picked: &Path,
     outer: Vec2,
+    clicked: &std::cell::Cell<bool>,
 ) {
     let Some(open) = &state.project else {
         return;
     };
+    let read = super::ReadFiles::of(state);
     let p = theme::palette(ui);
     let m = theme::metrics(ui.ctx());
     let model = file_name(picked);
@@ -707,7 +723,16 @@ fn placement_box(
                 Some((w, main, main.bounds()?))
             });
             let Some((wires, main, main_bounds)) = main else {
-                view.placeholder(ui, &p, &m, size, &state.i18n.tr("inputs-placement-missing"));
+                if view.placeholder(
+                    ui,
+                    &p,
+                    &m,
+                    size,
+                    &state.i18n.tr("inputs-placement-missing"),
+                    Some(&mut |ui| super::read_files_button(ui, &state.i18n, read)),
+                ) {
+                    clicked.set(true);
+                }
                 return;
             };
             let offset_of = |path: &Path| {
@@ -724,7 +749,16 @@ fn placement_box(
                 .and_then(|(_, w)| w.bounds().map(|b| (w, b)));
             let Some((shown, shown_bounds)) = shown else {
                 let text = tr_args("inputs-placement-not-read", &[("model", model.clone())]);
-                view.placeholder(ui, &p, &m, size, &text);
+                if view.placeholder(
+                    ui,
+                    &p,
+                    &m,
+                    size,
+                    &text,
+                    Some(&mut |ui| super::read_files_button(ui, &state.i18n, read)),
+                ) {
+                    clicked.set(true);
+                }
                 return;
             };
             let offset = offset_of(picked);

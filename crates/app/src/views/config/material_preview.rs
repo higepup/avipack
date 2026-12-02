@@ -78,8 +78,14 @@ impl Preview {
     ) {
         let (p, m) = (&c.palette, &c.metrics);
         let Some(model) = c.wireframe.as_deref() else {
-            self.view
-                .placeholder(ui, p, m, size, &c.tr("config-preview-missing"));
+            self.view.placeholder(
+                ui,
+                p,
+                m,
+                size,
+                &c.tr("config-preview-missing"),
+                Some(&mut |ui| read_again(ui, c)),
+            );
             return;
         };
         let Some((wire, frame)) = model
@@ -87,15 +93,21 @@ impl Preview {
             .and_then(|w| w.bounds().map(|b| (w, b)))
         else {
             self.view
-                .placeholder(ui, p, m, size, &c.tr("config-preview-no-faces"));
+                .placeholder(ui, p, m, size, &c.tr("config-preview-no-faces"), None);
             return;
         };
         let label = c.tr_args("config-preview-label", &[("material", material.to_owned())]);
         let hint = c.tr("config-preview-hint");
         let textured = self.textured && !wire.surface.is_empty();
         if self.textured && !textured {
-            self.view
-                .placeholder(ui, p, m, size, &c.tr("config-preview-no-surface"));
+            self.view.placeholder(
+                ui,
+                p,
+                m,
+                size,
+                &c.tr("config-preview-no-surface"),
+                Some(&mut |ui| read_again(ui, c)),
+            );
             return;
         }
         let all = layers(model, wire, [p.accent, p.muted]);
@@ -132,6 +144,15 @@ impl Preview {
             wire_view::describe(|k, a| c.tr_args(k, a), v)
         });
     }
+}
+
+/// The "Read files again" button of a placeholder that asks for it; a click is started by the config view.
+fn read_again(ui: &mut egui::Ui, c: &Ctx) -> bool {
+    let clicked = crate::views::read_files_button(ui, c.i18n, c.read);
+    if clicked {
+        c.read_clicked.set(true);
+    }
+    clicked
 }
 
 /// A note beside the switch in texture mode: no base colour texture, still loading, or unreadable.
@@ -244,6 +265,8 @@ mod tests {
                     revision: 0,
                     project_name: String::new(),
                     wireframe: Some(wire.clone()),
+                    read: Default::default(),
+                    read_clicked: Default::default(),
                 };
                 let size = under_table_size(ui, &c);
                 preview.ui(ui, &c, "B", None, size);

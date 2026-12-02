@@ -63,6 +63,10 @@ pub(super) struct Ctx<'a> {
     /// The material preview's wireframes (task 049); only read for the Textures part, none while the cache has
     /// none.
     pub wireframe: Option<Arc<ModelWireframe>>,
+    /// Whether the inputs can be read now (a "Read files again" button's state).
+    pub read: crate::views::ReadFiles,
+    /// Set by such a button: the view starts reading the inputs after drawing.
+    pub read_clicked: std::cell::Cell<bool>,
 }
 
 impl Ctx<'_> {
@@ -199,11 +203,12 @@ impl View for ConfigView {
             return;
         }
         let Some(original) = open.config.clone() else {
-            ui.label(RichText::new(state.i18n.tr("config-not-derived")).color(p.muted));
+            crate::views::not_read(ui, state);
             return;
         };
         let mut config = original.clone();
         let tab = state.setup_tab;
+        let read;
         {
             let c = Ctx {
                 i18n: &state.i18n,
@@ -216,6 +221,8 @@ impl View for ConfigView {
                 revision: state.revision,
                 project_name: open.project.info().name.clone(),
                 wireframe,
+                read: crate::views::ReadFiles::of(state),
+                read_clicked: Default::default(),
             };
             let busy = state.job.is_some();
             ui.add_enabled_ui(!busy, |ui| match tab {
@@ -226,6 +233,7 @@ impl View for ConfigView {
                 SetupTab::Textures => self.textures.ui(ui, &c, &mut config),
                 SetupTab::Resonite => resonite::ui(ui, &c, &mut config),
             });
+            read = c.read_clicked.get();
         }
         // The Base's "Made for" is the project's targets: switched through the state (it saves and marks inputs).
         let wanted = config.targets;
@@ -235,6 +243,9 @@ impl View for ConfigView {
             if wanted.has(platform) != original.targets.has(platform) {
                 state.set_target(platform, wanted.has(platform));
             }
+        }
+        if read {
+            state.start_derive(Some(ui.ctx().clone()));
         }
     }
 }
@@ -269,6 +280,8 @@ pub(super) fn input_texture_menu(
         revision: state.revision,
         project_name: open.project.info().name.clone(),
         wireframe: None,
+        read: Default::default(),
+        read_clicked: Default::default(),
     };
     if !texture_menu::active(ui, target) {
         texture_menu::decorate(ui, &c, target);

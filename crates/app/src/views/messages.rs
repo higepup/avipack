@@ -41,7 +41,17 @@ struct Row {
     severity: Severity,
     text: String,
     subject: String,
+    /// Its text asks the user to read the inputs again: the row has the button ([`READ_AGAIN`]).
+    read_again: bool,
 }
+
+/// Warnings whose text tells the user to read the inputs again; their rows have a "Read files again" button.
+const READ_AGAIN: &[&str] = &[
+    "warn-blender-file-open",
+    "warn-export-mesh-not-found",
+    "warn-painter-skipped",
+    "warn-painter-original-open",
+];
 
 /// The kinds in the bar's order, with the key of their name.
 const KINDS: [(Severity, &str); 3] = [
@@ -86,6 +96,7 @@ impl Messages {
                         .as_ref()
                         .map(|s| subject_text(state, s))
                         .unwrap_or_default(),
+                    read_again: READ_AGAIN.contains(&w.code.as_str()),
                 });
             }
         }
@@ -201,6 +212,12 @@ impl View for Messages {
         let copy = state.i18n.tr("messages-copy");
         let copied = state.i18n.tr("messages-copied");
         let copy_hint = state.i18n.tr("messages-copy-hint");
+        let read = super::ReadFiles::of(state);
+        let read_label = state.i18n.tr(if read.before {
+            "derive-run-again"
+        } else {
+            "derive-run"
+        });
         let font = egui::TextStyle::Body.resolve(ui.style());
         // Space above an opened row's text, so its first line sits where the one-line text does.
         let pad = ((row_height - ui.text_style_height(&egui::TextStyle::Body)) / 2.0).max(0.0);
@@ -219,8 +236,20 @@ impl View for Messages {
             })
             .fold(0.0, f32::max)
             + 4.0;
+        // the read button's room, when a shown row has one
+        let read_width = if shown.iter().any(|&i| self.rows[i].read_again) {
+            ui.painter()
+                .layout_no_wrap(read_label.clone(), font.clone(), p.text)
+                .size()
+                .x
+                + 4.0 * 4.0
+                + spacing.x
+        } else {
+            0.0
+        };
         let text_width =
-            (width - 14.0 - metrics.severity_width - copy_width - 4.0 * spacing.x).max(40.0);
+            (width - 14.0 - metrics.severity_width - copy_width - read_width - 4.0 * spacing.x)
+                .max(40.0);
         let wrapped = |ui: &egui::Ui, row: &Row| {
             let mut job = LayoutJob::default();
             if !row.subject.is_empty() {
@@ -245,6 +274,7 @@ impl View for Messages {
 
         let mut toggled = None;
         let mut copy_row = None;
+        let mut read_clicked = false;
         egui::ScrollArea::vertical()
             .id_salt("warnings-list")
             .auto_shrink([false, false])
@@ -295,6 +325,9 @@ impl View for Messages {
                             if r.clicked() {
                                 copy_row = Some(i);
                             }
+                            if row.read_again && super::read_files_button(ui, &state.i18n, read) {
+                                read_clicked = true;
+                            }
                             let rest = egui::Layout::left_to_right(if open {
                                 egui::Align::Min
                             } else {
@@ -324,6 +357,9 @@ impl View for Messages {
                     });
                 }
             });
+        if read_clicked {
+            state.start_derive(Some(ui.ctx().clone()));
+        }
         if let Some(i) = copy_row {
             let row = &self.rows[i];
             ui.ctx()
