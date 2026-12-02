@@ -400,7 +400,7 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   sorted back to front and each is shaded flat by how much it faces the viewer (45 % at the edge), which is enough to
   read the shape. Beside the switch: "no base colour texture: shaded only" (faces in the text colour), "loading the
   texture…", or why the file could not be read. A preview file from before has no faces: "No faces to fill yet.
-  Read the files again to see the texture." (the next derive reads the model again for it). Decided: only the base
+  Read the files again to see them filled." (the next derive reads the model again for it). Decided: only the base
   colour; normal maps or lighting would not help to recognise the part
 - **whole avatar** (task 053): a second switch left of the first, `[ Material | Whole avatar ] [ Wireframe | Texture ]`
   (Material at first, kept while the app runs; the switches and the note stay on one line, the note cut short with
@@ -430,6 +430,31 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   file: "No preview yet. Read the files to make it."
 - the wireframes are each file's own, as the derive wrote them (`wireframe::for_input`, every material together,
   thinned to the context's 20 000 edges), read again when the data revision or an input's hash changes
+
+### built (task 054): Wireframe, Solid and Texture in both previews
+- **switch**: the placement preview on the Inputs tab has the switch `[ Wireframe | Solid | Texture ]` at the top of
+  its box (Wireframe at first, kept while the app runs). The material preview's `[ Wireframe | Texture ]` became the
+  same three-way switch (decided: it fell out of the shared code for free, and a plain fill shows the part's shape
+  without a texture's pattern in the way). One control and one note row for both: `wire_view::look_switch`,
+  `wire_view::switch_row` (the note on one line, cut short with the rest on hover, so the view never jumps) and
+  `wire_view::textures_note` ("loading the textures…", or how many could not be read); the keys `preview-*`
+- **placement, Solid**: every material's faces of the main model and of every read additional model (each moved by
+  its offset), all triangles sorted back to front together, no edges (the faces hide them). The main model and the
+  other additional models in the light grey text colour, the shown one in the accent colour, so it stays apart
+- **placement, Texture**: each material's faces with its base colour texture, plain grey without one (the shown
+  model's untextured faces stay in the accent colour). The textures are the ones the Textures page shows: the
+  derive's automatic assignment with the user's choices of `avatar.json` applied (`textures::assign::assign`,
+  made again when the derived data or the texture choices change), else the derive's own `assignments`; an
+  additional model's materials are found by their merged names (its clashing names renamed as the last derive did).
+  Beside the switch: "loading the textures…", how many could not be read, or "no base colour textures found yet:
+  shaded only" when none is assigned (e.g. before textures were added)
+- **material preview, Solid**: the material's faces in the accent colour (its wireframe's colour) on the faint model;
+  with Whole avatar every material's faces in the light grey. No note in Solid
+- a preview file from before the faces were written (main model or the shown additional model) shows, in Solid and
+  Texture, "No faces to fill yet. Read the files again to see them filled." with the "Read files again" button;
+  Wireframe still works with it
+- the placement's data (`state::Placement`): per file the thinned wire as before plus each material's faces
+  (`PlacedModel`), read once per revision / input hash like the wire
 
 ### built (task 052): "Read files" where it is asked for
 - a message that asks to read the files (again) has the button beside it: `views::read_files_button`, "Read files"

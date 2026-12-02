@@ -11,6 +11,9 @@
 //! A scene can also have a [`SurfaceLayer`] (task 051): a material's faces filled, with its texture, drawn over the
 //! edges. egui has no depth buffer, so the triangles are sorted back to front (the painter's algorithm) and shaded by
 //! how much they face the viewer.
+//!
+//! Both previews have the same `[ Wireframe | Solid | Texture ]` switch ([`Look`], task 054) in a row of switches
+//! over the view ([`switch_row`]), with a one-line note beside them ([`textures_note`]).
 
 use std::sync::Arc;
 
@@ -19,8 +22,11 @@ use eframe::egui::{
     self, Color32, Key, Mesh, PointerButton, Pos2, Rect, Sense, Shape, Vec2, WidgetInfo, pos2, vec2,
 };
 
+use avipack_i18n::{FluentArgs, Localizer};
+
 use crate::theme::{Metrics, Palette};
-use crate::widgets::Section;
+use crate::thumbnails::{Thumb, Thumbnails};
+use crate::widgets::{self, Section, SegItem};
 
 /// How much darker the farthest edges are than the nearest (share of the colour).
 const DEPTH_FADE: f32 = 0.6;
@@ -289,6 +295,97 @@ pub fn with_column<S>(
         );
         preview(state, ui, vec2(column, visible.max(0.0)));
     });
+}
+
+/// How a preview draws the model (task 054; each preview keeps its own while the app runs).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Look {
+    /// The edges (tasks 049, 050).
+    #[default]
+    Wireframe,
+    /// The faces filled in a plain colour, shaded by how much they face the viewer.
+    Solid,
+    /// The faces with their material's base colour texture (task 051), plain where there is none.
+    Texture,
+}
+
+impl Look {
+    /// Faces are filled (Solid or Texture).
+    pub fn filled(self) -> bool {
+        self != Look::Wireframe
+    }
+}
+
+/// The `[ Wireframe | Solid | Texture ]` switch. Returns whether it changed.
+pub fn look_switch(ui: &mut egui::Ui, i18n: &Localizer, look: &mut Look) -> bool {
+    let items = [
+        SegItem::new(Look::Wireframe, i18n.tr("preview-wireframe")),
+        SegItem::new(Look::Solid, i18n.tr("preview-solid")),
+        SegItem::new(Look::Texture, i18n.tr("preview-texture")),
+    ];
+    widgets::seg(ui, look, &items)
+}
+
+/// The row of switches over a view of `size`: `switches` draws them and returns the note beside them, shown on
+/// one line cut short (the whole note on hover), so the view never jumps when a note comes or goes. Returns the
+/// size left for the view under the row.
+pub fn switch_row(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    size: Vec2,
+    switches: impl FnOnce(&mut egui::Ui) -> Option<String>,
+) -> Vec2 {
+    let top = ui.cursor().top();
+    let row = ui
+        .horizontal(|ui| {
+            if let Some(note) = switches(ui) {
+                ui.add(egui::Label::new(egui::RichText::new(note).color(p.muted)).truncate());
+            }
+        })
+        .response;
+    let used = row.rect.bottom() - top + ui.spacing().item_spacing.y;
+    vec2(size.x, (size.y - used).max(MIN_HEIGHT / 2.0))
+}
+
+/// The base colour texture each material uses now (its path), by material name.
+pub type BaseColors = std::collections::BTreeMap<String, String>;
+
+/// A texture of a filled preview is loaded at most this many pixels wide and high.
+pub const TEXTURE_EDGE: u32 = 1024;
+
+/// The texture at `path` for filled faces when it is loaded (else it is asked for, and the faces stay plain).
+pub fn texture(ui: &egui::Ui, thumbs: &Thumbnails, path: &str) -> Option<egui::TextureId> {
+    match thumbs.get(ui.ctx(), path.as_ref(), TEXTURE_EDGE) {
+        Thumb::Ready(t) => Some(t.id()),
+        _ => None,
+    }
+}
+
+/// The note beside the switches while several textures are shown: still loading, else how many could not be read.
+pub fn textures_note<'a>(
+    ui: &egui::Ui,
+    i18n: &Localizer,
+    thumbs: &Thumbnails,
+    paths: impl IntoIterator<Item = &'a str>,
+) -> Option<String> {
+    let mut loading = false;
+    let mut failed = 0usize;
+    for path in paths {
+        match thumbs.get(ui.ctx(), path.as_ref(), TEXTURE_EDGE) {
+            Thumb::Ready(_) => {}
+            Thumb::Loading => loading = true,
+            Thumb::Failed(_) => failed += 1,
+        }
+    }
+    if loading {
+        Some(i18n.tr("preview-textures-loading"))
+    } else if failed > 0 {
+        let mut args = FluentArgs::new();
+        args.set("count", failed);
+        Some(i18n.tr_args("preview-textures-failed", &args))
+    } else {
+        None
+    }
 }
 
 /// Turns, moves and zooms `view` from the pointer and the keyboard.

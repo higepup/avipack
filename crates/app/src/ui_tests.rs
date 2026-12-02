@@ -2779,6 +2779,132 @@ fn material_preview_shows_the_whole_avatar() {
     // back to the material
     choose(&mut h, "Material", 0);
     assert!(h.query_by_label("Preview of Cloth").is_some());
+    // Solid (task 054): the material's faces in one colour, no note
+    choose(&mut h, "Solid", 0);
+    assert!(h.query_by_label("Preview of Cloth").is_some());
+    assert!(h.query_by_label_contains("no base colour").is_none());
+    snapshot(&mut h, "material-preview-solid");
+}
+
+/// Task 054: the placement preview on the Inputs page draws the models as a wireframe, filled in one colour (the
+/// picked additional model in the accent colour), or with each material's base colour texture; the look is kept.
+#[test]
+fn placement_preview_is_solid_or_textured() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    let hat = dir.path().join("Hat.fbx");
+    std::fs::write(&hat, b"h").unwrap();
+    h.state_mut()
+        .state
+        .add_inputs(Some(crate::inputs::Role::AdditionalModel), vec![hat]);
+    read_inputs(&mut h);
+    // two textures: a checker for the skin, stripes for the hat, chosen by the user
+    let skin = dir.path().join("skin_tex.png");
+    let hat_tex = dir.path().join("hat_tex.png");
+    image::RgbaImage::from_fn(64, 64, |x, y| {
+        if (x / 8 + y / 8) % 2 == 0 {
+            image::Rgba([230, 180, 150, 255])
+        } else {
+            image::Rgba([170, 110, 90, 255])
+        }
+    })
+    .save(&skin)
+    .unwrap();
+    image::RgbaImage::from_fn(64, 64, |_, y| {
+        if (y / 6) % 2 == 0 {
+            image::Rgba([40, 160, 70, 255])
+        } else {
+            image::Rgba([230, 220, 60, 255])
+        }
+    })
+    .save(&hat_tex)
+    .unwrap();
+    {
+        let state = &mut h.state_mut().state;
+        let open = state.project.as_mut().unwrap();
+        let d = open.derived.as_mut().unwrap();
+        let ing = avipack_core::textures::ingest::ingest(&[skin.clone(), hat_tex.clone()]);
+        d.texture_sets = ing.texture_sets;
+        d.texture_files = ing.texture_files;
+        avipack_core::textures::assign::apply(d, &Default::default());
+        let mut config = open.config.clone().unwrap();
+        for (material, path) in [("Skin", &skin), ("HatMat", &hat_tex)] {
+            config.textures.assignments.insert(
+                material.into(),
+                TextureAssignment {
+                    maps: [(TextureRole::BaseColor, path.display().to_string())].into(),
+                    ..Default::default()
+                },
+            );
+        }
+        state.set_config(config);
+        state.revision += 1;
+    }
+    tab(&mut h, "Inputs");
+    h.set_size(egui::vec2(1600.0, 1000.0));
+    h.run_steps(2);
+    let wire_rect = h.get(by().label("Placement of Hat.fbx")).rect();
+    let selected = |h: &Harness<'_, AvipackApp>, label: &str| {
+        h.get(by().label(label).role(Role::RadioButton))
+            .accesskit_node()
+            .toggled()
+            == Some(egui::accesskit::Toggled::True)
+    };
+    assert!(selected(&h, "Wireframe"));
+
+    // Solid: no note, the view stays where it was
+    choose(&mut h, "Solid", 0);
+    let view = h.get(by().label("Placement of Hat.fbx")).rect();
+    assert!((view.top() - wire_rect.top()).abs() < 1.0, "{view:?}");
+    assert!(h.query_by_label_contains("loading the").is_none());
+    assert!(h.query_by_label_contains("no base colour").is_none());
+    snapshot(&mut h, "placement-solid");
+
+    // Texture: loaded off the UI thread, then shown without a note
+    choose(&mut h, "Texture", 0);
+    for _ in 0..200 {
+        h.run_steps(1);
+        if h.query_by_label("loading the textures…").is_none() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    h.run_steps(2);
+    let view = h.get(by().label("Placement of Hat.fbx")).rect();
+    assert!((view.top() - wire_rect.top()).abs() < 1.0, "{view:?}");
+    assert!(h.query_by_label_contains("could not be read").is_none());
+    assert!(h.query_by_label_contains("no base colour").is_none());
+    snapshot(&mut h, "placement-texture");
+
+    // the look is kept while the app runs
+    tab(&mut h, "Avatar setup");
+    tab(&mut h, "Inputs");
+    assert!(selected(&h, "Texture"));
+
+    // a preview file from before the faces were written: asks to read the files again
+    {
+        let state = &mut h.state_mut().state;
+        let open = state.project.as_ref().unwrap();
+        let cache = state
+            .storage
+            .as_ref()
+            .unwrap()
+            .project_cache_dir(open.project.id());
+        let model = open.inputs.model.clone().unwrap();
+        let hash = open.records.get(&model).unwrap().hash.clone();
+        let file = avipack_core::model::wireframe::file_path(&cache, &hash);
+        let mut w = crate::derive::sample_wireframe();
+        for m in &mut w.materials {
+            m.surface = Default::default();
+        }
+        avipack_core::model::wireframe::write(&file, &w).unwrap();
+        state.revision += 1;
+    }
+    h.run_steps(2);
+    assert!(h.query_by_label_contains("No faces to fill yet").is_some());
+    choose(&mut h, "Wireframe", 0);
+    assert!(h.query_by_label_contains("No faces to fill yet").is_none());
+    assert!(h.query_by_label("Placement of Hat.fbx").is_some());
 }
 
 /// Wherever a message asks to read the files (again), the button that does it is next to it.
