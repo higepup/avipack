@@ -33,6 +33,9 @@ Other folders:
 `avipack_core::identity` is the only place with the app's name, identifier, bundle id (organisation still a
 placeholder) and GitHub repo. Everything name-related derives from it (doc/distribution.md, naming).
 The cargo package / binary name `avipack` is written in `crates/app/Cargo.toml` and is renamed by hand.
+On Windows a release build is a GUI program (`windows_subsystem = "windows"` in `crates/app/src/main.rs`), so no
+console window opens with it; a debug build keeps the console for logs. Every console tool the app runs (Blender,
+`tasklist`) is started with `CREATE_NO_WINDOW`, so none opens a window either.
 
 ## translations
 - every UI string goes through `Localizer::tr("key")` / `tr_args("key", &args)` with the key as a string literal

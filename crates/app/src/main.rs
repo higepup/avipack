@@ -11,6 +11,10 @@
 //! Not UI, kept here until they move to `avipack-core`: [`inputs`] (input roles), [`settings`] (settings.json),
 //! [`jobs`] (progress / cancel for long steps), [`derive`] (the seam where the derive step plugs in), [`update`]
 //! (the seam where the updater plugs in).
+//!
+//! Release builds on Windows are GUI programs: no console window opens with the app. Debug builds keep the console
+//! for logs. Child processes are started with `CREATE_NO_WINDOW` (`avipack_core::tools::process`), so none pops up.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod derive;
 mod generate;
