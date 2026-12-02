@@ -141,6 +141,10 @@ pub struct Metrics {
     pub thumbnail_size: f32,
     /// Edge of the small thumbnails in a list of texture slots.
     pub small_thumbnail_size: f32,
+    /// The material preview's 3D view (task 049).
+    pub preview_size: Vec2,
+    /// Width of the preview's wireframe lines.
+    pub preview_line_width: f32,
     /// Width and height of a project card on the start screen.
     pub card_size: Vec2,
 }
@@ -168,6 +172,8 @@ impl Default for Metrics {
             severity_width: 64.0,
             thumbnail_size: 22.0,
             small_thumbnail_size: 16.0,
+            preview_size: Vec2::new(240.0, 260.0),
+            preview_line_width: 1.0,
             dialog_width: 460.0,
             card_size: Vec2::new(210.0, 104.0),
         }

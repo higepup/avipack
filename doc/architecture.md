@@ -105,7 +105,10 @@ The UI is split so the layout and the look can be redone later without touching 
   `seg_choice` over enum values with Fluent keys from `labels.rs`, `made_for`, `split` for a list / detail part, `list_row` / `move_buttons` / `can_move` for its rows in the
   user's order). `texture_menu` is the right-click / Shift+F10 menu of textures, sets and materials (also used by
   the Inputs tab through `config::input_texture_menu`); it writes through `textures`' own write functions. Every field is labelled for accessibility (`labelled_by`), which the kittest
-  accessibility check needs and the tests use to find fields.
+  accessibility check needs and the tests use to find fields. `material_preview` is the Textures part's 3D wireframe
+  view (task 049): the data and the camera math are `avipack_core::model::wireframe`, read through
+  `AppState::model_wireframe` (once per revision, only while Textures is shown) into `Ctx::wireframe`; the view
+  builds one egui mesh of thin quads and keeps it while nothing changes.
 - `thumbnails.rs`: texture previews. `Thumbnails::get` never blocks: it queues the file for a few worker threads
   (newest request first) and answers `Loading` until the decoded image is turned into an egui texture; cached per
   path and size, checked again after `invalidate` (each derive). `thumbnails::show` is the widget.

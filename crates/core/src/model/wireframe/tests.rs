@@ -1,0 +1,319 @@
+use std::collections::BTreeMap;
+
+use super::*;
+use crate::derived::{AdditionalModel, ModelData, ModelKind};
+use crate::storage::InputRecord;
+
+fn cube(name: &str, offset: f32) -> MaterialWire {
+    let mut positions = Vec::new();
+    for i in 0..8u32 {
+        positions.push([
+            offset + (i & 1) as f32,
+            ((i >> 1) & 1) as f32,
+            ((i >> 2) & 1) as f32,
+        ]);
+    }
+    let mut edges = Vec::new();
+    for a in 0..8u32 {
+        for bit in [1, 2, 4] {
+            let b = a | bit;
+            if b != a {
+                edges.push([a, b]);
+            }
+        }
+    }
+    MaterialWire {
+        name: name.into(),
+        positions,
+        edges,
+    }
+}
+
+fn sample() -> Wireframe {
+    Wireframe {
+        materials: vec![cube("Body", 0.0), cube("Hair ✂", 3.0)],
+    }
+}
+
+#[test]
+fn a_cube_has_twelve_edges() {
+    assert_eq!(cube("x", 0.0).edges.len(), 12);
+}
+
+#[test]
+fn encode_and_parse_round_trip() {
+    let w = sample();
+    let bytes = encode(&w);
+    assert_eq!(&bytes[..4], MAGIC);
+    assert_eq!(parse(&bytes).unwrap(), w);
+    assert_eq!(
+        parse(&encode(&Wireframe::default())).unwrap(),
+        Wireframe::default()
+    );
+}
+
+#[test]
+fn broken_files_are_refused() {
+    let bytes = encode(&sample());
+    assert!(matches!(parse(b"nope"), Err(FormatError::Magic)));
+    assert!(matches!(parse(b""), Err(FormatError::Magic)));
+    for cut in [5, 12, 20, bytes.len() - 1] {
+        assert!(
+            matches!(parse(&bytes[..cut]), Err(FormatError::Truncated)),
+            "cut at {cut}"
+        );
+    }
+    let mut v2 = bytes.clone();
+    v2[4] = 2;
+    assert!(matches!(parse(&v2), Err(FormatError::Version(2))));
+    // an edge pointing past the positions
+    let mut bad = cube("x", 0.0);
+    bad.edges.push([0, 8]);
+    let w = Wireframe {
+        materials: vec![bad],
+    };
+    assert!(matches!(parse(&encode(&w)), Err(FormatError::Index)));
+    // a huge count can't allocate
+    let mut huge = encode(&Wireframe::default());
+    huge[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert!(matches!(parse(&huge), Err(FormatError::Truncated)));
+}
+
+#[test]
+fn files_are_named_by_the_input_hash() {
+    let p = file_path(Path::new("cache"), "blake3:ab12../cd");
+    assert_eq!(p, Path::new("cache").join("preview").join("ab12cd.wire"));
+}
+
+#[test]
+fn write_read_and_prune() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = dir.path().join("avatar.fbx");
+    std::fs::write(&model, b"model").unwrap();
+    let mut inputs = Inputs::default();
+    inputs.upsert(InputRecord::from_path(&model).unwrap());
+    let kept = file_path(dir.path(), &inputs.inputs[0].hash);
+    write(&kept, &sample()).unwrap();
+    assert_eq!(read(&kept).unwrap(), sample());
+    let old = file_path(dir.path(), "blake3:0000");
+    write(&old, &Wireframe::default()).unwrap();
+    prune(dir.path(), &inputs);
+    assert!(kept.is_file());
+    assert!(!old.exists());
+    // no temp file is left
+    assert_eq!(
+        std::fs::read_dir(dir.path().join(FOLDER)).unwrap().count(),
+        1
+    );
+}
+
+#[test]
+fn bounds_and_radius() {
+    let b = cube("x", 0.0).bounds().unwrap();
+    assert_eq!(b.min, [0.0; 3]);
+    assert_eq!(b.max, [1.0; 3]);
+    assert_eq!(b.center(), [0.5; 3]);
+    assert!((b.radius() - 3f32.sqrt() / 2.0).abs() < 1e-6);
+    assert!(MaterialWire::default().bounds().is_none());
+    // positions no edge uses don't count
+    let mut m = cube("x", 0.0);
+    m.positions.push([100.0, 0.0, 0.0]);
+    assert_eq!(m.bounds().unwrap().max, [1.0; 3]);
+}
+
+#[test]
+fn thinning_keeps_an_even_spread() {
+    let mut m = MaterialWire::default();
+    for i in 0..1000u32 {
+        m.positions.push([i as f32, 0.0, 0.0]);
+        m.positions.push([i as f32, 1.0, 0.0]);
+        m.edges.push([2 * i, 2 * i + 1]);
+    }
+    let t = m.thinned(100);
+    assert_eq!(t.edges.len(), 100);
+    // only the positions the kept edges use, in order
+    assert_eq!(t.positions.len(), 200);
+    assert_eq!(t.edges[0], [0, 1]);
+    assert_eq!(t.edges[99], [198, 199]);
+    assert_eq!(t.positions[198], [990.0, 0.0, 0.0]);
+    assert_eq!(m.thinned(5000), m);
+}
+
+#[test]
+fn files_merge_under_the_merged_names() {
+    let main = sample();
+    let extra = Wireframe {
+        materials: vec![cube("Body", 10.0), cube("Strap", 20.0)],
+    };
+    let renames = BTreeMap::from([("Body".to_owned(), "Body_outfit".to_owned())]);
+    let w = ModelWireframe::from_files(vec![(main, BTreeMap::new()), (extra, renames)]);
+    let names: Vec<&str> = w.materials.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["Body", "Hair ✂", "Body_outfit", "Strap"]);
+    assert_eq!(
+        w.material("Body_outfit").unwrap().bounds().unwrap().min[0],
+        10.0
+    );
+    assert_eq!(w.context.edges.len(), 48);
+    // a name that comes twice gets both parts
+    let twice = ModelWireframe::from_files(vec![
+        (sample(), BTreeMap::new()),
+        (
+            Wireframe {
+                materials: vec![cube("Body", 5.0)],
+            },
+            BTreeMap::new(),
+        ),
+    ]);
+    let body = twice.material("Body").unwrap();
+    assert_eq!(body.edges.len(), 24);
+    assert_eq!(body.bounds().unwrap().max[0], 6.0);
+}
+
+#[test]
+fn the_context_is_capped() {
+    let mut big = MaterialWire {
+        name: "Big".into(),
+        ..Default::default()
+    };
+    for i in 0..(CONTEXT_EDGES as u32 + 500) {
+        big.positions.push([i as f32, 0.0, 0.0]);
+        big.edges.push([i, i]);
+    }
+    let w = ModelWireframe::from_files(vec![(
+        Wireframe {
+            materials: vec![big],
+        },
+        BTreeMap::new(),
+    )]);
+    assert_eq!(w.context.edges.len(), CONTEXT_EDGES);
+    assert_eq!(w.materials[0].edges.len(), CONTEXT_EDGES + 500);
+}
+
+#[test]
+fn for_model_reads_main_and_additional_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("cache");
+    let model = dir.path().join("avatar.blend");
+    let hat = dir.path().join("hat.fbx");
+    std::fs::write(&model, b"m").unwrap();
+    std::fs::write(&hat, b"h").unwrap();
+    let mut inputs = Inputs::default();
+    inputs.upsert(InputRecord::from_path(&model).unwrap());
+    inputs.upsert(InputRecord::from_path(&hat).unwrap());
+    let derived = DerivedData {
+        additional_models: vec![AdditionalModel {
+            path: hat.to_string_lossy().into_owned(),
+            mode: Default::default(),
+            bone: None,
+            attached_to: None,
+            scene: None,
+            data: ModelData {
+                kind: ModelKind::Fbx,
+                armature: None,
+                meshes: vec![],
+                materials: vec![],
+                skipped_objects: vec![],
+            },
+            warnings: vec![],
+            meshes: Default::default(),
+            materials: BTreeMap::from([("Body".to_owned(), "Body_hat".to_owned())]),
+            bones: Default::default(),
+            added_bones: vec![],
+        }],
+        ..Default::default()
+    };
+    // nothing written yet: no preview
+    assert!(for_model(&cache, &inputs, &model, &derived).is_none());
+    write(&file_path(&cache, &inputs.inputs[0].hash), &sample()).unwrap();
+    // the additional model's file is missing: the main model alone
+    let w = for_model(&cache, &inputs, &model, &derived).unwrap();
+    assert_eq!(w.materials.len(), 2);
+    write(
+        &file_path(&cache, &inputs.inputs[1].hash),
+        &Wireframe {
+            materials: vec![cube("Body", 4.0)],
+        },
+    )
+    .unwrap();
+    let w = for_model(&cache, &inputs, &model, &derived).unwrap();
+    assert!(w.material("Body_hat").is_some());
+    assert_eq!(w.material("Body").unwrap().edges.len(), 12);
+}
+
+fn unit_view() -> View {
+    View::framed(Bounds {
+        min: [-1.0; 3],
+        max: [1.0; 3],
+    })
+}
+
+#[test]
+fn framing_centres_the_material() {
+    let v = View::framed(cube("x", 3.0).bounds().unwrap());
+    assert_eq!(v.center, [3.5, 0.5, 0.5]);
+    let p = v.project(v.center, [200.0, 100.0]);
+    assert!((p.x - 100.0).abs() < 1e-4 && (p.y - 50.0).abs() < 1e-4);
+    assert!(p.depth.abs() < 1e-6);
+}
+
+#[test]
+fn a_framed_material_fits_at_any_angle() {
+    let m = cube("x", 0.0);
+    let mut v = View::framed(m.bounds().unwrap());
+    let size = [300.0, 160.0];
+    for step in 0..40 {
+        v.orbit(37.0, if step % 2 == 0 { 23.0 } else { -31.0 });
+        let pr = v.projector(size);
+        for p in &m.positions {
+            let q = pr.project(*p);
+            assert!(q.x >= 0.0 && q.x <= size[0], "{q:?} at {v:?}");
+            assert!(q.y >= 0.0 && q.y <= size[1], "{q:?} at {v:?}");
+            assert!((-1.0..=1.0).contains(&q.depth));
+        }
+    }
+}
+
+#[test]
+fn the_axes_turn_as_expected() {
+    let mut v = unit_view();
+    v.yaw = 0.0;
+    v.pitch = 0.0;
+    let size = [100.0, 100.0];
+    // front view: +X right, +Z up, -Y nearest
+    let right = v.project([1.0, 0.0, 0.0], size);
+    let up = v.project([0.0, 0.0, 1.0], size);
+    let near = v.project([0.0, -1.0, 0.0], size);
+    assert!(right.x > 50.0 && (right.y - 50.0).abs() < 1e-4);
+    assert!(up.y < 50.0 && (up.x - 50.0).abs() < 1e-4);
+    assert!(near.depth < 0.0);
+    // a quarter turn: +X goes into the depth
+    v.yaw = std::f32::consts::FRAC_PI_2;
+    let turned = v.project([1.0, 0.0, 0.0], size);
+    assert!((turned.x - 50.0).abs() < 1e-3);
+    assert!(turned.depth > 0.5);
+    // from above, a far point rises
+    v.yaw = 0.0;
+    v.pitch = 0.5;
+    assert!(v.project([0.0, 1.0, 0.0], size).y < 50.0);
+}
+
+#[test]
+fn zoom_pan_and_limits() {
+    let mut v = unit_view();
+    let size = [100.0, 100.0];
+    let before = v.scale(size);
+    v.zoom_by(100.0);
+    assert!(v.scale(size) > before);
+    v.zoom_by(-1e6);
+    assert_eq!(v.zoom, 0.2);
+    v.zoom_by(1e6);
+    assert_eq!(v.zoom, 50.0);
+    v.orbit(0.0, 1e6);
+    assert!(v.pitch <= 1.55);
+    let mut v = unit_view();
+    let c = v.project(v.center, size);
+    v.pan_by(10.0, -5.0, size);
+    let moved = v.project(v.center, size);
+    assert!((moved.x - c.x - 10.0).abs() < 1e-3);
+    assert!((moved.y - c.y + 5.0).abs() < 1e-3);
+}
