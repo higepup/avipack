@@ -18,6 +18,12 @@ Choices made where the docs left things open (change freely, the schema follows 
 - every config field has a default, so a hand-edited `avatar.json` may leave fields out; unknown config fields are an error (typos are not ignored). `derived.json` ignores unknown fields and unknown enum values (`renderMethod` -> `unknown`)
 - meshes, materials, shape keys and bones are referenced by name; maps keyed by name use JSON objects (sorted)
 - shape key purposes (`shapeKeys`): unassigned, ignored, viseme, eyelid, toggle, slider, expression. Visemes and eyelids are used by both platforms (Unity: the Avatar Descriptor; Resonite: lip sync and blinking, task 039); `expression` (`{"type": "expression", "expression": "JawOpen"}`, Resonite's `AvatarExpression` names, `config::FaceExpression`) is Resonite only: face tracking drives the key, Unity leaves it alone. A toggle or slider on a single key is set right on the key (what the default rules produce); toggles with several targets, mesh on/off or material swaps are in `toggles`, each with `actions`. Toggles with the same `exclusiveGroup` exclude each other
+- **menu** (task 057): a toggle, shape key toggle or slider says where it goes with its `menu` path (`a/b` nests,
+  names trimmed, empty names dropped); `menu.top` holds the top menu's name (default: the avatar's name), icon
+  (an image file, read only) and colour (`#rrggbb`, `config::parse_rgb`); `menu.submenus` the submenus made in the
+  editor or given a look, by path. A shape key toggle or slider with an empty `menu` goes in its Blender section;
+  `/` (a path with no names) puts it on the top level although it has a section. The editor keeps the paths in
+  step: renaming or deleting a submenu rewrites the paths inside it (doc/ui.md, built (task 057))
 - a toggle's `label` is its id (unique among toggles). Nothing in the file marks a label as the default one: the
   editor recognises "Toggle" / "Toggle 2" ... and replaces it with the picked mesh or shape key name (doc/ui.md,
   toggle label from its action)
