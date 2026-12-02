@@ -421,3 +421,16 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   file: "No preview yet. Read the files to make it."
 - the wireframes are each file's own, as the derive wrote them (`wireframe::for_input`, every material together,
   thinned to the context's 20 000 edges), read again when the data revision or an input's hash changes
+
+### built (task 052): "Read files" where it is asked for
+- a message that asks to read the files (again) has the button beside it: `views::read_files_button`, "Read files"
+  before the first read and "Read files again" after (`derive-run` / `derive-run-again`), disabled while they can't
+  be read (a job running, no model). It starts the same derive as the Inputs tab's button
+- where: the material preview's placeholders "No preview yet…" and "No faces to fill yet…", the placement preview's
+  "No preview yet…" and "<file> was not read yet…", the Build tab beside "The inputs changed: read the files again
+  first." / "Read the files first.", the line "Read the inputs first: …" of Avatar setup, Validation and Build
+  (`views::not_read`), and the drawer's rows whose warning says to read the inputs again
+  (`messages::READ_AGAIN`: a file open in Blender or Painter, Painter skipped, a mesh gone from the model), left
+  of `copy`
+- not in tooltips (the offset's ⓘ, a missing name's hover): a tooltip can't hold a button; the Inputs tab's button
+  is the one for those

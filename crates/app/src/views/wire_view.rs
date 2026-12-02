@@ -174,7 +174,8 @@ impl WireView {
         response
     }
 
-    /// A box of `size` with `text` instead of the view.
+    /// A box of `size` with `text` instead of the view, and under it `button` (e.g. "Read files again") when the
+    /// text asks for it. Returns whether the button was clicked.
     pub fn placeholder(
         &mut self,
         ui: &mut egui::Ui,
@@ -182,19 +183,29 @@ impl WireView {
         m: &Metrics,
         size: Vec2,
         text: &str,
-    ) {
+        button: Option<&mut dyn FnMut(&mut egui::Ui) -> bool>,
+    ) -> bool {
         self.cache = None;
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
         ui.painter()
             .rect_filled(rect, 0.0, p.field.gamma_multiply(0.35));
+        let inside = rect.shrink(m.section_padding);
         let mut inner = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(rect.shrink(m.section_padding))
-                .layout(egui::Layout::centered_and_justified(
-                    egui::Direction::TopDown,
-                )),
+                .max_rect(inside)
+                .layout(egui::Layout::top_down(egui::Align::Center)),
         );
+        // the text (and button) in the middle of the box
+        let lines = if button.is_some() { 3.0 } else { 1.0 };
+        inner.add_space(((inside.height() - lines * m.row_height) / 2.0).max(0.0));
         inner.add(egui::Label::new(egui::RichText::new(text).color(p.muted)).wrap());
+        match button {
+            Some(b) => {
+                inner.add_space(m.item_spacing.y);
+                b(&mut inner)
+            }
+            None => false,
+        }
     }
 }
 

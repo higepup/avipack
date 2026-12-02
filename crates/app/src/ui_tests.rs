@@ -204,12 +204,17 @@ fn project_menu(h: &mut Harness<'_, AvipackApp>, item: &str) {
 /// Reads the inputs from the Inputs tab and waits for it.
 fn read_inputs(h: &mut Harness<'_, AvipackApp>) {
     tab(h, "Inputs");
-    let label = if h.query_by_label("Read files again").is_some() {
+    let label = if h.query_all_by_label("Read files again").next().is_some() {
         "Read files again"
     } else {
         "Read files"
     };
-    click(h, label);
+    // the page's own button, the last one (a preview's placeholder may have one too)
+    h.get_all(by().label(label).predicate(|n| n.role() != Role::Label))
+        .last()
+        .unwrap()
+        .click_accesskit();
+    h.run_steps(2);
     h.run_steps(1);
     finish_job(h);
 }
@@ -633,12 +638,17 @@ fn wait_for_question(h: &mut Harness<'_, AvipackApp>) {
 /// Starts reading from the Inputs tab, without waiting.
 fn start_read(h: &mut Harness<'_, AvipackApp>) {
     tab(h, "Inputs");
-    let label = if h.query_by_label("Read files again").is_some() {
+    let label = if h.query_all_by_label("Read files again").next().is_some() {
         "Read files again"
     } else {
         "Read files"
     };
-    click(h, label);
+    // the page's own button, the last one (a preview's placeholder may have one too)
+    h.get_all(by().label(label).predicate(|n| n.role() != Role::Label))
+        .last()
+        .unwrap()
+        .click_accesskit();
+    h.run_steps(2);
     h.run_steps(1);
 }
 
@@ -1091,7 +1101,7 @@ fn additional_model_file_is_changed() {
     );
     assert!(h.query_by_label("Coat.fbx").is_some());
     assert!(h.query_by_label("Jacket.fbx").is_none());
-    assert!(h.query_by_label("Read files again").is_some());
+    assert!(h.query_all_by_label("Read files again").next().is_some());
     snapshot(&mut h, "additional-change-2-changed");
 
     // read again: the new file is merged in the old one's place, attached to the same bone
@@ -2358,10 +2368,10 @@ fn material_preview_shows_the_picked_material() {
         h.query_by_label("No preview yet. Read the files again to make it.")
             .is_some()
     );
-    // Reading the files again makes it again (the picked material stays picked).
-    read_inputs(&mut h);
-    setup(&mut h, "Textures");
-    h.run_steps(2);
+    // Its "Read files again" button makes it again (the picked material stays picked).
+    click(&mut h, "Read files again");
+    h.run_steps(1);
+    finish_job(&mut h);
     assert!(h.query_by_label("Preview of Hair").is_some());
 }
 
@@ -2731,4 +2741,87 @@ fn material_preview_shows_the_texture() {
     // and back
     choose(&mut h, "Wireframe", 0);
     assert!(h.query_by_label_contains("no base colour").is_none());
+}
+
+/// Wherever a message asks to read the files (again), the button that does it is next to it.
+#[test]
+fn read_files_buttons_sit_where_they_are_asked_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    // never read: Validation, Avatar setup and Build say so, with "Read files"
+    tab(&mut h, "Validation");
+    assert!(h.query_by_label_contains("Read the inputs first").is_some());
+    assert!(h.query_by_label("Read files").is_some());
+    tab(&mut h, "Avatar setup");
+    assert!(h.query_by_label("Read files").is_some());
+    tab(&mut h, "Build");
+    assert!(h.query_by_label_contains("Read the inputs first").is_some());
+    click(&mut h, "Read files");
+    h.run_steps(1);
+    finish_job(&mut h);
+    assert!(h.state().state.project.as_ref().unwrap().derived.is_some());
+
+    // the placement preview of a model not read yet
+    let hat = dir.path().join("Hat.fbx");
+    std::fs::write(&hat, b"h").unwrap();
+    h.state_mut()
+        .state
+        .add_inputs(Some(crate::inputs::Role::AdditionalModel), vec![hat]);
+    tab(&mut h, "Inputs");
+    assert!(
+        h.query_by_label_contains("Hat.fbx was not read yet")
+            .is_some()
+    );
+    // the placeholder's button and the one at the bottom of the page
+    assert_eq!(h.query_all_by_label("Read files again").count(), 2);
+    h.get_all_by_label("Read files again")
+        .next()
+        .unwrap()
+        .click_accesskit();
+    h.run_steps(1);
+    finish_job(&mut h);
+    assert!(h.query_by_label("Placement of Hat.fbx").is_some());
+
+    // Build tab, inputs changed: "The inputs changed: read the files again first." with the button
+    h.state_mut()
+        .state
+        .set_additional_offset(&dir.path().join("Hat.fbx"), [0.0, 0.0, 0.1]);
+    tab(&mut h, "Build");
+    assert!(
+        h.query_by_label("The inputs changed: read the files again first.")
+            .is_some()
+    );
+    click(&mut h, "Read files again");
+    h.run_steps(1);
+    finish_job(&mut h);
+    assert!(!h.state().state.project.as_ref().unwrap().needs_derive);
+
+    // a drawer row whose warning says to read the inputs again
+    {
+        let state = &mut h.state_mut().state;
+        let d = state.project.as_mut().unwrap().derived.as_mut().unwrap();
+        // first, so its row is in view (the drawer draws only those)
+        d.warnings.insert(
+            0,
+            avipack_core::derived::Warning {
+                severity: avipack_core::derived::Severity::Warning,
+                code: "warn-blender-file-open".into(),
+                args: [("file".to_owned(), "Avatar.blend".to_owned())].into(),
+                subject: None,
+            },
+        );
+        state.revision += 1;
+    }
+    h.run_steps(2);
+    open_messages(&mut h);
+    let rows = h.query_all_by_label("Read files again").count();
+    assert_eq!(rows, 1, "only that row has it (the Build tab's is gone)");
+    snapshot(&mut h, "read-again-message");
+    h.get_all_by_label("Read files again")
+        .next()
+        .unwrap()
+        .click_accesskit();
+    h.run_steps(1);
+    assert!(h.state().state.job.is_some(), "reading started");
+    finish_job(&mut h);
 }

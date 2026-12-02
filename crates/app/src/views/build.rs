@@ -105,7 +105,7 @@ impl View for Build {
         let p = theme::palette(ui);
         let gap = theme::metrics(ui.ctx()).section_gap;
         let Some(config) = open.config.clone() else {
-            ui.label(RichText::new(state.i18n.tr("config-not-derived")).color(p.muted));
+            super::not_read(ui, state);
             return;
         };
         let folder = state.output_dir();
@@ -164,16 +164,25 @@ impl View for Build {
         } else {
             None
         };
+        // not read, or changed since: the button that reads them is right there
+        let needs_read = open.needs_derive || open.derived.is_none();
+        let read = super::ReadFiles::of(state);
         let mut build = false;
+        let mut read_clicked = false;
         ui.horizontal(|ui| {
             let r = widgets::primary(ui, why_not.is_none(), tr("build-run"));
             build = r.clicked();
             if let Some(k) = why_not {
                 ui.label(RichText::new(tr(k)).color(p.muted));
+                if needs_read && matches!(k, "build-needs-derive" | "build-not-ready") {
+                    read_clicked = super::read_files_button(ui, &state.i18n, read);
+                }
             }
         });
         if build {
             state.request_build(Some(ui.ctx().clone()));
+        } else if read_clicked {
+            state.start_derive(Some(ui.ctx().clone()));
         }
 
         if let Some(r) = state.project.as_ref().and_then(|o| o.last_build.clone()) {

@@ -146,9 +146,8 @@ impl View for Validation {
             return;
         };
         let p = theme::palette(ui);
-        let tr = |k: &str| state.i18n.tr(k);
         let (Some(config), Some(derived)) = (&open.config, &open.derived) else {
-            ui.label(RichText::new(tr("config-not-derived")).color(p.muted));
+            super::not_read(ui, state);
             return;
         };
         let gap = theme::metrics(ui.ctx()).section_gap;
