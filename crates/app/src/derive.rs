@@ -534,6 +534,31 @@ pub fn sample_additional_wireframe() -> avipack_core::model::wireframe::Wirefram
     for i in 0..n {
         hat.edges.push([n + i, 2 * n + i]);
     }
+    // its faces too (task 054): the brim, the crown and a flat top, the seam column doubled for its UVs
+    let rings = [(1.8f32, 0.18f32), (1.8, 0.11), (1.95, 0.1)];
+    let sf = &mut hat.surface;
+    for (k, (z, r)) in rings.iter().enumerate() {
+        for i in 0..=n {
+            let a = i as f32 / n as f32 * std::f32::consts::TAU;
+            sf.positions.push([r * a.cos(), r * a.sin(), *z]);
+            sf.uvs.push([i as f32 / n as f32, k as f32 / 3.0]);
+        }
+    }
+    let at = |k: u32, i: u32| k * (n + 1) + i;
+    for k in 0..2 {
+        for i in 0..n {
+            sf.triangles
+                .push([at(k, i), at(k, i + 1), at(k + 1, i + 1)]);
+            sf.triangles
+                .push([at(k, i), at(k + 1, i + 1), at(k + 1, i)]);
+        }
+    }
+    let top = sf.positions.len() as u32;
+    sf.positions.push([0.0, 0.0, 1.95]);
+    sf.uvs.push([0.5, 1.0]);
+    for i in 0..n {
+        sf.triangles.push([at(2, i), at(2, i + 1), top]);
+    }
     Wireframe {
         materials: vec![hat],
     }

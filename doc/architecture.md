@@ -111,7 +111,9 @@ The UI is split so the layout and the look can be redone later without touching 
   accessibility check needs and the tests use to find fields. `material_preview` is the Textures part's 3D wireframe
   view (task 049): the data and the camera math are `avipack_core::model::wireframe`, read through
   `AppState::model_wireframe` (once per revision, only while Textures is shown) into `Ctx::wireframe`; the view
-  builds one egui mesh of thin quads and keeps it while nothing changes.
+  builds one egui mesh of thin quads and keeps it while nothing changes. `views/wire_view.rs` is the view shared with
+  the Inputs tab's placement preview, with the shared `[ Wireframe | Solid | Texture ]` switch (`Look`, task 054)
+  and its note row.
 - `thumbnails.rs`: texture previews. `Thumbnails::get` never blocks: it queues the file for a few worker threads
   (newest request first) and answers `Loading` until the decoded image is turned into an egui texture; cached per
   path and size, checked again after `invalidate` (each derive). `thumbnails::show` is the widget.
