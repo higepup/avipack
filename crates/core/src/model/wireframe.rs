@@ -27,10 +27,12 @@ pub const MODULE: crate::tools::Script<'static> = crate::tools::Script {
 
 /// The file's first bytes.
 pub const MAGIC: &[u8; 4] = b"AVWF";
-/// The format version after the magic.
-pub const VERSION: u32 = 1;
+/// The format version after the magic. Version 1 (edges only) is still read, without surfaces.
+pub const VERSION: u32 = 2;
 /// The most edges a material keeps (the derive script thins it to this many, evenly spread).
 pub const MAX_EDGES: usize = 30_000;
+/// The most triangles of a material's surface (task 051; the derive script keeps an even spread of that many).
+pub const MAX_TRIANGLES: usize = 60_000;
 /// The most edges of the faint whole-model context.
 pub const CONTEXT_EDGES: usize = 20_000;
 /// The cache subfolder of the wireframes.
@@ -43,6 +45,32 @@ pub struct MaterialWire {
     pub positions: Vec<[f32; 3]>,
     /// Indices into `positions`, each edge once.
     pub edges: Vec<[u32; 2]>,
+    /// The faces themselves with their UVs, for the textured preview (task 051); empty from a version 1 file.
+    pub surface: Surface,
+}
+
+/// A material's faces as triangles: one vertex per face corner kept apart where the UVs are (UV seams).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Surface {
+    pub positions: Vec<[f32; 3]>,
+    /// The render UV map, Blender's convention (v up).
+    pub uvs: Vec<[f32; 2]>,
+    /// Indices into `positions` / `uvs`.
+    pub triangles: Vec<[u32; 3]>,
+}
+
+impl Surface {
+    pub fn is_empty(&self) -> bool {
+        self.triangles.is_empty()
+    }
+
+    fn append(&mut self, other: &Surface) {
+        let offset = self.positions.len() as u32;
+        self.positions.extend_from_slice(&other.positions);
+        self.uvs.extend_from_slice(&other.uvs);
+        self.triangles
+            .extend(other.triangles.iter().map(|t| t.map(|i| i + offset)));
+    }
 }
 
 /// One model file's wireframes, per material.
@@ -114,7 +142,7 @@ impl MaterialWire {
         if offset == [0.0; 3] {
             return;
         }
-        for p in &mut self.positions {
+        for p in self.positions.iter_mut().chain(&mut self.surface.positions) {
             for i in 0..3 {
                 p[i] += offset[i];
             }
@@ -127,13 +155,17 @@ impl MaterialWire {
         self.positions.extend_from_slice(&other.positions);
         self.edges
             .extend(other.edges.iter().map(|[a, b]| [a + offset, b + offset]));
+        self.surface.append(&other.surface);
     }
 
     /// At most `max` edges, evenly spread over the list (the same pick every time), with only the positions they
-    /// use.
+    /// use. Without the surface (a thinned wire is drawn as lines only).
     pub fn thinned(&self, max: usize) -> MaterialWire {
         if self.edges.len() <= max {
-            return self.clone();
+            return MaterialWire {
+                surface: Surface::default(),
+                ..self.clone()
+            };
         }
         let n = self.edges.len();
         let mut index = vec![u32::MAX; self.positions.len()];
@@ -154,6 +186,7 @@ impl MaterialWire {
             name: self.name.clone(),
             positions,
             edges,
+            surface: Surface::default(),
         }
     }
 }
@@ -199,7 +232,9 @@ pub fn file_path(cache_dir: &Path, hash: &str) -> PathBuf {
 }
 
 /// The file format: `AVWF`, version (u32), material count (u32), then per material its name (u32 byte length,
-/// UTF-8), vertex and edge counts (u32 each), the positions (3 x f32 each), the edges (2 x u32 each). Little endian.
+/// UTF-8), vertex and edge counts (u32 each), the positions (3 x f32 each), the edges (2 x u32 each); version 2 then
+/// its surface (task 051): surface vertex and triangle counts (u32 each), per vertex its position and UV (5 x f32),
+/// the triangles (3 x u32 each). Little endian.
 pub fn encode(w: &Wireframe) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(MAGIC);
@@ -217,6 +252,19 @@ pub fn encode(w: &Wireframe) -> Vec<u8> {
         }
         for e in &m.edges {
             for i in e {
+                out.extend_from_slice(&i.to_le_bytes());
+            }
+        }
+        let sf = &m.surface;
+        out.extend_from_slice(&(sf.positions.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(sf.triangles.len() as u32).to_le_bytes());
+        for (p, uv) in sf.positions.iter().zip(&sf.uvs) {
+            for c in p.iter().chain(uv) {
+                out.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+        for t in &sf.triangles {
+            for i in t {
                 out.extend_from_slice(&i.to_le_bytes());
             }
         }
@@ -261,7 +309,7 @@ pub fn parse(bytes: &[u8]) -> Result<Wireframe, FormatError> {
         return Err(FormatError::Magic);
     }
     let version = r.u32()?;
-    if version != VERSION {
+    if !(1..=VERSION).contains(&version) {
         return Err(FormatError::Version(version));
     }
     let count = r.count(12)?;
@@ -288,13 +336,58 @@ pub fn parse(bytes: &[u8]) -> Result<Wireframe, FormatError> {
             }
             list.push(e);
         }
+        let surface = if version >= 2 {
+            parse_surface(&mut r)?
+        } else {
+            Surface::default()
+        };
         materials.push(MaterialWire {
             name,
             positions,
             edges: list,
+            surface,
         });
     }
     Ok(Wireframe { materials })
+}
+
+fn parse_surface(r: &mut Reader<'_>) -> Result<Surface, FormatError> {
+    let vertices = r.count(20)?;
+    let triangles = r.u32()? as usize;
+    let mut positions = Vec::with_capacity(vertices);
+    let mut uvs = Vec::with_capacity(vertices);
+    for _ in 0..vertices {
+        positions.push([r.f32()?, r.f32()?, r.f32()?]);
+        uvs.push([r.f32()?, r.f32()?]);
+    }
+    if triangles.saturating_mul(12) > r.0.len() {
+        return Err(FormatError::Truncated);
+    }
+    let mut list = Vec::with_capacity(triangles);
+    for _ in 0..triangles {
+        let t = [r.u32()?, r.u32()?, r.u32()?];
+        if t.iter().any(|&i| i as usize >= vertices) {
+            return Err(FormatError::Index);
+        }
+        list.push(t);
+    }
+    Ok(Surface {
+        positions,
+        uvs,
+        triangles: list,
+    })
+}
+
+/// Whether `path` is a wireframe file of the current [`VERSION`] (an older one is read again by the derive, so the
+/// textured preview gets its surfaces).
+pub fn is_current(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 8];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && &head[..4] == MAGIC
+        && u32::from_le_bytes(head[4..].try_into().expect("4")) == VERSION
 }
 
 pub fn read(path: &Path) -> Result<Wireframe, FormatError> {

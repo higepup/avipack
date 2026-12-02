@@ -138,16 +138,23 @@ without a telling name can be recognised. The geometry comes from the derive ste
 - **size**: a material with more than 30 000 edges (`wireframe::MAX_EDGES`) keeps 30 000, evenly spread over its
   list (a sample, not a decimation: cheap, and enough to recognise the part). The view also draws the whole model
   faintly as context, thinned to 20 000 edges (`CONTEXT_EDGES`), so a frame draws at most ~50 000 edges
+- **surface** (task 051, the textured preview): per material also its faces as triangles (Blender's loop
+  triangles) with the render UV map (the one marked for rendering, else the first; none = UV 0, 0): one vertex per
+  face corner used, so UV seams stay apart. More than 60 000 triangles (`wireframe::MAX_TRIANGLES`) keeps an even
+  spread of 60 000 (holes in a very dense part are accepted for a preview)
 - **not the export's GLB**: decided against reusing it. The GLB only exists during a build (generation removes its
   cache files), is made only for Resonite, and comes after decimation; the preview is needed right after the first
   derive. An extra Blender run just for the preview would cost seconds on every derive; writing it during derive's
   own run costs little
 - **file**: per model input (main and each additional model), `<cache>/preview/<hash>.wire` named by its
   `inputs.json` hash (storage.md, cache), in a small binary format (`avipack_core::model::wireframe`: `AVWF`, version,
-  then per material its name, positions as f32 and edges as u32 pairs, little endian); not in `derived.json` (a
+  then per material its name, positions as f32 and edges as u32 pairs; version 2 adds the surface: vertices as
+  position + UV, 5 x f32, and triangles as 3 x u32; little endian; version 1 is still read, without surfaces); not
+  in `derived.json` (a
   large model gives megabytes of numbers). Reading checks every count against the file's length and every index
   against the positions
 - **reuse**: the file is part of the model's result: an unchanged model (or additional model) whose file is gone
+  or of an older version (`wireframe::is_current`, task 051: so the textured view gets its faces)
   (cache cleared) is read in Blender again, like an unchanged `.spp` whose export is gone. After a derive, files of
   inputs that are no longer there (or changed) are deleted (`wireframe::prune`)
 - **additional models**: each file's wireframe is read with its materials renamed as the merge renamed them

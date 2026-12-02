@@ -357,6 +357,18 @@ fn check_preview(kind: &str) {
     for m in &w.materials {
         assert!(m.edges.iter().all(|[a, b]| a != b));
     }
+    // the surface (task 051): the same faces as triangles with a UV per corner, in the same place
+    let sf = &cloth.surface;
+    assert!(
+        sf.triangles.len() >= 3 * 2 + 12,
+        "{kind}: {}",
+        sf.triangles.len()
+    );
+    assert_eq!(sf.positions.len(), sf.uvs.len());
+    let sb = wireframe::Bounds::of(&sf.positions).unwrap();
+    assert!(near(sb.min, b.min) && near(sb.max, b.max), "{kind}: {sb:?}");
+    assert!(sf.uvs.iter().flatten().all(|v| v.is_finite()));
+    assert!(wireframe::is_current(&file));
     // nothing is written next to the input
     assert!(!path.with_extension("wire").exists());
 }

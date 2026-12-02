@@ -7,10 +7,14 @@
 //! middle drag moves it, scroll zooms, a double-click frames the subject again; with the keyboard focus the arrow
 //! keys turn, `+` / `-` zoom and Home frames again. The built mesh is kept while nothing changes, so a still view
 //! costs nothing.
+//!
+//! A scene can also have a [`SurfaceLayer`] (task 051): a material's faces filled, with its texture, drawn over the
+//! edges. egui has no depth buffer, so the triangles are sorted back to front (the painter's algorithm) and shaded by
+//! how much they face the viewer.
 
 use std::sync::Arc;
 
-use avipack_core::model::wireframe::{Bounds, MaterialWire, Projector, View};
+use avipack_core::model::wireframe::{Bounds, MaterialWire, Projector, Surface, View};
 use eframe::egui::{
     self, Color32, Key, Mesh, PointerButton, Pos2, Rect, Sense, Shape, Vec2, WidgetInfo, pos2, vec2,
 };
@@ -42,6 +46,18 @@ pub struct Layer<'a> {
     pub offset: [f32; 3],
 }
 
+/// Faces filled: `texture` (none = plain) tinted by `tint`, moved by `offset`.
+#[derive(Clone, Copy)]
+pub struct SurfaceLayer<'a> {
+    pub surface: &'a Surface,
+    pub texture: Option<egui::TextureId>,
+    pub tint: Color32,
+    pub offset: [f32; 3],
+}
+
+/// The darkest a face turned away from the viewer gets (share of its colour).
+const SURFACE_AMBIENT: f32 = 0.45;
+
 /// What a view shows and says: `subject` names what is framed (a new subject gets a fresh view framed on
 /// `frame`), `content` changes whenever the layers' data does (with the subject, it decides when the mesh is built
 /// again; colours and offsets are compared too).
@@ -50,6 +66,8 @@ pub struct Scene<'a> {
     pub content: u64,
     pub frame: Bounds,
     pub layers: &'a [Layer<'a>],
+    /// Drawn over the layers (task 051).
+    pub surface: Option<SurfaceLayer<'a>>,
     /// The accessible name.
     pub label: &'a str,
     /// The accessible description (how to use it).
@@ -70,12 +88,14 @@ struct CacheKey {
     view: View,
     rect: Rect,
     looks: Vec<(Color32, [f32; 3])>,
+    surface: Option<(Option<egui::TextureId>, Color32, [f32; 3])>,
     width: f32,
 }
 
 struct Cached {
     key: CacheKey,
     mesh: Arc<Mesh>,
+    surface: Option<Arc<Mesh>>,
 }
 
 impl WireView {
@@ -123,17 +143,26 @@ impl WireView {
             view: *view,
             rect,
             looks: scene.layers.iter().map(|l| (l.color, l.offset)).collect(),
+            surface: scene.surface.map(|s| (s.texture, s.tint, s.offset)),
             width: m.preview_line_width,
         };
         if self.cache.as_ref().is_none_or(|c| c.key != key) {
             let mesh = build(scene.layers, view, rect, key.width);
+            let surface = scene
+                .surface
+                .map(|s| Arc::new(build_surface(&s, view, rect)));
             self.cache = Some(Cached {
                 key,
                 mesh: Arc::new(mesh),
+                surface,
             });
         }
-        let mesh = self.cache.as_ref().expect("built above").mesh.clone();
-        ui.painter_at(rect).add(Shape::Mesh(mesh));
+        let cached = self.cache.as_ref().expect("built above");
+        let painter = ui.painter_at(rect);
+        painter.add(Shape::Mesh(cached.mesh.clone()));
+        if let Some(surface) = &cached.surface {
+            painter.add(Shape::Mesh(surface.clone()));
+        }
         if response.has_focus() {
             ui.painter().rect_stroke(
                 rect,
@@ -314,6 +343,78 @@ pub fn build(layers: &[Layer<'_>], view: &View, rect: Rect, width: f32) -> Mesh 
     mesh
 }
 
+/// The mesh of a surface: its triangles back to front, each shaded flat by how much it faces the viewer, with the
+/// UVs flipped to egui's convention (v down).
+pub fn build_surface(layer: &SurfaceLayer<'_>, view: &View, rect: Rect) -> Mesh {
+    let size = [rect.width(), rect.height()];
+    let pr = view.projector(size);
+    // depth in pixels, so the normal is worked out in one unit
+    let depth_px = view.radius * view.scale(size);
+    let o = layer.offset;
+    let sf = layer.surface;
+    let points: Vec<[f32; 3]> = sf
+        .positions
+        .iter()
+        .map(|p| {
+            let q = pr.project([p[0] + o[0], p[1] + o[1], p[2] + o[2]]);
+            [rect.min.x + q.x, rect.min.y + q.y, q.depth * depth_px]
+        })
+        .collect();
+    let mut order: Vec<(f32, usize)> = sf
+        .triangles
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t.iter().all(|&i| (i as usize) < points.len()))
+        .map(|(n, t)| (t.iter().map(|&i| points[i as usize][2]).sum::<f32>(), n))
+        .collect();
+    // farthest first (larger depth is farther)
+    order.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut mesh = Mesh::with_texture(layer.texture.unwrap_or_default());
+    mesh.reserve_vertices(order.len() * 3);
+    mesh.reserve_triangles(order.len());
+    for (_, n) in order {
+        let t = sf.triangles[n];
+        let [a, b, c] = t.map(|i| points[i as usize]);
+        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        let normal = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+        let len = (normal[0].powi(2) + normal[1].powi(2) + normal[2].powi(2)).sqrt();
+        let facing = if len > 1e-9 {
+            normal[2].abs() / len
+        } else {
+            0.0
+        };
+        let shade = SURFACE_AMBIENT + (1.0 - SURFACE_AMBIENT) * facing;
+        // opaque: only the colour darkens (gamma_multiply would make the face see-through)
+        let k = |c: u8| (c as f32 * shade).round() as u8;
+        let tint = layer.tint;
+        let color = Color32::from_rgb(k(tint.r()), k(tint.g()), k(tint.b()));
+        let i = mesh.vertices.len() as u32;
+        for (k, corner) in t.iter().enumerate() {
+            let p = [a, b, c][k];
+            // without a texture: the default texture's white pixel (anywhere else is the font atlas)
+            let uv = match layer.texture {
+                Some(_) => {
+                    let uv = sf.uvs.get(*corner as usize).copied().unwrap_or_default();
+                    pos2(uv[0], 1.0 - uv[1])
+                }
+                None => egui::epaint::WHITE_UV,
+            };
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: pos2(p[0], p[1]),
+                uv,
+                color,
+            });
+        }
+        mesh.add_triangle(i, i + 1, i + 2);
+    }
+    mesh
+}
+
 /// Adds each edge of `layer` as a quad of `width` points.
 fn add_edges(mesh: &mut Mesh, layer: &Layer<'_>, pr: &Projector, origin: Pos2, width: f32) {
     let o = layer.offset;
@@ -401,6 +502,7 @@ mod tests {
                 [0.0, 0.0, 1.0],
             ],
             edges: vec![[0, 1], [1, 2], [2, 3], [3, 0]],
+            ..Default::default()
         }
     }
 
@@ -415,6 +517,7 @@ mod tests {
                 [0.0, 1.0, 1.0],
             ],
             edges: vec![[0, 1], [2, 3]],
+            ..Default::default()
         };
         let mut view = View::framed(wire.bounds().unwrap());
         view.yaw = 0.0;
@@ -463,6 +566,67 @@ mod tests {
         );
         let (x2, _) = at([1.0, 0.0, 0.0]);
         assert!(x2 > x0 + 10.0, "{x0} {x2}");
+    }
+
+    #[test]
+    fn surfaces_are_drawn_back_to_front_and_shaded() {
+        // two squares facing the viewer, one behind the other, and one seen edge-on
+        let sf = Surface {
+            positions: vec![
+                // near (y -1)
+                [0.0, -1.0, 0.0],
+                [1.0, -1.0, 0.0],
+                [1.0, -1.0, 1.0],
+                // far (y 1)
+                [0.0, 1.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [1.0, 1.0, 1.0],
+                // edge-on (in the x = 0 plane)
+                [0.0, -1.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 1.0, 1.0],
+            ],
+            uvs: [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]].repeat(3),
+            triangles: vec![[0, 1, 2], [3, 4, 5], [6, 7, 8]],
+        };
+        let mut view = View::framed(Bounds {
+            min: [-1.0; 3],
+            max: [1.0; 3],
+        });
+        view.yaw = 0.0;
+        view.pitch = 0.0;
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(200.0, 200.0));
+        let layer = SurfaceLayer {
+            surface: &sf,
+            texture: None,
+            tint: Color32::WHITE,
+            offset: [0.0; 3],
+        };
+        let mesh = build_surface(&layer, &view, rect);
+        assert_eq!(mesh.vertices.len(), 9);
+        assert_eq!(mesh.indices.len(), 9);
+        // the far square first, the near one last
+        let tri_y = |k: usize| mesh.vertices[k * 3].pos;
+        let far = sf.positions[3];
+        assert_eq!(tri_y(0), {
+            let q = view.project(far, [200.0, 200.0]);
+            pos2(q.x, q.y)
+        });
+        // facing the viewer: full colour; edge-on: the ambient share
+        let facing = mesh.vertices[8].color;
+        let edge_on = mesh.vertices[mesh.vertices.len() / 2].color;
+        assert_eq!(facing.r(), 255, "{facing:?}");
+        assert!(edge_on.r() < 200, "{edge_on:?}");
+        // without a texture every corner samples the white pixel (not the font atlas)
+        assert!(mesh.vertices.iter().all(|v| v.uv == egui::epaint::WHITE_UV));
+        // with one: the UVs, flipped to v down
+        let textured = SurfaceLayer {
+            texture: Some(egui::TextureId::User(1)),
+            ..layer
+        };
+        let mesh = build_surface(&textured, &view, rect);
+        assert_eq!(mesh.texture_id, egui::TextureId::User(1));
+        assert_eq!(mesh.vertices[8].uv, pos2(1.0, 0.0));
     }
 
     #[test]

@@ -243,7 +243,11 @@ pub fn run(
             _ => false,
         };
         // The material preview's file is part of the result: gone (cache cleared) = read again.
-        let unchanged = unchanged && model_preview.as_ref().is_some_and(|p| p.is_file());
+        // An older format's file (no surfaces, task 051) too.
+        let unchanged = unchanged
+            && model_preview
+                .as_ref()
+                .is_some_and(|p| model::wireframe::is_current(p));
         // the main model alone (the merged one holds the additional models too)
         let model = prev.main_model.as_ref().or(prev.model.as_ref())?;
         (unchanged && Some(model.kind) == model_kind).then(|| (model.clone(), prev))
@@ -468,7 +472,11 @@ fn additional_models(
         let preview = preview_path(req, inputs, &path);
         let earlier = previous
             .filter(|_| same_hash(inputs, &req.previous_inputs, &path))
-            .filter(|_| preview.as_ref().is_some_and(|p| p.is_file()))
+            .filter(|_| {
+                preview
+                    .as_ref()
+                    .is_some_and(|p| model::wireframe::is_current(p))
+            })
             .and_then(|prev| {
                 prev.additional_models
                     .iter()

@@ -393,6 +393,15 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   (accent, muted)
 - the view (drawing, camera, pointer and keys, the column layout) is shared with the placement preview of task 050:
   `views::wire_view`
+- **texture** (task 051): a switch at the top of the box, `[ Wireframe | Texture ]` (Wireframe at first, kept while
+  the app runs). Texture fills the material's faces with its base colour texture (the one the table shows it using
+  now, the user's choice included), loaded off the UI thread at up to 1024 px (the thumbnail cache, with repeating
+  sampling so UVs past 0..1 tile), with the faint model still around it. egui has no depth buffer: the triangles are
+  sorted back to front and each is shaded flat by how much it faces the viewer (45 % at the edge), which is enough to
+  read the shape. Beside the switch: "no base colour texture: shaded only" (faces in the text colour), "loading the
+  texture…", or why the file could not be read. A preview file from before has no faces: "No faces to fill yet.
+  Read the files again to see the texture." (the next derive reads the model again for it). Decided: only the base
+  colour; normal maps or lighting would not help to recognise the part
 
 ### built (task 050): additional models placed
 - **spacing**: the models in the Additional models box have half a section gap, a thin line and another half gap

@@ -2660,3 +2660,75 @@ fn additional_models_are_placed_with_an_offset() {
     let open = h.state().state.project.as_ref().unwrap();
     assert_eq!(open.inputs.additional[0].settings.offset, [0.0; 3]);
 }
+
+/// Task 051: the material preview's switch fills the material's faces with its base colour texture.
+#[test]
+fn material_preview_shows_the_texture() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _) = textures_project(dir.path());
+    h.set_size(egui::vec2(1600.0, 1000.0));
+    setup(&mut h, "Textures");
+    h.run_steps(2);
+    assert!(h.query_by_label("Wireframe").is_some());
+    let wire_rect = h.get(by().label("Preview of Skin")).rect();
+    choose(&mut h, "Texture", 0);
+    // still the same view, a little shorter for the switch's note
+    let view = h.get(by().label("Preview of Skin"));
+    assert!(view.rect().height() > 300.0, "{:?}", view.rect());
+    assert!((view.rect().top() - wire_rect.top()).abs() < 1.0);
+    let base = |h: &Harness<'_, AvipackApp>, m: &str| {
+        h.state()
+            .state
+            .project
+            .as_ref()
+            .unwrap()
+            .derived
+            .as_ref()
+            .unwrap()
+            .assignments
+            .iter()
+            .find(|a| a.material == m)
+            .and_then(|a| {
+                a.maps
+                    .get(&avipack_core::derived::TextureRole::BaseColor)
+                    .cloned()
+            })
+    };
+    // a material with a base colour texture: loaded off the UI thread, then shown without a note
+    let textured = ["Skin", "Cloth", "Hair"]
+        .into_iter()
+        .find(|m| base(&h, m).is_some())
+        .expect("a material with a base colour");
+    h.get(by().label(textured).role(Role::Label)).click();
+    for _ in 0..200 {
+        h.run_steps(1);
+        if h.query_by_label("loading the texture…").is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.run_steps(2);
+    assert!(
+        h.query_by_label(&format!("Preview of {textured}"))
+            .is_some()
+    );
+    assert!(h.query_by_label_contains("no base colour").is_none());
+    assert!(h.query_by_label_contains("could not be read").is_none());
+    snapshot(&mut h, "material-preview-texture");
+    // one without: shaded only, said beside the switch
+    if let Some(plain) = ["Skin", "Cloth", "Hair"]
+        .into_iter()
+        .find(|m| base(&h, m).is_none())
+    {
+        h.get(by().label(plain).role(Role::Label)).click();
+        h.run_steps(2);
+        assert!(
+            h.query_by_label("no base colour texture: shaded only")
+                .is_some()
+        );
+        snapshot(&mut h, "material-preview-shaded");
+    }
+    // and back
+    choose(&mut h, "Wireframe", 0);
+    assert!(h.query_by_label_contains("no base colour").is_none());
+}

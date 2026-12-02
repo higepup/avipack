@@ -3,34 +3,79 @@
 //!
 //! The edges come from the derive step ([`avipack_core::model::wireframe`]); the rest of the model is drawn faintly
 //! behind them. The view itself (drawing, camera, pointer and keys) is [`crate::views::wire_view`].
+//!
+//! A switch at the top (task 051) shows the material's faces filled with its base colour texture instead (shaded
+//! plainly when it has none), with the faint model still around it.
 
 use avipack_core::model::wireframe::{MaterialWire, ModelWireframe};
-use eframe::egui::{self, Color32, Vec2};
+use eframe::egui::{self, Color32, RichText, Vec2};
 
 use super::Ctx;
-use crate::views::wire_view::{self, Layer, Scene, WireView};
+use crate::thumbnails::Thumb;
+use crate::views::wire_view::{self, Layer, Scene, SurfaceLayer, WireView};
+use crate::widgets::{self, SegItem};
+
+/// The texture is shown at most this many pixels wide and high.
+const TEXTURE_EDGE: u32 = 1024;
 
 /// The preview's state: the material's view and the mesh built for it.
 #[derive(Default)]
 pub struct Preview {
     view: WireView,
+    /// The faces filled with the texture instead of the wireframe (kept while the app runs).
+    textured: bool,
 }
 
 impl Preview {
-    /// The preview of `material`, in a box of its own `outer` size (the box's title and border included); the
-    /// view fills what the box leaves.
-    pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, material: &str, outer: Vec2) {
+    /// The preview of `material` (whose base colour texture is `base_color`, if any), in a box of its own `outer`
+    /// size (the box's title and border included); the switch and the view fill what the box leaves.
+    pub fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        c: &Ctx,
+        material: &str,
+        base_color: Option<&str>,
+        outer: Vec2,
+    ) {
         wire_view::boxed(
             ui,
             &c.metrics,
             c.tr_args("config-preview", &[("material", material.to_owned())]),
             c.tr("config-preview-hint"),
             outer,
-            |ui, size| self.body(ui, c, material, size),
+            |ui, size| {
+                let top = ui.cursor().top();
+                let note = ui
+                    .horizontal(|ui| {
+                        let items = [
+                            SegItem::new(false, c.tr("config-preview-wireframe")),
+                            SegItem::new(true, c.tr("config-preview-texture")),
+                        ];
+                        widgets::seg(ui, &mut self.textured, &items);
+                        let note = self
+                            .textured
+                            .then(|| texture_note(ui, c, base_color))
+                            .flatten();
+                        if let Some(note) = &note {
+                            ui.label(RichText::new(note).color(c.palette.muted));
+                        }
+                    })
+                    .response;
+                let used = note.rect.bottom() - top + ui.spacing().item_spacing.y;
+                let size = egui::vec2(size.x, (size.y - used).max(wire_view::MIN_HEIGHT / 2.0));
+                self.body(ui, c, material, base_color, size)
+            },
         );
     }
 
-    fn body(&mut self, ui: &mut egui::Ui, c: &Ctx, material: &str, size: Vec2) {
+    fn body(
+        &mut self,
+        ui: &mut egui::Ui,
+        c: &Ctx,
+        material: &str,
+        base_color: Option<&str>,
+        size: Vec2,
+    ) {
         let (p, m) = (&c.palette, &c.metrics);
         let Some(model) = c.wireframe.as_deref() else {
             self.view
@@ -47,18 +92,57 @@ impl Preview {
         };
         let label = c.tr_args("config-preview-label", &[("material", material.to_owned())]);
         let hint = c.tr("config-preview-hint");
-        let layers = layers(model, wire, [p.accent, p.muted]);
+        let textured = self.textured && !wire.surface.is_empty();
+        if self.textured && !textured {
+            self.view
+                .placeholder(ui, p, m, size, &c.tr("config-preview-no-surface"));
+            return;
+        }
+        let all = layers(model, wire, [p.accent, p.muted]);
+        // textured: the faint model only, the faces drawn over it
+        let layers = if textured { &all[..1] } else { &all[..] };
+        let surface = textured.then(|| {
+            let texture =
+                match base_color.map(|path| c.thumbs.get(ui.ctx(), path.as_ref(), TEXTURE_EDGE)) {
+                    Some(Thumb::Ready(t)) => Some(t.id()),
+                    _ => None,
+                };
+            SurfaceLayer {
+                surface: &wire.surface,
+                texture,
+                // white shows the texture as it is; without one, the faces in a light grey
+                tint: if texture.is_some() {
+                    Color32::WHITE
+                } else {
+                    p.text
+                },
+                offset: [0.0; 3],
+            }
+        });
         let scene = Scene {
             subject: material,
             content: c.revision,
             frame,
-            layers: &layers,
+            layers,
+            surface,
             label: &label,
             hint: &hint,
         };
         self.view.show(ui, p, m, size, &scene, |v| {
             wire_view::describe(|k, a| c.tr_args(k, a), v)
         });
+    }
+}
+
+/// A note beside the switch in texture mode: no base colour texture, still loading, or unreadable.
+fn texture_note(ui: &egui::Ui, c: &Ctx, base_color: Option<&str>) -> Option<String> {
+    let Some(path) = base_color else {
+        return Some(c.tr("config-preview-no-texture"));
+    };
+    match c.thumbs.get(ui.ctx(), path.as_ref(), TEXTURE_EDGE) {
+        Thumb::Ready(_) => None,
+        Thumb::Loading => Some(c.tr("config-preview-texture-loading")),
+        Thumb::Failed(e) => Some(c.tr_args("config-preview-texture-failed", &[("detail", e)])),
     }
 }
 
@@ -105,6 +189,7 @@ mod tests {
                 [0.0, 0.0, 1.0],
             ],
             edges: vec![[0, 1], [1, 2], [2, 3], [3, 0]],
+            ..Default::default()
         }
     }
 
@@ -161,7 +246,7 @@ mod tests {
                     wireframe: Some(wire.clone()),
                 };
                 let size = under_table_size(ui, &c);
-                preview.ui(ui, &c, "B", size);
+                preview.ui(ui, &c, "B", None, size);
             });
             out.textures_delta.clear();
             meshes.push(preview.view.mesh().map(Arc::as_ptr));
