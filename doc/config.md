@@ -62,6 +62,23 @@ Choices made where the docs left things open (change freely, the schema follows 
 - texture overrides per material: a texture set, single maps by role, or no textures. Output: Unity max size for all (2048) and per output file, the Android max size for Quest variants (`questMaxSize`, 1024), and whether to write the loose files
 - Resonite shader: one for all materials plus per-material overrides
 - Resonite context menu: `resonite.menuPageSize`, the most buttons one menu shows, its back button included (default 8, at least 3; doc/mapping.md, toggles)
+- **menu** (`menu`, task 056; both writers in doc/mapping.md, menus): toggles and sliders say where they go with
+  their own `menu` path (`appearance/accessories` nests: every `/` is a submenu level; a shape key toggle or slider
+  without one uses its key's Blender section; `/` puts it at the top level, no section, on both writers). `menu` holds what a path alone can't say:
+  - `top` (`MenuLook`): `label` (the top menu's name; empty = the avatar's name, `Avatar` without one), `icon` (an
+    image file, the user's, only read: PNG, JPG, TGA, TIFF, EXR or PSD; empty = none), `color` (`#rrggbb`, also
+    without `#`, any case; empty = the platform's colour)
+  - `submenus` (`Submenu`): `path` (the same path a toggle names; its label is the path's last part, so renaming
+    changes the path), `icon`, `color` as above. The list's order is the submenus' order in their menu (listed
+    ones first, then the others as toggles first use them). A submenu nothing uses builds nothing (kept for the
+    editor). A path is compared part by part, trimmed (`" a / b "` is `a/b`)
+  - `config::parse_rgb` reads a colour (`MenuLook::rgb`, `Submenu::rgb`); the field is left out of `avatar.json`
+    while empty (`MenuConfig::is_empty`), so older files load unchanged
+  - helpers in `avipack_core::menu` (for the writers and the UI): `top_label`, `split_path`, `toggle_menu` (a
+    toggle's path), `submenu` (the entry for a path), `submenu_order`, `paths_in_use(config, derived, platform)`
+    (every submenu path the toggles use, parents included, in menu order: the UI's submenu list), `read_icon` (the
+    image as a PNG of at most 256 px, `ICON_MAX_SIZE`), `check` (warnings `warn-menu-icon-unreadable` and
+    `warn-menu-color-invalid`, `locales/en/menu.ftl`, given by the generation step for both platforms)
 - Resonite avatar setup (task 040, resonite_avatar.md): `resonite.avatarProtection` (default on: `SimpleAvatarProtection` on the root and every mesh, off: none), `resonite.eyeLook` (default on: the eye pivots and `EyeRotationDriver` when the eye bones map; off: neither, the eye bones stay where they are, blinking stays while there are blink keys, no Eye Manager without them), `resonite.firstPerson` (mesh -> `hide` / `show`; a mesh not listed follows the rule, listed in the head's first person override when weighted to the head bone or a bone below it; a copy not listed follows its source, `AvatarConfig::first_person`; `hide` lists a mesh, which only hides what is weighted to the head). The blink keys are the eyelid purposes (`blink`, `blinkLeft`, `blinkRight`). Fields left out (older files) take the defaults; no format change
 - **additional models** (task 043, generation.md): `derived.json` keeps the merged model in `model` (what every
   part of the app reads), the main model alone in `mainModel` and per file `additionalModels` (path, mode, bone, the

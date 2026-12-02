@@ -3,6 +3,7 @@ pub mod derive;
 pub mod derived;
 pub mod generate;
 pub mod identity;
+pub mod menu;
 pub mod model;
 pub mod painter;
 pub mod performance;

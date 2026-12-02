@@ -71,9 +71,13 @@ pub mod codes {
     /// The rig doesn't map to a humanoid (or a mapped bone is not in the export): the package gets no avatar
     /// setup and is not wearable as it is. No args.
     pub const NO_HUMANOID: &str = "warn-resonite-no-humanoid";
+    /// The menu has icons (the top menu's or a submenu's in use), which the package leaves out: Resonite's sprite
+    /// types are not in the reference package yet. Args: `menus` (their names, comma separated).
+    pub const MENU_ICON: &str = "warn-resonite-menu-icon";
 
     /// Every key, for the translation test.
     pub const ALL: &[&str] = &[
+        MENU_ICON,
         TEXTURE_UNREADABLE,
         MATERIAL_SWAP,
         DRIVEN_TWICE,
@@ -547,12 +551,9 @@ pub fn build_avatar(
     }
     built.warnings.append(&mut mats.warnings);
     built.warnings.append(&mut w);
-    let label = if config.name.trim().is_empty() {
-        "Avatar"
-    } else {
-        config.name.trim()
-    };
-    toggles::add(&mut built, &items, label, config.resonite.page_size());
+    let style = toggles::MenuStyle::of(config);
+    built.warnings.extend(toggles::icon_warning(&items, &style));
+    toggles::add(&mut built, &items, &style);
     built.menu_items = items.len();
     let mut w = bones::add(&mut built, config);
     built.warnings.append(&mut w);
