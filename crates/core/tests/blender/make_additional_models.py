@@ -13,6 +13,13 @@ Writes:
   hair.blend  a separately rigged piece: Armature "HairRig" whose object sits at (0, 0, 1.5) rotated 90 deg about Z,
               bones HairRoot > Hair_Back; mesh "Strands" deformed by Hair_Back (material "HairMat"), mesh "Clip"
               held by the HairRoot bone (bone parent, material "Clip"), mesh "Stand" unrelated (not exported)
+  pants.fbx   jeans made for the humanoid (task 055, like the bee's "KB Clothing.fbx"): Armature "Armature" with
+              every leg bone where the humanoid's is, but named carelessly: Right_leg > Left_knee > Left_Foot >
+              Toe_End.L is the right leg (x < 0) and the other way round, a leaf Hip_R (a jiggle bone the names would
+              take for the upper leg) and a Pocket below Right_leg. Mesh "Pants" (material "Denim"): each leg's
+              lower half weighted to its knee bone, the upper half to its leg bone
+  tail.fbx    a tail rigged from its own root "Hips" (where the humanoid's is) > Wolftail.01 > Wolftail.02; mesh
+              "Brush" (material "Fur") weighted to Wolftail.01 and Wolftail.02, its base to Hips
 Returns the paths and the world-space bounds (rest pose) of every mesh, which the export must keep.
 """
 import math
@@ -131,10 +138,70 @@ def hair(path):
     return made
 
 
+def export_fbx(path):
+    for o in bpy.context.view_layer.objects:
+        o.select_set(True)
+    bpy.ops.export_scene.fbx(filepath=path, use_selection=False, add_leaf_bones=False, bake_anim=False,
+                             object_types={"ARMATURE", "MESH"})
+
+
+def pants(path):
+    bpy.ops.wm.read_homefile(use_empty=True)
+    bones = [("Hips", (0, 0, 0.95), (0, 0, 1.05), None)]
+    for named, wrong, x in (("Right", "Left", -0.1), ("Left", "Right", 0.1)):
+        w = wrong[0]
+        bones += [
+            (f"{named}_leg", (x, 0, 0.95), (x, 0, 0.5), "Hips"),
+            (f"{wrong}_knee", (x, 0, 0.5), (x, 0, 0.1), f"{named}_leg"),
+            (f"{wrong}_Foot", (x, 0, 0.1), (x, -0.12, 0.02), f"{wrong}_knee"),
+            (f"Toe_End.{w}", (x, -0.12, 0.02), (x, -0.2, 0.02), f"{wrong}_Foot"),
+        ]
+    bones += [
+        ("Hip_R", (-0.08, 0.02, 1.0), (-0.1, 0.02, 0.9), "Hips"),
+        ("Pocket", (-0.16, 0.0, 0.8), (-0.16, 0.0, 0.7), "Right_leg"),
+    ]
+    arm = armature("Armature", bones)
+    legs = box("Pants", (-0.16, -0.06, 0.2), (0.16, 0.06, 0.95), "Denim")
+    groups = {}
+    for i, v in enumerate(legs.data.vertices):
+        named = "Right" if v.co.x < 0 else "Left"
+        wrong = "Left" if named == "Right" else "Right"
+        bone = f"{wrong}_knee" if v.co.z < 0.5 else f"{named}_leg"
+        groups.setdefault(bone, []).append(i)
+    weigh(legs, arm, sorted(groups.items()))
+    made = bounds(["Pants"])
+    export_fbx(path)
+    return made
+
+
+def tail(path):
+    bpy.ops.wm.read_homefile(use_empty=True)
+    arm = armature("Armature", [
+        ("Hips", (0, 0, 0.95), (0, 0, 1.05), None),
+        ("Wolftail.01", (0, 0.1, 0.95), (0, 0.25, 0.9), "Hips"),
+        ("Wolftail.02", (0, 0.25, 0.9), (0, 0.4, 0.85), "Wolftail.01"),
+    ])
+    brush = box("Brush", (-0.03, 0.06, 0.82), (0.03, 0.4, 0.98), "Fur")
+    groups = {"Hips": [], "Wolftail.01": [], "Wolftail.02": []}
+    for i, v in enumerate(brush.data.vertices):
+        groups["Hips" if v.co.y < 0.1 else "Wolftail.02" if v.co.y > 0.3 else "Wolftail.01"].append(i)
+    # the box has corners only: its base (y 0.06) on Hips, its tip (y 0.4) on Wolftail.02, one middle vertex
+    # moved onto Wolftail.01
+    mid = groups["Wolftail.02"].pop()
+    groups["Wolftail.01"].append(mid)
+    weigh(brush, arm, list(groups.items()))
+    made = bounds(["Brush"])
+    export_fbx(path)
+    return made
+
+
 def main(args):
     out = args["dir"]
     os.makedirs(out, exist_ok=True)
-    paths = {"outfit": os.path.join(out, "outfit.fbx"), "hair": os.path.join(out, "hair.blend")}
+    paths = {"outfit": os.path.join(out, "outfit.fbx"), "hair": os.path.join(out, "hair.blend"),
+             "pants": os.path.join(out, "pants.fbx"), "tail": os.path.join(out, "tail.fbx")}
     made = outfit(paths["outfit"])
     made.update(hair(paths["hair"]))
+    made.update(pants(paths["pants"]))
+    made.update(tail(paths["tail"]))
     return {"paths": paths, "bounds": made}
