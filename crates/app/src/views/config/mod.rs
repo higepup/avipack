@@ -13,6 +13,7 @@
 
 mod labels;
 mod material_preview;
+mod menu_tree;
 mod physbones;
 mod resonite;
 mod shape_keys;
@@ -79,6 +80,13 @@ impl Ctx<'_> {
         for (k, v) in args {
             a.set(*k, v.clone());
         }
+        self.i18n.tr_args(key, &a)
+    }
+
+    /// A string with a `$count` that picks its plural form (`[one]` matches only a number, not the text "1").
+    pub fn tr_count(&self, key: &str, count: usize) -> String {
+        let mut a = FluentArgs::new();
+        a.set("count", count);
         self.i18n.tr_args(key, &a)
     }
 
