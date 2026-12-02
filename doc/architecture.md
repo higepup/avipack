@@ -105,10 +105,10 @@ The UI is split so the layout and the look can be redone later without touching 
   `AvatarConfig` and hands it back through `AppState::set_config` when it changed (that saves `avatar.json`);
   `AppState::fill_config_from_defaults` runs the default rules. Editors get a `Ctx` (translations, palette, metrics,
   derived data, targets) and share small helpers (`name_dropdown` over derived names, `choice_dropdown` and
-  `seg_choice` over enum values with Fluent keys from `labels.rs`, `made_for`, `split` for a list / detail part, `list_row` / `move_buttons` / `can_move` for its rows in the
+  `seg_choice` over enum values with Fluent keys from `labels.rs`, `made_for`, `Ctx::tr_count` for plural strings, `split` for a list / detail part, `list_row` / `move_buttons` / `can_move` for its rows in the
   user's order). `texture_menu` is the right-click / Shift+F10 menu of textures, sets and materials (also used by
   the Inputs tab through `config::input_texture_menu`); it writes through `textures`' own write functions. Every field is labelled for accessibility (`labelled_by`), which the kittest
-  accessibility check needs and the tests use to find fields. `material_preview` is the Textures part's 3D wireframe
+  accessibility check needs and the tests use to find fields. `menu_tree` is the toggles' menu as levels and the edits on them (task 057; the Toggles part draws it). `material_preview` is the Textures part's 3D wireframe
   view (task 049): the data and the camera math are `avipack_core::model::wireframe`, read through
   `AppState::model_wireframe` (once per revision, only while Textures is shown) into `Ctx::wireframe`; the view
   builds one egui mesh of thin quads and keeps it while nothing changes. `views/wire_view.rs` is the view shared with

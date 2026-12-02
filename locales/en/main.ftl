@@ -44,6 +44,7 @@ inputs-error-unity-off = A Unity project is only used for VRChat, which is turne
 drop-files-here = Drop files to add them as inputs
 filter-models = Models
 filter-textures = Textures
+filter-images = Images
 
 ## derive
 derive-run = Read files
