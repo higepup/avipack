@@ -174,6 +174,22 @@ fn collect_ids(v: &Bson, path: &str, out: &mut Vec<(String, String)>) {
     }
 }
 
+/// Every string under `v` except the IDs members carry: the references (and plain text) a component holds.
+fn collect_refs(v: &Bson, out: &mut Vec<String>) {
+    match v {
+        Bson::String(s) => out.push(s.clone()),
+        Bson::Object(_) => {
+            for k in v.keys() {
+                if k != "ID" {
+                    collect_refs(v.at(k), out);
+                }
+            }
+        }
+        Bson::Array(a) => a.iter().for_each(|e| collect_refs(e, out)),
+        _ => {}
+    }
+}
+
 fn num(v: &Bson) -> f64 {
     match v {
         Bson::Double(d) => *d,
@@ -758,6 +774,40 @@ fn setup_matches_the_creators() {
         ours.target(ov.at("RenderTransformOverride")),
         "Head#RenderTransformOverride"
     );
+    // ...on by itself: the head override turns its `Enabled` off in VR, and the head then shows (task 048). The
+    // creator's is off and driven
+    let enabled = |item: &Item, slot: &Bson| {
+        item.component(slot, "RenderTransformOverride")
+            .at("Enabled")
+            .data()
+            .clone()
+    };
+    assert_eq!(enabled(&ours, &ha), Bson::Bool(true));
+    assert_eq!(ours.target(ov.at("_overrideEnabled")), "null");
+    let ov_theirs = theirs.component(&hb, "AvatarUserViewHeadOverride");
+    assert_eq!(enabled(&theirs, &hb), Bson::Bool(false));
+    assert_eq!(
+        theirs.target(ov_theirs.at("_overrideEnabled")),
+        "Head#RenderTransformOverride.Enabled"
+    );
+    // nothing else drives it either
+    let enabled_id = ours
+        .component(&ha, "RenderTransformOverride")
+        .at("Enabled")
+        .at("ID")
+        .str()
+        .to_owned();
+    let mut drivers = Vec::new();
+    for (path, s) in &ours.slots {
+        for (t, c) in ours.components(s) {
+            let mut ids = Vec::new();
+            collect_refs(c, &mut ids);
+            if ids.contains(&enabled_id) {
+                drivers.push(format!("{path}#{t}"));
+            }
+        }
+    }
+    assert!(drivers.is_empty(), "driven by {drivers:?}");
     assert_eq!(
         ours.target(ov.at("_posOverride")),
         "Head#RenderTransformOverride.PositionOverride"
