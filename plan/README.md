@@ -67,6 +67,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 051 | [material preview: the texture on the faces](051-material-preview-texture.md) | ui | 049 |
 | 052 | [a "Read files" button wherever reading is asked for](052-read-files-buttons.md) | ui | 049, 050 |
 | 053 | [material preview: the whole avatar](053-whole-avatar-preview.md) | ui | 051 |
+| 054 | [inputs preview: wireframe, solid, texture](054-inputs-preview-modes.md) | ui | 050, 053 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
