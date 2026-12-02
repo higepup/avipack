@@ -23,6 +23,15 @@ const DEPTH_FADE: f32 = 0.6;
 const CONTEXT_ALPHA: f32 = 0.22;
 /// A key press turns the view like a drag of this many pixels.
 const KEY_STEP: f32 = 12.0;
+/// The smallest view, whatever the window leaves.
+const MIN_WIDTH: f32 = 200.0;
+const MIN_HEIGHT: f32 = 200.0;
+/// The preview column's share of the page's width beside the materials, and its limits.
+const COLUMN_SHARE: f32 = 0.4;
+const COLUMN_MIN: f32 = 320.0;
+const COLUMN_MAX: f32 = 1200.0;
+/// The materials need this much width beside the preview column, else the preview goes under the table.
+const MATERIALS_MIN: f32 = 760.0;
 
 /// The preview's state: the material's view and the mesh built for it.
 #[derive(Default)]
@@ -47,22 +56,28 @@ struct Cached {
 }
 
 impl Preview {
-    /// The preview of `material`, in a box of its own.
-    pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, material: &str) {
-        let size = c.metrics.preview_size;
+    /// The preview of `material`, in a box of its own `outer` size (the box's title and border included); the
+    /// view fills what the box leaves.
+    pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, material: &str, outer: Vec2) {
+        let bottom = ui.cursor().top() + outer.y;
         ui.allocate_ui_with_layout(
-            vec2(size.x + 2.0 * c.metrics.section_padding + 2.0, 0.0),
+            vec2(outer.x, 0.0),
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
+                ui.set_width(outer.x);
                 Section::new(c.tr_args("config-preview", &[("material", material.to_owned())]))
                     .tip(c.tr("config-preview-hint"))
-                    .show(ui, |ui| self.body(ui, c, material));
+                    .show(ui, |ui| {
+                        let height = (bottom - ui.cursor().top() - c.metrics.section_padding - 2.0)
+                            .max(MIN_HEIGHT);
+                        let size = vec2(ui.available_width().max(MIN_WIDTH), height);
+                        self.body(ui, c, material, size)
+                    });
             },
         );
     }
 
-    fn body(&mut self, ui: &mut egui::Ui, c: &Ctx, material: &str) {
-        let size = c.metrics.preview_size;
+    fn body(&mut self, ui: &mut egui::Ui, c: &Ctx, material: &str, size: Vec2) {
         let Some(model) = c.wireframe.as_deref() else {
             self.placeholder(ui, c, size, c.tr("config-preview-missing"));
             return;
@@ -173,6 +188,10 @@ fn interact(
     if r.double_clicked() {
         *view = View::framed(bounds);
     }
+    if r.gained_focus() {
+        // egui takes the lock below only from the focus's second frame: draw it now, before the next key.
+        ui.ctx().request_repaint();
+    }
     if r.has_focus() {
         // The arrow keys turn the view instead of moving the focus.
         ui.memory_mut(|m| {
@@ -279,9 +298,24 @@ fn add_edges(
     }
 }
 
-/// Whether the preview fits beside the materials table in `available` width (else it goes under the table).
-pub(super) fn fits_beside(available: f32, c: &Ctx) -> bool {
-    available >= c.metrics.preview_size.x + 2.0 * c.metrics.section_padding + 480.0
+/// The width of the preview column on the right of the page (task 049 follow-up), or none when the page is too
+/// narrow for it beside the materials (the preview then goes under the materials table).
+pub(super) fn column_width(available: f32) -> Option<f32> {
+    if available < COLUMN_MIN + MATERIALS_MIN {
+        return None;
+    }
+    Some(
+        (available * COLUMN_SHARE)
+            .clamp(COLUMN_MIN, COLUMN_MAX)
+            .min(available - MATERIALS_MIN),
+    )
+}
+
+/// The box size of the preview under the materials table: the theme's preview size plus the box around it.
+pub(super) fn under_table_size(ui: &egui::Ui, c: &Ctx) -> Vec2 {
+    let chrome = 2.0 * c.metrics.section_padding + 2.0;
+    let title = ui.text_style_height(&egui::TextStyle::Body);
+    c.metrics.preview_size + vec2(chrome, chrome + title)
 }
 
 #[cfg(test)]
@@ -355,6 +389,15 @@ mod tests {
     }
 
     #[test]
+    fn the_column_takes_the_right_side_only_when_the_materials_keep_room() {
+        assert_eq!(column_width(900.0), None);
+        // 40 % of a wide page, the materials keeping at least their minimum
+        assert_eq!(column_width(1700.0), Some(680.0));
+        assert_eq!(column_width(COLUMN_MIN + MATERIALS_MIN), Some(COLUMN_MIN));
+        assert_eq!(column_width(5000.0), Some(COLUMN_MAX));
+    }
+
+    #[test]
     fn a_still_view_keeps_its_mesh() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx);
@@ -377,7 +420,8 @@ mod tests {
                     project_name: String::new(),
                     wireframe: Some(wire.clone()),
                 };
-                preview.ui(ui, &c, "B");
+                let size = under_table_size(ui, &c);
+                preview.ui(ui, &c, "B", size);
             });
             out.textures_delta.clear();
             meshes.push(preview.cache.as_ref().map(|c| Arc::as_ptr(&c.mesh)));

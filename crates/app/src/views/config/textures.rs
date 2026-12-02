@@ -287,50 +287,66 @@ impl State {
             .clone()
             .filter(|m| lists.materials.contains(m))
             .or_else(|| lists.materials.first().cloned());
+        // A wide page has the preview as a column on its right, as tall as the visible page (task 049 follow-up);
+        // a narrow one has it under the materials table.
+        let column = shown
+            .as_ref()
+            .and_then(|_| material_preview::column_width(ui.available_width()));
+        let Some(column) = column else {
+            self.content(ui, c, config, &lists, shown.as_deref(), true);
+            return;
+        };
+        let top = ui.cursor().top();
+        let visible = ui.clip_rect().bottom() - top - c.metrics.section_gap;
+        ui.horizontal_top(|ui| {
+            let left = ui.available_width() - column - ui.spacing().item_spacing.x;
+            ui.allocate_ui_with_layout(
+                egui::vec2(left, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_width(left);
+                    self.content(ui, c, config, &lists, shown.as_deref(), false);
+                },
+            );
+            let shown = shown.as_deref().expect("a column only with a material");
+            self.preview
+                .ui(ui, c, shown, egui::vec2(column, visible.max(0.0)));
+        });
+    }
+
+    /// The materials table, the stale and unused lists and the output settings; `preview_under` puts the preview
+    /// of `shown` under the table (a page too narrow for the preview column).
+    fn content(
+        &mut self,
+        ui: &mut egui::Ui,
+        c: &Ctx,
+        config: &mut AvatarConfig,
+        lists: &Lists,
+        shown: Option<&str>,
+        preview_under: bool,
+    ) {
         Section::new(c.tr("config-materials"))
             .tip(c.tr("config-textures-hint"))
             .show(ui, |ui| {
                 if lists.materials.is_empty() {
                     c.muted(ui, c.tr("config-no-materials"));
                 }
-                let table = |ui: &mut egui::Ui, this: &mut Self, config: &mut AvatarConfig| {
-                    egui::Grid::new("materials")
-                        .spacing(c.metrics.grid_spacing)
-                        .show(ui, |ui| {
-                            c.label(ui, "config-material");
-                            c.label(ui, "config-textures");
-                            c.label(ui, "config-texture-source");
-                            ui.label("");
-                            ui.end_row();
-                            for material in &lists.materials {
-                                let current = shown.as_deref() == Some(material.as_str());
-                                this.material_row(ui, c, config, material, &lists, current);
-                            }
-                        });
-                };
-                let Some(shown) = shown.as_deref() else {
-                    return;
-                };
-                // Beside the table when there is room, else under it.
-                if material_preview::fits_beside(ui.available_width(), c) {
-                    ui.horizontal_top(|ui| {
-                        let preview_width = c.metrics.preview_size.x
-                            + 2.0 * c.metrics.section_padding
-                            + c.metrics.section_gap;
-                        let width = ui.available_width() - preview_width;
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(width, 0.0),
-                            egui::Layout::top_down(egui::Align::Min),
-                            |ui| {
-                                ui.set_min_width(width);
-                                table(ui, self, config);
-                            },
-                        );
-                        self.preview.ui(ui, c, shown);
+                egui::Grid::new("materials")
+                    .spacing(c.metrics.grid_spacing)
+                    .show(ui, |ui| {
+                        c.label(ui, "config-material");
+                        c.label(ui, "config-textures");
+                        c.label(ui, "config-texture-source");
+                        ui.label("");
+                        ui.end_row();
+                        for material in &lists.materials {
+                            let current = shown == Some(material.as_str());
+                            self.material_row(ui, c, config, material, lists, current);
+                        }
                     });
-                } else {
-                    table(ui, self, config);
-                    self.preview.ui(ui, c, shown);
+                if let Some(shown) = shown.filter(|_| preview_under) {
+                    let size = material_preview::under_table_size(ui, c);
+                    self.preview.ui(ui, c, shown, size);
                 }
             });
         // Settings for materials the model no longer has.
@@ -345,7 +361,7 @@ impl State {
             config.textures.assignments.remove(&m);
         }
 
-        let picked = unused_ui(ui, c, config, &lists);
+        let picked = unused_ui(ui, c, config, lists);
         self.picked(picked);
         c.gap(ui);
         let out_cell = std::cell::RefCell::new(&mut *config);

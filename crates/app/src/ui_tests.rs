@@ -2266,6 +2266,32 @@ fn drag_preview(h: &mut Harness<'_, AvipackApp>, material: &str, by_: egui::Vec2
 }
 
 #[test]
+fn material_preview_fills_the_right_of_a_wide_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _) = textures_project(dir.path());
+    h.set_size(egui::vec2(1920.0, 1040.0));
+    setup(&mut h, "Textures");
+    h.run_steps(2);
+    let view = h.get(by().label("Preview of Skin")).rect();
+    let table = h.get(by().label("Skin").role(Role::Label)).rect();
+    // a column on the right, beside the materials, about as tall as the page
+    assert!(view.left() > table.right() + 400.0, "{view:?} {table:?}");
+    assert!(view.right() > 1850.0, "{view:?}");
+    assert!(view.width() > 600.0, "{view:?}");
+    assert!(view.height() > 700.0, "{view:?}");
+    snapshot(&mut h, "material-preview-wide");
+
+    // a narrow window puts it back under the table, at the theme's size
+    h.set_size(egui::vec2(1100.0, 760.0));
+    h.run_steps(2);
+    let view = h.get(by().label("Preview of Skin")).rect();
+    let table = h.get(by().label("Skin").role(Role::Label)).rect();
+    assert!(view.top() > table.bottom(), "{view:?} {table:?}");
+    assert!(view.height() < 300.0, "{view:?}");
+    snapshot(&mut h, "material-preview-narrow");
+}
+
+#[test]
 fn material_preview_shows_the_picked_material() {
     let dir = tempfile::tempdir().unwrap();
     let (mut h, _) = textures_project(dir.path());
@@ -2307,7 +2333,8 @@ fn material_preview_shows_the_picked_material() {
 
     // From the keyboard: an arrow key turns it (the focus stays), Home frames it again.
     h.get(by().label("Preview of Hair")).focus();
-    h.run_steps(1);
+    // the frame the focus arrives in and the one the preview asks for (egui locks the arrow keys from then on)
+    h.run_steps(2);
     h.key_press(egui::Key::ArrowRight);
     h.run_steps(2);
     assert_ne!(preview_value(&h, "Hair"), zoomed);
