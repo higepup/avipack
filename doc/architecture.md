@@ -53,10 +53,10 @@ The UI is split so the layout and the look can be redone later without touching 
   (spacing, side panel width, zoom). `Theme::apply` writes them into egui's style. Views never use colour
   or size literals: egui's style, or `theme.palette(ui).warning` etc. The style is egui's default for now.
 - `widgets.rs`: the controls of the TUI look (doc/ui.md, design), drawn by hand on egui: buttons, checkbox,
-  joined choices, dropdown, slider, section box, tip, tag, badge, chip, list item (its layout is a function the UI
-  tests call: `list_row_layout`), icon button (`[ ▴ ]` with a spoken label), text field. Each reports its role,
-  label and value to AccessKit with the plain text (no brackets), which the UI tests use. Colours and sizes come from
-  the theme, which `Theme::apply` stores in the egui context (`theme::palette`, `theme::metrics`)
+  joined choices (drag to paint a column, `painting` while it runs), dropdown, slider, section box, tip, tag,
+  badge, chip, list item (its layout is a function the UI tests call: `list_row_layout`), icon button
+  (`[ ▴ ]` with a spoken label), text field. Each reports its role, label and value to AccessKit with the plain
+  text (no brackets), which the UI tests use. Colours and sizes come from the theme, which `Theme::apply` stores in the egui context (`theme::palette`, `theme::metrics`)
 - `layout.rs`: which view goes in which region (top bar, tab bar, bottom bar, left, right, centre, the messages
   drawer under the centre, a floating window shown while the view is in `AppState::open_windows`, or the overlay
   drawn last for modal dialogs), when (always, without a project, with one, on a project tab, while a step runs) and

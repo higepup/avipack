@@ -2,8 +2,9 @@
 //! - [`button`] `[ text ]`, [`primary`] (filled), [`ghost`] (plain text), [`link`] (accent, `+ Add …`),
 //!   [`close_button`] (`✕`)
 //! - [`checkbox`]: a square box, filled inside when on
-//! - [`seg`] / [`seg_toggles`]: a row of joined choices `[ a │ b ]`, the current one in inverse video; the
-//!   toggles version switches each part on its own (the VRChat | Resonite switch)
+//! - [`seg`] / [`seg_toggles`]: a row of joined choices `[ a │ b ]`, the current one in inverse video ([`seg`]: drag
+//!   down a column to paint it, [`painting`]); the toggles version switches each part on its own (the VRChat |
+//!   Resonite switch)
 //! - [`Dropdown`]: `[ name ▾ ]` with a boxed menu, optional search, groups, notes and greyed items
 //! - [`slider`]: a square slider with a plain fill; drag to change, click to type (keeps its size while typed in)
 //! - [`Section`]: a box with its title set into the top line
@@ -96,8 +97,9 @@ fn button_labelled(
         2.0
     };
     let size = vec2(measure.size().x + 2.0 * pad, height);
+    // Drag too, so pressing a part starts a paint (see `seg`) instead of scrolling the list it is in.
     let sense = if enabled {
-        Sense::click()
+        Sense::click_and_drag()
     } else {
         Sense::hover()
     };
@@ -369,9 +371,15 @@ fn seg_row<R>(ui: &mut Ui, parts: impl FnOnce(&mut Ui, &Palette) -> R) -> R {
 }
 
 /// A row of joined choices `[ a │ b │ c ]`, the current one in inverse video. Returns true when it changed.
+///
+/// Drag to paint (doc/ui.md, tables): pressing a part and dragging up or down sets the same part in every row of
+/// the column the pointer passes over. The rows that take part are the [`seg`]s with the same parts (texts) whose
+/// `[` starts at the same x, drawn in the visible area; a part disabled in a row is skipped there. While a paint
+/// runs [`painting`] is true, so a caller can hold back saving until it ends.
 pub fn seg<T: PartialEq + Clone>(ui: &mut Ui, current: &mut T, items: &[SegItem<T>]) -> bool {
     let mut changed = false;
-    seg_row(ui, |ui, p| {
+    let mut pressed = None;
+    let row = seg_row(ui, |ui, p| {
         for (i, item) in items.iter().enumerate() {
             if i > 0 {
                 separator(ui, p);
@@ -385,13 +393,107 @@ pub fn seg<T: PartialEq + Clone>(ui: &mut Ui, current: &mut T, items: &[SegItem<
                 item.disabled.as_deref(),
                 Role::RadioButton,
             );
+            if r.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_pressed()) {
+                pressed = Some(i);
+            }
             if r.clicked() && !on {
                 *current = item.value.clone();
                 changed = true;
             }
         }
+        ui.min_rect()
     });
+    if let Some(index) = paint_target(ui, row, items, pressed)
+        && *current != items[index].value
+    {
+        *current = items[index].value.clone();
+        changed = true;
+    }
     changed
+}
+
+/// A paint over [`seg`] rows (drag to paint): which rows, which part, and the pointer's sweep since the last pass.
+#[derive(Clone)]
+struct SegPaint {
+    /// The parts' texts of the row it started on.
+    texts: egui::Id,
+    /// Where that row's `[` starts: the column.
+    left: f32,
+    /// The part pressed, the one painted.
+    index: usize,
+    /// The pointer's height at the last pass and now: rows between the two are painted, so a fast drag that skips
+    /// rows between two frames still sets them.
+    from: f32,
+    to: f32,
+    pass: u64,
+}
+
+fn paint_id() -> egui::Id {
+    egui::Id::unique("seg-paint")
+}
+
+/// True while a drag to paint over [`seg`] rows runs (the button is held after pressing a part).
+pub fn painting(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.pointer.primary_down())
+        && ctx.data(|d| d.get_temp::<SegPaint>(paint_id()).is_some())
+}
+
+/// The part this row is painted to, if any: starts a paint when a part of it was `pressed`, ends it when the
+/// button is up.
+fn paint_target<T>(
+    ui: &Ui,
+    row: Rect,
+    items: &[SegItem<T>],
+    pressed: Option<usize>,
+) -> Option<usize> {
+    let ctx = ui.ctx();
+    let texts = egui::Id::unique((
+        "seg-paint-texts",
+        items.iter().map(|i| &i.text).collect::<Vec<_>>(),
+    ));
+    let pass = ctx.cumulative_pass_nr();
+    if let Some(index) = pressed {
+        let y = ctx
+            .input(|i| i.pointer.interact_pos())
+            .map_or(row.center().y, |p| p.y);
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                paint_id(),
+                SegPaint {
+                    texts,
+                    left: row.left(),
+                    index,
+                    from: y,
+                    to: y,
+                    pass,
+                },
+            )
+        });
+        return Some(index);
+    }
+    let mut paint = ctx.data(|d| d.get_temp::<SegPaint>(paint_id()))?;
+    if !ctx.input(|i| i.pointer.primary_down()) {
+        ctx.data_mut(|d| d.remove::<SegPaint>(paint_id()));
+        return None;
+    }
+    if paint.pass != pass {
+        paint.from = paint.to;
+        if let Some(pos) = ctx.input(|i| i.pointer.latest_pos()) {
+            paint.to = pos.y;
+        }
+        paint.pass = pass;
+        ctx.data_mut(|d| d.insert_temp(paint_id(), paint.clone()));
+    }
+    if paint.texts != texts || (paint.left - row.left()).abs() > 0.5 || !ui.is_enabled() {
+        return None;
+    }
+    // Only what can be seen: a row scrolled out of view is not painted by a pointer above or below the list.
+    let clip = ui.clip_rect();
+    let lo = paint.from.min(paint.to).max(clip.top());
+    let hi = paint.from.max(paint.to).min(clip.bottom());
+    let hit = lo <= hi && row.top() <= hi && lo <= row.bottom();
+    let item = items.get(paint.index)?;
+    (hit && item.disabled.is_none()).then_some(paint.index)
 }
 
 /// One part of [`seg_toggles`]: a flag of its own.

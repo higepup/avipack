@@ -113,6 +113,8 @@ pub struct OpenProject {
     /// `avatar.json` exists but could not be read (e.g. a broken hand edit): the editors are off so the file is
     /// not overwritten.
     pub config_error: Option<String>,
+    /// `config` was changed by [`AppState::hold_config`] and is not in `avatar.json` yet.
+    pub config_unsaved: bool,
     /// What the default rules pointed out when they filled the config (shown with the warnings, not stored).
     pub rule_warnings: Vec<Warning>,
     /// The targets chosen before the first derive, while there is no config yet (see [`Self::targets`]).
@@ -668,6 +670,7 @@ impl AppState {
                     needs_derive,
                     config,
                     config_error,
+                    config_unsaved: false,
                     rule_warnings: Vec::new(),
                     pending_targets,
                     last_build: None,
@@ -1238,16 +1241,32 @@ impl AppState {
         let Some(open) = &mut self.project else {
             return;
         };
-        if open.config_error.is_some() || open.config.as_ref() == Some(&config) {
+        if open.config_error.is_some()
+            || (open.config.as_ref() == Some(&config) && !open.config_unsaved)
+        {
             return;
         }
         let json: serde_json::Value =
             serde_json::from_str(&config.to_json()).expect("config is JSON");
         let saved = open.project.write_avatar(&json);
         open.config = Some(config);
+        open.config_unsaved = false;
         if let Err(e) = saved {
             self.report(Severity::Error, storage_error(&e));
         }
+    }
+
+    /// Takes the config like [`Self::set_config`] but doesn't save it yet: the next `set_config` does (with the
+    /// same config or another). Used while a drag to paint runs, so the whole drag is one save (doc/ui.md, tables).
+    pub fn hold_config(&mut self, config: AvatarConfig) {
+        let Some(open) = &mut self.project else {
+            return;
+        };
+        if open.config_error.is_some() || open.config.as_ref() == Some(&config) {
+            return;
+        }
+        open.config = Some(config);
+        open.config_unsaved = true;
     }
 
     /// Replaces the config with what the default rules guess from the derived data (doc/config.md, default
