@@ -277,6 +277,15 @@ fn inputs_derive_and_settings_through_the_window() {
     h.run_steps(1);
     snapshot(&mut h, "4-running");
     assert!(h.query_by_label("Cancel").is_some());
+    // which file of how many, and the file itself
+    let (n, total) = h.state().state.job.as_ref().unwrap().progress.count.expect("a count");
+    assert!(h.query_by_label(&format!("{n}/{total}")).is_some());
+    let step = {
+        let s = &h.state().state;
+        s.text(&s.job.as_ref().unwrap().progress.step)
+    };
+    assert!(step.contains("Avatar.blend"), "{step}");
+    assert!(h.query_by_label_contains(&step).is_some());
     finish_job(&mut h);
     assert_eq!(h.state().state.tab, ProjectTab::Setup);
     open_messages(&mut h);

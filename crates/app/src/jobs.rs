@@ -45,6 +45,8 @@ pub struct Progress {
     pub fraction: Option<f32>,
     /// What it is doing right now.
     pub step: Message,
+    /// Which file of how many it is at (from 1), when the step goes through files.
+    pub count: Option<(usize, usize)>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -116,8 +118,22 @@ impl JobContext {
     }
 
     pub fn progress(&self, fraction: Option<f32>, step: Message) {
+        self.progress_counted(fraction, step, None);
+    }
+
+    /// [`JobContext::progress`] with which file of how many (from 1) the step is at.
+    pub fn progress_counted(
+        &self,
+        fraction: Option<f32>,
+        step: Message,
+        count: Option<(usize, usize)>,
+    ) {
         // The UI may already be gone; nothing to report to then.
-        let _ = self.tx.send(Event::Progress(Progress { fraction, step }));
+        let _ = self.tx.send(Event::Progress(Progress {
+            fraction,
+            step,
+            count,
+        }));
         if let Some(ctx) = &self.repaint {
             ctx.request_repaint();
         }
@@ -191,6 +207,7 @@ impl<T: Send + 'static> Job<T> {
             progress: Progress {
                 fraction: None,
                 step: Message::new("job-starting"),
+                count: None,
             },
             question: None,
             progress_rx,

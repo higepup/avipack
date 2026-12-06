@@ -96,7 +96,8 @@ impl Deriver for CoreDeriver {
         ctx.check_cancel()?;
         let cancel = ctx.cancel_flag();
         let outcome = derive::run(&core_req, &cancel, &mut |fraction, step| {
-            ctx.progress(Some(fraction), step_message(&step));
+            let count = step_count(&step).map(|c| (c.n, c.total));
+            ctx.progress_counted(Some(fraction), step_message(&step), count);
         })
         .map_err(job_error)?;
         Ok(DeriveResult {
@@ -126,17 +127,30 @@ fn file_name(path: &std::path::Path) -> String {
     )
 }
 
+/// Which file of how many a step is at, for the count beside the job's title.
+fn step_count(step: &Step) -> Option<derive::Count> {
+    match step {
+        Step::Hashing(_, c)
+        | Step::Model(_, c)
+        | Step::ModelUnchanged(_, c)
+        | Step::Painter(_, c)
+        | Step::Texture(_, c) => Some(*c),
+        _ => None,
+    }
+}
+
 fn step_message(step: &Step) -> Message {
     match step {
-        Step::Hashing(p) => Message::new("derive-step-hashing").arg("file", file_name(p)),
+        Step::Hashing(p, _) => Message::new("derive-step-hashing").arg("file", file_name(p)),
         Step::FindingBlender => Message::new("derive-step-finding-blender"),
-        Step::Model(p) => Message::new("derive-step-model").arg("file", file_name(p)),
-        Step::ModelUnchanged(p) => {
+        Step::Model(p, _) => Message::new("derive-step-model").arg("file", file_name(p)),
+        Step::ModelUnchanged(p, _) => {
             Message::new("derive-step-model-unchanged").arg("file", file_name(p))
         }
         Step::FindingPainter => Message::new("derive-step-finding-painter"),
-        Step::Painter(p) => Message::new("derive-step-painter").arg("file", file_name(p)),
+        Step::Painter(p, _) => Message::new("derive-step-painter").arg("file", file_name(p)),
         Step::Textures => Message::new("derive-step-textures"),
+        Step::Texture(p, _) => Message::new("derive-step-texture").arg("file", file_name(p)),
         Step::UnityProject(p) => Message::new("derive-step-unity").arg("file", file_name(p)),
         Step::UnityProjectUnchanged(p) => {
             Message::new("derive-step-unity-unchanged").arg("file", file_name(p))
@@ -200,7 +214,8 @@ impl Deriver for StubDeriver {
             .ok_or(JobError::Failed(Message::new("derive-error-no-model")))?;
         let mut inputs = Inputs::default();
         let unity = req.targets.has(avipack_core::config::Platform::Unity);
-        for path in req.inputs.paths() {
+        let paths: Vec<&PathBuf> = req.inputs.paths().collect();
+        for (i, path) in paths.iter().copied().enumerate() {
             ctx.check_cancel()?;
             // Like the real derive: a Unity project is not read without Unity; its earlier record stays.
             if !unity && req.inputs.unity_project.as_ref() == Some(path) {
@@ -212,9 +227,10 @@ impl Deriver for StubDeriver {
                 }));
                 continue;
             }
-            ctx.progress(
+            ctx.progress_counted(
                 Some(0.0),
                 Message::new("derive-step-hashing").arg("file", file_name(path)),
+                Some((i + 1, paths.len())),
             );
             let mut record = InputRecord::from_path(path).map_err(|e| {
                 JobError::Failed(
@@ -233,9 +249,11 @@ impl Deriver for StubDeriver {
         }
         for i in 0..20 {
             ctx.check_cancel()?;
-            ctx.progress(
+            // like the real derive: the main model is the first of the models
+            ctx.progress_counted(
                 Some(0.5 + i as f32 / 40.0),
                 Message::new("derive-step-model").arg("file", file_name(&model)),
+                Some((1, req.inputs.additional.len() + 1)),
             );
             std::thread::sleep(self.tool_step);
         }
@@ -664,14 +682,16 @@ mod tests {
     fn message_keys_are_translated() {
         let i18n = avipack_i18n::Localizer::new("en");
         let p = PathBuf::from("x");
+        let c = derive::Count::of(0, 1);
         let steps = [
-            Step::Hashing(p.clone()),
+            Step::Hashing(p.clone(), c),
             Step::FindingBlender,
-            Step::Model(p.clone()),
-            Step::ModelUnchanged(p.clone()),
+            Step::Model(p.clone(), c),
+            Step::ModelUnchanged(p.clone(), c),
             Step::FindingPainter,
-            Step::Painter(p.clone()),
+            Step::Painter(p.clone(), c),
             Step::Textures,
+            Step::Texture(p.clone(), c),
             Step::UnityProject(p.clone()),
             Step::UnityProjectUnchanged(p.clone()),
             Step::Assigning,

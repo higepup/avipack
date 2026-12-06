@@ -325,20 +325,20 @@ impl View for InputSection {
                                             RichText::new(tr("inputs-not-read")).color(p.muted),
                                         );
                                     }
+                                    // next to what was read; ✕ at the right edge
+                                    if read_again_button(ui, state, &paths) {
+                                        action = Some(Action::ReadAgain(paths.clone()));
+                                    }
+                                    if widgets::button(ui, tr("inputs-change-model")).clicked()
+                                        && let Some(p) = pick_model(state)
+                                    {
+                                        action = Some(Action::Add(Role::Model, vec![p]));
+                                    }
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
                                             if widgets::close_button(ui, &remove).clicked() {
                                                 action = Some(Action::Remove(path.clone()));
-                                            }
-                                            if widgets::button(ui, tr("inputs-change-model"))
-                                                .clicked()
-                                                && let Some(p) = pick_model(state)
-                                            {
-                                                action = Some(Action::Add(Role::Model, vec![p]));
-                                            }
-                                            if read_again_button(ui, state, &paths) {
-                                                action = Some(Action::ReadAgain(paths.clone()));
                                             }
                                         },
                                     );
@@ -491,14 +491,14 @@ impl View for InputSection {
                                             ui.label(RichText::new(tr(k)).color(p.muted));
                                         }
                                     }
+                                    if read_again_button(ui, state, &paths) {
+                                        action = Some(Action::ReadAgain(paths.clone()));
+                                    }
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
                                             if widgets::close_button(ui, &remove).clicked() {
                                                 action = Some(Action::Remove(path.clone()));
-                                            }
-                                            if read_again_button(ui, state, &paths) {
-                                                action = Some(Action::ReadAgain(paths.clone()));
                                             }
                                         },
                                     );
@@ -571,14 +571,14 @@ impl View for InputSection {
                                     action = Some(Action::Add(Role::UnityProject, vec![dir]));
                                 }
                                 if let Some(path) = &inputs.unity_project {
+                                    if read_again_button(ui, state, &paths) {
+                                        action = Some(Action::ReadAgain(paths.clone()));
+                                    }
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
                                             if widgets::close_button(ui, &remove).clicked() {
                                                 action = Some(Action::Remove(path.clone()));
-                                            }
-                                            if read_again_button(ui, state, &paths) {
-                                                action = Some(Action::ReadAgain(paths.clone()));
                                             }
                                         },
                                     );
@@ -754,18 +754,18 @@ fn additional_row(
                 ui.label(RichText::new(tr("inputs-not-read")).color(p.muted));
             }
         }
-        // like the model's row: Change… then ✕ on the right (task 045)
+        // like the model's row: Read again and Change… next to what was read, ✕ on the right (task 045)
+        if read_again_button(ui, state, &paths) {
+            action = Some(Action::ReadAgain(paths.clone()));
+        }
+        if widgets::button(ui, tr("inputs-change-additional")).clicked()
+            && let Some(new) = pick_model(state)
+        {
+            action = Some(Action::Change(add.path.clone(), new));
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if widgets::close_button(ui, remove).clicked() {
                 action = Some(Action::Remove(add.path.clone()));
-            }
-            if widgets::button(ui, tr("inputs-change-additional")).clicked()
-                && let Some(new) = pick_model(state)
-            {
-                action = Some(Action::Change(add.path.clone(), new));
-            }
-            if read_again_button(ui, state, &paths) {
-                action = Some(Action::ReadAgain(paths.clone()));
             }
         });
     });

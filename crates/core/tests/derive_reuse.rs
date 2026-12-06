@@ -214,7 +214,7 @@ fn without_unity_the_unity_project_is_not_read() {
     assert!(
         !steps
             .iter()
-            .any(|st| matches!(st, Step::Hashing(p) if *p == s.project)),
+            .any(|st| matches!(st, Step::Hashing(p, _) if *p == s.project)),
         "{steps:?}"
     );
     assert!(first.derived.unity_project.is_none());
@@ -342,7 +342,7 @@ fn unchanged_additional_models_are_merged_again_without_blender() {
     s.req.blender = Some(PathBuf::from("/no/blender"));
     let (out, steps) = run(&s.req);
     assert!(
-        !steps.iter().any(|s| matches!(s, Step::Model(_))),
+        !steps.iter().any(|s| matches!(s, Step::Model(..))),
         "{steps:?}"
     );
     let d = &out.derived;
@@ -364,7 +364,7 @@ fn unchanged_additional_models_are_merged_again_without_blender() {
     next(&mut s.req, &out);
     s.req.additional_models.clear();
     let (alone, steps) = run(&s.req);
-    assert!(steps.iter().any(|s| matches!(s, Step::ModelUnchanged(_))));
+    assert!(steps.iter().any(|s| matches!(s, Step::ModelUnchanged(..))));
     assert_eq!(alone.derived.model.as_ref(), Some(&main));
     assert!(alone.derived.main_model.is_none());
     assert!(alone.derived.additional_models.is_empty());
@@ -383,7 +383,7 @@ fn a_missing_material_preview_reads_the_model_again() {
         &s.req.previous_inputs.get(&model).unwrap().hash,
     );
     let (_, steps) = run(&s.req);
-    assert!(steps.iter().any(|st| matches!(st, Step::ModelUnchanged(_))));
+    assert!(steps.iter().any(|st| matches!(st, Step::ModelUnchanged(..))));
     assert!(preview.is_file(), "kept while the model is an input");
 
     fs::remove_file(&preview).unwrap();
@@ -458,13 +458,13 @@ fn only_reads_the_named_inputs_and_keeps_the_rest() {
     let (second, steps) = run(&s.req);
     assert!(unity_read(&steps) && !unity_reused(&steps), "{steps:?}");
     assert!(
-        steps.iter().any(|st| matches!(st, Step::ModelUnchanged(_))),
+        steps.iter().any(|st| matches!(st, Step::ModelUnchanged(..))),
         "{steps:?}"
     );
     assert!(
         !steps
             .iter()
-            .any(|st| matches!(st, Step::Hashing(p) if *p == model))
+            .any(|st| matches!(st, Step::Hashing(p, _) if *p == model))
     );
     assert_eq!(second.derived.texture_sets, first.derived.texture_sets);
     assert_eq!(second.inputs.get(&model), first.inputs.get(&model));
@@ -589,7 +589,7 @@ fn kept_additional_models_are_merged_again() {
     s.req.only = Some(vec![s.project.clone()]);
     let (out, steps) = run(&s.req);
     assert!(
-        !steps.iter().any(|st| matches!(st, Step::Model(_))),
+        !steps.iter().any(|st| matches!(st, Step::Model(..))),
         "{steps:?}"
     );
     let names: Vec<&str> = out

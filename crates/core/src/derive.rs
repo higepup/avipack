@@ -116,23 +116,39 @@ impl std::fmt::Debug for PainterConfirm {
     }
 }
 
+/// Which file of how many a step is at, for the progress display: `n` counts from 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Count {
+    pub n: usize,
+    pub total: usize,
+}
+
+impl Count {
+    /// The `i`th (from 0) of `total`.
+    pub fn of(i: usize, total: usize) -> Self {
+        Self { n: i + 1, total }
+    }
+}
+
 /// The piece of work being done, for the progress display.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
-    /// Hashing an input.
-    Hashing(PathBuf),
+    /// Hashing an input (of all inputs).
+    Hashing(PathBuf, Count),
     /// Looking for Blender.
     FindingBlender,
-    /// Reading the model in Blender.
-    Model(PathBuf),
-    /// The model is unchanged; its earlier data is kept.
-    ModelUnchanged(PathBuf),
+    /// Reading a model in Blender (of the main and additional models).
+    Model(PathBuf, Count),
+    /// A model is unchanged; its earlier data is kept.
+    ModelUnchanged(PathBuf, Count),
     /// Looking for Substance 3D Painter.
     FindingPainter,
-    /// Exporting a Painter project's textures.
-    Painter(PathBuf),
+    /// Exporting a Painter project's textures (of the projects exported).
+    Painter(PathBuf, Count),
     /// Reading texture inputs.
     Textures,
+    /// A texture file has been read (of the image files found in the texture inputs).
+    Texture(PathBuf, Count),
     /// Reading the Unity project.
     UnityProject(PathBuf),
     /// The Unity project is unchanged; its earlier data is kept.
@@ -228,7 +244,10 @@ pub fn run(
             inputs.upsert(record);
             continue;
         }
-        progress(i as f32 * hash_share, Step::Hashing((*path).clone()));
+        progress(
+            i as f32 * hash_share,
+            Step::Hashing((*path).clone(), Count::of(i, paths.len())),
+        );
         let record = if unity_project == Some(*path) {
             unity_record(path, &req.avatar_name)
         } else {
@@ -283,9 +302,11 @@ pub fn run(
         (unchanged && Some(model.kind) == model_kind).then(|| (model.clone(), prev))
     });
     let model_read = reuse.is_none();
+    // the main model is the first of the models
+    let models = Count::of(0, req.additional_models.len() + 1);
     match reuse {
         Some((model_data, prev)) => {
-            progress(0.1, Step::ModelUnchanged(model_path.clone()));
+            progress(0.1, Step::ModelUnchanged(model_path.clone(), models));
             derived.model = Some(model_data);
             derived.warnings.extend(
                 prev.warnings
@@ -309,7 +330,7 @@ pub fn run(
             progress(0.1, Step::FindingBlender);
             let blender = blender.get_or_init(req)?;
             check()?;
-            progress(0.15, Step::Model(model_path.clone()));
+            progress(0.15, Step::Model(model_path.clone(), models));
             let work = req.cache_dir.join("derive");
             storage::fsutil::clear_dir(&work)?;
             std::fs::create_dir_all(&work).map_err(|e| StorageError::io(&work, e))?;
@@ -390,7 +411,12 @@ pub fn run(
                 );
             }
             None => {
-                let ingest = crate::textures::ingest(&files);
+                let ingest = crate::textures::ingest::ingest_with(&files, &mut |i, total, path| {
+                    progress(
+                        0.88 + 0.02 * i as f32 / total as f32,
+                        Step::Texture(path.to_path_buf(), Count::of(i, total)),
+                    );
+                });
                 derived.texture_sets.extend(ingest.texture_sets);
                 derived.texture_files.extend(ingest.texture_files);
                 derived.warnings.extend(ingest.warnings);
@@ -519,14 +545,16 @@ fn additional_models(
                     .find(|m| m.path == path_text && Some(m.data.kind) == kind)
             });
         let fraction = 0.15 + i as f32 * share;
+        // the main model is the first
+        let count = Count::of(i + 1, req.additional_models.len() + 1);
         let (data, scene, mut warnings) = match earlier {
             Some(m) => {
-                progress(fraction, Step::ModelUnchanged(path.clone()));
+                progress(fraction, Step::ModelUnchanged(path.clone(), count));
                 (m.data.clone(), m.scene.clone(), m.warnings.clone())
             }
             None => {
                 let b = blender.get_or_init(req)?;
-                progress(fraction, Step::Model(path.clone()));
+                progress(fraction, Step::Model(path.clone(), count));
                 let work = req.cache_dir.join("derive");
                 storage::fsutil::clear_dir(&work)?;
                 std::fs::create_dir_all(&work).map_err(|e| StorageError::io(&work, e))?;
@@ -694,7 +722,7 @@ fn painter_textures(
         cancel: Some(cancel.clone()),
         ..RunOptions::default()
     };
-    progress(0.8, Step::Painter(todo[0].clone()));
+    progress(0.8, Step::Painter(todo[0].clone(), Count::of(0, todo.len())));
     let mut session = match PainterSession::start(&launch, &session_dir, Some(cancel.clone())) {
         Ok(s) => s,
         Err(ToolError::Cancelled { .. }) => return Err(DeriveError::Cancelled),
@@ -710,7 +738,10 @@ fn painter_textures(
         if cancel.load(Ordering::Relaxed) {
             return Err(DeriveError::Cancelled);
         }
-        progress(0.8 + i as f32 * share, Step::Painter((*spp).clone()));
+        progress(
+            0.8 + i as f32 * share,
+            Step::Painter((*spp).clone(), Count::of(i, todo.len())),
+        );
         let out = work.join("export").join(export_key(spp));
         match painter::export(&mut session, spp, &out, &options) {
             Ok(r) => {

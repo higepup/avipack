@@ -70,6 +70,15 @@ pub struct Ingest {
 
 /// Read texture files and folders. Never fails: everything that can't be used becomes a warning.
 pub fn ingest<P: AsRef<Path>>(inputs: &[P]) -> Ingest {
+    ingest_with(inputs, &mut |_, _, _| {})
+}
+
+/// [`ingest`], telling `read` of each image file once it is read: its index (from 0, in the order they finish), how
+/// many image files there are, and its path. Called on the caller's thread.
+pub fn ingest_with<P: AsRef<Path>>(
+    inputs: &[P],
+    read: &mut dyn FnMut(usize, usize, &Path),
+) -> Ingest {
     let mut out = Ingest::default();
     let mut files: Vec<(PathBuf, bool)> = Vec::new(); // (path, found in a folder)
     for input in inputs {
@@ -109,7 +118,7 @@ pub fn ingest<P: AsRef<Path>>(inputs: &[P]) -> Ingest {
         }
     }
 
-    let read = read_all(&images);
+    let read = read_all(&images, read);
 
     // set key (lowercase) -> set
     let mut sets: BTreeMap<String, TextureSet> = BTreeMap::new();
@@ -179,26 +188,39 @@ pub fn ingest<P: AsRef<Path>>(inputs: &[P]) -> Ingest {
 }
 
 /// Decode every image, in parallel; `None` for files that can't be read.
-fn read_all(images: &[(PathBuf, ImageFormat)]) -> Vec<Option<TextureImage>> {
+fn read_all(
+    images: &[(PathBuf, ImageFormat)],
+    on_read: &mut dyn FnMut(usize, usize, &Path),
+) -> Vec<Option<TextureImage>> {
     if images.is_empty() {
         return Vec::new();
     }
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     let chunk = images.len().div_ceil(threads);
+    let (tx, rx) = std::sync::mpsc::channel::<&Path>();
     std::thread::scope(|s| {
         let handles: Vec<_> = images
             .chunks(chunk)
             .map(|c| {
+                let tx = tx.clone();
                 s.spawn(move || {
                     c.iter()
                         // a decoder bug on a broken file must not take the app down: that file is unreadable
                         .map(|(p, f)| {
-                            std::panic::catch_unwind(|| read_image(p, *f)).unwrap_or(None)
+                            let image =
+                                std::panic::catch_unwind(|| read_image(p, *f)).unwrap_or(None);
+                            let _ = tx.send(p.as_path());
+                            image
                         })
                         .collect::<Vec<_>>()
                 })
             })
             .collect();
+        drop(tx);
+        // Ends once every reader is done (its sender dropped).
+        for (i, path) in rx.iter().enumerate() {
+            on_read(i, images.len(), path);
+        }
         handles
             .into_iter()
             .flat_map(|h| h.join().expect("decoder panics are caught per file"))
