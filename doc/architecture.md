@@ -55,7 +55,8 @@ The UI is split so the layout and the look can be redone later without touching 
 - `widgets.rs`: the controls of the TUI look (doc/ui.md, design), drawn by hand on egui: buttons, checkbox,
   joined choices (drag to paint a column, `painting` while it runs), dropdown, slider, section box, tip, tag,
   badge, chip, list item (its layout is a function the UI tests call: `list_row_layout`), icon button
-  (`[ ▴ ]` with a spoken label), text field. Each reports its role, label and value to AccessKit with the plain
+  (`[ ▴ ]` with a spoken label), text field; `widgets/tree.rs`: tree rows, right-click menu rows with icons, the
+  hand-drawn icons and the drop marks of a dragged row (task 068 / 069). Each reports its role, label and value to AccessKit with the plain
   text (no brackets), which the UI tests use. Colours and sizes come from the theme, which `Theme::apply` stores in the egui context (`theme::palette`, `theme::metrics`)
 - `layout.rs`: which view goes in which region (top bar, tab bar, bottom bar, left, right, centre, the messages
   drawer under the centre, a floating window shown while the view is in `AppState::open_windows`, or the overlay
@@ -108,7 +109,9 @@ The UI is split so the layout and the look can be redone later without touching 
   `seg_choice` over enum values with Fluent keys from `labels.rs`, `made_for`, `Ctx::tr_count` for plural strings, `split` for a list / detail part, `list_row` / `move_buttons` / `can_move` for its rows in the
   user's order). `texture_menu` is the right-click / Shift+F10 menu of textures, sets and materials (also used by
   the Inputs tab through `config::input_texture_menu`); it writes through `textures`' own write functions. Every field is labelled for accessibility (`labelled_by`), which the kittest
-  accessibility check needs and the tests use to find fields. `menu_tree` is the toggles' menu as levels and the edits on them (task 057; the Toggles part draws it). `material_preview` is the Textures part's 3D wireframe
+  accessibility check needs and the tests use to find fields. `menu_tree` is the toggles' menu as levels and the edits on them (task 057; the Toggles part draws it), also copy /
+  paste / duplicate and moving a dropped row (task 069); the Toggles part keeps its own undo history. `colour` reads and
+  writes the menu colour as HEX, RGB or HSV (task 070). `material_preview` is the Textures part's 3D wireframe
   view (task 049): the data and the camera math are `avipack_core::model::wireframe`, read through
   `AppState::model_wireframe` (once per revision, only while Textures is shown) into `Ctx::wireframe`; the view
   builds one egui mesh of thin quads and keeps it while nothing changes. `views/wire_view.rs` is the view shared with

@@ -524,7 +524,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   picked in the tree shows its label and Menu dropdown (since task 058 all its settings). Putting a shape key
   that is in a Blender section on the top stores the menu `/` (doc/config.md, toggles), on its own section an empty
   menu
-- no undo: the app has no undo; every edit is saved at once as in the other editors (`AppState::set_config`)
+- no undo: the app has no undo; every edit is saved at once as in the other editors (`AppState::set_config`).
+  Since task 069 the Toggles part has its own undo (built (task 069))
 - plural forms: `Ctx::tr_count` passes `$count` as a number, so `[one]` matches ("1 action", "1 entry"; with the
   count as text Fluent always took the other form, "1 actions")
 - no mockup was made: the tree follows the list / detail layout of the other parts
@@ -547,11 +548,72 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - **asking first**: deleting a toggle, shape key toggle or slider (button or key) asks "Delete Hat?" in a modal
   (`[ Delete toggle ]` in red with the keyboard, so Enter answers; Cancel, Escape or a click outside keeps it): its
   actions and settings are lost and the app has no undo. Deleting a submenu does not ask (nothing is lost, its
-  entries move up, as in task 057)
+  entries move up, as in task 057). Since task 069 Ctrl+Z brings a deleted entry back; the question stays (decided
+  2026-12-06: the user asked for undo, not for deleting without asking) and says so instead of "can't be undone"
 - **keys in the tree** (while no text field has the keyboard, no dropdown is open and no question is shown): Delete
   deletes the picked entry (after asking) or submenu, F2 puts the keyboard in the picked entry's name field (Label,
   or Name of a submenu / the top menu), Escape picks the top menu again (clears the selection). Alt+↑ / Alt+↓ still
   move the picked toggle
+
+### built (task 068): the toggles tree's look
+- **rows** (`widgets::tree_row`): `[▾][icon] name (n)`, the note on the right as before (a toggle's action count,
+  "shape key", "slider", "top menu"). The picked row is in inverse video **without** the `▸` that `list_item` puts
+  in front of the current row: in the tree `▸` / `▾` are only a submenu's open / close arrow (bug fixed
+  2026-12-06: a picked submenu read as `▸ Submenu`, like a closed one). The other lists (variants, PhysBones,
+  colliders, the setup list) keep `list_item` with its `▸`
+- **count**: a submenu (and the top menu) says what is in it, its entries and submenus, as `(n)` right after its
+  name (`Submenu (1)`) instead of the note "1 entry" / "0 entries". For screen readers the row's label stays the name,
+  its value is `(n)`
+- **icons** (`widgets::Icon`, drawn as lines by `widgets::paint_icon`: the bundled Hack font has no such glyphs): a
+  folder for the top menu and every submenu, a switch for a toggle, a diamond with a dot for a shape key toggle
+  (Blender's shape key mark), a bar with its knob for a slider. Drawn in the row's text colour (on the accent when
+  picked)
+
+### built (task 069): the toggles tree edited like a file tree
+- **right-click** a row: it is picked, and a menu (`widgets::command_row`: icon, text, the key on the right) has
+  Copy, Paste, Duplicate, Delete, then New submenu and Add toggle. Copy, Duplicate and Delete are greyed for the top
+  menu, Copy and Duplicate for a slider, Paste while nothing was copied, each with the reason on hover
+- **keys** (while no text field has the keyboard, no dropdown is open and no question is shown; as in task 058):
+  Delete, Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y (Cmd on macOS). The window sends Ctrl+C / Ctrl+V as
+  copy / paste events (with the clipboard's text), so both those and the plain keys are read
+- **copy** (`menu_tree::Clip`): a toggle, or a submenu with everything in it (its look, the submenus inside, the
+  toggles in the user's order). It is kept in the Toggles part and also put on the system clipboard as JSON marked
+  `avipack-menu`, so a paste in another window or project works and Ctrl+V reaches the app even when the clipboard
+  held no text before. Pasted text that is no such JSON pastes what was copied here. A shape key toggle is copied as
+  a **toggle with one shape key action** (decided 2026-12-06: a key has one purpose, so a second toggle on it can
+  only be a `toggles` entry); a **slider can't be copied** (a slider is the key's purpose; there is no slider action)
+  and is left out of a copied submenu
+- **paste** goes into the picked submenu or the top menu (last there), or right after the picked toggle in the
+  user's list order (after a picked shape key toggle / slider: last among its level's toggles, which come first).
+  **Duplicate** puts the copy right after the original: a toggle in the list order, a submenu after the original
+  (and what is in it) in `menu.submenus`. Copies get free names: a number the name ends in is dropped first, so a
+  copy of "Hat 2" is "Hat 3", not "Hat 2 2" (`menu_tree::copy_name`); a pasted submenu likewise. The copy is picked.
+  Variant start states are not copied (a copy starts as its toggle says)
+- **drag and drop**: press a row (not the top menu) and drag. On an entry's row the upper half drops before it, the
+  lower half after it; on a submenu's row the upper third drops before it (in its parent), the rest into it (last);
+  on the top menu's row into the top. An accent line shows before / after, an accent outline into; the dragged
+  row is greyed and its name follows the pointer. A toggle dropped next to a toggle takes that place in the list
+  order; shape key toggles and sliders follow the shape keys' order, so for them only the level changes. A submenu
+  dropped next to a submenu takes that place among its siblings (the siblings then get `menu.submenus` entries, so
+  their order can be stored); it never goes into itself or a submenu inside it, and a level that has its name
+  already gets it numbered (dragging never merges, unlike renaming). Let go elsewhere: nothing changes
+- **undo** (`toggles::State`): the config before each change made in the Toggles part (the tree and the picked
+  entry's settings), at most 200 steps; Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y walk them. Typing in one field, and anything
+  done while the pointer is held (a drag, a slider), is one step. A change made anywhere else (another part, reading
+  the files again, the targets) makes the history start again, so an undo never takes back something that wasn't
+  done here. Not saved; undo in other parts is not part of this. The delete question stays (built (task 058))
+
+### built (task 070): the menu colour's formats
+- the colour row of the top menu and of a submenu: swatch (picker), the text field, ✕, a `[ HEX | RGB | HSV ]`
+  switch, ⓘ. The field shows the stored colour in the chosen format and reads what is typed in it; the placeholder
+  says how to write it (`#rrggbb`, `r, g, b`, `h, s%, v%`). `avatar.json` keeps `#rrggbb` whatever the format
+- HEX: with or without `#`, also the short `#rgb` (`f80` is `#ff8800`), any case. RGB: three numbers 0–255. HSV: hue
+  0–360, saturation and value 0–100 (`%` and `°` may be typed). Commas or spaces between, `rgb( … )` / `hsv( … )`
+  around them are fine (`views/config/colour.rs`)
+- text that is no colour in the chosen format shows how to write it under the field and leaves the colour as it
+  was; while the field has the keyboard the text stays as typed, afterwards it shows the stored colour again.
+  Emptied: the platform's default colour. Before, text that was no colour was stored as typed
+- the format is HEX on every start (not saved, like the messages filter)
 
 ### built (task 059): drag to paint the joined choices
 - **drag to paint**: in a table, pressing a part of a joined choice (`[ Full │ Decimated │ Off ]`) and dragging up or
