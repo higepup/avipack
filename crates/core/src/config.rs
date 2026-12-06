@@ -14,6 +14,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::versioned::{self, FormatError};
 
+mod names;
+pub use names::NameKind;
+
 /// Current `formatVersion` of `avatar.json`.
 pub const FORMAT_VERSION: u32 = 1;
 

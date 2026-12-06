@@ -1,5 +1,5 @@
 # 061 inputs: what a read changed, settings follow merge renames
-status: todo
+status: done
 depends: 060
 
 ## goal

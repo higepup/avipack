@@ -485,6 +485,14 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - decided: a button per row rather than only "Read files again" with checkboxes: the common case is one file the
   user just re-exported (a `.spp`, the model), and the right-click menu is there for those who look for it
 
+### built (task 061): what a read changed
+- after a read, the messages about what it changed in the merge with the additional models come first in the drawer:
+  renames, bones now added or now matched, settings moved to a new name, settings that name something gone (texts
+  in `locales/en/model.ftl`, `warn-read-*`; rules in generation.md, what a read changed, and config.md, names).
+  They are kept with the derived data until the next read, so they can be looked at later
+- no dialog: a read changes nothing the user has to answer; the moves are done and listed, the rest is in the
+  editors as "no longer in the model" as before
+
 ### built (task 057): the toggles' menu as a tree
 - **the list is the menu** (`views/config/toggles.rs`, the tree logic in `views/config/menu_tree.rs` with unit
   tests): the top menu first (its name, "top menu"), its entries, then each submenu indented under its parent with

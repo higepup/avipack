@@ -94,6 +94,16 @@ Choices made where the docs left things open (change freely, the schema follows 
   mapping rather than by name, task 044, left out when empty). `armature.addedBones` lists the bones the files added (bone ->
   file), which the humanoid mapping leaves out. All three are left out without additional models, so files from before
   read unchanged and no migration is needed. The config refers to the merged names
+- **names** (task 061, `config::NameKind`, `AvatarConfig::names` / `rename`): settings are stored under model
+  names. Meshes: `excludedMeshes`, `shapeKeys[].mesh`, every toggle action's `mesh`, `decimation` keys, `clones[].source`,
+  `variants[].removed` and `resonite.firstPerson` keys (the last two also hold copies' own names, which are not
+  model names); materials: material swap actions' `material`, `textures.assignments` and `resonite.materialShaders`
+  keys; bones: `physbones.chains[].rootBone` / `ignoredBones` and `physbones.colliders[].bone`. After a read that
+  renamed an additional model's mesh, material or bone (generation.md, what a read changed) every setting under the
+  old name moves to the new one and is saved (`warn-read-settings-moved`), when the old name is gone from the model
+  and no setting uses the new one yet; otherwise nothing moves (two things would end up under one name), and when settings already use the new name they now apply to the renamed thing: `warn-read-settings-taken` says so. Settings
+  that name something the read took away are listed (`warn-read-settings-orphaned`) and show as no longer in the
+  model as before. A mesh renamed in the user's own model is not guessed: it is one gone and one new
 - derived warnings hold a Fluent key, its arguments and the thing they are about, never display text
 - derived texture assignments record how they were matched and a confidence (0-1) for the UI; `derived.json` holds the automatic ones, the user's overrides are applied on top when needed (`textures::assign::apply`, rules in generation.md, image gathering). An override names a texture set by name and single maps by image path; `none` gives the material no textures
 
