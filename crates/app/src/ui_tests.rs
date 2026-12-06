@@ -26,6 +26,8 @@ use crate::state::{AppState, ProjectTab};
 use crate::update::{Phase, StubUpdates};
 use crate::views::ViewId;
 
+mod toggle_tree;
+
 #[derive(Debug)]
 struct TestFile(PathBuf);
 

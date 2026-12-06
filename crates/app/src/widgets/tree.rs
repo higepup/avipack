@@ -1,0 +1,339 @@
+//! The rows of a tree (the toggles' menu, doc/ui.md, built (task 068)) and the hand-drawn icons they and their
+//! right-click menu use. The bundled font has no such glyphs, so the icons are lines and shapes, drawn in the row's
+//! text colour.
+
+use eframe::egui::{
+    self, Color32, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, WidgetInfo,
+    accesskit::Role, pos2, vec2,
+};
+
+use super::{font, list_row_layout, row_height};
+use crate::theme::{self, Palette};
+
+/// An icon drawn by [`paint_icon`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Icon {
+    /// A submenu (and the top menu): a folder.
+    Folder,
+    /// A toggle with actions: a switch.
+    Toggle,
+    /// A toggle on one shape key: a diamond (Blender's shape key mark).
+    ShapeKey,
+    /// A slider: a bar with its knob.
+    Slider,
+    Copy,
+    Paste,
+    Duplicate,
+    Delete,
+    /// New submenu: a folder with a plus.
+    AddFolder,
+    /// Add toggle: a switch with a plus.
+    AddToggle,
+}
+
+/// Width an icon takes in a row, with the space after it.
+pub const ICON_WIDTH: f32 = 18.0;
+
+/// Draws `icon` centred on `c`, about 12 points across.
+/// `bg` is what the icon is drawn on (the plus of an "add" icon is set into it).
+pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Color32) {
+    let s = Stroke::new(1.2, color);
+    let plus = |at: Pos2| {
+        let r = 2.6;
+        painter.line_segment([at - vec2(r, 0.0), at + vec2(r, 0.0)], s);
+        painter.line_segment([at - vec2(0.0, r), at + vec2(0.0, r)], s);
+    };
+    let folder = |c: Pos2| {
+        let pts = vec![
+            c + vec2(-6.0, -4.5),
+            c + vec2(-2.0, -4.5),
+            c + vec2(-0.5, -3.0),
+            c + vec2(6.0, -3.0),
+            c + vec2(6.0, 4.5),
+            c + vec2(-6.0, 4.5),
+        ];
+        painter.add(Shape::closed_line(pts, s));
+        painter.line_segment([c + vec2(-6.0, -1.0), c + vec2(6.0, -1.0)], s);
+    };
+    let switch = |c: Pos2| {
+        let r = Rect::from_center_size(c, vec2(12.0, 7.0));
+        painter.rect_stroke(r, 3.5, s, StrokeKind::Middle);
+        painter.circle_filled(c + vec2(2.5, 0.0), 2.0, color);
+    };
+    let sheet = |r: Rect| painter.rect_stroke(r, 0.0, s, StrokeKind::Middle);
+    match icon {
+        Icon::Folder => folder(c),
+        Icon::Toggle => switch(c),
+        Icon::ShapeKey => {
+            let pts = vec![
+                c + vec2(0.0, -5.5),
+                c + vec2(5.0, 0.0),
+                c + vec2(0.0, 5.5),
+                c + vec2(-5.0, 0.0),
+            ];
+            painter.add(Shape::closed_line(pts, s));
+            painter.circle_filled(c, 1.5, color);
+        }
+        Icon::Slider => {
+            painter.line_segment([c + vec2(-6.0, 0.0), c + vec2(6.0, 0.0)], s);
+            painter.rect_filled(
+                Rect::from_center_size(c + vec2(-1.5, 0.0), vec2(3.5, 8.0)),
+                0.0,
+                color,
+            );
+        }
+        Icon::Copy => {
+            sheet(Rect::from_min_size(c + vec2(-5.5, -5.5), vec2(7.5, 8.5)));
+            sheet(Rect::from_min_size(c + vec2(-2.0, -2.5), vec2(7.5, 8.5)));
+        }
+        Icon::Paste => {
+            sheet(Rect::from_min_size(c + vec2(-5.0, -4.0), vec2(10.0, 10.0)));
+            painter.rect_filled(
+                Rect::from_center_size(c + vec2(0.0, -4.5), vec2(5.0, 2.5)),
+                0.0,
+                color,
+            );
+            painter.line_segment([c + vec2(-2.5, 0.5), c + vec2(2.5, 0.5)], s);
+            painter.line_segment([c + vec2(-2.5, 3.0), c + vec2(2.5, 3.0)], s);
+        }
+        Icon::Duplicate => {
+            sheet(Rect::from_min_size(c + vec2(-5.5, -5.5), vec2(7.5, 8.5)));
+            sheet(Rect::from_min_size(c + vec2(-2.0, -2.5), vec2(7.5, 8.5)));
+            plus(c + vec2(1.75, 1.75));
+        }
+        Icon::Delete => {
+            painter.line_segment([c + vec2(-5.5, -3.5), c + vec2(5.5, -3.5)], s);
+            painter.line_segment([c + vec2(-1.5, -5.5), c + vec2(1.5, -5.5)], s);
+            let pts = vec![
+                c + vec2(-4.0, -3.5),
+                c + vec2(-3.0, 5.5),
+                c + vec2(3.0, 5.5),
+                c + vec2(4.0, -3.5),
+            ];
+            painter.add(Shape::line(pts, s));
+            painter.line_segment([c + vec2(0.0, -1.5), c + vec2(0.0, 3.5)], s);
+        }
+        Icon::AddFolder => {
+            folder(c + vec2(-1.0, 0.0));
+            painter.rect_filled(
+                Rect::from_center_size(c + vec2(4.0, 3.5), vec2(7.0, 7.0)),
+                0.0,
+                bg,
+            );
+            plus(c + vec2(4.0, 3.5));
+        }
+        Icon::AddToggle => {
+            switch(c + vec2(-1.0, -1.5));
+            painter.rect_filled(
+                Rect::from_center_size(c + vec2(4.0, 3.5), vec2(7.0, 7.0)),
+                0.0,
+                bg,
+            );
+            plus(c + vec2(4.0, 3.5));
+        }
+    }
+}
+
+/// The text a tree row shows: the name, and for a submenu what is in it as `(n)`.
+pub fn tree_row_text(text: &str, count: Option<usize>) -> String {
+    match count {
+        Some(n) => format!("{text} ({n})"),
+        None => text.to_owned(),
+    }
+}
+
+/// How a [`tree_row`] looks.
+#[derive(Clone, Copy, Default)]
+pub struct TreeRowState {
+    /// The picked row: inverse video. No `▸` mark: in a tree that is the submenus' open / close arrow.
+    pub current: bool,
+    /// The row being dragged: muted.
+    pub dragged: bool,
+}
+
+/// A row of a tree: icon, the text with the count `(n)` after it, a muted note on the right (elided, full on
+/// hover). Senses clicks and drags. Reported as a button labelled `text` (its value is `(n)`, its description the
+/// note).
+pub fn tree_row(
+    ui: &mut Ui,
+    icon: Icon,
+    text: &str,
+    count: Option<usize>,
+    note: &str,
+    state: TreeRowState,
+) -> Response {
+    let p = theme::palette(ui);
+    let width = ui.available_width();
+    let shown = tree_row_text(text, count);
+    let layout = list_row_layout(
+        ui.ctx(),
+        ui.style(),
+        width - ICON_WIDTH,
+        &shown,
+        note,
+        false,
+    );
+    let height = layout.height.max(row_height(ui));
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click_and_drag());
+    response.widget_info(|| WidgetInfo::selected(Role::Button, true, state.current, text));
+    let count_text = count.map(|n| format!("({n})"));
+    ui.ctx().accesskit_node_builder(response.id, |b| {
+        if !note.is_empty() {
+            b.set_description(note.to_owned());
+        }
+        if let Some(c) = &count_text {
+            b.set_value(c.clone());
+        }
+    });
+    if ui.is_rect_visible(rect) {
+        paint_row(ui, &p, rect, &layout, icon, state, response.hovered());
+        if response.has_focus() {
+            ui.painter()
+                .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
+        }
+    }
+    if layout.note_cut {
+        response.on_hover_text(format!("{shown} · {note}"))
+    } else {
+        response
+    }
+}
+
+fn paint_row(
+    ui: &Ui,
+    p: &Palette,
+    rect: Rect,
+    layout: &super::ListRowLayout,
+    icon: Icon,
+    state: TreeRowState,
+    hovered: bool,
+) {
+    let (fg, muted) = if state.current {
+        ui.painter().rect_filled(rect, 0.0, p.accent);
+        (p.on_accent, p.on_accent.gamma_multiply(0.75))
+    } else if state.dragged {
+        (p.muted, p.disabled)
+    } else {
+        (if hovered { p.accent } else { p.text }, p.muted)
+    };
+    let left = rect.min + vec2(ICON_WIDTH, 0.0);
+    let main_pos = left + layout.main_pos;
+    let first_row = layout.main.rows.first().map_or(0.0, |r| r.rect().height());
+    let icon_at = pos2(
+        rect.left() + super::ROW_PAD + 1.0,
+        main_pos.y + first_row / 2.0,
+    );
+    let bg = if state.current { p.accent } else { p.bg };
+    paint_icon(ui.painter(), icon_at, icon, fg, bg);
+    ui.painter().galley(main_pos, layout.main.clone(), fg);
+    if let Some((g, pos)) = &layout.note {
+        ui.painter().galley(left + *pos, g.clone(), muted);
+    }
+}
+
+/// A row of a right-click menu: icon, text, the shortcut on the right; greyed with the reason on hover when
+/// `disabled`. Reported as a menu item labelled `text`.
+pub fn command_row(
+    ui: &mut Ui,
+    icon: Icon,
+    text: &str,
+    shortcut: &str,
+    disabled: Option<&str>,
+) -> Response {
+    let p = theme::palette(ui);
+    let enabled = disabled.is_none();
+    let f = font(ui);
+    let main = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), f.clone(), Color32::PLACEHOLDER);
+    let keys = ui
+        .painter()
+        .layout_no_wrap(shortcut.to_owned(), f, Color32::PLACEHOLDER);
+    let width =
+        (ICON_WIDTH + 6.0 + main.size().x + 24.0 + keys.size().x + 8.0).max(ui.available_width());
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, row_height(ui)), sense);
+    response.widget_info(|| WidgetInfo::labeled(Role::MenuItem, enabled, text));
+    if !shortcut.is_empty() {
+        ui.ctx().accesskit_node_builder(response.id, |b| {
+            b.set_keyboard_shortcut(shortcut.to_owned());
+        });
+    }
+    if ui.is_rect_visible(rect) {
+        let hovered = enabled && (response.hovered() || response.has_focus());
+        if hovered {
+            ui.painter().rect_filled(rect, 0.0, p.field);
+        }
+        let (fg, muted) = if enabled {
+            (if hovered { p.accent } else { p.text }, p.muted)
+        } else {
+            (p.disabled, p.disabled)
+        };
+        let y = rect.center().y;
+        paint_icon(
+            ui.painter(),
+            pos2(rect.left() + 3.0 + ICON_WIDTH / 2.0, y),
+            icon,
+            fg,
+            if hovered { p.field } else { p.bg },
+        );
+        ui.painter().galley(
+            pos2(rect.left() + ICON_WIDTH + 6.0, y - main.size().y / 2.0),
+            main,
+            fg,
+        );
+        ui.painter().galley(
+            pos2(rect.right() - 6.0 - keys.size().x, y - keys.size().y / 2.0),
+            keys,
+            muted,
+        );
+        if response.has_focus() {
+            ui.painter()
+                .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
+        }
+    }
+    match disabled {
+        Some(why) => response.on_hover_text(why),
+        None => response,
+    }
+}
+
+/// Where a dragged row would land, drawn over the tree: a line between rows, or an outline round the submenu it
+/// goes into.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DropMark {
+    /// A line at this y, from x to the right edge.
+    Line { y: f32, left: f32, right: f32 },
+    /// An outline round this row.
+    Into(Rect),
+}
+
+/// Draws a [`DropMark`] in the accent colour, and the dragged row's text next to the pointer.
+pub fn paint_drop(ui: &Ui, mark: Option<DropMark>, dragged: &str) {
+    let p = theme::palette(ui);
+    let painter = ui.ctx().layer_painter(egui::LayerId::new(
+        egui::Order::Tooltip,
+        egui::Id::unique("tree-drop"),
+    ));
+    match mark {
+        Some(DropMark::Line { y, left, right }) => {
+            let s = Stroke::new(2.0, p.accent);
+            painter.line_segment([pos2(left, y), pos2(right, y)], s);
+            painter.circle_stroke(pos2(left, y), 2.5, Stroke::new(1.5, p.accent));
+        }
+        Some(DropMark::Into(r)) => {
+            painter.rect_stroke(r, 0.0, Stroke::new(2.0, p.accent), StrokeKind::Inside);
+        }
+        None => {}
+    }
+    if let Some(at) = ui.ctx().pointer_latest_pos() {
+        let g = painter.layout_no_wrap(dragged.to_owned(), font(ui), p.on_accent);
+        let r = Rect::from_min_size(at + vec2(14.0, 6.0), g.size() + vec2(8.0, 4.0));
+        painter.rect_filled(r, 0.0, p.accent);
+        painter.galley(r.min + vec2(4.0, 2.0), g, p.on_accent);
+    }
+}

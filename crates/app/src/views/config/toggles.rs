@@ -4,7 +4,10 @@
 //! Toggles and sliders on a single shape key (often guessed by the default rules) are stored on the key; the tree
 //! edits them too, and deleting one sets the key's purpose to `ignored` (task 058).
 //! Keys in the tree (while no text field has the keyboard): Delete deletes the picked entry or submenu (an entry
-//! after asking), F2 puts the keyboard in its name field, Escape picks the top menu.
+//! after asking), F2 puts the keyboard in its name field, Escape picks the top menu; Ctrl+C / Ctrl+V / Ctrl+D copy,
+//! paste and duplicate, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo (task 069). A right-click on a row opens a
+//! menu with the same commands, and rows are dragged to move them (into and out of submenus, before and after
+//! other rows). Undo covers every change made here; a change made elsewhere starts the history again.
 //! Per platform the user can set up the toggles themselves, and per toggle choose the platforms it is built for
 //! (doc/config.md, excluding toggles).
 
@@ -16,12 +19,13 @@ use avipack_core::config::{
 };
 use eframe::egui::{self, RichText};
 
-use super::menu_tree::{self, Item, Sections};
+use super::colour::{self, FORMATS, Format};
+use super::menu_tree::{self, Clip, Drop, Item, Pasted, Place, Sections, Target};
 use super::{
-    Ctx, Side, choice_dropdown, error_line, left_out, list_row, made_for, move_buttons,
-    name_dropdown, seg_choice, shape_keys, split, unique_name,
+    Ctx, Side, choice_dropdown, error_line, left_out, made_for, move_buttons, name_dropdown,
+    seg_choice, shape_keys, split, unique_name,
 };
-use crate::widgets::{self, Dropdown, MenuEntry, Section};
+use crate::widgets::{self, DropMark, Dropdown, Icon, MenuEntry, Section, TreeRowState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ActionKind {
@@ -104,7 +108,35 @@ pub struct State {
     /// A text field had the keyboard at the end of the last frame. egui drops the focus on Escape before the
     /// frame starts, so this is how that Escape is known to have only left the field.
     typing: bool,
+    /// What Copy took (also on the system clipboard as text, [`Clip::to_text`]).
+    clip: Option<Clip>,
+    /// The edit history (task 069): configs before each change made here, and the ones undone.
+    undo: Vec<AvatarConfig>,
+    redo: Vec<AvatarConfig>,
+    /// The config as this part left it last frame; another one means it was changed elsewhere.
+    last: Option<AvatarConfig>,
+    /// What the last recorded change was made with (one field typed in, one drag): later changes with it are the
+    /// same undo step.
+    group: Option<Group>,
+    /// The row being dragged.
+    drag: Option<Pick>,
+    /// Where it would land as last seen (used when the pointer has left the window as it is let go).
+    drop_hint: Option<Drop>,
+    /// The colour field's format (not saved: HEX again on the next start).
+    colour_format: Format,
 }
+
+/// What a run of changes is made with, so that it is undone as one step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Group {
+    /// Typing in the text field with this id.
+    Field(egui::Id),
+    /// A pointer held down (a slider or a choice dragged).
+    Pointer,
+}
+
+/// The most undo steps kept.
+const UNDO_STEPS: usize = 200;
 
 /// A change to the tree, made after drawing.
 enum Act {
@@ -120,12 +152,31 @@ enum Act {
     DeleteLevel(String),
     MoveLevel(String, String),
     SetLevel(Item, String),
+    /// Delete the picked entry (asks) or submenu.
+    Delete,
+    Copy,
+    /// Paste what was copied (this clip from the system clipboard, else the one copied here).
+    Paste(Option<Clip>),
+    Duplicate,
+    Undo,
+    Redo,
+    /// A row started being dragged.
+    Drag(Pick),
+    /// The dragged row was let go here (nowhere it can go: nothing changes).
+    Drop(Pick, Option<Drop>),
 }
 
 impl State {
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         // A text field that had the keyboard before this frame keeps its keys (Escape there only leaves the field).
         let typing = std::mem::take(&mut self.typing) || ui.ctx().egui_wants_keyboard_input();
+        // Changed elsewhere (another part, reading the files, another project): the history no longer fits it.
+        if self.last.as_ref().is_some_and(|l| l != config) {
+            self.undo.clear();
+            self.redo.clear();
+            self.group = None;
+            self.last = Some(config.clone());
+        }
         // Per platform: the user sets up all toggles there.
         ui.horizontal_wrapped(|ui| {
             for p in c.targets.platforms() {
@@ -202,8 +253,14 @@ impl State {
                     levels: &levels,
                     picked: &self.picked,
                     closed: &self.closed,
+                    dragged: self.drag.as_ref(),
+                    can_paste: self.clip.is_some(),
+                    rows: Default::default(),
                 };
                 ctx.tree(ui, &top_name, &mut acts);
+                if let Some(drag) = &self.drag {
+                    ctx.drop_ui(ui, &sections, drag, &mut self.drop_hint, &mut acts);
+                }
                 ui.horizontal_wrapped(|ui| {
                     if widgets::link(ui, true, c.tr("config-toggle-add")).clicked() {
                         acts.push(Act::AddToggle);
@@ -228,7 +285,7 @@ impl State {
                 }
             }
             Side::Detail => match self.picked.clone() {
-                Pick::Top => top_ui(ui, c, config, &mut self.focus_name),
+                Pick::Top => top_ui(ui, c, config, &mut self.focus_name, &mut self.colour_format),
                 Pick::Level(path) => {
                     let draft = &mut self.rename.get_or_insert_with(Default::default).1;
                     level_ui(
@@ -238,7 +295,7 @@ impl State {
                         (&levels, &top_name),
                         &path,
                         draft,
-                        &mut self.focus_name,
+                        (&mut self.focus_name, &mut self.colour_format),
                         &mut acts,
                     );
                 }
@@ -287,10 +344,70 @@ impl State {
             self.keys(ui, &mut acts);
         }
         self.confirm_ui(ui, c, config, &all_items, &mut acts);
+        let mut restored = false;
         for act in acts {
-            self.apply(act, c, config, &sections, &level);
+            restored |= matches!(act, Act::Undo | Act::Redo);
+            self.apply(act, ui.ctx(), c, config, &sections, &level);
         }
         self.typing = ui.ctx().egui_wants_keyboard_input();
+        self.record(ui, config, restored);
+    }
+
+    /// Keeps the config before a change made this frame as an undo step; changes while typing in one field or
+    /// holding the pointer down join the step they started.
+    fn record(&mut self, ui: &egui::Ui, config: &AvatarConfig, restored: bool) {
+        let ctx = ui.ctx();
+        let now = if ctx.input(|i| i.pointer.any_down()) {
+            Some(Group::Pointer)
+        } else if ctx.egui_wants_keyboard_input() {
+            ctx.memory(|m| m.focused()).map(Group::Field)
+        } else {
+            None
+        };
+        let changed = self.last.as_ref().is_some_and(|l| l != config);
+        if changed && !restored {
+            if now.is_none() || self.group != now {
+                if let Some(before) = self.last.take() {
+                    self.undo.push(before);
+                    if self.undo.len() > UNDO_STEPS {
+                        self.undo.remove(0);
+                    }
+                }
+                self.redo.clear();
+            }
+            self.group = now;
+        } else if restored || self.group != now {
+            self.group = None;
+        }
+        self.last = Some(config.clone());
+    }
+
+    /// Where a paste goes: into the picked submenu or the top menu, or right after the picked entry.
+    fn paste_place(&self, config: &AvatarConfig, sections: &Sections) -> Place {
+        match &self.picked {
+            Pick::Top => Place::default(),
+            Pick::Level(p) => Place {
+                level: p.clone(),
+                ..Default::default()
+            },
+            Pick::Item(item) => Place {
+                level: menu_tree::item_path(config, sections, *item),
+                after: match item {
+                    Item::Toggle(i) => Some(*i),
+                    Item::Key(_) => None,
+                },
+                after_level: None,
+            },
+        }
+    }
+
+    /// What Copy takes from the picked row (nothing for the top menu or a slider).
+    fn copy_picked(&self, config: &AvatarConfig, sections: &Sections) -> Option<Clip> {
+        match &self.picked {
+            Pick::Top => None,
+            Pick::Level(p) => menu_tree::copy_level(config, sections, p),
+            Pick::Item(i) => menu_tree::copy_item(config, *i),
+        }
     }
 
     /// The tree's keys, while nothing else wants them (a text field, an open dropdown, the question).
@@ -304,6 +421,8 @@ impl State {
             return;
         }
         let none = egui::Modifiers::NONE;
+        let cmd = egui::Modifiers::COMMAND;
+        let cmd_shift = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
         let (delete, rename, escape) = ui.input_mut(|i| {
             (
                 i.consume_key(none, egui::Key::Delete),
@@ -311,18 +430,51 @@ impl State {
                 i.consume_key(none, egui::Key::Escape),
             )
         });
+        // Ctrl+C / Ctrl+V arrive as Copy / Paste events from the window (the paste with the clipboard's text),
+        // as plain keys from elsewhere (the tests).
+        let (copy, paste, duplicate, undo, redo) = ui.input_mut(|i| {
+            let copy_event = i.events.iter().any(|e| matches!(e, egui::Event::Copy));
+            let pasted = i.events.iter().find_map(|e| match e {
+                egui::Event::Paste(text) => Some(text.clone()),
+                _ => None,
+            });
+            i.events
+                .retain(|e| !matches!(e, egui::Event::Copy | egui::Event::Paste(_)));
+            let copy = i.consume_key(cmd, egui::Key::C) || copy_event;
+            let paste = if i.consume_key(cmd, egui::Key::V) {
+                Some(None)
+            } else {
+                pasted.map(|t| Clip::from_text(&t))
+            };
+            let duplicate = i.consume_key(cmd, egui::Key::D);
+            // Ctrl+Shift+Z before Ctrl+Z: the plain one also matches with Shift held.
+            let redo = i.consume_key(cmd_shift, egui::Key::Z) || i.consume_key(cmd, egui::Key::Y);
+            let undo = i.consume_key(cmd, egui::Key::Z);
+            (copy, paste, duplicate, undo, redo)
+        });
         if delete {
-            match &self.picked {
-                Pick::Top => {}
-                Pick::Level(path) => acts.push(Act::DeleteLevel(path.clone())),
-                Pick::Item(item) => acts.push(Act::AskDelete(*item)),
-            }
+            acts.push(Act::Delete);
         }
         if rename {
             self.focus_name = true;
         }
         if escape {
             acts.push(Act::Pick(Pick::Top));
+        }
+        if copy {
+            acts.push(Act::Copy);
+        }
+        if let Some(clip) = paste {
+            acts.push(Act::Paste(clip));
+        }
+        if duplicate {
+            acts.push(Act::Duplicate);
+        }
+        if undo {
+            acts.push(Act::Undo);
+        }
+        if redo {
+            acts.push(Act::Redo);
         }
     }
 
@@ -410,6 +562,7 @@ impl State {
     fn apply(
         &mut self,
         act: Act,
+        ctx: &egui::Context,
         c: &Ctx,
         config: &mut AvatarConfig,
         sections: &Sections,
@@ -417,6 +570,90 @@ impl State {
     ) {
         match act {
             Act::Pick(p) => self.picked = p,
+            Act::Delete => match &self.picked {
+                Pick::Top => {}
+                Pick::Level(path) => {
+                    let path = path.clone();
+                    self.apply(Act::DeleteLevel(path), ctx, c, config, sections, level);
+                }
+                Pick::Item(item) => self.confirm = Some((*item, false)),
+            },
+            Act::Copy => {
+                if let Some(clip) = self.copy_picked(config, sections) {
+                    ctx.copy_text(clip.to_text());
+                    self.clip = Some(clip);
+                }
+            }
+            Act::Paste(from_clipboard) => {
+                let Some(clip) = from_clipboard.or_else(|| self.clip.clone()) else {
+                    return;
+                };
+                let place = self.paste_place(config, sections);
+                let pasted = menu_tree::paste(config, sections, &clip, &place);
+                self.picked_pasted(pasted, &place.level);
+            }
+            Act::Duplicate => {
+                let Some(clip) = self.copy_picked(config, sections) else {
+                    return;
+                };
+                let place = match &self.picked {
+                    Pick::Level(p) => Place {
+                        level: menu_tree::parent(p),
+                        after: None,
+                        after_level: Some(p.clone()),
+                    },
+                    _ => self.paste_place(config, sections),
+                };
+                let pasted = menu_tree::paste(config, sections, &clip, &place);
+                self.picked_pasted(pasted, &place.level);
+            }
+            Act::Undo => {
+                if let Some(before) = self.undo.pop() {
+                    self.redo.push(std::mem::replace(config, before));
+                }
+            }
+            Act::Redo => {
+                if let Some(after) = self.redo.pop() {
+                    self.undo.push(std::mem::replace(config, after));
+                }
+            }
+            Act::Drag(p) => {
+                self.drag = Some(p);
+                self.drop_hint = None;
+            }
+            Act::Drop(dragged, drop) => {
+                self.drag = None;
+                let Some(drop) = drop else {
+                    return;
+                };
+                match dragged {
+                    Pick::Item(item) => {
+                        if menu_tree::drop_item(config, sections, item, &drop) {
+                            let at = menu_tree::item_path(config, sections, item);
+                            self.open_to(&at);
+                            self.picked = Pick::Item(item);
+                        }
+                    }
+                    Pick::Level(path) => {
+                        if let Some(new) = menu_tree::drop_level_at(config, sections, &path, &drop)
+                        {
+                            self.open_to(&menu_tree::parent(&new));
+                            self.closed = std::mem::take(&mut self.closed)
+                                .into_iter()
+                                .map(|p| match menu_tree::is_within(&p, &path) {
+                                    true => menu_tree::join(
+                                        &new,
+                                        p.strip_prefix(&path).unwrap_or_default(),
+                                    ),
+                                    false => p,
+                                })
+                                .collect();
+                            self.picked = Pick::Level(new);
+                        }
+                    }
+                    Pick::Top => {}
+                }
+            }
             Act::Open(path, open) => {
                 if open {
                     self.closed.remove(&path);
@@ -501,6 +738,16 @@ impl State {
         }
     }
 
+    /// Picks what a paste or duplicate made, with its level open.
+    fn picked_pasted(&mut self, pasted: Option<Pasted>, level: &str) {
+        self.open_to(level);
+        match pasted {
+            Some(Pasted::Item(i)) => self.picked = Pick::Item(i),
+            Some(Pasted::Level(p)) => self.picked = Pick::Level(p),
+            None => {}
+        }
+    }
+
     /// Picks the level `path` (the top when empty), as after deleting an entry on it.
     fn pick_level(&mut self, path: &str) {
         self.picked = if path.is_empty() {
@@ -552,6 +799,12 @@ struct TreeCtx<'a, 'c> {
     levels: &'a [String],
     picked: &'a Pick,
     closed: &'a HashSet<String>,
+    /// The row being dragged.
+    dragged: Option<&'a Pick>,
+    /// Something was copied.
+    can_paste: bool,
+    /// Every row drawn, for finding where a dragged row is dropped.
+    rows: std::cell::RefCell<Vec<(egui::Rect, Pick)>>,
 }
 
 impl TreeCtx<'_, '_> {
@@ -585,12 +838,12 @@ impl TreeCtx<'_, '_> {
         let note = if path.is_empty() {
             c.tr("config-menu-top-note")
         } else {
-            c.tr_count("config-menu-items", children + entries)
+            String::new()
         };
-        let current = match self.picked {
-            Pick::Top => path.is_empty(),
-            Pick::Level(p) => p == path,
-            Pick::Item(_) => false,
+        let pick = if path.is_empty() {
+            Pick::Top
+        } else {
+            Pick::Level(path.to_owned())
         };
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
@@ -611,49 +864,220 @@ impl TreeCtx<'_, '_> {
             } else {
                 ui.add_space(14.0);
             }
-            if list_row(ui, ("level", path), text, &note, current).clicked() {
-                acts.push(Act::Pick(if path.is_empty() {
-                    Pick::Top
-                } else {
-                    Pick::Level(path.to_owned())
-                }));
-            }
+            let r = ui
+                .push_id(("level", path), |ui| {
+                    widgets::tree_row(
+                        ui,
+                        Icon::Folder,
+                        text,
+                        Some(children + entries),
+                        &note,
+                        self.row_state(&pick),
+                    )
+                })
+                .inner;
+            self.row_events(&r, pick, acts);
         });
     }
 
     fn entries(&self, ui: &mut egui::Ui, path: &str, acts: &mut Vec<Act>) {
         let c = self.c;
         for &item in self.on_level.get(path).into_iter().flatten() {
-            let (salt, text, note) = match item {
+            let (salt, icon, text, note) = match item {
                 Item::Toggle(i) => {
                     let t = &self.config.toggles[i];
                     let note = c.tr_count("config-toggle-actions", t.actions.len());
-                    (("toggle", i), t.label.clone(), note)
+                    (("toggle", i), Icon::Toggle, t.label.clone(), note)
                 }
                 Item::Key(i) => {
                     let k = &self.config.shape_keys[i];
-                    let (label, what) = match &k.purpose {
+                    let (icon, label, what) = match &k.purpose {
                         ShapeKeyPurpose::Toggle(t) => (
+                            Icon::ShapeKey,
                             label_or(&t.label, shape_keys::auto_label(&k.key)),
                             "config-menu-key-toggle",
                         ),
                         ShapeKeyPurpose::Slider(s) => {
-                            (label_or(&s.label, &k.key), "purpose-slider")
+                            (Icon::Slider, label_or(&s.label, &k.key), "purpose-slider")
                         }
                         _ => continue,
                     };
-                    (("key", i), label, c.tr(what).to_lowercase())
+                    (("key", i), icon, label, c.tr(what).to_lowercase())
                 }
             };
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 ui.add_space(Self::INDENT * menu_tree::depth(path) as f32 + 14.0);
-                let current = *self.picked == Pick::Item(item);
-                if list_row(ui, salt, &text, &note, current).clicked() {
-                    acts.push(Act::Pick(Pick::Item(item)));
-                }
+                let pick = Pick::Item(item);
+                let r = ui
+                    .push_id(salt, |ui| {
+                        widgets::tree_row(ui, icon, &text, None, &note, self.row_state(&pick))
+                    })
+                    .inner;
+                self.row_events(&r, pick, acts);
             });
         }
+    }
+
+    fn row_state(&self, pick: &Pick) -> TreeRowState {
+        TreeRowState {
+            current: self.picked == pick,
+            dragged: self.dragged == Some(pick),
+        }
+    }
+
+    /// A row's click (pick), right-click (pick and the menu) and drag; notes where it is for dropping.
+    fn row_events(&self, r: &egui::Response, pick: Pick, acts: &mut Vec<Act>) {
+        self.rows.borrow_mut().push((r.rect, pick.clone()));
+        if r.clicked() || r.secondary_clicked() {
+            acts.push(Act::Pick(pick.clone()));
+        }
+        if r.drag_started() && pick != Pick::Top {
+            acts.push(Act::Drag(pick.clone()));
+        }
+        r.context_menu(|ui| {
+            if let Some(act) = self.row_menu(ui, &pick) {
+                acts.push(act);
+                ui.close();
+            }
+        });
+    }
+
+    /// The right-click menu of a row: Copy, Paste, Duplicate, Delete, then New submenu and Add toggle. The row is
+    /// picked by the right-click, so every command acts on it as its key does.
+    fn row_menu(&self, ui: &mut egui::Ui, pick: &Pick) -> Option<Act> {
+        let c = self.c;
+        ui.set_min_width(220.0);
+        ui.spacing_mut().item_spacing.y = 1.0;
+        let key = |m: egui::Modifiers, k: egui::Key| {
+            ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(m, k))
+        };
+        let cmd = egui::Modifiers::COMMAND;
+        let why_not = match pick {
+            Pick::Top => Some(c.tr("config-menu-cmd-top")),
+            Pick::Item(i) if !menu_tree::can_copy(self.config, *i) => {
+                Some(c.tr("config-menu-cmd-slider"))
+            }
+            _ => None,
+        };
+        let nothing = (!self.can_paste).then(|| c.tr("config-menu-cmd-nothing-copied"));
+        let top = (*pick == Pick::Top).then(|| c.tr("config-menu-cmd-top"));
+        let rows: [(Icon, &str, String, Option<String>, Act); 4] = [
+            (
+                Icon::Copy,
+                "config-menu-cmd-copy",
+                key(cmd, egui::Key::C),
+                why_not.clone(),
+                Act::Copy,
+            ),
+            (
+                Icon::Paste,
+                "config-menu-cmd-paste",
+                key(cmd, egui::Key::V),
+                nothing,
+                Act::Paste(None),
+            ),
+            (
+                Icon::Duplicate,
+                "config-menu-cmd-duplicate",
+                key(cmd, egui::Key::D),
+                why_not,
+                Act::Duplicate,
+            ),
+            (
+                Icon::Delete,
+                "config-delete",
+                key(egui::Modifiers::NONE, egui::Key::Delete),
+                top,
+                Act::Delete,
+            ),
+        ];
+        let mut out = None;
+        for (icon, text, keys, disabled, act) in rows {
+            if widgets::command_row(ui, icon, &c.tr(text), &keys, disabled.as_deref()).clicked() {
+                out = Some(act);
+            }
+        }
+        widgets::rule(ui);
+        if widgets::command_row(
+            ui,
+            Icon::AddFolder,
+            &c.tr("config-menu-new-submenu"),
+            "",
+            None,
+        )
+        .clicked()
+        {
+            out = Some(Act::AddSubmenu);
+        }
+        if widgets::command_row(ui, Icon::AddToggle, &c.tr("config-toggle-add"), "", None).clicked()
+        {
+            out = Some(Act::AddToggle);
+        }
+        out
+    }
+
+    /// While a row is dragged: where it would land under the pointer (shown), and the drop when it is let go.
+    fn drop_ui(
+        &self,
+        ui: &egui::Ui,
+        sections: &Sections,
+        dragged: &Pick,
+        hint: &mut Option<Drop>,
+        acts: &mut Vec<Act>,
+    ) {
+        let found = match ui.ctx().pointer_latest_pos() {
+            Some(p) => self.drop_at(p, sections, dragged),
+            None => None,
+        };
+        if ui.ctx().pointer_latest_pos().is_some() {
+            *hint = found.as_ref().map(|f| f.0.clone());
+        }
+        let text = match dragged {
+            Pick::Item(Item::Toggle(i)) => self.config.toggles.get(*i).map(|t| t.label.clone()),
+            Pick::Item(Item::Key(i)) => self.config.shape_keys.get(*i).map(|k| k.key.clone()),
+            Pick::Level(p) => Some(menu_tree::name(p).to_owned()),
+            Pick::Top => None,
+        };
+        widgets::paint_drop(ui, found.as_ref().map(|f| f.1), &text.unwrap_or_default());
+        if !ui.input(|i| i.pointer.any_down()) {
+            acts.push(Act::Drop(dragged.clone(), hint.take()));
+        }
+    }
+
+    /// The drop under pointer position `p`, and how to show it: on the top menu's row into it; on a submenu's
+    /// row before it (its upper third) or into it; on an entry's row before or after it (by half).
+    fn drop_at(
+        &self,
+        p: egui::Pos2,
+        sections: &Sections,
+        dragged: &Pick,
+    ) -> Option<(Drop, DropMark)> {
+        let rows = self.rows.borrow();
+        let (rect, row) = rows.iter().find(|(r, _)| {
+            p.y >= r.top() && p.y < r.bottom() && p.x >= r.left() - 40.0 && p.x <= r.right()
+        })?;
+        let frac = (p.y - rect.top()) / rect.height().max(1.0);
+        let line = |y: f32| DropMark::Line {
+            y,
+            left: rect.left(),
+            right: rect.right(),
+        };
+        let (drop, mark) = match row {
+            Pick::Top => (Drop::Into(String::new()), DropMark::Into(*rect)),
+            Pick::Level(l) if frac < 0.3 => {
+                (Drop::Before(Target::Level(l.clone())), line(rect.top()))
+            }
+            Pick::Level(l) => (Drop::Into(l.clone()), DropMark::Into(*rect)),
+            Pick::Item(i) if frac < 0.5 => (Drop::Before(Target::Item(*i)), line(rect.top())),
+            Pick::Item(i) => (Drop::After(Target::Item(*i)), line(rect.bottom())),
+        };
+        let ok = match dragged {
+            Pick::Level(path) => menu_tree::can_drop_level(self.config, sections, path, &drop),
+            Pick::Item(_) => row != dragged,
+            Pick::Top => false,
+        };
+        ok.then_some((drop, mark))
     }
 }
 
@@ -685,7 +1109,13 @@ fn level_dropdown(ui: &mut egui::Ui, c: &Ctx, (levels, top_name, current): Level
 type LevelPick<'a> = (&'a [String], &'a str, &'a mut String);
 
 /// The top menu: its name, icon and colour.
-fn top_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, focus: &mut bool) {
+fn top_ui(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    config: &mut AvatarConfig,
+    focus: &mut bool,
+    format: &mut Format,
+) {
     let hint = avatar_name(c, config);
     let top = &mut config.menu.top;
     Section::new(c.tr("config-menu-top-title"))
@@ -705,7 +1135,7 @@ fn top_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, focus: &mut boo
                     .labelled_by(l.id);
                     take_focus(&r, focus);
                     ui.end_row();
-                    look_rows(ui, c, &mut top.icon, &mut top.color);
+                    look_rows(ui, c, &mut top.icon, &mut top.color, format);
                 });
         });
 }
@@ -719,7 +1149,7 @@ fn level_ui(
     (levels, top_name): (&[String], &str),
     path: &str,
     draft: &mut String,
-    focus: &mut bool,
+    (focus, format): (&mut bool, &mut Format),
     acts: &mut Vec<Act>,
 ) {
     let parent = menu_tree::parent(path);
@@ -787,7 +1217,7 @@ fn level_ui(
                         ));
                     }
                     ui.end_row();
-                    look_rows(ui, c, &mut icon, &mut color);
+                    look_rows(ui, c, &mut icon, &mut color, format);
                 });
         })
         .delete_clicked;
@@ -803,7 +1233,13 @@ fn level_ui(
 }
 
 /// The icon and colour rows of a menu's grid.
-fn look_rows(ui: &mut egui::Ui, c: &Ctx, icon: &mut String, color: &mut String) {
+fn look_rows(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    icon: &mut String,
+    color: &mut String,
+    format: &mut Format,
+) {
     let l = c.label(ui, "config-menu-icon");
     ui.horizontal(|ui| {
         if !icon.is_empty() {
@@ -853,27 +1289,62 @@ fn look_rows(ui: &mut egui::Ui, c: &Ctx, icon: &mut String, color: &mut String) 
             .on_hover_text(c.tr("config-menu-color-pick"))
             .changed()
         {
-            *color = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
+            *color = colour::to_hex(rgb);
         }
-        widgets::text_field(
-            ui,
-            color,
-            &c.tr("config-menu-color-none"),
-            c.metrics.field_width * 0.5,
-            !color.is_empty() && parse_rgb(color).is_none(),
-        )
-        .labelled_by(l.id);
+        colour_field(ui, c, color, *format, l.id);
         if !color.is_empty()
             && widgets::close_button(ui, &c.tr("config-menu-color-clear")).clicked()
         {
             color.clear();
         }
-        if !color.is_empty() && parse_rgb(color).is_none() {
-            error_line(ui, c, "config-menu-color-invalid");
+        let mut f = *format;
+        if seg_choice(ui, c, &mut f, &FORMATS) {
+            *format = f;
         }
         widgets::tip(ui, c.tr("config-menu-color-hint"));
     });
     ui.end_row();
+}
+
+/// The colour as text in `format`: shows the stored `#rrggbb` that way and stores what is typed when it reads as
+/// a colour (empty: the default colour). While the field has the keyboard the typed text stays as typed; text
+/// that is no colour gets an error line and leaves the stored colour as it was.
+fn colour_field(ui: &mut egui::Ui, c: &Ctx, color: &mut String, format: Format, label: egui::Id) {
+    let id = ui.scope_id().with(("colour-text", label));
+    let stored_text = || match parse_rgb(color) {
+        Some(rgb) => colour::format(rgb, format),
+        None => color.clone(),
+    };
+    let draft: Option<(Format, String)> = ui.data(|d| d.get_temp(id));
+    let mut text = match draft {
+        Some((f, t)) if f == format => t,
+        _ => stored_text(),
+    };
+    let wrong = |t: &str| !t.trim().is_empty() && colour::parse(t, format).is_none();
+    let invalid = wrong(&text);
+    let r = widgets::text_field(
+        ui,
+        &mut text,
+        &c.tr(format.placeholder_key()),
+        c.metrics.field_width * 0.5,
+        invalid,
+    )
+    .labelled_by(label);
+    if r.changed() {
+        if text.trim().is_empty() {
+            color.clear();
+        } else if let Some(rgb) = colour::parse(&text, format) {
+            *color = colour::to_hex(rgb);
+        }
+    }
+    if r.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id, (format, text.clone())));
+    } else {
+        ui.data_mut(|d| d.remove::<(Format, String)>(id));
+    }
+    if wrong(&text) {
+        ui.colored_label(c.palette.error, c.tr(format.invalid_key()));
+    }
 }
 
 /// Image files a menu icon can be.

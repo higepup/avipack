@@ -75,6 +75,9 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 059 | [tables: drag to paint the joined choices](059-seg-drag-paint.md) | ui | 025, 037 |
 | 060 | [inputs: read single parts again](060-read-parts-again.md) | ui | 024, 043, 052 |
 | 061 | [inputs: what a read changed, settings follow merge renames](061-read-changes-summary.md) | rules | 060 |
+| 068 | [toggles tree: icons, counts, no selection arrow](068-toggle-tree-look.md) | ui | 057, 058 |
+| 069 | [toggles tree: drag and drop, right-click menu, copy / paste / duplicate, undo](069-toggle-tree-edits.md) | ui | 068 |
+| 070 | [menu colour: HEX, RGB and HSV input](070-colour-formats.md) | ui | 057 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

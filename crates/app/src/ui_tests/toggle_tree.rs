@@ -1,0 +1,433 @@
+//! The toggles' menu tree as a file tree (tasks 068, 069, 070): icons and `(n)` counts with no `▸` on the picked
+//! row, the right-click menu, Ctrl+C / V / D, Delete, undo and redo, drag and drop, and the colour formats.
+
+use avipack_core::config::ListOrder;
+
+use super::*;
+
+/// The toggles as `(label, menu)` in the order the tree lists them.
+fn toggles(h: &Harness<'_, AvipackApp>) -> Vec<(String, String)> {
+    let c = saved_config(h);
+    ListOrder::resolve(&c.list_order.toggles, c.toggles.len())
+        .into_iter()
+        .map(|i| (c.toggles[i].label.clone(), c.toggles[i].menu.clone()))
+        .collect()
+}
+
+fn pairs(v: &[(&str, &str)]) -> Vec<(String, String)> {
+    v.iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect()
+}
+
+/// The stored submenu paths.
+fn submenus(h: &Harness<'_, AvipackApp>) -> Vec<String> {
+    saved_config(h)
+        .menu
+        .submenus
+        .iter()
+        .map(|s| s.path.clone())
+        .collect()
+}
+
+/// A Toggles part with nothing but the sample's guessed toggle.
+fn toggles_part(dir: &Path) -> Harness<'static, AvipackApp> {
+    let mut h = derived_project(dir, &[]);
+    read_inputs(&mut h);
+    setup(&mut h, "Toggles");
+    h
+}
+
+fn keys(h: &mut Harness<'_, AvipackApp>, modifiers: egui::Modifiers, key: egui::Key) {
+    h.key_press_modifiers(modifiers, key);
+    h.run_steps(2);
+}
+
+const CMD: egui::Modifiers = egui::Modifiers::COMMAND;
+
+/// Every text drawn in the last frame with where it was drawn.
+fn texts(h: &Harness<'_, AvipackApp>) -> Vec<(egui::Pos2, String)> {
+    fn walk(s: &egui::Shape, out: &mut Vec<(egui::Pos2, String)>) {
+        match s {
+            egui::Shape::Text(t) => out.push((t.pos, t.galley.text().to_owned())),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for c in &h.output().shapes {
+        walk(&c.shape, &mut out);
+    }
+    out
+}
+
+/// The `(n)` a tree row shows after its name (its accessible value).
+fn count_of(h: &Harness<'_, AvipackApp>, row: &str) -> Option<String> {
+    h.get(by().label(row).role(Role::Button))
+        .accesskit_node()
+        .value()
+        .map(|v| v.to_string())
+}
+
+/// Task 068: a submenu row says `(n)` after its name, and the picked row has no `▸` (only a closed submenu has).
+#[test]
+fn tree_rows_count_their_entries_and_mark_no_pick_with_an_arrow() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    assert_eq!(count_of(&h, "Outfit").as_deref(), Some("(1)"));
+    click(&mut h, "New submenu");
+    assert_eq!(count_of(&h, "Submenu").as_deref(), Some("(0)"));
+    click(&mut h, "Add toggle");
+    assert_eq!(count_of(&h, "Submenu").as_deref(), Some("(1)"));
+    assert!(texts(&h).iter().any(|(_, t)| t == "Submenu (1)"));
+    assert!(
+        !texts(&h)
+            .iter()
+            .any(|(_, t)| t == "1 entry" || t == "0 entries")
+    );
+    snapshot(&mut h, "068-tree-icons-counts");
+
+    // The tree: from the top row down to the last row, a little left of the rows for the arrows.
+    let names = ["Example", "Outfit", "Jacket", "Submenu", "Toggle"];
+    let rects: Vec<egui::Rect> = names.iter().map(|n| rect_of(&h, n, Role::Button)).collect();
+    let tree = rects
+        .iter()
+        .fold(rects[0], |a, r| a.union(*r))
+        .expand2(egui::vec2(30.0, 0.0));
+    let arrows = |h: &Harness<'_, AvipackApp>| {
+        texts(h)
+            .into_iter()
+            .filter(|(p, t)| t.contains('▸') && tree.contains(*p))
+            .count()
+    };
+    // The toggle and then the submenu picked: no arrow anywhere in the tree (every submenu is open).
+    tree_row(&mut h, "Toggle");
+    assert_eq!(arrows(&h), 0, "a picked toggle row shows ▸");
+    tree_row(&mut h, "Submenu");
+    assert_eq!(arrows(&h), 0, "a picked submenu row shows ▸");
+    // A closed submenu has its arrow (the check above sees it).
+    click(&mut h, "Close Outfit");
+    assert_eq!(arrows(&h), 1);
+}
+
+/// Task 069: the keys copy, paste, duplicate, delete, undo and redo; paste goes right after the picked entry, and no
+/// key acts on the tree while a text field has the keyboard. Typing in one field is one undo step.
+#[test]
+fn tree_shortcuts_paste_duplicate_undo_redo() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    click(&mut h, "Add toggle");
+    click(&mut h, "Add toggle");
+    tree_row(&mut h, "Toggle");
+    keys(&mut h, CMD, egui::Key::C);
+    keys(&mut h, CMD, egui::Key::V);
+    // Right after the picked toggle, numbered.
+    let three = pairs(&[("Toggle", ""), ("Toggle 3", ""), ("Toggle 2", "")]);
+    assert_eq!(toggles(&h), three);
+    // Duplicate the pasted one (picked): right after it, named from the base name.
+    keys(&mut h, CMD, egui::Key::D);
+    let four = pairs(&[
+        ("Toggle", ""),
+        ("Toggle 3", ""),
+        ("Toggle 4", ""),
+        ("Toggle 2", ""),
+    ]);
+    assert_eq!(toggles(&h), four);
+
+    // Undo twice, redo with Ctrl+Shift+Z and Ctrl+Y.
+    keys(&mut h, CMD, egui::Key::Z);
+    assert_eq!(toggles(&h), three);
+    keys(&mut h, CMD, egui::Key::Z);
+    assert_eq!(toggles(&h), pairs(&[("Toggle", ""), ("Toggle 2", "")]));
+    keys(&mut h, CMD | egui::Modifiers::SHIFT, egui::Key::Z);
+    assert_eq!(toggles(&h), three);
+    keys(&mut h, CMD, egui::Key::Y);
+    assert_eq!(toggles(&h), four);
+    // Nothing left to redo.
+    keys(&mut h, CMD, egui::Key::Y);
+    assert_eq!(toggles(&h), four);
+
+    // Delete asks; Enter deletes; Ctrl+Z brings it back.
+    tree_row(&mut h, "Toggle 4");
+    h.key_press(egui::Key::Delete);
+    h.run_steps(2);
+    assert!(h.query_by_label("Delete Toggle 4?").is_some());
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(toggles(&h), three);
+    keys(&mut h, CMD, egui::Key::Z);
+    assert_eq!(toggles(&h), four);
+
+    // While the label field has the keyboard the keys are the field's.
+    tree_row(&mut h, "Toggle");
+    h.key_press(egui::Key::F2);
+    h.run_steps(2);
+    keys(&mut h, CMD, egui::Key::D);
+    keys(&mut h, CMD, egui::Key::V);
+    assert_eq!(toggles(&h), four);
+    // Typing is one undo step.
+    for ch in ["H", "a", "t"] {
+        h.input_mut().events.push(egui::Event::Text(ch.into()));
+        h.run_steps(1);
+    }
+    h.run_steps(1);
+    assert_eq!(toggles(&h)[0].0, "ToggleHat");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    keys(&mut h, CMD, egui::Key::Z);
+    assert_eq!(toggles(&h), four);
+
+    // Looking at another part keeps the history: the redone delete is undone next.
+    setup(&mut h, "Shape keys");
+    setup(&mut h, "Toggles");
+    keys(&mut h, CMD, egui::Key::Z);
+    assert_eq!(toggles(&h), three);
+    // A change made elsewhere starts it again.
+    let mut c = saved_config(&h);
+    c.toggles[0].label = "Elsewhere".into();
+    h.state_mut().state.set_config(c);
+    h.run_steps(2);
+    keys(&mut h, CMD, egui::Key::Z);
+    assert_eq!(toggles(&h)[0].0, "Elsewhere");
+    assert_eq!(toggles(&h).len(), 3);
+}
+
+/// Task 069: paste into the picked submenu, from the system clipboard's text too; the right-click menu's commands
+/// (with Copy greyed on the top menu) and duplicating a submenu with what is in it.
+#[test]
+fn tree_paste_places_and_the_right_click_menu() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    click(&mut h, "Add toggle");
+    click(&mut h, "New submenu");
+    assert_eq!(submenus(&h), ["Submenu"]);
+    // Copy the toggle, paste with the submenu picked: into it.
+    tree_row(&mut h, "Toggle");
+    // One event, so the frame that copies is the last one run (kittest runs a frame per queued event).
+    h.event(egui::Event::Key {
+        key: egui::Key::C,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: CMD,
+    });
+    h.run_steps(1);
+    let copied = h
+        .output()
+        .platform_output
+        .commands
+        .iter()
+        .find_map(|c| match c {
+            egui::OutputCommand::CopyText(t) => Some(t.clone()),
+            _ => None,
+        })
+        .expect("the copy is on the clipboard as text");
+    h.run_steps(1);
+    tree_row(&mut h, "Submenu");
+    keys(&mut h, CMD, egui::Key::V);
+    assert_eq!(
+        toggles(&h),
+        pairs(&[("Toggle", ""), ("Toggle 2", "Submenu")])
+    );
+    // The clipboard's text pasted (as the window sends Ctrl+V), with the top menu picked: on the top.
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    h.event(egui::Event::Paste(copied));
+    h.run_steps(2);
+    assert_eq!(toggles(&h).last().unwrap(), &("Toggle 3".into(), "".into()));
+    // Other text pasted is no menu entry: what was copied here is pasted.
+    tree_row(&mut h, "Submenu");
+    h.event(egui::Event::Paste("hello".into()));
+    h.run_steps(2);
+    assert_eq!(
+        toggles(&h).last().unwrap(),
+        &("Toggle 4".into(), "Submenu".into())
+    );
+
+    // Right-click the submenu: Duplicate copies it with its toggles, next to it.
+    h.get(by().label("Submenu").role(Role::Button))
+        .click_secondary();
+    h.run_steps(2);
+    for item in [
+        "Copy",
+        "Paste",
+        "Duplicate",
+        "Delete",
+        "New submenu",
+        "Add toggle",
+    ] {
+        assert!(
+            h.query(by().label(item).role(Role::MenuItem)).is_some(),
+            "no {item} in the menu"
+        );
+    }
+    snapshot(&mut h, "069-right-click-menu");
+    h.get(by().label("Duplicate").role(Role::MenuItem)).click();
+    h.run_steps(2);
+    assert_eq!(submenus(&h), ["Submenu", "Submenu 2"]);
+    let in_copy: Vec<_> = toggles(&h)
+        .into_iter()
+        .filter(|(_, m)| m == "Submenu 2")
+        .map(|(l, _)| l)
+        .collect();
+    assert_eq!(in_copy, ["Toggle 5", "Toggle 6"]);
+
+    // On the top menu Copy, Duplicate and Delete are greyed; Add toggle works.
+    h.get(by().label("Example").role(Role::Button))
+        .click_secondary();
+    h.run_steps(2);
+    for item in ["Copy", "Duplicate", "Delete"] {
+        assert!(
+            h.get(by().label(item).role(Role::MenuItem))
+                .accesskit_node()
+                .is_disabled(),
+            "{item} is not greyed on the top menu"
+        );
+    }
+    h.get(by().label("Add toggle").role(Role::MenuItem)).click();
+    h.run_steps(2);
+    assert_eq!(toggles(&h).last().unwrap(), &("Toggle 7".into(), "".into()));
+}
+
+/// Presses at `from`, drags through a point in between to `to` (one frame each) and lets go there.
+fn drag_row(h: &mut Harness<'_, AvipackApp>, from: egui::Pos2, to: egui::Pos2) {
+    h.hover_at(from);
+    h.run_steps(1);
+    h.drag_at(from);
+    h.run_steps(1);
+    for p in [from + egui::vec2(0.0, 8.0), from.lerp(to, 0.5), to] {
+        h.hover_at(p);
+        h.run_steps(1);
+    }
+    h.drop_at(to);
+    h.run_steps(2);
+}
+
+/// Task 069: rows dragged before and after other rows, into a submenu, out to the top menu; a submenu dragged into
+/// another; undone in one step.
+#[test]
+fn tree_rows_are_dragged() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    for _ in 0..3 {
+        tree_row(&mut h, "Example");
+        click(&mut h, "Add toggle");
+    }
+    tree_row(&mut h, "Example");
+    click(&mut h, "New submenu");
+    tree_row(&mut h, "Example");
+    click(&mut h, "New submenu");
+    assert_eq!(submenus(&h), ["Submenu", "Submenu 2"]);
+    let row = |h: &Harness<'_, AvipackApp>, label: &str| rect_of(h, label, Role::Button);
+
+    // Toggle 3 onto the upper half of Toggle: before it.
+    let to = row(&h, "Toggle").center_top() + egui::vec2(0.0, 2.0);
+    let from = row(&h, "Toggle 3").center();
+    drag_row(&mut h, from, to);
+    assert_eq!(
+        toggles(&h),
+        pairs(&[("Toggle 3", ""), ("Toggle", ""), ("Toggle 2", "")])
+    );
+    // Toggle onto the lower half of Toggle 2: after it.
+    let to = row(&h, "Toggle 2").center_bottom() - egui::vec2(0.0, 2.0);
+    let from = row(&h, "Toggle").center();
+    drag_row(&mut h, from, to);
+    assert_eq!(
+        toggles(&h),
+        pairs(&[("Toggle 3", ""), ("Toggle 2", ""), ("Toggle", "")])
+    );
+    // Toggle into Submenu (the row's lower part).
+    let r = row(&h, "Submenu");
+    let from = row(&h, "Toggle").center();
+    let to = r.center() + egui::vec2(0.0, r.height() * 0.3);
+    drag_row(&mut h, from, to);
+    assert_eq!(toggles(&h)[2], ("Toggle".into(), "Submenu".into()));
+    snapshot(&mut h, "069-dragged-into");
+    // Out again onto the top menu.
+    let from = row(&h, "Toggle").center();
+    let to = row(&h, "Example").center();
+    drag_row(&mut h, from, to);
+    assert_eq!(toggles(&h)[2], ("Toggle".into(), "".into()));
+    // Submenu 2 into Submenu; not Submenu into its own child.
+    let r = row(&h, "Submenu");
+    let from = row(&h, "Submenu 2").center();
+    let to = r.center() + egui::vec2(0.0, r.height() * 0.3);
+    drag_row(&mut h, from, to);
+    assert_eq!(submenus(&h), ["Submenu", "Submenu/Submenu 2"]);
+    let r = row(&h, "Submenu 2");
+    let from = row(&h, "Submenu").center();
+    let to = r.center() + egui::vec2(0.0, r.height() * 0.3);
+    drag_row(&mut h, from, to);
+    assert_eq!(submenus(&h), ["Submenu", "Submenu/Submenu 2"]);
+    // One drag is one undo step.
+    keys(&mut h, CMD, egui::Key::Z);
+    assert_eq!(submenus(&h), ["Submenu", "Submenu 2"]);
+}
+
+/// Puts the keyboard in the field labelled `label` with all its text selected.
+fn select_all(h: &mut Harness<'_, AvipackApp>, label: &str) {
+    h.get(by().role(Role::TextInput).label(label)).focus();
+    h.run_steps(1);
+    h.key_press_modifiers(CMD, egui::Key::A);
+    h.run_steps(1);
+}
+
+/// Task 070: the colour field takes HEX with or without `#` (also `#rgb`), RGB and HSV; the placeholder shows the
+/// chosen format, and `avatar.json` keeps `#rrggbb`.
+#[test]
+fn menu_colour_formats() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    let color = |h: &Harness<'_, AvipackApp>| saved_config(h).menu.top.color;
+    let field = |h: &Harness<'_, AvipackApp>| {
+        h.get(by().role(Role::TextInput).label("Colour"))
+            .accesskit_node()
+            .value()
+            .map(|v| v.to_string())
+            .unwrap_or_default()
+    };
+    let shown = |h: &Harness<'_, AvipackApp>, t: &str| texts(h).iter().any(|(_, x)| x == t);
+    assert!(shown(&h, "#rrggbb"), "the HEX placeholder");
+
+    type_into(&mut h, "Colour", "a259f0");
+    assert_eq!(color(&h), "#a259f0", "hex without #");
+    retype(&mut h, "Colour", "#FF8800");
+    assert_eq!(color(&h), "#ff8800", "hex with #");
+    retype(&mut h, "Colour", "#3c6");
+    assert_eq!(color(&h), "#33cc66", "short hex");
+
+    // RGB: the field shows the colour that way, and reads it.
+    choose(&mut h, "RGB", 0);
+    assert_eq!(field(&h), "51, 204, 102");
+    retype(&mut h, "Colour", "255, 136, 0");
+    assert_eq!(color(&h), "#ff8800");
+    // Text that is no colour says how to write it (while typed) and keeps the colour.
+    select_all(&mut h, "Colour");
+    h.get(by().role(Role::TextInput).label("Colour"))
+        .type_text("300, 1, 2");
+    h.run_steps(2);
+    assert!(
+        h.query_by_label("Write the colour as r, g, b from 0 to 255, e.g. 162, 89, 240.")
+            .is_some()
+    );
+    assert_eq!(color(&h), "#ff8800");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(field(&h), "255, 136, 0", "left: the stored colour again");
+
+    // HSV.
+    choose(&mut h, "HSV", 0);
+    retype(&mut h, "Colour", "240, 100%, 50%");
+    assert_eq!(color(&h), "#000080");
+    // Emptied: the default colour, the placeholder in the chosen format.
+    select_all(&mut h, "Colour");
+    h.key_press(egui::Key::Backspace);
+    h.run_steps(1);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(color(&h), "");
+    assert!(shown(&h, "h, s%, v%"), "the HSV placeholder");
+    choose(&mut h, "RGB", 0);
+    assert!(shown(&h, "r, g, b"), "the RGB placeholder");
+    snapshot(&mut h, "070-colour-formats");
+}
