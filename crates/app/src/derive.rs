@@ -36,6 +36,9 @@ pub struct DeriveRequest {
     pub cache_dir: PathBuf,
     /// The platforms the project is built for: without Unity the Unity project is not read.
     pub targets: Targets,
+    /// Read only these inputs, the rest kept as they were (task 060, `avipack_core::derive::Request::only`); None =
+    /// read whatever changed.
+    pub only: Option<Vec<PathBuf>>,
 }
 
 #[derive(Clone, Debug)]
@@ -88,6 +91,7 @@ impl Deriver for CoreDeriver {
                 }))
             }),
             cache_dir: req.cache_dir.clone(),
+            only: req.only.clone(),
         };
         ctx.check_cancel()?;
         let cancel = ctx.cancel_flag();
@@ -629,6 +633,7 @@ mod tests {
             ask_before_painter: true,
             cache_dir,
             targets: Targets::BOTH,
+            only: None,
         }
     }
 

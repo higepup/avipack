@@ -71,6 +71,8 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 055 | [additional models: one skeleton, children follow](055-additional-armature-merge-fix.md) | blender | 043, 044 |
 | 056 | [menu tree in the outputs: top menu look, submenus](056-menu-tree-output.md) | rules | 019, 023 |
 | 057 | [toggles page: the menu as a tree](057-toggles-menu-hierarchy.md) | ui | 025, 047 |
+| 060 | [inputs: read single parts again](060-read-parts-again.md) | ui | 024, 043, 052 |
+| 061 | [inputs: what a read changed, settings follow merge renames](061-read-changes-summary.md) | rules | 060 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

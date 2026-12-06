@@ -3139,3 +3139,114 @@ fn toggles_menu_is_a_tree() {
     assert_eq!(menu_of(&h, "Toggle 2"), "");
     snapshot(&mut h, "menu-4-moved");
 }
+
+/// A deriver that notes which inputs each read asked for, then reads like the stub.
+struct RecordingDeriver {
+    inner: StubDeriver,
+    only: Arc<std::sync::Mutex<Vec<Option<Vec<PathBuf>>>>>,
+}
+
+impl crate::derive::Deriver for RecordingDeriver {
+    fn derive(
+        &self,
+        req: &crate::derive::DeriveRequest,
+        ctx: &crate::jobs::JobContext,
+    ) -> Result<crate::derive::DeriveResult, crate::jobs::JobError> {
+        self.only.lock().unwrap().push(req.only.clone());
+        self.inner.derive(req, ctx)
+    }
+}
+
+/// Task 060: each input's row reads that input again on its own (its button and its right-click menu), "Read
+/// textures again" every texture input; none of it before the first read.
+#[test]
+fn single_inputs_are_read_again_on_their_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("Body_BaseColor.png");
+    let b = dir.path().join("Hair_BaseColor.png");
+    for p in [&a, &b] {
+        image::RgbImage::new(4, 4).save(p).unwrap();
+    }
+    let only = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut h = derived_project(dir.path(), &[a.clone(), b.clone()]);
+    h.state_mut().state.set_deriver(Arc::new(RecordingDeriver {
+        inner: StubDeriver {
+            tool_step: Duration::ZERO,
+        },
+        only: only.clone(),
+    }));
+    tab(&mut h, "Inputs");
+    // not read yet: nothing to read again
+    assert!(h.query_by_label("Read again").is_none());
+    assert!(h.query_by_label("Read textures again").is_none());
+    click(&mut h, "Read files");
+    finish_job(&mut h);
+    assert_eq!(only.lock().unwrap().pop(), Some(None));
+
+    // model, two textures
+    tab(&mut h, "Inputs");
+    snapshot(&mut h, "060-inputs-read-again");
+    assert_eq!(h.query_all_by_label("Read again").count(), 3);
+    let model = std::path::absolute(dir.path().join("Avatar.blend")).unwrap();
+    // the button on the model's row
+    let y = h
+        .get_all_by_label("Avatar.blend")
+        .next()
+        .unwrap()
+        .rect()
+        .center()
+        .y;
+    h.get_all(by().label("Read again").role(Role::Button))
+        .find(|n| (n.rect().center().y - y).abs() < 6.0)
+        .expect("the model's Read again")
+        .click_accesskit();
+    h.run_steps(2);
+    finish_job(&mut h);
+    let asked = only.lock().unwrap().pop().unwrap().unwrap();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(std::path::absolute(&asked[0]).unwrap(), model);
+
+    click(&mut h, "Read textures again");
+    finish_job(&mut h);
+    let asked = only.lock().unwrap().pop().unwrap().unwrap();
+    assert_eq!(asked.len(), 2);
+
+    // right-click the model's name: its menu reads it again too
+    h.get_all_by_label("Avatar.blend")
+        .next()
+        .unwrap()
+        .click_secondary();
+    h.run_steps(2);
+    snapshot(&mut h, "060-inputs-read-again-menu");
+    h.get(by().label("Read again").role(Role::ListBoxOption))
+        .click();
+    h.run_steps(2);
+    finish_job(&mut h);
+    let asked = only.lock().unwrap().pop().unwrap().unwrap();
+    assert_eq!(std::path::absolute(&asked[0]).unwrap(), model);
+    assert!(!h.state().state.project.as_ref().unwrap().needs_derive);
+
+    // a texture's name keeps its texture menu; the empty part of its row has "Read again"
+    let row = h
+        .get_all_by_label("Hair_BaseColor.png")
+        .next()
+        .unwrap()
+        .rect();
+    let at = egui::pos2(row.right() + 300.0, row.center().y);
+    for pressed in [true, false] {
+        h.input_mut().events.push(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: Default::default(),
+        });
+        h.step();
+    }
+    h.run_steps(2);
+    h.get(by().label("Read again").role(Role::ListBoxOption))
+        .click();
+    h.run_steps(2);
+    finish_job(&mut h);
+    let asked = only.lock().unwrap().pop().unwrap().unwrap();
+    assert_eq!(asked, [b]);
+}

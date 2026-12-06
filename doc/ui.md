@@ -470,6 +470,21 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - not in tooltips (the offset's ⓘ, a missing name's hover): a tooltip can't hold a button; the Inputs tab's button
   is the one for those
 
+### built (task 060): one input read again
+- every input's row that was read has a quiet "Read again" (left of `[ Change… ]` / `✕`): the model, each additional
+  model, each texture input, the Unity project; the textures box has "Read textures again" (every texture input) at
+  the right of its add buttons when there are two or more. Not shown before an input was read: its row says "not
+  read yet" and "Read files" is the way in
+- the same action is in a right-click menu on the row: on the file's name and on the row's empty space. A texture
+  input's name and picture keep their texture menu (task 042), so on those rows it is the empty space; the menu's
+  target is sensed under the row's own widgets (the row's place from the last frame), so it takes no click from them
+- what it does (doc/generation.md): the input is read even when its file is unchanged; every other input keeps what
+  was read before, even when its file changed since (it is read by the next "Read files again"). A loose texture
+  file or folder reads all of them (ingest groups across them). An input with nothing earlier to keep (just added,
+  cache cleared, read by an older app version) is read too, with an info message saying so
+- decided: a button per row rather than only "Read files again" with checkboxes: the common case is one file the
+  user just re-exported (a `.spp`, the model), and the right-click menu is there for those who look for it
+
 ### built (task 057): the toggles' menu as a tree
 - **the list is the menu** (`views/config/toggles.rs`, the tree logic in `views/config/menu_tree.rs` with unit
   tests): the top menu first (its name, "top menu"), its entries, then each submenu indented under its parent with
