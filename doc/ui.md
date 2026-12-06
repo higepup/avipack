@@ -498,10 +498,34 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   question: nothing is lost, and a submenu named like one in the parent merges with it)
 - **toggle**: as before, but Menu is a dropdown of the levels ("Example (top)", "Outfits / Winter", with a search
   field) instead of free text; the shape key editor keeps its free-text Menu field. A shape key toggle or slider
-  picked in the tree shows its label and Menu dropdown (values stay in Shape keys, ⓘ says so). Putting a shape key
+  picked in the tree shows its label and Menu dropdown (since task 058 all its settings). Putting a shape key
   that is in a Blender section on the top stores the menu `/` (doc/config.md, toggles), on its own section an empty
   menu
 - no undo: the app has no undo; every edit is saved at once as in the other editors (`AppState::set_config`)
 - plural forms: `Ctx::tr_count` passes `$count` as a number, so `[one]` matches ("1 action", "1 entry"; with the
   count as text Fluent always took the other form, "1 actions")
 - no mockup was made: the tree follows the list / detail layout of the other parts
+
+### built (task 058): guessed toggles editable and deletable, the delete button, keys in the tree
+- **guessed toggles**: the shape key toggles and sliders the default rules guess (`_on` / `_off` / `_toggle` keys)
+  are stored on their key, not in `toggles`, so the tree showed only their label and menu and had no Delete. Picked in
+  the tree they now show every setting Shape keys has: label, Menu, Made for, Starts and Off / on value (toggle) or
+  Start value (slider), the VRChat row (Saved, Hide faces) and the Resonite row (slider Step), each only while its
+  platform is a target. The note says what it is, its mesh and key
+- **deleting a guessed toggle** sets its key's purpose to `ignored` (decided 2026-12-06): no new config field, Shape
+  keys shows it as Ignored and can make it a toggle again, and a re-derive ("Read files again") keeps it, because the
+  default rules only fill the setup on the first read and on "Reset avatar setup…" (which brings the guess back, as
+  it brings back every guess). Turning it into a `toggles` entry on edit was not chosen: it would leave the key's
+  purpose to be guessed again and split one setting over two places
+- **delete button**: a red `[ Delete ]` right after the ⓘ of the box's title (`Section::delete`,
+  `widgets::danger`: the error colour, filled on hover) for a toggle, a shape key toggle / slider and a submenu.
+  Before, Delete was the quiet word at the right end of the title line, far from the name on a wide window. Other
+  parts (variants, PhysBones, colliders) keep the title line's right end for now
+- **asking first**: deleting a toggle, shape key toggle or slider (button or key) asks "Delete Hat?" in a modal
+  (`[ Delete toggle ]` in red with the keyboard, so Enter answers; Cancel, Escape or a click outside keeps it): its
+  actions and settings are lost and the app has no undo. Deleting a submenu does not ask (nothing is lost, its
+  entries move up, as in task 057)
+- **keys in the tree** (while no text field has the keyboard, no dropdown is open and no question is shown): Delete
+  deletes the picked entry (after asking) or submenu, F2 puts the keyboard in the picked entry's name field (Label,
+  or Name of a submenu / the top menu), Escape picks the top menu again (clears the selection). Alt+↑ / Alt+↓ still
+  move the picked toggle

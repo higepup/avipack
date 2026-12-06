@@ -1,7 +1,10 @@
 //! Toggles with several targets, mesh on/off or material swaps, and their exclusive groups (doc/config.md), as a
 //! menu tree (task 057, [`menu_tree`]: the top menu, submenus, and on each level its toggles and shape key toggles /
 //! sliders) and the picked entry's settings: the top menu's or a submenu's name, icon and colour, or a toggle.
-//! Toggles on a single shape key are set on the key in the shape key part; the tree only moves them.
+//! Toggles and sliders on a single shape key (often guessed by the default rules) are stored on the key; the tree
+//! edits them too, and deleting one sets the key's purpose to `ignored` (task 058).
+//! Keys in the tree (while no text field has the keyboard): Delete deletes the picked entry or submenu (an entry
+//! after asking), F2 puts the keyboard in its name field, Escape picks the top menu.
 //! Per platform the user can set up the toggles themselves, and per toggle choose the platforms it is built for
 //! (doc/config.md, excluding toggles).
 
@@ -86,13 +89,21 @@ enum Pick {
     Item(Item),
 }
 
-/// The tree's state: what is picked, the closed submenus, and the name typed for the picked submenu.
+/// The tree's state: what is picked, the closed submenus, the name typed for the picked submenu, and the entry
+/// whose deletion is being asked about.
 #[derive(Default)]
 pub struct State {
     picked: Pick,
     closed: HashSet<String>,
     /// (submenu path, name typed): applied on Enter, when the field loses the keyboard, or by Rename.
     rename: Option<(String, String)>,
+    /// The entry the "Delete …?" question is about, and whether its Delete button has had the keyboard yet.
+    confirm: Option<(Item, bool)>,
+    /// F2 was pressed: the picked entry's name field takes the keyboard on the next frame it is drawn.
+    focus_name: bool,
+    /// A text field had the keyboard at the end of the last frame. egui drops the focus on Escape before the
+    /// frame starts, so this is how that Escape is known to have only left the field.
+    typing: bool,
 }
 
 /// A change to the tree, made after drawing.
@@ -101,7 +112,11 @@ enum Act {
     Open(String, bool),
     AddToggle,
     AddSubmenu,
+    /// Ask before deleting a toggle, shape key toggle or slider (their settings are lost; there is no undo).
+    AskDelete(Item),
     DeleteToggle(usize),
+    /// A shape key toggle or slider deleted: its key becomes `ignored`, which no re-derive changes.
+    DeleteKey(usize),
     DeleteLevel(String),
     MoveLevel(String, String),
     SetLevel(Item, String),
@@ -109,6 +124,8 @@ enum Act {
 
 impl State {
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+        // A text field that had the keyboard before this frame keeps its keys (Escape there only leaves the field).
+        let typing = std::mem::take(&mut self.typing) || ui.ctx().egui_wants_keyboard_input();
         // Per platform: the user sets up all toggles there.
         ui.horizontal_wrapped(|ui| {
             for p in c.targets.platforms() {
@@ -211,10 +228,19 @@ impl State {
                 }
             }
             Side::Detail => match self.picked.clone() {
-                Pick::Top => top_ui(ui, c, config),
+                Pick::Top => top_ui(ui, c, config, &mut self.focus_name),
                 Pick::Level(path) => {
                     let draft = &mut self.rename.get_or_insert_with(Default::default).1;
-                    level_ui(ui, c, config, &levels, &top_name, &path, draft, &mut acts);
+                    level_ui(
+                        ui,
+                        c,
+                        config,
+                        (&levels, &top_name),
+                        &path,
+                        draft,
+                        &mut self.focus_name,
+                        &mut acts,
+                    );
                 }
                 Pick::Item(Item::Toggle(i)) => {
                     let mut at = level.clone();
@@ -227,8 +253,9 @@ impl State {
                         &meshes,
                         &materials,
                         (&levels, &top_name, &mut at),
+                        &mut self.focus_name,
                     ) {
-                        acts.push(Act::DeleteToggle(i));
+                        acts.push(Act::AskDelete(Item::Toggle(i)));
                     }
                     if at != level {
                         acts.push(Act::SetLevel(Item::Toggle(i), at));
@@ -236,7 +263,10 @@ impl State {
                 }
                 Pick::Item(Item::Key(i)) => {
                     let mut at = level.clone();
-                    key_ui(ui, c, config, i, (&levels, &top_name, &mut at));
+                    let pick = (&levels[..], top_name.as_str(), &mut at);
+                    if key_ui(ui, c, config, i, pick, &mut self.focus_name) {
+                        acts.push(Act::AskDelete(Item::Key(i)));
+                    }
                     if at != level {
                         acts.push(Act::SetLevel(Item::Key(i), at));
                     }
@@ -253,8 +283,127 @@ impl State {
                 }
             }
         }
+        if !typing {
+            self.keys(ui, &mut acts);
+        }
+        self.confirm_ui(ui, c, config, &all_items, &mut acts);
         for act in acts {
             self.apply(act, c, config, &sections, &level);
+        }
+        self.typing = ui.ctx().egui_wants_keyboard_input();
+    }
+
+    /// The tree's keys, while nothing else wants them (a text field, an open dropdown, the question).
+    fn keys(&mut self, ui: &egui::Ui, acts: &mut Vec<Act>) {
+        let ctx = ui.ctx();
+        if self.confirm.is_some()
+            || !ui.is_enabled()
+            || ctx.egui_wants_keyboard_input()
+            || egui::Popup::is_any_open(ctx)
+        {
+            return;
+        }
+        let none = egui::Modifiers::NONE;
+        let (delete, rename, escape) = ui.input_mut(|i| {
+            (
+                i.consume_key(none, egui::Key::Delete),
+                i.consume_key(none, egui::Key::F2),
+                i.consume_key(none, egui::Key::Escape),
+            )
+        });
+        if delete {
+            match &self.picked {
+                Pick::Top => {}
+                Pick::Level(path) => acts.push(Act::DeleteLevel(path.clone())),
+                Pick::Item(item) => acts.push(Act::AskDelete(*item)),
+            }
+        }
+        if rename {
+            self.focus_name = true;
+        }
+        if escape {
+            acts.push(Act::Pick(Pick::Top));
+        }
+    }
+
+    /// "Delete …?" over the window for the entry in `confirm`: Delete (has the keyboard, so Enter answers it) or
+    /// Cancel; Escape or a click outside cancels.
+    fn confirm_ui(
+        &mut self,
+        ui: &egui::Ui,
+        c: &Ctx,
+        config: &AvatarConfig,
+        all_items: &[Item],
+        acts: &mut Vec<Act>,
+    ) {
+        let Some((item, focused)) = self.confirm else {
+            return;
+        };
+        if !all_items.contains(&item) {
+            self.confirm = None;
+            return;
+        }
+        let (name, text) = match item {
+            Item::Toggle(i) => (
+                config.toggles[i].label.clone(),
+                c.tr("config-toggle-delete-text"),
+            ),
+            Item::Key(i) => {
+                let k = &config.shape_keys[i];
+                let name = match &k.purpose {
+                    ShapeKeyPurpose::Toggle(t) => {
+                        label_or(&t.label, shape_keys::auto_label(&k.key))
+                    }
+                    ShapeKeyPurpose::Slider(s) => label_or(&s.label, &k.key),
+                    _ => k.key.clone(),
+                };
+                let text = c.tr_args("config-key-delete-text", &[("key", k.key.clone())]);
+                (name, text)
+            }
+        };
+        let mut answer = None;
+        let modal = egui::Modal::new(egui::Id::unique("toggle-delete"))
+            .frame(
+                egui::Frame::window(ui.style())
+                    .corner_radius(0.0)
+                    .stroke(egui::Stroke::new(1.0, c.palette.line)),
+            )
+            .show(ui.ctx(), |ui| {
+                ui.set_max_width(c.metrics.dialog_width);
+                ui.label(
+                    RichText::new(c.tr_args("config-toggle-delete-title", &[("name", name)]))
+                        .strong(),
+                );
+                ui.add_space(c.metrics.section_gap / 2.0);
+                ui.label(text);
+                ui.add_space(c.metrics.section_gap);
+                ui.horizontal(|ui| {
+                    let yes = widgets::danger(ui, c.tr("config-toggle-delete-ok"));
+                    if !focused {
+                        yes.request_focus();
+                    }
+                    if yes.clicked() {
+                        answer = Some(true);
+                    }
+                    if widgets::button(ui, c.tr("dialog-cancel")).clicked() {
+                        answer = Some(false);
+                    }
+                });
+            });
+        if modal.should_close() && answer.is_none() {
+            answer = Some(false);
+        }
+        match answer {
+            None => self.confirm = Some((item, true)),
+            Some(yes) => {
+                self.confirm = None;
+                if yes {
+                    acts.push(match item {
+                        Item::Toggle(i) => Act::DeleteToggle(i),
+                        Item::Key(i) => Act::DeleteKey(i),
+                    });
+                }
+            }
         }
     }
 
@@ -302,16 +451,19 @@ impl State {
                 self.open_to(level);
                 self.picked = Pick::Level(path);
             }
+            Act::AskDelete(item) => self.confirm = Some((item, false)),
             Act::DeleteToggle(i) => {
                 if i < config.toggles.len() {
                     config.toggles.remove(i);
                     ListOrder::removed(&mut config.list_order.toggles, i);
                 }
-                self.picked = if level.is_empty() {
-                    Pick::Top
-                } else {
-                    Pick::Level(level.to_owned())
-                };
+                self.pick_level(level);
+            }
+            Act::DeleteKey(i) => {
+                if let Some(k) = config.shape_keys.get_mut(i) {
+                    k.purpose = ShapeKeyPurpose::Ignored;
+                }
+                self.pick_level(level);
             }
             Act::DeleteLevel(path) => {
                 menu_tree::delete_level(config, sections, &path);
@@ -347,6 +499,15 @@ impl State {
                 self.open_to(&path);
             }
         }
+    }
+
+    /// Picks the level `path` (the top when empty), as after deleting an entry on it.
+    fn pick_level(&mut self, path: &str) {
+        self.picked = if path.is_empty() {
+            Pick::Top
+        } else {
+            Pick::Level(path.to_owned())
+        };
     }
 
     /// Opens `path` and every submenu above it.
@@ -524,7 +685,7 @@ fn level_dropdown(ui: &mut egui::Ui, c: &Ctx, (levels, top_name, current): Level
 type LevelPick<'a> = (&'a [String], &'a str, &'a mut String);
 
 /// The top menu: its name, icon and colour.
-fn top_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+fn top_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, focus: &mut bool) {
     let hint = avatar_name(c, config);
     let top = &mut config.menu.top;
     Section::new(c.tr("config-menu-top-title"))
@@ -534,8 +695,15 @@ fn top_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
                 .spacing(c.metrics.grid_spacing)
                 .show(ui, |ui| {
                     let l = c.label(ui, "config-menu-name");
-                    widgets::text_field(ui, &mut top.label, &hint, c.metrics.field_width, false)
-                        .labelled_by(l.id);
+                    let r = widgets::text_field(
+                        ui,
+                        &mut top.label,
+                        &hint,
+                        c.metrics.field_width,
+                        false,
+                    )
+                    .labelled_by(l.id);
+                    take_focus(&r, focus);
                     ui.end_row();
                     look_rows(ui, c, &mut top.icon, &mut top.color);
                 });
@@ -548,10 +716,10 @@ fn level_ui(
     ui: &mut egui::Ui,
     c: &Ctx,
     config: &mut AvatarConfig,
-    levels: &[String],
-    top_name: &str,
+    (levels, top_name): (&[String], &str),
     path: &str,
     draft: &mut String,
+    focus: &mut bool,
     acts: &mut Vec<Act>,
 ) {
     let parent = menu_tree::parent(path);
@@ -564,7 +732,7 @@ fn level_ui(
         .unwrap_or_default();
     let delete = Section::new(menu_tree::name(path).to_owned())
         .tip(c.tr_args("config-menu-submenu-hint", &[("parent", parent_text)]))
-        .action(c.tr("config-delete"))
+        .delete(c.tr("config-delete"))
         .show(ui, |ui| {
             egui::Grid::new("submenu")
                 .spacing(c.metrics.grid_spacing)
@@ -580,6 +748,7 @@ fn level_ui(
                                 merges,
                             )
                             .labelled_by(l.id);
+                            take_focus(&r, focus);
                             let changed = !empty && new_path != path;
                             let clicked =
                                 widgets::button_enabled(ui, changed, c.tr("config-menu-rename"))
@@ -621,7 +790,7 @@ fn level_ui(
                     look_rows(ui, c, &mut icon, &mut color);
                 });
         })
-        .action_clicked;
+        .delete_clicked;
     let stored = menu_tree::submenu(config, path).map(|s| (s.icon.as_str(), s.color.as_str()));
     if stored.unwrap_or(("", "")) != (icon.as_str(), color.as_str()) {
         let s = menu_tree::submenu_mut(config, path);
@@ -713,51 +882,129 @@ const ICON_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg"];
 /// The swatch's colour while none is set.
 const DEFAULT_SWATCH: [u8; 3] = [0x80, 0x80, 0x80];
 
-/// A shape key toggle or slider picked in the tree: its label and level; its values are set in Shape keys.
-fn key_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, i: usize, level: LevelPick<'_>) {
+/// Puts the keyboard in `r` when F2 asked for it.
+fn take_focus(r: &egui::Response, focus: &mut bool) {
+    if std::mem::take(focus) {
+        r.request_focus();
+    }
+}
+
+/// A shape key toggle or slider picked in the tree (often one the default rules guessed): all its settings, as in
+/// Shape keys, and a delete button. Returns true when it is to be deleted.
+fn key_ui(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    config: &mut AvatarConfig,
+    i: usize,
+    level: LevelPick<'_>,
+    focus: &mut bool,
+) -> bool {
     let k = &mut config.shape_keys[i];
     let key = k.key.clone();
     let (label, hint, what, unity, resonite) = match &mut k.purpose {
         ShapeKeyPurpose::Toggle(t) => (
-            &mut t.label,
+            t.label.clone(),
             shape_keys::auto_label(&key).to_owned(),
             "config-menu-key-toggle",
             t.unity,
             t.resonite,
         ),
         ShapeKeyPurpose::Slider(s) => (
-            &mut s.label,
+            s.label.clone(),
             key.clone(),
             "purpose-slider",
             s.unity,
             s.resonite,
         ),
-        _ => return,
+        _ => return false,
     };
     let out = left_out(c, unity, resonite);
-    let mut note = format!("{} · {}", c.tr(what).to_lowercase(), k.mesh);
+    let mut note = format!("{} · {} · {}", c.tr(what).to_lowercase(), k.mesh, key);
     if !out.is_empty() {
         note = format!(
             "{note} · {}",
             c.tr_args("config-left-out", &[("platforms", out)])
         );
     }
-    Section::new(label_or(label, &hint))
+    Section::new(label_or(&label, &hint))
         .tip(c.tr("config-menu-key-hint"))
+        .delete(c.tr("config-delete"))
         .note(RichText::new(note).color(c.palette.muted))
         .show(ui, |ui| {
             egui::Grid::new("key-entry")
                 .spacing(c.metrics.grid_spacing)
                 .show(ui, |ui| {
+                    let (label, unity, resonite) = match &mut k.purpose {
+                        ShapeKeyPurpose::Toggle(t) => (&mut t.label, &mut t.unity, &mut t.resonite),
+                        ShapeKeyPurpose::Slider(s) => (&mut s.label, &mut s.unity, &mut s.resonite),
+                        _ => return,
+                    };
                     let l = c.label(ui, "config-label");
-                    widgets::text_field(ui, label, &hint, c.metrics.field_width, false)
+                    let r = widgets::text_field(ui, label, &hint, c.metrics.field_width, false)
                         .labelled_by(l.id);
+                    take_focus(&r, focus);
                     ui.end_row();
                     c.label(ui, "config-menu");
                     level_dropdown(ui, c, level);
                     ui.end_row();
+                    c.label(ui, "config-built-for");
+                    made_for(ui, c, unity, resonite, true, [None, None]);
+                    ui.end_row();
+                    match &mut k.purpose {
+                        ShapeKeyPurpose::Toggle(t) => {
+                            c.label(ui, "config-starts");
+                            seg_choice(
+                                ui,
+                                c,
+                                &mut t.default_on,
+                                &[(false, "config-off"), (true, "config-on")],
+                            );
+                            ui.end_row();
+                            c.label(ui, "config-off-on-values");
+                            ui.horizontal(|ui| {
+                                widgets::unit_slider(ui, &mut t.off_value, c.tr("config-off"));
+                                widgets::unit_slider(ui, &mut t.on_value, c.tr("config-on"));
+                            });
+                            ui.end_row();
+                            if c.unity() {
+                                c.label(ui, "platform-unity");
+                                ui.horizontal(|ui| {
+                                    widgets::checkbox(ui, &mut t.saved, c.tr("config-saved"))
+                                        .on_hover_text(c.tr("config-saved-hint"));
+                                    widgets::checkbox(
+                                        ui,
+                                        &mut t.uv_discard,
+                                        c.tr("config-uv-discard"),
+                                    );
+                                    widgets::tip(ui, c.tr("config-uv-discard-hint"));
+                                });
+                                ui.end_row();
+                            }
+                        }
+                        ShapeKeyPurpose::Slider(s) => {
+                            c.label(ui, "config-default-value");
+                            widgets::unit_slider(ui, &mut s.default_value, "");
+                            ui.end_row();
+                            if c.unity() {
+                                c.label(ui, "platform-unity");
+                                widgets::checkbox(ui, &mut s.saved, c.tr("config-saved"))
+                                    .on_hover_text(c.tr("config-saved-hint"));
+                                ui.end_row();
+                            }
+                            if c.resonite() {
+                                c.label(ui, "platform-resonite");
+                                widgets::Slider::new(&mut s.resonite_step, 0.01..=1.0)
+                                    .label(c.tr("config-resonite-step"))
+                                    .show(ui)
+                                    .on_hover_text(c.tr("config-resonite-step-hint"));
+                                ui.end_row();
+                            }
+                        }
+                        _ => {}
+                    }
                 });
-        });
+        })
+        .delete_clicked
 }
 
 /// The picked toggle; `level` is the level it is on, changed by its Menu dropdown. Returns true when it is to be
@@ -772,11 +1019,12 @@ fn toggle_ui(
     meshes: &[String],
     materials: &[String],
     level: LevelPick<'_>,
+    focus: &mut bool,
 ) -> bool {
     let out = left_out(c, toggle.unity, toggle.resonite);
     let mut s = Section::new(toggle.label.clone())
         .tip(c.tr("config-toggles-hint"))
-        .action(c.tr("config-delete"));
+        .delete(c.tr("config-delete"));
     if !out.is_empty() {
         s = s.note(
             RichText::new(c.tr_args("config-left-out", &[("platforms", out)]))
@@ -790,7 +1038,7 @@ fn toggle_ui(
                 .show(ui, |ui| {
                     let l = c.label(ui, "config-label");
                     ui.vertical(|ui| {
-                        widgets::text_field(
+                        let r = widgets::text_field(
                             ui,
                             &mut toggle.label,
                             "",
@@ -798,6 +1046,7 @@ fn toggle_ui(
                             false,
                         )
                         .labelled_by(l.id);
+                        take_focus(&r, focus);
                         if toggle.label.trim().is_empty()
                             || labels.iter().filter(|l| **l == toggle.label).count() > 1
                         {
@@ -852,7 +1101,7 @@ fn toggle_ui(
                     ui.end_row();
                 });
         })
-        .action_clicked;
+        .delete_clicked;
     c.gap(ui);
     // What only one platform uses.
     let platforms: Vec<Platform> = c.targets.platforms().collect();

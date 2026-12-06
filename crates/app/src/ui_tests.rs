@@ -3139,3 +3139,148 @@ fn toggles_menu_is_a_tree() {
     assert_eq!(menu_of(&h, "Toggle 2"), "");
     snapshot(&mut h, "menu-4-moved");
 }
+
+/// The purpose of the sample's guessed toggle `Jacket_off` as saved.
+fn jacket_purpose(h: &Harness<'_, AvipackApp>) -> ShapeKeyPurpose {
+    saved_config(h)
+        .shape_keys
+        .iter()
+        .find(|k| k.key == "Jacket_off")
+        .map(|k| k.purpose.clone())
+        .expect("Jacket_off is in the setup")
+}
+
+/// The screen rectangle of the node labelled `label` with `role`.
+fn rect_of(h: &Harness<'_, AvipackApp>, label: &str, role: Role) -> egui::Rect {
+    let r = h
+        .get(by().label(label).role(role))
+        .accesskit_node()
+        .bounding_box()
+        .unwrap_or_else(|| panic!("{label} not on screen"));
+    egui::Rect::from_min_max(
+        egui::pos2(r.x0 as f32, r.y0 as f32),
+        egui::pos2(r.x1 as f32, r.y1 as f32),
+    )
+}
+
+/// Clicks the picked entry's Delete; the question shows a frame later (egui lays a new window out unseen first).
+fn click_delete(h: &mut Harness<'_, AvipackApp>) {
+    click(h, "Delete");
+    h.run_steps(1);
+}
+
+/// Task 058: a toggle the default rules guessed (the shape key `Jacket_off`) is edited and deleted in the Toggles
+/// part; the delete asks first, sets the key to ignored, and reading the files again does not bring it back.
+#[test]
+fn a_guessed_toggle_is_edited_and_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let ShapeKeyPurpose::Toggle(t) = jacket_purpose(&h) else {
+        panic!("Jacket_off is not a guessed toggle");
+    };
+    assert!(t.default_on && t.unity && t.resonite && t.saved);
+    setup(&mut h, "Toggles");
+    tree_row(&mut h, "Jacket");
+
+    // Its settings, not only label and menu: start state, made for, VRChat's saved.
+    type_into(&mut h, "Label", "Coat");
+    choose(&mut h, "Off", 0);
+    checkbox_nth(&mut h, "Resonite", 1);
+    checkbox_nth(&mut h, "Saved", 0);
+    let ShapeKeyPurpose::Toggle(t) = jacket_purpose(&h) else {
+        panic!("Jacket_off is no toggle any more");
+    };
+    assert_eq!(t.label, "Coat");
+    assert!(!t.default_on && t.unity && !t.resonite && !t.saved);
+    snapshot(&mut h, "guessed-toggle-edited");
+
+    // The red Delete sits on the title row right after the ⓘ.
+    let tip = rect_of(
+        &h,
+        &h.state().state.i18n.tr("config-menu-key-hint"),
+        Role::Label,
+    );
+    let delete = rect_of(&h, "Delete", Role::Button);
+    assert!(delete.left() >= tip.right(), "{delete:?} not after {tip:?}");
+    assert!(
+        delete.left() - tip.right() < 12.0,
+        "{delete:?} far from {tip:?}"
+    );
+    assert!((delete.center().y - tip.center().y).abs() < 4.0);
+
+    // Delete asks first; Cancel keeps it.
+    click_delete(&mut h);
+    assert!(h.query_by_label("Delete Coat?").is_some());
+    click(&mut h, "Cancel");
+    assert!(h.query_by_label("Delete Coat?").is_none());
+    assert!(matches!(jacket_purpose(&h), ShapeKeyPurpose::Toggle(_)));
+    click_delete(&mut h);
+    click(&mut h, "Delete toggle");
+    assert_eq!(jacket_purpose(&h), ShapeKeyPurpose::Ignored);
+    assert!(h.query_by_label("Coat").is_none());
+
+    // Reading the files again keeps it deleted.
+    read_inputs(&mut h);
+    assert_eq!(jacket_purpose(&h), ShapeKeyPurpose::Ignored);
+    setup(&mut h, "Toggles");
+    assert!(h.query_by_label("Jacket").is_none());
+}
+
+/// Task 058: keys in the menu tree. Delete asks and deletes the picked toggle (Enter answers), deletes a picked
+/// submenu at once; F2 puts the keyboard in the name field; Escape picks the top menu.
+#[test]
+fn toggles_tree_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    setup(&mut h, "Toggles");
+    let labels = |h: &Harness<'_, AvipackApp>| -> Vec<String> {
+        saved_config(h)
+            .toggles
+            .iter()
+            .map(|t| t.label.clone())
+            .collect()
+    };
+    click(&mut h, "Add toggle");
+    click(&mut h, "Add toggle");
+    assert_eq!(labels(&h), ["Toggle", "Toggle 2"]);
+
+    // Delete on the picked toggle asks; Escape keeps it, Enter deletes it.
+    h.key_press(egui::Key::Delete);
+    h.run_steps(2);
+    assert!(h.query_by_label("Delete Toggle 2?").is_some());
+    snapshot(&mut h, "tree-delete-asks");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(h.query_by_label("Delete Toggle 2?").is_none());
+    assert_eq!(labels(&h), ["Toggle", "Toggle 2"]);
+    h.key_press(egui::Key::Delete);
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(labels(&h), ["Toggle"]);
+
+    // F2 puts the keyboard in the picked toggle's label.
+    tree_row(&mut h, "Toggle");
+    h.key_press(egui::Key::F2);
+    h.run_steps(2);
+    h.input_mut().events.push(egui::Event::Text("Hat".into()));
+    h.run_steps(2);
+    assert_eq!(labels(&h), ["ToggleHat"]);
+    // Escape leaves the field first, then picks the top menu.
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(h.query_by_label("Top menu").is_none());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(h.query_by_label("Top menu").is_some());
+
+    // Delete on a picked submenu deletes it at once (nothing is lost).
+    click(&mut h, "New submenu");
+    assert_eq!(saved_config(&h).menu.submenus.len(), 1);
+    h.key_press(egui::Key::Delete);
+    h.run_steps(2);
+    assert!(saved_config(&h).menu.submenus.is_empty());
+    assert_eq!(labels(&h), ["ToggleHat"]);
+}
