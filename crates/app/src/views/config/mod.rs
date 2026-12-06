@@ -11,6 +11,7 @@
 //! the Unity texture size for Unity (visemes and eyelids are used by both). Platform-specific settings sit in their
 //! own column per platform.
 
+mod colour;
 mod labels;
 mod material_preview;
 mod mesh_preview;

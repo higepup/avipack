@@ -11,9 +11,14 @@
 //! - [`tip`] (ⓘ with the text on hover), [`tag`], [`badge`], [`chip`] (● / ○), [`list_item`] (its layout:
 //!   [`list_row_layout`]), [`icon_button`] (`[ ▴ ]`), [`text_field`]
 //! - [`filter_chip`] (a coloured dot and a count that switch a kind of message on and off), [`chevron`] (`▸` / `▾`)
+//! - [`tree_row`] (icon, name and `(n)`, no `▸` on the picked row), [`command_row`] (a right-click menu row with
+//!   an icon and its key), [`Icon`], [`paint_drop`] (where a dragged row lands): `widgets/tree.rs`
 //!
 //! Every control reports its role, label and value to AccessKit (screen readers and the kittest UI tests), with
 //! the plain text as label (no brackets or glyphs). Colours and sizes come from the theme ([`crate::theme`]).
+
+mod tree;
+pub use tree::{DropMark, Icon, TreeRowState, command_row, paint_drop, tree_row};
 
 use std::ops::RangeInclusive;
 
@@ -25,11 +30,11 @@ use eframe::egui::{
 
 use crate::theme::{self, Palette};
 
-fn font(ui: &Ui) -> FontId {
+pub(crate) fn font(ui: &Ui) -> FontId {
     TextStyle::Body.resolve(ui.style())
 }
 
-fn row_height(ui: &Ui) -> f32 {
+pub(crate) fn row_height(ui: &Ui) -> f32 {
     theme::metrics(ui.ctx()).row_height
 }
 
@@ -1301,7 +1306,7 @@ pub struct ListRowLayout {
 }
 
 /// Left padding of a list row, and the room the current row's `▸` takes.
-const ROW_PAD: f32 = 8.0;
+pub(crate) const ROW_PAD: f32 = 8.0;
 const ROW_MARK: f32 = 14.0;
 const ROW_PAD_RIGHT: f32 = 6.0;
 /// Space between the text and the note.
