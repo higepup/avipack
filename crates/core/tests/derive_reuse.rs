@@ -428,3 +428,182 @@ fn an_old_material_preview_reads_the_model_again() {
             .any(|st| matches!(st, Step::FindingBlender))
     );
 }
+
+fn read_too(d: &DerivedData) -> Vec<String> {
+    d.warnings
+        .iter()
+        .filter(|w| w.code == derive::WARN_READ_TOO)
+        .map(|w| w.args["file"].clone())
+        .collect()
+}
+
+fn maps(d: &DerivedData) -> usize {
+    d.texture_sets.iter().map(|t| t.maps.len()).sum()
+}
+
+/// Task 060: an input named in `only` is read although unchanged; every other input keeps its earlier result and
+/// its earlier record, also when its file changed, so the next plain read still reads it.
+#[test]
+fn only_reads_the_named_inputs_and_keeps_the_rest() {
+    let mut s = setup();
+    s.req.blender = Some(PathBuf::from("/no/blender"));
+    let (first, _) = run(&s.req);
+    next(&mut s.req, &first);
+
+    // The model and the textures change; only the (unchanged) Unity project is asked for.
+    let model = s.req.model.clone().unwrap();
+    fs::write(&model, b"a changed blend").unwrap();
+    png(&s.textures.join("Body_Emission.png"), [0, 0, 200]);
+    s.req.only = Some(vec![s.project.clone()]);
+    let (second, steps) = run(&s.req);
+    assert!(unity_read(&steps) && !unity_reused(&steps), "{steps:?}");
+    assert!(
+        steps.iter().any(|st| matches!(st, Step::ModelUnchanged(_))),
+        "{steps:?}"
+    );
+    assert!(
+        !steps
+            .iter()
+            .any(|st| matches!(st, Step::Hashing(p) if *p == model))
+    );
+    assert_eq!(second.derived.texture_sets, first.derived.texture_sets);
+    assert_eq!(second.inputs.get(&model), first.inputs.get(&model));
+    assert_eq!(
+        second.inputs.get(&s.textures),
+        first.inputs.get(&s.textures)
+    );
+    assert!(read_too(&second.derived).is_empty());
+
+    // A plain read then sees the changed textures (and would read the model in Blender).
+    s.req.only = None;
+    next(&mut s.req, &second);
+    let result = derive::run(&s.req, &Arc::new(AtomicBool::new(false)), &mut |_, _| {});
+    assert!(result.is_err(), "the changed model goes to Blender");
+    // Reading the textures alone sees their change and still keeps the model.
+    s.req.only = Some(vec![s.textures.clone()]);
+    let (third, steps) = run(&s.req);
+    assert!(unity_reused(&steps), "{steps:?}");
+    assert_eq!(maps(&third.derived), maps(&first.derived) + 1);
+    assert_ne!(third.inputs.get(&s.textures), first.inputs.get(&s.textures));
+    // the model still kept with its old record
+    assert_eq!(third.inputs.get(&model), first.inputs.get(&model));
+}
+
+/// Task 060: ingest groups across the loose texture inputs, so asking for one reads them all.
+#[test]
+fn one_loose_texture_input_reads_them_all() {
+    let mut s = setup();
+    let single = s.textures.parent().unwrap().join("Hair_BaseColor.png");
+    png(&single, [10, 200, 10]);
+    s.req.textures.push(single.clone());
+    let (first, _) = run(&s.req);
+    next(&mut s.req, &first);
+
+    png(&s.textures.join("Body_Emission.png"), [0, 0, 200]);
+    s.req.only = Some(vec![single]);
+    let (second, _) = run(&s.req);
+    assert_eq!(maps(&second.derived), maps(&first.derived) + 1);
+    assert_ne!(
+        second.inputs.get(&s.textures),
+        first.inputs.get(&s.textures)
+    );
+}
+
+/// Task 060: an input with no earlier result to keep is read too, and the user is told.
+#[test]
+fn an_input_with_nothing_to_keep_is_read_too() {
+    let mut s = setup();
+    let textures = std::mem::take(&mut s.req.textures);
+    let (first, _) = run(&s.req);
+    next(&mut s.req, &first);
+
+    s.req.textures = textures;
+    s.req.only = Some(vec![s.project.clone()]);
+    let (second, _) = run(&s.req);
+    assert!(!second.derived.texture_sets.is_empty());
+    assert_eq!(read_too(&second.derived), ["textures"]);
+    assert!(
+        second
+            .inputs
+            .get(&s.textures)
+            .unwrap()
+            .hash
+            .starts_with("blake3:")
+    );
+}
+
+/// Task 060: reading only the Unity project keeps a changed additional model's earlier data and merges it again
+/// with the main model, without Blender.
+#[test]
+fn kept_additional_models_are_merged_again() {
+    use avipack_core::derive::AdditionalRequest;
+    use avipack_core::derived::{AdditionalModel, AttachMode, Mesh};
+    let mut s = setup();
+    let hair_path = s.textures.parent().unwrap().join("hair.fbx");
+    fs::write(&hair_path, b"not really an fbx").unwrap();
+    let mesh = |n: &str| Mesh {
+        name: n.into(),
+        parent: None,
+        hidden: false,
+        material_slots: vec![],
+        shape_keys: vec![],
+        uv_layers: vec![],
+        vertices: 3,
+        triangles: 1,
+    };
+    s.req.additional_models = vec![AdditionalRequest {
+        path: hair_path.clone(),
+        settings: Default::default(),
+    }];
+    s.req
+        .previous_inputs
+        .upsert(InputRecord::from_path(&hair_path).unwrap());
+    keep_preview(&s.req.cache_dir, &s.req.previous_inputs, &hair_path);
+    s.req.previous.as_mut().unwrap().additional_models = vec![AdditionalModel {
+        path: std::path::absolute(&hair_path)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned(),
+        mode: AttachMode::ArmatureLinked,
+        bone: None,
+        attached_to: None,
+        offset: [0.0; 3],
+        scene: None,
+        data: ModelData {
+            kind: ModelKind::Fbx,
+            armature: None,
+            meshes: vec![mesh("Hair")],
+            materials: vec![],
+            skipped_objects: vec![],
+        },
+        warnings: vec![],
+        meshes: Default::default(),
+        materials: Default::default(),
+        bones: Default::default(),
+        added_bones: vec![],
+        humanoid_bones: Default::default(),
+        placed_bones: Default::default(),
+    }];
+    s.req.blender = Some(PathBuf::from("/no/blender"));
+    fs::write(&hair_path, b"a changed fbx").unwrap();
+    s.req.only = Some(vec![s.project.clone()]);
+    let (out, steps) = run(&s.req);
+    assert!(
+        !steps.iter().any(|st| matches!(st, Step::Model(_))),
+        "{steps:?}"
+    );
+    let names: Vec<&str> = out
+        .derived
+        .model
+        .as_ref()
+        .unwrap()
+        .meshes
+        .iter()
+        .map(|m| m.name.as_str())
+        .collect();
+    assert_eq!(names, ["Hair"]);
+    assert_eq!(
+        out.inputs.get(&hair_path).map(|r| &r.hash),
+        s.req.previous_inputs.get(&hair_path).map(|r| &r.hash)
+    );
+}

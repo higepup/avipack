@@ -73,6 +73,8 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 057 | [toggles page: the menu as a tree](057-toggles-menu-hierarchy.md) | ui | 025, 047 |
 | 058 | [toggles: edit and delete guessed toggles, delete button, keys in the tree](058-toggle-edit-delete.md) | ui | 057 |
 | 059 | [tables: drag to paint the joined choices](059-seg-drag-paint.md) | ui | 025, 037 |
+| 060 | [inputs: read single parts again](060-read-parts-again.md) | ui | 024, 043, 052 |
+| 061 | [inputs: what a read changed, settings follow merge renames](061-read-changes-summary.md) | rules | 060 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

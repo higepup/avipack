@@ -87,6 +87,11 @@ pub struct Request {
     pub confirm_painter: Option<PainterConfirm>,
     /// The project's cache folder.
     pub cache_dir: PathBuf,
+    /// Read only these inputs (task 060): each is read even when its file is unchanged; every other input keeps
+    /// its earlier result and its earlier `inputs.json` record (old hash, so a later read still sees a change),
+    /// unless it has no earlier result to keep ([`WARN_READ_TOO`]). A loose texture file or folder reads all of
+    /// them (ingest groups across them). None = read whatever changed.
+    pub only: Option<Vec<PathBuf>>,
 }
 
 /// An additional model to read and merge (task 043).
@@ -189,12 +194,40 @@ pub fn run(
         .chain(&req.textures)
         .chain(unity_project)
         .collect();
+    // Earlier results, if this app version made them.
+    let previous = req
+        .previous
+        .as_ref()
+        .filter(|prev| prev.app_version == APP_VERSION);
+    let model_kind = model::kind_of(&model_path);
+    let (spp, files): (Vec<&PathBuf>, Vec<&PathBuf>) =
+        req.textures.iter().partition(|p| p.is_file() && is_spp(p));
+    let plan = read_plan(req, previous, &model_path, unity_project, &spp, &files);
+    // What the reuse checks compare with: a forced input has no earlier record, so it is read.
+    let mut before = req.previous_inputs.clone();
+    for path in &plan.forced {
+        before.remove(path);
+    }
 
-    // Hash first: the hashes decide which inputs are read again.
+    // Hash first: the hashes decide which inputs are read again. A kept input keeps its earlier record.
     let mut inputs = Inputs::default();
     let hash_share = 0.1 / paths.len() as f32;
     for (i, path) in paths.iter().enumerate() {
         check()?;
+        let kept = plan
+            .kept
+            .contains(&absolute(path))
+            .then(|| req.previous_inputs.get(path).cloned())
+            .flatten();
+        if let Some(mut record) = kept {
+            record.additional_model = req
+                .additional_models
+                .iter()
+                .find(|a| a.path == **path)
+                .map(|a| a.settings.clone());
+            inputs.upsert(record);
+            continue;
+        }
         progress(i as f32 * hash_share, Step::Hashing((*path).clone()));
         let record = if unity_project == Some(*path) {
             unity_record(path, &req.avatar_name)
@@ -226,19 +259,16 @@ pub fn run(
         app_version: APP_VERSION.to_owned(),
         ..DerivedData::default()
     };
-    // Earlier results, if this app version made them.
-    let previous = req
-        .previous
-        .as_ref()
-        .filter(|prev| prev.app_version == APP_VERSION);
-    let model_kind = model::kind_of(&model_path);
+    // Inputs read although only others were asked for: nothing earlier to keep.
+    derived.warnings.extend(
+        plan.too
+            .iter()
+            .map(|p| file_warning(Severity::Info, WARN_READ_TOO, p)),
+    );
     let mut blender = LazyBlender::default();
     let model_preview = preview_path(req, &inputs, &model_path);
     let reuse = previous.and_then(|prev| {
-        let unchanged = match (
-            inputs.get(&model_path),
-            req.previous_inputs.get(&model_path),
-        ) {
+        let unchanged = match (inputs.get(&model_path), before.get(&model_path)) {
             (Some(now), Some(before)) => now.hash == before.hash && now.kind == before.kind,
             _ => false,
         };
@@ -317,7 +347,7 @@ pub fn run(
     if !req.additional_models.is_empty() {
         additional_models(
             req,
-            &inputs,
+            (&inputs, &before),
             previous,
             &mut blender,
             cancel,
@@ -327,18 +357,21 @@ pub fn run(
     }
     check()?;
 
-    let (spp, files): (Vec<&PathBuf>, Vec<&PathBuf>) = req
-        .textures
-        .iter()
-        .partition(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("spp")));
     if !spp.is_empty() {
-        painter_textures(req, &inputs, &spp, cancel, progress, &mut derived)?;
+        painter_textures(
+            req,
+            (&inputs, &before),
+            &spp,
+            cancel,
+            progress,
+            &mut derived,
+        )?;
     }
     check()?;
 
     progress(0.88, Step::Textures);
     if !files.is_empty() {
-        match previous.filter(|_| files_unchanged(req, &inputs, &files)) {
+        match previous.filter(|_| files_unchanged(req, (&inputs, &before), &files)) {
             Some(prev) => {
                 derived.texture_sets.extend(
                     prev.texture_sets
@@ -369,7 +402,7 @@ pub fn run(
     let unity_reuse = unity_project.and_then(|root| {
         let prev = previous?;
         let data = prev.unity_project.as_ref()?;
-        same_hash(&inputs, &req.previous_inputs, root).then_some((data, prev))
+        same_hash(&inputs, &before, root).then_some((data, prev))
     });
     match (unity_project, unity_reuse) {
         (Some(root), Some((data, prev))) => {
@@ -427,6 +460,9 @@ pub fn run(
 pub const ADDITIONAL_ARG: &str = "additionalModel";
 /// An additional model could not be read in Blender.
 pub const WARN_ADDITIONAL_UNREADABLE: &str = "warn-additional-unreadable";
+/// Only other inputs were to be read ([`Request::only`]), but this one had no earlier result to keep (never read,
+/// its cache cleared, or read by another app version), so it was read too.
+pub const WARN_READ_TOO: &str = "warn-read-too";
 
 /// Where the material preview of the model input `path` goes ([`model::wireframe::file_path`], by its hash).
 fn preview_path(req: &Request, inputs: &Inputs, path: &Path) -> Option<PathBuf> {
@@ -453,7 +489,7 @@ impl LazyBlender {
 /// Reads every additional model (or keeps an unchanged one's earlier data) and merges them into `derived.model`.
 fn additional_models(
     req: &Request,
-    inputs: &Inputs,
+    (inputs, before): (&Inputs, &Inputs),
     previous: Option<&DerivedData>,
     blender: &mut LazyBlender,
     cancel: &Arc<AtomicBool>,
@@ -471,7 +507,7 @@ fn additional_models(
         let kind = model::kind_of(&path);
         let preview = preview_path(req, inputs, &path);
         let earlier = previous
-            .filter(|_| same_hash(inputs, &req.previous_inputs, &path))
+            .filter(|_| same_hash(inputs, before, &path))
             .filter(|_| {
                 preview
                     .as_ref()
@@ -582,7 +618,7 @@ pub fn find_blender(override_path: Option<&Path>) -> Result<Blender, DeriveError
 /// Exports every `.spp` (or keeps an unchanged one's earlier export) into `derived`.
 fn painter_textures(
     req: &Request,
-    inputs: &Inputs,
+    (inputs, before): (&Inputs, &Inputs),
     spps: &[&PathBuf],
     cancel: &Arc<AtomicBool>,
     progress: &mut dyn FnMut(f32, Step),
@@ -597,7 +633,7 @@ fn painter_textures(
 
     let mut todo = Vec::new();
     for spp in spps {
-        match reusable_export(req, inputs, spp) {
+        match reusable_export(req, (inputs, before), spp) {
             Some((sets, warnings)) => {
                 if let Some(exe) = &exe_name {
                     derived.warnings.extend(
@@ -715,17 +751,22 @@ fn painter_launch(req: &Request) -> Result<PainterLaunch, CodeArgs> {
 /// The earlier export of `spp`, when the project is unchanged and every map is still in the cache.
 fn reusable_export(
     req: &Request,
-    inputs: &Inputs,
+    (inputs, before): (&Inputs, &Inputs),
     spp: &Path,
 ) -> Option<(Vec<TextureSet>, Vec<Warning>)> {
     let prev = req
         .previous
         .as_ref()
         .filter(|prev| prev.app_version == APP_VERSION)?;
-    let (now, before) = (inputs.get(spp)?, req.previous_inputs.get(spp)?);
+    let (now, before) = (inputs.get(spp)?, before.get(spp)?);
     if now.hash != before.hash {
         return None;
     }
+    earlier_export(prev, spp)
+}
+
+/// The earlier export of `spp` in `prev`, when every map of it is still in the cache.
+fn earlier_export(prev: &DerivedData, spp: &Path) -> Option<(Vec<TextureSet>, Vec<Warning>)> {
     let path = spp.to_string_lossy();
     let sets: Vec<TextureSet> = prev
         .texture_sets
@@ -780,7 +821,16 @@ fn same_hash(now: &Inputs, before: &Inputs, path: &Path) -> bool {
 /// across inputs, so its results are only reused as a whole. Earlier inputs that are neither the model, the Unity
 /// project nor a `.spp` count as earlier texture inputs; when the model was swapped, the old one counts too,
 /// which only means ingest runs again.
-fn files_unchanged(req: &Request, inputs: &Inputs, files: &[&PathBuf]) -> bool {
+fn files_unchanged(
+    req: &Request,
+    (inputs, before): (&Inputs, &Inputs),
+    files: &[&PathBuf],
+) -> bool {
+    same_loose_files(req, files) && files.iter().all(|f| same_hash(inputs, before, f))
+}
+
+/// Whether the texture files and folders are the same ones as in the last derive (see [`files_unchanged`]).
+fn same_loose_files(req: &Request, files: &[&PathBuf]) -> bool {
     let skip: Vec<PathBuf> = req
         .model
         .iter()
@@ -802,11 +852,116 @@ fn files_unchanged(req: &Request, inputs: &Inputs, files: &[&PathBuf]) -> bool {
         .collect();
     before.sort();
     now.sort();
-    before.len() == now.len()
-        && before.iter().zip(&now).all(|(b, n)| *b == n)
-        && files
+    before.len() == now.len() && before.iter().zip(&now).all(|(b, n)| *b == n)
+}
+
+/// Which inputs a derive with [`Request::only`] reads, keeps or reads too (all empty without it).
+#[derive(Debug, Default)]
+struct ReadPlan {
+    /// Read whatever their hash (absolute paths).
+    forced: Vec<PathBuf>,
+    /// Keep their earlier result and `inputs.json` record.
+    kept: Vec<PathBuf>,
+    /// Not asked for, but read: nothing earlier to keep.
+    too: Vec<PathBuf>,
+}
+
+impl ReadPlan {
+    fn consider(&mut self, path: PathBuf, keepable: bool) {
+        if self.forced.contains(&path) {
+        } else if keepable {
+            self.kept.push(path);
+        } else {
+            self.too.push(path);
+        }
+    }
+}
+
+fn absolute(path: &Path) -> PathBuf {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// The [`ReadPlan`] of `req`. An input can be kept when the earlier result has what its reuse needs (the same
+/// checks as for an unchanged one, without the hash) and it has an earlier record.
+fn read_plan(
+    req: &Request,
+    previous: Option<&DerivedData>,
+    model_path: &Path,
+    unity_project: Option<&PathBuf>,
+    spp: &[&PathBuf],
+    files: &[&PathBuf],
+) -> ReadPlan {
+    let Some(only) = &req.only else {
+        return ReadPlan::default();
+    };
+    let mut plan = ReadPlan {
+        forced: only.iter().map(|p| absolute(p)).collect(),
+        ..ReadPlan::default()
+    };
+    // Ingest groups across the loose files and folders: one read is all of them read.
+    let loose: Vec<PathBuf> = files.iter().map(|p| absolute(p)).collect();
+    if loose.iter().any(|p| plan.forced.contains(p)) {
+        plan.forced.extend(loose.iter().cloned());
+    }
+    let recorded = |p: &Path| {
+        req.previous_inputs
+            .get(p)
+            .is_some_and(|r| !r.hash.is_empty())
+    };
+    let preview_current = |p: &Path| {
+        req.previous_inputs.get(p).is_some_and(|r| {
+            model::wireframe::is_current(&model::wireframe::file_path(&req.cache_dir, &r.hash))
+        })
+    };
+    let Some(prev) = previous else {
+        let all = std::iter::once(model_path)
+            .chain(req.additional_models.iter().map(|a| a.path.as_path()))
+            .chain(req.textures.iter().map(PathBuf::as_path))
+            .chain(unity_project.map(PathBuf::as_path));
+        for p in all {
+            plan.consider(absolute(p), false);
+        }
+        return plan;
+    };
+
+    let path = absolute(model_path);
+    let kind = model::kind_of(&path);
+    let keep = prev
+        .main_model
+        .as_ref()
+        .or(prev.model.as_ref())
+        .is_some_and(|m| Some(m.kind) == kind)
+        && recorded(&path)
+        && preview_current(&path);
+    plan.consider(path, keep);
+
+    for add in &req.additional_models {
+        let path = absolute(&add.path);
+        let text = path.to_string_lossy().into_owned();
+        let kind = model::kind_of(&path);
+        let keep = prev
+            .additional_models
             .iter()
-            .all(|f| same_hash(inputs, &req.previous_inputs, f))
+            .any(|m| m.path == text && Some(m.data.kind) == kind)
+            && recorded(&path)
+            && preview_current(&path);
+        plan.consider(path, keep);
+    }
+    for s in spp {
+        let path = absolute(s);
+        let keep = recorded(&path) && earlier_export(prev, &path).is_some();
+        plan.consider(path, keep);
+    }
+    let keep = same_loose_files(req, files) && loose.iter().all(|p| recorded(p));
+    for path in loose {
+        plan.consider(path, keep);
+    }
+    if let Some(root) = unity_project {
+        let path = absolute(root);
+        let keep = prev.unity_project.is_some() && recorded(&path);
+        plan.consider(path, keep);
+    }
+    plan
 }
 
 fn is_spp(path: &Path) -> bool {
@@ -865,4 +1020,5 @@ pub const WARNING_CODES: &[&str] = &[
     WARN_NO_UNITY_PROJECT,
     WARN_UNITY_PROJECT_UNREADABLE,
     WARN_ADDITIONAL_UNREADABLE,
+    WARN_READ_TOO,
 ];

@@ -14,6 +14,7 @@
     - an FBX's objects are read in name order: Blender's FBX importer links an armature's meshes from a Python set (`collect_armature_meshes`), so their scene order follows memory addresses and can change between runs (found in task 049: an unrelated change to the derive script turned the outfit's `Hat, Shirt, Skirt` into `Skirt, Hat, Shirt` in most runs). glTF and `.blend` keep the scene's order
     - without Unity the Unity project is not hashed or read (no notice either); its earlier `inputs.json` record is kept. The Painter export has no target-specific maps (one set for every target, packing is task 013), so nothing there depends on the targets
     - unchanged model (same hash in `inputs.json` and a model in the previous `derived.json`): Blender is not run, the earlier model data and `warn-blender-*` warnings are kept. Texture inputs and the Unity project are read again every time (no tool needed). An unchanged `.spp` (same hash) whose earlier export is still complete in the cache keeps its texture sets and warnings, so Painter is not started for it
+    - one input read again (task 060, `derive::Request::only`): the inputs named are read whatever their hash (their earlier record is left out of the reuse checks); every other input keeps its earlier data, warnings and `inputs.json` record (the old hash, so the next plain read still sees a change and reads it), when the earlier result has what its reuse needs (the checks above without the hash: same app version, the model's material preview, a `.spp`'s export in the cache, the same loose texture inputs, the Unity data). Loose texture files and folders go together: one named reads them all. An input that can't be kept is read too, with `warn-read-too` (info). What combines the inputs runs every time, as on a plain read: the additional models are merged again from the main model alone (`main_model`, never last time's merged model), so re-reading the main model updates their bone matching, added bones and clash renames without reading their files again; texture assignment runs again
 - modifiers are applied **with shape keys kept** (blender's FBX exporter can't do both): a script applies each modifier on a copy per shape key and writes the keys back (same names and order); armature modifiers stay as skinning
 - the model is normalised before export: transforms applied (location/rotation/scale), metres, one fixed FBX axis setting for Unity (Y up) and the same for Resonite, armature at the origin
 - export (`avipack_core::model::export`, `scripts/blender/export.py`, task 006), all in memory on the loaded input, never saved:
@@ -83,6 +84,13 @@ of the avatar. Code: `avipack_core::model::additional` (`merge`, pure Rust), `sc
   `warn-additional-renamed` (info) per name; the Inputs tab shows how many and which. Two files adding the same new bone
   get two bones (`Skirt`, `Skirt_Dress`): only the main armature's names bind. Deterministic, so a re-derive gives the
   same names and the config keeps working
+- **what a read changed** (task 061, `model::additional::changes`): deterministic is not stable when the main model
+  changes. After every read (not the first) the app compares the merge with the one before it: an additional
+  model's mesh, material or added bone whose merged name changed (a clash that went away or appeared:
+  `warn-read-renamed`, info), bones that were the main armature's and are now added (`warn-read-bones-now-added`,
+  warning: what was set on the main bone no longer moves them) or the other way round
+  (`warn-read-bones-now-matched`, info). A shared bone that now maps to another main bone is no rename: settings on
+  it are the main bone's. The settings follow a rename (config.md, names); these messages come first in the list
 - **the merged model**: the main model's meshes, materials and bones first, then each file's in input order; added
   bones are listed in `armature.addedBones` (bone -> file), which the humanoid mapping leaves out. From there on the
   meshes are ordinary meshes: shape key rules, toggles, PhysBones, textures, decimation and copies, variants, the
