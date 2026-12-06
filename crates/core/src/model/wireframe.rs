@@ -9,6 +9,9 @@
 //!
 //! [`for_model`] puts the main model's and the additional models' files together under the merged material names,
 //! with a thinned copy of the whole model as faint context, each additional model moved by its offset (task 050).
+//! Since version 3 (task 062) each material also says which mesh (object) each stretch of its edges and triangles
+//! comes from ([`MeshPart`]), so the meshes page can show one mesh, or what a variant keeps ([`ModelWireframe::meshes`]).
+//!
 //! [`for_input`] reads one file alone (the placement preview of the Inputs tab). [`View`] is the preview's camera:
 //! an orthographic orbit around the material's bounds, auto-framed so the material fits at any angle.
 
@@ -27,8 +30,9 @@ pub const MODULE: crate::tools::Script<'static> = crate::tools::Script {
 
 /// The file's first bytes.
 pub const MAGIC: &[u8; 4] = b"AVWF";
-/// The format version after the magic. Version 1 (edges only) is still read, without surfaces.
-pub const VERSION: u32 = 2;
+/// The format version after the magic. Versions 1 (edges only) and 2 (no meshes) are still read, without what they
+/// lack.
+pub const VERSION: u32 = 3;
 /// The most edges a material keeps (the derive script thins it to this many, evenly spread).
 pub const MAX_EDGES: usize = 30_000;
 /// The most triangles of a material's surface (task 051; the derive script keeps an even spread of that many).
@@ -47,6 +51,19 @@ pub struct MaterialWire {
     pub edges: Vec<[u32; 2]>,
     /// The faces themselves with their UVs, for the textured preview (task 051); empty from a version 1 file.
     pub surface: Surface,
+    /// The meshes the edges and triangles come from, in order (task 062); empty from a file before version 3.
+    pub parts: Vec<MeshPart>,
+}
+
+/// One mesh's stretch of a material's edges and surface triangles: from the previous part's ends to its own.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MeshPart {
+    /// The mesh (object) name; the merged model's name once [`for_model`] has put the files together.
+    pub mesh: String,
+    /// Where its edges end in [`MaterialWire::edges`] (exclusive).
+    pub edges: u32,
+    /// Where its triangles end in the surface's triangles (exclusive).
+    pub triangles: u32,
 }
 
 /// A material's faces as triangles: one vertex per face corner kept apart where the UVs are (UV seams).
@@ -151,6 +168,12 @@ impl MaterialWire {
 
     /// Adds `other`'s edges (another mesh, or another file with a material of the same name).
     pub fn append(&mut self, other: &MaterialWire) {
+        let (edges, triangles) = (self.edges.len() as u32, self.surface.triangles.len() as u32);
+        self.parts.extend(other.parts.iter().map(|p| MeshPart {
+            mesh: p.mesh.clone(),
+            edges: p.edges + edges,
+            triangles: p.triangles + triangles,
+        }));
         let offset = self.positions.len() as u32;
         self.positions.extend_from_slice(&other.positions);
         self.edges
@@ -164,6 +187,7 @@ impl MaterialWire {
         if self.edges.len() <= max {
             return MaterialWire {
                 surface: Surface::default(),
+                parts: Vec::new(),
                 ..self.clone()
             };
         }
@@ -187,7 +211,53 @@ impl MaterialWire {
             positions,
             edges,
             surface: Surface::default(),
+            parts: Vec::new(),
         }
+    }
+
+    /// The edges and faces of the meshes `keep` picks, with only the points they use; none when it picks no part
+    /// with edges or faces.
+    pub fn of_meshes(&self, keep: impl Fn(&str) -> bool) -> Option<MaterialWire> {
+        let mut out = MaterialWire {
+            name: self.name.clone(),
+            ..Default::default()
+        };
+        let mut index = vec![u32::MAX; self.positions.len()];
+        let mut sindex = vec![u32::MAX; self.surface.positions.len()];
+        let (mut e0, mut t0) = (0usize, 0usize);
+        for p in &self.parts {
+            let e1 = (p.edges as usize).clamp(e0, self.edges.len());
+            let t1 = (p.triangles as usize).clamp(t0, self.surface.triangles.len());
+            if keep(&p.mesh) {
+                for e in &self.edges[e0..e1] {
+                    let e = e.map(|v| {
+                        let slot = &mut index[v as usize];
+                        if *slot == u32::MAX {
+                            *slot = out.positions.len() as u32;
+                            out.positions.push(self.positions[v as usize]);
+                        }
+                        *slot
+                    });
+                    out.edges.push(e);
+                }
+                for t in &self.surface.triangles[t0..t1] {
+                    let t = t.map(|v| {
+                        let slot = &mut sindex[v as usize];
+                        if *slot == u32::MAX {
+                            *slot = out.surface.positions.len() as u32;
+                            out.surface
+                                .positions
+                                .push(self.surface.positions[v as usize]);
+                            out.surface.uvs.push(self.surface.uvs[v as usize]);
+                        }
+                        *slot
+                    });
+                    out.surface.triangles.push(t);
+                }
+            }
+            (e0, t0) = (e1, t1);
+        }
+        (!out.edges.is_empty() || !out.surface.is_empty()).then_some(out)
     }
 }
 
@@ -234,7 +304,8 @@ pub fn file_path(cache_dir: &Path, hash: &str) -> PathBuf {
 /// The file format: `AVWF`, version (u32), material count (u32), then per material its name (u32 byte length,
 /// UTF-8), vertex and edge counts (u32 each), the positions (3 x f32 each), the edges (2 x u32 each); version 2 then
 /// its surface (task 051): surface vertex and triangle counts (u32 each), per vertex its position and UV (5 x f32),
-/// the triangles (3 x u32 each). Little endian.
+/// the triangles (3 x u32 each); version 3 then its meshes (task 062): part count (u32), per part the mesh name
+/// (u32 byte length, UTF-8), where its edges and triangles end (u32 each). Little endian.
 pub fn encode(w: &Wireframe) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(MAGIC);
@@ -267,6 +338,13 @@ pub fn encode(w: &Wireframe) -> Vec<u8> {
             for i in t {
                 out.extend_from_slice(&i.to_le_bytes());
             }
+        }
+        out.extend_from_slice(&(m.parts.len() as u32).to_le_bytes());
+        for p in &m.parts {
+            out.extend_from_slice(&(p.mesh.len() as u32).to_le_bytes());
+            out.extend_from_slice(p.mesh.as_bytes());
+            out.extend_from_slice(&p.edges.to_le_bytes());
+            out.extend_from_slice(&p.triangles.to_le_bytes());
         }
     }
     out
@@ -341,14 +419,37 @@ pub fn parse(bytes: &[u8]) -> Result<Wireframe, FormatError> {
         } else {
             Surface::default()
         };
+        let parts = if version >= 3 {
+            parse_parts(&mut r)?
+        } else {
+            Vec::new()
+        };
         materials.push(MaterialWire {
             name,
             positions,
             edges: list,
             surface,
+            parts,
         });
     }
     Ok(Wireframe { materials })
+}
+
+fn parse_parts(r: &mut Reader<'_>) -> Result<Vec<MeshPart>, FormatError> {
+    let count = r.count(12)?;
+    let mut parts = Vec::with_capacity(count);
+    for _ in 0..count {
+        let len = r.count(1)?;
+        let mesh = std::str::from_utf8(r.take(len)?)
+            .map_err(|_| FormatError::Name)?
+            .to_owned();
+        parts.push(MeshPart {
+            mesh,
+            edges: r.u32()?,
+            triangles: r.u32()?,
+        });
+    }
+    Ok(parts)
 }
 
 fn parse_surface(r: &mut Reader<'_>) -> Result<Surface, FormatError> {
@@ -435,6 +536,31 @@ impl ModelWireframe {
         self.materials.iter().find(|m| m.name == name)
     }
 
+    /// Per material, the edges and faces of the meshes `keep` picks (task 062: the meshes page). A material from a
+    /// file before version 3 says nothing of its meshes: it counts as on every mesh `model` has it in a slot (so
+    /// it is wholly in or out, right unless meshes share it).
+    pub fn meshes(
+        &self,
+        model: Option<&crate::derived::ModelData>,
+        keep: impl Fn(&str) -> bool,
+    ) -> Vec<MaterialWire> {
+        self.materials
+            .iter()
+            .filter_map(|m| {
+                if !m.parts.is_empty() {
+                    return m.of_meshes(&keep);
+                }
+                let on_kept = model.is_some_and(|d| {
+                    d.meshes.iter().any(|mesh| {
+                        keep(&mesh.name)
+                            && mesh.material_slots.iter().flatten().any(|s| *s == m.name)
+                    })
+                });
+                on_kept.then(|| m.clone())
+            })
+            .collect()
+    }
+
     /// Puts files together, each with its material renames (an additional model's materials whose names
     /// clashed; a name not in the map stays).
     pub fn from_files(files: Vec<(Wireframe, BTreeMap<String, String>)>) -> Self {
@@ -477,6 +603,12 @@ pub fn for_model(
         };
         for m in &mut w.materials {
             m.translate(add.offset);
+            // the merged model's mesh names (a mesh whose name clashed was renamed)
+            for p in &mut m.parts {
+                if let Some(name) = add.meshes.get(&p.mesh) {
+                    p.mesh.clone_from(name);
+                }
+            }
         }
         files.push((w, add.materials.clone()));
     }

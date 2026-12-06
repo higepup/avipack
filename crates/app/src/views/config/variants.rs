@@ -7,18 +7,25 @@
 //!   every other variant removes a copy it doesn't use, and a copy no variant uses any more is deleted
 //!
 //! Plus each variant's name, platforms and toggle start states.
+//!
+//! Beside them the mesh preview (task 062, [`super::mesh_preview`]): the mesh whose name was clicked, or what the
+//! Base or the variant keeps.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use avipack_core::config::{
-    AvatarConfig, Decimation, ListOrder, MeshClone, Platform, ToggleAction, Variant,
+    AvatarConfig, Decimation, ListOrder, MeshClone, Platform, TextureConfig, ToggleAction, Variant,
 };
+use avipack_core::derived::TextureRole;
 use eframe::egui::{self, RichText};
 
+use super::material_preview::{self, BaseColors};
+use super::mesh_preview;
 use super::{
     Ctx, Side, can_move, error_line, list_row, made_for, move_buttons, seg_choice, split,
     stale_list, unique_name,
 };
+use crate::views::wire_view;
 use crate::widgets::{self, Section, Slider};
 
 /// Lowest share of triangles the UI offers.
@@ -299,22 +306,186 @@ pub fn grouped(n: u32) -> String {
 
 // ---------------------------------------------------------------- editor
 
-/// Which entry of the list is shown: `None` the Base, else a variant.
+/// The mesh preview of `shown` for the Base (`selected` none) or a variant, in a box of `outer` size.
+#[allow(clippy::too_many_arguments)]
+fn preview_ui(
+    preview: &mut mesh_preview::Preview,
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    config: &AvatarConfig,
+    selected: Option<usize>,
+    shown: &str,
+    bases: &BaseColors,
+    outer: egui::Vec2,
+) {
+    let entry = match selected {
+        None => c.tr("variant-base"),
+        Some(i) => config.variants[i].name.clone(),
+    };
+    let kept = kept_meshes(c, config, selected);
+    let subject = mesh_preview::Subject {
+        mesh: shown,
+        entry: &entry,
+        kept: &kept,
+    };
+    preview.ui(ui, c, &subject, bases, outer);
+}
+
+/// What a meshes table needs for the preview: the shown mesh (its name in inverse video), the name clicked, and
+/// the preview to draw under the table on a narrow page.
+struct MeshTable<'a> {
+    shown: Option<&'a str>,
+    clicked: Option<String>,
+    preview: Option<Box<dyn FnMut(&mut egui::Ui, &AvatarConfig, &str) + 'a>>,
+}
+
+impl MeshTable<'_> {
+    /// A mesh's name: a click shows it in the preview; the shown one is in inverse video.
+    fn name(&mut self, ui: &mut egui::Ui, c: &Ctx, mesh: &str) -> egui::Response {
+        let text = if self.shown == Some(mesh) {
+            RichText::new(mesh)
+                .color(c.palette.on_accent)
+                .background_color(c.palette.accent)
+        } else {
+            RichText::new(mesh)
+        };
+        let r = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
+        if r.clicked() {
+            self.clicked = Some(mesh.to_owned());
+        }
+        r
+    }
+
+    /// The preview under the table, when the page is too narrow for the column.
+    fn under(&mut self, ui: &mut egui::Ui, config: &AvatarConfig) {
+        if let (Some(draw), Some(shown)) = (self.preview.as_mut(), self.shown) {
+            draw(ui, config, shown);
+        }
+    }
+}
+
+/// The meshes the Base (`None`) or a variant shows: not off in the Base, and kept by the variant or standing in
+/// for by a decimated copy (the copy is drawn as its mesh).
+pub fn kept_meshes(c: &Ctx, config: &AvatarConfig, entry: Option<usize>) -> BTreeSet<String> {
+    c.mesh_names()
+        .into_iter()
+        .filter(|m| base_mode(config, m).0 != BaseMode::Off)
+        .filter(|m| entry.is_none_or(|i| variant_mode(config, i, m).0 != VariantMode::Removed))
+        .collect()
+}
+
+/// Which entry of the list is shown (`None` the Base, else a variant), the mesh picked for the preview and the
+/// preview.
 #[derive(Default)]
 pub struct State {
     selected: Option<usize>,
+    /// The mesh whose name was clicked (task 062); none = the first.
+    picked: Option<String>,
+    preview: mesh_preview::Preview,
+    /// The base colour textures for the textured preview, made again when the derived data or the choices change.
+    bases: Option<(u64, TextureConfig, BaseColors)>,
 }
 
 impl State {
+    /// The base colour texture each material uses now (as the Textures page shows them).
+    fn bases(&mut self, c: &Ctx, config: &TextureConfig) -> BaseColors {
+        let fresh = self
+            .bases
+            .as_ref()
+            .is_some_and(|(r, t, _)| *r == c.revision && t == config);
+        if !fresh {
+            let bases = c
+                .derived
+                .map(|d| avipack_core::textures::assign::assign(d, config).assignments)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|a| {
+                    let path = a.maps.get(&TextureRole::BaseColor)?.clone();
+                    Some((a.material, path))
+                })
+                .collect();
+            self.bases = Some((c.revision, config.clone(), bases));
+        }
+        self.bases.as_ref().expect("filled above").2.clone()
+    }
+
+    /// The mesh the preview shows: the one picked, else the first.
+    fn shown(&self, c: &Ctx) -> Option<String> {
+        let names = c.mesh_names();
+        self.picked
+            .clone()
+            .filter(|m| names.contains(m))
+            .or_else(|| names.into_iter().next())
+    }
+
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         if self.selected.is_some_and(|i| i >= config.variants.len()) {
             self.selected = None;
         }
+        // A wide page has the preview as a column on its right (as the Textures page); a narrow one has it under
+        // the meshes table.
+        let shown = self.shown(c);
+        let config_cell = std::cell::RefCell::new(config);
+        wire_view::with_column(
+            ui,
+            c.metrics.section_gap,
+            shown.is_some(),
+            self,
+            |s, ui, under| {
+                s.content(
+                    ui,
+                    c,
+                    &mut config_cell.borrow_mut(),
+                    shown.as_deref(),
+                    under,
+                )
+            },
+            |s, ui, outer| {
+                let shown = shown.as_deref().expect("a column only with a mesh");
+                let config = config_cell.borrow();
+                let bases = s.bases(c, &config.textures);
+                preview_ui(
+                    &mut s.preview,
+                    ui,
+                    c,
+                    &config,
+                    s.selected,
+                    shown,
+                    &bases,
+                    outer,
+                );
+            },
+        );
+    }
+
+    /// The list and the Base or the variant; `preview_under` puts the preview under the meshes table.
+    fn content(
+        &mut self,
+        ui: &mut egui::Ui,
+        c: &Ctx,
+        config: &mut AvatarConfig,
+        shown: Option<&str>,
+        preview_under: bool,
+    ) {
         // The variants in the user's order, after the Base (display only, doc/config.md, list order).
         let order = ListOrder::resolve(&config.list_order.variants, config.variants.len());
         let mut pick = None;
         let mut add = false;
         let mut move_down = None;
+        let bases = preview_under.then(|| self.bases(c, &config.textures));
+        let selected = self.selected;
+        let mut table = MeshTable {
+            shown,
+            clicked: None,
+            preview: bases.as_ref().map(|bases| {
+                let preview = &mut self.preview;
+                let draw = move |ui: &mut egui::Ui, config: &AvatarConfig, shown: &str| {
+                    let size = material_preview::under_table_size(ui, c);
+                    preview_ui(preview, ui, c, config, selected, shown, bases, size);
+                };
+                Box::new(draw) as Box<dyn FnMut(&mut egui::Ui, &AvatarConfig, &str) + '_>
+            }),
+        };
         split(ui, c, |ui, side| match side {
             Side::List => {
                 let note = format!("{} ▵", grouped(base_triangles(c, config)));
@@ -345,9 +516,9 @@ impl State {
                 }
             }
             Side::Detail => match self.selected {
-                None => base_ui(ui, c, config),
+                None => base_ui(ui, c, config, &mut table),
                 Some(i) => {
-                    if variant_ui(ui, c, config, i) {
+                    if variant_ui(ui, c, config, i, &mut table) {
                         config.variants.remove(i);
                         ListOrder::removed(&mut config.list_order.variants, i);
                         remove_unused_copies(config);
@@ -356,6 +527,11 @@ impl State {
                 }
             },
         });
+        let clicked = table.clicked.take();
+        drop(table);
+        if let Some(m) = clicked {
+            self.picked = Some(m);
+        }
         if let (Some(down), Some(i)) = (move_down, self.selected) {
             let len = config.variants.len();
             ListOrder::shift(&mut config.list_order.variants, len, i, down);
@@ -374,7 +550,7 @@ impl State {
     }
 }
 
-fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut MeshTable<'_>) {
     Section::new(c.tr("variant-base"))
         .tip(c.tr("variant-base-hint"))
         .show(ui, |ui| {
@@ -424,7 +600,7 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
                     for mesh in &model.meshes {
                         let (mut mode, mut ratio) = base_mode(config, &mesh.name);
                         ui.horizontal(|ui| {
-                            let r = ui.label(&mesh.name);
+                            let r = table.name(ui, c, &mesh.name);
                             if mesh.hidden {
                                 r.on_hover_text(c.tr("config-mesh-hidden-hint"));
                             }
@@ -468,6 +644,7 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
                     }
                     total_row(ui, c, total);
                 });
+            table.under(ui, config);
         });
     // Names in the config the model no longer has.
     let names = c.mesh_names();
@@ -533,7 +710,13 @@ fn ratio_slider(ui: &mut egui::Ui, c: &Ctx, ratio: &mut f32) -> egui::Response {
 }
 
 /// One variant. Returns true when it is to be deleted.
-fn variant_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, index: usize) -> bool {
+fn variant_ui(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    config: &mut AvatarConfig,
+    index: usize,
+    table: &mut MeshTable<'_>,
+) -> bool {
     let names: Vec<String> = config.variants.iter().map(|v| v.name.clone()).collect();
     let toggles = toggle_rows(config);
     let mut quest_changed = None;
@@ -627,7 +810,7 @@ fn variant_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, index: usiz
                             }
                             let tris = kept(mesh.triangles, base.1);
                             let (mut mode, mut ratio) = variant_mode(config, index, &mesh.name);
-                            ui.label(&mesh.name);
+                            table.name(ui, c, &mesh.name);
                             num(ui, c, tris, true);
                             if seg_choice(ui, c, &mut mode, &VARIANT_MODES) {
                                 set_variant_mode(config, index, &mesh.name, mode);
@@ -652,6 +835,7 @@ fn variant_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, index: usiz
                         }
                         total_row(ui, c, total);
                     });
+                table.under(ui, config);
             });
     }
     c.gap(ui);

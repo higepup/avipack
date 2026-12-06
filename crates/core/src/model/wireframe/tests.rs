@@ -33,11 +33,18 @@ fn cube(name: &str, offset: f32) -> MaterialWire {
         uvs: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
         triangles: vec![[0, 1, 2], [0, 2, 3]],
     };
+    // one mesh, named after the material with "Mesh" after it
+    let parts = vec![MeshPart {
+        mesh: format!("{name}Mesh"),
+        edges: 12,
+        triangles: 2,
+    }];
     MaterialWire {
         name: name.into(),
         positions,
         edges,
         surface,
+        parts,
     }
 }
 
@@ -48,6 +55,7 @@ fn version_1_files_read_without_surfaces_and_are_not_current() {
     let mut w = sample();
     for m in &mut w.materials {
         m.surface = Surface::default();
+        m.parts.clear();
     }
     let mut old = Vec::new();
     old.extend_from_slice(MAGIC);
@@ -120,9 +128,9 @@ fn broken_files_are_refused() {
             "cut at {cut}"
         );
     }
-    let mut v3 = bytes.clone();
-    v3[4] = 3;
-    assert!(matches!(parse(&v3), Err(FormatError::Version(3))));
+    let mut v4 = bytes.clone();
+    v4[4] = 4;
+    assert!(matches!(parse(&v4), Err(FormatError::Version(4))));
     // a triangle pointing past the surface's vertices
     let mut bad = cube("x", 0.0);
     bad.surface.triangles.push([0, 1, 4]);
@@ -307,6 +315,17 @@ fn for_model_reads_main_and_additional_files() {
     assert_eq!(w.material("Body").unwrap().edges.len(), 12);
     let hat_min = |w: &ModelWireframe| w.material("Body_hat").unwrap().bounds().unwrap().min;
     assert_eq!(hat_min(&w), [4.0, 0.0, 0.0]);
+    // the hat's mesh keeps its name; a renamed one gets the merged name (task 062)
+    assert_eq!(w.material("Body_hat").unwrap().parts[0].mesh, "BodyMesh");
+    let mut renamed = derived.clone();
+    renamed.additional_models[0].meshes =
+        BTreeMap::from([("BodyMesh".to_owned(), "BodyMesh.001".to_owned())]);
+    let w2 = for_model(&cache, &inputs, &model, &renamed).unwrap();
+    assert_eq!(
+        w2.material("Body_hat").unwrap().parts[0].mesh,
+        "BodyMesh.001"
+    );
+    assert_eq!(w2.material("Body").unwrap().parts[0].mesh, "BodyMesh");
 
     // the offset moves the additional model's part (task 050), not the main model's
     let mut moved = derived.clone();
@@ -398,4 +417,63 @@ fn zoom_pan_and_limits() {
     let moved = v.project(v.center, size);
     assert!((moved.x - c.x - 10.0).abs() < 1e-3);
     assert!((moved.y - c.y + 5.0).abs() < 1e-3);
+}
+
+/// Task 062: the parts say which mesh each stretch of edges and triangles is from; appending keeps them in step.
+#[test]
+fn meshes_are_picked_out_of_a_material() {
+    let mut a = cube("A", 0.0);
+    let mut b = cube("A", 2.0);
+    b.parts[0].mesh = "Other".into();
+    a.append(&b);
+    assert_eq!(
+        a.parts
+            .iter()
+            .map(|p| (p.mesh.as_str(), p.edges, p.triangles))
+            .collect::<Vec<_>>(),
+        [("AMesh", 12, 2), ("Other", 24, 4)]
+    );
+    let other = a.of_meshes(|m| m == "Other").unwrap();
+    assert_eq!(other.edges.len(), 12);
+    assert_eq!(other.positions.len(), 8);
+    assert_eq!(other.surface.triangles.len(), 2);
+    assert_eq!(other.surface.positions.len(), 4);
+    assert_eq!(other.bounds().unwrap().min[0], 2.0);
+    assert_eq!(other.surface.positions[0], [2.0, 0.0, 0.0]);
+    assert_eq!(a.of_meshes(|_| true).unwrap().edges.len(), 24);
+    assert!(a.of_meshes(|_| false).is_none());
+    // the file keeps them
+    let w = Wireframe {
+        materials: vec![a.clone()],
+    };
+    assert_eq!(parse(&encode(&w)).unwrap(), w);
+    // thinned (the faint context) they are gone, as the surface is
+    assert!(a.thinned(5).parts.is_empty());
+}
+
+#[test]
+fn a_model_shows_the_meshes_asked_for() {
+    let w = ModelWireframe::from_files(vec![(sample(), BTreeMap::new())]);
+    let names = |list: Vec<MaterialWire>| list.into_iter().map(|m| m.name).collect::<Vec<_>>();
+    assert_eq!(names(w.meshes(None, |m| m == "BodyMesh")), ["Body"]);
+    assert_eq!(names(w.meshes(None, |_| true)), ["Body", "Hair ✂"]);
+    // a file before version 3: by the meshes' material slots
+    let mut old = sample();
+    for m in &mut old.materials {
+        m.parts.clear();
+    }
+    let w = ModelWireframe::from_files(vec![(old, BTreeMap::new())]);
+    let model: ModelData = serde_json::from_str(
+        r#"{"kind": "blend", "meshes": [
+            {"name": "Head", "materialSlots": ["Body", "Hair ✂"]},
+            {"name": "Legs", "materialSlots": ["Body", null]}
+        ]}"#,
+    )
+    .unwrap();
+    assert_eq!(names(w.meshes(Some(&model), |m| m == "Legs")), ["Body"]);
+    assert_eq!(
+        names(w.meshes(Some(&model), |m| m == "Head")),
+        ["Body", "Hair ✂"]
+    );
+    assert!(w.meshes(None, |_| true).is_empty());
 }

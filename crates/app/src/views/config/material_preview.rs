@@ -186,7 +186,7 @@ impl Preview {
 
 /// The faces of `wire`: with its base colour texture when `textured` and it is loaded (white shows it as it is),
 /// else plain in `plain`.
-fn surface<'a>(
+pub(super) fn surface<'a>(
     ui: &egui::Ui,
     c: &Ctx,
     wire: &'a MaterialWire,
@@ -211,7 +211,7 @@ fn surface<'a>(
 }
 
 /// The whole model's bounds: every material's, else the faint context's.
-fn whole_bounds(model: &ModelWireframe) -> Option<Bounds> {
+pub(super) fn whole_bounds(model: &ModelWireframe) -> Option<Bounds> {
     model
         .materials
         .iter()
@@ -221,7 +221,7 @@ fn whole_bounds(model: &ModelWireframe) -> Option<Bounds> {
 }
 
 /// The "Read files again" button of a placeholder that asks for it; a click is started by the config view.
-fn read_again(ui: &mut egui::Ui, c: &Ctx) -> bool {
+pub(super) fn read_again(ui: &mut egui::Ui, c: &Ctx) -> bool {
     let clicked = crate::views::read_files_button(ui, c.i18n, c.read);
     if clicked {
         c.read_clicked.set(true);

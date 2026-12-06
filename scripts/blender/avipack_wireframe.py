@@ -6,7 +6,9 @@ avipack_core::model::wireframe reads: b"AVWF", version (u32), material count (u3
 (u32 byte length, UTF-8), vertex and edge counts (u32 each), positions (3 x f32 each), edges (2 x u32 each), then
 its surface (version 2, task 051): vertex and triangle counts (u32 each), per vertex its position and render UV
 (5 x f32), triangles (3 x u32 each); little endian. Positions are world space in metres (scene unit scale applied),
-Blender axes. The surface has one vertex per face corner used (so UV seams stay apart); a material with more than
+Blender axes. Version 3 (task 062) then gives each material its meshes: part count (u32), per part the object's
+name (u32 byte length, UTF-8), where its edges and its surface triangles end (u32 each, after the thinning), so the
+meshes page can show one mesh alone. The surface has one vertex per face corner used (so UV seams stay apart); a material with more than
 MAX_TRIANGLES triangles keeps that many, evenly spread. A mesh without a UV map gets UV 0, 0.
 
 The geometry is each object's evaluated mesh with its modifiers except armatures (a mirrored half shows whole), with
@@ -20,7 +22,7 @@ import struct
 import bpy
 
 MAGIC = b"AVWF"
-VERSION = 2
+VERSION = 3
 MAX_EDGES = 30000
 MAX_TRIANGLES = 60000
 
@@ -102,22 +104,34 @@ def _material_edges(o, depsgraph, scale_matrix, np):
     return out
 
 
+def _thin(n, limit, ends, np):
+    """The indices an even spread of `limit` out of `n` keeps (None: all), and where each part ending at `ends`
+    (cumulative, before thinning) ends after it."""
+    if n <= limit:
+        return None, list(ends)
+    pick = (np.arange(limit, dtype=np.int64) * n) // limit
+    return pick, [int(np.searchsorted(pick, e, side="left")) for e in ends]
+
+
 def _join_surfaces(items, np):
-    """One surface from several (positions, uvs, triangles), capped at MAX_TRIANGLES."""
-    pos, uvs, tris, offset = [], [], [], 0
+    """One surface from several (positions, uvs, triangles), capped at MAX_TRIANGLES, and where each item's
+    triangles end in it."""
+    pos, uvs, tris, offset, ends = [], [], [], 0, []
     for p, u, t in items:
         pos.append(p)
         uvs.append(u)
         tris.append(t + offset)
         offset += len(p)
+        ends.append((ends[-1] if ends else 0) + len(t))
     if not pos:
-        return (np.zeros((0, 3), np.float32), np.zeros((0, 2), np.float32), np.zeros((0, 3), np.uint32))
+        return (np.zeros((0, 3), np.float32), np.zeros((0, 2), np.float32), np.zeros((0, 3), np.uint32)), ends
     p, u, t = np.concatenate(pos), np.concatenate(uvs), np.concatenate(tris)
-    if len(t) > MAX_TRIANGLES:
-        t = t[(np.arange(MAX_TRIANGLES, dtype=np.int64) * len(t)) // MAX_TRIANGLES]
+    pick, ends = _thin(len(t), MAX_TRIANGLES, ends, np)
+    if pick is not None:
+        t = t[pick]
         used, inverse = np.unique(t.ravel(), return_inverse=True)
         p, u, t = p[used], u[used], inverse.reshape(-1, 3).astype(np.uint32)
-    return (p, u, t)
+    return (p, u, t), ends
 
 
 def collect(objects, scale_matrix):
@@ -148,7 +162,7 @@ def collect(objects, scale_matrix):
                 mat = o.material_slots[slot].material
                 if mat is None:
                     continue
-                parts.setdefault(mat.name, []).append((pos, edges, surface))
+                parts.setdefault(mat.name, []).append((o.name, pos, edges, surface))
     finally:
         for m in armature_mods:
             m.show_viewport = True
@@ -159,19 +173,22 @@ def collect(objects, scale_matrix):
             o.active_shape_key_index = index
     out = {}
     for name, items in parts.items():
-        positions, edges, offset = [], [], 0
-        surface = _join_surfaces([sf for _, _, sf in items], np)
-        for pos, e, _ in items:
+        positions, edges, offset, edge_ends = [], [], 0, []
+        surface, tri_ends = _join_surfaces([sf for _, _, _, sf in items], np)
+        for _, pos, e, _ in items:
             positions.append(pos)
             edges.append(e + offset)
             offset += len(pos)
+            edge_ends.append((edge_ends[-1] if edge_ends else 0) + len(e))
         pos = np.concatenate(positions)
         e = np.concatenate(edges)
-        if len(e) > MAX_EDGES:
-            e = e[(np.arange(MAX_EDGES, dtype=np.int64) * len(e)) // MAX_EDGES]
+        pick, edge_ends = _thin(len(e), MAX_EDGES, edge_ends, np)
+        if pick is not None:
+            e = e[pick]
             used, inverse = np.unique(e.ravel(), return_inverse=True)
             pos, e = pos[used], inverse.reshape(-1, 2).astype(np.uint32)
-        out[name] = (pos, e, surface)
+        meshes = [(obj, ee, te) for (obj, _, _, _), ee, te in zip(items, edge_ends, tri_ends)]
+        out[name] = (pos, e, surface, meshes)
     return out
 
 
@@ -179,7 +196,7 @@ def encode(materials):
     import numpy as np
 
     chunks = [MAGIC, struct.pack("<II", VERSION, len(materials))]
-    for name, (pos, edges, (spos, suv, stri)) in materials.items():
+    for name, (pos, edges, (spos, suv, stri), meshes) in materials.items():
         raw = name.encode("utf-8")
         chunks.append(struct.pack("<I", len(raw)))
         chunks.append(raw)
@@ -190,6 +207,12 @@ def encode(materials):
         verts = np.concatenate([np.asarray(spos, "<f4").reshape(-1, 3), np.asarray(suv, "<f4").reshape(-1, 2)], axis=1)
         chunks.append(np.ascontiguousarray(verts, dtype="<f4").tobytes())
         chunks.append(np.ascontiguousarray(stri, dtype="<u4").tobytes())
+        chunks.append(struct.pack("<I", len(meshes)))
+        for obj, edge_end, tri_end in meshes:
+            raw = obj.encode("utf-8")
+            chunks.append(struct.pack("<I", len(raw)))
+            chunks.append(raw)
+            chunks.append(struct.pack("<II", edge_end, tri_end))
     return b"".join(chunks)
 
 
