@@ -107,7 +107,9 @@ built and where it differs from the mockups is under "built" at the end of this 
   the switch. The viseme / eyelid is part of the purpose (both platforms use it, task 040)
 - **warnings**: a tab or list entry shows a badge only for warnings that can be fixed there, counted where the fix
   is (an unused texture counts under Textures, not Inputs). Messages fold into a drawer at the bottom with counts per
-  kind. The bottom bar only shows while a step runs (progress, Cancel); no "done" or "saved" text
+  kind. The bottom bar only shows while a step runs: its title, which file of how many it is at ("3/12", when it goes
+  through files: checking inputs, models, Painter projects, texture files), a bar across the rest of the line with
+  what it is doing (the current file), Cancel at the right; no "done" or "saved" text
 - **less text**: no page headings that repeat the tab, no welcome text; explanations are ⓘ info circles with the
   text on hover. Statuses that are results stay visible ("✓ read · 4 meshes")
 - **look**: "compact": neutral greys (no blue tint), purple accent `#a259f0`, 12.5 px text, small spacing, 3 px
@@ -319,7 +321,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   ⓘ of the section says bones are found by name, else through the humanoid rig
 
 ### built (task 045)
-- **inputs**: each additional model's row has "Change…" left of its `✕`, like the model's row; it opens the file
+- **inputs**: each additional model's row has "Change…" (after what was read; `✕` at the right edge), like the
+  model's row; it opens the file
   dialog for one model file and puts it in that entry's place, keeping the mode and bone. The inputs are then changed
   ("Read files again"; the new file is read by Blender). Picking the same file again changes nothing; a file that
   already is the main model or another additional model is refused with a warning ("This file is already one of the
@@ -495,7 +498,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   is the one for those
 
 ### built (task 060): one input read again
-- every input's row that was read has a quiet "Read again" (left of `[ Change… ]` / `✕`): the model, each additional
+- every input's row that was read has a quiet "Read again" (left of `[ Change… ]`, both right after what was read;
+  only `✕` sits at the row's right edge, so the buttons stay near the file on a wide window): the model, each additional
   model, each texture input, the Unity project; the textures box has "Read textures again" (every texture input) at
   the right of its add buttons when there are two or more. Not shown before an input was read: its row says "not
   read yet" and "Read files" is the way in

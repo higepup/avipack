@@ -397,7 +397,7 @@ fn derive_exports_and_keeps_an_unchanged_project() {
     let mut req = derive_request(&fake, &spp);
     let mut steps = Vec::new();
     let first = derive::run(&req, &cancel, &mut |_, s| steps.push(s)).unwrap();
-    assert!(steps.contains(&derive::Step::Painter(spp.clone())));
+    assert!(steps.iter().any(|s| matches!(s, derive::Step::Painter(p, _) if *p == spp)));
     assert_eq!(
         first.derived.texture_sets.len(),
         2,

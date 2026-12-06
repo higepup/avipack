@@ -63,6 +63,7 @@ derive-step-model-unchanged = { $file } is unchanged, keeping what was read befo
 derive-step-finding-painter = Looking for Substance 3D Painter
 derive-step-painter = Exporting the textures of { $file } in Substance 3D Painter
 derive-step-textures = Reading textures
+derive-step-texture = Read texture { $file }
 derive-step-unity = Reading the Unity project { $file }
 derive-step-unity-unchanged = The Unity project { $file } is unchanged, keeping what was read before
 derive-step-assigning = Matching textures to materials
@@ -75,6 +76,8 @@ derive-error-cache = Could not prepare the cache folder: { $detail }
 job-derive = Reading inputs
 job-build = Building packages
 job-starting = Starting…
+# which file of how many the running step is at
+job-count = { $n }/{ $total }
 job-cancel = Cancel
 job-cancelling = Cancelling…
 job-cancelled = Cancelled. Nothing was changed.

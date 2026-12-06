@@ -460,7 +460,7 @@ fn unchanged_model_is_not_read_again() {
     })
     .unwrap();
     assert!(first.model_read);
-    assert!(steps.contains(&Step::Model(blend.clone())));
+    assert!(steps.iter().any(|s| matches!(s, Step::Model(p, _) if *p == blend)));
     assert!(
         !cache.join("derive").exists(),
         "work folder removed after a run"
@@ -487,7 +487,7 @@ fn unchanged_model_is_not_read_again() {
     let mut steps = Vec::new();
     let second = derive::run(&req, &cancel, &mut |_, s| steps.push(s)).unwrap();
     assert!(!second.model_read);
-    assert!(steps.contains(&Step::ModelUnchanged(blend.clone())));
+    assert!(steps.iter().any(|s| matches!(s, Step::ModelUnchanged(p, _) if *p == blend)));
     assert!(!steps.contains(&Step::FindingBlender));
     assert_eq!(second.derived.model, first.derived.model);
     assert_eq!(second.derived.warnings, first.derived.warnings);
@@ -513,7 +513,7 @@ fn cancel_stops_a_running_blender() {
         &request(&fbx, &dir.path().join("cache")),
         &cancel,
         &mut |_, s| {
-            if matches!(s, Step::Model(_)) {
+            if matches!(s, Step::Model(..)) {
                 // Cancel shortly after Blender started.
                 let flag = flag.clone();
                 std::thread::spawn(move || {

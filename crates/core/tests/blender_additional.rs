@@ -515,13 +515,13 @@ fn additional_models_are_merged_bound_and_exported() {
         .unwrap()
         .derived;
     assert!(
-        !steps.iter().any(|s| matches!(s, Step::Model(_))),
+        !steps.iter().any(|s| matches!(s, Step::Model(..))),
         "{steps:?}"
     );
     assert_eq!(
         steps
             .iter()
-            .filter(|s| matches!(s, Step::ModelUnchanged(_)))
+            .filter(|s| matches!(s, Step::ModelUnchanged(..)))
             .count(),
         5
     );
