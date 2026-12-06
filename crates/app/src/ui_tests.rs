@@ -3250,3 +3250,68 @@ fn single_inputs_are_read_again_on_their_own() {
     let asked = only.lock().unwrap().pop().unwrap().unwrap();
     assert_eq!(asked, [b]);
 }
+
+/// Task 061: a read after which the merge names an additional model's bone differently moves the PhysBone set on
+/// it to the new name, and says so in the messages.
+#[test]
+fn settings_follow_a_merge_rename_after_a_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    tab(&mut h, "Inputs");
+    click(&mut h, "Read files");
+    finish_job(&mut h);
+    let hat = dir.path().join("Hat.fbx");
+    std::fs::write(&hat, b"h").unwrap();
+    h.state_mut()
+        .state
+        .add_inputs(Some(crate::inputs::Role::AdditionalModel), vec![hat]);
+    h.state_mut().state.start_derive(None);
+    finish_job(&mut h);
+
+    // As if the last read had renamed the hat's bone for a clash, and a chain was set on it then.
+    {
+        let state = &mut h.state_mut().state;
+        let open = state.project.as_mut().unwrap();
+        let d = open.derived.as_mut().unwrap();
+        let piece = &mut d.additional_models[0];
+        assert!(piece.added_bones.contains(&"Hat_Bone".to_owned()));
+        piece.bones.insert("Hat_Bone".into(), "Hat_Bone_Hat".into());
+        let mut config = open.config.clone().unwrap();
+        config
+            .physbones
+            .chains
+            .push(serde_json::from_value(serde_json::json!({"rootBone": "Hat_Bone_Hat"})).unwrap());
+        state.set_config(config);
+    }
+    h.state_mut().state.start_derive(None);
+    finish_job(&mut h);
+    let open = h.state().state.project.as_ref().unwrap();
+    let chains = &open.config.as_ref().unwrap().physbones.chains;
+    assert_eq!(chains.last().unwrap().root_bone, "Hat_Bone");
+    let codes = derived_codes(&h);
+    assert!(codes.iter().any(|c| c == "warn-read-renamed"), "{codes:?}");
+    assert!(
+        codes.iter().any(|c| c == "warn-read-settings-moved"),
+        "{codes:?}"
+    );
+    // saved too
+    let id = open.project.id().clone();
+    let saved = h
+        .state()
+        .state
+        .storage
+        .as_ref()
+        .unwrap()
+        .open_project(&id)
+        .unwrap()
+        .read_avatar()
+        .unwrap()
+        .unwrap();
+    assert!(saved.to_string().contains("\"rootBone\":\"Hat_Bone\""));
+    open_messages(&mut h);
+    snapshot(&mut h, "061-read-changes");
+    assert!(
+        h.query_by_label_contains("is now called Hat_Bone")
+            .is_some()
+    );
+}

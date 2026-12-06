@@ -84,6 +84,13 @@ of the avatar. Code: `avipack_core::model::additional` (`merge`, pure Rust), `sc
   `warn-additional-renamed` (info) per name; the Inputs tab shows how many and which. Two files adding the same new bone
   get two bones (`Skirt`, `Skirt_Dress`): only the main armature's names bind. Deterministic, so a re-derive gives the
   same names and the config keeps working
+- **what a read changed** (task 061, `model::additional::changes`): deterministic is not stable when the main model
+  changes. After every read (not the first) the app compares the merge with the one before it: an additional
+  model's mesh, material or added bone whose merged name changed (a clash that went away or appeared:
+  `warn-read-renamed`, info), bones that were the main armature's and are now added (`warn-read-bones-now-added`,
+  warning: what was set on the main bone no longer moves them) or the other way round
+  (`warn-read-bones-now-matched`, info). A shared bone that now maps to another main bone is no rename: settings on
+  it are the main bone's. The settings follow a rename (config.md, names); these messages come first in the list
 - **the merged model**: the main model's meshes, materials and bones first, then each file's in input order; added
   bones are listed in `armature.addedBones` (bone -> file), which the humanoid mapping leaves out. From there on the
   meshes are ordinary meshes: shape key rules, toggles, PhysBones, textures, decimation and copies, variants, the

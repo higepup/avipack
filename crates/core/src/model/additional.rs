@@ -682,5 +682,7 @@ pub fn export_meshes<'a>(
         .collect()
 }
 
+pub mod changes;
+
 #[cfg(test)]
 mod tests;

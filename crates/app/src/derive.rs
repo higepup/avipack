@@ -711,6 +711,7 @@ mod tests {
             .chain(avipack_core::model::export::WARNING_CODES)
             .chain(avipack_core::model::uv_discard::WARNING_CODES)
             .chain(avipack_core::model::additional::WARNING_CODES)
+            .chain(avipack_core::model::additional::changes::WARNING_CODES)
             .chain(avipack_core::painter::codes::ALL)
             .chain(avipack_core::textures::assign::codes::ALL)
             .chain(avipack_core::textures::repack::codes::ALL)
