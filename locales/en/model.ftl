@@ -53,3 +53,26 @@ warn-additional-no-armature = { $model } has no armature, so it can't follow the
 warn-additional-bone-unknown = The bone { $bone } chosen for { $model } is not in the main armature; it is attached to { $used } instead.
 warn-additional-main-no-armature = The main model has no armature, so { $model } is added without bones.
 warn-additional-unreadable = The additional model { $file } could not be read: { $detail }
+warn-read-too = { $file } was read too: it had no earlier result to keep (not read before, its cache was cleared, or read by an earlier app version).
+warn-read-renamed = { $model }: the { $kind ->
+        [mesh] mesh
+        [material] material
+       *[bone] bone
+    } { $from } is now called { $to }. Reading the files again changed how it merges with the main model (a name it clashed with is gone, or a new one clashes).
+warn-read-bones-now-added = Bones of { $model } that were the main armature's own bones are now added as bones of their own: { $bones }. The main model changed, so they no longer match a bone of it; check that the piece still follows the body.
+warn-read-bones-now-matched = Bones of { $model } that were added before are now the main armature's own bones: { $bones }.
+warn-read-settings-moved = The settings for the { $kind ->
+        [mesh] mesh
+        [material] material
+       *[bone] bone
+    } { $from } moved to its new name { $to }.
+warn-read-settings-orphaned = Settings name { $kind ->
+        [mesh] meshes
+        [material] materials
+       *[bone] bones
+    } that this read took away: { $names }. They show as no longer in the model; remove them or set them up again.
+warn-read-settings-taken = { $model }'s { $kind ->
+        [mesh] mesh
+        [material] material
+       *[bone] bone
+    } is now called { $to }, a name settings were already stored under: those settings now apply to it. Check them; the settings for its old name { $from } were not moved.

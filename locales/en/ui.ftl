@@ -129,6 +129,10 @@ inputs-placement-no-textures = no base colour textures found yet: shaded only
 inputs-texture-image = texture image
 inputs-texture-folder = folder
 derive-run-again = Read files again
+inputs-read-again = Read again
+inputs-read-again-hint = Read this input again now, even if its file didn't change. The other inputs keep what was read before, even if their files changed since.
+inputs-read-again-first = Read the files first.
+inputs-read-textures-again = Read textures again
 
 ## editors
 config-delete = Delete

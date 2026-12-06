@@ -88,6 +88,7 @@ fn run() -> Result<(), Error> {
             never_launch_painter: false,
             confirm_painter: None,
             cache_dir: cache.clone(),
+            only: None,
         },
         &cancel,
         &mut |_, step| eprintln!("derive: {step:?}"),

@@ -199,6 +199,91 @@ fn additional_changed(inputs: &InputSet, derived: Option<&DerivedData>) -> bool 
             })
 }
 
+/// Compares the merge before a read with `after` (task 061): adds the messages about what changed to `after`'s
+/// warnings and moves the settings stored under a name the merge renamed. A setting moves when the old name is
+/// gone from the model and no setting uses the new one yet (else it stays, and is counted with the others that
+/// name something the read took away). Returns the config when a setting moved.
+fn follow_changes(
+    before: &DerivedData,
+    after: &mut DerivedData,
+    config: Option<&AvatarConfig>,
+) -> Option<AvatarConfig> {
+    use avipack_core::model::additional::changes;
+    let found = changes::compare(before, after);
+    // First in the messages: what this read changed is the news.
+    let mut news = found.warnings();
+    let moved = config.and_then(|c| move_settings(&found, after, c, &mut news));
+    after.warnings.splice(0..0, news);
+    moved
+}
+
+/// Moves the settings along `found`'s renames (see [`follow_changes`]), adding the messages to `news`.
+fn move_settings(
+    found: &avipack_core::model::additional::changes::Changes,
+    after: &DerivedData,
+    config: &AvatarConfig,
+    news: &mut Vec<Warning>,
+) -> Option<AvatarConfig> {
+    use avipack_core::config::NameKind;
+    use avipack_core::model::additional::changes::{self, model_names};
+    let mut config = config.clone();
+    let mut moved = false;
+    for r in &found.renames {
+        let used = config.names(r.kind);
+        if used.contains(&r.to) {
+            // what was set for the thing that had the name before now applies to this one
+            news.push(changes::warning(
+                Severity::Warning,
+                changes::WARN_READ_SETTINGS_TAKEN,
+                &[
+                    ("kind", r.kind.word().to_owned()),
+                    ("model", r.model.clone()),
+                    ("from", r.from.clone()),
+                    ("to", r.to.clone()),
+                ],
+            ));
+            continue;
+        }
+        if used.contains(&r.from)
+            && !model_names(after, r.kind).contains(&r.from)
+            && config.rename(r.kind, &r.from, &r.to)
+        {
+            moved = true;
+            news.push(changes::warning(
+                Severity::Info,
+                changes::WARN_READ_SETTINGS_MOVED,
+                &[
+                    ("kind", r.kind.word().to_owned()),
+                    ("from", r.from.clone()),
+                    ("to", r.to.clone()),
+                ],
+            ));
+        }
+    }
+    for kind in NameKind::ALL {
+        let Some(gone) = found.gone.get(&kind) else {
+            continue;
+        };
+        let left: Vec<String> = config
+            .names(kind)
+            .into_iter()
+            .filter(|n| gone.contains(n))
+            .collect();
+        if !left.is_empty() {
+            news.push(changes::warning(
+                Severity::Warning,
+                changes::WARN_READ_SETTINGS_ORPHANED,
+                &[
+                    ("kind", kind.word().to_owned()),
+                    ("count", left.len().to_string()),
+                    ("names", left.join(", ")),
+                ],
+            ));
+        }
+    }
+    moved.then_some(config)
+}
+
 /// The last status message (a failed save, a refused file). Warnings and errors show in the messages bar (or on
 /// the start screen); info is not shown (doc/ui.md: no "done" or "saved" text).
 #[derive(Clone, Debug)]
@@ -933,6 +1018,29 @@ impl AppState {
 
     /// Starts the derive step on a worker thread (see [`crate::derive`]).
     pub fn start_derive(&mut self, repaint: Option<egui::Context>) {
+        self.start_read(None, repaint);
+    }
+
+    /// Whether `paths` can be read again on their own (task 060): a read could start and each was read before.
+    pub fn can_read_again(&self, paths: &[PathBuf]) -> bool {
+        self.can_derive()
+            && !paths.is_empty()
+            && self.project.as_ref().is_some_and(|p| {
+                p.derived.is_some()
+                    && paths
+                        .iter()
+                        .all(|path| p.records.get(path).is_some_and(|r| !r.hash.is_empty()))
+            })
+    }
+
+    /// Reads `paths` again, even unchanged, and keeps every other input's earlier result (task 060).
+    pub fn read_again(&mut self, paths: Vec<PathBuf>, repaint: Option<egui::Context>) {
+        if self.can_read_again(&paths) {
+            self.start_read(Some(paths), repaint);
+        }
+    }
+
+    fn start_read(&mut self, only: Option<Vec<PathBuf>>, repaint: Option<egui::Context>) {
         if !self.can_derive() {
             return;
         }
@@ -950,6 +1058,7 @@ impl AppState {
             ask_before_painter: self.settings.ask_before_painter,
             cache_dir: storage.project_cache_dir(open.project.id()),
             targets: open.targets(),
+            only,
         };
         let deriver = self.deriver.clone();
         self.status = None;
@@ -996,10 +1105,15 @@ impl AppState {
         }
     }
 
-    fn finish_derive(&mut self, r: DeriveResult) {
+    fn finish_derive(&mut self, mut r: DeriveResult) {
         let Some(open) = &mut self.project else {
             return;
         };
+        // What the read changed in the merge, and the settings that follow a rename (task 061).
+        let moved_config = open.derived.as_ref().and_then(|before| {
+            let config = open.config.as_ref().filter(|_| open.config_error.is_none());
+            follow_changes(before, &mut r.derived, config)
+        });
         let json: serde_json::Value =
             serde_json::from_str(&r.derived.to_json()).expect("derived data is JSON");
         let saved = open
@@ -1019,6 +1133,9 @@ impl AppState {
                 Message::new("derive-done").arg("count", count.to_string()),
             ),
             Err(e) => self.report(Severity::Error, storage_error(&e)),
+        }
+        if let Some(config) = moved_config {
+            self.set_config(config);
         }
         let first = self
             .project
@@ -1303,6 +1420,60 @@ mod tests {
     use crate::derive::StubDeriver;
     use avipack_core::storage::Folders;
     use std::time::{Duration, Instant};
+
+    /// A merged model with `meshes` and one additional model `dress.fbx` whose mesh `Skirt` is merged as `merged`.
+    fn merged(meshes: &[&str], merged: &str) -> DerivedData {
+        let mesh = |n: &str| serde_json::json!({"name": n, "vertices": 3, "triangles": 1});
+        let data = serde_json::json!({
+            "formatVersion": 1,
+            "model": {"kind": "blend", "meshes": meshes.iter().map(|m| mesh(m)).collect::<Vec<_>>()},
+            "additionalModels": [{
+                "path": "/in/dress.fbx", "mode": "armatureLinked",
+                "data": {"kind": "fbx", "meshes": [mesh("Skirt")]},
+                "meshes": {"Skirt": merged}
+            }]
+        });
+        DerivedData::from_json(&data.to_string()).unwrap()
+    }
+
+    fn excluding(meshes: &[&str]) -> AvatarConfig {
+        AvatarConfig {
+            excluded_meshes: meshes.iter().map(|m| (*m).to_owned()).collect(),
+            ..AvatarConfig::default()
+        }
+    }
+
+    /// Task 061: settings follow a clash rename only when nothing else is stored under the new name and the old one
+    /// is gone from the model.
+    #[test]
+    fn settings_follow_a_rename_only_when_unambiguous() {
+        let before = merged(&["Body", "Skirt", "Skirt_dress"], "Skirt_dress");
+        let codes = |d: &DerivedData| -> Vec<String> {
+            d.warnings.iter().map(|w| w.code.clone()).collect()
+        };
+
+        let mut after = merged(&["Body", "Skirt"], "Skirt");
+        let moved = follow_changes(&before, &mut after, Some(&excluding(&["Skirt_dress"])));
+        assert_eq!(moved.unwrap().excluded_meshes, ["Skirt"]);
+        assert_eq!(
+            codes(&after),
+            ["warn-read-renamed", "warn-read-settings-moved"]
+        );
+
+        // the main model's own Skirt had a setting too: nothing moves, the dress's is left over
+        let mut after = merged(&["Body", "Skirt"], "Skirt");
+        let config = excluding(&["Skirt_dress", "Skirt"]);
+        assert!(follow_changes(&before, &mut after, Some(&config)).is_none());
+        assert_eq!(
+            codes(&after),
+            ["warn-read-renamed", "warn-read-settings-taken"]
+        );
+
+        // no config yet: only the messages about the merge
+        let mut after = merged(&["Body", "Skirt"], "Skirt");
+        assert!(follow_changes(&before, &mut after, None).is_none());
+        assert_eq!(codes(&after), ["warn-read-renamed"]);
+    }
 
     fn state(dir: &std::path::Path) -> AppState {
         let storage = Storage::with_folders(
