@@ -505,3 +505,16 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - plural forms: `Ctx::tr_count` passes `$count` as a number, so `[one]` matches ("1 action", "1 entry"; with the
   count as text Fluent always took the other form, "1 actions")
 - no mockup was made: the tree follows the list / detail layout of the other parts
+
+### built (task 059): drag to paint the joined choices
+- **drag to paint**: in a table, pressing a part of a joined choice (`[ Full │ Decimated │ Off ]`) and dragging up or
+  down sets every row the pointer passes over to that part, like painting; letting go ends it. The part first pressed
+  is painted (and set at once in its own row); a plain click works as before. Done in the shared widget
+  (`widgets::seg`), so every table with joined choices has it
+- the rows that take part are the joined choices with the same parts whose `[` starts at the same x (one column of
+  one table), in the visible part of the list. A part disabled in a row is skipped there. Rows between two frames'
+  pointer positions are painted too, so a fast drag doesn't leave gaps
+- one save per drag: while the button is down the config view holds the change (`AppState::hold_config`, shown but
+  not written) and saves `avatar.json` when it is let go. No undo (the app has none)
+- the flag switches (`seg_toggles`, VRChat | Resonite) don't paint: each part flips on its own, there is no one value
+  to paint. Their parts sense drags too, so a press on them no longer scrolls the list

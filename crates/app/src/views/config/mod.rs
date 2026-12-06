@@ -246,7 +246,12 @@ impl View for ConfigView {
         // The Base's "Made for" is the project's targets: switched through the state (it saves and marks inputs).
         let wanted = config.targets;
         config.targets = original.targets;
-        state.set_config(config);
+        // A drag to paint over choices (doc/ui.md, tables) is saved once, when the button is let go.
+        if widgets::painting(ui.ctx()) {
+            state.hold_config(config);
+        } else {
+            state.set_config(config);
+        }
         for platform in Platform::ALL {
             if wanted.has(platform) != original.targets.has(platform) {
                 state.set_target(platform, wanted.has(platform));

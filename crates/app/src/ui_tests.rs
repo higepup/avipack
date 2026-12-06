@@ -570,6 +570,132 @@ fn config_editors_save_avatar_json() {
     );
 }
 
+/// Rows of `[ A │ B │ C ]` drawn by the shared widget alone, with `C` disabled in `disabled` rows.
+struct SegRows {
+    values: Vec<u8>,
+    disabled: Vec<usize>,
+}
+
+fn seg_rows(values: Vec<u8>, disabled: Vec<usize>) -> Harness<'static, SegRows> {
+    Harness::builder().with_size([400.0, 300.0]).build_ui_state(
+        |ui, rows: &mut SegRows| {
+            for i in 0..rows.values.len() {
+                let mut items = vec![
+                    crate::widgets::SegItem::new(0u8, "A"),
+                    crate::widgets::SegItem::new(1u8, "B"),
+                    crate::widgets::SegItem::new(2u8, "C"),
+                ];
+                if rows.disabled.contains(&i) {
+                    items[2].disabled = Some("not here".into());
+                }
+                crate::widgets::seg(ui, &mut rows.values[i], &items);
+            }
+        },
+        SegRows { values, disabled },
+    )
+}
+
+/// The centre of the `n`-th part labelled `label` (a part of `[ a │ b ]`).
+fn part_at<S>(h: &Harness<'_, S>, label: &str, n: usize) -> egui::Pos2 {
+    h.get_all(by().label(label).role(Role::RadioButton))
+        .nth(n)
+        .unwrap_or_else(|| panic!("no part {n} labelled {label}"))
+        .rect()
+        .center()
+}
+
+/// Presses at `from`, moves the pointer to each of `through` (one frame each) and lets go at the last.
+fn paint<S>(h: &mut Harness<'_, S>, from: egui::Pos2, through: &[egui::Pos2]) {
+    h.hover_at(from);
+    h.run_steps(1);
+    h.drag_at(from);
+    h.run_steps(1);
+    for p in through {
+        h.hover_at(*p);
+        h.run_steps(1);
+    }
+    h.drop_at(*through.last().unwrap_or(&from));
+    h.run_steps(2);
+}
+
+#[test]
+fn dragging_over_choices_sets_every_row_passed() {
+    let mut h = seg_rows(vec![0; 5], vec![]);
+    h.run_steps(2);
+    // From row 1's C down to row 3's in one move: row 2 in between is set too.
+    let from = part_at(&h, "C", 1);
+    let to = part_at(&h, "C", 3);
+    paint(&mut h, from, &[to]);
+    assert_eq!(h.state().values, [0, 2, 2, 2, 0]);
+    // Up again from row 4's B, slowly over each row: the value painted is the part first pressed.
+    let rows: Vec<_> = (0..4).rev().map(|i| part_at(&h, "A", i)).collect();
+    let from = part_at(&h, "B", 4);
+    paint(&mut h, from, &rows);
+    assert_eq!(h.state().values, [1, 1, 1, 1, 1]);
+    assert!(!crate::widgets::painting(&h.ctx));
+}
+
+#[test]
+fn a_click_on_a_choice_still_sets_one_row() {
+    let mut h = seg_rows(vec![0; 3], vec![]);
+    h.run_steps(2);
+    h.get_all(by().label("B").role(Role::RadioButton))
+        .nth(1)
+        .unwrap()
+        .click();
+    h.run_steps(2);
+    assert_eq!(h.state().values, [0, 1, 0]);
+    // A press and release on the same spot is a click too.
+    let at = part_at(&h, "C", 2);
+    paint(&mut h, at, &[]);
+    assert_eq!(h.state().values, [0, 1, 2]);
+}
+
+#[test]
+fn painting_skips_a_row_where_the_choice_is_disabled() {
+    let mut h = seg_rows(vec![0; 4], vec![2]);
+    h.run_steps(2);
+    let from = part_at(&h, "C", 0);
+    let to = part_at(&h, "A", 3);
+    paint(&mut h, from, &[to]);
+    assert_eq!(h.state().values, [2, 2, 0, 2]);
+}
+
+#[test]
+fn painting_the_meshes_table_saves_once_when_let_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = dir.path().join("Avatar.blend");
+    std::fs::write(&model, b"x").unwrap();
+    let mut h = harness(app(dir.path()));
+    h.run_steps(2);
+    h.state_mut().state.create_project("Example");
+    h.run_steps(1);
+    tab(&mut h, "Avatar setup");
+    drop_files(&mut h, std::slice::from_ref(&model));
+    read_inputs(&mut h);
+    assert!(saved_config(&h).excluded_meshes.is_empty());
+
+    // Off pressed on Body and dragged down to Hair.
+    let from = part_at(&h, "Off", 0);
+    let to = part_at(&h, "Off", 1);
+    h.hover_at(from);
+    h.run_steps(1);
+    h.drag_at(from);
+    h.run_steps(1);
+    h.hover_at(to);
+    h.run_steps(2);
+    // Both are shown off while the button is held, but nothing is saved yet.
+    let open = h.state().state.project.as_ref().unwrap();
+    assert_eq!(
+        open.config.as_ref().unwrap().excluded_meshes,
+        ["Body", "Hair"]
+    );
+    assert!(saved_config(&h).excluded_meshes.is_empty());
+    h.drop_at(to);
+    h.run_steps(2);
+    assert_eq!(saved_config(&h).excluded_meshes, ["Body", "Hair"]);
+}
+
 #[test]
 fn a_broken_avatar_json_is_not_overwritten() {
     let dir = tempfile::tempdir().unwrap();
