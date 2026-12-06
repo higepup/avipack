@@ -13,6 +13,7 @@
 
 mod labels;
 mod material_preview;
+mod mesh_preview;
 mod menu_tree;
 mod physbones;
 mod resonite;
@@ -61,8 +62,8 @@ pub(super) struct Ctx<'a> {
     pub revision: u64,
     /// The project's display name.
     pub project_name: String,
-    /// The material preview's wireframes (task 049); only read for the Textures part, none while the cache has
-    /// none.
+    /// The previews' wireframes (task 049, task 062); only read for the Textures and Meshes & variants parts, none
+    /// while the cache has none.
     pub wireframe: Option<Arc<ModelWireframe>>,
     /// Whether the inputs can be read now (a "Read files again" button's state).
     pub read: crate::views::ReadFiles,
@@ -189,7 +190,7 @@ impl Ctx<'_> {
 impl View for ConfigView {
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
         // The material preview's wireframes, read only where they are shown.
-        let wireframe = if state.setup_tab == SetupTab::Textures {
+        let wireframe = if matches!(state.setup_tab, SetupTab::Textures | SetupTab::Variants) {
             state.model_wireframe()
         } else {
             None

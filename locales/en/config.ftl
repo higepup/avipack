@@ -200,6 +200,15 @@ config-preview-material = Material
 config-preview-whole = Whole avatar
 config-preview-whole-title = Preview · whole avatar
 config-preview-whole-label = Preview of the whole avatar
+# the preview on the Meshes & variants page (task 062)
+mesh-preview = Preview · { $mesh }
+mesh-preview-whole-title = Preview · { $entry }
+mesh-preview-label = Preview of { $mesh }
+mesh-preview-whole-label = Preview of { $entry } as a whole
+mesh-preview-hint = The picked mesh, with the rest of the model faint behind it. Click a mesh's name to show it here. Whole avatar shows what the Base or the variant picked on the left keeps: its meshes, with the picked one in the accent colour; the meshes it leaves out stay faint. A decimated mesh is shown with all its faces. Solid fills the faces in one colour, Texture with each material's base colour texture. Drag to turn, Shift+drag or the middle button to move, scroll to zoom, double-click to frame it again. With the keyboard: arrow keys turn, + and - zoom, Home frames it again.
+mesh-preview-mesh = Mesh
+mesh-preview-no-faces = This mesh has no faces in the preview.
+mesh-preview-not-kept = not in { $entry }
 config-texture-set-auto = As found
 config-texture-add-map = Add a map
 config-texture-browse = Browse…

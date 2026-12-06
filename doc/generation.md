@@ -185,6 +185,13 @@ without a telling name can be recognised. The geometry comes from the derive ste
   triangles) with the render UV map (the one marked for rendering, else the first; none = UV 0, 0): one vertex per
   face corner used, so UV seams stay apart. More than 60 000 triangles (`wireframe::MAX_TRIANGLES`) keeps an even
   spread of 60 000 (holes in a very dense part are accepted for a preview)
+- **meshes** (task 062, the mesh preview on the Meshes & variants page): per material also which object each
+  stretch of its edges and triangles comes from, in order (`MeshPart`: object name, where its edges and triangles
+  end after the thinning; the even spread keeps the order, so each stretch is the picks inside it). The merge renames
+  an additional model's clashing mesh names (`AdditionalModel::meshes`) as it does its materials.
+  `ModelWireframe::meshes` picks the meshes asked for out of every material. A file before version 3 has none: a
+  material then counts as on every mesh that has it in a slot (right unless meshes share it), until the next derive
+  reads the model again (`is_current`)
 - **not the export's GLB**: decided against reusing it. The GLB only exists during a build (generation removes its
   cache files), is made only for Resonite, and comes after decimation; the preview is needed right after the first
   derive. An extra Blender run just for the preview would cost seconds on every derive; writing it during derive's
@@ -192,7 +199,8 @@ without a telling name can be recognised. The geometry comes from the derive ste
 - **file**: per model input (main and each additional model), `<cache>/preview/<hash>.wire` named by its
   `inputs.json` hash (storage.md, cache), in a small binary format (`avipack_core::model::wireframe`: `AVWF`, version,
   then per material its name, positions as f32 and edges as u32 pairs; version 2 adds the surface: vertices as
-  position + UV, 5 x f32, and triangles as 3 x u32; little endian; version 1 is still read, without surfaces); not
+  position + UV, 5 x f32, and triangles as 3 x u32; version 3 adds the meshes: per part its name and where its edges
+  and triangles end, u32 each; little endian; versions 1 and 2 are still read, without what they lack); not
   in `derived.json` (a
   large model gives megabytes of numbers). Reading checks every count against the file's length and every index
   against the positions

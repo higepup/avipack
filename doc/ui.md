@@ -413,6 +413,30 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   in that order. No edges in that mode (the faces hide the model). Beside the switches: "loading the textures…", or
   how many could not be read
 
+### built (task 062): mesh preview
+- **what**: the Meshes & variants page has the Textures page's preview too (asked for after using it there: "same
+  concept"). The same box, view, column rule and look switch (`wire_view`; `config::mesh_preview`), titled
+  "Preview · <mesh>", with `[ Mesh | Whole avatar ] [ Wireframe | Solid | Texture ]` (Mesh and Wireframe at first,
+  kept while the app runs, apart from the Textures page's)
+- **where**: on a wide page the column on the right of the whole page (the Base / variants list and the picked
+  entry's settings on its left); narrower, under the meshes table of the Base or the variant
+- **which mesh**: the first, until a mesh's name in the Base's or a variant's meshes table is clicked (inverse video
+  while shown, as the Textures page's materials). The pick stays when another entry of the list is picked
+- **Mesh**: the mesh's edges in the accent colour on the faint model (Solid: its faces in the accent colour;
+  Texture: its faces with each material's base colour texture), framed on the mesh
+- **Whole avatar**: what the Base or the variant picked in the list keeps, framed on the whole model with a camera
+  of its own (kept across Base and variants, so switching between them compares them from the same angle); the
+  title reads "Preview · <Base or variant>". Kept: not Off in the Base, and in a variant Unchanged or Decimated (a
+  decimated copy stands in for its mesh, drawn with all the mesh's faces: decided, the preview shows which parts
+  are there, not their triangle count). Wireframe: the other kept meshes' edges in grey, the picked one in the
+  accent colour; Solid: their faces the same way; Texture: every kept mesh with its textures. The meshes left out
+  are only in the faint model behind, so a variant's removed parts show as ghosts
+- **note** beside the switches: "not in <variant>" when the picked mesh is removed (or Off in the Base); else the
+  textures' note in Texture
+- **data**: the meshes come out of the material preview's file (generation.md, material preview: meshes), picked
+  again only when the data revision, the mesh or the kept meshes change. "No preview yet…" with "Read files again"
+  as on the Textures page; "This mesh has no faces in the preview." for a mesh without faces
+
 ### built (task 050): additional models placed
 - **spacing**: the models in the Additional models box have half a section gap, a thin line and another half gap
   between them, and a gap before "Add models…" (they ran together with three rows each)

@@ -2912,6 +2912,66 @@ fn material_preview_shows_the_whole_avatar() {
     snapshot(&mut h, "material-preview-solid");
 }
 
+/// Task 062: the Meshes & variants page has the Textures page's preview: the picked mesh, or what the Base or a
+/// variant keeps.
+#[test]
+fn mesh_preview_shows_the_picked_mesh_and_what_a_variant_keeps() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    h.set_size(egui::vec2(1920.0, 1040.0));
+    setup(&mut h, "Meshes & variants");
+    h.run_steps(2);
+    // the first mesh at first, in a column on the right of the page
+    let view = h.get(by().label("Preview of Body")).rect();
+    let name = h.get(by().label("Body").role(Role::Label)).rect();
+    assert!(view.left() > name.right() + 300.0, "{view:?} {name:?}");
+    assert!(view.height() > 600.0, "{view:?}");
+    assert!(h.query_by_label("Preview · Body").is_some());
+    snapshot(&mut h, "mesh-preview-wide");
+
+    // a click on a mesh's name shows it
+    h.get(by().label("Hair").role(Role::Label)).click();
+    h.run_steps(2);
+    assert!(h.query_by_label("Preview of Hair").is_some());
+    assert!(h.query_by_label("Preview of Body").is_none());
+    choose(&mut h, "Solid", 0);
+    assert!(h.query_by_label("Preview of Hair").is_some());
+    assert!(h.query_by_label_contains("no faces").is_none());
+
+    // the whole avatar as the Base has it
+    choose(&mut h, "Whole avatar", 0);
+    assert!(h.query_by_label("Preview of Base as a whole").is_some());
+    assert!(h.query_by_label("Preview · Base").is_some());
+    snapshot(&mut h, "mesh-preview-base-whole");
+
+    // a variant without the hair: the preview says so, the hair stays picked
+    click(&mut h, "Add variant");
+    choose(&mut h, "Removed", 1);
+    h.run_steps(2);
+    assert!(saved_config(&h).variants[0].removed.contains("Hair"));
+    assert!(h.query_by_label("Preview of Variant as a whole").is_some());
+    assert!(h.query_by_label("not in Variant").is_some());
+    snapshot(&mut h, "mesh-preview-variant-whole");
+    // back on the mesh: the hair alone, still with the note
+    choose(&mut h, "Mesh", 0);
+    assert!(h.query_by_label("Preview of Hair").is_some());
+    assert!(h.query_by_label("not in Variant").is_some());
+    // a kept mesh has no note
+    h.get(by().label("Body").role(Role::Label)).click();
+    h.run_steps(2);
+    assert!(h.query_by_label("Preview of Body").is_some());
+    assert!(h.query_by_label("not in Variant").is_none());
+
+    // a narrow page puts it under the meshes table
+    h.set_size(egui::vec2(1100.0, 900.0));
+    h.run_steps(2);
+    let view = h.get(by().label("Preview of Body")).rect();
+    let name = h.get(by().label("Hair").role(Role::Label)).rect();
+    assert!(view.top() > name.bottom(), "{view:?} {name:?}");
+    snapshot(&mut h, "mesh-preview-narrow");
+}
+
 /// Task 054: the placement preview on the Inputs page draws the models as a wireframe, filled in one colour (the
 /// picked additional model in the accent colour), or with each material's base colour texture; the look is kept.
 #[test]
