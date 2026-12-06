@@ -62,6 +62,8 @@ enum ButtonKind {
     Primary,
     Ghost,
     Link,
+    /// `[ text ]` in the error colour: deletes something.
+    Danger,
 }
 
 fn button_impl(ui: &mut Ui, text: &str, kind: ButtonKind, enabled: bool) -> Response {
@@ -79,7 +81,7 @@ fn button_labelled(
     let p = theme::palette(ui);
     let height = row_height(ui);
     let (pre, post) = match kind {
-        ButtonKind::Bracketed | ButtonKind::Primary => ("[ ", " ]"),
+        ButtonKind::Bracketed | ButtonKind::Primary | ButtonKind::Danger => ("[ ", " ]"),
         ButtonKind::Link => ("+ ", ""),
         ButtonKind::Ghost => ("", ""),
     };
@@ -137,6 +139,12 @@ fn button_labelled(
                 };
                 (c, c)
             }
+            ButtonKind::Danger if !enabled => (p.disabled, p.disabled),
+            ButtonKind::Danger if hovered => {
+                ui.painter().rect_filled(rect, 0.0, p.error);
+                (p.on_accent, p.on_accent)
+            }
+            ButtonKind::Danger => (p.error, p.error),
         };
         let galley = ui
             .painter()
@@ -179,6 +187,11 @@ pub fn primary(ui: &mut Ui, enabled: bool, text: impl AsRef<str>) -> Response {
 /// A quiet button: plain muted text (Settings, Delete, Show).
 pub fn ghost(ui: &mut Ui, text: impl AsRef<str>) -> Response {
     button_impl(ui, text.as_ref(), ButtonKind::Ghost, ui.is_enabled())
+}
+
+/// A delete action: `[ text ]` in the error colour, filled with it on hover.
+pub fn danger(ui: &mut Ui, text: impl AsRef<str>) -> Response {
+    button_impl(ui, text.as_ref(), ButtonKind::Danger, ui.is_enabled())
 }
 
 /// An "add" action in the accent colour: `＋ text`.
@@ -1425,14 +1438,16 @@ pub fn rule(ui: &mut Ui) {
 
 // ---------------------------------------------------------------- section box
 
-/// A section: a box whose title sits in its top line (`── Title ⓘ ──────── Delete ─`), or a box with only a
-/// title row inside ([`Section::inline`]), or a plain box ([`Section::untitled`]).
+/// A section: a box whose title sits in its top line (`── Title ⓘ ──────── Delete ─`, or with a red delete button
+/// right after the ⓘ: `── Title ⓘ [ Delete ] ────`), or a box with only a title row inside ([`Section::inline`]),
+/// or a plain box ([`Section::untitled`]).
 pub struct Section {
     title: Option<WidgetText>,
     tag: Option<(String, bool)>,
     tip: Option<String>,
     note: Option<RichText>,
     action: Option<String>,
+    delete: Option<String>,
     inline: bool,
     fill_width: bool,
 }
@@ -1441,6 +1456,8 @@ pub struct Section {
 pub struct SectionResponse {
     /// The action on the right of the title line was clicked.
     pub action_clicked: bool,
+    /// The delete button after the title's ⓘ was clicked.
+    pub delete_clicked: bool,
 }
 
 impl Section {
@@ -1451,6 +1468,7 @@ impl Section {
             tip: None,
             note: None,
             action: None,
+            delete: None,
             inline: false,
             fill_width: true,
         }
@@ -1463,6 +1481,7 @@ impl Section {
             tip: None,
             note: None,
             action: None,
+            delete: None,
             inline: false,
             fill_width: true,
         }
@@ -1492,13 +1511,20 @@ impl Section {
         self
     }
 
+    /// A red `[ text ]` right after the title and its ⓘ (before the note): deletes what the box shows.
+    pub fn delete(mut self, text: impl Into<String>) -> Self {
+        self.delete = Some(text.into());
+        self
+    }
+
     /// The title row sits inside the box, followed on the same row by the content (a one-line section).
     pub fn inline(mut self) -> Self {
         self.inline = true;
         self
     }
 
-    fn header(&self, ui: &mut Ui) {
+    /// Draws the title, tag, ⓘ, delete button and note; true when the delete button was clicked.
+    fn header(&self, ui: &mut Ui) -> bool {
         if let Some(t) = &self.title {
             ui.label(t.clone().strong());
         }
@@ -1508,9 +1534,17 @@ impl Section {
         if let Some(t) = &self.tip {
             tip(ui, t.clone());
         }
+        let deleted = match &self.delete {
+            Some(d) => {
+                ui.add_space(2.0);
+                danger(ui, d).clicked()
+            }
+            None => false,
+        };
         if let Some(n) = &self.note {
             ui.label(n.clone());
         }
+        deleted
     }
 
     pub fn show(self, ui: &mut Ui, body: impl FnOnce(&mut Ui)) -> SectionResponse {
@@ -1524,6 +1558,7 @@ impl Section {
         let pad = m.section_padding as i8;
         let top = if titled { (h / 2.0) as i8 + 4 } else { pad - 2 };
         let fill = self.fill_width;
+        let mut delete_clicked = false;
         let frame = egui::Frame::NONE
             .stroke(Stroke::new(1.0, p.line))
             .inner_margin(egui::Margin {
@@ -1538,7 +1573,7 @@ impl Section {
                 }
                 if self.inline {
                     ui.horizontal(|ui| {
-                        self.header(ui);
+                        delete_clicked = self.header(ui);
                         body(ui)
                     })
                     .inner
@@ -1560,7 +1595,7 @@ impl Section {
             );
             let bg = child.painter().add(Shape::Noop);
             child.add_space(4.0);
-            self.header(&mut child);
+            delete_clicked = self.header(&mut child);
             let left = child.min_rect().expand2(vec2(4.0, 0.0));
             child.painter().set(bg, Shape::rect_filled(left, 0.0, p.bg));
             if let Some(a) = &self.action {
@@ -1576,7 +1611,10 @@ impl Section {
                 right.painter().set(bg, Shape::rect_filled(r, 0.0, p.bg));
             }
         }
-        SectionResponse { action_clicked }
+        SectionResponse {
+            action_clicked,
+            delete_clicked,
+        }
     }
 }
 
