@@ -88,6 +88,8 @@ enum Action {
     /// Shows an additional model in the placement preview.
     Pick(PathBuf),
     Derive,
+    /// Reads these inputs again on their own (task 060).
+    ReadAgain(Vec<PathBuf>),
 }
 
 impl Action {
@@ -126,13 +128,75 @@ fn icon(ui: &mut egui::Ui, p: &Palette, text: &str) {
 }
 
 /// The file's name, its full path on hover, and a note when it no longer exists.
-fn name(ui: &mut egui::Ui, state: &AppState, p: &Palette, path: &Path) {
-    ui.label(file_name(path))
+fn name(ui: &mut egui::Ui, state: &AppState, p: &Palette, path: &Path) -> egui::Response {
+    let r = ui
+        .add(egui::Label::new(file_name(path)).sense(Sense::click()))
         .on_hover_text(path.display().to_string());
+    missing(ui, state, p, path);
+    r
+}
+
+/// A note when the input no longer exists.
+fn missing(ui: &mut egui::Ui, state: &AppState, p: &Palette, path: &Path) {
     if !path.exists() {
         ui.colored_label(p.error, state.i18n.tr("inputs-missing"))
             .on_hover_text(state.i18n.tr("inputs-missing-hint"));
     }
+}
+
+/// The quiet "Read again" button of an input's row (task 060), shown once the input was read: reads `paths` again
+/// on their own, even unchanged, while the other inputs keep what was read before.
+fn read_again_button(ui: &mut egui::Ui, state: &AppState, paths: &[PathBuf]) -> bool {
+    if !state.can_read_again(paths) {
+        return false;
+    }
+    widgets::ghost(ui, state.i18n.tr("inputs-read-again"))
+        .on_hover_text(state.i18n.tr("inputs-read-again-hint"))
+        .clicked()
+}
+
+/// The right-click menu of an input's row (task 060): "Read again", greyed out until the input was read. True when
+/// picked.
+fn read_again_menu(state: &AppState, target: &egui::Response, paths: &[PathBuf]) -> bool {
+    let mut picked = false;
+    target.context_menu(|ui| {
+        let p = theme::palette(ui);
+        let first = state.i18n.tr("inputs-read-again-first");
+        let disabled = (!state.can_read_again(paths)).then_some(first.as_str());
+        let text = state.i18n.tr("inputs-read-again");
+        let hint = state.i18n.tr("inputs-read-again-hint");
+        if widgets::menu_row(ui, &p, &text, None, false, disabled)
+            .on_hover_text(hint)
+            .clicked()
+        {
+            picked = true;
+            ui.close();
+        }
+    });
+    picked
+}
+
+/// An input's row with its right-click menu (task 060). The menu's target lies under the row's own widgets (the
+/// row's place from the last frame, sensed before them), so their clicks and menus stay theirs; a right-click
+/// anywhere else on the row opens it.
+fn input_row<R>(
+    ui: &mut egui::Ui,
+    state: &AppState,
+    paths: &[PathBuf],
+    picked: &mut bool,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let id = ui.make_persistent_id(("input-row", paths.first()));
+    let last: Option<egui::Rect> = ui.data(|d| d.get_temp(id));
+    let under = last.map(|r| ui.interact(r, id, Sense::click()));
+    let inner = ui.horizontal(add);
+    ui.data_mut(|d| d.insert_temp(id, inner.response.rect));
+    if let Some(r) = under
+        && read_again_menu(state, &r, paths)
+    {
+        *picked = true;
+    }
+    inner.inner
 }
 
 /// What a texture input's menu offers: an image is a file; a `.spp` its texture sets; a folder the sets and loose
@@ -231,10 +295,15 @@ impl View for InputSection {
                         .tag(tr("inputs-required"), true)
                         .tip(tr("inputs-drop-hint"))
                         .show(ui, |ui| {
-                            ui.horizontal(|ui| match &inputs.model {
+                            let paths: Vec<PathBuf> = inputs.model.iter().cloned().collect();
+                            let mut again = false;
+                            input_row(ui, state, &paths, &mut again, |ui| match &inputs.model {
                                 Some(path) => {
                                     icon(ui, &p, "3D");
-                                    name(ui, state, &p, path);
+                                    let r = name(ui, state, &p, path);
+                                    if read_again_menu(state, &r, &paths) {
+                                        action = Some(Action::ReadAgain(paths.clone()));
+                                    }
                                     // the model alone, without the additional models merged in
                                     if let Some(model) = derived
                                         .and_then(|d| d.main_model.as_ref().or(d.model.as_ref()))
@@ -268,6 +337,9 @@ impl View for InputSection {
                                             {
                                                 action = Some(Action::Add(Role::Model, vec![p]));
                                             }
+                                            if read_again_button(ui, state, &paths) {
+                                                action = Some(Action::ReadAgain(paths.clone()));
+                                            }
                                         },
                                     );
                                 }
@@ -282,6 +354,9 @@ impl View for InputSection {
                                     }
                                 }
                             });
+                            if again {
+                                action = Some(Action::ReadAgain(paths));
+                            }
                         });
                     ui.add_space(gap);
 
@@ -338,7 +413,9 @@ impl View for InputSection {
                         .tip(tr("inputs-textures-hint"))
                         .show(ui, |ui| {
                             for path in &inputs.textures {
-                                ui.horizontal(|ui| {
+                                let paths = vec![path.clone()];
+                                let mut again = false;
+                                input_row(ui, state, &paths, &mut again, |ui| {
                                     let subject = texture_subject(derived, path);
                                     let image =
                                         avipack_core::textures::ingest::format_of(path).is_some();
@@ -392,7 +469,12 @@ impl View for InputSection {
                                                 );
                                             }
                                         }
-                                        None => name(ui, state, &p, path),
+                                        None => {
+                                            let r = name(ui, state, &p, path);
+                                            if read_again_menu(state, &r, &paths) {
+                                                action = Some(Action::ReadAgain(paths.clone()));
+                                            }
+                                        }
                                     }
                                     match texture_meta(state, derived, path) {
                                         Some(m) => {
@@ -415,9 +497,15 @@ impl View for InputSection {
                                             if widgets::close_button(ui, &remove).clicked() {
                                                 action = Some(Action::Remove(path.clone()));
                                             }
+                                            if read_again_button(ui, state, &paths) {
+                                                action = Some(Action::ReadAgain(paths.clone()));
+                                            }
                                         },
                                     );
                                 });
+                                if again {
+                                    action = Some(Action::ReadAgain(paths));
+                                }
                             }
                             ui.horizontal(|ui| {
                                 if widgets::button(ui, tr("inputs-pick-texture-files")).clicked()
@@ -432,6 +520,24 @@ impl View for InputSection {
                                 {
                                     action = Some(Action::Add(Role::Texture, vec![dir]));
                                 }
+                                // every texture input at once (task 060)
+                                if inputs.textures.len() > 1
+                                    && state.can_read_again(&inputs.textures)
+                                {
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if widgets::button(ui, tr("inputs-read-textures-again"))
+                                                .on_hover_text(tr("inputs-read-again-hint"))
+                                                .clicked()
+                                            {
+                                                action = Some(Action::ReadAgain(
+                                                    inputs.textures.clone(),
+                                                ));
+                                            }
+                                        },
+                                    );
+                                }
                             });
                         });
 
@@ -443,8 +549,13 @@ impl View for InputSection {
                             .tip(tr("inputs-unity-hint"))
                             .inline()
                             .show(ui, |ui| {
+                                let paths: Vec<PathBuf> =
+                                    inputs.unity_project.iter().cloned().collect();
                                 if let Some(path) = &inputs.unity_project {
-                                    name(ui, state, &p, path);
+                                    let r = name(ui, state, &p, path);
+                                    if read_again_menu(state, &r, &paths) {
+                                        action = Some(Action::ReadAgain(paths.clone()));
+                                    }
                                     if path.exists() && !is_unity_project(path) {
                                         ui.colored_label(p.warning, tr("inputs-unity-not-project"));
                                     }
@@ -465,6 +576,9 @@ impl View for InputSection {
                                         |ui| {
                                             if widgets::close_button(ui, &remove).clicked() {
                                                 action = Some(Action::Remove(path.clone()));
+                                            }
+                                            if read_again_button(ui, state, &paths) {
+                                                action = Some(Action::ReadAgain(paths.clone()));
                                             }
                                         },
                                     );
@@ -520,6 +634,7 @@ impl View for InputSection {
             Some(Action::Offset(p, offset)) => state.set_additional_offset(&p, offset),
             Some(Action::Pick(_)) => {}
             Some(Action::Derive) => state.start_derive(Some(ui.ctx().clone())),
+            Some(Action::ReadAgain(paths)) => state.read_again(paths, Some(ui.ctx().clone())),
             None => {}
         }
     }
@@ -554,7 +669,9 @@ fn additional_row(
             .iter()
             .find(|m| Path::new(&m.path) == add.path)
     });
-    ui.horizontal(|ui| {
+    let paths = vec![add.path.clone()];
+    let mut again = false;
+    input_row(ui, state, &paths, &mut again, |ui| {
         icon(ui, p, "3D");
         let text = RichText::new(file_name(&add.path));
         let text = if row.shown {
@@ -571,6 +688,9 @@ fn additional_row(
             ));
         if r.clicked() {
             action = Some(Action::Pick(add.path.clone()));
+        }
+        if read_again_menu(state, &r, &paths) {
+            action = Some(Action::ReadAgain(paths.clone()));
         }
         if !add.path.exists() {
             ui.colored_label(p.error, tr("inputs-missing"))
@@ -644,8 +764,14 @@ fn additional_row(
             {
                 action = Some(Action::Change(add.path.clone(), new));
             }
+            if read_again_button(ui, state, &paths) {
+                action = Some(Action::ReadAgain(paths.clone()));
+            }
         });
     });
+    if again {
+        action = Some(Action::ReadAgain(paths));
+    }
     ui.horizontal(|ui| {
         ui.add_space(theme::metrics(ui.ctx()).thumbnail_size);
         let mut mode = add.settings.mode;

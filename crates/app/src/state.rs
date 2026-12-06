@@ -930,6 +930,29 @@ impl AppState {
 
     /// Starts the derive step on a worker thread (see [`crate::derive`]).
     pub fn start_derive(&mut self, repaint: Option<egui::Context>) {
+        self.start_read(None, repaint);
+    }
+
+    /// Whether `paths` can be read again on their own (task 060): a read could start and each was read before.
+    pub fn can_read_again(&self, paths: &[PathBuf]) -> bool {
+        self.can_derive()
+            && !paths.is_empty()
+            && self.project.as_ref().is_some_and(|p| {
+                p.derived.is_some()
+                    && paths
+                        .iter()
+                        .all(|path| p.records.get(path).is_some_and(|r| !r.hash.is_empty()))
+            })
+    }
+
+    /// Reads `paths` again, even unchanged, and keeps every other input's earlier result (task 060).
+    pub fn read_again(&mut self, paths: Vec<PathBuf>, repaint: Option<egui::Context>) {
+        if self.can_read_again(&paths) {
+            self.start_read(Some(paths), repaint);
+        }
+    }
+
+    fn start_read(&mut self, only: Option<Vec<PathBuf>>, repaint: Option<egui::Context>) {
         if !self.can_derive() {
             return;
         }
@@ -947,6 +970,7 @@ impl AppState {
             ask_before_painter: self.settings.ask_before_painter,
             cache_dir: storage.project_cache_dir(open.project.id()),
             targets: open.targets(),
+            only,
         };
         let deriver = self.deriver.clone();
         self.status = None;

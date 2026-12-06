@@ -53,3 +53,4 @@ warn-additional-no-armature = { $model } has no armature, so it can't follow the
 warn-additional-bone-unknown = The bone { $bone } chosen for { $model } is not in the main armature; it is attached to { $used } instead.
 warn-additional-main-no-armature = The main model has no armature, so { $model } is added without bones.
 warn-additional-unreadable = The additional model { $file } could not be read: { $detail }
+warn-read-too = { $file } was read too: it had no earlier result to keep (not read before, its cache was cleared, or read by an earlier app version).
