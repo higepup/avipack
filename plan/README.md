@@ -78,6 +78,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 068 | [toggles tree: icons, counts, no selection arrow](068-toggle-tree-look.md) | ui | 057, 058 |
 | 069 | [toggles tree: drag and drop, right-click menu, copy / paste / duplicate, undo](069-toggle-tree-edits.md) | ui | 068 |
 | 070 | [menu colour: HEX, RGB and HSV input](070-colour-formats.md) | ui | 057 |
+| 071 | [model collections: pick which ones are read](071-model-collections.md) | blender | 005, 043, 060 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
