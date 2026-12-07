@@ -51,7 +51,8 @@ around the whole avatar. **To check**: whether the creator adds it.
 One slot per body node with `AvatarPoseNode` (`Node` = `Head`, `Hips`, `Chest`, `LeftHand`, `RightHand`,
 `LeftLowerArm`, `RightLowerArm`, `LeftFoot`, `RightFoot`, `LeftLowerLeg`, `RightLowerLeg`) and a child `Target`. The
 `Target` offset places the tracked point relative to the bone: Head `Target` (0, -0.154, -0.161) sits between the
-eyes, Hips `Target` (0, 0.101, 0), the feet (0, 0, 0.091). The `_objectSlot` / `_source` / `_position` /
+eyes, the Hips proxy at the hips bone with its `Target` on it (0, 0, 0; the creator's humanoid package), the feet
+(0, 0, 0.091). The `_objectSlot` / `_source` / `_position` /
 `_rotation` fields are filled when the avatar is equipped. The hand proxies also have `AvatarObjectComponentProxy`
 (`Target` = the hand bone).
 - the app can derive: the proxy slots at the bones' rest positions, and the Head `Target` at the view position
@@ -186,6 +187,10 @@ load or on equip:
 - **foot targets**: VRIK gives the leg's last bone the foot target's rotation. With toes, the target uses the
   creator's frame (forward, up being up: how toes rest); without toes the last bone is the foot, and the target keeps
   the foot's own rest rotation (root space). The toe frame on a foot turned the paws upside down (Dergal)
+- **knee targets**: the `KneeTarget` under each foot target sits up and in front of the foot in root space (the
+  creator's offset in its forward / up frame), whatever the target's rotation. Placed in the foot's own rest frame
+  (no toes) it lay below the floor, and with full-body tracking the knees flipped backwards as soon as a foot turned
+  (Cryoniz Keyrin, 2026-12-07)
 - set on load, not saved: `VRIKAvatar` is off while nobody wears it; `SimpleAvatarProtection.User` becomes the
   importing user (`ReassignUserOnPackageImport`)
 - **first person**: the head's `RenderTransformOverride` gets `ScaleOverride` (0, 0, 0), which scales the head bone

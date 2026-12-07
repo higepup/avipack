@@ -631,14 +631,20 @@ impl<'a> Writer<'a> {
             );
             let leg = self.rig.limb_pos(side, Limb::UpperLeg).unwrap();
             let k = (distance(leg, foot) / REF_LEG_LENGTH).max(0.05);
+            // the knee target is up and in front of the foot (the creator's frame), whatever the target's rotation:
+            // in the foot's own rest frame (no toes) it lay below the floor and the knees flipped as soon as a
+            // tracked foot turned (live test, Cryoniz Keyrin)
             let target_pose = self.rig.pose(target);
             let knee = self.child_at(
                 target,
                 "KneeTarget",
-                target_pose.then(Pose {
-                    position: scale(KNEE_TARGET, k),
-                    rotation: IDENTITY,
-                }),
+                Pose {
+                    position: math::add(
+                        target_pose.position,
+                        rotate(foot_frame, scale(KNEE_TARGET, k)),
+                    ),
+                    rotation: target_pose.rotation,
+                },
             );
             knee_targets.push(knee);
         }

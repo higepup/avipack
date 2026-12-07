@@ -14,7 +14,7 @@ use avipack_core::config::{
     ToggleAction, Variant, Viseme,
 };
 use avipack_core::derived::{Armature, Bone, DerivedData, Mesh, ModelData, ModelKind};
-use avipack_core::resonite::avatar::math::{Pose, Q};
+use avipack_core::resonite::avatar::math::{Pose, Q, rotate};
 use avipack_core::resonite::package::RecordInfo;
 use avipack_core::resonite::{self as writer, glb};
 use avipack_core::textures::repack::Repack;
@@ -745,6 +745,13 @@ fn setup_matches_the_creators() {
     }
     let hips = |item: &Item| floats(item.slot("Hips Proxy").at("Position"));
     assert!(close(&hips(&ours), &hips(&theirs), 1e-3));
+    let hips_target = |item: &Item| {
+        let t = item.slot("Hips Proxy").at("Children").arr()[0].clone();
+        (floats(t.at("Position")), floats(t.at("Rotation")))
+    };
+    let (ht, tt) = (hips_target(&ours), hips_target(&theirs));
+    assert!(close(&ht.0, &tt.0, 1e-3), "hips target {ht:?} vs {tt:?}");
+    assert!(angle(&ht.1, &tt.1) < 0.1, "hips target {ht:?} vs {tt:?}");
 
     // first person: the head's override hides the meshes on the head
     let head = |item: &Item| item.slot("Head").clone();
@@ -1025,6 +1032,15 @@ fn vrik_lists_keep_a_place_for_missing_toes() {
         assert!(
             off < 0.1,
             "{side} foot target {off} degrees off the foot's rest rotation"
+        );
+        // the knee target is still up and in front of the foot (avatar space), not in the foot's frame: there it
+        // lay below the floor and the knees flipped when a tracked foot turned (live test, Cryoniz Keyrin)
+        let knee = floats(target.at("Children").arr()[0].at("Position"));
+        let r = q(&floats(target.at("Rotation")));
+        let k = rotate(r, [knee[0], knee[1], knee[2]]);
+        assert!(
+            k[0].abs() < 0.01 && k[1] > 0.5 && k[2] > 0.4,
+            "{side} knee target {k:?} (avatar space)"
         );
     }
 }
