@@ -229,7 +229,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   Detect also puts the chain's origin back. Colliders are edited in the same list (name, bone, shape, size,
   offset as X / Y / Z sliders)
 - **textures**: a material's "Chosen" starts from the set that was found; "Single maps (n)…" opens its maps editor in
-  the table. Unused files are the loose texture files no material uses (with "Use for…" when their role is known).
+  the table. Unused files are the loose texture files no material uses (with "Use for…" when their role is known),
+  in a box that opens with its `▸` (task 073).
   VRChat max size: 512 / 1024 / 2048 / 4096 as joined choices plus a dropdown with every Unity size
 
 ### built (task 042): textures by right-click
@@ -677,9 +678,21 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   PhysBones: chains that only move Off meshes are left out (move buttons pass over them). Textures and the Resonite
   part's shaders: materials only Off meshes use are left out. A variant's toggle start states: toggles only on Off
   meshes are left out, their start states kept (not listed as gone)
-- each of these parts says how many entries it hides ("2 entries hidden: they only belong to meshes that are Off in
-  Meshes & variants", the hover says the settings are kept). The "no longer in the model" lists are unchanged: they
-  check against the whole model, so hidden entries are never offered for removal
+- each of these parts says how many entries it hides ("2 entries hidden ⓘ" since task 073; the ⓘ and the note's
+  hover say they only belong to meshes that are Off and that the settings are kept). The "no longer in the model"
+  lists are unchanged: they check against the whole model, so hidden entries are never offered for removal
 - the messages drawer leaves out warnings about an Off mesh, its shape keys or a material only Off meshes use;
   Validation counts only the chains and toggles that are built
+
+### built (task 073): short hidden note, unused files box, no stale materials
+- the note of hidden entries (`Ctx::hidden_note`) is short, "51 entries hidden", followed by an ⓘ ([`widgets::tip`]);
+  the reason (only meshes that are Off use them, their settings are kept) is the ⓘ's hover and the note's
+- Textures, **Unused files**: a [`Section::collapsible`] box, closed by default (a one-line box: `▸ Unused files ⓘ 3`);
+  the count of unused files is in the warning colour. Closed, its rows (thumbnails, names, "Use for…") are not drawn
+  at all, so a project with many loose files costs nothing until it is opened. Open or closed is kept for the
+  session (`textures::State`), not saved
+- Textures and the Resonite part no longer list "These materials are set up but no longer in the model". The
+  settings of such a material (its texture choice, its Resonite shader) stay in `avatar.json` and are used again
+  when the material comes back in the model. The other "no longer in the model" lists (meshes, shape keys, first
+  person) stay
 

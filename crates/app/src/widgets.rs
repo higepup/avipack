@@ -7,7 +7,7 @@
 //!   Resonite switch)
 //! - [`Dropdown`]: `[ name ▾ ]` with a boxed menu, optional search, groups, notes and greyed items
 //! - [`slider`]: a square slider with a plain fill; drag to change, click to type (keeps its size while typed in)
-//! - [`Section`]: a box with its title set into the top line
+//! - [`Section`]: a box with its title set into the top line, optionally collapsible (`▸` / `▾`)
 //! - [`tip`] (ⓘ with the text on hover), [`tag`], [`badge`], [`chip`] (● / ○), [`list_item`] (its layout:
 //!   [`list_row_layout`]), [`icon_button`] (`[ ▴ ]`), [`text_field`]
 //! - [`filter_chip`] (a coloured dot and a count that switch a kind of message on and off), [`chevron`] (`▸` / `▾`)
@@ -1445,7 +1445,8 @@ pub fn rule(ui: &mut Ui) {
 
 /// A section: a box whose title sits in its top line (`── Title ⓘ ──────── Delete ─`, or with a red delete button
 /// right after the ⓘ: `── Title ⓘ [ Delete ] ────`), or a box with only a title row inside ([`Section::inline`]),
-/// or a plain box ([`Section::untitled`]).
+/// or a plain box ([`Section::untitled`]). A [`Section::collapsible`] one has a `▸` / `▾` before its title and,
+/// closed, is a one-line box whose body is not drawn.
 pub struct Section {
     title: Option<WidgetText>,
     tag: Option<(String, bool)>,
@@ -1453,6 +1454,8 @@ pub struct Section {
     note: Option<RichText>,
     action: Option<String>,
     delete: Option<String>,
+    /// Open or not, and the chevron's label.
+    collapsible: Option<(bool, String)>,
     inline: bool,
     fill_width: bool,
 }
@@ -1463,6 +1466,8 @@ pub struct SectionResponse {
     pub action_clicked: bool,
     /// The delete button after the title's ⓘ was clicked.
     pub delete_clicked: bool,
+    /// The `▸` / `▾` of a [`Section::collapsible`] was clicked.
+    pub toggled: bool,
 }
 
 impl Section {
@@ -1474,6 +1479,7 @@ impl Section {
             note: None,
             action: None,
             delete: None,
+            collapsible: None,
             inline: false,
             fill_width: true,
         }
@@ -1487,6 +1493,7 @@ impl Section {
             note: None,
             action: None,
             delete: None,
+            collapsible: None,
             inline: false,
             fill_width: true,
         }
@@ -1522,14 +1529,29 @@ impl Section {
         self
     }
 
+    /// A `▸` / `▾` (reported as a button labelled `label`) before the title opens and closes the box; closed, it
+    /// is a one-line box with only its title row, and the body is not drawn.
+    pub fn collapsible(mut self, open: bool, label: impl Into<String>) -> Self {
+        self.collapsible = Some((open, label.into()));
+        if !open {
+            self.inline = true;
+        }
+        self
+    }
+
     /// The title row sits inside the box, followed on the same row by the content (a one-line section).
     pub fn inline(mut self) -> Self {
         self.inline = true;
         self
     }
 
-    /// Draws the title, tag, ⓘ, delete button and note; true when the delete button was clicked.
-    fn header(&self, ui: &mut Ui) -> bool {
+    /// Draws the chevron, title, tag, ⓘ, delete button and note; whether the delete button and the chevron were
+    /// clicked.
+    fn header(&self, ui: &mut Ui) -> (bool, bool) {
+        let toggled = match &self.collapsible {
+            Some((open, label)) => chevron(ui, *open, label).clicked(),
+            None => false,
+        };
         if let Some(t) = &self.title {
             ui.label(t.clone().strong());
         }
@@ -1549,7 +1571,7 @@ impl Section {
         if let Some(n) = &self.note {
             ui.label(n.clone());
         }
-        deleted
+        (deleted, toggled)
     }
 
     pub fn show(self, ui: &mut Ui, body: impl FnOnce(&mut Ui)) -> SectionResponse {
@@ -1564,6 +1586,8 @@ impl Section {
         let top = if titled { (h / 2.0) as i8 + 4 } else { pad - 2 };
         let fill = self.fill_width;
         let mut delete_clicked = false;
+        let mut toggled = false;
+        let closed = matches!(self.collapsible, Some((false, _)));
         let frame = egui::Frame::NONE
             .stroke(Stroke::new(1.0, p.line))
             .inner_margin(egui::Margin {
@@ -1578,8 +1602,10 @@ impl Section {
                 }
                 if self.inline {
                     ui.horizontal(|ui| {
-                        delete_clicked = self.header(ui);
-                        body(ui)
+                        (delete_clicked, toggled) = self.header(ui);
+                        if !closed {
+                            body(ui)
+                        }
                     })
                     .inner
                 } else {
@@ -1600,7 +1626,7 @@ impl Section {
             );
             let bg = child.painter().add(Shape::Noop);
             child.add_space(4.0);
-            delete_clicked = self.header(&mut child);
+            (delete_clicked, toggled) = self.header(&mut child);
             let left = child.min_rect().expand2(vec2(4.0, 0.0));
             child.painter().set(bg, Shape::rect_filled(left, 0.0, p.bg));
             if let Some(a) = &self.action {
@@ -1619,6 +1645,7 @@ impl Section {
         SectionResponse {
             action_clicked,
             delete_clicked,
+            toggled,
         }
     }
 }
