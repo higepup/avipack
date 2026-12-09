@@ -189,6 +189,7 @@ fn guess(armature: &Armature) -> Vec<PhysBoneChain> {
             origin: ChainOrigin::Guessed,
             settings: preset(kind),
             colliders: Vec::new(),
+            resonite_per_child: false,
         });
     }
     chains

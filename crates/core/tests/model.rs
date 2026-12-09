@@ -113,6 +113,7 @@ fn full_config() -> AvatarConfig {
                     ..Default::default()
                 },
                 colliders: vec!["Leg_L".into()],
+                resonite_per_child: false,
             }],
             colliders: vec![
                 PhysBoneCollider {

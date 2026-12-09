@@ -436,6 +436,7 @@ fn a_quest_variant_is_ranked_for_mobile() {
         origin: Default::default(),
         settings: Default::default(),
         colliders: vec![],
+        resonite_per_child: false,
     });
     let quest = Variant {
         name: "Quest".to_owned(),

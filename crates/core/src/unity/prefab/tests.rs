@@ -250,6 +250,7 @@ fn config() -> AvatarConfig {
                         ..Default::default()
                     },
                     colliders: vec!["Hips".into(), "Leg".into()],
+                    resonite_per_child: false,
                 },
                 PhysBoneChain {
                     root_bone: "Breast".into(),
@@ -258,6 +259,7 @@ fn config() -> AvatarConfig {
                     origin: Default::default(),
                     settings: Default::default(),
                     colliders: vec![],
+                    resonite_per_child: false,
                 },
             ],
             colliders: vec![
@@ -929,6 +931,20 @@ fn the_list_order_changes_nothing() {
     assert_eq!(
         make(&derived(), &c).prefabs,
         make(&derived(), &moved).prefabs
+    );
+}
+
+/// "Resonite: one chain per child" is Resonite only (doc/mapping.md, physbones): the PhysBones don't change.
+#[test]
+fn the_resonite_per_child_flag_changes_nothing() {
+    let c = config();
+    let mut split = c.clone();
+    for chain in &mut split.physbones.chains {
+        chain.resonite_per_child = true;
+    }
+    assert_eq!(
+        make(&derived(), &c).prefabs,
+        make(&derived(), &split).prefabs
     );
 }
 

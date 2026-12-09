@@ -530,6 +530,10 @@
           "$ref": "#/$defs/ChainOrigin",
           "default": "user"
         },
+        "resonitePerChild": {
+          "description": "Resonite only: one dynamic bone chain on each child of the root (ignored ones left out) instead of one on\nthe root; VRChat keeps one PhysBone on the root (doc/mapping.md, physbones).",
+          "type": "boolean"
+        },
         "rootBone": {
           "description": "Root bone; the chain is the root and its children.",
           "type": "string"
