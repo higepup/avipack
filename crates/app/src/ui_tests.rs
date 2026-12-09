@@ -2720,6 +2720,7 @@ fn texture_thumbnails_preview_on_hover_and_open_the_lightbox() {
     let (mut h, paths) = textures_project(dir.path());
     setup(&mut h, "Textures");
     let unused = paths[4].clone(); // body_2D_View.png, under Unused files
+    click(&mut h, "Show the unused files");
     let thumb = || by().label(unused.as_str()).role(Role::Image);
     step_until(&mut h, "thumbnail loaded", |h| h.query(thumb()).is_some());
     let preview = "Preview of body_2D_View.png";
