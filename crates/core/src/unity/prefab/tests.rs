@@ -146,6 +146,7 @@ fn config() -> AvatarConfig {
         .iter()
         .zip(VISEMES)
         .map(|(v, k)| ShapeKeyConfig {
+            default_value: 0.0,
             mesh: "Body".into(),
             key: k.into(),
             purpose: ShapeKeyPurpose::Viseme { viseme: *v },
@@ -153,6 +154,7 @@ fn config() -> AvatarConfig {
         .collect();
     shape_keys.extend([
         ShapeKeyConfig {
+            default_value: 0.0,
             mesh: "Body".into(),
             key: "Blink".into(),
             purpose: ShapeKeyPurpose::Eyelid {
@@ -160,6 +162,7 @@ fn config() -> AvatarConfig {
             },
         },
         ShapeKeyConfig {
+            default_value: 0.0,
             mesh: "Body".into(),
             key: "Cheeks".into(),
             purpose: ShapeKeyPurpose::Slider(Slider {
@@ -168,6 +171,7 @@ fn config() -> AvatarConfig {
             }),
         },
         ShapeKeyConfig {
+            default_value: 0.0,
             mesh: "Body".into(),
             key: "Sock_off".into(),
             purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
@@ -569,6 +573,29 @@ fn the_base_holds_the_rest_state() {
     // the clone is off; its weights follow its source only in a variant that shows it in its place
     let light = fbx("SkinnedMeshRenderer", "Body_Light");
     assert!(!mods.contains_key(&(light, "m_BlendShapeWeights.Array.data[18]".into())));
+}
+
+/// Task 075: a shape key's default value is its rest weight; a slider driving the key overrides it.
+#[test]
+fn shape_key_default_values_set_the_rest_weight() {
+    let mut c = config();
+    for k in &mut c.shape_keys {
+        match k.key.as_str() {
+            "Blink" => k.default_value = 0.4,
+            "Cheeks" => k.default_value = 0.9,
+            _ => {}
+        }
+    }
+    let m = make(&derived(), &c);
+    let mods = modifications(&parse(&m.prefabs.base.yaml));
+    let body = crate::unity::fileid::model_file_id("SkinnedMeshRenderer", "Body", 0);
+    let weight = |i: usize| {
+        mods[&(body, format!("m_BlendShapeWeights.Array.data[{i}]"))]
+            .0
+            .clone()
+    };
+    assert_eq!(weight(15), "40"); // Blink
+    assert_eq!(weight(17), "0"); // Cheeks: its slider decides
 }
 
 #[test]

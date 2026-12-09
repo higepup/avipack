@@ -1,5 +1,6 @@
 //! Shape key purposes (doc/config.md, shape keys), as one table grouped by mesh and Blender section: key, purpose
-//! (with the viseme / eyelid, used by both platforms), the platforms it is made for, then a column per platform
+//! (with the viseme / eyelid, used by both platforms), the platforms it is made for, the value it loads at (task
+//! 075, both platforms), then a column per platform
 //! with what only that platform uses (doc/ui.md, design: VRChat saved, hide faces; Resonite slider step and face
 //! tracking expression). Below the table the label, menu and values of the toggle or slider picked in it.
 
@@ -173,6 +174,10 @@ impl State {
                     c.label(ui, "config-shape-key");
                     c.label(ui, "config-purpose");
                     c.label(ui, "config-built-for");
+                    ui.horizontal(|ui| {
+                        c.label(ui, "config-key-value");
+                        widgets::tip(ui, c.tr("config-key-value-hint"));
+                    });
                     if c.unity() {
                         widgets::heading(ui, c.tr("platform-unity"));
                     }
@@ -430,6 +435,24 @@ impl State {
             }
         });
 
+        // Value (task 075): the weight the key loads at, on both platforms. A key that is a toggle or slider
+        // itself gets its value from that instead.
+        let old_value = at.map_or(0.0, |i| config.shape_keys[i].default_value);
+        let mut value = old_value;
+        let own = matches!(
+            purpose,
+            ShapeKeyPurpose::Toggle(_) | ShapeKeyPurpose::Slider(_)
+        );
+        ui.push_id((mesh, key, "value"), |ui| {
+            ui.add_enabled_ui(!own, |ui| {
+                widgets::Slider::new(&mut value, 0.0..=1.0)
+                    .width(64.0)
+                    .show(ui)
+                    .on_hover_text(c.tr("config-key-value-hint"))
+                    .on_disabled_hover_text(c.tr("config-key-value-own-hint"));
+            });
+        });
+
         // VRChat column.
         if c.unity() {
             ui.push_id((mesh, key, "unity"), |ui| {
@@ -477,15 +500,19 @@ impl State {
             });
         }
 
-        if purpose != before {
+        if purpose != before || value != old_value {
             match at {
-                Some(i) => config.shape_keys[i].purpose = purpose,
+                Some(i) => {
+                    config.shape_keys[i].purpose = purpose;
+                    config.shape_keys[i].default_value = value;
+                }
                 None => {
                     index.insert((mesh.to_owned(), key.to_owned()), config.shape_keys.len());
                     config.shape_keys.push(ShapeKeyConfig {
                         mesh: mesh.to_owned(),
                         key: key.to_owned(),
                         purpose,
+                        default_value: value,
                     });
                 }
             }

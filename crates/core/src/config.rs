@@ -429,6 +429,17 @@ pub struct ShapeKeyConfig {
     pub key: String,
     /// What the key is used for.
     pub purpose: ShapeKeyPurpose,
+    /// The weight the key has when the avatar loads (0 to 1), set on the mesh in both outputs (Resonite's
+    /// SkinnedMeshRenderer, Unity's prefab). A toggle or slider that drives the key overrides it. Left out of
+    /// the file when 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub default_value: f32,
+}
+
+/// For `skip_serializing_if`: a value that is 0.
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
 }
 
 /// What a shape key is used for.
@@ -1211,6 +1222,26 @@ mod tests {
         c.list_order.chains = vec![1, 0];
         let json = c.to_json();
         assert!(json.contains("listOrder"));
+        assert_eq!(AvatarConfig::from_json(&json).unwrap(), c);
+    }
+
+    #[test]
+    fn a_shape_key_default_value_is_left_out_when_0() {
+        let mut c = AvatarConfig::default();
+        c.shape_keys.push(ShapeKeyConfig {
+            mesh: "Body".into(),
+            key: "Smile".into(),
+            purpose: ShapeKeyPurpose::Unassigned,
+            default_value: 0.0,
+        });
+        assert!(!c.to_json().contains("defaultValue"));
+        // A key from before the default value loads at 0.
+        let old = r#"{"formatVersion": 1, "shapeKeys": [
+            {"mesh": "Body", "key": "Smile", "purpose": {"type": "unassigned"}}]}"#;
+        assert_eq!(AvatarConfig::from_json(old).unwrap(), c);
+        c.shape_keys[0].default_value = 0.5;
+        let json = c.to_json();
+        assert!(json.contains("\"defaultValue\": 0.5"));
         assert_eq!(AvatarConfig::from_json(&json).unwrap(), c);
     }
 }

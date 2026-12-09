@@ -21,11 +21,13 @@ fn full_config() -> AvatarConfig {
         excluded_meshes: vec!["Helper".into()],
         shape_keys: vec![
             ShapeKeyConfig {
+                default_value: 0.0,
                 mesh: "Body".into(),
                 key: "vrc.v_aa".into(),
                 purpose: ShapeKeyPurpose::Viseme { viseme: Viseme::Aa },
             },
             ShapeKeyConfig {
+                default_value: 0.0,
                 mesh: "Body".into(),
                 key: "vrc.blink_left".into(),
                 purpose: ShapeKeyPurpose::Eyelid {
@@ -33,6 +35,7 @@ fn full_config() -> AvatarConfig {
                 },
             },
             ShapeKeyConfig {
+                default_value: 0.0,
                 mesh: "Body".into(),
                 key: "Jacket_off".into(),
                 purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
@@ -45,6 +48,7 @@ fn full_config() -> AvatarConfig {
                 }),
             },
             ShapeKeyConfig {
+                default_value: 0.0,
                 mesh: "Body".into(),
                 key: "Chest".into(),
                 purpose: ShapeKeyPurpose::Slider(Slider {
@@ -55,6 +59,7 @@ fn full_config() -> AvatarConfig {
                 }),
             },
             ShapeKeyConfig {
+                default_value: 0.0,
                 mesh: "Body".into(),
                 key: "Unused".into(),
                 purpose: ShapeKeyPurpose::Ignored,

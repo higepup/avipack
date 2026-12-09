@@ -186,7 +186,8 @@ write, like the app will).
   `<avatar>-<variant>.resonitepackage` (root slot and record named `<avatar> (<variant>)`); nothing when Resonite is
   not a target. A variant's package leaves out every mesh and clone `AvatarConfig::removed_for` lists (its own
   removals and meshes a left-out toggle hides at start); a clone's slot is active when `clone_shown`; shape keys a
-  left-out toggle bakes are the renderer's start `BlendShapeWeights`
+  left-out toggle bakes, and keys with a `defaultValue` no built toggle or slider drives (task 075), are the
+  renderer's start `BlendShapeWeights`; every other element is 0
 - **hierarchy**, as in the reference: root > `Assets` > `Textures` (one slot per `StaticTexture2D`), `Materials`
   (one slot per glTF material, see components below; a submesh without material uses `Default`, a white
   `PBS_Metallic`); root > `Model` > the armature node (the joints' ancestors and the joints, local rest TRS) and one slot
