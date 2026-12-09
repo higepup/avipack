@@ -1,5 +1,5 @@
 # 076 PhysBones: one Resonite dynamic bone chain per child
-status: todo
+status: done
 depends: 023, 034
 
 ## goal

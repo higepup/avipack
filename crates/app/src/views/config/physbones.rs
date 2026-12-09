@@ -252,6 +252,7 @@ impl State {
                 origin: ChainOrigin::User,
                 settings: rules::preset(ChainKind::Other),
                 colliders: Vec::new(),
+                resonite_per_child: false,
             });
             self.picked = Picked::Chain(pb.chains.len() - 1);
         }
@@ -437,6 +438,19 @@ impl State {
                             widgets::tip(ui, c.tr("config-chain-detect-hint"));
                         });
                         ui.end_row();
+                        // Resonite only: one dynamic bone chain per child of the root (VRChat unchanged).
+                        if c.resonite() {
+                            c.label(ui, "config-chain-resonite");
+                            ui.horizontal(|ui| {
+                                widgets::checkbox(
+                                    ui,
+                                    &mut chain.resonite_per_child,
+                                    c.tr("config-chain-per-child"),
+                                );
+                                widgets::tip(ui, c.tr("config-chain-per-child-hint"));
+                            });
+                            ui.end_row();
+                        }
                     });
             })
             .action_clicked;

@@ -25,7 +25,7 @@ place (shown at start, driven by the source's toggles). Toggles that only act on
 menu. Rules: config.md (variants).
 
 ## physbones -> resonite dynamic bones
-One VRChat PhysBone (one chain root) becomes one `DynamicBoneChain` on the same root bone, with `Bones` filled in chain order (ignored bones left out). Resonite scales differ from PhysBone's 0-1 values; defaults are shown so the formulas land near them for mid values.
+One VRChat PhysBone (one chain root) becomes one `DynamicBoneChain` on the same root bone (or one per child, below), with `Bones` filled in chain order (ignored bones left out). Resonite scales differ from PhysBone's 0-1 values; defaults are shown so the formulas land near them for mid values.
 
 | PhysBone (Simplified integration) | DynamicBoneChain field (Resonite default) | Formula / note |
 | --- | --- | --- |
@@ -58,6 +58,14 @@ Built (task 023, `avipack_core::resonite::bones`; starting values, to tune in Re
   in the bone slot's local axes as given; whether those match Unity's bone axes is to check). Capsule: spheres of
   the capsule's radius along its Y axis, from end cap centre to end cap centre (`height` counts the caps), at most
   one radius apart. Plane: left out (`warn-resonite-collider-plane`); an unknown collider or bone: warnings
+- one chain per child (task 076, `resonitePerChild` on the chain, off by default): instead of one chain on the root,
+  each child bone of the root that is not ignored is the root of its own chain, with the chain's settings, ignored
+  bones and colliders (`bones::chain_roots`): root Front with children Hair, Hair.004, ... gives a chain on Hair, one
+  on Hair.004, and so on, none on Front; each child stays put and the bones below it swing. Several small chains
+  are cheaper in Resonite than one big one. A child with no bones below it follows the lone-root rule above (its
+  chain sits on Front with the child as its only bone, so it still swings); a root with no child left (all ignored,
+  or none) keeps its one chain. VRChat is unchanged: one PhysBone on the root. The Resonite results list the split
+  chains
 
 ## toggles
 Toggles and sliders excluded for a platform (doc/config.md, excluding toggles) are not converted: only their start state is baked in.

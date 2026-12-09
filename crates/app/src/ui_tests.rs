@@ -1767,6 +1767,7 @@ fn physbones_project(dir: &Path) -> Harness<'static, AvipackApp> {
             origin: ChainOrigin::User,
             settings: Default::default(),
             colliders: Vec::new(),
+            resonite_per_child: false,
         })
         .collect();
     cfg.physbones.colliders = ["Hips", "Upper leg"]
@@ -1811,6 +1812,39 @@ fn row_shows_whole_name(h: &Harness<'_, AvipackApp>, label: &str) -> f64 {
         assert!(pos.x + g.size().x <= rect.width() as f32);
     }
     rect.y0
+}
+
+/// "One chain per child" (Resonite) shows for a Resonite target and sets the flag; a Unity-only project has none.
+#[test]
+fn a_chain_can_split_per_child_for_resonite() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = physbones_project(dir.path());
+    setup(&mut h, "PhysBones");
+    click(&mut h, "Hair_Head");
+    assert_eq!(checkboxes(&h, "One chain per child"), 1);
+    checkbox_nth(&mut h, "One chain per child", 0);
+    let cfg = saved_config(&h);
+    let chain = cfg
+        .physbones
+        .chains
+        .iter()
+        .find(|c| c.root_bone == "Hair_Head")
+        .unwrap();
+    assert!(chain.resonite_per_child);
+    assert!(
+        cfg.physbones
+            .chains
+            .iter()
+            .filter(|c| c.root_bone != "Hair_Head")
+            .all(|c| !c.resonite_per_child)
+    );
+    // Unity only: no checkbox (the flag stays in the file, Unity ignores it).
+    let mut unity = cfg.clone();
+    unity.targets = Targets::only(Platform::Unity);
+    h.state_mut().state.set_config(unity);
+    h.run_steps(2);
+    assert_eq!(checkboxes(&h, "One chain per child"), 0);
+    assert!(h.query_by_label("Pull").is_some(), "the chain still shows");
 }
 
 #[test]

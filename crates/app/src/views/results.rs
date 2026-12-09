@@ -139,6 +139,22 @@ fn menu(t: &ToggleRef<'_>, derived: &DerivedData) -> String {
         .unwrap_or_default()
 }
 
+/// The bones whose parent is `bone`, in armature order.
+fn child_bones(derived: &DerivedData, bone: &str) -> Vec<String> {
+    derived
+        .model
+        .as_ref()
+        .and_then(|m| m.armature.as_ref())
+        .map(|a| {
+            a.bones
+                .iter()
+                .filter(|b| b.parent.as_deref() == Some(bone))
+                .map(|b| b.name.clone())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// The bones below `root` (itself included) that a chain moves: ignored bones and what is below them left out.
 fn chain_bones(derived: &DerivedData, root: &str, ignored: &[String]) -> usize {
     let Some(arm) = derived.model.as_ref().and_then(|m| m.armature.as_ref()) else {
@@ -210,10 +226,15 @@ impl Details {
             d.chains = config
                 .built_chains(derived)
                 .into_iter()
-                .map(|c| {
-                    let n = chain_bones(derived, &c.root_bone, &c.ignored_bones);
-                    // the root stays put, the bones below it swing (a lone root swings itself)
-                    (c.root_bone.clone(), n.saturating_sub(1).max(n.min(1)))
+                .flat_map(|c| {
+                    // one chain per child of the root when the chain asks for it (task 076)
+                    avipack_core::resonite::bones::chain_roots(c, |b| child_bones(derived, b))
+                        .into_iter()
+                        .map(|root| {
+                            let n = chain_bones(derived, &root, &c.ignored_bones);
+                            // the root stays put, the bones below it swing (a lone root swings itself)
+                            (root, n.saturating_sub(1).max(n.min(1)))
+                        })
                 })
                 .collect();
             let in_use = config.materials_in_use(model);

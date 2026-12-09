@@ -527,6 +527,7 @@ fn prefab_config(config: &mut AvatarConfig, with_quest: bool) {
             ..Default::default()
         },
         colliders: vec!["Hips".into()],
+        resonite_per_child: false,
     }];
     config.physbones.colliders = vec![PhysBoneCollider {
         name: "Hips".into(),

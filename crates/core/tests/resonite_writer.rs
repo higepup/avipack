@@ -883,6 +883,7 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
         origin: Default::default(),
         settings: Default::default(),
         colliders: colliders.iter().map(|c| (*c).to_owned()).collect(),
+        resonite_per_child: false,
     };
     config.physbones.chains = vec![
         chain("Hips", &["Ball", "Pill", "Floor"]),
