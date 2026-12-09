@@ -186,16 +186,16 @@ impl Ctx<'_> {
     }
 
     /// A texture thumbnail (see [`crate::thumbnails`]) that senses clicks (focusable), for a texture menu
-    /// ([`texture_menu::attach`]).
+    /// ([`texture_menu::attach`]) on a right-click; a left-click opens it large in the lightbox (task 074).
     pub fn thumbnail_target(&self, ui: &mut egui::Ui, path: &str) -> egui::Response {
-        crate::thumbnails::show_sense(
+        crate::thumbnails::show_target(
             ui,
             self.thumbs,
             std::path::Path::new(path),
             self.metrics.thumbnail_size,
             &self.palette,
             self.i18n,
-            egui::Sense::click(),
+            || texture_role_label(self.i18n, self.derived, path),
         )
     }
 
@@ -301,6 +301,29 @@ impl View for ConfigView {
             state.start_derive(Some(ui.ctx().clone()));
         }
     }
+}
+
+/// The translated role the derived data gives the texture file `path` (in a texture set or as a loose file), for
+/// the lightbox.
+pub(super) fn texture_role_label(
+    i18n: &Localizer,
+    derived: Option<&DerivedData>,
+    path: &str,
+) -> Option<String> {
+    let d = derived?;
+    let role = d
+        .texture_sets
+        .iter()
+        .flat_map(|s| s.maps.iter())
+        .find(|m| m.image.path == path)
+        .and_then(|m| m.role)
+        .or_else(|| {
+            d.texture_files
+                .iter()
+                .find(|f| f.image.path == path)
+                .and_then(|f| f.role)
+        })?;
+    Some(i18n.tr(textures::role_key(role)))
 }
 
 /// The texture menu ([`texture_menu`]) on a target outside the Avatar setup (the Inputs tab's texture inputs). Picks

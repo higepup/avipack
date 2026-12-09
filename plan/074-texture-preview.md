@@ -1,5 +1,5 @@
 # 074 texture 2D preview: lightbox on click, larger preview on hover
-status: todo
+status: done
 depends: 051
 
 ## goal
