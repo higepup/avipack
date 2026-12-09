@@ -80,6 +80,9 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 070 | [menu colour: HEX, RGB and HSV input](070-colour-formats.md) | ui | 057 |
 | 071 | [model collections: pick which ones are read](071-model-collections.md) | blender | 005, 043, 060 |
 | 072 | [meshes that are Off hide their setup, keep it](072-off-meshes-hide-setup.md) | ui | 025, 034, 043, 057 |
+| 073 | [hidden-entries note, unused files dropdown, no stale materials](073-hidden-note-unused-files.md) | ui | 072 |
+| 074 | [texture 2D preview: lightbox on click, preview on hover](074-texture-preview.md) | ui | 051 |
+| 075 | [shape keys: a default value](075-shape-key-default-value.md) | rules | 014, 023 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
