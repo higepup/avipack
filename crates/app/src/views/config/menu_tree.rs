@@ -823,6 +823,7 @@ mod tests {
 
     fn key_toggle(key: &str, menu: &str) -> ShapeKeyConfig {
         ShapeKeyConfig {
+            default_value: 0.0,
             mesh: "Body".into(),
             key: key.into(),
             purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
@@ -849,6 +850,7 @@ mod tests {
             shape_keys: vec![
                 key_toggle("Jacket_off", ""),
                 ShapeKeyConfig {
+                    default_value: 0.0,
                     mesh: "Body".into(),
                     key: "Smile".into(),
                     purpose: ShapeKeyPurpose::Slider(Slider {

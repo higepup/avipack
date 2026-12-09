@@ -1459,6 +1459,39 @@ fn a_unity_only_project_hides_resonite() {
     assert_eq!(saved_config(&h).targets, Targets::only(Platform::Unity));
 }
 
+/// Task 075: a shape key's value in the table is its default value in the config; a key that is a slider itself
+/// gets its value from the slider (the table's value is greyed out).
+#[test]
+fn shape_key_value_sets_the_default_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let key = |h: &Harness<'_, AvipackApp>, key: &str| {
+        saved_config(h)
+            .shape_keys
+            .into_iter()
+            .find(|k| k.key == key)
+    };
+    setup(&mut h, "Shape keys");
+    type_into(&mut h, "Filter", "Smile");
+    h.get(by().role(Role::SpinButton)).set_value_accesskit(0.4);
+    h.run_steps(2);
+    let smile = key(&h, "Smile").expect("Smile in the config");
+    assert_eq!(smile.default_value, 0.4);
+    assert_eq!(smile.purpose, ShapeKeyPurpose::Unassigned);
+    h.get(by().role(Role::SpinButton)).set_value_accesskit(0.0);
+    h.run_steps(2);
+    assert_eq!(key(&h, "Smile").unwrap().default_value, 0.0);
+    // As a slider the key's own value is greyed out (the slider's start value decides).
+    pick(&mut h, "Not set", "Slider");
+    h.run_steps(2);
+    let states: Vec<(Option<String>, bool)> = h
+        .get_all(by().role(Role::SpinButton))
+        .map(|n| (n.accesskit_node().label(), n.accesskit_node().is_disabled()))
+        .collect();
+    assert!(states.iter().any(|(_, disabled)| *disabled), "{states:?}");
+}
+
 /// The Resonite avatar settings (task 040): face tracking per shape key, protection, eye look, blink keys, first
 /// person, and Validation's wearable status.
 #[test]

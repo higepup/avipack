@@ -115,7 +115,8 @@ Code: `avipack_core::unity::prefab` (`prefabs`, `add_to_package`; component YAML
   every export writes the same ids and a reimport keeps references to them
 - Base: modifications for the root Transform and name, `m_IsActive 0` for meshes inactive at rest, every
   renderer slot's Poiyomi material (FBX slot = Blender slot without the empty ones), blendshape rest weights (the off
-  value x 100 of a built toggle's key, 0 for a slider, the baked value of a left-out toggle's key); removals for what
+  value x 100 of a built toggle's key, 0 for a slider, the baked value of a left-out toggle's key, else the key's
+  `defaultValue` x 100, task 075); removals for what
   left-out toggles remove (`m_RemovedGameObjects` on the FBX's ids; not checked in Unity yet, the test avatar has no
   such toggle); added components: the descriptor and VRCFury toggles on the root, each PhysBone on its root bone,
   each collider on its bone. Rest state: every toggle off (VRCFury applies on states, also `defaultOn`), so a mesh a

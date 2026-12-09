@@ -223,4 +223,4 @@ Built (task 023, `avipack_core::resonite::materials`):
 ## mesh
 Per mesh slot in the package:
 - `StaticMesh` (URL to the MeshX asset)
-- `SkinnedMeshRenderer`: `Mesh` -> the StaticMesh, `Materials` -> the material providers in slot order, `Bones` -> the bone slots in the mesh's bone-index order, `BlendShapeWeights` (one float per blendshape, in mesh order, no names)
+- `SkinnedMeshRenderer`: `Mesh` -> the StaticMesh, `Materials` -> the material providers in slot order, `Bones` -> the bone slots in the mesh's bone-index order, `BlendShapeWeights` (one float per blendshape, in mesh order, no names; a key's default value from Shape keys is its start weight, task 075, doc/config.md)

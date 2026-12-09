@@ -91,6 +91,7 @@ fn fingerprint(path: &Path) -> (String, SystemTime, Vec<PathBuf>) {
 
 fn toggle(mesh: &str, key: &str, discard: bool) -> ShapeKeyConfig {
     ShapeKeyConfig {
+        default_value: 0.0,
         mesh: mesh.into(),
         key: key.into(),
         purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
