@@ -75,6 +75,7 @@ fn config() -> AvatarConfig {
         toggles: vec![hat, glasses],
         shape_keys: vec![
             ShapeKeyConfig {
+                default_value: 0.0,
                 mesh: "Body".into(),
                 key: "Jacket_off".into(),
                 purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
@@ -87,6 +88,7 @@ fn config() -> AvatarConfig {
                 }),
             },
             ShapeKeyConfig {
+                default_value: 0.0,
                 mesh: "Body".into(),
                 key: "Chest".into(),
                 purpose: ShapeKeyPurpose::Slider(Slider {
@@ -96,6 +98,7 @@ fn config() -> AvatarConfig {
                 }),
             },
             ShapeKeyConfig {
+                default_value: 0.0,
                 mesh: "Body".into(),
                 key: "vrc.v_aa".into(),
                 purpose: ShapeKeyPurpose::Viseme {

@@ -1,5 +1,5 @@
 # 075 shape keys: a default value
-status: todo
+status: done
 depends: 014, 023
 
 ## goal

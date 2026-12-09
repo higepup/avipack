@@ -525,6 +525,7 @@ fn unique_file_names() {
 
 fn key_toggle(mesh: &str, key: &str, t: ShapeKeyToggle) -> ShapeKeyConfig {
     ShapeKeyConfig {
+        default_value: 0.0,
         mesh: mesh.into(),
         key: key.into(),
         purpose: ShapeKeyPurpose::Toggle(t),

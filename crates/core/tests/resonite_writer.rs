@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::PathBuf;
 
-use avipack_core::config::{AvatarConfig, MeshClone, Targets, Variant};
+use avipack_core::config::{
+    AvatarConfig, MeshClone, ShapeKeyConfig, ShapeKeyPurpose, Slider, Targets, Variant,
+};
 use avipack_core::derived::DerivedData;
 use avipack_core::resonite::package::RecordInfo;
 use avipack_core::resonite::{self as writer, ColorProfile, PlaceholderMaterials, glb};
@@ -508,6 +510,76 @@ fn variants_leave_out_what_they_remove() {
     assert!(write_sample(&config).is_empty());
 }
 
+/// The renderer's blend shape weights of `mesh` in a package.
+fn weights(pkg: &resonite::Package, mesh: &str) -> Vec<f64> {
+    let tree = Tree::of(pkg);
+    let root = tree.root.at("Name").data().str().to_owned();
+    let slot = tree.slot(&format!("{root}/Model/{mesh}"));
+    component(&slot, &tree.types, "SkinnedMeshRenderer")
+        .at("BlendShapeWeights")
+        .data()
+        .arr()
+        .iter()
+        .map(|e| num(e.data()))
+        .collect()
+}
+
+/// Task 075: a shape key's default value is its weight on the renderer; a slider driving the key overrides it,
+/// and a default of 0 changes nothing.
+#[test]
+fn shape_key_default_values_set_the_weight() {
+    let key = |key: &str, purpose, default_value| ShapeKeyConfig {
+        mesh: "Body".into(),
+        key: key.into(),
+        purpose,
+        default_value,
+    };
+    let plain = write_sample(&sample_config());
+    assert_eq!(
+        weights(&plain["Test Avatar.resonitepackage"], "Body"),
+        [0.0, 0.0]
+    );
+
+    // 0 writes nothing new
+    let mut config = sample_config();
+    config.shape_keys = vec![key("Smile", ShapeKeyPurpose::Unassigned, 0.0)];
+    let zero = write_sample(&config);
+    for (name, pkg) in &plain {
+        assert_eq!(
+            zero[name].assets[&zero[name].main_hash], pkg.assets[&pkg.main_hash],
+            "{name}"
+        );
+    }
+
+    // Smile at 0.5; Sparse is a slider (starting at 0.25), its default value is not used
+    config.shape_keys = vec![
+        key("Smile", ShapeKeyPurpose::Unassigned, 0.5),
+        key("Sparse", ShapeKeyPurpose::Slider(Slider::default()), 0.75),
+    ];
+    if let ShapeKeyPurpose::Slider(s) = &mut config.shape_keys[1].purpose {
+        s.default_value = 0.25;
+    }
+    let pkgs = write_sample(&config);
+    assert_eq!(
+        weights(&pkgs["Test Avatar.resonitepackage"], "Body"),
+        [0.5, 0.0]
+    );
+    // the clone standing in for Body in the variant gets it too
+    assert_eq!(
+        weights(&pkgs["Test Avatar-Light.resonitepackage"], "Body Light"),
+        [0.5, 0.0]
+    );
+    // the slider left out of Resonite: its start value stays, not the key's default value
+    if let ShapeKeyPurpose::Slider(s) = &mut config.shape_keys[1].purpose {
+        s.resonite = false;
+    }
+    let pkgs = write_sample(&config);
+    assert_eq!(
+        weights(&pkgs["Test Avatar.resonitepackage"], "Body"),
+        [0.5, 0.25]
+    );
+}
+
 #[test]
 fn output_is_the_same_for_the_same_input() {
     let a = write_sample(&sample_config());
@@ -768,11 +840,13 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
     config.resonite.material_shaders = [("Cloth".to_owned(), ResoniteShader::PbsSpecular)].into();
     config.shape_keys = vec![
         ShapeKeyConfig {
+            default_value: 0.0,
             mesh: "Body".into(),
             key: "Smile".into(),
             purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle::default()),
         },
         ShapeKeyConfig {
+            default_value: 0.0,
             mesh: "Body".into(),
             key: "Sparse".into(),
             purpose: ShapeKeyPurpose::Slider(Slider {
