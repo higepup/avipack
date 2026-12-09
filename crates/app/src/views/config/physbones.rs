@@ -3,6 +3,9 @@
 //! highlighted), its Type (picking one sets the movement values to that type's defaults) and Detect, which puts the
 //! type and every value back to the app's guess. Editing a chain marks it as the user's (`origin: user`). Both
 //! lists can be put in the user's order (display only: `listOrder`, doc/config.md).
+//! A row's right-click menu (also the menu key / Shift+F10) and the keys (while no text field has the keyboard)
+//! copy and paste settings, duplicate and delete the chain or collider; Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo
+//! what was changed here (task 077, [`list_edit`], shared with the toggles tree).
 
 use std::collections::HashMap;
 
@@ -14,11 +17,12 @@ use avipack_core::rules;
 use eframe::egui::{self, RichText};
 
 use super::labels::{self, CHAIN_KINDS};
+use super::list_edit::{self, History};
 use super::{
-    Ctx, Side, can_move, error_line, list_row, move_buttons, name_dropdown, seg_choice, split,
-    unique_name,
+    Ctx, Side, can_move, error_line, list_row, menu_tree, move_buttons, name_dropdown, seg_choice,
+    split, unique_name,
 };
-use crate::widgets::{self, Section, Slider};
+use crate::widgets::{self, Icon, Section, Slider};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Shape {
@@ -63,6 +67,28 @@ pub struct State {
     guesses: Option<(u64, HashMap<String, Guess>)>,
     /// Chains whose full bone list is open.
     all_bones: bool,
+    /// What Copy settings took (kept in this part only).
+    clip: Option<Clip>,
+    /// The edit history of this part.
+    history: History,
+}
+
+/// Settings copied from a chain or a collider: the whole entry, so fields added later come along.
+#[derive(Clone, Debug)]
+enum Clip {
+    Chain(PhysBoneChain),
+    Collider(PhysBoneCollider),
+}
+
+/// A change to the lists, made after drawing; each on the entry it names.
+#[derive(Clone, Copy, Debug)]
+enum Act {
+    Copy(Picked),
+    Paste(Picked),
+    Duplicate(Picked),
+    Delete(Picked),
+    Undo,
+    Redo,
 }
 
 impl State {
@@ -92,6 +118,8 @@ impl State {
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+        // Changed elsewhere: the history no longer fits it.
+        self.history.begin(config);
         let bones = c.bone_names();
         if bones.is_empty() {
             c.muted(ui, c.tr("config-no-bones"));
@@ -125,9 +153,21 @@ impl State {
         let mut pick = None;
         let (mut add_chain, mut add_collider) = (false, false);
         let mut move_down = None;
+        let mut acts = Vec::new();
         let picked = self.picked;
         split(ui, c, |ui, side| match side {
             Side::List => {
+                // A row's click and right-click pick it; its menu acts on it.
+                let mut row_events = |ui: &egui::Ui, r: &egui::Response, row: Picked| {
+                    let mut chosen = None;
+                    let by_key = list_edit::row_menu(ui, r, picked == row, |menu| {
+                        chosen = row_menu(menu, c, self.clip.as_ref(), row);
+                    });
+                    if r.clicked() || r.secondary_clicked() || by_key {
+                        pick = Some(row);
+                    }
+                    acts.extend(chosen);
+                };
                 for &i in &chain_order {
                     let ch = &pb.chains[i];
                     let note = parent_of(c, &ch.root_bone)
@@ -138,11 +178,8 @@ impl State {
                     } else {
                         ch.root_bone.clone()
                     };
-                    if list_row(ui, ("chain", i), &name, &note, picked == Picked::Chain(i))
-                        .clicked()
-                    {
-                        pick = Some(Picked::Chain(i));
-                    }
+                    let r = list_row(ui, ("chain", i), &name, &note, picked == Picked::Chain(i));
+                    row_events(ui, &r, Picked::Chain(i));
                 }
                 c.hidden_note(ui, chain_off.iter().filter(|o| **o).count());
                 add_chain =
@@ -152,17 +189,14 @@ impl State {
                     let k = &pb.colliders[i];
                     let text = c.tr_args("config-collider-item", &[("name", k.name.clone())]);
                     let note = c.tr(SHAPES[shape_of(&k.shape) as usize].1);
-                    if list_row(
+                    let r = list_row(
                         ui,
                         ("collider", i),
                         &text,
                         &note,
                         picked == Picked::Collider(i),
-                    )
-                    .clicked()
-                    {
-                        pick = Some(Picked::Collider(i));
-                    }
+                    );
+                    row_events(ui, &r, Picked::Collider(i));
                 }
                 add_collider =
                     widgets::link(ui, !bones.is_empty(), c.tr("config-collider-add")).clicked();
@@ -183,19 +217,12 @@ impl State {
                     let chain = &mut pb.chains[i];
                     let guess = self.guess(c, &chain.root_bone);
                     if self.chain_ui(ui, c, chain, &bones, &names, guess) {
-                        pb.chains.remove(i);
-                        ListOrder::removed(&mut order.chains, i);
-                        self.picked = Picked::None;
+                        acts.push(Act::Delete(picked));
                     }
                 }
                 Picked::Collider(i) => {
                     if collider_ui(ui, c, pb, i, &bones) {
-                        let gone = pb.colliders.remove(i).name;
-                        ListOrder::removed(&mut order.colliders, i);
-                        for chain in &mut pb.chains {
-                            chain.colliders.retain(|n| *n != gone);
-                        }
-                        self.picked = Picked::None;
+                        acts.push(Act::Delete(picked));
                     }
                 }
             },
@@ -239,6 +266,115 @@ impl State {
                 offset: [0.0; 3],
             });
             self.picked = Picked::Collider(pb.colliders.len() - 1);
+        }
+        // The keys act on the picked entry, as its menu does.
+        let keys = list_edit::read_keys(ui);
+        let target = self.picked;
+        for (pressed, act) in [
+            (keys.copy, Act::Copy(target)),
+            (keys.paste.is_some(), Act::Paste(target)),
+            (keys.duplicate, Act::Duplicate(target)),
+            (keys.delete, Act::Delete(target)),
+            (keys.undo, Act::Undo),
+            (keys.redo, Act::Redo),
+        ] {
+            if pressed {
+                acts.push(act);
+            }
+        }
+        let mut restored = false;
+        for act in acts {
+            restored |= matches!(act, Act::Undo | Act::Redo);
+            self.apply(act, config, &chain_order, &collider_order);
+        }
+        self.history.record(ui, config, restored);
+    }
+
+    /// Makes one change. `chains` and `colliders` are the lists as shown, for picking a neighbour of a deleted entry.
+    fn apply(
+        &mut self,
+        act: Act,
+        config: &mut AvatarConfig,
+        chains: &[usize],
+        colliders: &[usize],
+    ) {
+        let pb = &mut config.physbones;
+        let order = &mut config.list_order;
+        match act {
+            Act::Copy(Picked::Chain(i)) => self.clip = Some(Clip::Chain(pb.chains[i].clone())),
+            Act::Copy(Picked::Collider(i)) => {
+                self.clip = Some(Clip::Collider(pb.colliders[i].clone()));
+            }
+            // The copied settings; the chain keeps its root bone, the bones left out under it and its colliders.
+            Act::Paste(Picked::Chain(i)) => {
+                if let Some(Clip::Chain(from)) = &self.clip {
+                    let chain = &mut pb.chains[i];
+                    *chain = PhysBoneChain {
+                        root_bone: std::mem::take(&mut chain.root_bone),
+                        ignored_bones: std::mem::take(&mut chain.ignored_bones),
+                        colliders: std::mem::take(&mut chain.colliders),
+                        origin: ChainOrigin::User,
+                        ..from.clone()
+                    };
+                }
+            }
+            // The copied shape and offset; the collider keeps its name and bone.
+            Act::Paste(Picked::Collider(i)) => {
+                if let Some(Clip::Collider(from)) = &self.clip {
+                    let collider = &mut pb.colliders[i];
+                    *collider = PhysBoneCollider {
+                        name: std::mem::take(&mut collider.name),
+                        bone: std::mem::take(&mut collider.bone),
+                        ..from.clone()
+                    };
+                }
+            }
+            Act::Duplicate(Picked::Chain(i)) => {
+                let copy = PhysBoneChain {
+                    origin: ChainOrigin::User,
+                    ..pb.chains[i].clone()
+                };
+                pb.chains.push(copy);
+                let n = pb.chains.len() - 1;
+                ListOrder::place_after(&mut order.chains, n + 1, n, Some(i));
+                self.picked = Picked::Chain(n);
+            }
+            Act::Duplicate(Picked::Collider(i)) => {
+                let name = menu_tree::copy_name(&pb.colliders[i].name, |n| {
+                    pb.colliders.iter().any(|k| k.name == n)
+                });
+                let copy = PhysBoneCollider {
+                    name,
+                    ..pb.colliders[i].clone()
+                };
+                pb.colliders.push(copy);
+                let n = pb.colliders.len() - 1;
+                ListOrder::place_after(&mut order.colliders, n + 1, n, Some(i));
+                self.picked = Picked::Collider(n);
+            }
+            Act::Delete(Picked::Chain(i)) => {
+                pb.chains.remove(i);
+                ListOrder::removed(&mut order.chains, i);
+                self.picked = neighbour(chains, i).map_or(Picked::None, Picked::Chain);
+            }
+            Act::Delete(Picked::Collider(i)) => {
+                let gone = pb.colliders.remove(i).name;
+                ListOrder::removed(&mut order.colliders, i);
+                for chain in &mut pb.chains {
+                    chain.colliders.retain(|n| *n != gone);
+                }
+                self.picked = neighbour(colliders, i).map_or(Picked::None, Picked::Collider);
+            }
+            Act::Undo => {
+                self.history.undo(config);
+            }
+            Act::Redo => {
+                self.history.redo(config);
+            }
+            Act::Copy(Picked::None)
+            | Act::Paste(Picked::None)
+            | Act::Duplicate(Picked::None)
+            | Act::Delete(Picked::None) => {}
         }
     }
 
@@ -383,6 +519,69 @@ impl State {
         }
         delete
     }
+}
+
+/// The right-click menu of a chain's or collider's row: Copy settings, Paste settings, Duplicate, Delete.
+fn row_menu(
+    menu: &mut list_edit::Menu<'_>,
+    c: &Ctx,
+    clip: Option<&Clip>,
+    row: Picked,
+) -> Option<Act> {
+    let cmd = egui::Modifiers::COMMAND;
+    let cannot_paste = match (clip, row) {
+        (None, _) => Some(c.tr("config-menu-cmd-nothing-copied")),
+        (Some(Clip::Collider(_)), Picked::Chain(_)) => Some(c.tr("config-pb-cmd-copied-collider")),
+        (Some(Clip::Chain(_)), Picked::Collider(_)) => Some(c.tr("config-pb-cmd-copied-chain")),
+        _ => None,
+    };
+    let rows = [
+        (
+            Icon::Copy,
+            "config-pb-cmd-copy",
+            menu.shortcut(cmd, egui::Key::C),
+            None,
+            Act::Copy(row),
+        ),
+        (
+            Icon::Paste,
+            "config-pb-cmd-paste",
+            menu.shortcut(cmd, egui::Key::V),
+            cannot_paste,
+            Act::Paste(row),
+        ),
+        (
+            Icon::Duplicate,
+            "config-menu-cmd-duplicate",
+            menu.shortcut(cmd, egui::Key::D),
+            None,
+            Act::Duplicate(row),
+        ),
+        (
+            Icon::Delete,
+            "config-delete",
+            menu.shortcut(egui::Modifiers::NONE, egui::Key::Delete),
+            None,
+            Act::Delete(row),
+        ),
+    ];
+    let mut out = None;
+    for (icon, text, keys, disabled, act) in rows {
+        if menu.command(icon, &c.tr(text), &keys, disabled.as_deref()) {
+            out = Some(act);
+        }
+    }
+    out
+}
+
+/// What is picked after entry `index` of a list shown in `order` is deleted: the entry shown after it, else the
+/// one before it (as positions after the delete).
+fn neighbour(order: &[usize], index: usize) -> Option<usize> {
+    let at = order.iter().position(|i| *i == index)?;
+    let n = order
+        .get(at + 1)
+        .or_else(|| at.checked_sub(1).map(|b| &order[b]))?;
+    Some(if *n > index { n - 1 } else { *n })
 }
 
 /// The bone's parent, if it has one.
@@ -662,5 +861,18 @@ mod tests {
         // only hidden ones below: it passes them (the buttons don't offer this move)
         shift_past_hidden(&mut order, 3, 2, true, |i| i == 1);
         assert!(order.is_empty(), "back in stored order");
+    }
+
+    #[test]
+    fn a_deleted_entry_passes_the_pick_to_a_neighbour() {
+        // shown 2 0 1 3: deleting 0 picks the one shown after it, 1 (still 0 once 0 is gone)
+        assert_eq!(neighbour(&[2, 0, 1, 3], 0), Some(0));
+        // the last shown: the one before it, 1 (unchanged, it is below 3)
+        assert_eq!(neighbour(&[2, 0, 1, 3], 3), Some(1));
+        // 2 is first: 0 after it
+        assert_eq!(neighbour(&[2, 0, 1, 3], 2), Some(0));
+        assert_eq!(neighbour(&[0], 0), None);
+        // not shown (hidden): nothing
+        assert_eq!(neighbour(&[1], 0), None);
     }
 }
