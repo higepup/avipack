@@ -85,16 +85,8 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
                 r.menu_page_size = size;
             }
         });
-    c.gap(ui);
-    let stale: Vec<String> = r
-        .material_shaders
-        .keys()
-        .filter(|m| !model_materials.contains(m))
-        .cloned()
-        .collect();
-    if let Some(m) = stale_list(ui, c, "config-resonite-stale", &stale) {
-        r.material_shaders.remove(&m);
-    }
+    // Shaders of materials the model no longer has are kept, not listed (task 073): a material that comes back
+    // gets its old shader.
 }
 
 /// What the app found for the avatar setup, avatar protection, eye look and the blink keys.

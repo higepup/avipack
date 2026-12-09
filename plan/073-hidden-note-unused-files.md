@@ -1,5 +1,5 @@
 # 073 hidden-entries note, unused files dropdown, no "no longer in the model" materials
-status: todo
+status: done
 depends: 072
 
 ## goal
