@@ -138,13 +138,15 @@ pub fn add(built: &mut Built, config: &AvatarConfig, derived: &DerivedData) -> V
 }
 
 /// The root bones of the Resonite chains one PhysBone chain gives: its root, or with
-/// [`PhysBoneChain::resonite_per_child`] each child of the root that is not ignored (the root itself when it has
-/// none). `children` lists a bone's child bones, in order.
+/// [`PhysBoneChain::resonite_per_child`] each child of the root that is not ignored and has child bones of its own
+/// (a child with none gets no chain; the root itself when no child is left). `children` lists a bone's child bones,
+/// in order.
 pub fn chain_roots(chain: &PhysBoneChain, children: impl Fn(&str) -> Vec<String>) -> Vec<String> {
     if chain.resonite_per_child {
         let kids: Vec<String> = children(&chain.root_bone)
             .into_iter()
             .filter(|c| !chain.ignored_bones.contains(c))
+            .filter(|c| children(c).iter().any(|g| !chain.ignored_bones.contains(g)))
             .collect();
         if !kids.is_empty() {
             return kids;
@@ -501,14 +503,13 @@ mod tests {
         assert!(warnings.is_empty(), "{warnings:?}");
         let mut got = chains(&built);
         got.sort_by(|a, b| a.1.cmp(&b.1));
-        // Skip is left out; HairC has no bones below it, so its chain sits on Front with HairC as its only bone
-        // (as any lone chain root); every chain has the settings and the collider
+        // Skip is left out; HairC has no bones below it, so it gets no chain; every chain has the settings and the
+        // collider
         assert_eq!(
             got,
             [
                 ("HairA".to_owned(), names(&["HairA1", "HairA2"]), 1, 100.0),
                 ("HairB".to_owned(), names(&["HairB1"]), 1, 100.0),
-                ("Front".to_owned(), names(&["HairC"]), 1, 100.0),
             ]
         );
         // the collider is written once and shared
@@ -519,7 +520,12 @@ mod tests {
     fn chain_roots_split_only_with_the_flag() {
         let (_, config) = sample(true);
         let mut chain = config.physbones.chains[0].clone();
-        let kids = |_: &str| names(&["HairA", "Skip"]);
+        let kids = |b: &str| match b {
+            "Front" => names(&["HairA", "Skip", "HairC"]),
+            "HairA" => names(&["HairA1"]),
+            _ => vec![],
+        };
+        // Skip is ignored, HairC has no child bones: neither gets a chain
         assert_eq!(chain_roots(&chain, kids), ["HairA"]);
         // nothing left to split: the root itself
         assert_eq!(chain_roots(&chain, |_| names(&["Skip"])), ["Front"]);

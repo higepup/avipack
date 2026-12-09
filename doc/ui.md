@@ -238,7 +238,7 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   from the Unity project goes back to its Unity values), else the type the bone name suggests with its preset;
   Detect also puts the chain's origin back. Colliders are edited in the same list (name, bone, shape, size,
   offset as X / Y / Z sliders). With Resonite a target the chain has a "Resonite" row under Type with the
-  checkbox "One chain per child" (ⓘ: each bone directly under the root gets its own dynamic bone chain, cheaper;
+  checkbox "One chain per child" (ⓘ: each bone directly under the root that has bones under it gets its own dynamic bone chain, cheaper;
   VRChat keeps one PhysBone; task 076); a Unity-only project does not show it
 - **textures**: a material's "Chosen" starts from the set that was found; "Single maps (n)…" opens its maps editor in
   the table. Unused files are the loose texture files no material uses (with "Use for…" when their role is known),

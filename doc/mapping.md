@@ -62,9 +62,8 @@ Built (task 023, `avipack_core::resonite::bones`; starting values, to tune in Re
   each child bone of the root that is not ignored is the root of its own chain, with the chain's settings, ignored
   bones and colliders (`bones::chain_roots`): root Front with children Hair, Hair.004, ... gives a chain on Hair, one
   on Hair.004, and so on, none on Front; each child stays put and the bones below it swing. Several small chains
-  are cheaper in Resonite than one big one. A child with no bones below it follows the lone-root rule above (its
-  chain sits on Front with the child as its only bone, so it still swings); a root with no child left (all ignored,
-  or none) keeps its one chain. VRChat is unchanged: one PhysBone on the root. The Resonite results list the split
+  are cheaper in Resonite than one big one. A child with no bones below it (none, or all ignored) gets no chain and
+  does not swing; a root with no child left that has bones below it keeps its one chain. VRChat is unchanged: one PhysBone on the root. The Resonite results list the split
   chains
 
 ## toggles
