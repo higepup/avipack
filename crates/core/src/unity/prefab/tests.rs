@@ -135,6 +135,7 @@ fn derived() -> DerivedData {
                 })
                 .collect(),
             skipped_objects: Vec::new(),
+            collections: Vec::new(),
         }),
         ..Default::default()
     }

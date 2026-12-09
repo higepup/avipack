@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Reads a model input and returns the "model" part of derived.json (doc/generation.md, doc/app_control.md).
 
-args: {"model": <absolute path>, "kind": "blend" | "fbx" | "gltf" | "glb", "preview": <absolute path> (optional)}
+args: {"model": <absolute path>, "kind": "blend" | "fbx" | "gltf" | "glb", "preview": <absolute path> (optional),
+       "collections": {<collection name>: <picked>} (optional, a .blend's overrides of the default pick, task 071)}
 
 A .blend is opened by the runner (on the command line); FBX / glTF / GLB are imported here on an empty scene.
 Nothing is ever saved. Returns {"model": ModelData, "warnings": [Warning, ...], "scene": <scene read>} in the shape of the Rust types
@@ -10,6 +11,10 @@ Nothing is ever saved. Returns {"model": ModelData, "warnings": [Warning, ...], 
 Picked for export: the main armature (the one deforming the most vertices, then the one with the most humanoid
 bone names) and every mesh deformed by it or parented to it (directly or through other objects), hidden ones
 included. Everything else is listed in skippedObjects with a reason.
+
+A .blend reads only the objects directly in the scene's own collection or in at least one picked collection (task 071,
+the same rule as avipack_core::model::collections): a collection is picked by the user's override, else unless it is
+excluded in the view layer, and only read when its parents are. The tree is reported as "collections".
 """
 import re
 
@@ -109,6 +114,45 @@ def render_method(m):
             "HASHED": "hashed", "BLEND": "blend"}.get(str(method), "unknown")
 
 
+def layer_excluded(scene):
+    """Names of the collections excluded in the active view layer (the outliner's checkbox)."""
+    out = set()
+
+    def walk(lc):
+        for child in lc.children:
+            if child.exclude:
+                out.add(child.collection.name)
+            walk(child)
+
+    walk(bpy.context.view_layer.layer_collection)
+    return out
+
+
+def collection_tree(scene, objects, picks):
+    """The scene's collections, parents first (each listed once, under the first parent found), with what each holds
+    directly and whether it is read."""
+    excluded = layer_excluded(scene)
+    names = {o.name for o in objects}
+    tree, read, seen = [], {}, set()
+
+    def walk(coll, parent):
+        for child in coll.children:
+            if child.name in seen:
+                continue
+            seen.add(child.name)
+            own = picks.get(child.name, child.name not in excluded)
+            read[child.name] = own and (parent is None or read[parent])
+            held = [o for o in child.objects if o.name in names]
+            tree.append({"name": child.name, "parent": parent,
+                         "meshes": sum(1 for o in held if o.type == "MESH"),
+                         "armatures": sum(1 for o in held if o.type == "ARMATURE"),
+                         "excluded": child.name in excluded, "picked": read[child.name]})
+            walk(child, child.name)
+
+    walk(scene.collection, None)
+    return tree, read
+
+
 def main(args):
     path, kind = args["model"], args["kind"]
     load(path, kind)
@@ -123,6 +167,23 @@ def main(args):
         # Blender's FBX importer links an armature's meshes from a Python set (io_scene_fbx, collect_armature_meshes),
         # so their order follows memory addresses and changes between runs. By name, every run reads the same order.
         objects.sort(key=lambda o: o.name)
+    collections, left_out = [], []
+    if kind == "blend":
+        collections, read = collection_tree(scene, objects, args.get("collections") or {})
+        master = scene.collection
+
+        def is_read(o):
+            return any(c == master or read.get(c.name, False) for c in o.users_collection)
+
+        left_out = [o for o in objects if not is_read(o)]
+        objects = [o for o in objects if is_read(o)]
+        read_armatures = {o.name for o in objects if o.type == "ARMATURE"}
+        # A mesh deformed by an armature left out is treated like a mesh without it (only read armatures count).
+        for o in objects:
+            gone = [a for a in deforming_armatures(o) if a.name not in read_armatures] if o.type == "MESH" else []
+            if gone:
+                warnings.append(warning("warning", "warn-blender-armature-not-read", {"type": "mesh", "name": o.name},
+                                        mesh=o.name, armature=gone[0].name))
     helpers = set()
     for o in objects:
         if any(c.name in HELPER_COLLECTIONS for c in o.users_collection):
@@ -195,6 +256,8 @@ def main(args):
                     materials[m.name] = {"name": m.name, "doubleSided": not m.use_backface_culling,
                                          "renderMethod": render_method(m)}
 
+    skipped.extend({"name": o.name, "reason": "collectionNotPicked"} for o in left_out)
+
     if not out_meshes:
         warnings.append(warning("error", "warn-blender-no-meshes"))
     if kind == "fbx" and materials:
@@ -217,7 +280,7 @@ def main(args):
 
     return {
         "model": {"kind": kind, "armature": armature, "meshes": out_meshes,
-                  "materials": list(materials.values()), "skippedObjects": skipped},
+                  "materials": list(materials.values()), "skippedObjects": skipped, "collections": collections},
         "warnings": warnings,
         "scene": scene.name,
     }

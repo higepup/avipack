@@ -513,6 +513,17 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - decided: a button per row rather than only "Read files again" with checkboxes: the common case is one file the
   user just re-exported (a `.spp`, the model), and the right-click menu is there for those who look for it
 
+### built (task 071): which collections are read
+- **inputs**: under the model's row (and each additional model's), only for a `.blend` whose last read found two or
+  more collections holding meshes or armatures directly, a quiet `[ Collections: 3 of 5 ▸ ]` with an ⓘ; clicked, the
+  tree opens under it (`▾`), one checkbox per collection, indented by depth, with what it holds (`2 meshes, 1
+  armature`, muted) and `excluded in Blender` (muted) on those excluded in the outliner. A collection whose parent is
+  left out is greyed out (its hover says why) and counts as left out. The count is of the collections read
+- a changed checkbox is saved in `inputs.json` right away and marks the inputs to be read again ("Read files again",
+  also after opening the project again); the tree shown is the last read's, so it stays while the inputs changed
+- not in the Avatar setup: the meshes of a collection left out are not in the model, so the editors list them as no
+  longer in the model, like a mesh removed from the file
+
 ### built (task 061): what a read changed
 - after a read, the messages about what it changed in the merge with the additional models come first in the drawer:
   renames, bones now added or now matched, settings moved to a new name, settings that name something gone (texts

@@ -877,6 +877,7 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
             kind: ModelKind::Blend,
             armature: None,
             skipped_objects: vec![],
+            collections: Vec::new(),
         }),
         ..Default::default()
     };

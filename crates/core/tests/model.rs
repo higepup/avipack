@@ -226,6 +226,7 @@ fn full_derived() -> DerivedData {
                 name: "Icosphere".into(),
                 reason: SkipReason::Helper,
             }],
+            collections: Vec::new(),
         }),
         texture_sets: vec![TextureSet {
             name: "Body".into(),

@@ -18,7 +18,9 @@ mod project;
 
 pub use error::{Result, StorageError};
 pub use folders::{AppNames, BaseFolders, Folders, Os};
-pub use inputs::{AdditionalModelInput, InputKind, InputRecord, Inputs, hash_path};
+pub use inputs::{
+    AdditionalModelInput, CollectionPicks, InputKind, InputRecord, Inputs, hash_path,
+};
 pub use migrate::{Migration, migrate_previous};
 pub use project::{Project, ProjectId, ProjectInfo};
 

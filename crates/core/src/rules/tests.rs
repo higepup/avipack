@@ -85,6 +85,7 @@ fn model(armature: Option<Armature>, meshes: Vec<Mesh>) -> ModelData {
         meshes,
         materials: Vec::new(),
         skipped_objects: Vec::new(),
+        collections: Vec::new(),
     }
 }
 

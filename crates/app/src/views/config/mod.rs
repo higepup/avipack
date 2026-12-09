@@ -14,8 +14,8 @@
 mod colour;
 mod labels;
 mod material_preview;
-mod mesh_preview;
 mod menu_tree;
+mod mesh_preview;
 mod physbones;
 mod resonite;
 mod shape_keys;

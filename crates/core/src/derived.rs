@@ -119,6 +119,32 @@ pub struct ModelData {
     /// Objects not picked for export, and why (shown in the UI).
     #[serde(default)]
     pub skipped_objects: Vec<SkippedObject>,
+    /// A `.blend`'s collections in the active scene (task 071), parents before children; empty for the other kinds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collections: Vec<ModelCollection>,
+}
+
+/// A collection of a `.blend`'s active scene (task 071, doc/generation.md, derive).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelCollection {
+    /// The collection's name (unique in a `.blend`).
+    pub name: String,
+    /// The collection it sits in; none directly under the scene's own collection.
+    #[serde(default)]
+    pub parent: Option<String>,
+    /// Meshes directly in it.
+    #[serde(default)]
+    pub meshes: u32,
+    /// Armatures directly in it.
+    #[serde(default)]
+    pub armatures: u32,
+    /// Excluded in the view layer (the checkbox in Blender's outliner): left out unless the user picks it.
+    #[serde(default)]
+    pub excluded: bool,
+    /// Whether it was read: picked by the user (or by default) and so are its parents.
+    #[serde(default)]
+    pub picked: bool,
 }
 
 /// A mesh the export decimated, or a clone (doc/generation.md, decimation).
@@ -283,6 +309,8 @@ pub enum SkipReason {
     Helper,
     /// Camera, light, empty without children, or another non-mesh type.
     NotExportable,
+    /// In no collection the user picked (task 071): left out as if it were not in the file.
+    CollectionNotPicked,
 }
 
 /// How an additional model is attached to the main model (task 043).

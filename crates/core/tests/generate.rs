@@ -279,6 +279,7 @@ fn cancelled_before_start() {
             meshes: Vec::new(),
             materials: Vec::new(),
             skipped_objects: Vec::new(),
+            collections: Vec::new(),
         }),
         ..Default::default()
     };

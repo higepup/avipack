@@ -310,6 +310,7 @@ fn derived(model: &glb::Model) -> DerivedData {
             meshes: Vec::new(),
             materials: Vec::new(),
             skipped_objects: Vec::new(),
+            collections: Vec::new(),
         }),
         ..Default::default()
     }
