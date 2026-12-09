@@ -2,6 +2,7 @@
 //! bone, `Bones` the bones below it in depth-first order (ignored bones and what is below them left out), and
 //! `DynamicBoneSphereCollider`s for the colliders the chains use.
 //!
+//! - a chain with `resonite_per_child` gives one chain per child of its root instead (task 076, [`chain_roots`])
 //! - a chain root without bones below it (a single breast bone) gets its chain on the root's parent bone with the
 //!   root as its only bone, so the root itself can move
 //! - colliders sit on their bone, or on a child slot named after the collider at its offset; a capsule becomes
@@ -65,15 +66,32 @@ pub fn add(built: &mut Built, config: &AvatarConfig, derived: &DerivedData) -> V
             }
         }
     }
+    let children = |name: &str| -> Vec<String> {
+        built.bones.get(name).map_or_else(Vec::new, |s| {
+            built
+                .builder
+                .tree
+                .children(*s)
+                .into_iter()
+                .filter_map(|c| bone_slots.get(&c).cloned())
+                .collect()
+        })
+    };
+    // (PhysBone chain, root bone of one Resonite chain)
+    let chains: Vec<(&PhysBoneChain, String)> = config
+        .built_chains(derived)
+        .into_iter()
+        .flat_map(|c| chain_roots(c, children).into_iter().map(move |r| (c, r)))
+        .collect();
     let mut colliders: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for chain in config.built_chains(derived) {
-        let Some(&root) = built.bones.get(&chain.root_bone) else {
+    for (chain, root_bone) in chains {
+        let Some(&root) = built.bones.get(&root_bone) else {
             warnings.push(warning(
                 Severity::Warning,
                 codes::BONE_MISSING,
-                &[("bone", &chain.root_bone)],
+                &[("bone", &root_bone)],
                 Some(Subject::Bone {
-                    name: chain.root_bone.clone(),
+                    name: root_bone.clone(),
                 }),
             ));
             continue;
@@ -87,9 +105,9 @@ pub fn add(built: &mut Built, config: &AvatarConfig, derived: &DerivedData) -> V
                     warnings.push(warning(
                         Severity::Warning,
                         codes::CHAIN_EMPTY,
-                        &[("bone", &chain.root_bone)],
+                        &[("bone", &root_bone)],
                         Some(Subject::Bone {
-                            name: chain.root_bone.clone(),
+                            name: root_bone.clone(),
                         }),
                     ));
                     continue;
@@ -117,6 +135,22 @@ pub fn add(built: &mut Built, config: &AvatarConfig, derived: &DerivedData) -> V
         );
     }
     warnings
+}
+
+/// The root bones of the Resonite chains one PhysBone chain gives: its root, or with
+/// [`PhysBoneChain::resonite_per_child`] each child of the root that is not ignored (the root itself when it has
+/// none). `children` lists a bone's child bones, in order.
+pub fn chain_roots(chain: &PhysBoneChain, children: impl Fn(&str) -> Vec<String>) -> Vec<String> {
+    if chain.resonite_per_child {
+        let kids: Vec<String> = children(&chain.root_bone)
+            .into_iter()
+            .filter(|c| !chain.ignored_bones.contains(c))
+            .collect();
+        if !kids.is_empty() {
+            return kids;
+        }
+    }
+    vec![chain.root_bone.clone()]
 }
 
 /// The bones below `slot` in depth-first order, ignored ones and their children left out.
@@ -307,4 +341,189 @@ fn write_chain(
         .reference("_activeGrabber", None);
     c.sync_list("Bones", elements);
     c.finish();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::PhysBoneCollider;
+    use crate::resonite::PackageBuilder;
+    use crate::resonite::bson::Doc;
+
+    /// Hips > Front > (HairA > HairA1 > HairA2, HairB > HairB1, HairC, Skip > Skip1); a Ball collider on Hips;
+    /// one chain on Front with Skip left out.
+    fn sample(per_child: bool) -> (Built, AvatarConfig) {
+        let mut builder = PackageBuilder::new("Avatar");
+        let model = builder.tree.add_slot(builder.tree.root(), "Model");
+        let mut bones = BTreeMap::new();
+        let mut add = |b: &mut PackageBuilder, parent: SlotId, name: &str| {
+            let s = b.tree.add_slot(parent, name);
+            bones.insert(name.to_owned(), s);
+            s
+        };
+        let hips = add(&mut builder, model, "Hips");
+        let front = add(&mut builder, hips, "Front");
+        let a = add(&mut builder, front, "HairA");
+        let a1 = add(&mut builder, a, "HairA1");
+        add(&mut builder, a1, "HairA2");
+        let b = add(&mut builder, front, "HairB");
+        add(&mut builder, b, "HairB1");
+        add(&mut builder, front, "HairC");
+        let skip = add(&mut builder, front, "Skip");
+        add(&mut builder, skip, "Skip1");
+        let built = Built {
+            builder,
+            model,
+            bones,
+            meshes: Vec::new(),
+            materials: BTreeMap::new(),
+            warnings: Vec::new(),
+            menu_items: 0,
+        };
+        let mut config = AvatarConfig::default();
+        config.physbones.colliders = vec![PhysBoneCollider {
+            name: "Ball".into(),
+            bone: "Hips".into(),
+            shape: ColliderShape::Sphere { radius: 0.1 },
+            offset: [0.0; 3],
+        }];
+        config.physbones.chains = vec![PhysBoneChain {
+            root_bone: "Front".into(),
+            ignored_bones: vec!["Skip".into()],
+            kind: Default::default(),
+            origin: Default::default(),
+            settings: PhysBoneSettings {
+                pull: 0.5,
+                ..Default::default()
+            },
+            colliders: vec!["Ball".into()],
+            resonite_per_child: per_child,
+        }];
+        (built, config)
+    }
+
+    fn data<'a>(d: &'a Doc, key: &str) -> &'a Value {
+        match d.get(key) {
+            Some(Value::Document(m)) => m.get("Data").expect("Data"),
+            other => panic!("{key}: {other:?}"),
+        }
+    }
+
+    fn arr(v: &Value) -> &[Value] {
+        match v {
+            Value::Array(a) => a,
+            other => panic!("not an array: {other:?}"),
+        }
+    }
+
+    fn doc(v: &Value) -> &Doc {
+        match v {
+            Value::Document(d) => d,
+            other => panic!("not a document: {other:?}"),
+        }
+    }
+
+    fn string(v: &Value) -> &str {
+        match v {
+            Value::String(s) => s,
+            other => panic!("not a string: {other:?}"),
+        }
+    }
+
+    /// One written chain: host slot name, bone slot names, static collider count, elasticity.
+    type Written = (String, Vec<String>, usize, f64);
+
+    /// Every `DynamicBoneChain` in the tree, slots depth first.
+    fn chains(built: &Built) -> Vec<Written> {
+        let tree = &built.builder.tree;
+        let name_of: BTreeMap<String, String> = built
+            .bones
+            .iter()
+            .map(|(n, s)| (tree.fields(*s).id.clone(), n.clone()))
+            .collect();
+        let types = tree.types().to_vec();
+        let mut out = Vec::new();
+        let mut stack = vec![doc(tree.to_doc().get("Object").unwrap()).clone()];
+        while let Some(slot) = stack.pop() {
+            let name = string(data(&slot, "Name")).to_owned();
+            for c in arr(data(&slot, "Components")) {
+                let c = doc(c);
+                let Some(Value::Int32(ty)) = c.get("Type") else {
+                    panic!("type");
+                };
+                if !types[*ty as usize].ends_with(".DynamicBoneChain") {
+                    continue;
+                }
+                let d = doc(c.get("Data").unwrap());
+                let bones = arr(data(d, "Bones"))
+                    .iter()
+                    .map(|e| name_of[string(data(doc(e), "BoneSlot"))].clone())
+                    .collect();
+                let statics = arr(data(d, "StaticColliders")).len();
+                let Value::Double(el) = data(d, "Elasticity") else {
+                    panic!("elasticity");
+                };
+                out.push((name.clone(), bones, statics, *el));
+            }
+            let kids: Vec<Doc> = arr(slot.get("Children").expect("Children"))
+                .iter()
+                .map(|c| doc(c).clone())
+                .collect();
+            stack.extend(kids.into_iter().rev());
+        }
+        out
+    }
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn one_chain_on_the_root_without_the_flag() {
+        let (mut built, config) = sample(false);
+        let warnings = add(&mut built, &config, &DerivedData::default());
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(
+            chains(&built),
+            [(
+                "Front".to_owned(),
+                names(&["HairA", "HairA1", "HairA2", "HairB", "HairB1", "HairC"]),
+                1,
+                100.0
+            )]
+        );
+    }
+
+    #[test]
+    fn one_chain_per_child_with_the_flag() {
+        let (mut built, config) = sample(true);
+        let warnings = add(&mut built, &config, &DerivedData::default());
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let mut got = chains(&built);
+        got.sort_by(|a, b| a.1.cmp(&b.1));
+        // Skip is left out; HairC has no bones below it, so its chain sits on Front with HairC as its only bone
+        // (as any lone chain root); every chain has the settings and the collider
+        assert_eq!(
+            got,
+            [
+                ("HairA".to_owned(), names(&["HairA1", "HairA2"]), 1, 100.0),
+                ("HairB".to_owned(), names(&["HairB1"]), 1, 100.0),
+                ("Front".to_owned(), names(&["HairC"]), 1, 100.0),
+            ]
+        );
+        // the collider is written once and shared
+        assert_eq!(built.builder.tree.component_count(built.bones["Hips"]), 1);
+    }
+
+    #[test]
+    fn chain_roots_split_only_with_the_flag() {
+        let (_, config) = sample(true);
+        let mut chain = config.physbones.chains[0].clone();
+        let kids = |_: &str| names(&["HairA", "Skip"]);
+        assert_eq!(chain_roots(&chain, kids), ["HairA"]);
+        // nothing left to split: the root itself
+        assert_eq!(chain_roots(&chain, |_| names(&["Skip"])), ["Front"]);
+        chain.resonite_per_child = false;
+        assert_eq!(chain_roots(&chain, kids), ["Front"]);
+    }
 }

@@ -337,6 +337,7 @@ mod tests {
             origin: ChainOrigin::User,
             settings: crate::rules::preset(ChainKind::Other),
             colliders: vec![],
+            resonite_per_child: false,
         }
     }
 

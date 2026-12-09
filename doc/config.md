@@ -53,7 +53,11 @@ Choices made where the docs left things open (change freely, the schema follows 
   done: merging meshes or materials (mobile Excellent / Good allow one skinned mesh and one material slot; the rank
   shows it), trimming PhysBones to the mobile limits (above Poor VRChat removes every PhysBone on mobile; the rank
   shows it)
-- physbones: chains (root bone, ignored bones, kind, origin, PhysBone values) and named colliders the chains refer to
+- physbones: chains (root bone, ignored bones, kind, origin, PhysBone values) and named colliders the chains refer to.
+  A chain's `resonitePerChild` (task 076, left out of the JSON when off) is Resonite only: the package gets one
+  dynamic bone chain per child of the root instead of one on the root (doc/mapping.md, physbones); Unity ignores
+  it (one PhysBone on the root as before). The editor shows it only when Resonite is a target; with Resonite off
+  the flag stays in the file and changes nothing
 - **list order** (`listOrder`, 2026-12-01): the order the editors list `toggles`, `variants`, `physbones.chains` and
   `physbones.colliders` in, as positions in those lists (`{"chains": [1, 0, 2]}`; doc/ui.md, lists). Display only:
   reordering never changes the lists themselves, because the writers read them in stored order and that order is
