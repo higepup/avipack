@@ -251,15 +251,21 @@ pub(crate) fn decode(
 /// A small RGBA 8-bit preview of an image file for the UI: at most `max_edge` pixels on its longer side, aspect
 /// kept, never enlarged. Float images (EXR) are clamped to 0-1 as stored. Errors are English technical text.
 pub fn thumbnail(path: &Path, max_edge: u32) -> Result<image::RgbaImage, String> {
+    thumbnail_sized(path, max_edge).map(|(image, _)| image)
+}
+
+/// [`thumbnail`] with the size of the image in the file (width, height), for a preview that names it.
+pub fn thumbnail_sized(path: &Path, max_edge: u32) -> Result<(image::RgbaImage, [u32; 2]), String> {
     let format = format_of(path).ok_or_else(|| "not a supported image".to_owned())?;
     let (image, _) = decode(path, format)?;
+    let source = [image.width(), image.height()];
     let edge = max_edge.max(1);
     let image = if image.width() > edge || image.height() > edge {
         image.thumbnail(edge, edge)
     } else {
         image
     };
-    Ok(image.to_rgba8())
+    Ok((image.to_rgba8(), source))
 }
 
 /// Decode one image and analyse its pixels.

@@ -72,6 +72,16 @@ Built (task 025, `crates/app/src/views/config/`):
   as stored), kept per path and size as egui textures; a checkerboard while loading and behind transparency, a
   crossed-out box with the error on hover when the file can't be read. After a derive each file is checked again (size, modification time) and
   decoded again when it changed
+- larger 2D previews (task 074), every thumbnail: hovering shows the path and the texture up to 192 points on its
+  longer side (`Metrics::texture_preview_size`) in the tooltip, next to any text the place adds (role and file in
+  the Textures table). A left-click (or Enter / Space while focused) on a clickable thumbnail (Textures table,
+  single maps, Unused files, Inputs tab) opens the **lightbox**: a modal over the dimmed app with the file name,
+  its size in pixels (`16 × 16 px`) and role when the derived data knows it, a close button, and the texture as
+  large as 90 % of the window allows (aspect kept, small ones enlarged) on the checkerboard. Escape, a click
+  outside or the close button closes it. A right-click keeps opening the texture menu (task 042). The larger
+  images come from the same cache, decoded off the UI thread at the next power of two of the shown size (64 to
+  4096 px), so a resize or a second look decodes nothing again; the checkerboard with "Loading preview…" shows
+  meanwhile
 
 ## substance painter
 - before Painter opens in a derive run: a dialog says that it opens in its own window, on a copy of the project

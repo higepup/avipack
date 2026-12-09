@@ -2664,6 +2664,84 @@ fn textures_assign_by_right_click_and_keyboard() {
     assert_eq!(a.maps[&TextureRole::Emission], paths[3]);
 }
 
+/// Steps the harness until `done` holds (images decode on worker threads), failing after a while.
+fn step_until(
+    h: &mut Harness<'_, AvipackApp>,
+    what: &str,
+    done: impl Fn(&Harness<'_, AvipackApp>) -> bool,
+) {
+    let start = Instant::now();
+    while !done(h) {
+        assert!(start.elapsed() < Duration::from_secs(10), "never: {what}");
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+    }
+}
+
+/// Task 074: a texture thumbnail shows the texture larger on hover, opens it in the lightbox on a left-click
+/// (closed by Escape, the close button or a click outside) and keeps its texture menu on a right-click.
+#[test]
+fn texture_thumbnails_preview_on_hover_and_open_the_lightbox() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, paths) = textures_project(dir.path());
+    setup(&mut h, "Textures");
+    let unused = paths[4].clone(); // body_2D_View.png, under Unused files
+    let thumb = || by().label(unused.as_str()).role(Role::Image);
+    step_until(&mut h, "thumbnail loaded", |h| h.query(thumb()).is_some());
+    let preview = "Preview of body_2D_View.png";
+    let open = |h: &Harness<'_, AvipackApp>| crate::thumbnails::lightbox(&h.ctx).is_some();
+
+    // Hover: the tooltip shows a larger preview once it is decoded.
+    let at = h.get(thumb()).rect().center();
+    h.hover_at(at);
+    step_until(&mut h, "hover preview", |h| {
+        h.query_by_label(preview).is_some()
+    });
+    let big = h.get_by_label(preview).rect();
+    assert!(big.width() > h.get(thumb()).rect().width() * 4.0);
+    snapshot(&mut h, "texture-hover-preview");
+
+    // Left-click: the lightbox with name, size and the close button; Escape closes it.
+    h.get(thumb()).click();
+    h.run_steps(2);
+    assert!(open(&h));
+    step_until(&mut h, "lightbox image", |h| {
+        h.query_by_label("16 × 16 px").is_some()
+            && h.query_all_by_label(preview)
+                .any(|n| n.rect().width() > big.width())
+    });
+    assert!(h.query_by_label("Close the preview").is_some());
+    snapshot(&mut h, "texture-lightbox");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(!open(&h));
+    assert!(h.query_by_label("Close the preview").is_none());
+
+    // The close button and a click outside close it too.
+    h.get(thumb()).click();
+    h.run_steps(2);
+    h.get_by_label("Close the preview").click();
+    h.run_steps(2);
+    assert!(!open(&h));
+    h.get(thumb()).click();
+    h.run_steps(2);
+    assert!(open(&h));
+    let corner = egui::pos2(2.0, 2.0);
+    h.hover_at(corner);
+    h.run_steps(1);
+    h.drag_at(corner);
+    h.run_steps(1);
+    h.drop_at(corner);
+    h.run_steps(2);
+    assert!(!open(&h));
+
+    // Right-click still opens the texture menu, not the lightbox.
+    h.get(thumb()).click_secondary();
+    h.run_steps(2);
+    assert!(h.query_by_label("USE BODY_2D_VIEW.PNG FOR").is_some());
+    assert!(!open(&h));
+}
+
 #[test]
 fn a_new_toggle_is_named_after_its_action() {
     let dir = tempfile::tempdir().unwrap();
