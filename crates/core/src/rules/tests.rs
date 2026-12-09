@@ -483,6 +483,7 @@ fn unity_project_physbones_win() {
         origin: ChainOrigin::UnityProject,
         settings: settings.clone(),
         colliders: Vec::new(),
+        resonite_per_child: false,
     };
     let mut d = derived(model(Some(a), Vec::new()));
     d.unity_project = Some(UnityProjectData {

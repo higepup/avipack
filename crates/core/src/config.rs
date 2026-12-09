@@ -985,6 +985,10 @@ pub struct PhysBoneChain {
     /// Names of the colliders in [`PhysBoneConfig::colliders`] this chain collides with.
     #[serde(default)]
     pub colliders: Vec<String>,
+    /// Resonite only: one dynamic bone chain on each child of the root (ignored ones left out) instead of one on
+    /// the root; VRChat keeps one PhysBone on the root (doc/mapping.md, physbones).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub resonite_per_child: bool,
 }
 
 /// PhysBone settings; doc/mapping.md converts them for Resonite.

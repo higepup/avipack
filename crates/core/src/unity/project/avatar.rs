@@ -390,6 +390,7 @@ impl<'a> Reader<'a> {
                 origin: ChainOrigin::UnityProject,
                 settings,
                 colliders: Vec::new(),
+                resonite_per_child: false,
             },
             colliders,
         });

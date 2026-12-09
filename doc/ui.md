@@ -237,7 +237,9 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - **PhysBones**: the guess Detect goes back to is the default rules' chain on the same root bone (so a chain taken
   from the Unity project goes back to its Unity values), else the type the bone name suggests with its preset;
   Detect also puts the chain's origin back. Colliders are edited in the same list (name, bone, shape, size,
-  offset as X / Y / Z sliders)
+  offset as X / Y / Z sliders). With Resonite a target the chain has a "Resonite" row under Type with the
+  checkbox "One chain per child" (ⓘ: each bone directly under the root gets its own dynamic bone chain, cheaper;
+  VRChat keeps one PhysBone; task 076); a Unity-only project does not show it
 - **textures**: a material's "Chosen" starts from the set that was found; "Single maps (n)…" opens its maps editor in
   the table. Unused files are the loose texture files no material uses (with "Use for…" when their role is known),
   in a box that opens with its `▸` (task 073).
@@ -301,7 +303,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
       toggles, the armature with its bone count, the bones that carry a PhysBone or collider, every mesh and copy
       with its materials and the toggles that switch it), and the toggles with their menu path and start state
     - Resonite · base package: the context menu items (menu path, start state, slider step, exclusive group;
-      `resonite::toggles::resolve`, the writer's own rule), the dynamic bone chains with how many bones swing, and
+      `resonite::toggles::resolve`, the writer's own rule), the dynamic bone chains with how many bones swing (a chain split per
+      child: one line per child, task 076), and
       each material's shader
     - Dependencies (Unity on): Poiyomi Toon, VRCFury, the VRChat Avatars and Base SDK with the versions the package
       is built for (`unity::project::BUILT_AGAINST`), the version in the Unity project with same / older / newer /
