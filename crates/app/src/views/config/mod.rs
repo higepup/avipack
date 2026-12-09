@@ -144,12 +144,17 @@ impl Ctx<'_> {
         names
     }
 
-    /// A muted line saying how many entries a part hides because they belong to meshes that are Off; nothing for
+    /// A muted "n entries hidden" and an ⓘ, the reason (they belong to meshes that are Off) on hover; nothing for
     /// none.
     pub fn hidden_note(&self, ui: &mut egui::Ui, count: usize) {
         if count > 0 {
-            self.muted(ui, self.tr_count("config-hidden-off-meshes", count))
-                .on_hover_text(self.tr("config-hidden-off-meshes-hint"));
+            // "51 entries hidden ⓘ", the reason on hover (task 073)
+            ui.horizontal(|ui| {
+                let hint = self.tr("config-hidden-off-meshes-hint");
+                self.muted(ui, self.tr_count("config-hidden-off-meshes", count))
+                    .on_hover_text(&hint);
+                widgets::tip(ui, hint);
+            });
         }
     }
 
