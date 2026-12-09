@@ -26,7 +26,7 @@ pub(super) mod variants;
 
 use std::sync::Arc;
 
-use avipack_core::config::{Platform, PlatformFlags, Targets};
+use avipack_core::config::{AvatarConfig, Platform, PlatformFlags, Targets};
 use avipack_core::derived::{DerivedData, ModelData};
 use avipack_core::model::wireframe::ModelWireframe;
 use avipack_i18n::{FluentArgs, Localizer};
@@ -59,6 +59,9 @@ pub(super) struct Ctx<'a> {
     pub targets: Targets,
     /// The config's "set up toggles myself" switches (as at the start of the frame).
     pub own_toggles: PlatformFlags,
+    /// The config as at the start of the frame: what is Off in Meshes & variants, whose shape keys, toggles,
+    /// materials and PhysBones the other parts hide (task 072, [`Self::mesh_off`]).
+    pub setup: &'a AvatarConfig,
     /// Goes up when the derived data changes ([`AppState::revision`]), for caches.
     pub revision: u64,
     /// The project's display name.
@@ -114,6 +117,40 @@ impl Ctx<'_> {
             .and_then(|m| m.armature.as_ref())
             .map(|a| a.bones.iter().map(|b| b.name.clone()).collect())
             .unwrap_or_default()
+    }
+
+    /// Whether a mesh or mesh copy is Off in Meshes & variants (or a copy of one that is): what only belongs to it
+    /// is hidden in the other parts, its settings kept (task 072, doc/ui.md, config).
+    pub fn mesh_off(&self, mesh: &str) -> bool {
+        self.setup.mesh_excluded(mesh)
+    }
+
+    /// Whether a material is only used by meshes that are Off ([`AvatarConfig::material_excluded`]).
+    pub fn material_off(&self, material: &str) -> bool {
+        self.model()
+            .is_some_and(|m| self.setup.material_excluded(m, material))
+    }
+
+    /// Whether a PhysBone chain only moves meshes that are Off ([`AvatarConfig::chain_excluded`]).
+    pub fn chain_off(&self, root_bone: &str) -> bool {
+        self.derived
+            .is_some_and(|d| self.setup.chain_excluded(d, root_bone))
+    }
+
+    /// Material names of the model, without those only meshes that are Off use.
+    pub fn shown_material_names(&self) -> Vec<String> {
+        let mut names = self.material_names();
+        names.retain(|m| !self.material_off(m));
+        names
+    }
+
+    /// A muted line saying how many entries a part hides because they belong to meshes that are Off; nothing for
+    /// none.
+    pub fn hidden_note(&self, ui: &mut egui::Ui, count: usize) {
+        if count > 0 {
+            self.muted(ui, self.tr_count("config-hidden-off-meshes", count))
+                .on_hover_text(self.tr("config-hidden-off-meshes-hint"));
+        }
     }
 
     /// Shape keys of a mesh (separators left out).
@@ -228,6 +265,7 @@ impl View for ConfigView {
                 thumbs: &state.thumbnails,
                 targets: original.targets,
                 own_toggles: original.own_toggles,
+                setup: &original,
                 revision: state.revision,
                 project_name: open.project.info().name.clone(),
                 wireframe,
@@ -292,6 +330,7 @@ pub(super) fn input_texture_menu(
         thumbs: &state.thumbnails,
         targets: original.targets,
         own_toggles: original.own_toggles,
+        setup: original,
         revision: state.revision,
         project_name: open.project.info().name.clone(),
         wireframe: None,

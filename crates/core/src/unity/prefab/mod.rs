@@ -275,6 +275,7 @@ pub(crate) enum Target {
 
 /// What everything is computed from.
 struct Cx<'a> {
+    derived: &'a DerivedData,
     model: &'a ModelData,
     config: &'a AvatarConfig,
     objects: FbxObjects,
@@ -337,6 +338,7 @@ impl<'a> Cx<'a> {
         let face = face_mesh(config);
         let (setup, _) = rules::avatar_setup(model, face);
         Self {
+            derived: input.derived,
             model,
             config,
             objects,
@@ -534,7 +536,7 @@ impl<'a> Cx<'a> {
                 ok
             })
             .collect();
-        for chain in &config.physbones.chains {
+        for chain in config.built_chains(self.derived) {
             if !has_bone(&chain.root_bone) {
                 warnings.push(bone_missing(&chain.root_bone));
                 continue;

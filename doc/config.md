@@ -94,6 +94,29 @@ Choices made where the docs left things open (change freely, the schema follows 
   mapping rather than by name, task 044, left out when empty). `armature.addedBones` lists the bones the files added (bone ->
   file), which the humanoid mapping leaves out. All three are left out without additional models, so files from before
   read unchanged and no migration is needed. The config refers to the merged names
+- **meshes that are Off** (`excludedMeshes`, the Base's Off in Meshes & variants; task 072, code
+  `config/excluded.rs`): turning a mesh off hides what only belongs to it and **keeps every setting made for it**:
+  nothing in `avatar.json` is deleted or rewritten, and turning the mesh on again shows it all as configured. What
+  belongs only to meshes that are Off (`AvatarConfig::mesh_excluded`: the mesh, or a copy whose source is Off):
+    - its shape keys (`toggle_excluded` for a shape key toggle or slider on it)
+    - a toggle whose actions all act on such meshes or their copies (`toggle_excluded`; a toggle without actions
+      belongs to no mesh and stays shown). A toggle that also acts on a mesh that is on stays, with its actions on
+      the Off mesh kept (they do nothing in the output, as an action on a removed mesh in a variant)
+    - a material only such meshes use, in a slot or swapped in by an action on one (`material_excluded`);
+      `materials_in_use` is the rest. A material no mesh uses is not hidden
+    - a PhysBone chain whose root bone only such meshes move (`chain_excluded`). Derive reads no vertex weights, so
+      this is only told where it is certain: the root bone was added to the armature by additional models
+      (`armature.addedBones`) and every additional model that brings or binds to that bone has all its meshes Off.
+      A chain on a bone of the main model always stays (any mesh may be weighted to it). Colliders always stay
+  The outputs leave them out the same way: such a toggle is not built and bakes nothing (`builds`, `baked`: its
+  meshes are not in the output, so the Unity writer no longer warns that it acts on nothing), the chains go through
+  `built_chains` (Unity prefab, Resonite package, performance rank, Validation), Poiyomi materials are made for
+  `materials_in_use` only. Meshes that are Off were already left out of the export, the rank and the Resonite
+  package. Warnings whose subject is such a mesh, one of its shape keys or such a material are not shown
+  (`warning_excluded`, the messages drawer). Nothing removes the hidden entries: the editors hide them but still
+  check "no longer in the model" against the whole model (an Off mesh is still in it), the default rules run only on
+  the first read and on "Reset avatar setup…" (which starts everything over, `excludedMeshes` included), and a read
+  again only moves settings after a rename (task 061)
 - **names** (task 061, `config::NameKind`, `AvatarConfig::names` / `rename`): settings are stored under model
   names. Meshes: `excludedMeshes`, `shapeKeys[].mesh`, every toggle action's `mesh`, `decimation` keys, `clones[].source`,
   `variants[].removed` and `resonite.firstPerson` keys (the last two also hold copies' own names, which are not
