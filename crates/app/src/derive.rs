@@ -65,6 +65,12 @@ impl Deriver for CoreDeriver {
     fn derive(&self, req: &DeriveRequest, ctx: &JobContext) -> Result<DeriveResult, JobError> {
         let core_req = derive::Request {
             model: req.inputs.model.clone(),
+            model_collections: req
+                .inputs
+                .model
+                .as_deref()
+                .map(|m| req.inputs.picks(m).clone())
+                .unwrap_or_default(),
             textures: req.inputs.textures.clone(),
             additional_models: req
                 .inputs
@@ -73,6 +79,7 @@ impl Deriver for CoreDeriver {
                 .map(|a| derive::AdditionalRequest {
                     path: a.path.clone(),
                     settings: a.settings.clone(),
+                    collections: req.inputs.picks(&a.path).clone(),
                 })
                 .collect(),
             unity_project: req.inputs.unity_project.clone(),
@@ -224,6 +231,7 @@ impl Deriver for StubDeriver {
                     kind: avipack_core::storage::InputKind::Directory,
                     hash: String::new(),
                     additional_model: None,
+                    collections: Default::default(),
                 }));
                 continue;
             }
@@ -245,6 +253,7 @@ impl Deriver for StubDeriver {
                 .iter()
                 .find(|a| a.path == *path)
                 .map(|a| a.settings.clone());
+            record.collections = req.inputs.picks(path).clone();
             inputs.upsert(record);
         }
         for i in 0..20 {
@@ -354,9 +363,49 @@ impl Deriver for StubDeriver {
             warnings,
             ..sample_derived()
         };
+        if let Some(m) = &mut derived.model {
+            m.collections = stub_collections(&req.inputs, &model);
+        }
         stub_additional(&req.inputs, &inputs, &mut derived);
+        for m in &mut derived.additional_models {
+            m.data.collections = stub_collections(&req.inputs, std::path::Path::new(&m.path));
+        }
         Ok(DeriveResult { derived, inputs })
     }
+}
+
+/// The stub's collections of a `.blend` (task 071): `Avatar` (a mesh and the armature) > `Outfit` (a mesh), and
+/// `Refs` (a mesh, excluded in Blender), read as the inputs pick them. None for the other kinds.
+#[cfg(test)]
+fn stub_collections(
+    set: &InputSet,
+    path: &std::path::Path,
+) -> Vec<avipack_core::derived::ModelCollection> {
+    use avipack_core::derived::ModelCollection;
+    if !path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("blend"))
+    {
+        return Vec::new();
+    }
+    let c = |name: &str, parent: Option<&str>, armatures, excluded| ModelCollection {
+        name: name.into(),
+        parent: parent.map(Into::into),
+        meshes: 1,
+        armatures,
+        excluded,
+        picked: false,
+    };
+    let mut tree = vec![
+        c("Avatar", None, 1, false),
+        c("Outfit", Some("Avatar"), 0, false),
+        c("Refs", None, 0, true),
+    ];
+    let read = avipack_core::model::collections::read(&tree, set.picks(path));
+    for c in &mut tree {
+        c.picked = read[&c.name];
+    }
+    tree
 }
 
 /// The stub's additional models: each file `<stem>.<ext>` is one mesh `<stem>` with the material `<stem>Mat`; a
@@ -426,6 +475,7 @@ fn stub_additional(set: &InputSet, records: &Inputs, derived: &mut DerivedData) 
                         render_method: RenderMethod::Unknown,
                     }],
                     skipped_objects: Vec::new(),
+                    collections: Vec::new(),
                 },
                 warnings: Vec::new(),
                 meshes: Default::default(),

@@ -280,7 +280,15 @@ fn inputs_derive_and_settings_through_the_window() {
     snapshot(&mut h, "4-running");
     assert!(h.query_by_label("Cancel").is_some());
     // which file of how many, and the file itself
-    let (n, total) = h.state().state.job.as_ref().unwrap().progress.count.expect("a count");
+    let (n, total) = h
+        .state()
+        .state
+        .job
+        .as_ref()
+        .unwrap()
+        .progress
+        .count
+        .expect("a count");
     assert!(h.query_by_label(&format!("{n}/{total}")).is_some());
     let step = {
         let s = &h.state().state;
@@ -3656,4 +3664,111 @@ fn settings_follow_a_merge_rename_after_a_read() {
         h.query_by_label_contains("is now called Hat_Bone")
             .is_some()
     );
+}
+
+/// Task 071: a `.blend` with two or more collections holding meshes or armatures shows "Collections: n of m" on its
+/// row; its tree has a checkbox per collection (a left-out parent greys out its children), and a changed pick marks
+/// the inputs to be read again. An additional model keeps its own pick; a file without collections shows nothing.
+#[test]
+fn model_collections_are_picked_on_the_inputs_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    // before the first read nothing is known about the collections
+    assert!(h.query_by_label_contains("Collections:").is_none());
+    click(&mut h, "Read files");
+    h.run_steps(1);
+    finish_job(&mut h);
+    tab(&mut h, "Inputs");
+    // Refs is excluded in Blender: left out by default
+    assert!(h.query_by_label("Collections: 2 of 3 ▸").is_some());
+    click(&mut h, "Collections: 2 of 3 ▸");
+    assert!(h.query_by_label("Collections: 2 of 3 ▾").is_some());
+    assert!(h.query_by_label("excluded in Blender").is_some());
+    let model = dir.path().join("Avatar.blend");
+    let model = std::path::absolute(&model).unwrap();
+
+    click_nth(&mut h, Role::CheckBox, "Refs", 0);
+    {
+        let open = h.state().state.project.as_ref().unwrap();
+        assert!(open.needs_derive, "a changed pick reads the files again");
+        assert_eq!(
+            open.inputs.picks(&model),
+            &[("Refs".to_owned(), true)].into()
+        );
+        assert_eq!(
+            open.records.get(&model).unwrap().collections,
+            [("Refs".to_owned(), true)].into(),
+            "saved in inputs.json"
+        );
+    }
+    // a parent left out greys out its child
+    click_nth(&mut h, Role::CheckBox, "Avatar", 0);
+    let outfit = h.get(by().role(Role::CheckBox).label("Outfit"));
+    assert!(outfit.accesskit_node().is_disabled());
+    // back to the default: no override kept for it
+    click_nth(&mut h, Role::CheckBox, "Avatar", 0);
+    assert_eq!(
+        h.state()
+            .state
+            .project
+            .as_ref()
+            .unwrap()
+            .inputs
+            .picks(&model),
+        &[("Refs".to_owned(), true)].into()
+    );
+
+    h.get_all_by_label("Read files again")
+        .last()
+        .unwrap()
+        .click_accesskit();
+    h.run_steps(1);
+    finish_job(&mut h);
+    let open = h.state().state.project.as_ref().unwrap();
+    assert!(!open.needs_derive);
+    let tree = &open
+        .derived
+        .as_ref()
+        .unwrap()
+        .model
+        .as_ref()
+        .unwrap()
+        .collections;
+    assert!(tree.iter().all(|c| c.picked), "{tree:?}");
+    assert!(h.query_by_label("Collections: 3 of 3 ▾").is_some());
+
+    // an additional .blend has its own pick; an FBX has no collections
+    let hair = dir.path().join("Hair.blend");
+    let hat = dir.path().join("Hat.fbx");
+    std::fs::write(&hair, b"h").unwrap();
+    std::fs::write(&hat, b"h").unwrap();
+    h.state_mut().state.add_inputs(
+        Some(crate::inputs::Role::AdditionalModel),
+        vec![hair.clone(), hat],
+    );
+    h.run_steps(2);
+    h.get_all_by_label("Read files again")
+        .last()
+        .unwrap()
+        .click_accesskit();
+    h.run_steps(1);
+    finish_job(&mut h);
+    let hair = std::path::absolute(&hair).unwrap();
+    assert_eq!(h.query_all_by_label_contains("Collections:").count(), 2);
+    h.state_mut()
+        .state
+        .set_collection_pick(&hair, "Outfit", false);
+    h.run_steps(2);
+    let open = h.state().state.project.as_ref().unwrap();
+    assert!(open.needs_derive);
+    assert_eq!(
+        open.inputs.picks(&hair),
+        &[("Outfit".to_owned(), false)].into()
+    );
+    assert_eq!(
+        open.inputs.picks(&model),
+        &[("Refs".to_owned(), true)].into(),
+        "the main model keeps its own pick"
+    );
+    snapshot(&mut h, "model-collections");
 }

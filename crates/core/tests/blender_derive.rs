@@ -325,6 +325,7 @@ fn check_preview(kind: &str) {
         work.path(),
         &RunOptions::default(),
         Some(&file),
+        &Default::default(),
     )
     .unwrap();
     let w = wireframe::read(&file).unwrap();
@@ -425,6 +426,7 @@ def main(args):
         work.path(),
         &RunOptions::default(),
         Some(&file),
+        &Default::default(),
     )
     .unwrap();
     let w = wireframe::read(&file).unwrap();
@@ -460,7 +462,11 @@ fn unchanged_model_is_not_read_again() {
     })
     .unwrap();
     assert!(first.model_read);
-    assert!(steps.iter().any(|s| matches!(s, Step::Model(p, _) if *p == blend)));
+    assert!(
+        steps
+            .iter()
+            .any(|s| matches!(s, Step::Model(p, _) if *p == blend))
+    );
     assert!(
         !cache.join("derive").exists(),
         "work folder removed after a run"
@@ -487,7 +493,11 @@ fn unchanged_model_is_not_read_again() {
     let mut steps = Vec::new();
     let second = derive::run(&req, &cancel, &mut |_, s| steps.push(s)).unwrap();
     assert!(!second.model_read);
-    assert!(steps.iter().any(|s| matches!(s, Step::ModelUnchanged(p, _) if *p == blend)));
+    assert!(
+        steps
+            .iter()
+            .any(|s| matches!(s, Step::ModelUnchanged(p, _) if *p == blend))
+    );
     assert!(!steps.contains(&Step::FindingBlender));
     assert_eq!(second.derived.model, first.derived.model);
     assert_eq!(second.derived.warnings, first.derived.warnings);

@@ -721,6 +721,51 @@
         "trianglesAfter"
       ]
     },
+    "ModelCollection": {
+      "description": "A collection of a `.blend`'s active scene (task 071, doc/generation.md, derive).",
+      "type": "object",
+      "properties": {
+        "armatures": {
+          "description": "Armatures directly in it.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "excluded": {
+          "description": "Excluded in the view layer (the checkbox in Blender's outliner): left out unless the user picks it.",
+          "type": "boolean",
+          "default": false
+        },
+        "meshes": {
+          "description": "Meshes directly in it.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "name": {
+          "description": "The collection's name (unique in a `.blend`).",
+          "type": "string"
+        },
+        "parent": {
+          "description": "The collection it sits in; none directly under the scene's own collection.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "picked": {
+          "description": "Whether it was read: picked by the user (or by default) and so are its parents.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
     "ModelData": {
       "description": "Everything read from the model.",
       "type": "object",
@@ -736,6 +781,13 @@
             }
           ],
           "default": null
+        },
+        "collections": {
+          "description": "A `.blend`'s collections in the active scene (task 071), parents before children; empty for the other kinds.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelCollection"
+          }
         },
         "kind": {
           "description": "Kind of model input.",
@@ -1150,6 +1202,11 @@
           "description": "Camera, light, empty without children, or another non-mesh type.",
           "type": "string",
           "const": "notExportable"
+        },
+        {
+          "description": "In no collection the user picked (task 071): left out as if it were not in the file.",
+          "type": "string",
+          "const": "collectionNotPicked"
         }
       ]
     },

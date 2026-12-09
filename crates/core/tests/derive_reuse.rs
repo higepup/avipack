@@ -75,6 +75,7 @@ fn setup() -> Setup {
             meshes: vec![],
             materials: vec![],
             skipped_objects: vec![],
+            collections: Vec::new(),
         }),
         ..DerivedData::default()
     };
@@ -289,6 +290,7 @@ fn unchanged_additional_models_are_merged_again_without_blender() {
         meshes: vec![mesh("Body")],
         materials: vec![],
         skipped_objects: vec![],
+        collections: Vec::new(),
     };
     let hair_path = s.textures.parent().unwrap().join("hair.fbx");
     fs::write(&hair_path, b"not really an fbx").unwrap();
@@ -302,6 +304,7 @@ fn unchanged_additional_models_are_merged_again_without_blender() {
         meshes: vec![mesh("Body")],
         materials: vec![],
         skipped_objects: vec![],
+        collections: Vec::new(),
     };
     s.req.unity_project = None;
     s.req.textures.clear();
@@ -312,6 +315,7 @@ fn unchanged_additional_models_are_merged_again_without_blender() {
             bone: None,
             ..Default::default()
         },
+        collections: Default::default(),
     }];
     s.req
         .previous_inputs
@@ -383,7 +387,11 @@ fn a_missing_material_preview_reads_the_model_again() {
         &s.req.previous_inputs.get(&model).unwrap().hash,
     );
     let (_, steps) = run(&s.req);
-    assert!(steps.iter().any(|st| matches!(st, Step::ModelUnchanged(..))));
+    assert!(
+        steps
+            .iter()
+            .any(|st| matches!(st, Step::ModelUnchanged(..)))
+    );
     assert!(preview.is_file(), "kept while the model is an input");
 
     fs::remove_file(&preview).unwrap();
@@ -458,7 +466,9 @@ fn only_reads_the_named_inputs_and_keeps_the_rest() {
     let (second, steps) = run(&s.req);
     assert!(unity_read(&steps) && !unity_reused(&steps), "{steps:?}");
     assert!(
-        steps.iter().any(|st| matches!(st, Step::ModelUnchanged(..))),
+        steps
+            .iter()
+            .any(|st| matches!(st, Step::ModelUnchanged(..))),
         "{steps:?}"
     );
     assert!(
@@ -554,6 +564,7 @@ fn kept_additional_models_are_merged_again() {
     s.req.additional_models = vec![AdditionalRequest {
         path: hair_path.clone(),
         settings: Default::default(),
+        collections: Default::default(),
     }];
     s.req
         .previous_inputs
@@ -575,6 +586,7 @@ fn kept_additional_models_are_merged_again() {
             meshes: vec![mesh("Hair")],
             materials: vec![],
             skipped_objects: vec![],
+            collections: Vec::new(),
         },
         warnings: vec![],
         meshes: Default::default(),
@@ -605,5 +617,78 @@ fn kept_additional_models_are_merged_again() {
     assert_eq!(
         out.inputs.get(&hair_path).map(|r| &r.hash),
         s.req.previous_inputs.get(&hair_path).map(|r| &r.hash)
+    );
+}
+
+fn collection(
+    name: &str,
+    parent: Option<&str>,
+    picked: bool,
+) -> avipack_core::derived::ModelCollection {
+    avipack_core::derived::ModelCollection {
+        name: name.into(),
+        parent: parent.map(Into::into),
+        meshes: 1,
+        armatures: 0,
+        excluded: false,
+        picked,
+    }
+}
+
+/// Task 071: a model read with the same collection picks is kept; a changed pick reads it again (Blender), and picks
+/// of collections the model no longer has are dropped with an info message.
+#[test]
+fn changed_collection_picks_read_the_model_again() {
+    let mut s = setup();
+    let model = s.req.model.clone().unwrap();
+    let tree = vec![
+        collection("Avatar", None, true),
+        collection("Old", Some("Avatar"), false),
+    ];
+    s.req
+        .previous
+        .as_mut()
+        .unwrap()
+        .model
+        .as_mut()
+        .unwrap()
+        .collections = tree;
+    s.req.model_collections = [("Old".to_owned(), false), ("Gone".to_owned(), true)].into();
+
+    let (out, steps) = run(&s.req);
+    assert!(
+        steps
+            .iter()
+            .any(|st| matches!(st, Step::ModelUnchanged(..)))
+    );
+    // the pick of a collection that is gone is dropped, the other kept
+    let record = out.inputs.get(&model).unwrap();
+    assert_eq!(
+        record.collections,
+        [("Old".to_owned(), false)].into(),
+        "{:?}",
+        record.collections
+    );
+    let gone: Vec<_> = out
+        .derived
+        .warnings
+        .iter()
+        .filter(|w| w.code == derive::WARN_COLLECTIONS_GONE)
+        .collect();
+    assert_eq!(gone.len(), 1);
+    assert_eq!(gone[0].args["names"], "Gone");
+
+    // picking "Old" now: the model was read without it, so it goes to Blender again
+    s.req.model_collections = [("Old".to_owned(), true)].into();
+    let steps = std::cell::RefCell::new(Vec::new());
+    let result = derive::run(&s.req, &Arc::new(AtomicBool::new(false)), &mut |_, st| {
+        steps.borrow_mut().push(st)
+    });
+    assert!(result.is_err());
+    assert!(
+        steps
+            .borrow()
+            .iter()
+            .any(|st| matches!(st, Step::FindingBlender))
     );
 }

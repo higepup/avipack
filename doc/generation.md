@@ -6,6 +6,21 @@
     - every mesh deformed by it or parented to it, **including hidden ones** (hidden outfit parts are toggles)
     - not exported: meshes unrelated to the main armature, widget / bone-shape objects (e.g. glTF's `Icosphere` in `glTF_not_exported`), cameras, lights, empties without children
     - derive (`avipack_core::model`, `scripts/blender/derive.py`, task 005): only the active scene's objects are read (a notice when the blend has several scenes). "Deformed by" = an armature modifier pointing at it, or the legacy armature parent type; "parented to" = the armature anywhere up the parent chain (also bone parents). Main armature: most vertices deformed, then most humanoid-looking bone names, then the first. No armature at all: every mesh is exported (warning). Helpers: objects in a `glTF_not_exported` collection and bone custom shapes. Every object not exported is listed in `skippedObjects` with its reason; empties are listed as not exportable even with children (their transforms are applied at export, 006)
+    - collections (task 071, `avipack_core::model::collections`, `collection_tree` in `derive.py`), `.blend` only: derive
+      reports the active scene's collection tree (`model.collections`: name, parent, meshes and armatures directly in
+      it, excluded in the view layer, whether it was read), parents first, a collection linked under several parents
+      listed once under the first. An object is read when it sits directly in the scene's own collection or in at
+      least one read collection; a collection is read when it is picked and its parents are. Picked = the user's
+      override in `inputs.json` (`collections`), else every collection not **excluded** in the view layer (the
+      outliner's checkbox; hidden ones stay picked: hidden outfit parts are toggles). What is not read is gone for
+      derive, the material preview and the export (which only exports what derive read), listed in `skippedObjects`
+      as `collectionNotPicked`; the main armature is chosen among the read ones, and a read mesh deformed by an
+      armature left out gets `warn-blender-armature-not-read` and is treated as if it had no armature. A model whose
+      stored tree was read with other picks than the inputs have now is read again (also by "Read again", which can't
+      keep it); after a read, overrides naming a collection the file no longer has are dropped
+      (`warn-collections-gone`, info). Each additional model has its own picks. FBX / glTF / GLB report no tree.
+      Decided: the user's choice is stored as overrides only, so a collection added to the file later follows the
+      default; picking a scene or single objects is not offered
     - vertex and triangle counts are of the mesh without its modifiers (the export, 006, reports the counts after them); triangles from Blender's loop triangulation
     - shape keys: a key whose name starts with three or more `-` or `=` is a section separator; the section is its name without the dashes (none when nothing is left). "Moves vertices" compares against the reference (basis) key with a tolerance of 1e-6
     - bone heads: rest pose, world space (the armature's object transform and the scene's unit scale applied, so metres), Blender axes

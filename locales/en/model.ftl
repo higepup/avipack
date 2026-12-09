@@ -8,6 +8,7 @@ warn-blender-no-meshes = No mesh to export was found in the model.
 warn-blender-mesh-no-material = The mesh { $mesh } has no material.
 warn-blender-fbx-material-settings = FBX files don't say whether a material is double-sided or transparent: every material is taken as single-sided and opaque. Change this in the material settings if needed.
 warn-blender-gltf-uv-names = glTF files don't keep UV map names, so UV maps are matched by their order.
+warn-blender-armature-not-read = The mesh { $mesh } is moved by the armature { $armature }, whose collection is not read: the mesh is read as if it had no armature.
 
 # Export warnings (avipack_core::model::export, scripts/blender/export.py). $target is "unity" or "resonite".
 warn-export-mesh-not-found = The mesh { $mesh } is no longer in the model: read the inputs again.
@@ -53,6 +54,7 @@ warn-additional-no-armature = { $model } has no armature, so it can't follow the
 warn-additional-bone-unknown = The bone { $bone } chosen for { $model } is not in the main armature; it is attached to { $used } instead.
 warn-additional-main-no-armature = The main model has no armature, so { $model } is added without bones.
 warn-additional-unreadable = The additional model { $file } could not be read: { $detail }
+warn-collections-gone = { $file } no longer has the collections { $names }: what was picked for them is forgotten.
 warn-read-too = { $file } was read too: it had no earlier result to keep (not read before, its cache was cleared, or read by an earlier app version).
 warn-read-renamed = { $model }: the { $kind ->
         [mesh] mesh

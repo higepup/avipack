@@ -8,6 +8,7 @@
 //! changes there are not read.
 
 pub mod additional;
+pub mod collections;
 pub mod decimate;
 pub mod export;
 pub mod uv_discard;
@@ -53,6 +54,7 @@ pub const WARNING_CODES: &[&str] = &[
     "warn-blender-mesh-no-material",
     "warn-blender-fbx-material-settings",
     "warn-blender-gltf-uv-names",
+    "warn-blender-armature-not-read",
 ];
 
 /// The kind of model input, from the file extension (case-insensitive).
@@ -103,21 +105,28 @@ pub fn derive(
     work_dir: &Path,
     options: &RunOptions,
 ) -> Result<ModelDerive, ModelError> {
-    derive_with_preview(blender, path, work_dir, options, None)
+    derive_with_preview(blender, path, work_dir, options, None, &Default::default())
 }
 
-/// [`derive`], also writing the material preview's wireframes to `preview` ([`wireframe`], task 049).
+/// [`derive`], also writing the material preview's wireframes to `preview` ([`wireframe`], task 049) and reading a
+/// `.blend`'s collections as `collections` picks them ([`collections`], task 071).
 pub fn derive_with_preview(
     blender: &Blender,
     path: &Path,
     work_dir: &Path,
     options: &RunOptions,
     preview: Option<&Path>,
+    collections: &crate::storage::CollectionPicks,
 ) -> Result<ModelDerive, ModelError> {
     let kind = kind_of(path).ok_or_else(|| ModelError::UnknownKind(path.to_owned()))?;
     let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
     let preview = preview.map(|p| std::path::absolute(p).unwrap_or_else(|_| p.to_owned()));
-    let args = serde_json::json!({ "model": path, "kind": kind_name(kind), "preview": preview });
+    let args = serde_json::json!({
+        "model": path,
+        "kind": kind_name(kind),
+        "preview": preview,
+        "collections": collections,
+    });
     let blend = (kind == ModelKind::Blend).then_some(path.as_path());
     let out = blender.run_with_modules::<_, ModelDerive>(
         &DERIVE_SCRIPT,

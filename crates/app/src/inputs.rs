@@ -8,8 +8,13 @@
 
 use std::path::{Path, PathBuf};
 
-use avipack_core::derived::AttachMode;
-use avipack_core::storage::{AdditionalModelInput, InputKind, InputRecord, Inputs};
+use std::collections::BTreeMap;
+
+use avipack_core::derived::{AttachMode, ModelCollection};
+use avipack_core::model::collections;
+use avipack_core::storage::{
+    AdditionalModelInput, CollectionPicks, InputKind, InputRecord, Inputs,
+};
 
 /// Model formats Blender reads (doc/specification.md).
 pub const MODEL_EXTENSIONS: &[&str] = &["blend", "fbx", "gltf", "glb"];
@@ -76,6 +81,9 @@ pub struct InputSet {
     pub additional: Vec<AdditionalInput>,
     pub textures: Vec<PathBuf>,
     pub unity_project: Option<PathBuf>,
+    /// Per model file (main or additional): its collections the user picked or left out (task 071), overrides of
+    /// the default only.
+    pub collections: BTreeMap<PathBuf, CollectionPicks>,
 }
 
 impl InputSet {
@@ -125,6 +133,33 @@ impl InputSet {
         }
         self.textures.retain(|t| t != path);
         self.additional.retain(|a| a.path != path);
+        self.collections.remove(path);
+    }
+
+    /// The collection picks of the model file `path` (empty: the default).
+    pub fn picks(&self, path: &Path) -> &CollectionPicks {
+        static NONE: CollectionPicks = CollectionPicks::new();
+        self.collections.get(path).unwrap_or(&NONE)
+    }
+
+    /// Picks or leaves out a collection of the model file `path` (task 071). Returns whether anything changed.
+    pub fn set_collection(&mut self, path: &Path, c: &ModelCollection, picked: bool) -> bool {
+        let picks = self.collections.entry(path.to_owned()).or_default();
+        let changed = collections::set_pick(picks, c, picked);
+        if picks.is_empty() {
+            self.collections.remove(path);
+        }
+        changed
+    }
+
+    /// Takes the collection picks from records a derive wrote (it drops picks of collections that are gone).
+    pub fn take_collections(&mut self, records: &Inputs) {
+        self.collections = records
+            .inputs
+            .iter()
+            .filter(|r| !r.collections.is_empty())
+            .map(|r| (r.path.clone(), r.collections.clone()))
+            .collect();
     }
 
     /// Replaces the file of the additional model at `old` with `new` (task 045), keeping its settings (mode, bone)
@@ -141,6 +176,8 @@ impl InputSet {
         match self.additional.iter_mut().find(|a| a.path == old) {
             Some(a) => {
                 a.path = new;
+                // another file has other collections
+                self.collections.remove(old);
                 Replaced::Done
             }
             None => Replaced::Same,
@@ -222,6 +259,7 @@ impl InputSet {
                 set.set(role, r.path.clone());
             }
         }
+        set.take_collections(inputs);
         set
     }
 
@@ -241,12 +279,14 @@ impl InputSet {
                         },
                         hash: String::new(),
                         additional_model: None,
+                        collections: Default::default(),
                     });
                     r.additional_model = self
                         .additional
                         .iter()
                         .find(|a| a.path == *p)
                         .map(|a| a.settings.clone());
+                    r.collections = self.picks(p).clone();
                     r
                 })
                 .collect(),
