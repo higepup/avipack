@@ -30,7 +30,15 @@ pub struct InputRecord {
     /// before read unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub additional_model: Option<AdditionalModelInput>,
+    /// A `.blend` model's collections the user picked or left out (task 071), only where that differs from the
+    /// default ([`crate::model::collections`]); collection name -> picked. Left out when empty, so older files read
+    /// unchanged.
+    #[serde(default, skip_serializing_if = "CollectionPicks::is_empty")]
+    pub collections: CollectionPicks,
 }
+
+/// The user's choice of a model's collections (task 071): collection name -> picked, overrides of the default only.
+pub type CollectionPicks = std::collections::BTreeMap<String, bool>;
 
 /// The user's settings of an additional model input (task 043, doc/storage.md).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -58,6 +66,7 @@ impl InputRecord {
             kind,
             hash,
             additional_model: None,
+            collections: CollectionPicks::new(),
         })
     }
 

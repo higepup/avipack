@@ -77,6 +77,7 @@ fn derived(meshes: Vec<Mesh>, sets: Vec<TextureSet>) -> DerivedData {
             meshes,
             materials,
             skipped_objects: Vec::new(),
+            collections: Vec::new(),
         }),
         texture_sets: sets,
         ..Default::default()

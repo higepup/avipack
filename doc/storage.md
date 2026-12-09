@@ -24,6 +24,9 @@ All names come from the app identity constants (see Naming in distribution.md), 
       `armatureLinked` / `parented`, `bone` only when the user chose one, `offset` `[x, y, z]` in metres only when
       it is not zero, task 050); every other record leaves it out, so older files read unchanged. It is hashed and skipped like the model. Its records follow the model's. Changing its file (task 045) keeps
       the settings and the place in the list; the record has the new path and no hash until it is read
+    - a `.blend` model's record (main or additional) has `collections: {"<name>": true | false}` when the user picked
+      or left out collections (task 071, generation.md, derive), only the ones that differ from the default; left out
+      when there are none, so older records read unchanged. A changed pick marks the model to be read again
     - what is skipped when unchanged: the model (no Blender run, if its material preview is still in the cache), each `.spp` (no Painter run, if its export is still in the cache), the texture files and folders as a whole (no ingest), the Unity project (no read); texture assignment always runs. Earlier results are only reused from a `derived.json` written by the same app version (`appVersion`), since a newer app may read inputs differently
     - reading one input again (task 060): the others keep their earlier record as it was, hash included, also when their file changed since; their hash is only renewed when they are read
 - **cache / temp**: anything that can be rebuilt, one `<project id>/` folder per project:

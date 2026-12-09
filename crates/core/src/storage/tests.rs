@@ -204,6 +204,31 @@ fn inputs_round_trip_through_the_project() {
     assert!(back.is_unchanged(&file).unwrap());
 }
 
+/// Task 071: a model's collection picks are kept in its record; a record without them (older files) reads with none,
+/// and none are written when there are none.
+#[test]
+fn collection_picks_in_inputs_json() {
+    let mut record = InputRecord {
+        path: PathBuf::from("/m/avatar.blend"),
+        kind: InputKind::File,
+        hash: "blake3:00".into(),
+        additional_model: None,
+        collections: Default::default(),
+    };
+    let plain = serde_json::to_string(&record).unwrap();
+    assert!(!plain.contains("collections"), "{plain}");
+    let old = r#"{"path":"/m/avatar.blend","kind":"file","hash":"blake3:00"}"#;
+    assert_eq!(serde_json::from_str::<InputRecord>(old).unwrap(), record);
+
+    record.collections = [("Old outfit".to_owned(), false), ("Refs".to_owned(), true)].into();
+    let json = serde_json::to_string(&record).unwrap();
+    assert!(
+        json.contains(r#""collections":{"Old outfit":false,"Refs":true}"#),
+        "{json}"
+    );
+    assert_eq!(serde_json::from_str::<InputRecord>(&json).unwrap(), record);
+}
+
 /// Every file under `dir` with its bytes.
 fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut out = BTreeMap::new();

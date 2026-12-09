@@ -286,6 +286,7 @@ fn for_model_reads_main_and_additional_files() {
                 meshes: vec![],
                 materials: vec![],
                 skipped_objects: vec![],
+                collections: Vec::new(),
             },
             warnings: vec![],
             meshes: Default::default(),

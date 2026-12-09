@@ -199,6 +199,39 @@ fn additional_changed(inputs: &InputSet, derived: Option<&DerivedData>) -> bool 
             })
 }
 
+/// The collection tree of the model file `path` (main or additional) as the last read found it (task 071).
+pub fn collection_tree<'a>(
+    inputs: &InputSet,
+    derived: &'a DerivedData,
+    path: &Path,
+) -> Option<&'a [avipack_core::derived::ModelCollection]> {
+    if inputs.model.as_deref() == Some(path) {
+        let main = derived.main_model.as_ref().or(derived.model.as_ref())?;
+        return Some(&main.collections);
+    }
+    derived
+        .additional_models
+        .iter()
+        .find(|m| Path::new(&m.path) == path)
+        .map(|m| m.data.collections.as_slice())
+}
+
+/// Whether a model was read with other collections than the inputs pick now (task 071): it needs reading again.
+fn collections_changed(inputs: &InputSet, derived: Option<&DerivedData>) -> bool {
+    let Some(d) = derived else {
+        return false;
+    };
+    inputs
+        .model
+        .iter()
+        .chain(inputs.additional.iter().map(|a| &a.path))
+        .any(|path| {
+            collection_tree(inputs, d, path).is_some_and(|tree| {
+                !avipack_core::model::collections::same_picks(tree, inputs.picks(path))
+            })
+        })
+}
+
 /// Compares the merge before a read with `after` (task 061): adds the messages about what changed to `after`'s
 /// warnings and moves the settings stored under a name the merge renamed. A setting moves when the old name is
 /// gone from the model and no setting uses the new one yet (else it stays, and is counted with the others that
@@ -739,7 +772,8 @@ impl AppState {
                 let inputs = InputSet::from_records(&records);
                 let targets = config.as_ref().map_or(pending_targets, |c| c.targets);
                 let needs_derive = inputs_unread(&records, &inputs, targets)
-                    || additional_changed(&inputs, derived.as_ref());
+                    || additional_changed(&inputs, derived.as_ref())
+                    || collections_changed(&inputs, derived.as_ref());
                 // A project that was set up opens on its setup, a new one on its inputs.
                 self.tab = if config.is_some() {
                     ProjectTab::Setup
@@ -896,6 +930,29 @@ impl AppState {
         if let Some(open) = &mut self.project
             && open.inputs.set_additional_offset(path, offset)
         {
+            self.save_inputs();
+        }
+    }
+
+    /// Picks or leaves out a collection of the model file `path` (task 071). Saved in `inputs.json`; the model is
+    /// read again on the next read.
+    pub fn set_collection_pick(&mut self, path: &Path, collection: &str, picked: bool) {
+        if self.job.is_some() {
+            return;
+        }
+        let Some(open) = &mut self.project else {
+            return;
+        };
+        let Some(c) = open
+            .derived
+            .as_ref()
+            .and_then(|d| collection_tree(&open.inputs, d, path))
+            .and_then(|tree| tree.iter().find(|c| c.name == collection))
+            .cloned()
+        else {
+            return;
+        };
+        if open.inputs.set_collection(path, &c, picked) {
             self.save_inputs();
         }
     }
@@ -1121,6 +1178,8 @@ impl AppState {
             .write_derived(&json)
             .and_then(|()| open.project.write_inputs(&r.inputs));
         let count = r.derived.warnings.len();
+        // the derive drops picks of collections that are gone (task 071)
+        open.inputs.take_collections(&r.inputs);
         open.records = r.inputs;
         open.derived = Some(r.derived);
         open.needs_derive = false;

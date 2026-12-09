@@ -103,6 +103,7 @@ fn request(
                     bone: None,
                     ..Default::default()
                 },
+                collections: Default::default(),
             },
             AdditionalRequest {
                 path: made.paths["hair"].clone(),
@@ -112,6 +113,7 @@ fn request(
                     // moved up (task 050): its meshes and added bones end up this much higher
                     offset: HAIR_OFFSET,
                 },
+                collections: Default::default(),
             },
             AdditionalRequest {
                 path: made.paths["pants"].clone(),
@@ -119,6 +121,7 @@ fn request(
                     mode: AttachMode::ArmatureLinked,
                     ..Default::default()
                 },
+                collections: Default::default(),
             },
             AdditionalRequest {
                 path: made.paths["tail"].clone(),
@@ -127,6 +130,7 @@ fn request(
                     bone: Some("Hips".into()),
                     ..Default::default()
                 },
+                collections: Default::default(),
             },
         ],
         avatar_name: "Extra Test".into(),

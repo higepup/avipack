@@ -1,5 +1,5 @@
 # 071 model collections: pick which ones are read
-status: todo
+status: done
 depends: 005, 043, 060
 
 ## goal

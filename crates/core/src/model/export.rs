@@ -663,6 +663,7 @@ mod tests {
             meshes: vec![mesh("Body", vec![key("a"), key("b")]), mesh("Gone", vec![])],
             materials: vec![],
             skipped_objects: vec![],
+            collections: Vec::new(),
         }
     }
 
