@@ -47,6 +47,12 @@ config-mesh-from-hint = From the additional model { $model }{ $renamed ->
 config-mesh-hidden-hint = Hidden in the model. It is still exported, so it can be turned on with a toggle.
 config-ratio-hint = Share of triangles kept (1 = unchanged).
 config-meshes-stale = These meshes are set up but no longer in the model:
+config-hidden-off-meshes = { $count ->
+    [one] 1 entry hidden: it only belongs to meshes that are Off in Meshes & variants.
+   *[other] { $count } entries hidden: they only belong to meshes that are Off in Meshes & variants.
+}
+config-hidden-off-meshes-hint = Their settings are kept. Turn the mesh on again in Meshes & variants to see and change them.
+config-mesh-off-note = Off in Meshes & variants
 
 ## shape keys
 config-shape-keys-hint = Choose what each shape key is for. Keys are grouped by the sections of the model.

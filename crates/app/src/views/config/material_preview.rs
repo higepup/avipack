@@ -339,6 +339,7 @@ mod tests {
                     thumbs: &thumbs,
                     targets: Default::default(),
                     own_toggles: Default::default(),
+                    setup: &Default::default(),
                     revision: 0,
                     project_name: String::new(),
                     wireframe: Some(wire.clone()),

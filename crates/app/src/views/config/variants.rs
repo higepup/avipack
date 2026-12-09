@@ -869,6 +869,8 @@ struct ToggleRow {
     id: String,
     /// Built for Unity / Resonite (the project's targets and the toggle's own choice).
     built: [bool; 2],
+    /// Only acts on meshes that are Off (task 072): not listed, its start states kept.
+    off: bool,
 }
 
 /// The toggles a variant can set: toggles (in the toggles editor's order), then shape key toggles (sliders have
@@ -885,12 +887,15 @@ fn toggle_rows(config: &AvatarConfig) -> Vec<ToggleRow> {
         .map(|t| ToggleRow {
             id: t.id(),
             built: Platform::ALL.map(|p| config.builds(t, p)),
+            off: config.toggle_excluded(t),
         })
         .collect()
 }
 
 fn toggle_overrides(ui: &mut egui::Ui, c: &Ctx, variant: &mut Variant, toggles: &[ToggleRow]) {
-    if toggles.is_empty() && variant.toggle_defaults.is_empty() {
+    // nothing to show: no toggle that is not hidden, no start state but those of hidden ones
+    let hidden = |id: &str| toggles.iter().any(|r| r.off && r.id == id);
+    if toggles.iter().all(|t| t.off) && variant.toggle_defaults.keys().all(|k| hidden(k)) {
         c.muted(ui, c.tr("config-variant-no-toggles"));
         return;
     }
@@ -903,7 +908,7 @@ fn toggle_overrides(ui: &mut egui::Ui, c: &Ctx, variant: &mut Variant, toggles: 
     egui::Grid::new("toggles")
         .spacing(c.metrics.grid_spacing)
         .show(ui, |ui| {
-            for t in toggles {
+            for t in toggles.iter().filter(|t| !t.off) {
                 // Built for none of the variant's platforms: its start state there is the base's.
                 let built = Platform::ALL
                     .into_iter()

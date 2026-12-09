@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::versioned::{self, FormatError};
 
+mod excluded;
 mod names;
 pub use names::NameKind;
 

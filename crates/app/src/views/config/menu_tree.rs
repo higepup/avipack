@@ -192,6 +192,36 @@ pub(super) fn set_item_path(
 /// Every submenu, parents before their children: the ones in `menu.submenus` in their order, then the ones only
 /// entries name, in the order of the entries. Each path's parents are listed too (a toggle in `a/b` makes `a`).
 pub(super) fn levels(config: &AvatarConfig, sections: &Sections) -> Vec<String> {
+    levels_of(config, sections, &items(config))
+}
+
+/// Whether an entry only acts on meshes that are Off in Meshes & variants: the tree hides it, its settings kept
+/// (task 072).
+pub(super) fn item_off(config: &AvatarConfig, item: Item) -> bool {
+    match item {
+        Item::Toggle(i) => config
+            .toggles
+            .get(i)
+            .is_some_and(|t| config.toggle_excluded(avipack_core::targets::ToggleRef::Toggle(t))),
+        Item::Key(i) => config
+            .shape_keys
+            .get(i)
+            .is_some_and(|k| config.mesh_excluded(&k.mesh)),
+    }
+}
+
+/// The submenus the tree shows: [`levels`], with only the entries that are not hidden ([`item_off`]) making
+/// submenus.
+pub(super) fn shown_levels(config: &AvatarConfig, sections: &Sections) -> Vec<String> {
+    let shown: Vec<Item> = items(config)
+        .into_iter()
+        .filter(|i| !item_off(config, *i))
+        .collect();
+    levels_of(config, sections, &shown)
+}
+
+/// [`levels`] made from `items` (and every `menu.submenus` entry).
+fn levels_of(config: &AvatarConfig, sections: &Sections, items: &[Item]) -> Vec<String> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     let mut add = |path: String| {
@@ -206,8 +236,8 @@ pub(super) fn levels(config: &AvatarConfig, sections: &Sections) -> Vec<String> 
     for s in &config.menu.submenus {
         add(norm(&s.path));
     }
-    for item in items(config) {
-        add(item_path(config, sections, item));
+    for item in items {
+        add(item_path(config, sections, *item));
     }
     // Parents first, else listed order: a stable sort by the parent's place.
     let place: HashMap<String, usize> = out
@@ -357,7 +387,10 @@ pub(super) fn shift_in_level(
         return false;
     };
     let level = item_path(config, sections, Item::Toggle(index));
-    let same = |i: usize| item_path(config, sections, Item::Toggle(i)) == level;
+    // hidden entries (task 072) are passed over: a move always changes what the tree shows
+    let same = |i: usize| {
+        item_path(config, sections, Item::Toggle(i)) == level && !item_off(config, Item::Toggle(i))
+    };
     let to = if down {
         (at + 1..len).find(|&n| same(shown[n]))
     } else {
