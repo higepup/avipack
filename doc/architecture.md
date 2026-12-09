@@ -119,7 +119,7 @@ The UI is split so the layout and the look can be redone later without touching 
   and its note row.
 - `thumbnails.rs`: texture previews. `Thumbnails::get` never blocks: it queues the file for a few worker threads
   (newest request first) and answers `Loading` until the decoded image is turned into an egui texture; cached per
-  path and size, checked again after `invalidate` (each derive). `thumbnails::show` is the widget.
+  path and size, checked again after `invalidate` (each derive). `thumbnails::show` is the widget; `show_target` the clickable one (a left-click opens the lightbox, a right-click is the caller's texture menu), `preview` a larger image from the same cache (the hover tooltip, the lightbox). The lightbox's open texture lives in egui's temp memory (`open_lightbox` / `lightbox`); `views/lightbox.rs` draws it as an overlay modal (task 074).
 - per-frame cost: views rebuild nothing big each frame. Data derived for drawing (translated warning rows) is cached
   against `AppState::revision`, which goes up whenever the open project, its derived data or the rule warnings
   change; long lists are collapsed by default or drawn with `show_rows`; lookups inside lists use a map made once
