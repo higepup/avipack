@@ -11,6 +11,7 @@ mod dialogs;
 mod input_section;
 mod job_question;
 mod job_status;
+mod lightbox;
 mod messages;
 mod project_tabs;
 mod results;
@@ -53,6 +54,7 @@ pub enum ViewId {
     JobQuestion,
     Dialogs,
     UpdateDialog,
+    Lightbox,
     Settings,
 }
 
@@ -72,6 +74,7 @@ impl ViewId {
         ViewId::JobQuestion,
         ViewId::Dialogs,
         ViewId::UpdateDialog,
+        ViewId::Lightbox,
         ViewId::Settings,
     ];
 }
@@ -91,6 +94,7 @@ pub struct Views {
     job_question: job_question::JobQuestion,
     dialogs: dialogs::Dialogs,
     update_dialog: update_dialog::UpdateDialog,
+    lightbox: lightbox::Lightbox,
     settings: settings::SettingsView,
 }
 
@@ -110,6 +114,7 @@ impl Views {
             ViewId::JobQuestion => &mut self.job_question,
             ViewId::Dialogs => &mut self.dialogs,
             ViewId::UpdateDialog => &mut self.update_dialog,
+            ViewId::Lightbox => &mut self.lightbox,
             ViewId::Settings => &mut self.settings,
         }
     }

@@ -160,6 +160,9 @@ update-error-restart = The update was installed, but { $app } could not start ag
 ## texture thumbnails
 thumbnail-loading = Loading preview…
 thumbnail-error = { $file } could not be read: { $detail }
+thumbnail-preview = Preview of { $file }
+thumbnail-size = { $width } × { $height } px
+lightbox-close = Close the preview
 
 ## Painter
 settings-painter-never = Never open Substance 3D Painter

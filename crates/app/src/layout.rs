@@ -86,7 +86,12 @@ impl Default for Layout {
                 (
                     Region::Overlay,
                     When::Always,
-                    vec![ViewId::JobQuestion, ViewId::Dialogs, ViewId::UpdateDialog],
+                    vec![
+                        ViewId::Lightbox,
+                        ViewId::JobQuestion,
+                        ViewId::Dialogs,
+                        ViewId::UpdateDialog,
+                    ],
                 ),
             ],
         }

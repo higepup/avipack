@@ -528,14 +528,20 @@ impl View for InputSection {
                                     let image =
                                         avipack_core::textures::ingest::format_of(path).is_some();
                                     if image {
-                                        let r = crate::thumbnails::show_sense(
+                                        let r = crate::thumbnails::show_target(
                                             ui,
                                             &state.thumbnails,
                                             path,
                                             theme::metrics(ui.ctx()).thumbnail_size,
                                             &p,
                                             &state.i18n,
-                                            egui::Sense::click(),
+                                            || {
+                                                config::texture_role_label(
+                                                    &state.i18n,
+                                                    derived,
+                                                    &path.display().to_string(),
+                                                )
+                                            },
                                         );
                                         if let Some(s) = &subject {
                                             config::input_texture_menu(
