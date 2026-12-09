@@ -188,10 +188,11 @@ impl State {
             widgets::tip(ui, c.tr("config-own-toggles-hint"));
         });
         c.gap(ui);
-        // Meshes and clones can be turned on and off.
+        // Meshes and clones can be turned on and off; not those that are Off in Meshes & variants (task 072).
         let mut meshes = c.mesh_names();
         meshes.extend(config.clones.iter().map(|k| k.name.clone()));
-        let materials = c.material_names();
+        meshes.retain(|m| !c.mesh_off(m));
+        let materials = c.shown_material_names();
         let groups: BTreeSet<String> = config
             .toggles
             .iter()
@@ -201,7 +202,11 @@ impl State {
         let labels: Vec<String> = config.toggles.iter().map(|t| t.label.clone()).collect();
         let sections = Sections::of(c.model());
         let levels = menu_tree::levels(config, &sections);
-        let all_items = menu_tree::items(config);
+        // Entries that only act on meshes that are Off are hidden, their settings kept (task 072).
+        let (all_items, hidden): (Vec<Item>, Vec<Item>) = menu_tree::items(config)
+            .into_iter()
+            .partition(|i| !menu_tree::item_off(config, *i));
+        let shown_levels = menu_tree::shown_levels(config, &sections);
         // A pick that is gone (deleted, renamed elsewhere) falls back to the top.
         let valid = match &self.picked {
             Pick::Top => true,
@@ -230,12 +235,17 @@ impl State {
         // The entries per level: toggles in the user's order, then shape key toggles and sliders.
         let order = ListOrder::resolve(&config.list_order.toggles, config.toggles.len());
         let mut on_level: HashMap<String, Vec<Item>> = HashMap::new();
-        for item in order.iter().map(|i| Item::Toggle(*i)).chain(
-            all_items
-                .iter()
-                .copied()
-                .filter(|i| matches!(i, Item::Key(_))),
-        ) {
+        for item in order
+            .iter()
+            .map(|i| Item::Toggle(*i))
+            .filter(|i| all_items.contains(i))
+            .chain(
+                all_items
+                    .iter()
+                    .copied()
+                    .filter(|i| matches!(i, Item::Key(_))),
+            )
+        {
             on_level
                 .entry(menu_tree::item_path(config, &sections, item))
                 .or_default()
@@ -250,7 +260,7 @@ impl State {
                     c,
                     config,
                     on_level: &on_level,
-                    levels: &levels,
+                    levels: &shown_levels,
                     picked: &self.picked,
                     closed: &self.closed,
                     dragged: self.drag.as_ref(),
@@ -258,6 +268,7 @@ impl State {
                     rows: Default::default(),
                 };
                 ctx.tree(ui, &top_name, &mut acts);
+                c.hidden_note(ui, hidden.len());
                 if let Some(drag) = &self.drag {
                     ctx.drop_ui(ui, &sections, drag, &mut self.drop_hint, &mut acts);
                 }
@@ -1656,7 +1667,17 @@ fn actions_ui(
     let mut remove = None;
     // The mesh or shape key the user just picked: a toggle with the default label is named after it.
     let mut picked: Option<String> = None;
-    let models = c.mesh_names();
+    let mut models = c.mesh_names();
+    models.retain(|m| !c.mesh_off(m));
+    // An action on a mesh that is Off (in a toggle that also acts on others) keeps its mesh, listed as a choice
+    // and marked (task 072).
+    let choices = |names: &[String], current: &str| -> Vec<String> {
+        let mut out = names.to_vec();
+        if !current.is_empty() && c.mesh_off(current) && !out.iter().any(|n| n == current) {
+            out.push(current.to_owned());
+        }
+        out
+    };
     let w = c.metrics.dropdown_width;
     for (i, action) in toggle.actions.iter_mut().enumerate() {
         ui.push_id(("action", i), |ui| {
@@ -1667,7 +1688,7 @@ fn actions_ui(
                 }
                 match action {
                     ToggleAction::Mesh { mesh, on } => {
-                        if name_dropdown(ui, c, "mesh", mesh, meshes, w) {
+                        if name_dropdown(ui, c, "mesh", mesh, &choices(meshes, mesh), w) {
                             picked = Some(mesh.clone());
                         }
                         widgets::checkbox(ui, on, c.tr("config-action-mesh-on"))
@@ -1680,7 +1701,7 @@ fn actions_ui(
                         on_value,
                         uv_discard,
                     } => {
-                        if name_dropdown(ui, c, "mesh", mesh, &models, w) {
+                        if name_dropdown(ui, c, "mesh", mesh, &choices(&models, mesh), w) {
                             key.clear();
                         }
                         if name_dropdown(ui, c, "key", key, &c.shape_key_names(mesh), w) {
@@ -1698,7 +1719,7 @@ fn actions_ui(
                         slot,
                         material,
                     } => {
-                        if name_dropdown(ui, c, "mesh", mesh, &models, w) {
+                        if name_dropdown(ui, c, "mesh", mesh, &choices(&models, mesh), w) {
                             *slot = 0;
                         }
                         slot_dropdown(ui, c, mesh, slot);
@@ -1708,6 +1729,9 @@ fn actions_ui(
                 }
                 if widgets::close_button(ui, &c.tr("config-remove")).clicked() {
                     remove = Some(i);
+                }
+                if c.mesh_off(&action_mesh(action)) {
+                    c.muted(ui, c.tr("config-mesh-off-note"));
                 }
             });
         });

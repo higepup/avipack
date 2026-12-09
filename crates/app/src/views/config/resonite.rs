@@ -39,7 +39,9 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
                 });
         });
     c.gap(ui);
-    let materials = c.material_names();
+    // materials only meshes that are Off use are hidden, their shader kept (task 072)
+    let materials = c.shown_material_names();
+    let model_materials = c.material_names();
     // `None` = same as all materials.
     let mut choices: Vec<(Option<ResoniteShader>, &str)> = vec![(None, "shader-same-as-all")];
     choices.extend(SHADERS.iter().map(|(s, k)| (Some(*s), *k)));
@@ -64,6 +66,7 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
                     ui.end_row();
                 }
             });
+        c.hidden_note(ui, model_materials.len() - materials.len());
     });
     c.gap(ui);
     Section::new(c.tr("config-resonite-menu"))
@@ -86,7 +89,7 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
     let stale: Vec<String> = r
         .material_shaders
         .keys()
-        .filter(|m| !materials.contains(m))
+        .filter(|m| !model_materials.contains(m))
         .cloned()
         .collect();
     if let Some(m) = stale_list(ui, c, "config-resonite-stale", &stale) {

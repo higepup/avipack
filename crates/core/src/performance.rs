@@ -369,7 +369,7 @@ pub fn estimate(
     let mut components = 0;
     let mut transforms = 0;
     let mut checks = 0;
-    for chain in &config.physbones.chains {
+    for chain in config.built_chains(derived) {
         if !has_bone(&chain.root_bone) {
             continue;
         }

@@ -545,13 +545,13 @@ fn config_editors_save_avatar_json() {
     assert_eq!(t.output.unity_max_size, 1024);
     assert!(t.output.write_loose_files);
 
-    // Resonite: PBS Metallic for all, PBS Specular for Hair.
+    // Resonite: PBS Metallic for all, PBS Specular for Cloth (Hair's mesh is Off: its material is not listed).
     setup(&mut h, "Resonite");
     choose(&mut h, "PBS Metallic", 0);
-    choose(&mut h, "PBS Specular", 3); // all, Skin, Cloth, Hair
+    choose(&mut h, "PBS Specular", 2); // all, Skin, Cloth
     let r = saved_config(&h).resonite;
     assert_eq!(r.shader, ResoniteShader::PbsMetallic);
-    assert_eq!(r.material_shaders["Hair"], ResoniteShader::PbsSpecular);
+    assert_eq!(r.material_shaders["Cloth"], ResoniteShader::PbsSpecular);
     snapshot(&mut h, "config-7-resonite");
 
     // Validation: a box per variant and the texture slots.
@@ -3771,4 +3771,110 @@ fn model_collections_are_picked_on_the_inputs_tab() {
         "the main model keeps its own pick"
     );
     snapshot(&mut h, "model-collections");
+}
+
+/// Task 072: a mesh turned Off in Meshes & variants hides what only belongs to it in the other parts, and keeps
+/// every setting made for it; turning it on again shows them unchanged.
+#[test]
+fn an_off_mesh_hides_its_setup_and_keeps_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    // settings for Body (shape keys, a toggle, its materials) and Hair (a toggle, its material)
+    let mut cfg = saved_config(&h);
+    for k in &mut cfg.shape_keys {
+        if k.key == "Smile" {
+            k.purpose = ShapeKeyPurpose::Slider(Default::default());
+        }
+    }
+    let show = |mesh: &str| ToggleAction::Mesh {
+        mesh: mesh.into(),
+        on: true,
+    };
+    let toggle = |label: &str, actions| avipack_core::config::Toggle {
+        label: label.into(),
+        menu: "Outfit".into(),
+        default_on: false,
+        exclusive_group: String::new(),
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions,
+    };
+    cfg.toggles = vec![
+        toggle("Body only", vec![show("Body")]),
+        toggle("Hair only", vec![show("Hair")]),
+        toggle("Both", vec![show("Body"), show("Hair")]),
+    ];
+    cfg.textures.assignments.insert(
+        "Skin".into(),
+        TextureAssignment {
+            none: true,
+            ..Default::default()
+        },
+    );
+    cfg.resonite
+        .material_shaders
+        .insert("Cloth".into(), ResoniteShader::PbsMetallic);
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    let before = saved_config(&h);
+
+    // Body off: nothing else in the config changes
+    setup(&mut h, "Meshes & variants");
+    choose(&mut h, "Off", 0);
+    let mut expected = before.clone();
+    expected.excluded_meshes = vec!["Body".into()];
+    assert_eq!(saved_config(&h), expected);
+
+    // Shape keys: Body's are hidden, with a note
+    setup(&mut h, "Shape keys");
+    assert!(h.query_by_label("Body (3)").is_none());
+    assert!(h.query_by_label("Body · Outfit (1)").is_none());
+    assert!(h.query_by_label_contains("4 entries hidden").is_some());
+    // Toggles: "Body only" and Body's Jacket_off and Smile are hidden; Hair's and the mixed one stay
+    setup(&mut h, "Toggles");
+    assert!(h.query_by_label_contains("Body only").is_none());
+    assert!(h.query_by_label_contains("Hair only").is_some());
+    assert!(h.query_by_label_contains("Both").is_some());
+    assert!(h.query_by_label_contains("3 entries hidden").is_some());
+    // Textures and the Resonite shaders: only Hair's material
+    setup(&mut h, "Textures");
+    assert!(h.query_by_label("Skin").is_none());
+    assert!(h.query_by_label("Cloth").is_none());
+    assert!(h.query_all_by_label("Hair").next().is_some());
+    assert!(
+        h.query_by_label_contains("no longer in the model")
+            .is_none()
+    );
+    assert!(h.query_by_label_contains("2 entries hidden").is_some());
+    setup(&mut h, "Resonite");
+    assert!(h.query_by_label("Cloth").is_none());
+    assert!(
+        h.query_by_label_contains("no longer in the model")
+            .is_none()
+    );
+    // the outputs leave them out: no toggle on Body only is built, Body's materials are not in use
+    let cfg = saved_config(&h);
+    let built: Vec<String> = cfg
+        .built_toggles(Platform::Unity)
+        .iter()
+        .map(|t| t.id())
+        .collect();
+    assert_eq!(built, ["Hair only", "Both"]);
+    // reading the files again changes nothing either
+    read_inputs(&mut h);
+    assert_eq!(saved_config(&h), expected);
+
+    // Body on again: everything shows as it was
+    setup(&mut h, "Meshes & variants");
+    choose(&mut h, "Full", 0);
+    assert_eq!(saved_config(&h), before);
+    setup(&mut h, "Shape keys");
+    assert!(h.query_by_label("Body (3)").is_some());
+    assert!(h.query_by_label_contains("entries hidden").is_none());
+    setup(&mut h, "Toggles");
+    assert!(h.query_by_label_contains("Body only").is_some());
+    setup(&mut h, "Textures");
+    assert!(h.query_all_by_label("Skin").next().is_some());
 }

@@ -97,15 +97,23 @@ impl State {
             c.muted(ui, c.tr("config-no-bones"));
             c.gap(ui);
         }
+        // Chains that only move meshes that are Off are hidden, their settings kept (task 072).
+        let chain_off: Vec<bool> = config
+            .physbones
+            .chains
+            .iter()
+            .map(|ch| c.chain_off(&ch.root_bone))
+            .collect();
         let pb = &mut config.physbones;
         let order = &mut config.list_order;
         match self.picked {
-            Picked::Chain(i) if i >= pb.chains.len() => self.picked = Picked::None,
+            Picked::Chain(i) if i >= pb.chains.len() || chain_off[i] => self.picked = Picked::None,
             Picked::Collider(i) if i >= pb.colliders.len() => self.picked = Picked::None,
             _ => {}
         }
         // Both lists in the user's order (display only, doc/config.md, list order).
-        let chain_order = ListOrder::resolve(&order.chains, pb.chains.len());
+        let mut chain_order = ListOrder::resolve(&order.chains, pb.chains.len());
+        chain_order.retain(|i| !chain_off[*i]);
         let collider_order = ListOrder::resolve(&order.colliders, pb.colliders.len());
         if self.picked == Picked::None {
             if let Some(&i) = chain_order.first() {
@@ -136,6 +144,7 @@ impl State {
                         pick = Some(Picked::Chain(i));
                     }
                 }
+                c.hidden_note(ui, chain_off.iter().filter(|o| **o).count());
                 add_chain =
                     widgets::link(ui, !bones.is_empty(), c.tr("config-chain-add")).clicked();
                 widgets::rule(ui);
@@ -194,7 +203,9 @@ impl State {
         if let Some(down) = move_down {
             match picked {
                 Picked::Chain(i) => {
-                    ListOrder::shift(&mut order.chains, pb.chains.len(), i, down);
+                    shift_past_hidden(&mut order.chains, pb.chains.len(), i, down, |n| {
+                        chain_off[n]
+                    });
                 }
                 Picked::Collider(i) => {
                     ListOrder::shift(&mut order.colliders, pb.colliders.len(), i, down);
@@ -609,4 +620,47 @@ fn metres(ui: &mut egui::Ui, value: &mut f32) -> egui::Response {
         .clamp(0.0..=10.0)
         .decimals(3)
         .show(ui)
+}
+
+/// Moves entry `index` one place up or down among the entries the list shows, passing over the hidden ones
+/// (`hidden`, by list position; task 072), so a move always changes what is seen.
+fn shift_past_hidden(
+    order: &mut Vec<usize>,
+    len: usize,
+    index: usize,
+    down: bool,
+    hidden: impl Fn(usize) -> bool,
+) {
+    loop {
+        let before = ListOrder::resolve(order, len);
+        let Some(at) = before.iter().position(|i| *i == index) else {
+            return;
+        };
+        if !ListOrder::shift(order, len, index, down) {
+            return;
+        }
+        let passed = if down { before[at + 1] } else { before[at - 1] };
+        if !hidden(passed) {
+            return;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_move_passes_over_hidden_entries() {
+        // chains 0 1 2, chain 1 hidden: the tree shows 0 2, so 2 moving up goes before 0
+        let mut order = Vec::new();
+        shift_past_hidden(&mut order, 3, 2, false, |i| i == 1);
+        assert_eq!(ListOrder::resolve(&order, 3), [2, 0, 1]);
+        // down again: after 0, which is shown
+        shift_past_hidden(&mut order, 3, 2, true, |i| i == 1);
+        assert_eq!(ListOrder::resolve(&order, 3), [0, 2, 1]);
+        // only hidden ones below: it passes them (the buttons don't offer this move)
+        shift_past_hidden(&mut order, 3, 2, true, |i| i == 1);
+        assert!(order.is_empty(), "back in stored order");
+    }
 }

@@ -120,9 +120,11 @@ impl AvatarConfig {
     }
 
     /// Whether `toggle` is built for `platform` (Unity: a VRCFury component; Resonite: a menu item with its state
-    /// and drivers). A toggle that is not built keeps its start state there ([`Self::baked`]).
+    /// and drivers). A toggle that is not built keeps its start state there ([`Self::baked`]). A toggle that only
+    /// acts on meshes that are Off ([`Self::toggle_excluded`]) is not built and bakes nothing: its meshes are not in
+    /// the output.
     pub fn builds(&self, toggle: ToggleRef<'_>, platform: Platform) -> bool {
-        self.builds_toggles(platform) && toggle.wants(platform)
+        self.builds_toggles(platform) && toggle.wants(platform) && !self.toggle_excluded(toggle)
     }
 
     /// The toggles and sliders built for `platform`, in [`Self::all_toggles`] order.
@@ -185,7 +187,8 @@ impl AvatarConfig {
         if !self.targets.has(platform) {
             return baked;
         }
-        let all = self.all_toggles();
+        let mut all = self.all_toggles();
+        all.retain(|t| !self.toggle_excluded(*t));
         let (built, left_out): (Vec<_>, Vec<_>) =
             all.iter().partition(|t| self.builds(**t, platform));
 

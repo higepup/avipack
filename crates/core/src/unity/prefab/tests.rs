@@ -1404,3 +1404,24 @@ fn a_slash_menu_puts_a_shape_key_slider_at_the_top() {
     let names = toggle_names(&vrcfury_features(&make(&derived(), &c).prefabs.base.yaml));
     assert!(names.contains("Top/Cheeks"), "{names:?}");
 }
+
+#[test]
+fn a_toggle_on_a_mesh_that_is_off_is_left_out_without_a_warning() {
+    // task 072: "No glasses" only acts on Glasses; turning Glasses off keeps the toggle in the config, and the
+    // prefab leaves it out quietly
+    let mut c = config();
+    c.excluded_meshes.push("Glasses".into());
+    let m = make(&derived(), &c);
+    assert!(
+        !m.prefabs
+            .warnings
+            .iter()
+            .any(|w| w.code == codes::TOGGLE_EMPTY),
+        "{:?}",
+        m.prefabs.warnings
+    );
+    let names = toggle_names(&vrcfury_features(&m.prefabs.base.yaml));
+    assert!(names.contains("Clothes/Hat"));
+    assert!(!names.iter().any(|n| n.contains("No glasses")), "{names:?}");
+    assert_eq!(c.toggles.len(), 2);
+}

@@ -208,18 +208,19 @@ impl Details {
             let meshes = DerivedMeshes::new(config, derived, None);
             d.resonite_menu = toggles::resolve(config, derived, None, &meshes).0;
             d.chains = config
-                .physbones
-                .chains
-                .iter()
+                .built_chains(derived)
+                .into_iter()
                 .map(|c| {
                     let n = chain_bones(derived, &c.root_bone, &c.ignored_bones);
                     // the root stays put, the bones below it swing (a lone root swings itself)
                     (c.root_bone.clone(), n.saturating_sub(1).max(n.min(1)))
                 })
                 .collect();
+            let in_use = config.materials_in_use(model);
             d.shaders = model
                 .materials
                 .iter()
+                .filter(|m| in_use.contains(&m.name))
                 .map(|m| {
                     let s = config
                         .resonite
@@ -286,7 +287,7 @@ impl Details {
                 notes: vec![Note::Bones(arm.bones.len())],
             });
             let mut on_bones: BTreeMap<&str, Vec<Note>> = BTreeMap::new();
-            for c in &config.physbones.chains {
+            for c in config.built_chains(derived) {
                 on_bones
                     .entry(c.root_bone.as_str())
                     .or_default()
