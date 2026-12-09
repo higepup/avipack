@@ -48,10 +48,10 @@ config-mesh-hidden-hint = Hidden in the model. It is still exported, so it can b
 config-ratio-hint = Share of triangles kept (1 = unchanged).
 config-meshes-stale = These meshes are set up but no longer in the model:
 config-hidden-off-meshes = { $count ->
-    [one] 1 entry hidden: it only belongs to meshes that are Off in Meshes & variants.
-   *[other] { $count } entries hidden: they only belong to meshes that are Off in Meshes & variants.
+    [one] 1 entry hidden
+   *[other] { $count } entries hidden
 }
-config-hidden-off-meshes-hint = Their settings are kept. Turn the mesh on again in Meshes & variants to see and change them.
+config-hidden-off-meshes-hint = They only belong to meshes that are Off in Meshes & variants. Their settings are kept. Turn the mesh on again in Meshes & variants to see and change them.
 config-mesh-off-note = Off in Meshes & variants
 
 ## shape keys
@@ -251,7 +251,6 @@ role-mask = Mask (unknown use)
 config-resonite-hint = XiexeToon is a toon shader; PBS looks realistic.
 config-shader-all = All materials
 config-shader-per-material = Per material
-config-resonite-stale = These materials are set up but no longer in the model:
 config-resonite-menu = Context menu
 config-menu-page-size = Buttons per menu
 config-menu-page-size-hint = The most buttons one menu shows in Resonite, the Back button included. A longer menu is split into pages.

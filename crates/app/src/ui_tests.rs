@@ -2583,6 +2583,7 @@ fn textures_assign_by_right_click_and_keyboard() {
     assert_eq!(texture_choice(&h, "Cloth"), None);
 
     // ... and with a right-click on the unused file: material, then role.
+    click(&mut h, "Show the unused files");
     h.get(by().label("body_2D_View.png").role(Role::Label))
         .click_secondary();
     h.run_steps(2);
@@ -3831,7 +3832,15 @@ fn an_off_mesh_hides_its_setup_and_keeps_it() {
     setup(&mut h, "Shape keys");
     assert!(h.query_by_label("Body (3)").is_none());
     assert!(h.query_by_label("Body · Outfit (1)").is_none());
-    assert!(h.query_by_label_contains("4 entries hidden").is_some());
+    // the note is short, the reason is in its ⓘ (task 073)
+    assert!(h.query_by_label("4 entries hidden").is_some());
+    assert!(
+        h.query(
+            by().label_contains("only belong to meshes that are Off")
+                .role(Role::Label)
+        )
+        .is_some()
+    );
     // Toggles: "Body only" and Body's Jacket_off and Smile are hidden; Hair's and the mixed one stay
     setup(&mut h, "Toggles");
     assert!(h.query_by_label_contains("Body only").is_none());
@@ -3877,4 +3886,74 @@ fn an_off_mesh_hides_its_setup_and_keeps_it() {
     assert!(h.query_by_label_contains("Body only").is_some());
     setup(&mut h, "Textures");
     assert!(h.query_all_by_label("Skin").next().is_some());
+}
+
+#[test]
+fn unused_files_are_closed_with_their_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _) = textures_project(dir.path());
+    setup(&mut h, "Textures");
+    // closed by default: the title, none of the files
+    assert!(h.query_by_label("Unused files").is_some());
+    assert!(h.query_by_label("Hide the unused files").is_none());
+    assert!(
+        h.query_by_label_contains("not used by any material")
+            .is_none()
+    );
+    snapshot(&mut h, "unused-files-closed");
+    // opened: every unused file with its note
+    click(&mut h, "Show the unused files");
+    let count = h.query_all_by_label("not used by any material").count();
+    assert!(count > 0);
+    assert!(
+        h.query(by().label("body_2D_View.png").role(Role::Label))
+            .is_some()
+    );
+    snapshot(&mut h, "unused-files-open");
+    // and closed again, with the count in its title line
+    click(&mut h, "Hide the unused files");
+    assert!(
+        h.query_by_label_contains("not used by any material")
+            .is_none()
+    );
+    assert!(h.query_by_label("Show the unused files").is_some());
+    assert!(
+        h.query(by().label(&count.to_string()).role(Role::Label))
+            .is_some(),
+        "the count {count} is shown"
+    );
+}
+
+#[test]
+fn settings_of_a_material_no_longer_in_the_model_are_kept_unlisted() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let mut cfg = saved_config(&h);
+    cfg.textures.assignments.insert(
+        "Gone".into(),
+        TextureAssignment {
+            none: true,
+            ..Default::default()
+        },
+    );
+    cfg.resonite
+        .material_shaders
+        .insert("Gone".into(), ResoniteShader::PbsMetallic);
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    let before = saved_config(&h);
+    for part in ["Textures", "Resonite"] {
+        setup(&mut h, part);
+        assert!(
+            h.query_by_label_contains("no longer in the model")
+                .is_none(),
+            "{part} lists no stale materials"
+        );
+        assert!(h.query_by_label("Gone").is_none(), "{part}");
+    }
+    // the settings stay in the config
+    assert_eq!(saved_config(&h), before);
+    assert!(before.textures.assignments.contains_key("Gone"));
+    assert!(before.resonite.material_shaders.contains_key("Gone"));
 }

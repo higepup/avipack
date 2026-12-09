@@ -18,7 +18,7 @@ use eframe::egui::{self, Color32, RichText};
 use super::labels::ROLES;
 use super::material_preview;
 use super::texture_menu::{self, Lists, Picked, Subject};
-use super::{Ctx, choice_dropdown, seg_choice, stale_list};
+use super::{Ctx, choice_dropdown, seg_choice};
 use crate::inputs::TEXTURE_EXTENSIONS;
 use crate::theme::Palette;
 use crate::views::wire_view;
@@ -250,6 +250,8 @@ pub struct State {
     cache: Option<(u64, TextureConfig, Vec<MaterialAssignment>)>,
     single_maps: std::collections::HashSet<String>,
     new_size_name: Option<String>,
+    /// The Unused files box is open (task 073; closed by default, its thumbnails are only drawn while open).
+    unused_open: bool,
     /// The material picked for the preview (task 049); none = the first.
     selected: Option<String>,
     preview: material_preview::Preview,
@@ -318,7 +320,7 @@ impl State {
         );
     }
 
-    /// The materials table, the stale and unused lists and the output settings; `preview_under` puts the preview
+    /// The materials table, the unused files and the output settings; `preview_under` puts the preview
     /// of `shown` under the table (a page too narrow for the preview column).
     fn content(
         &mut self,
@@ -354,20 +356,9 @@ impl State {
                     self.preview.ui(ui, c, shown, &base_colors(lists), size);
                 }
             });
-        // Settings for materials the model no longer has (not the hidden ones: the model still has them).
-        let model_materials = c.material_names();
-        let stale: Vec<String> = config
-            .textures
-            .assignments
-            .keys()
-            .filter(|m| !model_materials.contains(m))
-            .cloned()
-            .collect();
-        if let Some(m) = stale_list(ui, c, "config-textures-stale", &stale) {
-            config.textures.assignments.remove(&m);
-        }
-
-        let picked = unused_ui(ui, c, config, lists);
+        // Settings of materials the model no longer has are kept, not listed (task 073): a material that comes back
+        // gets its old setup.
+        let picked = unused_ui(ui, c, config, lists, &mut self.unused_open);
         self.picked(picked);
         c.gap(ui);
         let out_cell = std::cell::RefCell::new(&mut *config);
@@ -771,12 +762,14 @@ fn maps_ui(
 }
 
 /// Loose texture files no material uses, each with "Use for…" (adds it to a material as a single map) and the
-/// texture menu on its preview and name.
+/// texture menu on its preview and name. A box closed by default with the count of the files in its title line
+/// (task 073); closed, nothing of the list is drawn.
 fn unused_ui(
     ui: &mut egui::Ui,
     c: &Ctx,
     config: &mut AvatarConfig,
     lists: &Lists,
+    open: &mut bool,
 ) -> Option<Picked> {
     let unused: Vec<(String, Option<TextureRole>)> = lists
         .files
@@ -789,8 +782,15 @@ fn unused_ui(
     }
     let mut picked = None;
     c.gap(ui);
-    Section::new(c.tr("config-unused-files"))
+    let toggle = if *open {
+        "config-unused-files-close"
+    } else {
+        "config-unused-files-open"
+    };
+    let response = Section::new(c.tr("config-unused-files"))
+        .collapsible(*open, c.tr(toggle))
         .tip(c.tr("config-unused-files-hint"))
+        .note(RichText::new(unused.len().to_string()).color(c.palette.warning))
         .show(ui, |ui| {
             for (path, role) in &unused {
                 ui.push_id(path, |ui| {
@@ -837,6 +837,9 @@ fn unused_ui(
                 });
             }
         });
+    if response.toggled {
+        *open = !*open;
+    }
     picked
 }
 
