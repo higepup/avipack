@@ -250,6 +250,21 @@ impl ListOrder {
         true
     }
 
+    /// Shows the entry at list position `index` right after the one at `after` in display order (`None`: last).
+    /// Used for a new entry (a copy) pushed onto its list. The order is stored empty when it is the stored order.
+    pub fn place_after(order: &mut Vec<usize>, len: usize, index: usize, after: Option<usize>) {
+        let mut shown = Self::resolve(order, len);
+        shown.retain(|i| *i != index);
+        let at = after
+            .and_then(|a| shown.iter().position(|i| *i == a))
+            .map_or(shown.len(), |p| p + 1);
+        shown.insert(at.min(shown.len()), index);
+        if shown.iter().enumerate().all(|(n, i)| n == *i) {
+            shown.clear();
+        }
+        *order = shown;
+    }
+
     /// The entry at list position `index` was removed from its list: forget it and close the gap.
     pub fn removed(order: &mut Vec<usize>, index: usize) {
         order.retain(|i| *i != index);
@@ -1197,6 +1212,16 @@ mod tests {
         assert_eq!(order, [1, 0]);
         ListOrder::removed(&mut order, 1);
         assert!(order.is_empty());
+
+        // A copy pushed as entry 3 shows right after entry 0; after the last one, nothing is stored.
+        let mut order = vec![2, 0, 1];
+        ListOrder::place_after(&mut order, 4, 3, Some(0));
+        assert_eq!(order, [2, 0, 3, 1]);
+        let mut order = Vec::new();
+        ListOrder::place_after(&mut order, 4, 3, Some(2));
+        assert!(order.is_empty());
+        ListOrder::place_after(&mut order, 4, 3, Some(0));
+        assert_eq!(order, [0, 3, 1, 2]);
     }
 
     #[test]

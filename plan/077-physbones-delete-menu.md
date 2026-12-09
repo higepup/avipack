@@ -1,5 +1,5 @@
 # 077 PhysBones: Del deletes the selected chain, right-click menu
-status: todo
+status: done
 depends: 025, 069
 
 ## goal

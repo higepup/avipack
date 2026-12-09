@@ -110,7 +110,10 @@ The UI is split so the layout and the look can be redone later without touching 
   user's order). `texture_menu` is the right-click / Shift+F10 menu of textures, sets and materials (also used by
   the Inputs tab through `config::input_texture_menu`); it writes through `textures`' own write functions. Every field is labelled for accessibility (`labelled_by`), which the kittest
   accessibility check needs and the tests use to find fields. `menu_tree` is the toggles' menu as levels and the edits on them (task 057; the Toggles part draws it), also copy /
-  paste / duplicate and moving a dropped row (task 069); the Toggles part keeps its own undo history. `colour` reads and
+  paste / duplicate and moving a dropped row (task 069); the Toggles part keeps its own undo history. `list_edit` is
+  what the lists edited like a file tree share (Toggles, PhysBones; task 077): the edit keys (`read_keys`), the undo
+  `History` of a part and a row's right-click menu (`row_menu`, also the menu key / Shift+F10); each part keeps its
+  own commands. `colour` reads and
   writes the menu colour as HEX, RGB or HSV (task 070). `material_preview` is the Textures part's 3D wireframe
   view (task 049): the data and the camera math are `avipack_core::model::wireframe`, read through
   `AppState::model_wireframe` (once per revision, only while Textures is shown) into `Ctx::wireframe`; the view
