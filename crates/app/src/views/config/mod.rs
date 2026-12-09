@@ -13,6 +13,7 @@
 
 mod colour;
 mod labels;
+mod list_edit;
 mod material_preview;
 mod menu_tree;
 mod mesh_preview;

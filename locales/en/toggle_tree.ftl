@@ -13,3 +13,8 @@ color-placeholder-rgb = r, g, b
 color-placeholder-hsv = h, s%, v%
 color-invalid-rgb = Write the colour as r, g, b from 0 to 255, e.g. 162, 89, 240.
 color-invalid-hsv = Write the colour as hue 0–360, saturation and value 0–100, e.g. 269, 63%, 94%.
+# The PhysBones list's right-click menu (task 077).
+config-pb-cmd-copy = Copy settings
+config-pb-cmd-paste = Paste settings
+config-pb-cmd-copied-collider = The copied settings are a collider's: they paste onto a collider.
+config-pb-cmd-copied-chain = The copied settings are a chain's: they paste onto a chain.

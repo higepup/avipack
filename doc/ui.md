@@ -657,6 +657,28 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   the files again, the targets) makes the history start again, so an undo never takes back something that wasn't
   done here. Not saved; undo in other parts is not part of this. The delete question stays (built (task 058))
 
+### built (task 077): PhysBones, Del and a right-click menu
+- **Del** deletes the picked chain or collider, as its `Delete` button does (no question, as before; Ctrl+Z brings it
+  back), and picks the entry shown after it in its list, else the one before it. Not while a text field has the
+  keyboard (a collider's name, a slider's number), a dropdown or menu is open
+- **right-click** a chain's or collider's row: it is picked, and a menu like the toggles tree's (task 069) has Copy
+  settings, Paste settings, Duplicate, Delete, each with its key (Ctrl+C, Ctrl+V, Ctrl+D, Del; Cmd on macOS), which
+  also work on the picked entry without the menu. No "add" rows: the list's own Add chain / Add collider stay
+- **copy settings** keeps the whole chain or collider in the PhysBones part (not on the system clipboard: a chain is
+  only pasted onto another chain of this avatar). **Paste settings** onto a chain takes the copied type, movement
+  values and whatever else a chain gains later (the copy is the whole entry); the chain keeps its root bone, the bones
+  left out under it and its colliders, and becomes the user's. Onto a collider it takes the shape, size and offset;
+  the collider keeps its name and bone. A chain's settings don't paste onto a collider nor the other way round: the
+  row is greyed with the reason on hover, as is Paste while nothing was copied
+- **duplicate** puts the copy right after the original in the list order and picks it: a chain on the same root bone
+  (the user's), a collider under a free name (`Hips 2`, as toggle copies are named)
+- **menu key / Shift+F10** opens the menu of the focused row, or of the picked one when nothing has the focus; it
+  then sits under the row, its first row has the focus (Tab moves, Enter picks, Escape closes) and the focus
+  goes back to the row. The toggles tree gets the same, the menu being shared (`views/config/list_edit.rs`)
+- **undo**: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y as in the toggles tree, for every change made in PhysBones (the same
+  history: one step per field typed in or pointer drag, started again by a change made elsewhere, not saved)
+- no drag and drop of chains (the move buttons and Alt+↑ / Alt+↓ stay)
+
 ### built (task 070): the menu colour's formats
 - the colour row of the top menu and of a submenu: swatch (picker), the text field, ✕, a `[ HEX | RGB | HSV ]`
   switch, ⓘ. The field shows the stored colour in the chosen format and reads what is typed in it; the placeholder

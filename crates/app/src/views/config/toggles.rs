@@ -20,6 +20,7 @@ use avipack_core::config::{
 use eframe::egui::{self, RichText};
 
 use super::colour::{self, FORMATS, Format};
+use super::list_edit::{self, History};
 use super::menu_tree::{self, Clip, Drop, Item, Pasted, Place, Sections, Target};
 use super::{
     Ctx, Side, choice_dropdown, error_line, left_out, made_for, move_buttons, name_dropdown,
@@ -110,14 +111,8 @@ pub struct State {
     typing: bool,
     /// What Copy took (also on the system clipboard as text, [`Clip::to_text`]).
     clip: Option<Clip>,
-    /// The edit history (task 069): configs before each change made here, and the ones undone.
-    undo: Vec<AvatarConfig>,
-    redo: Vec<AvatarConfig>,
-    /// The config as this part left it last frame; another one means it was changed elsewhere.
-    last: Option<AvatarConfig>,
-    /// What the last recorded change was made with (one field typed in, one drag): later changes with it are the
-    /// same undo step.
-    group: Option<Group>,
+    /// The edit history (task 069).
+    history: History,
     /// The row being dragged.
     drag: Option<Pick>,
     /// Where it would land as last seen (used when the pointer has left the window as it is let go).
@@ -125,18 +120,6 @@ pub struct State {
     /// The colour field's format (not saved: HEX again on the next start).
     colour_format: Format,
 }
-
-/// What a run of changes is made with, so that it is undone as one step.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Group {
-    /// Typing in the text field with this id.
-    Field(egui::Id),
-    /// A pointer held down (a slider or a choice dragged).
-    Pointer,
-}
-
-/// The most undo steps kept.
-const UNDO_STEPS: usize = 200;
 
 /// A change to the tree, made after drawing.
 enum Act {
@@ -171,12 +154,7 @@ impl State {
         // A text field that had the keyboard before this frame keeps its keys (Escape there only leaves the field).
         let typing = std::mem::take(&mut self.typing) || ui.ctx().egui_wants_keyboard_input();
         // Changed elsewhere (another part, reading the files, another project): the history no longer fits it.
-        if self.last.as_ref().is_some_and(|l| l != config) {
-            self.undo.clear();
-            self.redo.clear();
-            self.group = None;
-            self.last = Some(config.clone());
-        }
+        self.history.begin(config);
         // Per platform: the user sets up all toggles there.
         ui.horizontal_wrapped(|ui| {
             for p in c.targets.platforms() {
@@ -361,36 +339,7 @@ impl State {
             self.apply(act, ui.ctx(), c, config, &sections, &level);
         }
         self.typing = ui.ctx().egui_wants_keyboard_input();
-        self.record(ui, config, restored);
-    }
-
-    /// Keeps the config before a change made this frame as an undo step; changes while typing in one field or
-    /// holding the pointer down join the step they started.
-    fn record(&mut self, ui: &egui::Ui, config: &AvatarConfig, restored: bool) {
-        let ctx = ui.ctx();
-        let now = if ctx.input(|i| i.pointer.any_down()) {
-            Some(Group::Pointer)
-        } else if ctx.egui_wants_keyboard_input() {
-            ctx.memory(|m| m.focused()).map(Group::Field)
-        } else {
-            None
-        };
-        let changed = self.last.as_ref().is_some_and(|l| l != config);
-        if changed && !restored {
-            if now.is_none() || self.group != now {
-                if let Some(before) = self.last.take() {
-                    self.undo.push(before);
-                    if self.undo.len() > UNDO_STEPS {
-                        self.undo.remove(0);
-                    }
-                }
-                self.redo.clear();
-            }
-            self.group = now;
-        } else if restored || self.group != now {
-            self.group = None;
-        }
-        self.last = Some(config.clone());
+        self.history.record(ui, config, restored);
     }
 
     /// Where a paste goes: into the picked submenu or the top menu, or right after the picked entry.
@@ -423,46 +372,25 @@ impl State {
 
     /// The tree's keys, while nothing else wants them (a text field, an open dropdown, the question).
     fn keys(&mut self, ui: &egui::Ui, acts: &mut Vec<Act>) {
-        let ctx = ui.ctx();
-        if self.confirm.is_some()
-            || !ui.is_enabled()
-            || ctx.egui_wants_keyboard_input()
-            || egui::Popup::is_any_open(ctx)
-        {
+        if self.confirm.is_some() || !list_edit::keys_free(ui) {
             return;
         }
         let none = egui::Modifiers::NONE;
-        let cmd = egui::Modifiers::COMMAND;
-        let cmd_shift = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
-        let (delete, rename, escape) = ui.input_mut(|i| {
+        let (rename, escape) = ui.input_mut(|i| {
             (
-                i.consume_key(none, egui::Key::Delete),
                 i.consume_key(none, egui::Key::F2),
                 i.consume_key(none, egui::Key::Escape),
             )
         });
-        // Ctrl+C / Ctrl+V arrive as Copy / Paste events from the window (the paste with the clipboard's text),
-        // as plain keys from elsewhere (the tests).
-        let (copy, paste, duplicate, undo, redo) = ui.input_mut(|i| {
-            let copy_event = i.events.iter().any(|e| matches!(e, egui::Event::Copy));
-            let pasted = i.events.iter().find_map(|e| match e {
-                egui::Event::Paste(text) => Some(text.clone()),
-                _ => None,
-            });
-            i.events
-                .retain(|e| !matches!(e, egui::Event::Copy | egui::Event::Paste(_)));
-            let copy = i.consume_key(cmd, egui::Key::C) || copy_event;
-            let paste = if i.consume_key(cmd, egui::Key::V) {
-                Some(None)
-            } else {
-                pasted.map(|t| Clip::from_text(&t))
-            };
-            let duplicate = i.consume_key(cmd, egui::Key::D);
-            // Ctrl+Shift+Z before Ctrl+Z: the plain one also matches with Shift held.
-            let redo = i.consume_key(cmd_shift, egui::Key::Z) || i.consume_key(cmd, egui::Key::Y);
-            let undo = i.consume_key(cmd, egui::Key::Z);
-            (copy, paste, duplicate, undo, redo)
-        });
+        let list_edit::Keys {
+            delete,
+            copy,
+            paste,
+            duplicate,
+            undo,
+            redo,
+        } = list_edit::read_keys(ui);
+        let paste = paste.map(|text| text.and_then(|t| Clip::from_text(&t)));
         if delete {
             acts.push(Act::Delete);
         }
@@ -619,14 +547,10 @@ impl State {
                 self.picked_pasted(pasted, &place.level);
             }
             Act::Undo => {
-                if let Some(before) = self.undo.pop() {
-                    self.redo.push(std::mem::replace(config, before));
-                }
+                self.history.undo(config);
             }
             Act::Redo => {
-                if let Some(after) = self.redo.pop() {
-                    self.undo.push(std::mem::replace(config, after));
-                }
+                self.history.redo(config);
             }
             Act::Drag(p) => {
                 self.drag = Some(p);
@@ -887,7 +811,7 @@ impl TreeCtx<'_, '_> {
                     )
                 })
                 .inner;
-            self.row_events(&r, pick, acts);
+            self.row_events(ui, &r, pick, acts);
         });
     }
 
@@ -925,7 +849,7 @@ impl TreeCtx<'_, '_> {
                         widgets::tree_row(ui, icon, &text, None, &note, self.row_state(&pick))
                     })
                     .inner;
-                self.row_events(&r, pick, acts);
+                self.row_events(ui, &r, pick, acts);
             });
         }
     }
@@ -938,31 +862,25 @@ impl TreeCtx<'_, '_> {
     }
 
     /// A row's click (pick), right-click (pick and the menu) and drag; notes where it is for dropping.
-    fn row_events(&self, r: &egui::Response, pick: Pick, acts: &mut Vec<Act>) {
+    fn row_events(&self, ui: &egui::Ui, r: &egui::Response, pick: Pick, acts: &mut Vec<Act>) {
         self.rows.borrow_mut().push((r.rect, pick.clone()));
-        if r.clicked() || r.secondary_clicked() {
-            acts.push(Act::Pick(pick.clone()));
-        }
         if r.drag_started() && pick != Pick::Top {
             acts.push(Act::Drag(pick.clone()));
         }
-        r.context_menu(|ui| {
-            if let Some(act) = self.row_menu(ui, &pick) {
-                acts.push(act);
-                ui.close();
-            }
+        let mut chosen = None;
+        let by_key = list_edit::row_menu(ui, r, self.picked == &pick, |menu| {
+            chosen = self.row_menu(menu, &pick);
         });
+        if r.clicked() || r.secondary_clicked() || by_key {
+            acts.push(Act::Pick(pick));
+        }
+        acts.extend(chosen);
     }
 
     /// The right-click menu of a row: Copy, Paste, Duplicate, Delete, then New submenu and Add toggle. The row is
     /// picked by the right-click, so every command acts on it as its key does.
-    fn row_menu(&self, ui: &mut egui::Ui, pick: &Pick) -> Option<Act> {
+    fn row_menu(&self, menu: &mut list_edit::Menu<'_>, pick: &Pick) -> Option<Act> {
         let c = self.c;
-        ui.set_min_width(220.0);
-        ui.spacing_mut().item_spacing.y = 1.0;
-        let key = |m: egui::Modifiers, k: egui::Key| {
-            ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(m, k))
-        };
         let cmd = egui::Modifiers::COMMAND;
         let why_not = match pick {
             Pick::Top => Some(c.tr("config-menu-cmd-top")),
@@ -977,52 +895,43 @@ impl TreeCtx<'_, '_> {
             (
                 Icon::Copy,
                 "config-menu-cmd-copy",
-                key(cmd, egui::Key::C),
+                menu.shortcut(cmd, egui::Key::C),
                 why_not.clone(),
                 Act::Copy,
             ),
             (
                 Icon::Paste,
                 "config-menu-cmd-paste",
-                key(cmd, egui::Key::V),
+                menu.shortcut(cmd, egui::Key::V),
                 nothing,
                 Act::Paste(None),
             ),
             (
                 Icon::Duplicate,
                 "config-menu-cmd-duplicate",
-                key(cmd, egui::Key::D),
+                menu.shortcut(cmd, egui::Key::D),
                 why_not,
                 Act::Duplicate,
             ),
             (
                 Icon::Delete,
                 "config-delete",
-                key(egui::Modifiers::NONE, egui::Key::Delete),
+                menu.shortcut(egui::Modifiers::NONE, egui::Key::Delete),
                 top,
                 Act::Delete,
             ),
         ];
         let mut out = None;
         for (icon, text, keys, disabled, act) in rows {
-            if widgets::command_row(ui, icon, &c.tr(text), &keys, disabled.as_deref()).clicked() {
+            if menu.command(icon, &c.tr(text), &keys, disabled.as_deref()) {
                 out = Some(act);
             }
         }
-        widgets::rule(ui);
-        if widgets::command_row(
-            ui,
-            Icon::AddFolder,
-            &c.tr("config-menu-new-submenu"),
-            "",
-            None,
-        )
-        .clicked()
-        {
+        menu.rule();
+        if menu.command(Icon::AddFolder, &c.tr("config-menu-new-submenu"), "", None) {
             out = Some(Act::AddSubmenu);
         }
-        if widgets::command_row(ui, Icon::AddToggle, &c.tr("config-toggle-add"), "", None).clicked()
-        {
+        if menu.command(Icon::AddToggle, &c.tr("config-toggle-add"), "", None) {
             out = Some(Act::AddToggle);
         }
         out
