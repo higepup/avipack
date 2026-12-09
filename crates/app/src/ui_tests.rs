@@ -1935,6 +1935,170 @@ fn list_rows_show_whole_names_and_can_be_reordered() {
     assert_eq!(unordered, expected);
 }
 
+/// The chains' root bones as saved, in stored order.
+fn chain_roots(h: &Harness<'_, AvipackApp>) -> Vec<String> {
+    saved_config(h)
+        .physbones
+        .chains
+        .iter()
+        .map(|c| c.root_bone.clone())
+        .collect()
+}
+
+/// Whether the list row labelled `label` is the picked one.
+fn row_picked(h: &Harness<'_, AvipackApp>, label: &str) -> bool {
+    picked_node(&h.get(by().label(label).role(Role::Button)))
+}
+
+/// Whether a list row's node is the picked row (reported as toggled on).
+fn picked_node(n: &egui_kittest::Node<'_>) -> bool {
+    n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+}
+
+/// Right-clicks the row labelled `label` and picks `item` in its menu.
+fn row_command(h: &mut Harness<'_, AvipackApp>, label: &str, item: &str) {
+    h.get(by().label(label).role(Role::Button))
+        .click_secondary();
+    h.run_steps(2);
+    h.get(by().label(item).role(Role::MenuItem))
+        .click_accesskit();
+    h.run_steps(2);
+}
+
+/// Task 077: in PhysBones, Del deletes the picked chain or collider (not while typing) and picks a neighbour; a
+/// row's right-click menu (also Shift+F10) copies and pastes settings, duplicates and deletes; Ctrl+Z undoes.
+#[test]
+fn physbones_delete_key_and_row_menu() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = physbones_project(dir.path());
+    // Ear-root with its own type and values to copy; Hair_Head with a collider that a paste keeps.
+    let mut cfg = saved_config(&h);
+    cfg.physbones.chains[2].kind = avipack_core::config::ChainKind::Ear;
+    cfg.physbones.chains[2].settings.pull = 0.9;
+    cfg.physbones.chains[3].colliders = vec!["Hips".into()];
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    setup(&mut h, "PhysBones");
+    let long = CHAIN_BONES[5].0;
+    assert_eq!(
+        chain_roots(&h),
+        ["Breast.L", "Breast.R", "Ear-root", "Hair_Head", long]
+    );
+
+    // Del on the picked chain deletes it and picks the one after it.
+    click(&mut h, "Breast.R");
+    assert!(row_picked(&h, "Breast.R"));
+    h.key_press(egui::Key::Delete);
+    h.run_steps(2);
+    assert_eq!(chain_roots(&h), ["Breast.L", "Ear-root", "Hair_Head", long]);
+    assert!(row_picked(&h, "Ear-root"));
+    // The last one: the one before it.
+    click(&mut h, long);
+    h.key_press(egui::Key::Delete);
+    h.run_steps(2);
+    assert_eq!(chain_roots(&h), ["Breast.L", "Ear-root", "Hair_Head"]);
+    assert!(row_picked(&h, "Hair_Head"));
+    // Ctrl+Z brings it back, Ctrl+Y deletes it again.
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(2);
+    assert_eq!(chain_roots(&h), ["Breast.L", "Ear-root", "Hair_Head", long]);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Y);
+    h.run_steps(2);
+    assert_eq!(chain_roots(&h), ["Breast.L", "Ear-root", "Hair_Head"]);
+
+    // Del while typing in a field stays in the field.
+    click(&mut h, "Collider: Upper leg");
+    let name = h.state().state.i18n.tr("config-collider-name");
+    h.get(by().role(Role::TextInput).label(&name)).focus();
+    h.run_steps(1);
+    h.key_press(egui::Key::Delete);
+    h.run_steps(2);
+    assert_eq!(saved_config(&h).physbones.colliders.len(), 2);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+
+    // Copy settings from Ear-root, paste onto Hair_Head: its type and values, its root bone and collider kept.
+    row_command(&mut h, "Ear-root", "Copy settings");
+    snapshot(&mut h, "physbones-menu");
+    row_command(&mut h, "Hair_Head", "Paste settings");
+    let cfg = saved_config(&h);
+    let (ear, hair) = (&cfg.physbones.chains[1], &cfg.physbones.chains[2]);
+    assert_eq!(hair.root_bone, "Hair_Head");
+    assert_eq!(hair.kind, avipack_core::config::ChainKind::Ear);
+    assert_eq!(hair.settings, ear.settings);
+    assert_eq!(hair.colliders, ["Hips"]);
+    assert_eq!(hair.origin, ChainOrigin::User);
+
+    // Duplicate: a copy shown right after it, picked; Delete in the menu removes it again.
+    row_command(&mut h, "Ear-root", "Duplicate");
+    let cfg = saved_config(&h);
+    assert_eq!(
+        chain_roots(&h),
+        ["Breast.L", "Ear-root", "Hair_Head", "Ear-root"]
+    );
+    assert_eq!(cfg.physbones.chains[3].settings, ear.settings);
+    assert_eq!(cfg.list_order.chains, [0, 1, 3, 2]);
+    assert!(
+        h.get_all(by().label("Ear-root").role(Role::Button))
+            .nth(1)
+            .is_some_and(|n| picked_node(&n)),
+        "the copy is picked"
+    );
+    h.get_all(by().label("Ear-root").role(Role::Button))
+        .nth(1)
+        .unwrap()
+        .click_secondary();
+    h.run_steps(2);
+    h.get(by().label("Delete").role(Role::MenuItem))
+        .click_accesskit();
+    h.run_steps(2);
+    assert_eq!(chain_roots(&h), ["Breast.L", "Ear-root", "Hair_Head"]);
+    assert!(saved_config(&h).list_order.chains.is_empty());
+
+    // A chain's settings don't paste onto a collider; a collider duplicates under a free name.
+    h.get(by().label("Collider: Hips").role(Role::Button))
+        .click_secondary();
+    h.run_steps(2);
+    assert!(
+        h.get(by().label("Paste settings").role(Role::MenuItem))
+            .accesskit_node()
+            .is_disabled()
+    );
+    h.get(by().label("Duplicate").role(Role::MenuItem))
+        .click_accesskit();
+    h.run_steps(2);
+    let names: Vec<String> = saved_config(&h)
+        .physbones
+        .colliders
+        .iter()
+        .map(|k| k.name.clone())
+        .collect();
+    assert_eq!(names, ["Hips", "Upper leg", "Hips 2"]);
+    assert!(row_picked(&h, "Collider: Hips 2"));
+    // Del on a collider: gone from the chains too; the collider shown after it (its copy) is picked.
+    click(&mut h, "Collider: Hips");
+    h.key_press(egui::Key::Delete);
+    h.run_steps(2);
+    let cfg = saved_config(&h);
+    assert_eq!(cfg.physbones.colliders.len(), 2);
+    assert!(cfg.physbones.chains[2].colliders.is_empty());
+    assert!(row_picked(&h, "Collider: Hips 2"));
+
+    // Shift+F10 opens the picked row's menu from the keyboard; Escape closes it.
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    h.run_steps(2);
+    assert!(
+        h.query(by().label("Copy settings").role(Role::MenuItem))
+            .is_some()
+    );
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(
+        h.query(by().label("Copy settings").role(Role::MenuItem))
+            .is_none()
+    );
+}
+
 #[test]
 fn build_tab_writes_the_packages_and_asks_before_replacing() {
     let dir = tempfile::tempdir().unwrap();
@@ -3601,6 +3765,15 @@ fn toggles_tree_keys() {
     h.run_steps(2);
     assert!(saved_config(&h).menu.submenus.is_empty());
     assert_eq!(labels(&h), ["ToggleHat"]);
+
+    // Shift+F10 opens the picked row's menu (task 077, shared with PhysBones); its rows work from there.
+    tree_row(&mut h, "ToggleHat");
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    h.run_steps(2);
+    h.get(by().label("Duplicate").role(Role::MenuItem))
+        .click_accesskit();
+    h.run_steps(2);
+    assert_eq!(labels(&h), ["ToggleHat", "ToggleHat 2"]);
 }
 
 /// A deriver that notes which inputs each read asked for, then reads like the stub.

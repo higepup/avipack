@@ -575,13 +575,8 @@ pub(super) enum Pasted {
 
 /// Puts toggle `index` right after toggle `after` in the user's list order (or last).
 fn order_after(config: &mut AvatarConfig, index: usize, after: Option<usize>) {
-    let mut order = ListOrder::resolve(&config.list_order.toggles, config.toggles.len());
-    order.retain(|i| *i != index);
-    let at = after
-        .and_then(|a| order.iter().position(|i| *i == a))
-        .map_or(order.len(), |p| p + 1);
-    order.insert(at, index);
-    set_order(config, order);
+    let len = config.toggles.len();
+    ListOrder::place_after(&mut config.list_order.toggles, len, index, after);
 }
 
 /// Stores a list order, empty when it is the stored order.
