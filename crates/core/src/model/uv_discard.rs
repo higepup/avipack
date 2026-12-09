@@ -377,6 +377,7 @@ mod tests {
             meshes,
             materials: vec![],
             skipped_objects: vec![],
+            collections: Vec::new(),
         }
     }
 

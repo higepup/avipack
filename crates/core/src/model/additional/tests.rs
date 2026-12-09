@@ -47,6 +47,7 @@ fn model(arm: Option<Armature>, meshes: Vec<Mesh>, materials: &[&str]) -> ModelD
         meshes,
         materials: materials.iter().map(|m| material(m)).collect(),
         skipped_objects: Vec::new(),
+        collections: Vec::new(),
     }
 }
 

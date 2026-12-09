@@ -84,6 +84,25 @@ inputs-spp-read = √ { $count ->
     [one] 1 texture set
    *[other] { $count } texture sets
 }
+inputs-collections = Collections: { $picked } of { $total }
+inputs-collections-hint = Which collections of this .blend are read. Everything in a collection left out is left out of the avatar, as if it were not in the file. Collections excluded in Blender's outliner are left out until you pick them.
+inputs-collections-holds = { $meshes ->
+    [0] {""}
+    [one] 1 mesh
+   *[other] { $meshes } meshes
+}{ $meshes ->
+    [0] {""}
+   *[other] { $armatures ->
+        [0] {""}
+       *[other] ,{" "}
+    }
+}{ $armatures ->
+    [0] {""}
+    [one] 1 armature
+   *[other] { $armatures } armatures
+}
+inputs-collections-excluded = excluded in Blender
+inputs-collections-parent-off = Its parent collection is left out, so this one is too.
 inputs-additional = Additional models
 inputs-additional-hint = Clothing, hair or other pieces in model files of their own (.blend, FBX, glTF, GLB), used like the model's own meshes. "Follows the armature": rigged to the model's bones (clothing), found by name, else by what they are in a humanoid rig (J_Bip_C_Hips is Hips); bones the model lacks are added. "Attached to a bone": moves with one bone of the model (hair, props) and stays where it was modelled; its own bones are added below that bone. A name the model already uses gets the file's name added.
 inputs-pick-additional = Add models…

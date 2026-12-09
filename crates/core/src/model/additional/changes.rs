@@ -254,6 +254,7 @@ mod tests {
                     render_method: Default::default(),
                 }],
                 skipped_objects: vec![],
+                collections: Vec::new(),
             }),
             additional_models: vec![AdditionalModel {
                 path: "/in/dress.fbx".into(),
@@ -268,6 +269,7 @@ mod tests {
                     meshes: vec![],
                     materials: vec![],
                     skipped_objects: vec![],
+                    collections: Vec::new(),
                 },
                 warnings: vec![],
                 meshes: map(piece_meshes),

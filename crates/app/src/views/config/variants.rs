@@ -331,12 +331,15 @@ fn preview_ui(
     preview.ui(ui, c, &subject, bases, outer);
 }
 
+/// Draws the mesh preview under a meshes table: the config and the shown mesh's name.
+type DrawPreview<'a> = Box<dyn FnMut(&mut egui::Ui, &AvatarConfig, &str) + 'a>;
+
 /// What a meshes table needs for the preview: the shown mesh (its name in inverse video), the name clicked, and
 /// the preview to draw under the table on a narrow page.
 struct MeshTable<'a> {
     shown: Option<&'a str>,
     clicked: Option<String>,
-    preview: Option<Box<dyn FnMut(&mut egui::Ui, &AvatarConfig, &str) + 'a>>,
+    preview: Option<DrawPreview<'a>>,
 }
 
 impl MeshTable<'_> {
@@ -1023,6 +1026,7 @@ mod tests {
             meshes: vec![mesh("Body", 40_000)],
             materials: vec![],
             skipped_objects: vec![],
+            collections: Vec::new(),
         };
         let mut c = config();
         set_quest(&mut c, Some(&model), 1);

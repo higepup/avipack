@@ -195,6 +195,7 @@ mod tests {
             meshes: vec![mesh("Body"), mesh("Hair"), mesh("Excluded")],
             materials: vec![],
             skipped_objects: vec![],
+            collections: Vec::new(),
         }
     }
 

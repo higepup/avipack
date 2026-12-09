@@ -125,6 +125,7 @@ mod tests {
             meshes: vec![mesh("Body", 30_000), mesh("Hat", 10_000), mesh("Tiny", 0)],
             materials: vec![],
             skipped_objects: vec![],
+            collections: Vec::new(),
         }
     }
 

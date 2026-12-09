@@ -75,6 +75,7 @@ fn run() -> Result<(), Error> {
     let outcome = derive::run(
         &derive::Request {
             model: Some(input.clone()),
+            model_collections: Default::default(),
             textures,
             additional_models: Default::default(),
             unity_project: None,

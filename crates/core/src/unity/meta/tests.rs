@@ -335,6 +335,7 @@ fn model(armature: Option<Armature>) -> ModelData {
         meshes: Vec::new(),
         materials: Vec::new(),
         skipped_objects: Vec::new(),
+        collections: Vec::new(),
     }
 }
 

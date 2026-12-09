@@ -37,9 +37,12 @@ use crate::config::{Platform, Targets};
 use crate::derived::{AdditionalModel, AttachMode};
 use crate::derived::{DerivedData, Severity, Subject, TextureSet, TextureSetSource, Warning};
 use crate::model::additional;
+use crate::model::collections;
 use crate::model::{self, ModelError};
 use crate::painter;
-use crate::storage::{self, AdditionalModelInput, InputRecord, Inputs, StorageError};
+use crate::storage::{
+    self, AdditionalModelInput, CollectionPicks, InputRecord, Inputs, StorageError,
+};
 use crate::tools::blender::Blender;
 use crate::tools::painter_session::{self, PainterLaunch, PainterSession};
 use crate::tools::{RunOptions, SearchEnv, Support, Tool, ToolError, discover};
@@ -59,6 +62,8 @@ pub const WARN_UNITY_PROJECT_UNREADABLE: &str = "warn-unity-project-unreadable";
 pub struct Request {
     /// The model file (required).
     pub model: Option<PathBuf>,
+    /// The model's collections the user picked or left out (task 071; `.blend` only).
+    pub model_collections: CollectionPicks,
     /// Additional models (task 043), in the user's order.
     pub additional_models: Vec<AdditionalRequest>,
     /// Texture files, folders and `.spp` files.
@@ -100,6 +105,8 @@ pub struct AdditionalRequest {
     pub path: PathBuf,
     /// The user's mode and bone (kept in its `inputs.json` record).
     pub settings: AdditionalModelInput,
+    /// Its collections the user picked or left out (task 071; `.blend` only).
+    pub collections: CollectionPicks,
 }
 
 /// The question asked before Painter opens (see [`Request::confirm_painter`]). It runs on the derive thread
@@ -241,6 +248,7 @@ pub fn run(
                 .iter()
                 .find(|a| a.path == **path)
                 .map(|a| a.settings.clone());
+            record.collections = req.picks(path).clone();
             inputs.upsert(record);
             continue;
         }
@@ -262,6 +270,7 @@ pub fn run(
             .iter()
             .find(|a| a.path == **path)
             .map(|a| a.settings.clone());
+        record.collections = req.picks(path).clone();
         inputs.upsert(record);
     }
     // A Unity project that is not read keeps its earlier record (hash included), so the input stays listed.
@@ -299,6 +308,9 @@ pub fn run(
                 .is_some_and(|p| model::wireframe::is_current(p));
         // the main model alone (the merged one holds the additional models too)
         let model = prev.main_model.as_ref().or(prev.model.as_ref())?;
+        // read with other collections than picked now: read again (task 071)
+        let unchanged =
+            unchanged && collections::same_picks(&model.collections, &req.model_collections);
         (unchanged && Some(model.kind) == model_kind).then(|| (model.clone(), prev))
     });
     let model_read = reuse.is_none();
@@ -344,6 +356,7 @@ pub fn run(
                 &work,
                 &options,
                 model_preview.as_deref(),
+                &req.model_collections,
             );
             match result {
                 Ok(m) => {
@@ -472,6 +485,8 @@ pub fn run(
         crate::textures::assign::resolve_channel_roles(&mut derived.texture_sets);
     derived.warnings.extend(channel_warnings);
     crate::textures::assign::apply(&mut derived, &Default::default());
+    // Picks of collections the models no longer have (task 071).
+    drop_gone_collections(&mut inputs, &model_path, &mut derived);
     // Material previews of models that are no longer inputs (or changed since).
     model::wireframe::prune(&req.cache_dir, &inputs);
     Ok(Outcome {
@@ -489,6 +504,49 @@ pub const WARN_ADDITIONAL_UNREADABLE: &str = "warn-additional-unreadable";
 /// Only other inputs were to be read ([`Request::only`]), but this one had no earlier result to keep (never read,
 /// its cache cleared, or read by another app version), so it was read too.
 pub const WARN_READ_TOO: &str = "warn-read-too";
+
+/// The user picked or left out collections that the model no longer has (task 071): the picks are dropped.
+pub const WARN_COLLECTIONS_GONE: &str = "warn-collections-gone";
+
+impl Request {
+    /// The collection picks of the model input `path` (the main model or an additional one); none for the others.
+    fn picks(&self, path: &Path) -> &CollectionPicks {
+        static NONE: CollectionPicks = CollectionPicks::new();
+        if self.model.as_deref() == Some(path) {
+            return &self.model_collections;
+        }
+        self.additional_models
+            .iter()
+            .find(|a| a.path == path)
+            .map_or(&NONE, |a| &a.collections)
+    }
+}
+
+/// Drops the picks of collections the models read no longer have, with an info message per model. A model that was
+/// not read (an additional model Blender could not read) keeps its picks.
+fn drop_gone_collections(inputs: &mut Inputs, model_path: &Path, derived: &mut DerivedData) {
+    let main = derived.main_model.as_ref().or(derived.model.as_ref());
+    let mut trees: Vec<(PathBuf, &[crate::derived::ModelCollection])> = Vec::new();
+    if let Some(m) = main {
+        trees.push((absolute(model_path), &m.collections));
+    }
+    for m in &derived.additional_models {
+        trees.push((absolute(Path::new(&m.path)), &m.data.collections));
+    }
+    let mut warnings = Vec::new();
+    for (path, tree) in trees {
+        let Some(record) = inputs.inputs.iter_mut().find(|r| r.path == path) else {
+            continue;
+        };
+        let gone = collections::drop_gone(&mut record.collections, tree);
+        if !gone.is_empty() {
+            let mut w = file_warning(Severity::Info, WARN_COLLECTIONS_GONE, &path);
+            w.args.insert("names".into(), gone.join(", "));
+            warnings.push(w);
+        }
+    }
+    derived.warnings.extend(warnings);
+}
 
 /// Where the material preview of the model input `path` goes ([`model::wireframe::file_path`], by its hash).
 fn preview_path(req: &Request, inputs: &Inputs, path: &Path) -> Option<PathBuf> {
@@ -540,9 +598,11 @@ fn additional_models(
                     .is_some_and(|p| model::wireframe::is_current(p))
             })
             .and_then(|prev| {
-                prev.additional_models
-                    .iter()
-                    .find(|m| m.path == path_text && Some(m.data.kind) == kind)
+                prev.additional_models.iter().find(|m| {
+                    m.path == path_text
+                        && Some(m.data.kind) == kind
+                        && collections::same_picks(&m.data.collections, &add.collections)
+                })
             });
         let fraction = 0.15 + i as f32 * share;
         // the main model is the first
@@ -562,7 +622,15 @@ fn additional_models(
                     cancel: Some(cancel.clone()),
                     ..RunOptions::default()
                 };
-                match model::derive_with_preview(&b, &path, &work, &options, preview.as_deref()) {
+                let picks = &add.collections;
+                match model::derive_with_preview(
+                    &b,
+                    &path,
+                    &work,
+                    &options,
+                    preview.as_deref(),
+                    picks,
+                ) {
                     Ok(m) => {
                         let _ = storage::fsutil::remove_dir_all(&work);
                         (m.model, m.scene, m.warnings)
@@ -722,7 +790,10 @@ fn painter_textures(
         cancel: Some(cancel.clone()),
         ..RunOptions::default()
     };
-    progress(0.8, Step::Painter(todo[0].clone(), Count::of(0, todo.len())));
+    progress(
+        0.8,
+        Step::Painter(todo[0].clone(), Count::of(0, todo.len())),
+    );
     let mut session = match PainterSession::start(&launch, &session_dir, Some(cancel.clone())) {
         Ok(s) => s,
         Err(ToolError::Cancelled { .. }) => return Err(DeriveError::Cancelled),
@@ -826,6 +897,7 @@ fn unity_record(root: &Path, avatar_name: &str) -> Result<InputRecord, StorageEr
         kind: storage::InputKind::Directory,
         hash,
         additional_model: None,
+        collections: Default::default(),
     })
 }
 
@@ -837,6 +909,7 @@ fn unread_record(previous: &Inputs, root: &Path) -> InputRecord {
         kind: storage::InputKind::Directory,
         hash: String::new(),
         additional_model: None,
+        collections: Default::default(),
     })
 }
 
@@ -961,7 +1034,9 @@ fn read_plan(
         .main_model
         .as_ref()
         .or(prev.model.as_ref())
-        .is_some_and(|m| Some(m.kind) == kind)
+        .is_some_and(|m| {
+            Some(m.kind) == kind && collections::same_picks(&m.collections, &req.model_collections)
+        })
         && recorded(&path)
         && preview_current(&path);
     plan.consider(path, keep);
@@ -970,11 +1045,11 @@ fn read_plan(
         let path = absolute(&add.path);
         let text = path.to_string_lossy().into_owned();
         let kind = model::kind_of(&path);
-        let keep = prev
-            .additional_models
-            .iter()
-            .any(|m| m.path == text && Some(m.data.kind) == kind)
-            && recorded(&path)
+        let keep = prev.additional_models.iter().any(|m| {
+            m.path == text
+                && Some(m.data.kind) == kind
+                && collections::same_picks(&m.data.collections, &add.collections)
+        }) && recorded(&path)
             && preview_current(&path);
         plan.consider(path, keep);
     }
@@ -1049,6 +1124,7 @@ fn file_warning(severity: Severity, code: &str, path: &Path) -> Warning {
 /// Every warning code this module adds itself (keys in `locales/en`).
 pub const WARNING_CODES: &[&str] = &[
     WARN_NO_UNITY_PROJECT,
+    WARN_COLLECTIONS_GONE,
     WARN_UNITY_PROJECT_UNREADABLE,
     WARN_ADDITIONAL_UNREADABLE,
     WARN_READ_TOO,

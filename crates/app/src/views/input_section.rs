@@ -24,6 +24,8 @@ use crate::widgets::{self, Dropdown, MenuEntry, Section, SegItem, Slider};
 /// else under the Additional models box.
 #[derive(Default)]
 pub struct InputSection {
+    /// The model files whose collection list is open (task 071).
+    collections_open: std::collections::BTreeSet<PathBuf>,
     /// The additional model the placement preview shows (its name was clicked or its settings changed); none = the
     /// first.
     picked: Option<PathBuf>,
@@ -90,6 +92,10 @@ enum Action {
     Derive,
     /// Reads these inputs again on their own (task 060).
     ReadAgain(Vec<PathBuf>),
+    /// Picks or leaves out a model file's collection (task 071).
+    Collection(PathBuf, String, bool),
+    /// Opens or closes a model file's collection list.
+    ToggleCollections(PathBuf),
 }
 
 impl Action {
@@ -197,6 +203,95 @@ fn input_row<R>(
         *picked = true;
     }
     inner.inner
+}
+
+/// The line "Collections: 3 of 5" under a model's row (task 071), only for a `.blend` with two or more collections
+/// holding meshes or armatures; clicked, it opens the tree with a checkbox per collection. The tree is the last read's
+/// (`last`, kept while the inputs changed since); the checkboxes show the picks the inputs have now.
+fn collections_ui(
+    ui: &mut egui::Ui,
+    state: &AppState,
+    p: &Palette,
+    last: Option<&DerivedData>,
+    path: &Path,
+    open: bool,
+) -> Option<Action> {
+    use avipack_core::model::collections;
+    let inputs = &state.project.as_ref()?.inputs;
+    let tree = crate::state::collection_tree(inputs, last?, path)?;
+    if !collections::offered(tree) {
+        return None;
+    }
+    let picks = inputs.picks(path);
+    let read = collections::read(tree, picks);
+    let mut action = None;
+    let indent = theme::metrics(ui.ctx()).thumbnail_size;
+    ui.horizontal(|ui| {
+        ui.add_space(indent);
+        let mut args = FluentArgs::new();
+        args.set("picked", read.values().filter(|r| **r).count());
+        args.set("total", tree.len());
+        let arrow = if open { "▾" } else { "▸" };
+        let text = format!(
+            "{} {arrow}",
+            state.i18n.tr_args("inputs-collections", &args)
+        );
+        if widgets::ghost(ui, text).clicked() {
+            action = Some(Action::ToggleCollections(path.to_owned()));
+        }
+        widgets::tip(ui, state.i18n.tr("inputs-collections-hint"));
+    });
+    if !open {
+        return action;
+    }
+    let depth = |c: &avipack_core::derived::ModelCollection| {
+        let mut d = 0;
+        let mut parent = c.parent.as_ref();
+        while let Some(name) = parent {
+            d += 1;
+            parent = tree
+                .iter()
+                .find(|x| &x.name == name)
+                .and_then(|x| x.parent.as_ref());
+        }
+        d
+    };
+    for c in tree {
+        ui.horizontal(|ui| {
+            ui.add_space(indent * (2 + depth(c)) as f32);
+            let parent_read = c
+                .parent
+                .as_ref()
+                .is_none_or(|p| read.get(p).copied().unwrap_or(true));
+            let mut on = collections::own_pick(c, picks);
+            let r = ui.push_id(("collection", path, &c.name), |ui| {
+                widgets::checkbox_enabled(ui, parent_read, &mut on, &c.name)
+            });
+            let r = if parent_read {
+                r.inner
+            } else {
+                r.inner
+                    .on_disabled_hover_text(state.i18n.tr("inputs-collections-parent-off"))
+            };
+            if on != collections::own_pick(c, picks) {
+                action = Some(Action::Collection(path.to_owned(), c.name.clone(), on));
+            }
+            let mut args = FluentArgs::new();
+            args.set("meshes", c.meshes);
+            args.set("armatures", c.armatures);
+            let holds = state.i18n.tr_args("inputs-collections-holds", &args);
+            if !holds.is_empty() {
+                ui.label(RichText::new(holds).color(p.muted));
+            }
+            if c.excluded {
+                ui.label(
+                    RichText::new(state.i18n.tr("inputs-collections-excluded")).color(p.muted),
+                );
+            }
+            r
+        });
+    }
+    action
 }
 
 /// What a texture input's menu offers: an image is a file; a `.spp` its texture sets; a folder the sets and loose
@@ -355,7 +450,19 @@ impl View for InputSection {
                                 }
                             });
                             if again {
-                                action = Some(Action::ReadAgain(paths));
+                                action = Some(Action::ReadAgain(paths.clone()));
+                            }
+                            if let Some(path) = &inputs.model
+                                && let Some(a) = collections_ui(
+                                    ui,
+                                    state,
+                                    &p,
+                                    open.derived.as_ref(),
+                                    path,
+                                    self.collections_open.contains(path),
+                                )
+                            {
+                                action = Some(a);
                             }
                         });
                     ui.add_space(gap);
@@ -379,6 +486,7 @@ impl View for InputSection {
                                     index: i,
                                     shown,
                                     remove: &remove,
+                                    collections_open: self.collections_open.contains(&add.path),
                                 };
                                 if let Some(a) =
                                     additional_row(ui, state, &p, (derived, last), add, &row)
@@ -635,6 +743,13 @@ impl View for InputSection {
             Some(Action::Pick(_)) => {}
             Some(Action::Derive) => state.start_derive(Some(ui.ctx().clone())),
             Some(Action::ReadAgain(paths)) => state.read_again(paths, Some(ui.ctx().clone())),
+            Some(Action::Collection(p, name, picked)) => {
+                state.set_collection_pick(&p, &name, picked);
+            }
+            Some(Action::ToggleCollections(p)) if !self.collections_open.remove(&p) => {
+                self.collections_open.insert(p);
+            }
+            Some(Action::ToggleCollections(_)) => {}
             None => {}
         }
     }
@@ -646,6 +761,8 @@ struct Row<'a> {
     index: usize,
     shown: bool,
     remove: &'a str,
+    /// Its collection list is open (task 071).
+    collections_open: bool,
 }
 
 /// One additional model: its file and what was read, then how it is attached ("Follows the armature" |
@@ -771,6 +888,9 @@ fn additional_row(
     });
     if again {
         action = Some(Action::ReadAgain(paths));
+    }
+    if let Some(a) = collections_ui(ui, state, p, last, &add.path, row.collections_open) {
+        action = Some(a);
     }
     ui.horizontal(|ui| {
         ui.add_space(theme::metrics(ui.ctx()).thumbnail_size);

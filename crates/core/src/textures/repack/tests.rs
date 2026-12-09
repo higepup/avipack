@@ -68,6 +68,7 @@ fn setup(dir: &Path, files: &[(&str, DynamicImage)], materials: &[(&str, bool)])
                 })
                 .collect(),
             skipped_objects: Vec::new(),
+            collections: Vec::new(),
         }),
         texture_sets: ing.texture_sets,
         texture_files: ing.texture_files,

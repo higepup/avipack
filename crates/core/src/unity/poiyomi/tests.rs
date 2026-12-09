@@ -376,6 +376,7 @@ fn derived(meshes: Vec<Mesh>, materials: Vec<Material>) -> DerivedData {
             meshes,
             materials,
             skipped_objects: Vec::new(),
+            collections: Vec::new(),
         }),
         ..Default::default()
     }
