@@ -349,6 +349,10 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   is a target) has the VRChat part greyed and, in the Resonite column, a dropdown of Resonite's expression names
   (untranslated, as Resonite shows them; picked from the key's name when it matches the default rule, else the
   first). The rules' notes on visemes, eyelid keys and eye bones are shown for Resonite-only projects too
+- **shape key value** (task 075): a "Value" column after "Made for", shared by both platforms (a tip on the header):
+  a narrow 0-1 slider per key (drag, or click to type), the weight the key loads at (`defaultValue`, doc/config.md).
+  Greyed out for a key that is a toggle or slider itself, with a hover saying its own start value decides (set
+  below the table); a key another toggle drives keeps the control, the tip says the toggle overrides it
 - **Platforms > Resonite** (`views/config/resonite.rs`), before the shader parts:
     - Avatar: what was found for the setup (humanoid bones, eye bones, visemes "n of 15", face tracking keys; "not
       found" for the humanoid in the warning colour with the reason on hover), "Avatar protection" and "Eyes look

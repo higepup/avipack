@@ -755,6 +755,13 @@
       "description": "The purpose of one shape key.",
       "type": "object",
       "properties": {
+        "defaultValue": {
+          "description": "The weight the key has when the avatar loads (0 to 1), set on the mesh in both outputs (Resonite's\nSkinnedMeshRenderer, Unity's prefab). A toggle or slider that drives the key overrides it. Left out of\nthe file when 0.",
+          "type": "number",
+          "format": "float",
+          "maximum": 1.0,
+          "minimum": 0.0
+        },
         "key": {
           "description": "Shape key name.",
           "type": "string"

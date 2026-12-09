@@ -81,8 +81,8 @@ pub struct Baked {
     /// own `removed` ([`AvatarConfig::removed_for`] has both).
     pub removed: BTreeSet<String>,
     /// Shape key values: `(mesh, key)` -> the value it stays at (a left-out toggle's start state, a left-out
-    /// slider's start value). Keys a built toggle drives are not listed; for a key set by several left-out
-    /// toggles, the first in config order (`toggles`, then `shapeKeys`) decides.
+    /// slider's start value, else the key's own default value). Keys a built toggle drives are not listed; for a
+    /// key set by several left-out toggles, the first in config order (`toggles`, then `shapeKeys`) decides.
     pub shape_keys: BTreeMap<(String, String), f32>,
     /// Material slots a left-out toggle swaps at start: `(mesh, slot)` -> the material it keeps. Slots a built
     /// toggle swaps are not listed.
@@ -289,6 +289,12 @@ impl AvatarConfig {
                         set_key(&mut baked, m, key, slider.default_value, false);
                     }
                 }
+            }
+        }
+        // The keys' default values (task 075), under what the toggles and sliders set.
+        for s in self.shape_keys.iter().filter(|s| s.default_value > 0.0) {
+            for m in self.acted_on(&s.mesh, variant) {
+                set_key(&mut baked, m, &s.key, s.default_value, false);
             }
         }
         baked.removed = hidden

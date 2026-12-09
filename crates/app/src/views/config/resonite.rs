@@ -260,6 +260,7 @@ fn set_eyelid(config: &mut AvatarConfig, eyelid: Eyelid, to: Option<(String, Str
     {
         Some(k) => k.purpose = it,
         None => config.shape_keys.push(ShapeKeyConfig {
+            default_value: 0.0,
             mesh,
             key,
             purpose: it,

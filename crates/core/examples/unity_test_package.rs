@@ -434,6 +434,7 @@ fn run() -> Result<(), Error> {
 /// a variant "Light" that removes Body (the copy takes its place) and the Tail mesh, with the Hat on at start.
 fn prefab_config(config: &mut AvatarConfig, with_quest: bool) {
     let key = |key: &str, purpose| ShapeKeyConfig {
+        default_value: 0.0,
         mesh: "Body".into(),
         key: key.into(),
         purpose,
