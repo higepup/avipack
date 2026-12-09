@@ -174,7 +174,8 @@ of the avatar. Code: `avipack_core::model::additional` (`merge`, pure Rust), `sc
   path with no hash, so the next derive reads the new file in Blender and merges every file again (the others are
   reused while unchanged). Its meshes, materials and bones take their merged names from the new file (a clash is
   renamed with the new file's name). The config is not changed, as when the main model is replaced: settings for
-  names the new file doesn't have stay and are shown as no longer in the model, with their remove buttons; settings for
+  names the new file doesn't have stay; those of meshes and shape keys are shown as no longer in the model, with their
+  remove buttons, those of materials are kept unlisted (task 073); settings for
   names it has too (a new version of the same piece) keep working
 - not done: a user-edited bone map, fitting a piece made for another body (beyond moving it, task 050), dropping a file as an additional model (a dropped model replaces the main one; additional models are added with "Add models…")
 - test: `crates/core/tests/blender_additional.rs` (the test humanoid, a clothing FBX with two skirt bones, a
