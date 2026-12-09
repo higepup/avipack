@@ -13,7 +13,7 @@ use super::bson::Value;
 use super::record::SlotId;
 use super::{Built, codes, warning};
 use crate::config::{AvatarConfig, ColliderShape, PhysBoneChain, PhysBoneSettings};
-use crate::derived::{Severity, Subject, Warning};
+use crate::derived::{DerivedData, Severity, Subject, Warning};
 
 /// `Gravity = (0, -gravity * GRAVITY_SCALE, 0)`: PhysBone gravity 1 is a full earth gravity (a starting value,
 /// tune by testing).
@@ -50,8 +50,9 @@ impl ChainValues {
     }
 }
 
-/// Adds every chain of the config whose root bone the package has; returns the warnings.
-pub fn add(built: &mut Built, config: &AvatarConfig) -> Vec<Warning> {
+/// Adds every chain the config builds ([`AvatarConfig::built_chains`]) whose root bone the package has; returns
+/// the warnings.
+pub fn add(built: &mut Built, config: &AvatarConfig, derived: &DerivedData) -> Vec<Warning> {
     let mut warnings = Vec::new();
     // bone slot -> its parent bone slot, and its child bone slots
     let bone_slots: BTreeMap<SlotId, String> =
@@ -65,7 +66,7 @@ pub fn add(built: &mut Built, config: &AvatarConfig) -> Vec<Warning> {
         }
     }
     let mut colliders: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for chain in &config.physbones.chains {
+    for chain in config.built_chains(derived) {
         let Some(&root) = built.bones.get(&chain.root_bone) else {
             warnings.push(warning(
                 Severity::Warning,

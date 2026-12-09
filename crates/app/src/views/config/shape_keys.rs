@@ -145,7 +145,8 @@ impl State {
             .enumerate()
             .map(|(i, k)| ((k.mesh.clone(), k.key.clone()), i))
             .collect();
-        // Which key has which viseme / eyelid, for the "taken" notes and the duplicate marks.
+        // Which key has which viseme / eyelid, for the "taken" notes and the duplicate marks. Keys of meshes that
+        // are Off are hidden and take nothing (task 072).
         let taken: Vec<(ShapeKeyPurpose, String, String)> = config
             .shape_keys
             .iter()
@@ -153,11 +154,18 @@ impl State {
                 matches!(
                     k.purpose,
                     ShapeKeyPurpose::Viseme { .. } | ShapeKeyPurpose::Eyelid { .. }
-                )
+                ) && !c.mesh_off(&k.mesh)
             })
             .map(|k| (k.purpose.clone(), k.mesh.clone(), k.key.clone()))
             .collect();
         let mut any = false;
+        // Meshes that are Off in Meshes & variants: their keys are hidden, their settings kept (task 072).
+        let hidden: usize = model
+            .meshes
+            .iter()
+            .filter(|m| c.mesh_off(&m.name))
+            .map(|m| m.shape_keys.iter().filter(|k| !k.separator).count())
+            .sum();
         Section::untitled().show(ui, |ui| {
             egui::Grid::new("shape-keys")
                 .spacing(c.metrics.grid_spacing)
@@ -172,7 +180,7 @@ impl State {
                         widgets::heading(ui, c.tr("platform-resonite"));
                     }
                     ui.end_row();
-                    for mesh in &model.meshes {
+                    for mesh in model.meshes.iter().filter(|m| !c.mesh_off(&m.name)) {
                         // Keys in a row with the same section form one group, in model order.
                         let mut groups: Vec<(Option<&str>, Vec<_>)> = Vec::new();
                         for key in mesh.shape_keys.iter().filter(|k| !k.separator) {
@@ -253,6 +261,7 @@ impl State {
             if !any {
                 c.muted(ui, c.tr("config-shape-keys-none"));
             }
+            c.hidden_note(ui, hidden);
         });
 
         self.details(ui, c, config, &index);
@@ -491,7 +500,7 @@ impl State {
         config: &mut AvatarConfig,
         index: &HashMap<(String, String), usize>,
     ) {
-        let Some((mesh, key)) = self.selected.clone() else {
+        let Some((mesh, key)) = self.selected.clone().filter(|(m, _)| !c.mesh_off(m)) else {
             return;
         };
         let Some(&i) = index.get(&(mesh.clone(), key.clone())) else {

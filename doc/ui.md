@@ -666,3 +666,20 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   not written) and saves `avatar.json` when it is let go. No undo (the app has none)
 - the flag switches (`seg_toggles`, VRChat | Resonite) don't paint: each part flips on its own, there is no one value
   to paint. Their parts sense drags too, so a press on them no longer scrolls the list
+
+### built (task 072): meshes that are Off hide their setup
+- a mesh set to Off in Meshes & variants (the Base) hides what only belongs to it in the other parts; its settings
+  stay in `avatar.json` and show again, unchanged, when it is turned on (rules in doc/config.md, meshes that are Off)
+- Shape keys: the mesh's groups are left out; its visemes and eyelids no longer mark other keys' choices as taken.
+  Toggles: entries that only act on Off meshes are left out of the tree (a submenu only they make is not shown);
+  moving an entry up or down passes over them. In a toggle that is shown, an action on an Off mesh keeps its mesh
+  (listed in the dropdown, which otherwise offers only meshes that are on) and says "Off in Meshes & variants".
+  PhysBones: chains that only move Off meshes are left out (move buttons pass over them). Textures and the Resonite
+  part's shaders: materials only Off meshes use are left out. A variant's toggle start states: toggles only on Off
+  meshes are left out, their start states kept (not listed as gone)
+- each of these parts says how many entries it hides ("2 entries hidden: they only belong to meshes that are Off in
+  Meshes & variants", the hover says the settings are kept). The "no longer in the model" lists are unchanged: they
+  check against the whole model, so hidden entries are never offered for removal
+- the messages drawer leaves out warnings about an Off mesh, its shape keys or a material only Off meshes use;
+  Validation counts only the chains and toggles that are built
+

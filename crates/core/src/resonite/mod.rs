@@ -555,7 +555,7 @@ pub fn build_avatar(
     built.warnings.extend(toggles::icon_warning(&items, &style));
     toggles::add(&mut built, &items, &style);
     built.menu_items = items.len();
-    let mut w = bones::add(&mut built, config);
+    let mut w = bones::add(&mut built, config, sources.derived);
     built.warnings.append(&mut w);
     // shape keys a toggle or slider drives: the face leaves them alone
     let driven: BTreeSet<(String, String)> = items

@@ -28,7 +28,7 @@ pub use presets::{PRESET_FLOATS, PresetValues, RenderingPreset};
 
 use crate::config::{AvatarConfig, Platform, ToggleAction};
 use crate::derived::{DerivedData, ModelData, RenderMethod, Severity, Subject, Warning};
-use crate::model::{export::meshes_to_export, uv_discard};
+use crate::model::uv_discard;
 use crate::storage::fsutil;
 use crate::targets::ToggleRef;
 use crate::textures::repack::{Repack, Shader, Slot};
@@ -268,21 +268,8 @@ pub fn materials(
     if !config.targets.has(Platform::Unity) {
         return (Vec::new(), Vec::new());
     }
-    let exported = meshes_to_export(model, config);
-    let mut used: HashSet<&str> = model
-        .meshes
-        .iter()
-        .filter(|m| exported.contains(&m.name.as_str()))
-        .flat_map(|m| m.material_slots.iter().flatten())
-        .map(String::as_str)
-        .collect();
-    for t in &config.toggles {
-        for a in &t.actions {
-            if let ToggleAction::Material { material, .. } = a {
-                used.insert(material);
-            }
-        }
-    }
+    // the exported meshes' materials and the swaps on them; none that only meshes that are Off use (task 072)
+    let used = config.materials_in_use(model);
     let (discard, warnings) = discard_settings(model, config);
     let mut taken = HashSet::new();
     let out = model

@@ -233,7 +233,8 @@ pub(crate) fn lists(c: &Ctx, used: Vec<MaterialAssignment>) -> Lists {
     images.sort();
     images.dedup();
     Lists {
-        materials: c.material_names(),
+        // materials only meshes that are Off use are hidden, their choices kept (task 072)
+        materials: c.shown_material_names(),
         sets,
         files,
         images,
@@ -347,17 +348,19 @@ impl State {
                             self.material_row(ui, c, config, material, lists, current);
                         }
                     });
+                c.hidden_note(ui, c.material_names().len() - lists.materials.len());
                 if let Some(shown) = shown.filter(|_| preview_under) {
                     let size = material_preview::under_table_size(ui, c);
                     self.preview.ui(ui, c, shown, &base_colors(lists), size);
                 }
             });
-        // Settings for materials the model no longer has.
+        // Settings for materials the model no longer has (not the hidden ones: the model still has them).
+        let model_materials = c.material_names();
         let stale: Vec<String> = config
             .textures
             .assignments
             .keys()
-            .filter(|m| !lists.materials.contains(m))
+            .filter(|m| !model_materials.contains(m))
             .cloned()
             .collect();
         if let Some(m) = stale_list(ui, c, "config-textures-stale", &stale) {
