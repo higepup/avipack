@@ -421,8 +421,10 @@ async function exercise(link, itemId, P, wantStates) {
     const startValue = vm.value;
     const tries = s.type === 'bool' ? [!startValue]
       : s.type === 'float' ? [...new Set([s.max ?? 1, ((s.min ?? 0) + (s.max ?? 1)) / 2])].filter((v) => v !== startValue)
+      // a cycler (ButtonValueShift<int>): every option; an exclusive group: every SetValue and none (-1)
+      : s.delta !== undefined ? Array.from({ length: s.max - s.min + 1 }, (_, k) => s.min + k).filter((v) => v !== startValue)
       : [...new Set([...s.values, -1])].filter((v) => v !== startValue);
-    const r = { label: s.label, field: cl, type: s.type, start: startValue, steps: [] };
+    const r = { label: s.label, field: cl, type: s.type, cycler: s.type === 'int' && s.delta !== undefined, start: startValue, steps: [] };
     for (const v of tries) {
       await link.send('updateComponent', { data: { id: comp.id, members: { Value: { $type: vm.$type ?? s.type, value: v } } } });
       await sleep(400);
@@ -442,7 +444,7 @@ function checks(cmp, ex) {
   const failures = [...cmp.failures];
   for (const r of ex?.results ?? []) {
     if (r.error) failures.push({ what: 'state not exercised', at: r.field, error: r.error });
-    else if (r.type !== 'int' && r.steps.every((s) => s.changes.length === 0)) failures.push({ what: 'menu state changes nothing', at: r.field, label: r.label });
+    else if ((r.type !== 'int' || r.cycler) && r.steps.every((s) => s.changes.length === 0)) failures.push({ what: 'menu state changes nothing', at: r.field, label: r.label });
     for (const s of r.steps ?? []) for (const c of s.changes) if ('blendshape' in c && c.blendshape == null)
       failures.push({ what: 'blendshape weight without a name in the mesh', at: c.at });
   }

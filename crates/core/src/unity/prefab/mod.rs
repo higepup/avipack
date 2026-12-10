@@ -42,7 +42,7 @@ use crate::model::export::Contents;
 use crate::model::{decimate, uv_discard};
 use crate::rules;
 use crate::storage::fsutil;
-use crate::targets::ToggleRef;
+use crate::targets::{CyclerField, ToggleRef};
 use crate::unity::fileid::{prefab_instance_object_id, xxh64};
 use crate::unity::meta::{MODEL_PREFAB_FILE_ID, yaml_str};
 use crate::unity::model_ids::{FbxObjects, class, unity_names};
@@ -419,7 +419,24 @@ impl<'a> Cx<'a> {
                 }
             }
         }
-        let driven: BTreeSet<String> = active.keys().cloned().collect();
+        // a cycler's meshes rest as its start option shows them (unset: the mesh's own state, below)
+        let mut cycler_meshes = BTreeSet::new();
+        for t in &built {
+            if let ToggleRef::Cycler(t) = t {
+                for f in config.cycler_fields(t, variant) {
+                    if let CyclerField::Mesh { mesh, shown } = f
+                        && present.contains(&mesh)
+                    {
+                        if let Some(on) = shown[t.start()] {
+                            active.entry(mesh.clone()).or_insert(on);
+                        }
+                        cycler_meshes.insert(mesh);
+                    }
+                }
+            }
+        }
+        let mut driven: BTreeSet<String> = active.keys().cloned().collect();
+        driven.extend(cycler_meshes);
         for t in config.all_toggles() {
             if config.builds(t, Platform::Unity) {
                 continue;
@@ -446,12 +463,7 @@ impl<'a> Cx<'a> {
             if active.contains_key(name) {
                 continue;
             }
-            let hidden = self.mesh(name).is_some_and(|m| m.hidden);
-            let on = match self.clones.get(name.as_str()) {
-                Some(c) => config.clone_shown(c, variant) && !hidden,
-                None => !hidden,
-            };
-            active.insert(name.clone(), on);
+            active.insert(name.clone(), self.own_shown(name, variant));
         }
 
         // blendshape rest weights
@@ -470,6 +482,19 @@ impl<'a> Cx<'a> {
                     set(&mut weights, mesh, key, toggle.off_value)
                 }
                 ToggleRef::Slider { mesh, key, .. } => set(&mut weights, mesh, key, 0.0),
+                // at rest the start option's values (its toggle starts on)
+                ToggleRef::Cycler(t) => {
+                    for f in config.cycler_fields(t, variant) {
+                        if let CyclerField::Key { mesh, key, values } = f
+                            && present.contains(&mesh)
+                            && let Some(i) = self.key_index(&mesh, &key)
+                        {
+                            weights
+                                .entry((mesh, i))
+                                .or_insert(values[t.start()] * 100.0);
+                        }
+                    }
+                }
                 ToggleRef::Toggle(t) => {
                     for a in &t.actions {
                         if let ToggleAction::ShapeKey {
@@ -500,6 +525,23 @@ impl<'a> Cx<'a> {
             if let Some(mesh) = self.mesh(name) {
                 for (i, m) in mesh.material_slots.iter().flatten().enumerate() {
                     materials.insert((name.clone(), i), m.clone());
+                }
+            }
+        }
+        for t in &built {
+            if let ToggleRef::Cycler(t) = t {
+                for f in config.cycler_fields(t, variant) {
+                    if let CyclerField::Material {
+                        mesh,
+                        slot,
+                        materials: shown,
+                    } = f
+                        && present.contains(&mesh)
+                        && let Some(material) = &shown[t.start()]
+                        && let Some(i) = self.fbx_slot(&mesh, slot)
+                    {
+                        materials.insert((mesh, i), material.clone());
+                    }
                 }
             }
         }
@@ -584,6 +626,20 @@ impl<'a> Cx<'a> {
             });
         }
         for t in &built {
+            if let ToggleRef::Cycler(c) = t {
+                for (i, toggle) in self
+                    .cycler_toggles(c, variant, &present)
+                    .into_iter()
+                    .enumerate()
+                {
+                    components.push(Component {
+                        key: format!("cycler\0{}\0{i}", c.label),
+                        owner: Obj::Root,
+                        data: Data::Toggle(toggle),
+                    });
+                }
+                continue;
+            }
             let toggle = self.toggle(*t, variant, &present);
             if toggle.actions.is_empty() {
                 warnings.push(Warning {
@@ -712,6 +768,8 @@ impl<'a> Cx<'a> {
                 }
             };
         let (label, menu, saved, slider, default_on, default_slider, exclusive) = match t {
+            // built by `cycler_toggles`
+            ToggleRef::Cycler(_) => unreachable!("a cycler is built as one toggle per option"),
             ToggleRef::Toggle(toggle) => {
                 for a in &toggle.actions {
                     match a {
@@ -818,8 +876,109 @@ impl<'a> Cx<'a> {
             default_on,
             default_slider,
             exclusive,
+            exclusive_off_state: false,
             actions,
         }
+    }
+
+    /// Whether a mesh or clone of the prefab is shown when no toggle or cycler sets it: not hidden in Blender, and
+    /// a clone only where it is shown ([`AvatarConfig::clone_shown`]).
+    fn own_shown(&self, name: &str, variant: Option<&Variant>) -> bool {
+        let hidden = self.mesh(name).is_some_and(|m| m.hidden);
+        match self.clones.get(name) {
+            Some(c) => self.config.clone_shown(c, variant) && !hidden,
+            None => !hidden,
+        }
+    }
+
+    /// The material in an FBX slot of a mesh as it is in the model (`index` the FBX slot).
+    fn own_material(&self, mesh: &str, index: usize) -> Option<&'a str> {
+        self.mesh(mesh)?
+            .material_slots
+            .iter()
+            .flatten()
+            .nth(index)
+            .map(String::as_str)
+    }
+
+    /// A cycler's VRCFury toggles (doc/mapping.md, cyclers): a submenu named after it with one toggle per option,
+    /// all with one exclusive tag; the start option starts on and is the tag's off state, so turning the current
+    /// option off goes back to it. Every option sets every field the cycler drives (what it doesn't set: the
+    /// key's default value, the mesh's own state, the slot's own material). An option with nothing left in the
+    /// variant still gets its toggle, which does nothing.
+    fn cycler_toggles(
+        &self,
+        t: &crate::config::Toggle,
+        variant: Option<&Variant>,
+        present: &BTreeSet<String>,
+    ) -> Vec<VrcToggle> {
+        let quest = variant.is_some_and(|v| v.quest);
+        let fields = self.config.cycler_fields(t, variant);
+        let mut menu = crate::menu::split_path(&t.menu);
+        menu.push(t.label.clone());
+        let mut base: Vec<String> = self.top_menu().into_iter().collect();
+        base.extend(menu.iter().cloned());
+        let start = t.start();
+        t.options
+            .iter()
+            .enumerate()
+            .map(|(i, o)| {
+                let mut actions = Vec::new();
+                for f in &fields {
+                    match f {
+                        CyclerField::Mesh { mesh, shown } if present.contains(mesh) => {
+                            let on = shown[i].unwrap_or_else(|| self.own_shown(mesh, variant));
+                            actions.push(Action::Object {
+                                mesh: mesh.clone(),
+                                on,
+                            });
+                        }
+                        CyclerField::Key { mesh, key, values } if present.contains(mesh) => {
+                            if self.key_index(mesh, key).is_some() {
+                                actions.push(Action::BlendShape {
+                                    mesh: mesh.clone(),
+                                    key: key.clone(),
+                                    value: values[i] * 100.0,
+                                });
+                            }
+                        }
+                        CyclerField::Material {
+                            mesh,
+                            slot,
+                            materials,
+                        } if present.contains(mesh) => {
+                            let Some(index) = self.fbx_slot(mesh, *slot) else {
+                                continue;
+                            };
+                            let name = materials[i]
+                                .as_deref()
+                                .or_else(|| self.own_material(mesh, index));
+                            if let Some(guid) = name.and_then(|n| self.material_guid(n, quest)) {
+                                actions.push(Action::Material {
+                                    mesh: mesh.clone(),
+                                    index,
+                                    guid,
+                                });
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                let mut path = base.clone();
+                path.push(o.name.clone());
+                VrcToggle {
+                    name: path.join("/"),
+                    menu: menu.clone(),
+                    saved: t.saved,
+                    slider: false,
+                    default_on: i == start,
+                    default_slider: 0.0,
+                    exclusive: Some(format!("cycler {}", t.label.replace(',', " "))),
+                    exclusive_off_state: i == start,
+                    actions,
+                }
+            })
+            .collect()
     }
 
     /// The submenu every toggle goes in when the top menu has a look (VRChat's root menu has no name, icon or

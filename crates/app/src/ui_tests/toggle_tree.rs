@@ -431,3 +431,58 @@ fn menu_colour_formats() {
     assert!(shown(&h, "r, g, b"), "the RGB placeholder");
     snapshot(&mut h, "070-colour-formats");
 }
+
+/// Task 078: "Add cycler" makes a cycler with two options; options and their actions are added, the start option
+/// is picked, and Delete deletes it after asking.
+#[test]
+fn a_cycler_is_added_edited_and_deleted() {
+    use avipack_core::config::CyclerAction;
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    let before = saved_config(&h).toggles.len();
+    click(&mut h, "Add cycler");
+    let names = |h: &Harness<'_, AvipackApp>| -> Vec<String> {
+        let c = saved_config(h);
+        let t = c.toggles.last().unwrap();
+        t.options.iter().map(|o| o.name.clone()).collect()
+    };
+    let c = saved_config(&h);
+    assert_eq!(c.toggles.len(), before + 1);
+    assert_eq!(c.toggles.last().unwrap().label, "Cycler");
+    assert_eq!(names(&h), ["Option 1", "Option 2"]);
+    assert!(texts(&h).iter().any(|(_, t)| t == "2 options"));
+    click(&mut h, "Add option");
+    assert_eq!(names(&h), ["Option 1", "Option 2", "Option"]);
+    // an action on the second option: a shape key, at 1
+    h.get_all(
+        by().label("Add action")
+            .predicate(|n| n.role() != Role::Label),
+    )
+    .nth(1)
+    .unwrap()
+    .click_accesskit();
+    h.run_steps(2);
+    let c = saved_config(&h);
+    let t = c.toggles.last().unwrap();
+    assert!(t.options[0].actions.is_empty());
+    assert!(matches!(
+        &t.options[1].actions[..],
+        [CyclerAction::ShapeKey { value, .. }] if *value == 1.0
+    ));
+    // starts with the second option
+    pick(&mut h, "Option 1", "Option 2");
+    assert_eq!(saved_config(&h).toggles.last().unwrap().start_option, 1);
+    // moving the second option up keeps it the start option
+    click_nth(&mut h, Role::Button, "Move up", 1);
+    assert_eq!(names(&h), ["Option 2", "Option 1", "Option"]);
+    assert_eq!(saved_config(&h).toggles.last().unwrap().start_option, 0);
+    // removing an option
+    click_nth(&mut h, Role::Button, "Remove option", 2);
+    assert_eq!(names(&h), ["Option 2", "Option 1"]);
+    snapshot(&mut h, "078-cycler");
+    // Delete asks first
+    tree_row(&mut h, "Cycler");
+    keys(&mut h, egui::Modifiers::NONE, egui::Key::Delete);
+    click(&mut h, "Delete toggle");
+    assert_eq!(saved_config(&h).toggles.len(), before);
+}

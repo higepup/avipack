@@ -15,7 +15,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use avipack_core::config::{
-    AvatarConfig, ListOrder, Platform, ShapeKeyPurpose, Toggle, ToggleAction, parse_rgb,
+    AvatarConfig, CyclerAction, CyclerOption, ListOrder, Platform, ShapeKeyPurpose, Toggle,
+    ToggleAction, parse_rgb,
 };
 use eframe::egui::{self, RichText};
 
@@ -126,6 +127,8 @@ enum Act {
     Pick(Pick),
     Open(String, bool),
     AddToggle,
+    /// A new cycler (task 078): a toggle with two options.
+    AddCycler,
     AddSubmenu,
     /// Ask before deleting a toggle, shape key toggle or slider (their settings are lost; there is no undo).
     AskDelete(Item),
@@ -254,6 +257,9 @@ impl State {
                     if widgets::link(ui, true, c.tr("config-toggle-add")).clicked() {
                         acts.push(Act::AddToggle);
                     }
+                    if widgets::link(ui, true, c.tr("config-cycler-add")).clicked() {
+                        acts.push(Act::AddCycler);
+                    }
                     if widgets::link(ui, true, c.tr("config-menu-new-submenu")).clicked() {
                         acts.push(Act::AddSubmenu);
                     }
@@ -287,6 +293,24 @@ impl State {
                         (&mut self.focus_name, &mut self.colour_format),
                         &mut acts,
                     );
+                }
+                Pick::Item(Item::Toggle(i)) if config.toggles[i].is_cycler() => {
+                    let mut at = level.clone();
+                    if cycler_ui(
+                        ui,
+                        c,
+                        &mut config.toggles[i],
+                        &labels,
+                        &meshes,
+                        &materials,
+                        (&levels, &top_name, &mut at),
+                        &mut self.focus_name,
+                    ) {
+                        acts.push(Act::AskDelete(Item::Toggle(i)));
+                    }
+                    if at != level {
+                        acts.push(Act::SetLevel(Item::Toggle(i), at));
+                    }
                 }
                 Pick::Item(Item::Toggle(i)) => {
                     let mut at = level.clone();
@@ -605,6 +629,33 @@ impl State {
                     menu: level.to_owned(),
                     default_on: false,
                     exclusive_group: String::new(),
+                    options: Vec::new(),
+                    start_option: 0,
+                    saved: true,
+                    unity: true,
+                    resonite: true,
+                    actions: Vec::new(),
+                });
+                self.open_to(level);
+                self.picked = Pick::Item(Item::Toggle(config.toggles.len() - 1));
+            }
+            Act::AddCycler => {
+                let label = unique_name(&c.tr("config-cycler-default-label"), |n| {
+                    config.toggles.iter().any(|t| t.label == n)
+                });
+                let option = c.tr("config-cycler-option-default");
+                config.toggles.push(Toggle {
+                    label,
+                    menu: level.to_owned(),
+                    default_on: false,
+                    exclusive_group: String::new(),
+                    options: (1..=2)
+                        .map(|n| CyclerOption {
+                            name: format!("{option} {n}"),
+                            actions: Vec::new(),
+                        })
+                        .collect(),
+                    start_option: 0,
                     saved: true,
                     unity: true,
                     resonite: true,
@@ -821,8 +872,13 @@ impl TreeCtx<'_, '_> {
             let (salt, icon, text, note) = match item {
                 Item::Toggle(i) => {
                     let t = &self.config.toggles[i];
-                    let note = c.tr_count("config-toggle-actions", t.actions.len());
-                    (("toggle", i), Icon::Toggle, t.label.clone(), note)
+                    if t.is_cycler() {
+                        let note = c.tr_count("config-cycler-options", t.options.len());
+                        (("toggle", i), Icon::Cycler, t.label.clone(), note)
+                    } else {
+                        let note = c.tr_count("config-toggle-actions", t.actions.len());
+                        (("toggle", i), Icon::Toggle, t.label.clone(), note)
+                    }
                 }
                 Item::Key(i) => {
                     let k = &self.config.shape_keys[i];
@@ -933,6 +989,9 @@ impl TreeCtx<'_, '_> {
         }
         if menu.command(Icon::AddToggle, &c.tr("config-toggle-add"), "", None) {
             out = Some(Act::AddToggle);
+        }
+        if menu.command(Icon::AddCycler, &c.tr("config-cycler-add"), "", None) {
+            out = Some(Act::AddCycler);
         }
         out
     }
@@ -1494,7 +1553,18 @@ fn toggle_ui(
         })
         .delete_clicked;
     c.gap(ui);
-    // What only one platform uses.
+    platform_columns(ui, c, toggle);
+    c.gap(ui);
+    Section::new(c.tr("config-actions"))
+        .tip(c.tr("config-actions-hint"))
+        .show(ui, |ui| {
+            actions_ui(ui, c, toggle, labels, meshes, materials)
+        });
+    delete
+}
+
+/// What only one platform uses, a column per platform: VRChat's saved parameter.
+fn platform_columns(ui: &mut egui::Ui, c: &Ctx, toggle: &mut Toggle) {
     let platforms: Vec<Platform> = c.targets.platforms().collect();
     let column = |ui: &mut egui::Ui, p: Platform, toggle: &mut Toggle| {
         Section::untitled().show(ui, |ui| {
@@ -1518,16 +1588,287 @@ fn toggle_ui(
             |ui| column(ui, Platform::Unity, &mut t.borrow_mut()),
             |ui| column(ui, Platform::Resonite, &mut t.borrow_mut()),
         );
-    } else {
-        column(ui, platforms[0], toggle);
+    } else if let Some(p) = platforms.first() {
+        column(ui, *p, toggle);
     }
-    c.gap(ui);
-    Section::new(c.tr("config-actions"))
-        .tip(c.tr("config-actions-hint"))
+}
+
+/// The picked cycler (task 078; doc/ui.md, cyclers): label, menu, the option it starts with, the platforms, and
+/// its options, each with a name and what it sets. Returns true when it is to be deleted.
+#[allow(clippy::too_many_arguments)]
+fn cycler_ui(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    toggle: &mut Toggle,
+    labels: &[String],
+    meshes: &[String],
+    materials: &[String],
+    level: LevelPick<'_>,
+    focus: &mut bool,
+) -> bool {
+    let out = left_out(c, toggle.unity, toggle.resonite);
+    let mut s = Section::new(toggle.label.clone())
+        .tip(c.tr("config-cycler-hint"))
+        .delete(c.tr("config-delete"));
+    if !out.is_empty() {
+        s = s.note(
+            RichText::new(c.tr_args("config-left-out", &[("platforms", out)]))
+                .color(c.palette.muted),
+        );
+    }
+    let delete = s
         .show(ui, |ui| {
-            actions_ui(ui, c, toggle, labels, meshes, materials)
-        });
+            egui::Grid::new("cycler")
+                .spacing(c.metrics.grid_spacing)
+                .show(ui, |ui| {
+                    let l = c.label(ui, "config-label");
+                    ui.vertical(|ui| {
+                        let r = widgets::text_field(
+                            ui,
+                            &mut toggle.label,
+                            "",
+                            c.metrics.field_width,
+                            false,
+                        )
+                        .labelled_by(l.id);
+                        take_focus(&r, focus);
+                        if toggle.label.trim().is_empty()
+                            || labels.iter().filter(|l| **l == toggle.label).count() > 1
+                        {
+                            error_line(ui, c, "config-toggle-label-taken");
+                        }
+                    });
+                    ui.end_row();
+                    c.label(ui, "config-menu");
+                    level_dropdown(ui, c, level);
+                    ui.end_row();
+                    c.label(ui, "config-cycler-starts");
+                    let entries: Vec<MenuEntry<usize>> = toggle
+                        .options
+                        .iter()
+                        .enumerate()
+                        .map(|(i, o)| MenuEntry::item(i, o.name.clone()))
+                        .collect();
+                    let mut start = toggle.start();
+                    let shown = toggle.options[start].name.clone();
+                    if Dropdown::new("start", shown)
+                        .width(c.metrics.dropdown_width)
+                        .show(ui, &mut start, &entries)
+                    {
+                        toggle.start_option = start;
+                    }
+                    ui.end_row();
+                    c.label(ui, "config-built-for");
+                    made_for(
+                        ui,
+                        c,
+                        &mut toggle.unity,
+                        &mut toggle.resonite,
+                        true,
+                        [None, None],
+                    );
+                    ui.end_row();
+                });
+        })
+        .delete_clicked;
+    c.gap(ui);
+    platform_columns(ui, c, toggle);
+    c.gap(ui);
+    Section::new(c.tr("config-cycler-options-title"))
+        .tip(c.tr("config-cycler-options-hint"))
+        .show(ui, |ui| options_ui(ui, c, toggle, meshes, materials));
     delete
+}
+
+/// A change to a cycler's option list, made after drawing it.
+enum OptionEdit {
+    Move(usize, bool),
+    Remove(usize),
+}
+
+/// A cycler's options: name, order, delete (not the last one), and each option's actions.
+fn options_ui(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    toggle: &mut Toggle,
+    meshes: &[String],
+    materials: &[String],
+) {
+    let n = toggle.options.len();
+    let names: Vec<String> = toggle.options.iter().map(|o| o.name.clone()).collect();
+    let mut edit = None;
+    for (i, option) in toggle.options.iter_mut().enumerate() {
+        ui.push_id(("option", i), |ui| {
+            Section::untitled().show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let l = c.label(ui, "config-cycler-option-name");
+                    widgets::text_field(
+                        ui,
+                        &mut option.name,
+                        "",
+                        c.metrics.field_width * 0.8,
+                        false,
+                    )
+                    .labelled_by(l.id);
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    let up = c.tr("config-move-up");
+                    if widgets::icon_button(ui, i > 0, "▴", &up, &up).clicked() {
+                        edit = Some(OptionEdit::Move(i, false));
+                    }
+                    let down = c.tr("config-move-down");
+                    if widgets::icon_button(ui, i + 1 < n, "▾", &down, &down).clicked() {
+                        edit = Some(OptionEdit::Move(i, true));
+                    }
+                    if n > 1
+                        && widgets::close_button(ui, &c.tr("config-cycler-option-remove")).clicked()
+                    {
+                        edit = Some(OptionEdit::Remove(i));
+                    }
+                });
+                if option.name.trim().is_empty()
+                    || names.iter().filter(|m| **m == option.name).count() > 1
+                {
+                    error_line(ui, c, "config-cycler-option-name-taken");
+                }
+                option_actions_ui(ui, c, option, meshes, materials);
+            });
+        });
+    }
+    let start = toggle.start();
+    match edit {
+        Some(OptionEdit::Move(i, down)) => {
+            let j = if down { i + 1 } else { i - 1 };
+            toggle.options.swap(i, j);
+            // the start option stays the same option
+            if start == i {
+                toggle.start_option = j;
+            } else if start == j {
+                toggle.start_option = i;
+            }
+        }
+        Some(OptionEdit::Remove(i)) => {
+            toggle.options.remove(i);
+            if start > i || (start == i && start == toggle.options.len()) {
+                toggle.start_option = start.saturating_sub(1);
+            }
+        }
+        None => {}
+    }
+    if widgets::link(ui, true, c.tr("config-cycler-option-add")).clicked() {
+        let name = unique_name(&c.tr("config-cycler-option-default"), |n| {
+            toggle.options.iter().any(|o| o.name == n)
+        });
+        toggle.options.push(CyclerOption {
+            name,
+            actions: Vec::new(),
+        });
+    }
+}
+
+fn cycler_action_kind(a: &CyclerAction) -> ActionKind {
+    match a {
+        CyclerAction::Mesh { .. } => ActionKind::Mesh,
+        CyclerAction::ShapeKey { .. } => ActionKind::ShapeKey,
+        CyclerAction::Material { .. } => ActionKind::Material,
+    }
+}
+
+/// A new option action of `kind`, keeping the mesh of the one it replaces.
+fn new_cycler_action(kind: ActionKind, mesh: String) -> CyclerAction {
+    match kind {
+        ActionKind::Mesh => CyclerAction::Mesh { mesh, shown: true },
+        ActionKind::ShapeKey => CyclerAction::ShapeKey {
+            mesh,
+            key: String::new(),
+            value: 1.0,
+        },
+        ActionKind::Material => CyclerAction::Material {
+            mesh,
+            slot: 0,
+            material: String::new(),
+        },
+    }
+}
+
+/// What one option of a cycler sets.
+fn option_actions_ui(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    option: &mut CyclerOption,
+    meshes: &[String],
+    materials: &[String],
+) {
+    if option.actions.is_empty() {
+        c.muted(ui, c.tr("config-cycler-option-none"));
+    }
+    let mut models = c.mesh_names();
+    models.retain(|m| !c.mesh_off(m));
+    let choices = |names: &[String], current: &str| -> Vec<String> {
+        let mut out = names.to_vec();
+        if !current.is_empty() && c.mesh_off(current) && !out.iter().any(|n| n == current) {
+            out.push(current.to_owned());
+        }
+        out
+    };
+    let w = c.metrics.dropdown_width;
+    let mut remove = None;
+    for (i, action) in option.actions.iter_mut().enumerate() {
+        ui.push_id(("action", i), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let mut kind = cycler_action_kind(action);
+                if choice_dropdown(ui, c, "kind", &mut kind, &ACTION_KINDS, w) {
+                    *action = new_cycler_action(kind, action.mesh().to_owned());
+                }
+                match action {
+                    CyclerAction::Mesh { mesh, shown } => {
+                        name_dropdown(ui, c, "mesh", mesh, &choices(meshes, mesh), w);
+                        widgets::checkbox(ui, shown, c.tr("config-cycler-shown"))
+                            .on_hover_text(c.tr("config-cycler-shown-hint"));
+                    }
+                    CyclerAction::ShapeKey { mesh, key, value } => {
+                        if name_dropdown(ui, c, "mesh", mesh, &choices(&models, mesh), w) {
+                            key.clear();
+                        }
+                        name_dropdown(ui, c, "key", key, &c.shape_key_names(mesh), w);
+                        widgets::unit_slider(ui, value, c.tr("config-cycler-value"));
+                    }
+                    CyclerAction::Material {
+                        mesh,
+                        slot,
+                        material,
+                    } => {
+                        if name_dropdown(ui, c, "mesh", mesh, &choices(&models, mesh), w) {
+                            *slot = 0;
+                        }
+                        slot_dropdown(ui, c, mesh, slot);
+                        c.label(ui, "config-cycler-material-shows");
+                        name_dropdown(ui, c, "material", material, materials, w);
+                    }
+                }
+                if widgets::close_button(ui, &c.tr("config-remove")).clicked() {
+                    remove = Some(i);
+                }
+                if c.mesh_off(action.mesh()) {
+                    c.muted(ui, c.tr("config-mesh-off-note"));
+                }
+            });
+        });
+    }
+    if let Some(i) = remove {
+        option.actions.remove(i);
+    }
+    if widgets::link(ui, true, c.tr("config-action-add")).clicked() {
+        // the mesh of the last action, else the first mesh
+        let mesh = option
+            .actions
+            .last()
+            .map(|a| a.mesh().to_owned())
+            .or_else(|| meshes.first().cloned())
+            .unwrap_or_default();
+        option
+            .actions
+            .push(new_cycler_action(ActionKind::ShapeKey, mesh));
+    }
 }
 
 /// Whether `label` is one a new toggle gets: `base` (the default label), or `base` numbered by `unique_name`

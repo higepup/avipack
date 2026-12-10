@@ -51,7 +51,8 @@ Both trees are turned into one form and every slot, component and member gets a 
   `Pressed` / `Pressing` / `Released`, `DynamicBoneChain.CurrentStretchRatio`)
 - **menu states**: the `Value` of every `ValueField<bool|float|int>` a `Button*` component targets (`ButtonToggle`,
   `ButtonValueShift`, `ButtonValueSet` of an exclusive group). Bool: flipped; float: max and middle; int: every
-  `SetValue` of its buttons and -1. After each step the whole item is read again and diffed against the start
+  `SetValue` of its buttons and -1, or for a cycler (`ButtonValueShift<int>`, task 078) every option from `Min` to
+  `Max`, which must change something. After each step the whole item is read again and diffed against the start
   (slot transforms left out: dynamic bones move them); blendshape weight changes carry the blendshape's name from
   the package's MeshX. A bool / float state that changes nothing, a weight index without a name, or a state that
   isn't back at the start afterwards is a failure
@@ -105,3 +106,14 @@ changes of each step, and what was not restored), `cleanup`, `failures`.
   (visemes, blink, face tracking) and the voice range visual's `Scale` / `EmissiveColor` move at run time and need
   to be expected differences in `check.mjs`; by hand: the mouth follows the voice, the avatar blinks and looks at
   other users, and a model with ARKit-named keys follows face tracking (with hardware)
+- task 078's cycler (2026-12-10, Resonite 2026.12, ResoniteLink on the session's port): the test humanoid
+  (`humanoid.glb` of the 038 fixtures) with `--config` holding one cycler "Face" (smile: Smile 1, Cheeks 0.5;
+  cheeks: Cheeks 1, Hat hidden; plain: Hat's slot 0 shows the Glasses material), 123 slots, 130 components. The
+  script stepped the option to 1 and 2: each step changed exactly the option's fields (Hat `Active`, the Smile /
+  Cheeks weights through the `DynamicBlendShapeDriver`, Hat's `Materials[0]`, the label "Face: cheeks" / "Face:
+  plain"), unset keys went to their default 0, and everything was back at the start afterwards; the item was
+  removed cleanly. The 46 failures of that run were not the cycler's: VRIK solver values, bone transforms and
+  `Grabbable._lastParent*` (the avatar's IK ran in that world, which the 038 runs didn't see), the voice outputs'
+  `MaxScale` (written `null`, read back as `Infinity`), and the driven Smile / Cheeks renderer weights, written 0
+  while the driver set the start option at once. The writer now starts a driven key's renderer weight at its
+  driver's start value (toggles, sliders and cyclers); the other differences are left for the avatar setup's checks

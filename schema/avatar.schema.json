@@ -221,6 +221,120 @@
         }
       ]
     },
+    "CyclerAction": {
+      "description": "One thing a [`CyclerOption`] sets.",
+      "oneOf": [
+        {
+          "description": "Show or hide a mesh object.",
+          "type": "object",
+          "properties": {
+            "mesh": {
+              "description": "Mesh (or clone) name.",
+              "type": "string"
+            },
+            "shown": {
+              "description": "Whether the mesh is shown in this option.",
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "mesh"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "mesh",
+            "shown"
+          ]
+        },
+        {
+          "description": "Set a shape key.",
+          "type": "object",
+          "properties": {
+            "key": {
+              "description": "Shape key name.",
+              "type": "string"
+            },
+            "mesh": {
+              "description": "Mesh the key is on.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "shapeKey"
+            },
+            "value": {
+              "description": "Key value in this option (0 to 1).",
+              "type": "number",
+              "format": "float",
+              "maximum": 1.0,
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "mesh",
+            "key",
+            "value"
+          ]
+        },
+        {
+          "description": "Show a material in one slot.",
+          "type": "object",
+          "properties": {
+            "material": {
+              "description": "Material shown in this option.",
+              "type": "string"
+            },
+            "mesh": {
+              "description": "Mesh name.",
+              "type": "string"
+            },
+            "slot": {
+              "description": "Material slot index.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "material"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "mesh",
+            "slot",
+            "material"
+          ]
+        }
+      ]
+    },
+    "CyclerOption": {
+      "description": "One option of a cycler: its name (shown in the menu) and what it sets. What it doesn't set that another option\nof the same cycler sets takes its default: a shape key its default value, a mesh its start state, a material\nslot its own material.",
+      "type": "object",
+      "properties": {
+        "actions": {
+          "description": "What the option sets.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CyclerAction"
+          }
+        },
+        "name": {
+          "description": "Option name, shown on the menu item while it is the current one.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
     "Decimation": {
       "description": "How much a mesh is decimated (in Blender, shape keys kept).",
       "type": "object",
@@ -1130,7 +1244,7 @@
       "type": "object",
       "properties": {
         "actions": {
-          "description": "What changes when the toggle is on.",
+          "description": "What changes when the toggle is on. Not used by a cycler (it has `options`).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/ToggleAction"
@@ -1155,6 +1269,13 @@
           "type": "string",
           "default": ""
         },
+        "options": {
+          "description": "A toggle with options is a cycler (task 078; doc/mapping.md, cyclers): one menu entry that steps through\nthe options, each a set of actions. Its `actions`, `defaultOn` and `exclusiveGroup` are not used. Left out\nof the file when empty.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CyclerOption"
+          }
+        },
         "resonite": {
           "description": "Built for Resonite; left out there, its start state is kept.",
           "type": "boolean",
@@ -1164,6 +1285,12 @@
           "description": "Keep the state across worlds and avatar changes (VRChat saved parameter).",
           "type": "boolean",
           "default": true
+        },
+        "startOption": {
+          "description": "A cycler's option the avatar starts with (index into `options`; one past the end is the first). Left out\nof the file when 0.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
         },
         "unity": {
           "description": "Built for Unity; left out there, its start state is kept (doc/config.md, excluding toggles).",

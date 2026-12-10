@@ -465,6 +465,8 @@ fn prefab_config(config: &mut AvatarConfig, with_quest: bool) {
         menu: menu.into(),
         default_on: false,
         exclusive_group: group.into(),
+        options: Vec::new(),
+        start_option: 0,
         saved: true,
         unity: true,
         resonite: true,

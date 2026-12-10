@@ -18,9 +18,15 @@ Choices made where the docs left things open (change freely, the schema follows 
 - every config field has a default, so a hand-edited `avatar.json` may leave fields out; unknown config fields are an error (typos are not ignored). `derived.json` ignores unknown fields and unknown enum values (`renderMethod` -> `unknown`)
 - meshes, materials, shape keys and bones are referenced by name; maps keyed by name use JSON objects (sorted)
 - shape key purposes (`shapeKeys`): unassigned, ignored, viseme, eyelid, toggle, slider, expression. Visemes and eyelids are used by both platforms (Unity: the Avatar Descriptor; Resonite: lip sync and blinking, task 039); `expression` (`{"type": "expression", "expression": "JawOpen"}`, Resonite's `AvatarExpression` names, `config::FaceExpression`) is Resonite only: face tracking drives the key, Unity leaves it alone. A toggle or slider on a single key is set right on the key (what the default rules produce); toggles with several targets, mesh on/off or material swaps are in `toggles`, each with `actions`. Toggles with the same `exclusiveGroup` exclude each other. Deleting a shape key toggle or slider in the Toggles part sets its key to `ignored` (task 058): the default rules run only on the first read and on "Reset avatar setup…", so a re-derive never brings a deleted guess back
-- **cyclers** (planned, task 078): `cyclers`, each with a label, `menu` path, options (a name and `actions`, the
-  same action kinds as a toggle), the start option, `saved` and the per-platform flags; left out of the JSON when
-  empty. What an option doesn't set follows the defaults in doc/mapping.md, cyclers
+- **cyclers** (task 078): an entry of `toggles` with `options` is a cycler: one menu entry stepping through the
+  options (doc/mapping.md, cyclers). Each option has a `name` and `actions` (`mesh` with `shown`, `shapeKey` with
+  `value`, `material` with `slot` and `material`: what the option sets, not an on / off pair); `startOption` is
+  the option it starts with (one past the end means the first). It keeps the toggle's label, `menu`, `saved` and
+  the per-platform flags; its `actions`, `defaultOn` and `exclusiveGroup` are not used. `options` and
+  `startOption` are left out of the JSON when empty / 0, so older files load unchanged. Decided over a separate
+  `cyclers` list (the plan's first idea): as a toggle it is in the menu tree, list order, copy / paste, undo,
+  renames and variants' label handling with no new plumbing; the writers tell the two apart through
+  `targets::ToggleRef::Cycler` (`ToggleRef::of`)
 - **menu** (task 057): a toggle, shape key toggle or slider says where it goes with its `menu` path (`a/b` nests,
   names trimmed, empty names dropped); `menu.top` holds the top menu's name (default: the avatar's name), icon
   (an image file, read only) and colour (`#rrggbb`, `config::parse_rgb`); `menu.submenus` the submenus made in the

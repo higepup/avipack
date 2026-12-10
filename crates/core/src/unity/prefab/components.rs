@@ -123,6 +123,9 @@ pub(crate) struct VrcToggle {
     pub default_on: bool,
     pub default_slider: f32,
     pub exclusive: Option<String>,
+    /// VRCFury's "exclusive off state": on whenever every other toggle of its exclusive tag is off (a cycler's
+    /// start option, task 078).
+    pub exclusive_off_state: bool,
     pub actions: Vec<Action>,
 }
 
@@ -450,7 +453,7 @@ fn toggle(t: &VrcToggle, r: &mut Refs<'_>, rid: i64) -> String {
     let _ = write!(
         s,
         "        saved: {}\n        slider: {}\n        sliderBitWidthOverride: 0\n        sliderInactiveAtZero: 0\n        \
-         securityEnabled: 0\n        defaultOn: {}\n        includeInRest: 0\n        exclusiveOffState: 0\n        \
+         securityEnabled: 0\n        defaultOn: {}\n        includeInRest: 0\n        exclusiveOffState: {}\n        \
          enableExclusiveTag: {enable_tag}\n        exclusiveTag: {tag}\n        resetPhysbones: []\n        \
          hasExitTime: 0\n        enableIcon: 0\n        icon:\n          version: 1\n          fileID: 0\n          \
          guid: \n          id: \n          objRef: {{fileID: 0}}\n        enableDriveGlobalParam: 0\n        \
@@ -464,6 +467,7 @@ fn toggle(t: &VrcToggle, r: &mut Refs<'_>, rid: i64) -> String {
         bool01(t.saved),
         bool01(t.slider),
         bool01(t.default_on),
+        bool01(t.exclusive_off_state),
         num(t.default_slider),
     );
     for (i, a) in t.actions.iter().enumerate() {

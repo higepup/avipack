@@ -70,6 +70,8 @@ fn full_config() -> AvatarConfig {
             menu: "Outfit".into(),
             default_on: false,
             exclusive_group: "head".into(),
+            options: Vec::new(),
+            start_option: 0,
             saved: true,
             unity: true,
             resonite: false,
