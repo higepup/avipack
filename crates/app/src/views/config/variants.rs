@@ -186,6 +186,8 @@ pub fn remove_unused_copies(config: &mut AvatarConfig) {
             t.actions.iter().any(|a| match a {
                 ToggleAction::Mesh { mesh, .. } => mesh == name,
                 _ => false,
+            }) || t.options.iter().flat_map(|o| &o.actions).any(|a| {
+                matches!(a, avipack_core::config::CyclerAction::Mesh { mesh, .. } if mesh == name)
             })
         })
     };
@@ -1078,6 +1080,8 @@ mod tests {
             menu: String::new(),
             default_on: false,
             exclusive_group: String::new(),
+            options: Vec::new(),
+            start_option: 0,
             saved: true,
             unity: true,
             resonite: true,

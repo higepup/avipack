@@ -612,6 +612,25 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   or Name of a submenu / the top menu), Escape picks the top menu again (clears the selection). Alt+↑ / Alt+↓ still
   move the picked toggle
 
+### built (task 078): cyclers
+- **add**: `+ Add cycler` next to `+ Add toggle` under the tree, and in the right-click menu (a cycler icon with a
+  plus). A new cycler is named "Cycler" (numbered when taken) with two options "Option 1" and "Option 2", on the
+  picked level like a new toggle
+- **tree row**: a cycler icon (three quarters of a ring with an arrow head) and the note "n options"; it moves,
+  copies, pastes, duplicates, deletes and undoes like a toggle (it is one in the config)
+- **detail**: the box (tip: what a cycler is for, the glove example, VRChat's submenu) with Label, Menu, "Starts
+  with" (a dropdown of the options), Made for; the VRChat / Resonite columns (Saved); then **Options**: one box per
+  option with its Name (an error line when empty or the same as another), `[ ▴ ] [ ▾ ]` to move it (the start
+  option stays the same option) and `×` to remove it (not the last one: a toggle without options is a toggle),
+  then its actions in the toggle's action row (kind, mesh, key / slot, a single **Value** slider for a key,
+  **Shown** for a mesh, "shows" a material), `+ Add action` (a shape key on the last action's mesh), and under the
+  options `+ Add option`. The Options tip says what an option that doesn't set something gets (doc/mapping.md,
+  cyclers). An option without actions says "This option sets nothing of its own: everything is at its default."
+- **results**: VRChat's toggles list and Resonite's context menu show a cycler as one row, "cycler, n options,
+  starts at <option>"
+- not done: turning an existing toggle into a cycler (a new cycler and its options are set up by hand); a start
+  option per variant
+
 ### built (task 068): the toggles tree's look
 - **rows** (`widgets::tree_row`): `[▾][icon] name (n)`, the note on the right as before (a toggle's action count,
   "shape key", "slider", "top menu"). The picked row is in inverse video **without** the `▸` that `list_item` puts

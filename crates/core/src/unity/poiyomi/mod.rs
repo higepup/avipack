@@ -426,7 +426,8 @@ fn hidden_while_off(config: &AvatarConfig, mesh: &str, key: &str) -> bool {
                 matches!(a, ToggleAction::ShapeKey { mesh: m, key: k, off_value, uv_discard: true, .. }
                     if m == mesh && k == key && *off_value > 0.0)
             }),
-            ToggleRef::Slider { .. } => false,
+            // a cycler has no UV tile discard
+            ToggleRef::Slider { .. } | ToggleRef::Cycler(_) => false,
         }
     })
 }

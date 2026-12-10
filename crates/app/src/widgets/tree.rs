@@ -21,6 +21,8 @@ pub enum Icon {
     ShapeKey,
     /// A slider: a bar with its knob.
     Slider,
+    /// A cycler (task 078): a ring with an arrow head.
+    Cycler,
     Copy,
     Paste,
     Duplicate,
@@ -29,6 +31,8 @@ pub enum Icon {
     AddFolder,
     /// Add toggle: a switch with a plus.
     AddToggle,
+    /// Add cycler: a cycler with a plus.
+    AddCycler,
 }
 
 /// Width an icon takes in a row, with the space after it.
@@ -61,6 +65,27 @@ pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Co
         painter.circle_filled(c + vec2(2.5, 0.0), 2.0, color);
     };
     let sheet = |r: Rect| painter.rect_stroke(r, 0.0, s, StrokeKind::Middle);
+    // three quarters of a ring, open at the top right, with an arrow head at its end
+    let cycle = |c: Pos2| {
+        let r = 4.8;
+        let pts: Vec<Pos2> = (0..=18)
+            .map(|i| {
+                let a = std::f32::consts::FRAC_PI_2 * (-0.6 + 3.0 * i as f32 / 18.0);
+                c + vec2(a.cos() * r, -a.sin() * r)
+            })
+            .collect();
+        painter.add(Shape::line(pts, s));
+        let tip = c + vec2(r * 0.95, -r * 0.3);
+        painter.add(Shape::convex_polygon(
+            vec![
+                tip + vec2(-2.6, -0.6),
+                tip + vec2(2.2, -1.4),
+                tip + vec2(0.4, 2.6),
+            ],
+            color,
+            Stroke::NONE,
+        ));
+    };
     match icon {
         Icon::Folder => folder(c),
         Icon::Toggle => switch(c),
@@ -82,6 +107,7 @@ pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Co
                 color,
             );
         }
+        Icon::Cycler => cycle(c),
         Icon::Copy => {
             sheet(Rect::from_min_size(c + vec2(-5.5, -5.5), vec2(7.5, 8.5)));
             sheet(Rect::from_min_size(c + vec2(-2.0, -2.5), vec2(7.5, 8.5)));
@@ -115,6 +141,15 @@ pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Co
         }
         Icon::AddFolder => {
             folder(c + vec2(-1.0, 0.0));
+            painter.rect_filled(
+                Rect::from_center_size(c + vec2(4.0, 3.5), vec2(7.0, 7.0)),
+                0.0,
+                bg,
+            );
+            plus(c + vec2(4.0, 3.5));
+        }
+        Icon::AddCycler => {
+            cycle(c + vec2(-1.0, -1.5));
             painter.rect_filled(
                 Rect::from_center_size(c + vec2(4.0, 3.5), vec2(7.0, 7.0)),
                 0.0,

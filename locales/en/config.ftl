@@ -133,6 +133,26 @@ config-action-add = Add action
 config-action-mesh-on = Shown while on
 config-action-mesh-on-hint = Ticked: the mesh is shown while the toggle is on. Unticked: it is hidden while on.
 config-action-material-to = becomes
+config-cycler-add = Add cycler
+config-cycler-default-label = Cycler
+config-cycler-hint = One menu item that steps through its options on every press, each option setting shape keys, meshes and materials its own way. Use it when several states share the same shape keys, e.g. a glove with and without claws. In VRChat it is a submenu with one button per option.
+config-cycler-options = { $count ->
+    [one] 1 option
+   *[other] { $count } options
+}
+config-cycler-starts = Starts with
+config-cycler-options-title = Options
+config-cycler-options-hint = Pressed in Resonite, the item goes to the next option, after the last back to the first. What another option sets and this one doesn't goes back to its default: a shape key to its value in Shape keys, a mesh to how the model has it, a material slot to its own material.
+config-cycler-option-default = Option
+config-cycler-option-name = Name
+config-cycler-option-name-taken = The option name must be filled in and differ from the other options.
+config-cycler-option-remove = Remove option
+config-cycler-option-add = Add option
+config-cycler-option-none = This option sets nothing of its own: everything is at its default.
+config-cycler-shown = Shown
+config-cycler-shown-hint = Ticked: the mesh is shown in this option. Unticked: it is hidden.
+config-cycler-value = Value
+config-cycler-material-shows = shows
 config-slot = Slot { $index }: { $material }
 config-slot-empty = empty
 action-mesh = Show / hide mesh

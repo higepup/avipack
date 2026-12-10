@@ -191,6 +191,8 @@ fn config() -> AvatarConfig {
                 menu: "Clothes".into(),
                 default_on: false,
                 exclusive_group: String::new(),
+                options: Vec::new(),
+                start_option: 0,
                 saved: true,
                 unity: true,
                 resonite: true,
@@ -218,6 +220,8 @@ fn config() -> AvatarConfig {
                 menu: String::new(),
                 default_on: false,
                 exclusive_group: "Face".into(),
+                options: Vec::new(),
+                start_option: 0,
                 saved: false,
                 unity: true,
                 resonite: true,
@@ -1162,6 +1166,8 @@ fn an_additional_models_meshes_are_ordinary_meshes() {
         menu: "Clothes".into(),
         default_on: false,
         exclusive_group: String::new(),
+        options: Vec::new(),
+        start_option: 0,
         saved: true,
         unity: true,
         resonite: true,
@@ -1467,4 +1473,141 @@ fn a_toggle_on_a_mesh_that_is_off_is_left_out_without_a_warning() {
     assert!(names.contains("Clothes/Hat"));
     assert!(!names.iter().any(|n| n.contains("No glasses")), "{names:?}");
     assert_eq!(c.toggles.len(), 2);
+}
+
+/// A cycler (task 078): a submenu with one VRCFury toggle per option, one exclusive tag, the start option on and
+/// the tag's off state; every option sets every field (an unset key at its default value, an unset mesh as the
+/// model has it, an unset slot its own material). At rest the prefab shows the start option.
+#[test]
+fn a_cycler_is_a_submenu_of_exclusive_toggles() {
+    use crate::config::{CyclerAction, CyclerOption};
+    let mut c = config();
+    let option = |name: &str, actions: Vec<CyclerAction>| CyclerOption {
+        name: name.into(),
+        actions,
+    };
+    let smile = |value: f32| CyclerAction::ShapeKey {
+        mesh: "Body".into(),
+        key: "Smile".into(),
+        value,
+    };
+    c.toggles = vec![Toggle {
+        label: "Glove".into(),
+        menu: "Hands".into(),
+        default_on: false,
+        exclusive_group: String::new(),
+        options: vec![
+            option("glove", vec![smile(1.0)]),
+            option(
+                "claw_off",
+                vec![
+                    smile(0.5),
+                    CyclerAction::Mesh {
+                        mesh: "Glasses".into(),
+                        shown: false,
+                    },
+                ],
+            ),
+            option(
+                "over_claw",
+                vec![CyclerAction::Material {
+                    mesh: "Body".into(),
+                    slot: 2,
+                    material: "HatGold".into(),
+                }],
+            ),
+        ],
+        start_option: 1,
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions: Vec::new(),
+    }];
+    let m = make(&derived(), &c);
+    let features = vrcfury_features(&m.prefabs.base.yaml);
+    let toggles: Vec<&Yaml> = features
+        .iter()
+        .filter(|(class, d)| class == "Toggle" && d["name"].as_str().unwrap().starts_with("Hands/"))
+        .map(|(_, d)| d)
+        .collect();
+    let names: Vec<&str> = toggles
+        .iter()
+        .map(|d| d["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "Hands/Glove/glove",
+            "Hands/Glove/claw_off",
+            "Hands/Glove/over_claw"
+        ]
+    );
+    for (i, d) in toggles.iter().enumerate() {
+        assert_eq!(d["enableExclusiveTag"].as_i64(), Some(1));
+        assert_eq!(d["exclusiveTag"].as_str(), Some("cycler Glove"));
+        let start = i64::from(i == 1);
+        assert_eq!(d["defaultOn"].as_i64(), Some(start), "{}", names[i]);
+        assert_eq!(d["exclusiveOffState"].as_i64(), Some(start), "{}", names[i]);
+    }
+    // the actions of each option, in the cycler's field order: Smile, Glasses, Body's slot
+    let f = parse(&m.prefabs.base.yaml);
+    let refs: Vec<Vec<Yaml>> = f
+        .docs
+        .iter()
+        .filter(|d| d.class_id == 114 && script_id(d) == VRCFURY_SCRIPT.file_id)
+        .map(|d| d.body["references"]["RefIds"].as_vec().unwrap().clone())
+        .filter(|r| r[0]["data"]["name"].as_str().unwrap().starts_with("Hands/"))
+        .collect();
+    for (i, r) in refs.iter().enumerate() {
+        let classes: Vec<&str> = r
+            .iter()
+            .map(|x| x["type"]["class"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            classes,
+            [
+                "Toggle",
+                "BlendShapeAction",
+                "ObjectToggleAction",
+                "MaterialAction"
+            ],
+            "{}",
+            names[i]
+        );
+        assert_eq!(r[3]["data"]["materialIndex"].as_i64(), Some(1));
+    }
+    let values: Vec<f64> = refs
+        .iter()
+        .map(|r| {
+            let v = &r[1]["data"]["blendShapeValue"];
+            v.as_f64().or(v.as_i64().map(|i| i as f64)).unwrap()
+        })
+        .collect();
+    assert_eq!(values, [100.0, 50.0, 0.0]);
+    // Glasses: shown as the model has it except in claw_off (mode 0 turns on, 1 turns off)
+    let modes: Vec<i64> = refs
+        .iter()
+        .map(|r| r[2]["data"]["mode"].as_i64().unwrap())
+        .collect();
+    assert_eq!(modes, [0, 1, 0]);
+    // over_claw shows HatGold in the slot, the others the slot's own Skin
+    let guids: Vec<&str> = refs
+        .iter()
+        .map(|r| r[3]["data"]["mat"]["objRef"]["guid"].as_str().unwrap())
+        .collect();
+    assert_eq!(guids[0], guids[1]);
+    assert_ne!(guids[0], guids[2]);
+
+    // at rest: claw_off
+    let mods = modifications(&f);
+    let fbx = |c: &str, n: &str| crate::unity::fileid::model_file_id(c, n, 0);
+    let body = fbx("SkinnedMeshRenderer", "Body");
+    assert_eq!(
+        mods[&(body, "m_BlendShapeWeights.Array.data[16]".into())].0,
+        "50"
+    );
+    assert_eq!(
+        mods[&(fbx("GameObject", "Glasses"), "m_IsActive".into())].0,
+        "0"
+    );
 }
