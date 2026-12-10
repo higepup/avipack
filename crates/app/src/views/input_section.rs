@@ -150,13 +150,13 @@ fn missing(ui: &mut egui::Ui, state: &AppState, p: &Palette, path: &Path) {
     }
 }
 
-/// The quiet "Read again" button of an input's row (task 060), shown once the input was read: reads `paths` again
+/// The `[ Read again ]` button of an input's row (task 060), shown once the input was read: reads `paths` again
 /// on their own, even unchanged, while the other inputs keep what was read before.
 fn read_again_button(ui: &mut egui::Ui, state: &AppState, paths: &[PathBuf]) -> bool {
     if !state.can_read_again(paths) {
         return false;
     }
-    widgets::ghost(ui, state.i18n.tr("inputs-read-again"))
+    widgets::button(ui, state.i18n.tr("inputs-read-again"))
         .on_hover_text(state.i18n.tr("inputs-read-again-hint"))
         .clicked()
 }
