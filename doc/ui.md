@@ -524,7 +524,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   is the one for those
 
 ### built (task 060): one input read again
-- every input's row that was read has a quiet "Read again" (left of `[ Change… ]`, both right after what was read;
+- every input's row that was read has a `[ Read again ]` button (a bracketed button like `[ Change… ]`, not quiet text:
+  it did not read as a button; left of `[ Change… ]`, both right after what was read;
   only `✕` sits at the row's right edge, so the buttons stay near the file on a wide window): the model, each additional
   model, each texture input, the Unity project; the textures box has "Read textures again" (every texture input) at
   the right of its add buttons when there are two or more. Not shown before an input was read: its row says "not
