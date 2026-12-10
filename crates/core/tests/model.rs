@@ -194,11 +194,13 @@ fn full_derived() -> DerivedData {
                         name: "Hips".into(),
                         parent: None,
                         head: [0.0, 0.0, 1.0],
+                        axes: None,
                     },
                     Bone {
                         name: "Tail".into(),
                         parent: Some("Hips".into()),
                         head: [0.0, -0.1, 0.95],
+                        axes: None,
                     },
                 ],
             }),

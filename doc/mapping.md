@@ -55,7 +55,10 @@ Built (task 023, `avipack_core::resonite::bones`; starting values, to tune in Re
   `InertiaForce` 2 as in the reference; the radius in metres (the export is in metres at scale 1)
 - colliders: one `DynamicBoneSphereCollider` per sphere, shared by every chain that names the collider. On the bone
   slot itself without an offset, else on a child slot named after the collider at the offset (the offset is taken
-  in the bone slot's local axes as given; whether those match Unity's bone axes is to check). Capsule: spheres of
+  in the bone slot's local axes as given). Unity and Resonite agree on those axes (task 081): the FBX (primary bone
+  axis Y, secondary X) and the GLB both keep Blender's bone axes, and both importers mirror X (right-handed to
+  left-handed), so an offset `(x, y, z)` sits at `head - x X + y Y + z Z` in Blender's bone axes and a capsule runs
+  along the bone (Y). Worked out from the formats; not yet seen in Unity or Resonite side by side. Capsule: spheres of
   the capsule's radius along its Y axis, from end cap centre to end cap centre (`height` counts the caps), at most
   one radius apart. Plane: left out (`warn-resonite-collider-plane`); an unknown collider or bone: warnings
 - one chain per child (task 076, `resonitePerChild` on the chain, off by default): instead of one chain on the root,

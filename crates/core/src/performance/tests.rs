@@ -20,6 +20,7 @@ fn bone(name: &str, parent: Option<&str>) -> Bone {
         name: name.to_owned(),
         parent: parent.map(str::to_owned),
         head: [0.0; 3],
+        axes: None,
     }
 }
 

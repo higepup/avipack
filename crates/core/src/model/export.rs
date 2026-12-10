@@ -652,11 +652,13 @@ mod tests {
                         name: "Hips".into(),
                         parent: None,
                         head: [0.0; 3],
+                        axes: None,
                     },
                     Bone {
                         name: "Head".into(),
                         parent: Some("Hips".into()),
                         head: [0.0; 3],
+                        axes: None,
                     },
                 ],
             }),
@@ -833,6 +835,7 @@ mod tests {
             name: GLTF_NEUTRAL_BONE.into(),
             parent: None,
             head: [0.0; 3],
+            axes: None,
         });
         assert!(check(&d, &config(), &o).is_empty());
         // a key that moves vertices of faces still has to move some in the GLB

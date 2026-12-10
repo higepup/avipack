@@ -148,6 +148,16 @@ fn check_common(m: &ModelData) {
     );
     let head = arm.bones[2].head;
     assert!((head[2] - 1.5).abs() < 1e-3, "{head:?}");
+    // task 081: every bone's rest axes, unit length and at right angles
+    for b in &arm.bones {
+        let [x, y] = b.axes.unwrap_or_else(|| panic!("{} has no axes", b.name));
+        let dot = |a: [f32; 3], c: [f32; 3]| a[0] * c[0] + a[1] * c[1] + a[2] * c[2];
+        assert!(
+            (dot(x, x) - 1.0).abs() < 1e-3 && (dot(y, y) - 1.0).abs() < 1e-3,
+            "{b:?}"
+        );
+        assert!(dot(x, y).abs() < 1e-3, "{b:?}");
+    }
 
     let body = mesh(m, "Body");
     assert_eq!(
@@ -215,6 +225,11 @@ fn blend_is_read_and_never_saved() {
     let m = &d.model;
     assert_eq!(m.kind, ModelKind::Blend);
     check_common(m);
+    // the bones point up the model as they were made (Y along the bone)
+    for b in &m.armature.as_ref().unwrap().bones {
+        let y = b.axes.unwrap()[1];
+        assert!((y[2] - 1.0).abs() < 1e-3, "{b:?}");
+    }
     assert_eq!(mesh(m, "Body").uv_layers, ["UVMap", "UVSecond"]);
     assert_eq!(mesh(m, "Body").vertices, 8);
     assert!(mesh(m, "Hidden").hidden);

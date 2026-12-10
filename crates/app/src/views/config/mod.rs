@@ -17,6 +17,7 @@ mod list_edit;
 mod material_preview;
 mod menu_tree;
 mod mesh_preview;
+mod physbone_preview;
 mod physbones;
 mod resonite;
 mod shape_keys;
@@ -55,6 +56,11 @@ impl ConfigView {
     pub fn mesh_preview_triangles(&self) -> usize {
         self.variants.preview_triangles()
     }
+
+    /// The PhysBones preview's lines: bones, highlighted, colliders (task 081).
+    pub fn physbone_preview_edges(&self) -> [usize; 3] {
+        self.physbones.preview_edges()
+    }
 }
 
 /// What the editors read: translations, look, derived data.
@@ -75,7 +81,7 @@ pub(super) struct Ctx<'a> {
     pub revision: u64,
     /// The project's display name.
     pub project_name: String,
-    /// The previews' wireframes (task 049, task 062); only read for the Textures and Meshes & variants parts, none
+    /// The previews' wireframes (task 049, task 062, task 081); only read for the Textures, Meshes & variants and PhysBones parts, none
     /// while the cache has none.
     pub wireframe: Option<Arc<ModelWireframe>>,
     /// Whether the inputs can be read now (a "Read files again" button's state).
@@ -242,7 +248,10 @@ impl Ctx<'_> {
 impl View for ConfigView {
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
         // The material preview's wireframes, read only where they are shown.
-        let wireframe = if matches!(state.setup_tab, SetupTab::Textures | SetupTab::Variants) {
+        let wireframe = if matches!(
+            state.setup_tab,
+            SetupTab::Textures | SetupTab::Variants | SetupTab::PhysBones
+        ) {
             state.model_wireframe()
         } else {
             None

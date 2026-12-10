@@ -175,6 +175,27 @@ fn below(
     }
 }
 
+/// Where the spheres standing for a capsule sit along its Y axis (Resonite's dynamic bones have only sphere
+/// colliders): from end cap centre to end cap centre (`height` counts the caps), at most one radius apart; one sphere
+/// in the middle for a capsule no longer than its width. Shared with the PhysBones preview (task 081).
+pub fn capsule_centres(radius: f32, height: f32) -> Vec<f32> {
+    let half = (height / 2.0 - radius).max(0.0);
+    let n = if radius > 0.0 {
+        (2.0 * half / radius).ceil() as usize + 1
+    } else {
+        1
+    };
+    (0..n)
+        .map(|i| {
+            if n == 1 {
+                0.0
+            } else {
+                -half + 2.0 * half * i as f32 / (n - 1) as f32
+            }
+        })
+        .collect()
+}
+
 /// A named collider's sphere components (none for a plane or an unknown name, with a warning).
 fn collider(
     built: &mut Built,
@@ -205,24 +226,7 @@ fn collider(
     // sphere centres along the collider's Y axis, and the radius
     let (centres, radius): (Vec<f32>, f32) = match c.shape {
         ColliderShape::Sphere { radius } => (vec![0.0], radius),
-        ColliderShape::Capsule { radius, height } => {
-            let half = (height / 2.0 - radius).max(0.0);
-            let n = if radius > 0.0 {
-                (2.0 * half / radius).ceil() as usize + 1
-            } else {
-                1
-            };
-            let centres = (0..n)
-                .map(|i| {
-                    if n == 1 {
-                        0.0
-                    } else {
-                        -half + 2.0 * half * i as f32 / (n - 1) as f32
-                    }
-                })
-                .collect();
-            (centres, radius)
-        }
+        ColliderShape::Capsule { radius, height } => (capsule_centres(radius, height), radius),
         ColliderShape::Plane => {
             warnings.push(warning(
                 Severity::Warning,

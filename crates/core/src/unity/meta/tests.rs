@@ -22,6 +22,7 @@ fn armature(bones: &[(&str, Option<&str>)]) -> Armature {
                 name: (*n).into(),
                 parent: p.map(Into::into),
                 head: [0.0; 3],
+                axes: None,
             })
             .collect(),
     }
@@ -273,11 +274,13 @@ fn ambiguous_required_bone_is_not_guessed() {
         name: "Head.001".into(),
         parent: Some("Neck".into()),
         head: [0.0; 3],
+        axes: None,
     });
     a.bones.push(Bone {
         name: "head".into(),
         parent: Some("Neck".into()),
         head: [0.0; 3],
+        axes: None,
     });
     let (map, w) = map_humanoid(&a);
     assert!(map.is_none());
@@ -620,11 +623,13 @@ fn warning_keys_are_translated() {
         name: "hip".into(),
         parent: None,
         head: [0.0; 3],
+        axes: None,
     });
     ambiguous.bones.push(Bone {
         name: "HIPS".into(),
         parent: None,
         head: [0.0; 3],
+        axes: None,
     });
     let mut wrong = cats();
     for b in &mut wrong.bones {
@@ -686,6 +691,7 @@ fn rest_pose_in_unity_space() {
         name: name.into(),
         parent: parent.map(Into::into),
         head: [0.0; 3],
+        axes: None,
     };
     let arm = ExportedArmature {
         name: "Armature".into(),
@@ -812,7 +818,12 @@ fn maps_unnumbered_finger_chains() {
 fn rig_with(fingers: &[(&str, &str, [f32; 3])]) -> Armature {
     let mut bones: Vec<Bone> = Vec::new();
     let mut add = |name: String, parent: Option<String>, head: [f32; 3]| {
-        bones.push(Bone { name, parent, head })
+        bones.push(Bone {
+            name,
+            parent,
+            head,
+            axes: None,
+        })
     };
     add("Hips".into(), None, [0.0, 0.0, 1.0]);
     add("Spine".into(), Some("Hips".into()), [0.0, 0.0, 1.1]);
@@ -1006,6 +1017,7 @@ fn no_ik_bones_are_left_out() {
         name: "Forearm.L".into(),
         parent: Some("Forearm.L <noIK>".into()),
         head: [0.5, 0.0, 1.45],
+        axes: None,
     });
     let hand = a.bones.iter().position(|b| b.name == "Hand.L").unwrap();
     a.bones[hand].parent = Some("Forearm.L".into());
@@ -1080,6 +1092,7 @@ fn placed(name: &str, parent: Option<&str>, head: [f32; 3]) -> Bone {
         name: name.into(),
         parent: parent.map(Into::into),
         head,
+        axes: None,
     }
 }
 

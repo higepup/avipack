@@ -6,8 +6,10 @@
 //! A row's right-click menu (also the menu key / Shift+F10) and the keys (while no text field has the keyboard)
 //! copy and paste settings, duplicate and delete the chain or collider; Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo
 //! what was changed here (task 077, [`list_edit`], shared with the toggles tree).
+//! A preview of the picked chain or collider sits in a column on the right of a wide page, under the content on a
+//! narrow one (task 081, [`physbone_preview`]).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use avipack_core::config::{
     AvatarConfig, ChainKind, ChainOrigin, ColliderShape, ListOrder, PhysBoneChain,
@@ -18,10 +20,13 @@ use eframe::egui::{self, RichText};
 
 use super::labels::{self, CHAIN_KINDS};
 use super::list_edit::{self, History};
+use super::material_preview::under_table_size;
+use super::physbone_preview::{self, Subject};
 use super::{
     Ctx, Side, can_move, error_line, list_row, menu_tree, move_buttons, name_dropdown, seg_choice,
     split, unique_name,
 };
+use crate::views::wire_view;
 use crate::widgets::{self, Icon, Section, Slider};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +76,7 @@ pub struct State {
     clip: Option<Clip>,
     /// The edit history of this part.
     history: History,
+    preview: physbone_preview::Preview,
 }
 
 /// Settings copied from a chain or a collider: the whole entry, so fields added later come along.
@@ -118,6 +124,70 @@ impl State {
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+        let wanted = c.model().and_then(|m| m.armature.as_ref()).is_some();
+        let cell = std::cell::RefCell::new(config);
+        wire_view::with_column(
+            ui,
+            c.metrics.section_gap,
+            wanted,
+            self,
+            |s, ui, under| {
+                let mut config = cell.borrow_mut();
+                s.content(ui, c, &mut config);
+                if under {
+                    c.gap(ui);
+                    let size = under_table_size(ui, c);
+                    s.preview_ui(ui, c, &config, size);
+                }
+            },
+            |s, ui, outer| s.preview_ui(ui, c, &cell.borrow(), outer),
+        );
+    }
+
+    /// The preview of the picked chain or collider, in a box of `outer` size; nothing while none is picked.
+    fn preview_ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &AvatarConfig, outer: egui::Vec2) {
+        let pb = &config.physbones;
+        let subject = match self.picked {
+            Picked::Chain(i) if i < pb.chains.len() => {
+                let ch = &pb.chains[i];
+                Subject {
+                    name: ch.root_bone.clone(),
+                    key: format!("chain {i}"),
+                    bones: chain_bones(c, &ch.root_bone, &ch.ignored_bones),
+                    colliders: ch
+                        .colliders
+                        .iter()
+                        .filter_map(|n| pb.colliders.iter().find(|k| &k.name == n))
+                        .collect(),
+                }
+            }
+            Picked::Collider(i) if i < pb.colliders.len() => {
+                let k = &pb.colliders[i];
+                Subject {
+                    name: k.name.clone(),
+                    key: format!("collider {i}"),
+                    bones: BTreeSet::from([k.bone.clone()]),
+                    colliders: vec![k],
+                }
+            }
+            _ => Subject {
+                name: c.tr("physbone-preview-all"),
+                key: "all".into(),
+                bones: BTreeSet::new(),
+                colliders: Vec::new(),
+            },
+        };
+        self.preview.ui(ui, c, &subject, outer);
+    }
+
+    /// The lines the preview draws now (bones, highlighted, colliders), for the tests.
+    #[cfg(test)]
+    pub fn preview_edges(&self) -> [usize; 3] {
+        self.preview.edges()
+    }
+
+    /// The lists and the picked chain or collider.
+    fn content(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         // Changed elsewhere: the history no longer fits it.
         self.history.begin(config);
         let bones = c.bone_names();
@@ -635,6 +705,31 @@ fn bone_path(ui: &mut egui::Ui, c: &Ctx, bone: &str) {
             });
         }
     });
+}
+
+/// The bones a chain moves and its root: the root and every bone below it, without the ignored ones and what is
+/// below them (as the outputs leave them out).
+fn chain_bones(c: &Ctx, root: &str, ignored: &[String]) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let Some(arm) = c.model().and_then(|m| m.armature.as_ref()) else {
+        return out;
+    };
+    if root.is_empty() {
+        return out;
+    }
+    out.insert(root.to_owned());
+    loop {
+        let before = out.len();
+        for b in &arm.bones {
+            if b.parent.as_ref().is_some_and(|p| out.contains(p)) && !ignored.contains(&b.name) {
+                out.insert(b.name.clone());
+            }
+        }
+        if out.len() == before {
+            break;
+        }
+    }
+    out
 }
 
 /// Every bone below `root` (not the root itself), in armature order.

@@ -439,12 +439,14 @@ fn stub_additional(set: &InputSet, records: &Inputs, derived: &mut DerivedData) 
                         name: "J_Bip_C_Hips".into(),
                         parent: None,
                         head: [0.0; 3],
+                        axes: None,
                     },
                     Bone {
                         name: format!("{stem}_Bone"),
                         parent: Some("J_Bip_C_Hips".into()),
                         // away from every main bone, or it would be matched by place (task 055)
                         head: [0.0, 0.5, 0.5],
+                        axes: None,
                     },
                 ],
                 added_bones: Default::default(),
@@ -647,9 +649,15 @@ pub fn sample_derived() -> DerivedData {
         "model": {
             "kind": "blend",
             "armature": {"name": "Armature", "bones": [
-                {"name": "Hips"}, {"name": "Spine", "parent": "Hips"}, {"name": "Head", "parent": "Spine"},
-                {"name": "Hair_Root", "parent": "Head"}, {"name": "Hair_1", "parent": "Hair_Root"},
-                {"name": "Hair_2", "parent": "Hair_1"}
+                {"name": "Hips", "head": [0, 0, 0.95], "axes": [[1, 0, 0], [0, 0, 1]]},
+                {"name": "Spine", "parent": "Hips", "head": [0, 0, 1.15], "axes": [[1, 0, 0], [0, 0, 1]]},
+                {"name": "Head", "parent": "Spine", "head": [0, 0, 1.48], "axes": [[1, 0, 0], [0, 0, 1]]},
+                {"name": "Hair_Root", "parent": "Head", "head": [0, 0.02, 1.7],
+                 "axes": [[1, 0, 0], [0, 0.6, -0.8]]},
+                {"name": "Hair_1", "parent": "Hair_Root", "head": [0, 0.08, 1.62],
+                 "axes": [[1, 0, 0], [0, 0.6, -0.8]]},
+                {"name": "Hair_2", "parent": "Hair_1", "head": [0, 0.14, 1.54],
+                 "axes": [[1, 0, 0], [0, 0.6, -0.8]]}
             ]},
             "meshes": [
                 {"name": "Body", "materialSlots": ["Skin", "Cloth"], "vertices": 1200, "triangles": 2000,

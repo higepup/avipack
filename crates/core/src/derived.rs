@@ -202,6 +202,11 @@ pub struct Bone {
     /// Head position in metres, armature space after normalisation (x, y, z; Blender axes, Z up).
     #[serde(default)]
     pub head: [f32; 3],
+    /// The bone's rest X and Y axes (Y along the bone; Z = X × Y) in the same space as `head`, unit length (task
+    /// 081: the PhysBones preview places a collider's offset and a capsule's axis by them). None from a derive
+    /// before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axes: Option<[[f32; 3]; 2]>,
 }
 
 /// One mesh object.

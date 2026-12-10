@@ -292,6 +292,7 @@ fn armature(model: &glb::Model) -> Armature {
                 parent,
                 // the package's space (Y up, +Z forward, X mirrored) -> Blender's (Z up, -Y forward)
                 head: [-x, -z, y],
+                axes: None,
             }
         })
         .collect();
