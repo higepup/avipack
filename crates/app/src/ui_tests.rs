@@ -1755,6 +1755,7 @@ fn physbones_project(dir: &Path) -> Harness<'static, AvipackApp> {
             name: name.into(),
             parent: Some(parent.into()),
             head: [0.0; 3],
+            axes: None,
         });
     }
     let mut cfg = open.config.clone().unwrap();
@@ -3337,6 +3338,55 @@ fn decimated_rows_show_the_original_count_and_the_preview_can_show_them_decimate
     choose(&mut h, "Decimated", 1);
     h.run_steps(2);
     assert!(h.query_all_by_label("(2 000)").count() >= 1);
+}
+
+/// Task 081: the PhysBones page has a preview of the picked chain or collider, its colliders drawn as Unity or
+/// Resonite gets them.
+#[test]
+fn physbone_preview_shows_the_chain_and_colliders_per_platform() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    h.set_size(egui::vec2(1920.0, 1040.0));
+    setup(&mut h, "PhysBones");
+    h.run_steps(2);
+    let edges = |h: &Harness<'_, AvipackApp>| h.state().views.config.physbone_preview_edges();
+    // the guessed hair chain: its bones highlighted, no colliders yet
+    assert!(h.query_by_label("Preview of Hair_Root").is_some());
+    let [_, lit, colliders] = edges(&h);
+    assert!(lit >= 2, "{lit}");
+    assert_eq!(colliders, 0);
+    snapshot(&mut h, "physbone-preview-chain");
+
+    // a collider on the head: a sphere, the same on both platforms
+    click(&mut h, "Add collider");
+    pick(&mut h, "Choose…", "Head");
+    snapshot(&mut h, "physbone-preview-collider");
+    assert!(h.query_by_label("Preview of Collider").is_some());
+    let sphere = edges(&h)[2];
+    assert!(sphere > 0);
+    choose(&mut h, "Resonite", 0);
+    assert_eq!(edges(&h)[2], sphere);
+    // a capsule: Resonite's row of spheres, Unity's capsule
+    choose(&mut h, "Capsule", 0);
+    let spheres = edges(&h)[2];
+    choose(&mut h, "VRChat", 0);
+    let capsule = edges(&h)[2];
+    assert!(
+        spheres > sphere && capsule > 0 && capsule != spheres,
+        "{spheres} {capsule}"
+    );
+    snapshot(&mut h, "physbone-preview-capsule");
+    // a plane: Unity only, Resonite says it is left out
+    choose(&mut h, "Plane", 0);
+    assert!(edges(&h)[2] > 0);
+    assert!(h.query_by_label_contains("left out for Resonite").is_none());
+    choose(&mut h, "Resonite", 0);
+    assert_eq!(edges(&h)[2], 0);
+    assert!(
+        h.query_by_label("left out for Resonite: Collider")
+            .is_some()
+    );
 }
 
 /// Task 054: the placement preview on the Inputs page draws the models as a wireframe, filled in one colour (the

@@ -8,6 +8,7 @@ fn bone(name: &str, parent: Option<&str>, head: [f32; 3]) -> Bone {
         name: name.into(),
         parent: parent.map(Into::into),
         head,
+        axes: None,
     }
 }
 

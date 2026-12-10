@@ -223,6 +223,7 @@ mod tests {
             name: n.into(),
             parent: None,
             head: [0.0; 3],
+            axes: None,
         }
     }
 

@@ -529,6 +529,7 @@ pub fn merge(main: &ModelData, additional: &mut [AdditionalModel]) -> (ModelData
                     name: new.clone(),
                     parent,
                     head,
+                    axes: bone.axes,
                 });
                 target.added_bones.insert(new.clone(), model.path.clone());
                 model.bones.insert(bone.name.clone(), new.clone());

@@ -85,6 +85,7 @@ fn inputs(perf: &Value) -> (DerivedData, AvatarConfig) {
                 name,
                 parent: parts.last().map(|p| (*p).to_owned()),
                 head: [0.0; 3],
+                axes: None,
             })
         })
         .collect();

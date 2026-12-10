@@ -466,6 +466,23 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   again only when the data revision, the mesh or the kept meshes change. "No preview yet…" with "Read files again"
   as on the Textures page; "This mesh has no faces in the preview." for a mesh without faces
 
+### built (task 081): PhysBones preview
+- **what**: the PhysBones page has the other pages' preview box (`config::physbone_preview`, the view of
+  `wire_view`), in a column on the right of a wide page, under the content on a narrow one. Asked for to see where a
+  collider ends up in Resonite
+- **shows**: the faint model, every bone as a line from its parent's head to its own (a bone with no child gets a
+  5 cm stub along its axis), in grey; the picked chain's bones (root and below, without the left-out ones and what
+  is below them) in the accent colour, with the chain's colliders in the info colour; a picked collider: its bone in
+  the accent colour and the collider. Title "Preview · <root bone or collider>"; framed on what is highlighted (at
+  least 24 cm across), a new pick frames it again
+- **`[ VRChat | Resonite ]`** (only when the project is built for both; else the one target): VRChat draws a sphere
+  as three circles, a capsule as its outline and the circles at its end caps, a plane as a 15 cm square with its
+  normal; Resonite a capsule as the row of spheres the package gets (`resonite::bones::capsule_centres`, the same
+  code) and no plane. Note beside the switch: "left out for Resonite: <colliders>"; on data read before the bones
+  had axes, "Read files again to place offsets on the bones' own axes."
+- **axes**: an offset is in the bone's own axes as both targets read them (mapping.md, dynamic bones; the lines are
+  `wireframe::rig`)
+
 ### built (task 050): additional models placed
 - **spacing**: the models in the Additional models box have half a section gap, a thin line and another half gap
   between them, and a gap before "Add models…" (they ran together with three rows each)

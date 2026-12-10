@@ -313,6 +313,7 @@ mod tests {
                     name: (*b).into(),
                     parent: None,
                     head: [0.0; 3],
+                    axes: None,
                 })
                 .collect(),
             added_bones: BTreeMap::from([

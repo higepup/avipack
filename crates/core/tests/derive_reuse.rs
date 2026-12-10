@@ -269,6 +269,7 @@ fn unchanged_additional_models_are_merged_again_without_blender() {
         name: n.into(),
         parent: p.map(Into::into),
         head: [0.0; 3],
+        axes: None,
     };
     let mesh = |n: &str| Mesh {
         name: n.into(),

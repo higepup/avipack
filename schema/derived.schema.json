@@ -266,6 +266,24 @@
       "description": "One bone.",
       "type": "object",
       "properties": {
+        "axes": {
+          "description": "The bone's rest X and Y axes (Y along the bone; Z = X × Y) in the same space as `head`, unit length (task\n081: the PhysBones preview places a collider's offset and a capsule's axis by them). None from a derive\nbefore it.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "maxItems": 3,
+            "minItems": 3
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
         "head": {
           "description": "Head position in metres, armature space after normalisation (x, y, z; Blender axes, Z up).",
           "type": "array",

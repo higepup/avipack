@@ -268,9 +268,16 @@ def main(args):
     armature = None
     if main_arm is not None:
         mw = Matrix.Scale(scene.unit_settings.scale_length or 1.0, 4) @ main_arm.matrix_world  # metres
+
+        def axes(b):
+            """The bone's rest X and Y axes (Y along the bone) in the same space as its head, unit length
+            (task 081: where a PhysBone collider's offset and a capsule's axis point)."""
+            m = mw.to_3x3() @ b.matrix_local.to_3x3()
+            return [[round(float(c), 6) for c in m.col[i].normalized()] for i in (0, 1)]
+
         armature = {"name": main_arm.name, "bones": [
             {"name": b.name, "parent": b.parent.name if b.parent else None,
-             "head": [round(float(c), 6) for c in (mw @ b.head_local)]}
+             "head": [round(float(c), 6) for c in (mw @ b.head_local)], "axes": axes(b)}
             for b in ordered_bones(main_arm)]}
 
     # The material preview (task 049): last, since it evaluates the scene.

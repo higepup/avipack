@@ -23,6 +23,7 @@ use crate::derived::DerivedData;
 use crate::storage::Inputs;
 
 pub mod decimated;
+pub mod rig;
 
 /// The derive script's module that writes the files (`import avipack_wireframe`).
 pub const MODULE: crate::tools::Script<'static> = crate::tools::Script {
