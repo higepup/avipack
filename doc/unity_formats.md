@@ -207,7 +207,10 @@ numbers. `Toggle` `data`: `version: 3`, `name` (the menu path, `Clothes/Hat`), `
 `icon` (`version: 1`, empty), etc. Actions: `ObjectToggleAction` (`version: 1`, `obj` the GameObject, `mode: 0`
 turn on) and `BlendShapeAction` (`version: 0`, `blendShape` name, `blendShapeValue: 100`, `renderer`,
 `allRenderers: 0`); both have `desktopActive`, `androidActive`, `localOnly`, `remoteOnly` 0. A slider is a toggle
-with `slider: 1`. VRCFury upgrades older `version`s on load; writing the current ones avoids that.
+with `slider: 1`. A cycler (task 078; mapping.md, cyclers) is one toggle per option with a shared exclusive tag
+(`enableExclusiveTag: 1`, `exclusiveTag`) and `exclusiveOffState: 1` on its start option (VRCFury turns that toggle
+on whenever every other toggle of the tag is off); other toggles write `exclusiveOffState: 0`.
+VRCFury upgrades older `version`s on load; writing the current ones avoids that.
 
 **VRCFury menu features** (task 056, mapping.md, menus): one component per feature on the root, the same header as a
 toggle with `type: {class: <Feature>, ns: VF.Model.Feature, asm: VRCFury}`. Fields from VRCFury 1.1526.0's sources

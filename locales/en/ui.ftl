@@ -304,6 +304,10 @@ results-no-toggles = No toggles.
 results-starts-on = starts on
 results-starts-off = starts off
 results-slider-start = slider, starts at { $value }
+results-cycler = cycler, { $count ->
+    [one] { $count } option
+   *[other] { $count } options
+}, starts at { $option }
 results-step = step { $step }
 results-group = one of { $group }
 results-resonite = Resonite · base package

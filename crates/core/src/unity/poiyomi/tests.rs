@@ -445,6 +445,8 @@ fn picks_materials_and_presets() {
         menu: String::new(),
         default_on: false,
         exclusive_group: String::new(),
+        options: Vec::new(),
+        start_option: 0,
         saved: true,
         unity: true,
         resonite: true,

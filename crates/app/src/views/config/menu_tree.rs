@@ -202,7 +202,7 @@ pub(super) fn item_off(config: &AvatarConfig, item: Item) -> bool {
         Item::Toggle(i) => config
             .toggles
             .get(i)
-            .is_some_and(|t| config.toggle_excluded(avipack_core::targets::ToggleRef::Toggle(t))),
+            .is_some_and(|t| config.toggle_excluded(avipack_core::targets::ToggleRef::of(t))),
         Item::Key(i) => config
             .shape_keys
             .get(i)
@@ -480,6 +480,8 @@ fn as_toggle(config: &AvatarConfig, item: Item, menu: String) -> Option<Toggle> 
                 menu,
                 default_on: t.default_on,
                 exclusive_group: String::new(),
+                options: Vec::new(),
+                start_option: 0,
                 saved: t.saved,
                 unity: t.unity,
                 resonite: t.resonite,
@@ -809,6 +811,8 @@ mod tests {
             menu: menu.into(),
             default_on: false,
             exclusive_group: String::new(),
+            options: Vec::new(),
+            start_option: 0,
             saved: true,
             unity: true,
             resonite: true,

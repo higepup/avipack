@@ -559,15 +559,16 @@ fn shape_key_default_values_set_the_weight() {
     if let ShapeKeyPurpose::Slider(s) = &mut config.shape_keys[1].purpose {
         s.default_value = 0.25;
     }
+    // (the slider drives Sparse from 0.25: its weight starts there, as the driver sets it)
     let pkgs = write_sample(&config);
     assert_eq!(
         weights(&pkgs["Test Avatar.resonitepackage"], "Body"),
-        [0.5, 0.0]
+        [0.5, 0.25]
     );
     // the clone standing in for Body in the variant gets it too
     assert_eq!(
         weights(&pkgs["Test Avatar-Light.resonitepackage"], "Body Light"),
-        [0.5, 0.0]
+        [0.5, 0.25]
     );
     // the slider left out of Resonite: its start value stays, not the key's default value
     if let ShapeKeyPurpose::Slider(s) = &mut config.shape_keys[1].purpose {
@@ -861,6 +862,8 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
         menu: "Clothes/Head".into(),
         default_on: true,
         exclusive_group: "hats".into(),
+        options: Vec::new(),
+        start_option: 0,
         saved: true,
         unity: true,
         resonite: true,
@@ -1664,4 +1667,271 @@ fn a_slash_menu_puts_a_shape_key_toggle_at_the_top() {
     let paths = tree.paths();
     assert!(paths.contains(&format!("{menu}/Smile")));
     assert!(!paths.iter().any(|p| p.starts_with(&format!("{menu}/Face"))));
+}
+
+/// A cycler (task 078): the option index with its button, the label following the option, and one multiplexer per
+/// field with the value of each option, unset keys at their default value. Smile's own toggle comes after the
+/// cycler and is left out (driven twice).
+#[test]
+fn a_cycler_steps_its_fields_through_the_options() {
+    use avipack_core::config::{CyclerAction, CyclerOption, Toggle};
+    let dir = tempfile::tempdir().unwrap();
+    let option = |name: &str, actions: Vec<CyclerAction>| CyclerOption {
+        name: name.into(),
+        actions,
+    };
+    let smile = |value: f32| CyclerAction::ShapeKey {
+        mesh: "Body".into(),
+        key: "Smile".into(),
+        value,
+    };
+    let (pkgs, warnings) = write_full_with(dir.path(), |c| {
+        c.shape_keys[0].default_value = 0.25;
+        c.toggles = vec![Toggle {
+            label: "Glove".into(),
+            menu: String::new(),
+            default_on: false,
+            exclusive_group: String::new(),
+            options: vec![
+                option("glove", vec![smile(1.0)]),
+                option(
+                    "claw_off",
+                    vec![
+                        smile(0.5),
+                        CyclerAction::Mesh {
+                            mesh: "Hat".into(),
+                            shown: false,
+                        },
+                    ],
+                ),
+                option(
+                    "over_claw",
+                    vec![CyclerAction::Material {
+                        mesh: "Body".into(),
+                        slot: 1,
+                        material: "Skin".into(),
+                    }],
+                ),
+            ],
+            start_option: 1,
+            saved: true,
+            unity: true,
+            resonite: true,
+            actions: Vec::new(),
+        }];
+    });
+    assert!(warnings.iter().any(|w| w == "warn-resonite-driven-twice"));
+    let pkg = &pkgs["Test Avatar.resonitepackage"];
+    let tree = Tree::of(pkg);
+    let comp = |path: &str, ty: &str| component(&tree.slot(path), &tree.types, ty).clone();
+    let member_id = |c: &Bson, m: &str| c.at(m).at("ID").str().to_owned();
+    let paths = tree.paths();
+    assert!(!paths.iter().any(|p| p.ends_with("/Smile")), "{paths:?}");
+
+    // the item: the option (starts at claw_off), stepped by one and wrapping after the third
+    let item = "Test Avatar/Context menu/Glove";
+    let state = comp(item, "ValueField<int>");
+    assert_eq!(state.at("Value").data(), &Bson::Int32(1));
+    let shift = comp(item, "ButtonValueShift<int>");
+    assert_eq!(
+        shift.at("TargetValue").data().str(),
+        member_id(&state, "Value")
+    );
+    assert_eq!(shift.at("Delta").data(), &Bson::Int32(1));
+    assert_eq!(shift.at("Min").data(), &Bson::Int32(0));
+    assert_eq!(shift.at("Max").data(), &Bson::Int32(2));
+    assert_eq!(shift.at("WrapAround").data(), &Bson::Bool(true));
+    // the label names the current option
+    let source = comp(item, "ContextMenuItemSource");
+    assert_eq!(source.at("Label").data().str(), "Glove: claw_off");
+    let label = comp(item, "ValueMultiplexer<string>");
+    assert_eq!(label.at("Target").data().str(), member_id(&source, "Label"));
+    let texts: Vec<&str> = label
+        .at("Values")
+        .data()
+        .arr()
+        .iter()
+        .map(|v| v.data().str())
+        .collect();
+    assert_eq!(
+        texts,
+        ["Glove: glove", "Glove: claw_off", "Glove: over_claw"]
+    );
+    assert_eq!(label.at("Index").data(), &Bson::Int32(1));
+
+    // the fields, each Index copied from the option
+    let logic = tree.slot("Test Avatar/Toggle logic");
+    let all: Vec<(String, &Bson)> = logic
+        .at("Components")
+        .data()
+        .arr()
+        .iter()
+        .map(|c| (type_name(&tree.types, c), c.at("Data")))
+        .collect();
+    let first = |ty: &str| all.iter().find(|(t, _)| t == ty).unwrap().1;
+    let body = tree.slot("Test Avatar/Model/Body");
+    let bsd = component(&body, &tree.types, "DynamicBlendShapeDriver");
+    let shapes = bsd.at("BlendShapes").data().arr();
+    assert_eq!(shapes[0].at("BlendShapeName").data().str(), "Smile");
+    // the driver starts at the start option's value, and so does the renderer's weight
+    assert_eq!(num(shapes[0].at("Value").data()), 0.5);
+    assert_eq!(weights(pkg, "Body")[0], 0.5);
+    let key = first("ValueMultiplexer<float>");
+    assert_eq!(
+        key.at("Target").data().str(),
+        shapes[0].at("Value").at("ID").str()
+    );
+    let values: Vec<f64> = key
+        .at("Values")
+        .data()
+        .arr()
+        .iter()
+        .map(|v| num(v.data()))
+        .collect();
+    assert_eq!(values, [1.0, 0.5, 0.25]);
+    let hat = tree.slot("Test Avatar/Model/Hat");
+    let active = first("ValueMultiplexer<bool>");
+    assert_eq!(
+        active.at("Target").data().str(),
+        hat.at("Active").at("ID").str()
+    );
+    let shown: Vec<&Bson> = active
+        .at("Values")
+        .data()
+        .arr()
+        .iter()
+        .map(|v| v.data())
+        .collect();
+    assert_eq!(
+        shown,
+        [&Bson::Bool(true), &Bson::Bool(false), &Bson::Bool(true)]
+    );
+    // the Hat slot starts as claw_off has it
+    assert_eq!(hat.at("Active").data(), &Bson::Bool(false));
+    let smr = component(&body, &tree.types, "SkinnedMeshRenderer");
+    let mux = first("AssetMultiplexer<[FrooxEngine]FrooxEngine.Material>");
+    assert_eq!(
+        mux.at("Target").data().str(),
+        smr.at("Materials").data().arr()[1].at("ID").str()
+    );
+    let skin = comp("Test Avatar/Assets/Materials/Skin", "XiexeToonMaterial");
+    let cloth = comp(
+        "Test Avatar/Assets/Materials/Cloth",
+        "PBS_DualSidedSpecular",
+    );
+    let assets: Vec<&str> = mux
+        .at("Assets")
+        .data()
+        .arr()
+        .iter()
+        .map(|a| a.data().str())
+        .collect();
+    assert_eq!(assets, [id(&cloth), id(&cloth), id(&skin)]);
+    let copies: Vec<(String, String)> = all
+        .iter()
+        .chain(
+            tree.slot(item)
+                .at("Components")
+                .data()
+                .arr()
+                .iter()
+                .map(|c| (type_name(&tree.types, c), c.at("Data")))
+                .collect::<Vec<_>>()
+                .iter(),
+        )
+        .filter(|(t, _)| t == "ValueCopy<int>")
+        .map(|(_, c)| {
+            (
+                c.at("Source").data().str().to_owned(),
+                c.at("Target").data().str().to_owned(),
+            )
+        })
+        .collect();
+    let option = member_id(&state, "Value");
+    for m in [&label, key, active, mux] {
+        assert!(copies.contains(&(option.clone(), member_id(m, "Index"))));
+    }
+
+    // the Light variant removes Body: the key acts on its clone, and the cycler keeps its three options
+    let light = Tree::of(&pkgs["Test Avatar-Light.resonitepackage"]);
+    let glove = light.slot("Test Avatar (Light)/Context menu/Glove");
+    let item = component(&glove, &light.types, "ButtonValueShift<int>");
+    assert_eq!(item.at("Max").data(), &Bson::Int32(2));
+    let clone = light.slot("Test Avatar (Light)/Model/Body Light");
+    let bsd = component(&clone, &light.types, "DynamicBlendShapeDriver");
+    assert_eq!(
+        bsd.at("BlendShapes").data().arr()[0]
+            .at("BlendShapeName")
+            .data()
+            .str(),
+        "Smile"
+    );
+}
+
+/// The member layout of the types a cycler writes that are not in the reference package, as Resonite
+/// 2026.12 shows them over ResoniteLink (doc/resonite_package.md, cyclers): written in that order.
+#[test]
+fn cycler_types_have_the_members_resonite_has() {
+    use avipack_core::config::{CyclerAction, CyclerOption, Toggle};
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full_with(dir.path(), |c| {
+        c.toggles = vec![Toggle {
+            label: "Glove".into(),
+            menu: String::new(),
+            default_on: false,
+            exclusive_group: String::new(),
+            options: ["a", "b"]
+                .iter()
+                .map(|n| CyclerOption {
+                    name: (*n).into(),
+                    actions: vec![CyclerAction::Mesh {
+                        mesh: "Hat".into(),
+                        shown: *n == "a",
+                    }],
+                })
+                .collect(),
+            start_option: 0,
+            saved: true,
+            unity: true,
+            resonite: true,
+            actions: Vec::new(),
+        }];
+    });
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let members = |c: &Bson| -> Vec<String> {
+        c.keys()
+            .into_iter()
+            .filter(|k| !matches!(*k, "ID" | "persistent-ID" | "UpdateOrder" | "Enabled"))
+            .map(str::to_owned)
+            .collect()
+    };
+    let expected: [(&str, &[&str]); 4] = [
+        (
+            "ValueMultiplexer<string>",
+            &["Target", "Index", "Values", "AllowWriteBack"],
+        ),
+        (
+            "ValueMultiplexer<bool>",
+            &["Target", "Index", "Values", "AllowWriteBack"],
+        ),
+        (
+            "ButtonValueShift<int>",
+            &[
+                "TargetValue",
+                "Delta",
+                "Min",
+                "Max",
+                "WrapAround",
+                "MaxIsExclusive",
+            ],
+        ),
+        ("ValueCopy<int>", &["Source", "Target", "WriteBack"]),
+    ];
+    for (ty, want) in expected {
+        let found = components(&tree)
+            .into_iter()
+            .find(|(t, ..)| t == ty)
+            .unwrap_or_else(|| panic!("{ty} written"));
+        assert_eq!(members(&found.2), want, "{ty}");
+    }
 }

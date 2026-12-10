@@ -41,6 +41,8 @@ pub struct ToggleRow {
     pub slider: bool,
     /// Start state of a toggle, start value of a slider.
     pub start: f32,
+    /// A cycler: how many options, and the one it starts with.
+    pub cycler: Option<(usize, String)>,
 }
 
 /// An object of the Unity prefab with what it carries.
@@ -105,7 +107,7 @@ pub struct Details {
 /// The label a menu shows for a toggle: its own, else the key name without `_off` / `_on` / `_toggle`.
 fn label(t: &ToggleRef<'_>) -> String {
     let (label, key) = match t {
-        ToggleRef::Toggle(t) => return t.label.clone(),
+        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => return t.label.clone(),
         ToggleRef::ShapeKey { key, toggle, .. } => (&toggle.label, *key),
         ToggleRef::Slider { key, slider, .. } => (&slider.label, *key),
     };
@@ -119,7 +121,7 @@ fn label(t: &ToggleRef<'_>) -> String {
 /// The menu a toggle sits in: its own, else (on a shape key) the key's Blender section.
 fn menu(t: &ToggleRef<'_>, derived: &DerivedData) -> String {
     let (menu, mesh, key) = match t {
-        ToggleRef::Toggle(t) => (&t.menu, "", ""),
+        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => (&t.menu, "", ""),
         ToggleRef::ShapeKey {
             mesh, key, toggle, ..
         } => (&toggle.menu, *mesh, *key),
@@ -275,6 +277,12 @@ impl Details {
                         ToggleRef::Slider { slider, .. } => slider.default_value,
                         t => f32::from(u8::from(t.default_on().unwrap_or(false))),
                     },
+                    cycler: match t {
+                        ToggleRef::Cycler(c) => {
+                            Some((c.options.len(), c.options[c.start()].name.clone()))
+                        }
+                        _ => None,
+                    },
                 }
             })
             .collect();
@@ -289,6 +297,18 @@ impl Details {
                             .or_default()
                             .push(tg.label.clone());
                     }
+                }
+            }
+            if let ToggleRef::Cycler(tg) = t {
+                let meshes: std::collections::BTreeSet<&str> = tg
+                    .options
+                    .iter()
+                    .flat_map(|o| &o.actions)
+                    .filter(|a| matches!(a, avipack_core::config::CyclerAction::Mesh { .. }))
+                    .map(|a| a.mesh())
+                    .collect();
+                for mesh in meshes {
+                    toggled.entry(mesh).or_default().push(tg.label.clone());
                 }
             }
         }
@@ -539,13 +559,23 @@ pub fn unity_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details) 
                 .show(ui, |ui| {
                     for t in &d.unity_toggles {
                         ui.label(&t.path);
-                        ui.label(
-                            RichText::new(start_text(state, t.slider, t.start)).color(p.muted),
-                        );
+                        let text = match &t.cycler {
+                            Some((count, option)) => cycler_text(state, *count, option),
+                            None => start_text(state, t.slider, t.start),
+                        };
+                        ui.label(RichText::new(text).color(p.muted));
                         ui.end_row();
                     }
                 });
         });
+}
+
+/// "cycler, n options, starts at <option>".
+fn cycler_text(state: &AppState, count: usize, option: &str) -> String {
+    let mut a = FluentArgs::new();
+    a.set("count", count);
+    a.set("option", option.to_owned());
+    state.i18n.tr_args("results-cycler", &a)
 }
 
 fn start_text(state: &AppState, slider: bool, start: f32) -> String {
@@ -593,11 +623,17 @@ pub fn resonite_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Detail
                         let mut path = it.menu.clone();
                         path.push(it.label.clone());
                         ui.label(path.join(" › "));
-                        let (slider, start) = match it.kind {
-                            ItemKind::Toggle { start } => (false, f32::from(u8::from(start))),
-                            ItemKind::Slider { start, .. } => (true, start),
+                        let mut text = match &it.kind {
+                            ItemKind::Toggle { start } => {
+                                start_text(state, false, f32::from(u8::from(*start)))
+                            }
+                            ItemKind::Slider { start, .. } => start_text(state, true, *start),
+                            ItemKind::Cycler { start, options } => cycler_text(
+                                state,
+                                options.len(),
+                                options.get(*start).map_or("", String::as_str),
+                            ),
                         };
-                        let mut text = start_text(state, slider, start);
                         if let ItemKind::Slider { step, .. } = it.kind {
                             text = format!(
                                 "{text} · {}",

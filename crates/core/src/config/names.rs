@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{AvatarConfig, ToggleAction};
+use super::{AvatarConfig, CyclerAction, ToggleAction};
 
 /// What kind of thing a name is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -52,6 +52,11 @@ impl AvatarConfig {
     pub fn names(&self, kind: NameKind) -> BTreeSet<String> {
         let mut out = BTreeSet::new();
         let actions = self.toggles.iter().flat_map(|t| &t.actions);
+        let option_actions = self
+            .toggles
+            .iter()
+            .flat_map(|t| &t.options)
+            .flat_map(|o| &o.actions);
         match kind {
             NameKind::Mesh => {
                 let copies: BTreeSet<&str> = self.clones.iter().map(|c| c.name.as_str()).collect();
@@ -64,6 +69,7 @@ impl AvatarConfig {
                         | ToggleAction::Material { mesh, .. } => out.insert(mesh.clone()),
                     };
                 }
+                out.extend(option_actions.map(|a| a.mesh().to_owned()));
                 out.extend(self.decimation.keys().cloned());
                 out.extend(self.clones.iter().map(|c| c.source.clone()));
                 out.extend(
@@ -87,6 +93,11 @@ impl AvatarConfig {
                         out.insert(material.clone());
                     }
                 }
+                for a in option_actions {
+                    if let CyclerAction::Material { material, .. } = a {
+                        out.insert(material.clone());
+                    }
+                }
                 out.extend(self.textures.assignments.keys().cloned());
                 out.extend(self.resonite.material_shaders.keys().cloned());
             }
@@ -105,7 +116,16 @@ impl AvatarConfig {
     /// Moves every setting stored under the `kind` name `from` to `to`. True when one moved.
     pub fn rename(&mut self, kind: NameKind, from: &str, to: &str) -> bool {
         let mut moved = false;
-        let actions = self.toggles.iter_mut().flat_map(|t| &mut t.actions);
+        let (actions, option_actions): (Vec<_>, Vec<_>) = self
+            .toggles
+            .iter_mut()
+            .map(|t| (&mut t.actions, &mut t.options))
+            .unzip();
+        let actions = actions.into_iter().flatten();
+        let option_actions = option_actions
+            .into_iter()
+            .flatten()
+            .flat_map(|o| &mut o.actions);
         match kind {
             NameKind::Mesh => {
                 for m in &mut self.excluded_meshes {
@@ -119,6 +139,13 @@ impl AvatarConfig {
                         ToggleAction::Mesh { mesh, .. }
                         | ToggleAction::ShapeKey { mesh, .. }
                         | ToggleAction::Material { mesh, .. } => moved |= rename_in(mesh, from, to),
+                    }
+                }
+                for a in option_actions {
+                    match a {
+                        CyclerAction::Mesh { mesh, .. }
+                        | CyclerAction::ShapeKey { mesh, .. }
+                        | CyclerAction::Material { mesh, .. } => moved |= rename_in(mesh, from, to),
                     }
                 }
                 moved |= rename_key(&mut self.decimation, from, to);
@@ -136,6 +163,11 @@ impl AvatarConfig {
             NameKind::Material => {
                 for a in actions {
                     if let ToggleAction::Material { material, .. } = a {
+                        moved |= rename_in(material, from, to);
+                    }
+                }
+                for a in option_actions {
+                    if let CyclerAction::Material { material, .. } = a {
                         moved |= rename_in(material, from, to);
                     }
                 }

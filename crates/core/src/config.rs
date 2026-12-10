@@ -787,12 +787,102 @@ pub struct Toggle {
     /// Built for Resonite; left out there, its start state is kept.
     #[serde(default = "yes")]
     pub resonite: bool,
-    /// What changes when the toggle is on.
+    /// What changes when the toggle is on. Not used by a cycler (it has `options`).
     pub actions: Vec<ToggleAction>,
+    /// A toggle with options is a cycler (task 078; doc/mapping.md, cyclers): one menu entry that steps through
+    /// the options, each a set of actions. Its `actions`, `defaultOn` and `exclusiveGroup` are not used. Left out
+    /// of the file when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<CyclerOption>,
+    /// A cycler's option the avatar starts with (index into `options`; one past the end is the first). Left out
+    /// of the file when 0.
+    #[serde(default, skip_serializing_if = "is_zero_index")]
+    pub start_option: usize,
+}
+
+impl Toggle {
+    /// Whether this toggle is a cycler (it has options).
+    pub fn is_cycler(&self) -> bool {
+        !self.options.is_empty()
+    }
+
+    /// A cycler's start option, clamped to its options (0 when there are none).
+    pub fn start(&self) -> usize {
+        if self.start_option < self.options.len() {
+            self.start_option
+        } else {
+            0
+        }
+    }
+}
+
+fn is_zero_index(v: &usize) -> bool {
+    *v == 0
 }
 
 fn yes() -> bool {
     true
+}
+
+/// One option of a cycler: its name (shown in the menu) and what it sets. What it doesn't set that another option
+/// of the same cycler sets takes its default: a shape key its default value, a mesh its start state, a material
+/// slot its own material.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CyclerOption {
+    /// Option name, shown on the menu item while it is the current one.
+    pub name: String,
+    /// What the option sets.
+    #[serde(default)]
+    pub actions: Vec<CyclerAction>,
+}
+
+/// One thing a [`CyclerOption`] sets.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum CyclerAction {
+    /// Show or hide a mesh object.
+    Mesh {
+        /// Mesh (or clone) name.
+        mesh: String,
+        /// Whether the mesh is shown in this option.
+        shown: bool,
+    },
+    /// Set a shape key.
+    ShapeKey {
+        /// Mesh the key is on.
+        mesh: String,
+        /// Shape key name.
+        key: String,
+        /// Key value in this option (0 to 1).
+        #[schemars(range(min = 0.0, max = 1.0))]
+        value: f32,
+    },
+    /// Show a material in one slot.
+    Material {
+        /// Mesh name.
+        mesh: String,
+        /// Material slot index.
+        slot: u32,
+        /// Material shown in this option.
+        material: String,
+    },
+}
+
+impl CyclerAction {
+    /// The mesh the action is on.
+    pub fn mesh(&self) -> &str {
+        match self {
+            CyclerAction::Mesh { mesh, .. }
+            | CyclerAction::ShapeKey { mesh, .. }
+            | CyclerAction::Material { mesh, .. } => mesh,
+        }
+    }
 }
 
 /// One target of a [`Toggle`], described by its "on" state; "off" is the opposite / the base state.

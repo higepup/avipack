@@ -11,12 +11,17 @@
 //!                   BooleanValueDriver<colorX> + ValueCopy<bool>: the item is green while on, red while off
 //!     <exclusive>   the same with ButtonValueSet<int> instead of ButtonToggle (sets the group to its index)
 //!     <slider>      ContextMenuItemSource + ValueField<float> + ButtonValueShift<float> (step, 0-1, wraps)
+//!     <cycler>      ContextMenuItemSource + ValueField<int> (the option) + ButtonValueShift<int> (1, wraps), and
+//!                   ValueMultiplexer<string> on the label ("<label>: <option>") + ValueCopy<int>
 //! Toggle logic      per target: a driver and a ValueCopy from the state to the driver
 //!                   mesh on / off: BooleanValueDriver<bool> on the mesh slot's Active
 //!                   shape key: BooleanValueDriver<float> on a DynamicBlendShapeDriver value (by name)
 //!                   material swap: AssetMultiplexer<Material> (own, swap) on the renderer's Materials element,
 //!                   its Index from a BooleanValueDriver<int>
 //!                   slider: ValueCopy<float> straight to the DynamicBlendShapeDriver value
+//!                   cycler: per field a multiplexer with the value of each option, its Index copied from
+//!                   the option (ValueCopy<int>): ValueMultiplexer<bool> on Active, ValueMultiplexer<float> on a
+//!                   DynamicBlendShapeDriver value, AssetMultiplexer<Material> on a Materials element
 //!                   exclusive group: ValueField<int> (index of the item that is on, -1 none); per item a
 //!                   ValueEqualityDriver<int> (group == index) on its state and a BooleanValueDriver<int> on its
 //!                   ButtonValueSet's SetValue (index, -1 while on: a second press turns it off)
@@ -34,7 +39,7 @@ use super::record::SlotId;
 use super::{Built, codes, color, warning};
 use crate::config::{AvatarConfig, MenuConfig, Platform, ToggleAction, Variant};
 use crate::derived::{DerivedData, Severity, Subject, Warning};
-use crate::targets::{ToggleRef, action_mesh};
+use crate::targets::{CyclerField, ToggleRef, action_mesh};
 
 /// One thing a menu item drives.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,13 +61,40 @@ pub enum Target {
         slot: usize,
         material: String,
     },
+    /// A cycler's mesh: shown or not per option; `None` keeps the mesh's start state.
+    CyclerActive {
+        mesh: String,
+        shown: Vec<Option<bool>>,
+    },
+    /// A cycler's shape key: its value per option.
+    CyclerKey {
+        mesh: String,
+        key: String,
+        values: Vec<f32>,
+    },
+    /// A cycler's material slot: the material per option; `None` is the slot's own.
+    CyclerMaterial {
+        mesh: String,
+        slot: usize,
+        materials: Vec<Option<String>>,
+    },
 }
 
 /// A menu item's kind and start state.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ItemKind {
-    Toggle { start: bool },
-    Slider { start: f32, step: f32 },
+    Toggle {
+        start: bool,
+    },
+    Slider {
+        start: f32,
+        step: f32,
+    },
+    /// A cycler: its options' names and the one it starts with.
+    Cycler {
+        start: usize,
+        options: Vec<String>,
+    },
 }
 
 /// One menu item.
@@ -113,31 +145,38 @@ pub fn resolve(
             warning(severity, code, &args, None)
         };
         let mut targets = Vec::new();
-        // a shape key target, checked: on the mesh, driven once
+        // whether a shape key may be driven: on the mesh, not driven yet (warnings when not)
+        let mut key_free = |warnings: &mut Vec<Warning>, mesh: &str, key: &str| -> bool {
+            if !meshes.has_key(mesh, key) {
+                let mut w = toggle_warning(
+                    codes::KEY_MISSING,
+                    &[("mesh", mesh), ("key", key)],
+                    Severity::Warning,
+                );
+                w.subject = Some(Subject::ShapeKey {
+                    mesh: mesh.to_owned(),
+                    key: key.to_owned(),
+                });
+                warnings.push(w);
+                return false;
+            }
+            if !driven_keys.insert((mesh.to_owned(), key.to_owned())) {
+                warnings.push(toggle_warning(
+                    codes::DRIVEN_TWICE,
+                    &[("mesh", mesh), ("target", key), ("kind", "key")],
+                    Severity::Warning,
+                ));
+                return false;
+            }
+            true
+        };
+        // a toggle's (off / on values) or a slider's (`None`) shape key target, checked
         let mut key_target = |targets: &mut Vec<Target>,
                               warnings: &mut Vec<Warning>,
                               mesh: String,
                               key: &str,
                               values: Option<(f32, f32)>| {
-            if !meshes.has_key(&mesh, key) {
-                let mut w = toggle_warning(
-                    codes::KEY_MISSING,
-                    &[("mesh", &mesh), ("key", key)],
-                    Severity::Warning,
-                );
-                w.subject = Some(Subject::ShapeKey {
-                    mesh: mesh.clone(),
-                    key: key.to_owned(),
-                });
-                warnings.push(w);
-                return;
-            }
-            if !driven_keys.insert((mesh.clone(), key.to_owned())) {
-                warnings.push(toggle_warning(
-                    codes::DRIVEN_TWICE,
-                    &[("mesh", &mesh), ("target", key), ("kind", "key")],
-                    Severity::Warning,
-                ));
+            if !key_free(warnings, &mesh, key) {
                 return;
             }
             targets.push(match values {
@@ -245,6 +284,88 @@ pub fn resolve(
                     start: start_on.unwrap_or(false),
                 }
             }
+            ToggleRef::Cycler(t) => {
+                for f in config.cycler_fields(t, variant) {
+                    match f {
+                        CyclerField::Mesh { mesh, shown } => {
+                            if !meshes.has_mesh(&mesh) {
+                                continue;
+                            }
+                            if driven_active.insert(mesh.clone()) {
+                                targets.push(Target::CyclerActive { mesh, shown });
+                            } else {
+                                warnings.push(toggle_warning(
+                                    codes::DRIVEN_TWICE,
+                                    &[("mesh", &mesh), ("target", ""), ("kind", "mesh")],
+                                    Severity::Warning,
+                                ));
+                            }
+                        }
+                        CyclerField::Key { mesh, key, values } => {
+                            if !meshes.has_mesh(&mesh) {
+                                continue;
+                            }
+                            if key_free(&mut warnings, &mesh, &key) {
+                                targets.push(Target::CyclerKey { mesh, key, values });
+                            }
+                        }
+                        CyclerField::Material {
+                            mesh,
+                            slot,
+                            mut materials,
+                        } => {
+                            if !meshes.has_mesh(&mesh) {
+                                continue;
+                            }
+                            let slot_no = slot.to_string();
+                            let slot = slot as usize;
+                            if slot >= meshes.material_slots(&mesh) {
+                                for m in materials.iter().flatten() {
+                                    warnings.push(toggle_warning(
+                                        codes::MATERIAL_SWAP,
+                                        &[("mesh", &mesh), ("slot", &slot_no), ("material", m)],
+                                        Severity::Warning,
+                                    ));
+                                }
+                                continue;
+                            }
+                            // a material the model doesn't have: that option keeps the slot's own
+                            for m in &mut materials {
+                                if let Some(name) = m
+                                    && !model_materials.contains(name.as_str())
+                                {
+                                    warnings.push(toggle_warning(
+                                        codes::MATERIAL_SWAP,
+                                        &[("mesh", &mesh), ("slot", &slot_no), ("material", name)],
+                                        Severity::Warning,
+                                    ));
+                                    *m = None;
+                                }
+                            }
+                            if materials.iter().all(Option::is_none) {
+                                continue;
+                            }
+                            if driven_materials.insert((mesh.clone(), slot)) {
+                                targets.push(Target::CyclerMaterial {
+                                    mesh,
+                                    slot,
+                                    materials,
+                                });
+                            } else {
+                                warnings.push(toggle_warning(
+                                    codes::DRIVEN_TWICE,
+                                    &[("mesh", &mesh), ("target", &slot_no), ("kind", "material")],
+                                    Severity::Warning,
+                                ));
+                            }
+                        }
+                    }
+                }
+                ItemKind::Cycler {
+                    start: t.start(),
+                    options: t.options.iter().map(|o| o.name.clone()).collect(),
+                }
+            }
             ToggleRef::Slider { mesh, key, slider } => {
                 for m in config.acted_on(mesh, variant) {
                     if meshes.has_mesh(&m) {
@@ -289,7 +410,7 @@ pub fn resolve(
 /// `_off` / `_on` / `_toggle` suffix.
 fn toggle_label(t: &ToggleRef<'_>) -> String {
     let (label, key) = match t {
-        ToggleRef::Toggle(t) => return t.label.clone(),
+        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => return t.label.clone(),
         ToggleRef::ShapeKey { key, toggle, .. } => (&toggle.label, *key),
         ToggleRef::Slider { key, slider, .. } => (&slider.label, *key),
     };
@@ -391,6 +512,8 @@ impl Meshes for Built {
 
 const ROOT_COLOR: [f32; 4] = [0.37, 0.25, 0.9, 1.0];
 const SLIDER_COLOR: [f32; 4] = [0.9, 0.6, 0.2, 1.0];
+/// A cycler's item colour (it has no on / off state).
+const CYCLER_COLOR: [f32; 4] = [0.2, 0.6, 0.9, 1.0];
 /// A toggle's item colour while it is off / on.
 const OFF_COLOR: [f32; 4] = [0.8, 0.2, 0.2, 1.0];
 const ON_COLOR: [f32; 4] = [0.2, 0.8, 0.3, 1.0];
@@ -609,6 +732,9 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                 (Target::SliderKey { mesh, key }, ItemKind::Slider { start, .. }) => {
                     (mesh, key, *start)
                 }
+                (Target::CyclerKey { mesh, key, values }, ItemKind::Cycler { start, .. }) => {
+                    (mesh, key, values.get(*start).copied().unwrap_or_default())
+                }
                 _ => continue,
             };
             match keys_per_mesh.iter_mut().find(|(m, _)| m == mesh) {
@@ -649,6 +775,16 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
         );
         c.reference("_lastRenderer", Some(&renderer));
         c.finish();
+        // the renderer's weight starts where the driver puts it, so the package shows the start state as it is
+        for (k, start) in keys {
+            if let Some(w) = shapes
+                .iter()
+                .position(|s| s == k)
+                .and_then(|i| weights.get(i))
+            {
+                built.builder.tree.set_value(w, Value::float(*start));
+            }
+        }
         for ((k, _), ids) in keys.iter().zip(elements) {
             if let Some((_, id)) = ids.into_iter().find(|(n, _)| n == "Value") {
                 key_value.insert((mesh.clone(), k.clone()), id);
@@ -846,7 +982,10 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                                 .value("TrueValue", 1);
                             c.finish().member("State").unwrap_or_default().to_owned()
                         }
-                        Target::SliderKey { .. } => continue,
+                        Target::SliderKey { .. }
+                        | Target::CyclerActive { .. }
+                        | Target::CyclerKey { .. }
+                        | Target::CyclerMaterial { .. } => continue,
                     };
                     value_copy(tree, logic, "bool", &state, &driver_state);
                 }
@@ -876,8 +1015,145 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                     }
                 }
             }
+            ItemKind::Cycler { start, options } => {
+                let start = *start;
+                let texts: Vec<String> =
+                    options.iter().map(|o| cycler_text(&it.label, o)).collect();
+                let label = menu_source(
+                    tree,
+                    slot,
+                    texts.get(start).map_or(it.label.as_str(), String::as_str),
+                    CYCLER_COLOR,
+                )
+                .member("Label")
+                .unwrap_or_default()
+                .to_owned();
+                let state = {
+                    let mut c = tree.component(slot, "ValueField<int>");
+                    c.value("Value", start as i32);
+                    c.finish().member("Value").unwrap_or_default().to_owned()
+                };
+                {
+                    let mut c = tree.component(slot, "ButtonValueShift<int>");
+                    c.reference("TargetValue", Some(&state))
+                        .value("Delta", 1)
+                        .value("Min", 0)
+                        .value("Max", options.len().saturating_sub(1) as i32)
+                        .value("WrapAround", true)
+                        .value("MaxIsExclusive", false);
+                    c.finish();
+                }
+                // the label names the current option
+                let index = multiplexer(
+                    tree,
+                    slot,
+                    "ValueMultiplexer<string>",
+                    &label,
+                    start,
+                    texts.into_iter().map(Value::str).collect(),
+                );
+                value_copy(tree, slot, "int", &state, &index);
+                for t in &it.targets {
+                    let index = match t {
+                        Target::CyclerActive { mesh, shown } => {
+                            let Some(m) = built.meshes.iter().find(|m| &m.name == mesh) else {
+                                continue;
+                            };
+                            let active = tree.fields(m.slot).active.clone();
+                            // an option that doesn't set it: the mesh's start state
+                            let own = tree.active(m.slot);
+                            let values: Vec<bool> =
+                                shown.iter().map(|s| s.unwrap_or(own)).collect();
+                            tree.set_active(m.slot, values.get(start).copied().unwrap_or(own));
+                            multiplexer(
+                                tree,
+                                logic,
+                                "ValueMultiplexer<bool>",
+                                &active,
+                                start,
+                                values.into_iter().map(Value::from).collect(),
+                            )
+                        }
+                        Target::CyclerKey { mesh, key, values } => {
+                            let Some(value) = key_value.get(&(mesh.clone(), key.clone())) else {
+                                continue;
+                            };
+                            multiplexer(
+                                tree,
+                                logic,
+                                "ValueMultiplexer<float>",
+                                value,
+                                start,
+                                values.iter().map(|v| Value::float(*v)).collect(),
+                            )
+                        }
+                        Target::CyclerMaterial {
+                            mesh,
+                            slot: index,
+                            materials,
+                        } => {
+                            let Some(m) = built.meshes.iter().find(|m| &m.name == mesh) else {
+                                continue;
+                            };
+                            let (Some(element), Some(own)) = (
+                                m.renderer.elements("Materials").get(*index),
+                                m.materials.get(*index).and_then(|n| built.materials.get(n)),
+                            ) else {
+                                continue;
+                            };
+                            // one asset per option (the slot's own where the option shows none)
+                            let assets: Vec<Value> = materials
+                                .iter()
+                                .map(|name| {
+                                    let id = name
+                                        .as_ref()
+                                        .and_then(|n| built.materials.get(&Some(n.clone())))
+                                        .unwrap_or(own);
+                                    Value::reference(Some(id))
+                                })
+                                .collect();
+                            multiplexer(
+                                tree,
+                                logic,
+                                "AssetMultiplexer<[FrooxEngine]FrooxEngine.Material>",
+                                element,
+                                start,
+                                assets,
+                            )
+                        }
+                        _ => continue,
+                    };
+                    value_copy(tree, logic, "int", &state, &index);
+                }
+            }
         }
     }
+}
+
+/// The label a cycler's menu item shows while `option` is the current one.
+pub fn cycler_text(label: &str, option: &str) -> String {
+    format!("{label}: {option}")
+}
+
+/// A `ValueMultiplexer<T>` (`Values`) or `AssetMultiplexer<T>` (`Assets`) driving `target` with the value at
+/// `start`; returns its `Index` member (a cycler copies its option into it).
+fn multiplexer(
+    tree: &mut super::record::Tree,
+    slot: SlotId,
+    ty: &str,
+    target: &str,
+    start: usize,
+    values: Vec<Value>,
+) -> String {
+    let mut c = tree.component(slot, ty);
+    c.reference("Target", Some(target))
+        .value("Index", start as i32);
+    if ty.starts_with("AssetMultiplexer") {
+        c.list("Assets", values);
+    } else {
+        c.list("Values", values).value("AllowWriteBack", false);
+    }
+    c.finish().member("Index").unwrap_or_default().to_owned()
 }
 
 /// A `ContextMenuItemSource`.

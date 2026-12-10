@@ -13,6 +13,8 @@ fn toggle(label: &str, default_on: bool, actions: Vec<ToggleAction>) -> Toggle {
         menu: String::new(),
         default_on,
         exclusive_group: String::new(),
+        options: Vec::new(),
+        start_option: 0,
         saved: true,
         unity: true,
         resonite: true,
@@ -366,4 +368,138 @@ fn warnings_belong_to_a_platform_by_code() {
     assert!(!resonite_only.shows_warning(&w("warn-unity-avatar-not-found")));
     assert!(resonite_only.shows_warning(&w("warn-blender-no-armature")));
     assert!(Targets::only(Platform::Unity).shows_warning(&w("warn-unity-avatar-not-found")));
+}
+
+/// A glove cycler (task 078): `glove` sets Claw to 1, `claw_off` sets it to 0.2 and hides Claws, `over_claw`
+/// swaps Body's slot 0. Claw's default value is 0.5.
+fn cycler(start: usize) -> AvatarConfig {
+    use crate::config::{CyclerAction, CyclerOption};
+    let option = |name: &str, actions: Vec<CyclerAction>| CyclerOption {
+        name: name.into(),
+        actions,
+    };
+    let claw = |value: f32| CyclerAction::ShapeKey {
+        mesh: "Body".into(),
+        key: "Claw".into(),
+        value,
+    };
+    let mut glove = toggle("Glove", false, vec![]);
+    glove.options = vec![
+        option("glove", vec![claw(1.0)]),
+        option(
+            "claw_off",
+            vec![
+                claw(0.2),
+                CyclerAction::Mesh {
+                    mesh: "Claws".into(),
+                    shown: false,
+                },
+            ],
+        ),
+        option(
+            "over_claw",
+            vec![CyclerAction::Material {
+                mesh: "Body".into(),
+                slot: 0,
+                material: "Glove".into(),
+            }],
+        ),
+    ];
+    glove.start_option = start;
+    AvatarConfig {
+        name: "A".into(),
+        toggles: vec![glove],
+        shape_keys: vec![ShapeKeyConfig {
+            default_value: 0.5,
+            mesh: "Body".into(),
+            key: "Claw".into(),
+            purpose: ShapeKeyPurpose::Unassigned,
+        }],
+        clones: vec![MeshClone {
+            name: "Body Light".into(),
+            source: "Body".into(),
+            decimation: None,
+            enabled: false,
+        }],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_cycler_drives_each_field_once_with_a_value_per_option() {
+    let c = cycler(0);
+    assert!(matches!(c.all_toggles()[..], [ToggleRef::Cycler(_)]));
+    assert_eq!(c.all_toggles()[0].default_on(), None);
+    let fields = c.cycler_fields(&c.toggles[0], None);
+    assert_eq!(
+        fields,
+        [
+            // over_claw doesn't set Claw: its default value
+            CyclerField::Key {
+                mesh: "Body".into(),
+                key: "Claw".into(),
+                values: vec![1.0, 0.2, 0.5],
+            },
+            CyclerField::Mesh {
+                mesh: "Claws".into(),
+                shown: vec![None, Some(false), None],
+            },
+            CyclerField::Material {
+                mesh: "Body".into(),
+                slot: 0,
+                materials: vec![None, None, Some("Glove".into())],
+            },
+        ]
+    );
+    // a variant without Body: the clone stands in; every option keeps its place
+    let v = variant("Light", &["Body"], &[]);
+    let fields = c.cycler_fields(&c.toggles[0], Some(&v));
+    assert!(matches!(&fields[0], CyclerField::Key { mesh, values, .. }
+        if mesh == "Body Light" && values.len() == 3));
+    // a variant without Claws and no stand-in: its field is gone, the options stay
+    let v = variant("No claws", &["Claws"], &[]);
+    let fields = c.cycler_fields(&c.toggles[0], Some(&v));
+    assert_eq!(fields.len(), 2);
+    assert!(!fields.iter().any(|f| matches!(f, CyclerField::Mesh { .. })));
+    let v = variant("No body", &["Body", "Body Light"], &[]);
+    assert!(matches!(
+        &c.cycler_fields(&c.toggles[0], Some(&v))[..],
+        [CyclerField::Mesh { .. }]
+    ));
+}
+
+#[test]
+fn a_left_out_cycler_bakes_its_start_option() {
+    let mut c = cycler(1);
+    c.toggles[0].resonite = false;
+    let baked = c.baked(Platform::Resonite, None);
+    assert_eq!(baked.shape_keys[&("Body".into(), "Claw".into())], 0.2);
+    assert_eq!(baked.removed, BTreeSet::from(["Claws".to_owned()]));
+    assert!(baked.materials.is_empty());
+    // built for Unity: nothing baked there
+    let baked = c.baked(Platform::Unity, None);
+    assert!(baked.shape_keys.is_empty() && baked.removed.is_empty());
+    // starting with over_claw: the swap, and Claw at its default value
+    let mut c = cycler(2);
+    c.toggles[0].resonite = false;
+    let baked = c.baked(Platform::Resonite, None);
+    assert_eq!(baked.shape_keys[&("Body".into(), "Claw".into())], 0.5);
+    assert_eq!(baked.materials[&("Body".into(), 0)], "Glove");
+    // a start option past the end is the first
+    let mut c = cycler(7);
+    c.toggles[0].resonite = false;
+    assert_eq!(
+        c.baked(Platform::Resonite, None).shape_keys[&("Body".into(), "Claw".into())],
+        1.0
+    );
+}
+
+#[test]
+fn a_toggle_without_options_writes_no_cycler_fields() {
+    let json = config().to_json();
+    assert!(!json.contains("\"options\"") && !json.contains("startOption"));
+    let c = cycler(1);
+    let back = AvatarConfig::from_json(&c.to_json()).unwrap();
+    assert_eq!(back, c);
+    assert!(c.to_json().contains("\"startOption\": 1"));
 }
