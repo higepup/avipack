@@ -1183,14 +1183,22 @@ pub struct TextureAssignment {
     pub none: bool,
 }
 
-/// Texture output settings.
+/// Texture output settings. The size and format of each written texture (an output file of the repacking, by its
+/// file name): its own value when it has one, else the value for all ([`crate::textures::size`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct TextureOutput {
-    /// Unity import max size for every texture, in pixels.
-    pub unity_max_size: u32,
-    /// Per-texture overrides: output file name -> Unity max size.
-    pub unity_max_size_per_texture: BTreeMap<String, u32>,
+    /// Max size of every texture, in pixels (its longer side; a larger texture is scaled down when it is written,
+    /// for every target, and Unity imports it at this max size). Read from `unityMaxSize` too (before task 080).
+    #[serde(alias = "unityMaxSize")]
+    pub max_size: u32,
+    /// Per-texture max sizes: output file name -> max size. Read from `unityMaxSizePerTexture` too.
+    #[serde(alias = "unityMaxSizePerTexture")]
+    pub max_size_per_texture: BTreeMap<String, u32>,
+    /// Format of every texture on the GPU.
+    pub format: TextureFormat,
+    /// Per-texture formats: output file name -> format.
+    pub format_per_texture: BTreeMap<String, TextureFormat>,
     /// Also write the loose PNG textures (and FBX) to the output folder.
     pub write_loose_files: bool,
     /// Unity import max size of every texture when the project is built for Android (Quest variants): the
@@ -1201,10 +1209,69 @@ pub struct TextureOutput {
 impl Default for TextureOutput {
     fn default() -> Self {
         Self {
-            unity_max_size: 2048,
-            unity_max_size_per_texture: BTreeMap::new(),
+            max_size: 2048,
+            max_size_per_texture: BTreeMap::new(),
+            format: TextureFormat::default(),
+            format_per_texture: BTreeMap::new(),
             write_loose_files: false,
             quest_max_size: 1024,
+        }
+    }
+}
+
+/// How a texture is stored on the GPU (task 080). Android (Quest variants) always gets ASTC 6x6.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Default,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum TextureFormat {
+    /// Block compressed: Unity "Normal quality" (DXT1, DXT5 with alpha), Resonite's default compression.
+    #[default]
+    Compressed,
+    /// Unity "High quality" (BC7, twice the memory of DXT1); Resonite has no such choice and compresses as usual.
+    HighQuality,
+    /// Not compressed: Unity "None" (RGBA 32 bit, 4 bytes a pixel), Resonite `Uncompressed`.
+    Uncompressed,
+}
+
+impl TextureFormat {
+    /// Every format, in the order the UI offers them.
+    pub const ALL: [TextureFormat; 3] = [
+        TextureFormat::Compressed,
+        TextureFormat::HighQuality,
+        TextureFormat::Uncompressed,
+    ];
+
+    /// Unity's `textureCompression` (`TextureImporterCompression`: 0 none, 1 normal quality, 2 high quality).
+    pub fn unity_compression(self) -> u8 {
+        match self {
+            TextureFormat::Compressed => 1,
+            TextureFormat::HighQuality => 2,
+            TextureFormat::Uncompressed => 0,
+        }
+    }
+
+    /// Resonite's `StaticTexture2D.Uncompressed`.
+    pub fn resonite_uncompressed(self) -> bool {
+        self == TextureFormat::Uncompressed
+    }
+
+    /// The format as `platform` stores it: Resonite has no high quality, so that is compressed there.
+    pub fn on(self, platform: Platform) -> TextureFormat {
+        match (self, platform) {
+            (TextureFormat::HighQuality, Platform::Resonite) => TextureFormat::Compressed,
+            (f, _) => f,
         }
     }
 }

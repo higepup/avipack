@@ -299,6 +299,7 @@ fn texture_memory_counts_each_file_of_the_kept_materials_once() {
         layout,
         sources: [(role, path.to_owned())].into(),
         material: "Body".to_owned(),
+        max_size: 2048,
     };
     let plan = Plan {
         files: vec![
@@ -368,7 +369,7 @@ fn texture_memory_counts_each_file_of_the_kept_materials_once() {
     // the max size per file
     c.textures
         .output
-        .unity_max_size_per_texture
+        .max_size_per_texture
         .insert("Body_BaseColor.png".to_owned(), 512);
     let small = estimate(&d, &c, &plan, Some(&no_hat))
         .get(Stat::TextureMemory)
@@ -377,6 +378,38 @@ fn texture_memory_counts_each_file_of_the_kept_materials_once() {
         small,
         v - compressed_bytes(1024, 1024, 2048, 16) + compressed_bytes(512, 512, 2048, 16)
     );
+    // the format per file and for all (task 080): uncompressed is 4 bytes a pixel, high quality BC7
+    c.textures.output.format_per_texture.insert(
+        "Body_BaseColor.png".to_owned(),
+        crate::config::TextureFormat::Uncompressed,
+    );
+    c.textures.output.format = crate::config::TextureFormat::HighQuality;
+    let formats = estimate(&d, &c, &plan, Some(&no_hat))
+        .get(Stat::TextureMemory)
+        .value;
+    assert_eq!(
+        formats,
+        POIYOMI_DEFAULT_TEXTURE_BYTES
+            + uncompressed_bytes(512, 512, 2048, 4)
+            + compressed_bytes(1024, 1024, 2048, 16)
+    );
+    // the UI's list: the same numbers per file, the size it is written at
+    let used = crate::textures::size::used(&d, &c, &plan);
+    let body = used
+        .iter()
+        .find(|u| u.file_name == "Body_BaseColor.png")
+        .unwrap();
+    assert_eq!(body.output_size, (512, 512));
+    assert!(body.own_size && body.own_format);
+    assert_eq!(body.vram, Some(uncompressed_bytes(512, 512, 2048, 4)));
+    let emission = used
+        .iter()
+        .find(|u| u.file_name == "Body_Emission.png")
+        .unwrap();
+    assert_eq!(emission.materials, ["Body", "Hat"]);
+    assert!(!emission.own_size && !emission.own_format);
+    c.textures.output.format_per_texture.clear();
+    c.textures.output.format = crate::config::TextureFormat::Compressed;
 
     // a left-out toggle that swaps Body's slot to Hat at start keeps Hat's textures in the variant
     c.own_toggles.unity = true;
@@ -512,6 +545,7 @@ fn quest_texture_memory_is_the_android_import() {
         layout,
         sources: [(role, path.to_owned())].into(),
         material: "Body".to_owned(),
+        max_size: 2048,
     };
     let plan = Plan {
         files: vec![
@@ -561,7 +595,7 @@ fn quest_texture_memory_is_the_android_import() {
     c.textures.output.quest_max_size = 1024;
     c.textures
         .output
-        .unity_max_size_per_texture
+        .max_size_per_texture
         .insert("Body_BaseColor.png".to_owned(), 256);
     assert_eq!(mem(&c), astc_bytes(256, 256, 256, 6));
 }

@@ -129,9 +129,7 @@ impl Preview {
                             ui,
                             c.i18n,
                             c.thumbs,
-                            list.iter()
-                                .filter_map(|w| bases.get(&w.name))
-                                .map(String::as_str),
+                            list.iter().filter_map(|w| bases.get(&w.name)),
                         ),
                         _ => None,
                     }
