@@ -43,6 +43,21 @@ importer. A mesh made that way keeps a blendshape that moves nothing (`Unused_Ze
 `BlendShapeWeights`); dropping such keys is what the model importer does, so the writer may keep or drop them,
 as long as it matches by name (mapping.md).
 
+### types outside the reference
+Types the writer uses that are not in the reference package (so `components_follow_the_reference_package` does not
+cover them), with the members Resonite 2026.12 shows for them over ResoniteLink (read on 2026-12-10 with
+`avipack-probe-types.ts` from the resolink-mcp project, which adds each type to a temporary slot, prints its
+members and removes the slot). The writer writes them in this order; `cycler_types_have_the_members_resonite_has`
+checks it:
+
+| Type | Members (after `UpdateOrder`, `Enabled`) |
+| --- | --- |
+| `ValueMultiplexer<T>` (`bool`, `float`, `string`) | `Target` (drive), `Index` (int), `Values` (list of `T`), `AllowWriteBack` (bool) |
+| `ButtonValueShift<int>` | as `ButtonValueShift<float>` with ints: `TargetValue`, `Delta`, `Min`, `Max`, `WrapAround`, `MaxIsExclusive` |
+| `ValueCopy<int>` | as `ValueCopy<bool>`: `Source`, `Target`, `WriteBack` |
+
+To have them in the reference too, add a cycler to 021's script and export the item again.
+
 ## ZIP layout
 A plain ZIP (the reference is written by .NET):
 

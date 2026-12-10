@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{AvatarConfig, PhysBoneChain, ToggleAction};
+use super::{AvatarConfig, CyclerAction, PhysBoneChain, ToggleAction};
 use crate::derived::{DerivedData, ModelData, Subject, Warning};
 use crate::targets::{ToggleRef, action_mesh};
 
@@ -28,6 +28,10 @@ impl AvatarConfig {
             ToggleRef::Toggle(t) => {
                 !t.actions.is_empty()
                     && t.actions.iter().all(|a| self.mesh_excluded(action_mesh(a)))
+            }
+            ToggleRef::Cycler(t) => {
+                let mut actions = t.options.iter().flat_map(|o| &o.actions).peekable();
+                actions.peek().is_some() && actions.all(|a| self.mesh_excluded(a.mesh()))
             }
             ToggleRef::ShapeKey { mesh, .. } | ToggleRef::Slider { mesh, .. } => {
                 self.mesh_excluded(mesh)
@@ -132,17 +136,31 @@ impl AvatarConfig {
         }
     }
 
-    /// Every material swap: (mesh, material swapped in).
+    /// Every material swap: (mesh, material swapped in), by toggles and cyclers' options.
     fn swaps(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.toggles
+        let toggles = self
+            .toggles
             .iter()
+            .filter(|t| !t.is_cycler())
             .flat_map(|t| &t.actions)
             .filter_map(|a| match a {
                 ToggleAction::Material { mesh, material, .. } => {
                     Some((mesh.as_str(), material.as_str()))
                 }
                 _ => None,
-            })
+            });
+        let options = self
+            .toggles
+            .iter()
+            .flat_map(|t| &t.options)
+            .flat_map(|o| &o.actions)
+            .filter_map(|a| match a {
+                CyclerAction::Material { mesh, material, .. } => {
+                    Some((mesh.as_str(), material.as_str()))
+                }
+                _ => None,
+            });
+        toggles.chain(options)
     }
 }
 
@@ -194,6 +212,8 @@ mod tests {
             menu: String::new(),
             default_on: false,
             exclusive_group: String::new(),
+            options: Vec::new(),
+            start_option: 0,
             saved: true,
             unity: true,
             resonite: true,

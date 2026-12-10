@@ -13,8 +13,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::config::{
-    AvatarConfig, Platform, ShapeKeyPurpose, ShapeKeyToggle, Slider, Targets, Toggle, ToggleAction,
-    Variant,
+    AvatarConfig, CyclerAction, Platform, ShapeKeyPurpose, ShapeKeyToggle, Slider, Targets, Toggle,
+    ToggleAction, Variant,
 };
 use crate::derived::Warning;
 
@@ -23,6 +23,8 @@ use crate::derived::Warning;
 pub enum ToggleRef<'a> {
     /// A toggle with actions (`toggles`).
     Toggle(&'a Toggle),
+    /// A cycler: a toggle with options (`toggles`, task 078).
+    Cycler(&'a Toggle),
     /// A toggle on one shape key (`shapeKeys`).
     ShapeKey {
         mesh: &'a str,
@@ -37,11 +39,21 @@ pub enum ToggleRef<'a> {
     },
 }
 
+impl<'a> ToggleRef<'a> {
+    /// An entry of `toggles`: a cycler when it has options, else a toggle.
+    pub fn of(t: &'a Toggle) -> Self {
+        match t.is_cycler() {
+            true => ToggleRef::Cycler(t),
+            false => ToggleRef::Toggle(t),
+        }
+    }
+}
+
 impl ToggleRef<'_> {
     /// The id variants use for start states: the toggle's label, or `<mesh>/<key>` for one on a shape key.
     pub fn id(&self) -> String {
         match self {
-            ToggleRef::Toggle(t) => t.label.clone(),
+            ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => t.label.clone(),
             ToggleRef::ShapeKey { mesh, key, .. } | ToggleRef::Slider { mesh, key, .. } => {
                 format!("{mesh}/{key}")
             }
@@ -51,7 +63,7 @@ impl ToggleRef<'_> {
     /// The toggle's own choice for `platform` (the project decides too, see [`AvatarConfig::builds`]).
     pub fn wants(&self, platform: Platform) -> bool {
         let (unity, resonite) = match self {
-            ToggleRef::Toggle(t) => (t.unity, t.resonite),
+            ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => (t.unity, t.resonite),
             ToggleRef::ShapeKey { toggle, .. } => (toggle.unity, toggle.resonite),
             ToggleRef::Slider { slider, .. } => (slider.unity, slider.resonite),
         };
@@ -61,12 +73,13 @@ impl ToggleRef<'_> {
         }
     }
 
-    /// The base avatar's start state; `None` for a slider (it has a start value instead).
+    /// The base avatar's start state; `None` for a slider (it has a start value instead) and a cycler (a start
+    /// option).
     pub fn default_on(&self) -> Option<bool> {
         match self {
             ToggleRef::Toggle(t) => Some(t.default_on),
             ToggleRef::ShapeKey { toggle, .. } => Some(toggle.default_on),
-            ToggleRef::Slider { .. } => None,
+            ToggleRef::Slider { .. } | ToggleRef::Cycler(_) => None,
         }
     }
 }
@@ -92,9 +105,10 @@ pub struct Baked {
 }
 
 impl AvatarConfig {
-    /// Every toggle and slider: `toggles` first, then the shape keys' toggles and sliders, in config order.
+    /// Every toggle, cycler and slider: `toggles` first (a toggle with options is a cycler), then the shape keys'
+    /// toggles and sliders, in config order.
     pub fn all_toggles(&self) -> Vec<ToggleRef<'_>> {
-        let mut out: Vec<ToggleRef<'_>> = self.toggles.iter().map(ToggleRef::Toggle).collect();
+        let mut out: Vec<ToggleRef<'_>> = self.toggles.iter().map(ToggleRef::of).collect();
         for s in &self.shape_keys {
             match &s.purpose {
                 ShapeKeyPurpose::Toggle(toggle) => out.push(ToggleRef::ShapeKey {
@@ -215,6 +229,21 @@ impl AvatarConfig {
                         }
                     }
                 }
+                ToggleRef::Cycler(t) => {
+                    for f in self.cycler_fields(t, variant) {
+                        match f {
+                            CyclerField::Mesh { mesh, .. } => {
+                                driven_meshes.insert(mesh);
+                            }
+                            CyclerField::Key { mesh, key, .. } => {
+                                driven_keys.insert((mesh, key));
+                            }
+                            CyclerField::Material { mesh, slot, .. } => {
+                                driven_slots.insert((mesh, slot));
+                            }
+                        }
+                    }
+                }
                 ToggleRef::ShapeKey { mesh, key, .. } | ToggleRef::Slider { mesh, key, .. } => {
                     for m in self.acted_on(mesh, variant) {
                         driven_keys.insert((m, (*key).to_owned()));
@@ -289,6 +318,33 @@ impl AvatarConfig {
                         set_key(&mut baked, m, key, slider.default_value, false);
                     }
                 }
+                // the start option's own actions; what it doesn't set stays at its default
+                ToggleRef::Cycler(t) => {
+                    for a in t.options.get(t.start()).iter().flat_map(|o| &o.actions) {
+                        for m in self.acted_on(a.mesh(), variant) {
+                            match a {
+                                CyclerAction::Mesh { shown: true, .. } => {
+                                    shown.insert(m);
+                                }
+                                CyclerAction::Mesh { shown: false, .. } => {
+                                    hidden.insert(m);
+                                }
+                                CyclerAction::ShapeKey { key, value, .. } => {
+                                    set_key(&mut baked, m, key, *value, false);
+                                }
+                                CyclerAction::Material { slot, material, .. } => {
+                                    let k = (m, *slot);
+                                    if !driven_slots.contains(&k) {
+                                        baked
+                                            .materials
+                                            .entry(k)
+                                            .or_insert_with(|| material.clone());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         // The keys' default values (task 075), under what the toggles and sliders set.
@@ -316,6 +372,104 @@ impl AvatarConfig {
                 .collect(),
             _ => vec![mesh.to_owned()],
         }
+    }
+}
+
+/// What a cycler sets on one field, per option in option order (doc/mapping.md, cyclers). Fields are in
+/// first-use order over the options; meshes as the package has them (a removed mesh's clone, see
+/// [`AvatarConfig::acted_on`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum CyclerField {
+    /// Whether the mesh is shown; `None`: the option doesn't set it, the mesh keeps its start state.
+    Mesh {
+        mesh: String,
+        shown: Vec<Option<bool>>,
+    },
+    /// The key's value; an option that doesn't set it has the key's default value (task 075).
+    Key {
+        mesh: String,
+        key: String,
+        values: Vec<f32>,
+    },
+    /// The material shown in the slot; `None`: the slot's own material.
+    Material {
+        mesh: String,
+        slot: u32,
+        materials: Vec<Option<String>>,
+    },
+}
+
+impl AvatarConfig {
+    /// The fields a cycler drives in the base avatar (`variant` none) or a variant, with each option's value. An
+    /// action on a mesh the variant removes with nothing standing in does nothing; the option keeps its place.
+    pub fn cycler_fields(&self, t: &Toggle, variant: Option<&Variant>) -> Vec<CyclerField> {
+        let n = t.options.len();
+        let mut fields: Vec<CyclerField> = Vec::new();
+        for (i, o) in t.options.iter().enumerate() {
+            for a in &o.actions {
+                for m in self.acted_on(a.mesh(), variant) {
+                    let at = fields.iter().position(|f| match (f, a) {
+                        (CyclerField::Mesh { mesh, .. }, CyclerAction::Mesh { .. }) => *mesh == m,
+                        (
+                            CyclerField::Key { mesh, key, .. },
+                            CyclerAction::ShapeKey { key: k, .. },
+                        ) => *mesh == m && key == k,
+                        (
+                            CyclerField::Material { mesh, slot, .. },
+                            CyclerAction::Material { slot: s, .. },
+                        ) => *mesh == m && slot == s,
+                        _ => false,
+                    });
+                    let at = match at {
+                        Some(at) => at,
+                        None => {
+                            fields.push(match a {
+                                CyclerAction::Mesh { .. } => CyclerField::Mesh {
+                                    mesh: m.clone(),
+                                    shown: vec![None; n],
+                                },
+                                CyclerAction::ShapeKey { mesh, key, .. } => CyclerField::Key {
+                                    mesh: m.clone(),
+                                    key: key.clone(),
+                                    values: vec![self.key_default(mesh, key); n],
+                                },
+                                CyclerAction::Material { slot, .. } => CyclerField::Material {
+                                    mesh: m.clone(),
+                                    slot: *slot,
+                                    materials: vec![None; n],
+                                },
+                            });
+                            fields.len() - 1
+                        }
+                    };
+                    match (&mut fields[at], a) {
+                        (CyclerField::Mesh { shown, .. }, CyclerAction::Mesh { shown: s, .. }) => {
+                            shown[i].get_or_insert(*s);
+                        }
+                        (CyclerField::Key { values, .. }, CyclerAction::ShapeKey { value, .. }) => {
+                            values[i] = value.clamp(0.0, 1.0);
+                        }
+                        (
+                            CyclerField::Material { materials, .. },
+                            CyclerAction::Material { material, .. },
+                        ) => {
+                            materials[i].get_or_insert_with(|| material.clone());
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        fields
+    }
+
+    /// A shape key's default value (task 075): the weight it has when the avatar loads, 0 when not set. `mesh` is
+    /// the model's mesh (a clone's source).
+    pub fn key_default(&self, mesh: &str, key: &str) -> f32 {
+        self.shape_keys
+            .iter()
+            .find(|s| s.mesh == mesh && s.key == key)
+            .map_or(0.0, |s| s.default_value)
     }
 }
 

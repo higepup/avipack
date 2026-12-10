@@ -239,6 +239,45 @@ impl Tree {
         &self.slots[slot.0].fields
     }
 
+    /// Sets the value (`Data`) of the component member or list element with ID `id`, written before (a renderer's
+    /// blendshape weight that a toggle starts on). False when no such member is in the tree.
+    pub fn set_value(&mut self, id: &str, v: impl Into<Value>) -> bool {
+        fn find<'a>(doc: &'a mut Doc, id: &str) -> Option<&'a mut Doc> {
+            if doc
+                .get("ID")
+                .is_some_and(|x| matches!(x, Value::String(s) if s == id))
+            {
+                return Some(doc);
+            }
+            for (_, v) in &mut doc.0 {
+                let found = match v {
+                    Value::Document(d) => find(d, id),
+                    Value::Array(items) => items.iter_mut().find_map(|x| match x {
+                        Value::Document(d) => find(d, id),
+                        _ => None,
+                    }),
+                    _ => None,
+                };
+                if found.is_some() {
+                    return found;
+                }
+            }
+            None
+        }
+        let v = v.into();
+        for s in &mut self.slots {
+            for c in &mut s.components {
+                if let Some(d) = find(&mut c.data, id)
+                    && let Some((_, data)) = d.0.iter_mut().find(|(k, _)| k == "Data")
+                {
+                    *data = v;
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     pub fn set_transform(
         &mut self,
         slot: SlotId,

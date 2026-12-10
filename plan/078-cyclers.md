@@ -1,5 +1,5 @@
 # 078 cyclers: one menu item that steps through sets of actions
-status: todo
+status: done
 depends: 023, 057, 075
 
 ## goal
@@ -10,8 +10,9 @@ glove and claw shape keys to its own mix of values. It replaces stacking several
 Resonite can't do (one driver per field, `warn-resonite-driven-twice`).
 
 ## scope
-- in: config (`cyclers` in `avatar.json`, schema): label, menu path, options (name + actions), start option,
-  saved, per-platform flags like toggles; JSON left out when empty so older files load unchanged
+- in: config (schema): a toggle with `options` (name + actions) and `startOption` is a cycler, keeping the
+  toggle's label, menu path, saved and per-platform flags; left out of the JSON when empty so older files load
+  unchanged (decided while building, instead of a separate `cyclers` list: doc/config.md, cyclers)
 - in: what an option doesn't set: a shape key that another option of the same cycler sets takes the key's default
   value (task 075); a mesh takes its start state; a material slot keeps its own material
 - in: Resonite writer: a `ValueField<int>` (the option index, start option) with `ButtonValueShift<int>` (Delta 1,
@@ -26,13 +27,15 @@ Resonite can't do (one driver per field, `warn-resonite-driven-twice`).
 - in: variants: actions on removed meshes are left out, on replaced meshes act on the clone (as toggles); an option
   with nothing left keeps its place so the indices stay the same; a cycler with nothing left at all is not built
 - in: excluded for a platform: only the start option's values are baked in (as a left-out toggle)
-- in: UI: the toggles tree gets cyclers as their own entry kind (create, rename, delete, drag in the menu tree like
-  toggles); the editor lists the options (add, rename, reorder, delete, pick the start option) and each option's
-  actions in the same action editor toggles use; the Resonite / Unity results list them
-- in: extend the Resonite reference package (021's script) with the types not in it yet (`ButtonValueShift<int>`,
-  `ValueMultiplexer<float>`, `ValueMultiplexer<bool>`, `ValueMultiplexer<string>` or whatever drives the label) and
-  check their members over ResoniteLink before writing them
-- out: converting existing toggles into a cycler (by hand for now); a cycler stepping backwards; icons per option
+- in: UI: the toggles tree shows cyclers with their own icon (created with "Add cycler"; rename, delete, drag,
+  copy like toggles); the editor lists the options (add, rename, reorder, delete, pick the start option) and each
+  option's actions in an action row like the toggles'; the Resonite / Unity results list them
+- in: check the members of the types not in the reference package (`ButtonValueShift<int>`,
+  `ValueMultiplexer<float>`, `ValueMultiplexer<bool>`, `ValueMultiplexer<string>`) over ResoniteLink before writing
+  them (done 2026-12-10, doc/resonite_package.md, types outside the reference); adding them to the reference
+  package itself needs a new hand export and is left for later
+- out: converting existing toggles into a cycler (by hand for now); a cycler stepping backwards; icons per option;
+  a start option per variant
 
 ## done when
 - core unit tests: a three-option cycler writes the index field, the button and one multiplexer per field with the
