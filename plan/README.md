@@ -85,6 +85,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 075 | [shape keys: a default value](075-shape-key-default-value.md) | rules | 014, 023 |
 | 076 | [PhysBones: one Resonite dynamic bone chain per child](076-resonite-multi-chain.md) | resonite | 023, 034 |
 | 077 | [PhysBones: Del deletes the selected chain, right-click menu](077-physbones-delete-menu.md) | ui | 025, 069 |
+| 078 | [cyclers: one menu item that steps through sets of actions](078-cyclers.md) | rules | 023, 057, 075 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

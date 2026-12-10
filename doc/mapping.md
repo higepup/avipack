@@ -179,6 +179,20 @@ Built (task 023): `ValueField<float>` (start value) + `ButtonValueShift<float>` 
 outside (0, 1] is 0.1; Min 0, Max 1, WrapAround, MaxIsExclusive false) on the item slot, and a `ValueCopy<float>`
 from it to the shape key's `DynamicBlendShapeDriver` value, as in the reference.
 
+## cyclers
+Planned (task 078, decided 2026-12-10). A cycler is one menu entry with named options, each a set of actions (shape
+key values, mesh on/off, material swaps). It is the answer to several toggles wanting the same shape key: Resonite
+allows one driver per field, so the toggles writer keeps the first and warns (`warn-resonite-driven-twice`); a cycler
+drives each field once, from one index, with a value per option.
+- an option that doesn't set something another option of the cycler sets: a shape key takes its default value
+  (doc/config.md, shape keys, task 075), a mesh its start state, a material slot its own material
+- Resonite: the option index is a `ValueField<int>` stepped by `ButtonValueShift<int>` (wrap around) on the item;
+  every driven field gets a multiplexer from that index (`ValueMultiplexer<T>` for key values and `Active`,
+  `AssetMultiplexer<Material>` for a slot); the label shows the current option. A cycler claims its fields like a
+  toggle, so the driven-twice rule holds between cyclers, toggles and sliders
+- Unity (VRChat has no cycling button): a submenu named after the cycler with one VRCFury toggle per option sharing
+  one exclusive tag; the start option is on by default and is the exclusive off state
+
 ## materials
 One material per slot in both platforms. The Resonite shader is chosen by the user, per material or for all.
 
