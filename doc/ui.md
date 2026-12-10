@@ -149,6 +149,16 @@ built and where it differs from the mockups is under "built" at the end of this 
   copies editor: the data model stays (Base Decimated = the mesh's `decimation`, Base Off = `excludedMeshes`, a variant's
   Decimated = a mesh copy with decimation that the variant shows instead of the original, Removed = `removed`); the
   editor creates and names the copies itself
+- **Hidden** (task 082): Base `[ Full | Decimated | Hidden | Off ]`, a variant `[ Unchanged | Decimated | Hidden |
+  Removed ]`. Hidden keeps the mesh in the avatar (full, not decimated) and starts it hidden: asked for to set the
+  toggles' start states from the meshes table (Full / Decimated = on, Hidden = off). No field of its own: it is the
+  start state of every plain toggle with a mesh action on the mesh (the Base: `defaultOn`; a variant:
+  `toggleDefaults`, an override equal to the Base's dropped), so the Toggles page shows the same. A mesh starts
+  hidden when toggles act on it and all of them hide it at start. Full, Unchanged and Decimated start it shown;
+  Removed and Off leave the start states alone. A mesh no toggle acts on gets one when set Hidden: labelled after
+  the mesh (made unique), showing it while on, top level, saved, both platforms; it stays when the mesh is shown
+  again. A toggle that acts on several meshes changes for all of them. Cyclers are not touched (their start option
+  is set on the Toggles page). A variant whose Base has the mesh Hidden shows it Hidden until set Unchanged
 - "Start over" moves to the project menu (top left) as "Reset avatar setup…": puts every setting back to what the app
   guessed from the files
 - PhysBones: each chain shows where its root bone sits (the path down from the hips, its parent highlighted; "under

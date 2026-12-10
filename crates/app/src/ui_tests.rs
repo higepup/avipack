@@ -4248,9 +4248,10 @@ fn an_off_mesh_hides_its_setup_and_keeps_it() {
     read_inputs(&mut h);
     assert_eq!(saved_config(&h), expected);
 
-    // Body on again: everything shows as it was
+    // Body on again: everything shows as it was. Its toggles start off, so it was Hidden (task 082; Full would
+    // start them on)
     setup(&mut h, "Meshes & variants");
-    choose(&mut h, "Full", 0);
+    choose(&mut h, "Hidden", 0);
     assert_eq!(saved_config(&h), before);
     setup(&mut h, "Shape keys");
     assert!(h.query_by_label("Body (3)").is_some());
@@ -4481,4 +4482,34 @@ fn texture_sizes_edit_one_row_and_many() {
             .count(),
         3
     );
+}
+
+/// Task 082: Hidden on Meshes & variants keeps the mesh in the avatar and starts its toggle off, in the Base or a
+/// variant; a mesh without a toggle gets one.
+#[test]
+fn hidden_meshes_start_their_toggle_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    setup(&mut h, "Meshes & variants");
+    h.run_steps(2);
+    let toggles = saved_config(&h).toggles.len();
+    choose(&mut h, "Hidden", 1); // Hair
+    let cfg = saved_config(&h);
+    assert_eq!(cfg.toggles.len(), toggles + 1);
+    let t = cfg.toggles.last().unwrap();
+    assert_eq!(t.label, "Hair");
+    assert!(!t.default_on);
+    assert!(cfg.excluded_meshes.is_empty());
+    // a variant shows the hair: an override on
+    click(&mut h, "Add variant");
+    choose(&mut h, "Unchanged", 1);
+    let cfg = saved_config(&h);
+    assert!(cfg.variants[0].toggle_defaults["Hair"]);
+    // and hides the body
+    choose(&mut h, "Hidden", 0);
+    let cfg = saved_config(&h);
+    let body = cfg.toggles.iter().find(|t| t.label == "Body").unwrap();
+    assert!(body.default_on);
+    assert!(!cfg.variants[0].toggle_defaults["Body"]);
 }

@@ -1,10 +1,13 @@
 //! Meshes & variants in one part (doc/ui.md, design): Base first, then the variants. The data model stays as it is
 //! (doc/config.md, variants), the editor maps onto it:
-//! - Base: each mesh is Full, Decimated (the mesh's own `decimation`) or Off (`excludedMeshes`: not part of the
-//!   avatar at all)
+//! - Base: each mesh is Full, Decimated (the mesh's own `decimation`), Hidden (in the avatar, starting off) or Off
+//!   (`excludedMeshes`: not part of the avatar at all)
 //! - a variant: each mesh is Unchanged, Decimated (the variant removes the mesh and keeps a decimated mesh copy of it,
-//!   which is shown in its place) or Removed (`removed`). The editor makes, names and removes those copies itself:
-//!   every other variant removes a copy it doesn't use, and a copy no variant uses any more is deleted
+//!   which is shown in its place), Hidden or Removed (`removed`). The editor makes, names and removes those copies
+//!   itself: every other variant removes a copy it doesn't use, and a copy no variant uses any more is deleted
+//! - Hidden (task 082) is the start state of the toggles that show or hide the mesh ([`starts_hidden`],
+//!   [`set_starts_hidden`]): the Base's `defaultOn`, a variant's `toggleDefaults`. Full, Unchanged and Decimated start
+//!   it shown
 //!
 //! Plus each variant's name, platforms and toggle start states.
 //!
@@ -14,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use avipack_core::config::{
-    AvatarConfig, Decimation, ListOrder, MeshClone, Platform, ToggleAction, Variant,
+    AvatarConfig, Decimation, ListOrder, MeshClone, Platform, Toggle, ToggleAction, Variant,
 };
 use eframe::egui::{self, RichText};
 
@@ -37,6 +40,7 @@ const START_RATIO: f32 = 0.5;
 pub enum BaseMode {
     Full,
     Decimated,
+    Hidden,
     Off,
 }
 
@@ -45,27 +49,121 @@ pub enum BaseMode {
 pub enum VariantMode {
     Unchanged,
     Decimated,
+    Hidden,
     Removed,
 }
 
-const BASE_MODES: [(BaseMode, &str); 3] = [
+const BASE_MODES: [(BaseMode, &str); 4] = [
     (BaseMode::Full, "mesh-full"),
     (BaseMode::Decimated, "mesh-decimated"),
+    (BaseMode::Hidden, "mesh-hidden"),
     (BaseMode::Off, "mesh-off"),
 ];
 
-const VARIANT_MODES: [(VariantMode, &str); 3] = [
+const VARIANT_MODES: [(VariantMode, &str); 4] = [
     (VariantMode::Unchanged, "mesh-unchanged"),
     (VariantMode::Decimated, "mesh-decimated"),
+    (VariantMode::Hidden, "mesh-hidden"),
     (VariantMode::Removed, "mesh-removed"),
 ];
 
 // ---------------------------------------------------------------- mapping onto the config
 
+/// The plain toggles (not cyclers) with a mesh action on `mesh`: their index and whether the action shows the mesh
+/// while the toggle is on.
+fn mesh_toggles(config: &AvatarConfig, mesh: &str) -> Vec<(usize, bool)> {
+    config
+        .toggles
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| !t.is_cycler())
+        .filter_map(|(i, t)| {
+            t.actions.iter().find_map(|a| match a {
+                ToggleAction::Mesh { mesh: m, on } if m == mesh => Some((i, *on)),
+                _ => None,
+            })
+        })
+        .collect()
+}
+
+/// Toggle `i`'s start state in the Base (`variant` none) or a variant (its override, else the Base's).
+fn toggle_start(config: &AvatarConfig, i: usize, variant: Option<usize>) -> bool {
+    let t = &config.toggles[i];
+    variant
+        .and_then(|v| config.variants[v].toggle_defaults.get(&t.label))
+        .copied()
+        .unwrap_or(t.default_on)
+}
+
+/// Whether `mesh` starts hidden in the Base (`variant` none) or a variant (task 082): toggles show or hide it, and
+/// every one of them hides it in its start state.
+pub fn starts_hidden(config: &AvatarConfig, mesh: &str, variant: Option<usize>) -> bool {
+    let toggles = mesh_toggles(config, mesh);
+    !toggles.is_empty()
+        && toggles
+            .iter()
+            .all(|&(i, on)| toggle_start(config, i, variant) != on)
+}
+
+/// Sets the start states of the toggles that show or hide `mesh` so it starts hidden or shown, in the Base
+/// (`defaultOn`) or a variant (`toggleDefaults`; an override equal to the Base's start state is dropped). A mesh no
+/// toggle acts on gets one when it is to start hidden: named after the mesh, showing it while on, on in the Base.
+pub fn set_starts_hidden(
+    config: &mut AvatarConfig,
+    mesh: &str,
+    variant: Option<usize>,
+    hidden: bool,
+) {
+    let mut toggles = mesh_toggles(config, mesh);
+    if toggles.is_empty() {
+        if !hidden {
+            return;
+        }
+        let label = unique_name(mesh, |n| config.toggles.iter().any(|t| t.label == n));
+        config.toggles.push(Toggle {
+            label,
+            menu: String::new(),
+            default_on: true,
+            exclusive_group: String::new(),
+            saved: true,
+            unity: true,
+            resonite: true,
+            actions: vec![ToggleAction::Mesh {
+                mesh: mesh.to_owned(),
+                on: true,
+            }],
+            options: Vec::new(),
+            start_option: 0,
+        });
+        toggles.push((config.toggles.len() - 1, true));
+    }
+    for (i, on) in toggles {
+        let start = on != hidden;
+        match variant {
+            None => config.toggles[i].default_on = start,
+            Some(v) => {
+                let (label, base) = (
+                    config.toggles[i].label.clone(),
+                    config.toggles[i].default_on,
+                );
+                let overrides = &mut config.variants[v].toggle_defaults;
+                if start == base {
+                    overrides.remove(&label);
+                } else {
+                    overrides.insert(label, start);
+                }
+            }
+        }
+    }
+}
+
 /// The Base mode of a mesh and its share of triangles kept.
 pub fn base_mode(config: &AvatarConfig, mesh: &str) -> (BaseMode, f32) {
     if config.excluded_meshes.iter().any(|m| m == mesh) {
         (BaseMode::Off, 1.0)
+    } else if starts_hidden(config, mesh, None) {
+        let ratio = config.decimation.get(mesh).map_or(1.0, |d| d.ratio);
+        (BaseMode::Hidden, ratio)
     } else if let Some(d) = config.decimation.get(mesh) {
         (BaseMode::Decimated, d.ratio)
     } else {
@@ -78,6 +176,7 @@ pub fn set_base_mode(config: &mut AvatarConfig, mesh: &str, mode: BaseMode) {
         BaseMode::Full => {
             config.excluded_meshes.retain(|m| m != mesh);
             config.decimation.remove(mesh);
+            set_starts_hidden(config, mesh, None, false);
         }
         BaseMode::Decimated => {
             config.excluded_meshes.retain(|m| m != mesh);
@@ -85,6 +184,12 @@ pub fn set_base_mode(config: &mut AvatarConfig, mesh: &str, mode: BaseMode) {
                 .decimation
                 .entry(mesh.to_owned())
                 .or_insert(Decimation { ratio: START_RATIO });
+            set_starts_hidden(config, mesh, None, false);
+        }
+        BaseMode::Hidden => {
+            config.excluded_meshes.retain(|m| m != mesh);
+            config.decimation.remove(mesh);
+            set_starts_hidden(config, mesh, None, true);
         }
         BaseMode::Off => {
             if !config.excluded_meshes.iter().any(|m| m == mesh) {
@@ -107,7 +212,11 @@ fn stand_in<'a>(config: &'a AvatarConfig, variant: &Variant, mesh: &str) -> Opti
 pub fn variant_mode(config: &AvatarConfig, index: usize, mesh: &str) -> (VariantMode, f32) {
     let v = &config.variants[index];
     if v.keeps(mesh) {
-        (VariantMode::Unchanged, 1.0)
+        if starts_hidden(config, mesh, Some(index)) {
+            (VariantMode::Hidden, 1.0)
+        } else {
+            (VariantMode::Unchanged, 1.0)
+        }
     } else if let Some(k) = stand_in(config, v, mesh) {
         (
             VariantMode::Decimated,
@@ -126,15 +235,18 @@ pub fn set_variant_mode(config: &mut AvatarConfig, index: usize, mesh: &str, mod
         .map(|k| k.name.clone())
         .collect();
     match mode {
-        VariantMode::Unchanged | VariantMode::Removed => {
+        VariantMode::Unchanged | VariantMode::Hidden | VariantMode::Removed => {
             let v = &mut config.variants[index];
-            if mode == VariantMode::Unchanged {
+            if mode != VariantMode::Removed {
                 v.removed.remove(mesh);
             } else {
                 v.removed.insert(mesh.to_owned());
             }
             // No copy stands in for it any more.
             v.removed.extend(copies);
+            if mode != VariantMode::Removed {
+                set_starts_hidden(config, mesh, Some(index), mode == VariantMode::Hidden);
+            }
         }
         VariantMode::Decimated => {
             config.variants[index].removed.insert(mesh.to_owned());
@@ -160,6 +272,7 @@ pub fn set_variant_mode(config: &mut AvatarConfig, index: usize, mesh: &str, mod
                     }
                 }
             }
+            set_starts_hidden(config, mesh, Some(index), false);
         }
     }
     remove_unused_copies(config);
@@ -842,7 +955,7 @@ fn variant_ui(
                             }
                             // A copy is made from the undecimated mesh.
                             let after = match mode {
-                                VariantMode::Unchanged => Some(tris),
+                                VariantMode::Unchanged | VariantMode::Hidden => Some(tris),
                                 VariantMode::Decimated => Some(kept(mesh.triangles, ratio)),
                                 VariantMode::Removed => None,
                             };
@@ -985,6 +1098,75 @@ mod tests {
         assert_eq!(base_mode(&c, "Body").0, BaseMode::Off);
         set_base_mode(&mut c, "Body", BaseMode::Full);
         assert!(c.excluded_meshes.is_empty() && c.decimation.is_empty());
+    }
+
+    /// Task 082: Hidden is the start state of the mesh's toggles; a mesh without one gets one.
+    #[test]
+    fn hidden_in_the_base_sets_the_toggles_start_state() {
+        let mut c = config();
+        // no toggle yet: Hidden makes one, named after the mesh, starting off
+        set_base_mode(&mut c, "Body", BaseMode::Hidden);
+        assert_eq!(c.toggles.len(), 1);
+        let t = &c.toggles[0];
+        assert_eq!(t.label, "Body");
+        assert!(!t.default_on);
+        assert_eq!(
+            t.actions,
+            [ToggleAction::Mesh {
+                mesh: "Body".into(),
+                on: true
+            }]
+        );
+        assert_eq!(base_mode(&c, "Body"), (BaseMode::Hidden, 1.0));
+        // Full starts it shown again; the toggle stays
+        set_base_mode(&mut c, "Body", BaseMode::Full);
+        assert!(c.toggles[0].default_on);
+        assert_eq!(base_mode(&c, "Body").0, BaseMode::Full);
+        // Hidden drops the decimation, Decimated starts it shown
+        set_base_mode(&mut c, "Body", BaseMode::Decimated);
+        set_base_mode(&mut c, "Body", BaseMode::Hidden);
+        assert!(c.decimation.is_empty() && !c.toggles[0].default_on);
+        set_base_mode(&mut c, "Body", BaseMode::Decimated);
+        assert!(c.toggles[0].default_on);
+        // a toggle that shows the mesh while off: Hidden starts it on
+        c.toggles[0].actions = vec![ToggleAction::Mesh {
+            mesh: "Body".into(),
+            on: false,
+        }];
+        c.toggles[0].default_on = false;
+        assert_eq!(base_mode(&c, "Body").0, BaseMode::Decimated);
+        set_base_mode(&mut c, "Body", BaseMode::Hidden);
+        assert!(c.toggles[0].default_on);
+        assert_eq!(c.toggles.len(), 1);
+        // no toggle needed to show a mesh
+        set_base_mode(&mut c, "Hair", BaseMode::Full);
+        assert_eq!(c.toggles.len(), 1);
+    }
+
+    #[test]
+    fn hidden_in_a_variant_is_its_toggle_override() {
+        let mut c = config();
+        set_variant_mode(&mut c, 0, "Body", VariantMode::Hidden);
+        // the new toggle is on in the Base, off in this variant
+        assert!(c.toggles[0].default_on);
+        assert!(!c.variants[0].toggle_defaults["Body"]);
+        assert_eq!(variant_mode(&c, 0, "Body").0, VariantMode::Hidden);
+        assert_eq!(variant_mode(&c, 1, "Body").0, VariantMode::Unchanged);
+        assert_eq!(base_mode(&c, "Body").0, BaseMode::Full);
+        // Unchanged drops the override, as it equals the Base
+        set_variant_mode(&mut c, 0, "Body", VariantMode::Unchanged);
+        assert!(c.variants[0].toggle_defaults.is_empty());
+        // hidden in the Base: the variant shows it Hidden until it is set Unchanged (an override on) or Decimated
+        set_base_mode(&mut c, "Body", BaseMode::Hidden);
+        assert_eq!(variant_mode(&c, 1, "Body").0, VariantMode::Hidden);
+        set_variant_mode(&mut c, 1, "Body", VariantMode::Unchanged);
+        assert!(c.variants[1].toggle_defaults["Body"]);
+        set_variant_mode(&mut c, 0, "Body", VariantMode::Decimated);
+        assert!(c.variants[0].toggle_defaults["Body"]);
+        assert_eq!(variant_mode(&c, 0, "Body").0, VariantMode::Decimated);
+        // Removed leaves the start states alone
+        set_variant_mode(&mut c, 1, "Body", VariantMode::Removed);
+        assert!(c.variants[1].toggle_defaults["Body"]);
     }
 
     #[test]

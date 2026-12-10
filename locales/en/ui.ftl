@@ -172,6 +172,7 @@ variant-base = Base
 variant-base-hint = The avatar itself. Every variant starts from it.
 mesh-full = Full
 mesh-decimated = Decimated
+mesh-hidden = Hidden
 mesh-off = Off
 mesh-unchanged = Unchanged
 mesh-removed = Removed
