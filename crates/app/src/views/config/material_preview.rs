@@ -69,14 +69,9 @@ impl Preview {
                     if self.look != Look::Texture {
                         None
                     } else if self.whole {
-                        wire_view::textures_note(
-                            ui,
-                            c.i18n,
-                            c.thumbs,
-                            bases.values().map(String::as_str),
-                        )
+                        wire_view::textures_note(ui, c.i18n, c.thumbs, bases.values())
                     } else {
-                        texture_note(ui, c, bases.get(material).map(String::as_str))
+                        texture_note(ui, c, bases.get(material))
                     }
                 });
                 self.body(ui, c, material, bases, size)
@@ -197,7 +192,7 @@ pub(super) fn surface<'a>(
     let texture = bases
         .get(&wire.name)
         .filter(|_| textured)
-        .and_then(|path| wire_view::texture(ui, c.thumbs, path));
+        .and_then(|base| wire_view::texture(ui, c.thumbs, base));
     SurfaceLayer {
         surface: &wire.surface,
         texture,
@@ -230,14 +225,15 @@ pub(super) fn read_again(ui: &mut egui::Ui, c: &Ctx) -> bool {
 }
 
 /// A note beside the switch in texture mode: no base colour texture, still loading, or unreadable.
-fn texture_note(ui: &egui::Ui, c: &Ctx, base_color: Option<&str>) -> Option<String> {
-    let Some(path) = base_color else {
+fn texture_note(
+    ui: &egui::Ui,
+    c: &Ctx,
+    base_color: Option<&wire_view::BaseColor>,
+) -> Option<String> {
+    let Some(base) = base_color else {
         return Some(c.tr("config-preview-no-texture"));
     };
-    match c
-        .thumbs
-        .get(ui.ctx(), path.as_ref(), wire_view::TEXTURE_EDGE)
-    {
+    match c.thumbs.get(ui.ctx(), base.path.as_ref(), base.edge) {
         Thumb::Ready(_) => None,
         Thumb::Loading => Some(c.tr("config-preview-texture-loading")),
         Thumb::Failed(e) => Some(c.tr_args("config-preview-texture-failed", &[("detail", e)])),

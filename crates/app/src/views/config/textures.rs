@@ -1,7 +1,7 @@
 //! Texture assignment per material and the texture output settings (doc/config.md; doc/ui.md, design: textures).
 //! Per material: its textures as thumbnails, Automatic (with what was matched, in plain words), Chosen (a texture set
-//! and / or single maps by role) or None. Then the files no material uses, the VRChat max size (for all and per
-//! file) and the Advanced section. Textures, sets and materials also have right-click menus ([`super::texture_menu`]);
+//! and / or single maps by role) or None. Then the files no material uses, the size and format of the textures in
+//! use ([`super::texture_sizes`], task 080) and the Advanced section. Textures, sets and materials also have right-click menus ([`super::texture_menu`]);
 //! the controls here and those menus write through the same functions ([`choose_mode`], [`use_set`], [`use_map`]).
 
 use std::collections::BTreeMap;
@@ -22,12 +22,7 @@ use super::{Ctx, choice_dropdown, seg_choice};
 use crate::inputs::TEXTURE_EXTENSIONS;
 use crate::theme::Palette;
 use crate::views::wire_view;
-use crate::widgets::{self, Dropdown, MenuEntry, Section, SegItem};
-
-/// Unity's texture max sizes.
-const UNITY_SIZES: [u32; 10] = [32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384];
-/// The sizes offered as joined buttons.
-const COMMON_SIZES: [u32; 4] = [512, 1024, 2048, 4096];
+use crate::widgets::{self, Dropdown, MenuEntry, Section};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Mode {
@@ -244,30 +239,19 @@ pub(crate) fn lists(c: &Ctx, used: Vec<MaterialAssignment>) -> Lists {
 }
 
 /// View-local state: the assignment with the user's choices (made again when they change), the materials whose
-/// single maps are open, the file name typed for a per-file size.
+/// single maps are open, the size / format table.
 #[derive(Default)]
 pub struct State {
     cache: Option<(u64, TextureConfig, Vec<MaterialAssignment>)>,
     single_maps: std::collections::HashSet<String>,
-    new_size_name: Option<String>,
+    sizes: super::texture_sizes::State,
     /// The Unused files box is open (task 073; closed by default, its thumbnails are only drawn while open).
     unused_open: bool,
     /// The material picked for the preview (task 049); none = the first.
     selected: Option<String>,
     preview: material_preview::Preview,
-}
-
-/// The base colour texture each material uses now (task 051, the textured preview; task 053, the whole avatar).
-fn base_colors(lists: &Lists) -> material_preview::BaseColors {
-    lists
-        .used
-        .iter()
-        .filter_map(|a| {
-            a.maps
-                .get(&TextureRole::BaseColor)
-                .map(|path| (a.material.clone(), path.clone()))
-        })
-        .collect()
+    /// The base colours for the textured preview, at the size they are written at.
+    bases: crate::views::wire_view::BaseColorCache,
 }
 
 impl State {
@@ -297,6 +281,7 @@ impl State {
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         let used = self.assignments(c, &config.textures).to_vec();
         let lists = lists(c, used);
+        let bases = self.bases.get(c.revision, c.derived, Some(config));
 
         // The material the preview shows: the one picked in the table, else the first.
         let shown = self
@@ -315,7 +300,7 @@ impl State {
             |s, ui, under| s.content(ui, c, config, &lists, shown, under),
             |s, ui, outer| {
                 let shown = shown.expect("a column only with a material");
-                s.preview.ui(ui, c, shown, &base_colors(&lists), outer);
+                s.preview.ui(ui, c, shown, &bases, outer);
             },
         );
     }
@@ -353,7 +338,8 @@ impl State {
                 c.hidden_note(ui, c.material_names().len() - lists.materials.len());
                 if let Some(shown) = shown.filter(|_| preview_under) {
                     let size = material_preview::under_table_size(ui, c);
-                    self.preview.ui(ui, c, shown, &base_colors(lists), size);
+                    let bases = self.bases.get(c.revision, c.derived, Some(config));
+                    self.preview.ui(ui, c, shown, &bases, size);
                 }
             });
         // Settings of materials the model no longer has are kept, not listed (task 073): a material that comes back
@@ -361,17 +347,10 @@ impl State {
         let picked = unused_ui(ui, c, config, lists, &mut self.unused_open);
         self.picked(picked);
         c.gap(ui);
-        let out_cell = std::cell::RefCell::new(&mut *config);
-        if c.unity() {
-            widgets::columns2(
-                ui,
-                false,
-                |ui| self.output_ui(ui, c, &mut out_cell.borrow_mut()),
-                |ui| advanced_ui(ui, c, &mut out_cell.borrow_mut()),
-            );
-        } else {
-            advanced_ui(ui, c, &mut out_cell.borrow_mut());
-        }
+        // The size and format of the textures in use (task 080), for every target.
+        self.sizes.ui(ui, c, config);
+        c.gap(ui);
+        advanced_ui(ui, c, config);
     }
 
     fn material_row(
@@ -524,78 +503,6 @@ impl State {
             }
             ui.end_row();
         }
-    }
-    fn output_ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
-        let out = &mut config.textures.output;
-        Section::untitled().show(ui, |ui| {
-            widgets::heading(ui, c.tr("platform-unity"));
-            egui::Grid::new("output")
-                .spacing(c.metrics.grid_spacing)
-                .show(ui, |ui| {
-                    c.label(ui, "config-unity-max-size")
-                        .on_hover_text(c.tr("config-unity-max-size-hint"));
-                    size_choice(ui, c, "all", &mut out.unity_max_size);
-                    ui.end_row();
-                    c.label(ui, "config-unity-max-size-per-texture");
-                    ui.vertical(|ui| {
-                        let mut remove = None;
-                        for (name, size) in out.unity_max_size_per_texture.iter_mut() {
-                            ui.horizontal(|ui| {
-                                ui.label(name);
-                                size_dropdown(ui, c, name, size);
-                                if widgets::close_button(ui, &c.tr("config-remove")).clicked() {
-                                    remove = Some(name.clone());
-                                }
-                            });
-                        }
-                        if let Some(n) = remove {
-                            out.unity_max_size_per_texture.remove(&n);
-                        }
-                        let mut done = false;
-                        match &mut self.new_size_name {
-                            None => {
-                                if widgets::link(ui, true, c.tr("config-texture-size-add"))
-                                    .clicked()
-                                {
-                                    done = true;
-                                }
-                            }
-                            Some(name) => {
-                                ui.horizontal(|ui| {
-                                    let l = c.label(ui, "config-texture-file-name");
-                                    let r = widgets::text_field(
-                                        ui,
-                                        name,
-                                        "Body_BaseColor",
-                                        160.0,
-                                        false,
-                                    )
-                                    .labelled_by(l.id);
-                                    let n = name.trim().to_owned();
-                                    let ok = !n.is_empty()
-                                        && !out.unity_max_size_per_texture.contains_key(&n);
-                                    let enter = r.lost_focus()
-                                        && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                                    if widgets::button_enabled(ui, ok, c.tr("config-add")).clicked()
-                                        || (enter && ok)
-                                    {
-                                        out.unity_max_size_per_texture
-                                            .insert(n, out.unity_max_size);
-                                        done = true;
-                                    }
-                                });
-                            }
-                        }
-                        if done {
-                            self.new_size_name = match self.new_size_name {
-                                None => Some(String::new()),
-                                Some(_) => None,
-                            };
-                        }
-                    });
-                    ui.end_row();
-                });
-        });
     }
 }
 
@@ -844,31 +751,6 @@ fn unused_ui(
 }
 
 /// The max size for all textures: the common sizes as joined buttons, the others in a dropdown.
-fn size_choice(ui: &mut egui::Ui, c: &Ctx, id: &str, size: &mut u32) {
-    ui.horizontal(|ui| {
-        let items: Vec<SegItem<u32>> = COMMON_SIZES
-            .iter()
-            .map(|s| SegItem::new(*s, s.to_string()))
-            .collect();
-        widgets::seg(ui, size, &items);
-        // Every size Unity has, also the uncommon ones.
-        size_dropdown(ui, c, id, size);
-    });
-}
-
-fn size_dropdown(ui: &mut egui::Ui, c: &Ctx, id: &str, size: &mut u32) {
-    let entries: Vec<MenuEntry<u32>> = UNITY_SIZES
-        .iter()
-        .map(|s| MenuEntry::item(*s, c.tr_args("config-size", &[("size", s.to_string())])))
-        .collect();
-    Dropdown::new(
-        ("size", id),
-        c.tr_args("config-size", &[("size", size.to_string())]),
-    )
-    .width(100.0)
-    .show(ui, size, &entries);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

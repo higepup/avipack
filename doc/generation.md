@@ -321,9 +321,10 @@ Code: `avipack_core::textures::repack` (`plan`, `run`; pixel rules in `repack/pi
   channels are never converted. EXR values are clamped to 0-1; ingest already warns (`warn-texture-values-clipped`)
 - bit depth: the deepest source of the file, at most 16 (EXR / float -> 16), at least 8; 8-bit sources stay 8-bit
   and come out bit-exact. Constant channels (Poiyomi's B / A, a default smoothness) don't count
-- size: the largest source of the file; a smaller source packed with it is scaled up (bilinear, info
-  `warn-repack-resized`). Nothing else is resized: Unity's max size is the importer's (017), Resonite gets the full
-  size
+- size: the largest source of the file, scaled down to the file's max size (task 080, doc/config.md, textures: the
+  longer side at most that, aspect kept, never enlarged; `textures::size::fit`) for every target; a smaller source
+  packed with it is scaled up to that size (bilinear, info `warn-repack-resized`, only when a source is really
+  enlarged). Unity also imports the file at its max size (017)
 - a source that can't be read is left out of its file (`warn-repack-unreadable`); a file with no readable source is
   not written and its slots stay empty. A file that can't be written stops the run (`RepackError::Write`)
 - Resonite normal maps: OpenGL (Y+, green up) like Unity. Resonite renders with Unity's shaders (Xiexe is a Unity
@@ -354,10 +355,12 @@ Quest variant (task 032, below).
   renderers list them), texture memory. Everything else in VRChat's table (lights, particles, cloth, contacts,
   constraints, audio, raycasts, ...) is 0 in the app's output. Bounds are not estimated (they never block an avatar)
 - texture memory: the files of the Poiyomi slots of the materials on the prefab's renderers (a slot a left-out toggle
-  swaps at start counts the swapped material), each file once, as Unity imports it (`.meta`, 017): the largest source
-  map's size, each side to the nearest power of two (`nPOTScale` ToNearest), scaled to the max size, full mip chain,
+  swaps at start counts the swapped material), each file once, as Unity imports it (`.meta`, 017): the size it is
+  written at (the largest source map's, scaled down to the file's max size), each side to the nearest power of two
+  (`nPOTScale` ToNearest), scaled to the max size, full mip chain; by the file's format (task 080): compressed is
   DXT5 (16 bytes per 4 x 4 block) for normal maps and base colour with alpha used, DXT1 (8 bytes) for the rest (an
-  alpha that is 1 everywhere, as in Poiyomi's packed map, is dropped). Plus `POIYOMI_DEFAULT_TEXTURE_BYTES`
+  alpha that is 1 everywhere, as in Poiyomi's packed map, is dropped), high quality BC7 (16 bytes a block),
+  uncompressed 4 bytes a pixel (RGBA 32 bit; an estimate, not checked against the SDK). Plus `POIYOMI_DEFAULT_TEXTURE_BYTES`
   (5 046 864 bytes, ~4.8 MB): Poiyomi Toon 10.0.31's default textures (text glyphs 1024 x 1024 RGBA32, LUTs, ramps,
   distortion maps), on every Poiyomi material and counted once; measured, so re-measure with a new Poiyomi version
 - marked as estimates (`≈` in the UI): texture memory, PhysBone transforms and collision checks (rules that matched
@@ -372,7 +375,8 @@ Quest variant (task 032, below).
 - **Quest variants** (task 032): the same stats, ranked against the page's "Mobile Limits" (`Stat::mobile_limits`,
   same page and date; `Estimate::mobile`). The UI labels it "Rank (Quest)". Texture memory: the files of the slots
   the Quest materials take over (base colour, normal, metallic, emission, occlusion; unity_formats.md, Quest
-  materials), each once, as Android imports them: the Android max size (`questMaxSize`, never above the PC max size),
+  materials), each once, as Android imports them: the size the file is written at, the Android max size
+  (`questMaxSize`, never above the file's max size),
   ASTC 6x6 (16 bytes per 6 x 6 block, alpha or not), full mip chain; no Poiyomi default textures (Toon Standard's
   shadow ramp, 256 x 32, is not counted). Above Poor on a PhysBone stat VRChat removes every PhysBone on mobile
   (`Stat::mobile_hard_limit`). Not checked against the SDK's mobile numbers yet (`performance_check.py` runs the PC

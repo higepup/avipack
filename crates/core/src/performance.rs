@@ -9,10 +9,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::config::TextureFormat;
 use crate::config::{AvatarConfig, Platform, Variant};
 use crate::derived::{DerivedData, Mesh, TextureImage, TextureRole};
 use crate::textures::repack::{FileJob, Layout, Plan, Shader};
-use crate::unity::meta::{android_max_size, unity_max_size};
+use crate::textures::size;
+use crate::unity::meta::android_max_size;
 
 /// One performance rank, best first (`Ord`: a worse rank is greater).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -468,10 +470,12 @@ fn texture_memory(
             .iter()
             .filter(|f| files.contains(f.file_name.as_str()))
             .map(|f| {
+                let output = &config.textures.output;
                 file_memory(
                     f,
                     &images,
-                    unity_max_size(&config.textures.output, &f.file_name),
+                    size::max_size(output, &f.file_name),
+                    size::format(output, &f.file_name),
                 )
             })
             .sum::<u64>()
@@ -503,8 +507,9 @@ fn quest_texture_memory(
         .iter()
         .filter(|f| files.contains(f.file_name.as_str()))
         .map(|f| {
+            let max = size::max_size(&config.textures.output, &f.file_name);
             let (w, h) = file_size(f, &images);
-            let max = unity_max_size(&config.textures.output, &f.file_name);
+            let (w, h) = size::fit(w, h, max);
             let max = android_max_size(&config.textures.output, max);
             astc_bytes(w, h, max, 6)
         })
@@ -512,7 +517,7 @@ fn quest_texture_memory(
 }
 
 /// The largest source's size of a file.
-fn file_size(file: &FileJob, images: &BTreeMap<&str, &TextureImage>) -> (u32, u32) {
+pub(crate) fn file_size(file: &FileJob, images: &BTreeMap<&str, &TextureImage>) -> (u32, u32) {
     let sources: Vec<&TextureImage> = file
         .sources
         .values()
@@ -552,7 +557,7 @@ fn scaled(width: u32, height: u32, max_size: u32) -> (u32, u32) {
     (w, h)
 }
 
-fn images_by_path(derived: &DerivedData) -> BTreeMap<&str, &TextureImage> {
+pub(crate) fn images_by_path(derived: &DerivedData) -> BTreeMap<&str, &TextureImage> {
     let mut out = BTreeMap::new();
     for s in &derived.texture_sets {
         for m in &s.maps {
@@ -565,13 +570,26 @@ fn images_by_path(derived: &DerivedData) -> BTreeMap<&str, &TextureImage> {
     out
 }
 
-/// GPU memory of one written file as Unity imports it (doc/generation.md, performance rank): the largest source's
-/// size, each side to the nearest power of two (`nPOTScale: ToNearest`), scaled down to the max size, full mip
-/// chain, compressed with 4 x 4 blocks of 8 bytes (DXT1: no alpha) or 16 bytes (DXT5: alpha used, normal maps).
-fn file_memory(file: &FileJob, images: &BTreeMap<&str, &TextureImage>, max_size: u32) -> u64 {
+/// GPU memory of one written file as Unity imports it (doc/generation.md, performance rank): the size it is written
+/// at (the largest source's, scaled down to the max size, `textures::size::fit`), each side to the nearest power
+/// of two (`nPOTScale: ToNearest`), scaled down to the max size, full mip chain. Compressed: 4 x 4 blocks of 8
+/// bytes (DXT1: no alpha) or 16 bytes (DXT5: alpha used, normal maps); high quality: BC7, 16 bytes a block;
+/// uncompressed: RGBA 32 bit, 4 bytes a pixel.
+pub(crate) fn file_memory(
+    file: &FileJob,
+    images: &BTreeMap<&str, &TextureImage>,
+    max_size: u32,
+    format: TextureFormat,
+) -> u64 {
     let (w, h) = file_size(file, images);
     if w == 0 || h == 0 {
         return 0;
+    }
+    let (w, h) = size::fit(w, h, max_size);
+    match format {
+        TextureFormat::Compressed => {}
+        TextureFormat::HighQuality => return compressed_bytes(w, h, max_size, 16),
+        TextureFormat::Uncompressed => return uncompressed_bytes(w, h, max_size, 4),
     }
     let alpha = match file.layout {
         Layout::Normal => true,
@@ -593,6 +611,21 @@ fn file_memory(file: &FileJob, images: &BTreeMap<&str, &TextureImage>, max_size:
         | Layout::ShadowRampMask => false,
     };
     compressed_bytes(w, h, max_size, if alpha { 16 } else { 8 })
+}
+
+/// Bytes of an uncompressed texture (`pixel_bytes` a pixel) with every mip level, after Unity's power-of-two and
+/// max-size scaling.
+pub fn uncompressed_bytes(width: u32, height: u32, max_size: u32, pixel_bytes: u64) -> u64 {
+    let (mut w, mut h) = scaled(width, height, max_size);
+    let mut total = 0;
+    loop {
+        total += u64::from(w) * u64::from(h) * pixel_bytes;
+        if w == 1 && h == 1 {
+            return total;
+        }
+        w = (w / 2).max(1);
+        h = (h / 2).max(1);
+    }
 }
 
 /// Unity's `ToNearest` power of two.

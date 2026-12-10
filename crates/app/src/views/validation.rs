@@ -297,6 +297,12 @@ fn variant_box(
                             let stat = |s: Stat| stat_value(e.get(s));
                             row(ui, "validation-triangles", stat(Stat::Triangles).into());
                             row(ui, "validation-materials", stat(Stat::MaterialSlots).into());
+                            // the textures' sizes and formats as set on the Textures page (task 080)
+                            row(
+                                ui,
+                                "validation-texture-memory",
+                                stat(Stat::TextureMemory).into(),
+                            );
                             row(
                                 ui,
                                 "validation-physbones",

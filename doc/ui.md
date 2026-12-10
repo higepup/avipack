@@ -21,7 +21,7 @@ the last one that is on can't be turned off (and the Base's "Made for" in Meshes
 fills it from the default rules (keeping the targets). Unity off: the Unity project input is hidden but kept (not
 read, its `inputs.json` record unchanged, so it comes back when Unity is turned on; switching Unity with a Unity
 project given marks the inputs as changed), a Unity project dropped meanwhile is refused; the editors hide UV tile
-discard, saved parameters and the Unity max sizes (visemes and eyelids stay: Resonite uses them too, task 040).
+discard and saved parameters (visemes and eyelids stay: Resonite uses them too, task 040).
 Resonite off: no Resonite entry in the setup list, no slider step, no face tracking purpose (a key that has it keeps
 it), no plane-collider note. Per toggle / slider a "Made for"
 VRChat | Resonite switch with one part per target (greyed out where the user sets up that platform's toggles) and a
@@ -29,7 +29,7 @@ note where it is left out; variants offer only the targets that are on and mark 
 for them. Validation and the result views (026) follow the same rule (`OpenProject::targets`)
 - show the config that the user can edit
 - the meshes picked for export, with a checkbox per mesh to exclude it
-- texture output: unity max size (default 2048), per texture or for all
+- texture output: max size (default 2048) and format, per texture or for all (task 080, Texture size / format)
 - per slider: the step size used for the resonite cycling value (default 0.1 over 0-1, see mapping.md)
 - Resonite: buttons per context menu (`resonite.menuPageSize`, default 8, a slider 3-16 in the Resonite part; the back button counts, see mapping.md)
 
@@ -149,6 +149,16 @@ built and where it differs from the mockups is under "built" at the end of this 
   copies editor: the data model stays (Base Decimated = the mesh's `decimation`, Base Off = `excludedMeshes`, a variant's
   Decimated = a mesh copy with decimation that the variant shows instead of the original, Removed = `removed`); the
   editor creates and names the copies itself
+- **Hidden** (task 082): Base `[ Full | Decimated | Hidden | Off ]`, a variant `[ Unchanged | Decimated | Hidden |
+  Removed ]`. Hidden keeps the mesh in the avatar (full, not decimated) and starts it hidden: asked for to set the
+  toggles' start states from the meshes table (Full / Decimated = on, Hidden = off). No field of its own: it is the
+  start state of every plain toggle with a mesh action on the mesh (the Base: `defaultOn`; a variant:
+  `toggleDefaults`, an override equal to the Base's dropped), so the Toggles page shows the same. A mesh starts
+  hidden when toggles act on it and all of them hide it at start. Full, Unchanged and Decimated start it shown;
+  Removed and Off leave the start states alone. A mesh no toggle acts on gets one when set Hidden: labelled after
+  the mesh (made unique), showing it while on, top level, saved, both platforms; it stays when the mesh is shown
+  again. A toggle that acts on several meshes changes for all of them. Cyclers are not touched (their start option
+  is set on the Toggles page). A variant whose Base has the mesh Hidden shows it Hidden until set Unchanged
 - "Start over" moves to the project menu (top left) as "Reset avatar setup…": puts every setting back to what the app
   guessed from the files
 - PhysBones: each chain shows where its root bone sits (the path down from the hips, its parent highlighted; "under
@@ -245,7 +255,29 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - **textures**: a material's "Chosen" starts from the set that was found; "Single maps (n)…" opens its maps editor in
   the table. Unused files are the loose texture files no material uses (with "Use for…" when their role is known),
   in a box that opens with its `▸` (task 073).
-  VRChat max size: 512 / 1024 / 2048 / 4096 as joined choices plus a dropdown with every Unity size
+  VRChat max size: 512 / 1024 / 2048 / 4096 as joined choices plus a dropdown with every Unity size (moved into
+  Texture size / format by task 080, below)
+
+### built (task 080): Texture size / format
+- a section of the Textures page under the unused files (`views/config/texture_sizes.rs`), for every target (it was
+  "Max size" for Unity only): "Max size for all" (512 / 1024 / 2048 / 4096 joined, a dropdown with every size) and
+  "Format for all" (Compressed / High quality / Uncompressed; High quality only when VRChat is a target), then a table
+  of the textures the avatar uses: the files the repacking writes (`textures::size::used`, the same plan the output
+  and the estimate use), not the input files, so a packed map is one row and a texture used by several materials is
+  one row. A texture only materials of Off meshes use is not listed (the hidden-entries note counts it)
+- per row: a small thumbnail of its first source, a checkbox with the file name, the materials using it, the source
+  size, the max size (a dropdown: "For all (2048 px)" then every size), the size it is written at (accent colour when
+  it is scaled down), the format (dropdown: "For all (Compressed)" then the formats) and, with VRChat a target, its
+  memory in VRChat (PC) as the performance rank counts it ("≈0.17 MB"). "For all" removes the row's own value
+- mass edit: "Select all" and the row checkboxes select rows; with a selection, "n selected:", "Set the size…" and
+  "Set the format…" (the same entries, applied to every selected row at once, "For all" resets them) and "Clear the
+  selection". The selection is the view's (by file name), not saved; rows that disappear leave it
+- under the table "3 textures · ≈0.67 MB in VRChat (PC)": the rows' memory, without Poiyomi's own textures (they
+  are in Validation's number). Validation's VRChat box shows the texture memory on its own row ("Texture memory"),
+  so the effect of an edit is seen there too
+- the previews (material, whole avatar, Meshes & variants, Inputs placement) load a base colour no larger than its
+  file's max size (Unity's file when both targets have one; at most 1024 as before), so a texture set to 256 px
+  looks as blurry as it will
 
 ### built (task 042): textures by right-click
 - **right-click menus** (`views/config/texture_menu.rs`): a texture is assigned by right-clicking it. Targets: a

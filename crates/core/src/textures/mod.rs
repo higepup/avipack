@@ -14,6 +14,7 @@ mod names;
 mod pixels;
 mod psd;
 pub mod repack;
+pub mod size;
 
 pub use ingest::{Ingest, ingest};
 pub use names::{NameInfo, parse_name};

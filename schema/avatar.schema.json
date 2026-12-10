@@ -98,9 +98,11 @@
       "default": {
         "assignments": {},
         "output": {
+          "format": "compressed",
+          "formatPerTexture": {},
+          "maxSize": 2048,
+          "maxSizePerTexture": {},
           "questMaxSize": 1024,
-          "unityMaxSize": 2048,
-          "unityMaxSizePerTexture": {},
           "writeLooseFiles": false
         }
       }
@@ -1194,35 +1196,63 @@
           "description": "Output settings.",
           "$ref": "#/$defs/TextureOutput",
           "default": {
+            "format": "compressed",
+            "formatPerTexture": {},
+            "maxSize": 2048,
+            "maxSizePerTexture": {},
             "questMaxSize": 1024,
-            "unityMaxSize": 2048,
-            "unityMaxSizePerTexture": {},
             "writeLooseFiles": false
           }
         }
       },
       "additionalProperties": false
     },
+    "TextureFormat": {
+      "description": "How a texture is stored on the GPU (task 080). Android (Quest variants) always gets ASTC 6x6.",
+      "oneOf": [
+        {
+          "description": "Block compressed: Unity \"Normal quality\" (DXT1, DXT5 with alpha), Resonite's default compression.",
+          "type": "string",
+          "const": "compressed"
+        },
+        {
+          "description": "Unity \"High quality\" (BC7, twice the memory of DXT1); Resonite has no such choice and compresses as usual.",
+          "type": "string",
+          "const": "highQuality"
+        },
+        {
+          "description": "Not compressed: Unity \"None\" (RGBA 32 bit, 4 bytes a pixel), Resonite `Uncompressed`.",
+          "type": "string",
+          "const": "uncompressed"
+        }
+      ]
+    },
     "TextureOutput": {
-      "description": "Texture output settings.",
+      "description": "Texture output settings. The size and format of each written texture (an output file of the repacking, by its\nfile name): its own value when it has one, else the value for all ([`crate::textures::size`]).",
       "type": "object",
       "properties": {
-        "questMaxSize": {
-          "description": "Unity import max size of every texture when the project is built for Android (Quest variants): the\ntextures' Android override, written only when a Quest variant is built.",
-          "type": "integer",
-          "format": "uint32",
-          "default": 1024,
-          "minimum": 0
+        "format": {
+          "description": "Format of every texture on the GPU.",
+          "$ref": "#/$defs/TextureFormat",
+          "default": "compressed"
         },
-        "unityMaxSize": {
-          "description": "Unity import max size for every texture, in pixels.",
+        "formatPerTexture": {
+          "description": "Per-texture formats: output file name -> format.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextureFormat"
+          },
+          "default": {}
+        },
+        "maxSize": {
+          "description": "Max size of every texture, in pixels (its longer side; a larger texture is scaled down when it is written,\nfor every target, and Unity imports it at this max size). Read from `unityMaxSize` too (before task 080).",
           "type": "integer",
           "format": "uint32",
           "default": 2048,
           "minimum": 0
         },
-        "unityMaxSizePerTexture": {
-          "description": "Per-texture overrides: output file name -> Unity max size.",
+        "maxSizePerTexture": {
+          "description": "Per-texture max sizes: output file name -> max size. Read from `unityMaxSizePerTexture` too.",
           "type": "object",
           "additionalProperties": {
             "type": "integer",
@@ -1230,6 +1260,13 @@
             "minimum": 0
           },
           "default": {}
+        },
+        "questMaxSize": {
+          "description": "Unity import max size of every texture when the project is built for Android (Quest variants): the\ntextures' Android override, written only when a Quest variant is built.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 1024,
+          "minimum": 0
         },
         "writeLooseFiles": {
           "description": "Also write the loose PNG textures (and FBX) to the output folder.",

@@ -433,6 +433,48 @@ fn bit_depth_exr_and_sizes() {
     assert!(!codes(&r).contains(&codes::RESIZED));
 }
 
+/// Task 080: a file larger than its max size is written at that size (every target), its own size before the size
+/// for all; scaling down is not a "scaled up" warning.
+#[test]
+fn files_are_scaled_down_to_their_max_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let big = |w: u32, h: u32| {
+        DynamicImage::ImageRgb8(ImageBuffer::from_fn(w, h, |x, y| {
+            Rgb([(x % 256) as u8, (y % 256) as u8, 7])
+        }))
+    };
+    let files = vec![
+        ("Body_BaseColor.png", big(256, 128)),
+        ("Body_Normal.png", big(128, 128)),
+        ("Body_Emission.png", big(64, 64)),
+    ];
+    let d = setup(dir.path(), &files, &[("Body", false)]);
+    let mut c = config(true, true, ResoniteShader::PbsMetallic);
+    c.textures.output.max_size = 64;
+    c.textures
+        .output
+        .max_size_per_texture
+        .insert("Body_BaseColor.png".into(), 32);
+    let p = plan(&d, &c);
+    let job = p
+        .files
+        .iter()
+        .find(|f| f.file_name == "Body_BaseColor.png")
+        .unwrap();
+    assert_eq!(job.max_size, 32);
+    let r = repack(dir.path(), &d, &c);
+    for platform in [Platform::Unity, Platform::Resonite] {
+        let (f, img) = slot(&r, "Body", platform, Slot::BaseColor);
+        assert_eq!((f.width, f.height), (32, 16));
+        assert_eq!((img.width(), img.height()), (32, 16));
+        let (f, _) = slot(&r, "Body", platform, Slot::Normal);
+        assert_eq!((f.width, f.height), (64, 64));
+        let (f, _) = slot(&r, "Body", platform, Slot::Emission);
+        assert_eq!((f.width, f.height), (64, 64));
+    }
+    assert!(!codes(&r).contains(&codes::RESIZED), "{:?}", codes(&r));
+}
+
 #[test]
 fn smaller_maps_are_scaled_up() {
     let dir = tempfile::tempdir().unwrap();
@@ -552,6 +594,7 @@ fn unreadable_sources_cancel_and_stale_files() {
             layout: Layout::BaseColor,
             sources: BTreeMap::from([(TextureRole::BaseColor, missing)]),
             material: "Body".into(),
+            max_size: 2048,
         }],
         materials: vec![MaterialTextures {
             material: "Body".into(),

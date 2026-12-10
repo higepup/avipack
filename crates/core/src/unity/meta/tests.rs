@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use serde_yaml::Value;
 
 use super::*;
-use crate::config::TextureOutput;
+use crate::config::{TextureFormat, TextureOutput};
 use crate::derived::{Armature, Bone, ModelData, ModelKind, Severity, TextureRole, Warning};
 use crate::unity::{AvatarPackage, Meta, read_package};
 
@@ -452,6 +452,7 @@ fn texture_metas() {
             kind: TextureKind::Color,
             max_size: 2048,
             alpha_is_transparency: true,
+            format: TextureFormat::Compressed,
             android_max_size: None,
         }
     );
@@ -518,8 +519,7 @@ fn android_override_for_quest() {
     assert_eq!(a["crunchedCompression"], 0);
     assert!(ti["spriteSheet"].is_mapping());
     // never above the texture's own max size; rounded down to a Unity size
-    out.unity_max_size_per_texture
-        .insert("small.png".into(), 256);
+    out.max_size_per_texture.insert("small.png".into(), 256);
     let small = TextureImport::new(TextureRole::Mask, "small.png", &out, false).with_android(&out);
     assert_eq!(small.android_max_size, Some(256));
     out.quest_max_size = 700;
@@ -530,18 +530,11 @@ fn android_override_for_quest() {
 
 #[test]
 fn max_sizes() {
-    let mut out = TextureOutput::default();
-    assert_eq!(unity_max_size(&out, "a.png"), 2048);
-    out.unity_max_size = 1000;
-    out.unity_max_size_per_texture
-        .insert("big.png".into(), 4096);
-    out.unity_max_size_per_texture.insert("tiny.png".into(), 1);
-    out.unity_max_size_per_texture
-        .insert("huge.png".into(), 100_000);
-    assert_eq!(unity_max_size(&out, "a.png"), 512);
-    assert_eq!(unity_max_size(&out, "big.png"), 4096);
-    assert_eq!(unity_max_size(&out, "tiny.png"), 32);
-    assert_eq!(unity_max_size(&out, "huge.png"), 16384);
+    let mut out = TextureOutput {
+        max_size: 1000,
+        ..Default::default()
+    };
+    out.max_size_per_texture.insert("big.png".into(), 4096);
     let t = TextureImport::new(TextureRole::Mask, "big.png", &out, false);
     let y = yaml(&texture_meta(&t));
     assert_eq!(y["TextureImporter"]["maxTextureSize"], 4096);
@@ -549,6 +542,30 @@ fn max_sizes() {
         y["TextureImporter"]["platformSettings"][0]["maxTextureSize"],
         4096
     );
+    assert_eq!(
+        y["TextureImporter"]["platformSettings"][0]["textureCompression"],
+        1
+    );
+}
+
+#[test]
+fn formats_set_the_compression() {
+    let mut out = TextureOutput {
+        format: TextureFormat::HighQuality,
+        ..Default::default()
+    };
+    out.format_per_texture
+        .insert("raw.png".into(), TextureFormat::Uncompressed);
+    let compression = |file: &str| {
+        let t = TextureImport::new(TextureRole::BaseColor, file, &out, false).with_android(&out);
+        let y = yaml(&texture_meta(&t));
+        let p = &y["TextureImporter"]["platformSettings"];
+        // Android stays ASTC 6x6, normal quality
+        assert_eq!(p[1]["textureCompression"], 1);
+        p[0]["textureCompression"].as_u64().unwrap()
+    };
+    assert_eq!(compression("a.png"), 2);
+    assert_eq!(compression("raw.png"), 0);
 }
 
 #[test]
