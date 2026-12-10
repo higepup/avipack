@@ -7,7 +7,8 @@
 //!   layout from the same source maps is one file, shared by every material and shader that needs it
 //! - [`run`]: writes the files (PNG) into a folder of the project cache, in parallel, cancellable between files
 //!
-//! Input files are only read. Pixel rules (normal flip, roughness, bit depth, EXR, sizes) are in `pixels.rs`.
+//! Input files are only read. Pixel rules (normal flip, roughness, bit depth, EXR, sizes) are in `pixels.rs`; a
+//! file is written no larger than its max size ([`super::size`]).
 
 mod pixels;
 
@@ -313,6 +314,9 @@ pub struct FileJob {
     pub sources: BTreeMap<TextureRole, String>,
     /// The first material that uses it (warnings name it).
     pub material: String,
+    /// Longer side at most this many pixels: a larger file is scaled down when it is written
+    /// ([`super::size::max_size`], task 080).
+    pub max_size: u32,
 }
 
 /// The textures of one material for one shader.
@@ -418,6 +422,7 @@ pub fn plan(derived: &DerivedData, config: &AvatarConfig) -> Plan {
                     .or_insert_with(|| {
                         let name = unique_name(&a.material, layout, &mut taken);
                         out.files.push(FileJob {
+                            max_size: super::size::max_size(&config.textures.output, &name),
                             file_name: name.clone(),
                             layout,
                             sources,

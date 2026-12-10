@@ -127,15 +127,20 @@ impl<'a> RepackMaterials<'a> {
             Some(f) => match std::fs::read(&f.path) {
                 Ok(png) => {
                     let name = file.strip_suffix(".png").unwrap_or(file);
-                    Some(b.texture(
+                    let format = crate::textures::size::format(&self.config.textures.output, file);
+                    Some(b.texture_with(
                         name,
                         png,
-                        if f.layout.srgb() {
-                            ColorProfile::Srgb
-                        } else {
-                            ColorProfile::Linear
+                        &TextureOptions {
+                            profile: if f.layout.srgb() {
+                                ColorProfile::Srgb
+                            } else {
+                                ColorProfile::Linear
+                            },
+                            normal_map: f.layout == Layout::Normal,
+                            clamp: false,
+                            uncompressed: format.resonite_uncompressed(),
                         },
-                        f.layout == Layout::Normal,
                     ))
                 }
                 Err(e) => {

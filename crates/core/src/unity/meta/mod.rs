@@ -21,7 +21,7 @@ pub use model::{MODEL_AVATAR_FILE_ID, MODEL_PREFAB_FILE_ID, ModelImport, Rig, mo
 pub use skeleton::{SkeletonBone, rest_pose};
 pub use texture::{
     ANDROID_FORMAT_ASTC_6X6, TextureImport, TextureKind, android_max_size, menu_icon_meta,
-    texture_meta, unity_max_size,
+    texture_meta,
 };
 
 /// A YAML scalar for a name the user controls (bone names): plain when that reads back as the same string,

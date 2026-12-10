@@ -14,9 +14,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use avipack_core::config::{
-    AvatarConfig, Decimation, ListOrder, MeshClone, Platform, TextureConfig, ToggleAction, Variant,
+    AvatarConfig, Decimation, ListOrder, MeshClone, Platform, ToggleAction, Variant,
 };
-use avipack_core::derived::TextureRole;
 use eframe::egui::{self, RichText};
 
 use super::material_preview::{self, BaseColors};
@@ -406,7 +405,7 @@ pub struct State {
     picked: Option<String>,
     preview: mesh_preview::Preview,
     /// The base colour textures for the textured preview, made again when the derived data or the choices change.
-    bases: Option<(u64, TextureConfig, BaseColors)>,
+    bases: crate::views::wire_view::BaseColorCache,
 }
 
 impl State {
@@ -416,25 +415,8 @@ impl State {
     }
 
     /// The base colour texture each material uses now (as the Textures page shows them).
-    fn bases(&mut self, c: &Ctx, config: &TextureConfig) -> BaseColors {
-        let fresh = self
-            .bases
-            .as_ref()
-            .is_some_and(|(r, t, _)| *r == c.revision && t == config);
-        if !fresh {
-            let bases = c
-                .derived
-                .map(|d| avipack_core::textures::assign::assign(d, config).assignments)
-                .unwrap_or_default()
-                .into_iter()
-                .filter_map(|a| {
-                    let path = a.maps.get(&TextureRole::BaseColor)?.clone();
-                    Some((a.material, path))
-                })
-                .collect();
-            self.bases = Some((c.revision, config.clone(), bases));
-        }
-        self.bases.as_ref().expect("filled above").2.clone()
+    fn bases(&mut self, c: &Ctx, config: &AvatarConfig) -> std::sync::Arc<BaseColors> {
+        self.bases.get(c.revision, c.derived, Some(config))
     }
 
     /// The mesh the preview shows: the one picked, else the first.
@@ -471,7 +453,7 @@ impl State {
             |s, ui, outer| {
                 let shown = shown.as_deref().expect("a column only with a mesh");
                 let config = config_cell.borrow();
-                let bases = s.bases(c, &config.textures);
+                let bases = s.bases(c, &config);
                 preview_ui(
                     &mut s.preview,
                     ui,
@@ -500,7 +482,7 @@ impl State {
         let mut pick = None;
         let mut add = false;
         let mut move_down = None;
-        let bases = preview_under.then(|| self.bases(c, &config.textures));
+        let bases = preview_under.then(|| self.bases(c, config));
         let selected = self.selected;
         let mut table = MeshTable {
             shown,

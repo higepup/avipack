@@ -120,7 +120,7 @@ fn run() -> Result<(), Error> {
     print_warnings("derive", &derived.warnings);
     let mut output = TextureOutput::default();
     output
-        .unity_max_size_per_texture
+        .max_size_per_texture
         .insert("Body_Mask.png".into(), 512);
     let mut config = AvatarConfig {
         name: avatar.to_owned(),

@@ -1,7 +1,8 @@
 //! TextureImporter settings of the output textures (doc/config.md, textures).
 
-use crate::config::TextureOutput;
+use crate::config::{TextureFormat, TextureOutput};
 use crate::derived::TextureRole;
+use crate::textures::size;
 use crate::unity::Meta;
 
 /// How Unity reads a texture's pixels.
@@ -40,11 +41,13 @@ impl TextureKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextureImport {
     pub kind: TextureKind,
-    /// Max size in pixels, one of Unity's sizes (see [`unity_max_size`]).
+    /// Max size in pixels, one of Unity's sizes (see [`size::max_size`]).
     pub max_size: u32,
     /// The alpha channel is transparency (a base colour map whose alpha is used): Unity then fills the colour of
     /// transparent pixels from their neighbours, so mipmaps don't get dark edges.
     pub alpha_is_transparency: bool,
+    /// Compression on every platform but Android (task 080).
+    pub format: TextureFormat,
     /// Max size on Android (Quest variants, doc/app_control.md, import settings): an Android platform override
     /// with this size and ASTC 6x6; none = no override (Unity's defaults, the same as every platform).
     pub android_max_size: Option<u32>,
@@ -62,14 +65,15 @@ impl TextureImport {
         let kind = TextureKind::for_role(role);
         Self {
             kind,
-            max_size: unity_max_size(output, file_name),
+            max_size: size::max_size(output, file_name),
             alpha_is_transparency: kind == TextureKind::Color && alpha_used,
+            format: size::format(output, file_name),
             android_max_size: None,
         }
     }
 
     /// With the Android override of a project that builds Quest variants: the smaller of the max size and the
-    /// config's `questMaxSize` (a Unity size, see [`unity_max_size`]).
+    /// config's `questMaxSize` (a Unity size, see [`size::round`]).
     pub fn with_android(mut self, output: &TextureOutput) -> Self {
         self.android_max_size = Some(android_max_size(output, self.max_size));
         self
@@ -84,6 +88,7 @@ pub fn menu_icon_meta(config: &crate::config::AvatarConfig) -> Meta {
         kind: TextureKind::Color,
         max_size: crate::menu::ICON_MAX_SIZE,
         alpha_is_transparency: true,
+        format: TextureFormat::Compressed,
         android_max_size: None,
     };
     if config.builds_quest() {
@@ -97,30 +102,14 @@ pub const ANDROID_FORMAT_ASTC_6X6: i32 = 50;
 
 /// Max size of a texture on Android: `questMaxSize` rounded down to a Unity size, never above `max_size`.
 pub fn android_max_size(output: &TextureOutput, max_size: u32) -> u32 {
-    let size = output.quest_max_size.clamp(MIN_SIZE, MAX_SIZE);
-    (1 << (31 - size.leading_zeros())).min(max_size)
-}
-
-/// Smallest and largest max size Unity offers.
-const MIN_SIZE: u32 = 32;
-const MAX_SIZE: u32 = 16384;
-
-/// Unity max size of a texture from the config: the per-texture value if there is one, else the value for all
-/// (2048 by default). Unity only offers powers of two from 32 to 16384; other values go down to the next one.
-pub fn unity_max_size(output: &TextureOutput, file_name: &str) -> u32 {
-    let size = output
-        .unity_max_size_per_texture
-        .get(file_name)
-        .copied()
-        .unwrap_or(output.unity_max_size);
-    let size = size.clamp(MIN_SIZE, MAX_SIZE);
-    1 << (31 - size.leading_zeros())
+    size::round(output.quest_max_size).min(max_size)
 }
 
 /// The `.meta` importer settings of a texture.
 ///
-/// Mipmaps on with streaming (the VRChat SDK asks for streaming mipmaps on avatar textures), compression "Normal
-/// quality" with Unity's automatic format per platform, no crunch, not readable, wrap repeat, bilinear filter.
+/// Mipmaps on with streaming (the VRChat SDK asks for streaming mipmaps on avatar textures), compression from
+/// [`TextureImport::format`] ("Normal quality" by default, "High quality" or none) with Unity's automatic format
+/// per platform, no crunch, not readable, wrap repeat, bilinear filter.
 /// With [`TextureImport::android_max_size`] an Android override follows the default platform: that size, ASTC 6x6
 /// (VRChat's usual choice for Quest; Unity's automatic format would depend on the project's Android settings).
 pub fn texture_meta(t: &TextureImport) -> Meta {
@@ -128,6 +117,7 @@ pub fn texture_meta(t: &TextureImport) -> Meta {
     let texture_type = u8::from(t.kind == TextureKind::Normal);
     let alpha_transparency = u8::from(t.alpha_is_transparency);
     let max = t.max_size;
+    let compression = t.format.unity_compression();
     let android = t.android_max_size.map_or(String::new(), |size| {
         format!(
             "  - serializedVersion: 3
@@ -219,7 +209,7 @@ pub fn texture_meta(t: &TextureImport) -> Meta {
     maxTextureSize: {max}
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 1
+    textureCompression: {compression}
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
