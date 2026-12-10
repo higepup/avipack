@@ -150,8 +150,13 @@ fn full_config() -> AvatarConfig {
                 },
             )]),
             output: TextureOutput {
-                unity_max_size: 1024,
-                unity_max_size_per_texture: BTreeMap::from([("Body_BaseMap.png".into(), 4096)]),
+                max_size: 1024,
+                max_size_per_texture: BTreeMap::from([("Body_BaseMap.png".into(), 4096)]),
+                format: TextureFormat::HighQuality,
+                format_per_texture: BTreeMap::from([(
+                    "Body_Normal.png".into(),
+                    TextureFormat::Uncompressed,
+                )]),
                 write_loose_files: true,
                 quest_max_size: 1024,
             },
@@ -354,7 +359,7 @@ fn derived_round_trip() {
 fn minimal_config_gets_defaults() {
     let config = AvatarConfig::from_json(r#"{"formatVersion": 1, "name": "A"}"#).unwrap();
     assert_eq!(config.name, "A");
-    assert_eq!(config.textures.output.unity_max_size, 2048);
+    assert_eq!(config.textures.output.max_size, 2048);
     assert_eq!(config.resonite.shader, ResoniteShader::XiexeToon);
     // Built for both, every toggle on both, nobody sets up toggles by hand.
     assert_eq!(config.targets, Targets::BOTH);
@@ -438,7 +443,8 @@ fn version_is_checked() {
 fn json_uses_camel_case_and_type_tags() {
     let json = full_config().to_json();
     assert!(json.contains(r#""formatVersion": 1"#));
-    assert!(json.contains(r#""unityMaxSize": 1024"#));
+    assert!(json.contains(r#""maxSize": 1024"#));
+    assert!(json.contains(r#""format": "highQuality""#));
     assert!(json.contains(r#""type": "viseme""#));
     assert!(json.contains(r#""viseme": "aa""#));
     assert!(json.contains(r#""eyelid": "blinkLeft""#));

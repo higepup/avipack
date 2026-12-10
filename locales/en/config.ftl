@@ -251,12 +251,40 @@ texture-mode-none = None
 match-unity = { $what } · as in the Unity project
 match-similar-name = { $what } · similar name, check this
 match-word-match = { $what } · only some words match, check this
-config-unity-max-size = Max size
-config-unity-max-size-hint = Largest size Unity imports the textures at. Smaller textures use less memory in VRChat.
-config-unity-max-size-per-texture = Per texture
-config-texture-file-name = Texture file name
-config-texture-size-add = Add a size for one file
 config-size = { $size } px
+config-texture-sizes = Texture size / format
+config-texture-sizes-hint = The textures the avatar uses, as they are written for VRChat and Resonite. Give all of them, or some of them, a smaller size or another format: the packages, the texture memory, Validation and the previews follow.
+config-max-size-all = Max size for all
+config-max-size-hint = The longer side of a texture is at most this many pixels: a larger one is scaled down when it is written, for every platform. Smaller textures use less memory.
+config-format-all = Format for all
+config-format-hint = Compressed is what VRChat and Resonite usually use. High quality (VRChat only) keeps more detail for twice the memory; uncompressed keeps every pixel for four to eight times the memory.
+texture-format-compressed = Compressed
+texture-format-high-quality = High quality
+texture-format-uncompressed = Uncompressed
+config-texture = Texture
+config-texture-used-by = Used by
+config-texture-source-size = Source
+config-texture-max-size = Max size
+config-texture-output-size = Written at
+config-texture-format = Format
+config-texture-memory = Memory
+config-texture-memory-hint = Memory the texture takes in VRChat (PC), as the performance rank counts it. An estimate.
+config-texture-for-all = For all ({ $value })
+config-texture-select-all = Select all
+config-texture-select-hint = Select textures to give them a size or format together.
+config-texture-selected = { $count ->
+    [one] 1 selected:
+   *[other] { $count } selected:
+}
+config-texture-set-size = Set the size…
+config-texture-set-format = Set the format…
+config-texture-clear-selection = Clear the selection
+config-texture-sizes-none = No textures are used yet.
+config-texture-count = { $count ->
+    [one] 1 texture
+   *[other] { $count } textures
+}
+config-texture-totals = { $count } · { $memory } in VRChat (PC)
 config-write-loose-files = Also write the model (FBX) and textures (PNG) as separate files
 config-write-loose-files-hint = Next to the packages, for setting things up by hand or using the files elsewhere. Most people don't need this.
 role-base-color = Base colour

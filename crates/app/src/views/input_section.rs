@@ -1,10 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use avipack_core::config::Platform;
-use avipack_core::config::TextureConfig;
-use avipack_core::derived::{AttachMode, DerivedData, TextureRole, TextureSetSource};
+use avipack_core::derived::{AttachMode, DerivedData, TextureSetSource};
 use avipack_core::model::additional;
-use avipack_core::textures::assign as texture_assign;
 use avipack_i18n::FluentArgs;
 use eframe::egui::{self, Align2, RichText, Sense, Vec2, vec2};
 
@@ -32,7 +30,7 @@ pub struct InputSection {
     placement: Placer,
     /// The base colour texture of each material, for the Texture look (task 054): made again when the derived
     /// data (revision) or the texture choices change.
-    bases: Option<(u64, Option<TextureConfig>, std::sync::Arc<BaseColors>)>,
+    bases: wire_view::BaseColorCache,
 }
 
 /// The placement preview's view and how it draws the models (task 054; kept while the app runs).
@@ -48,32 +46,11 @@ impl InputSection {
     /// derive.
     fn base_colors(&mut self, state: &AppState) -> std::sync::Arc<BaseColors> {
         let open = state.project.as_ref();
-        let config = open
-            .and_then(|o| o.config.as_ref())
-            .map(|c| c.textures.clone());
-        if let Some((revision, c, bases)) = &self.bases
-            && *revision == state.revision
-            && *c == config
-        {
-            return bases.clone();
-        }
-        let bases: BaseColors = open
-            .and_then(|o| o.derived.as_ref())
-            .map(|d| match &config {
-                Some(c) => texture_assign::assign(d, c).assignments,
-                None => d.assignments.clone(),
-            })
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|mut a| {
-                a.maps
-                    .remove(&TextureRole::BaseColor)
-                    .map(|path| (a.material, path))
-            })
-            .collect();
-        let bases = std::sync::Arc::new(bases);
-        self.bases = Some((state.revision, config, bases.clone()));
-        bases
+        self.bases.get(
+            state.revision,
+            open.and_then(|o| o.derived.as_ref()),
+            open.and_then(|o| o.config.as_ref()),
+        )
     }
 }
 
@@ -1034,12 +1011,9 @@ fn placement_box(
                     Some(b) if *look == Look::Texture && b.is_empty() => {
                         Some(state.i18n.tr("inputs-placement-no-textures"))
                     }
-                    Some(b) if *look == Look::Texture => wire_view::textures_note(
-                        ui,
-                        &state.i18n,
-                        thumbs,
-                        b.values().map(String::as_str),
-                    ),
+                    Some(b) if *look == Look::Texture => {
+                        wire_view::textures_note(ui, &state.i18n, thumbs, b.values())
+                    }
                     _ => None,
                 }
             });
@@ -1160,7 +1134,7 @@ fn faces<'a>(
         .map(|(name, surface)| {
             let texture = bases
                 .and_then(|b| b.get(name))
-                .and_then(|path| wire_view::texture(ui, thumbs, path));
+                .and_then(|base| wire_view::texture(ui, thumbs, base));
             SurfaceLayer {
                 surface,
                 texture,

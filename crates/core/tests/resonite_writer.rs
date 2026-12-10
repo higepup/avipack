@@ -9,7 +9,8 @@ use std::io::Cursor;
 use std::path::PathBuf;
 
 use avipack_core::config::{
-    AvatarConfig, MeshClone, ShapeKeyConfig, ShapeKeyPurpose, Slider, Targets, Variant,
+    AvatarConfig, MeshClone, ShapeKeyConfig, ShapeKeyPurpose, Slider, Targets, TextureFormat,
+    Variant,
 };
 use avipack_core::derived::DerivedData;
 use avipack_core::resonite::package::RecordInfo;
@@ -1114,6 +1115,38 @@ fn components_follow_the_reference_package() {
         doc.at("TypeVersions")
             .at("[FrooxEngine]FrooxEngine.XiexeToonMaterial"),
         &Bson::Int32(2)
+    );
+}
+
+/// A texture's format reaches its `StaticTexture2D` (task 080): uncompressed, or compressed as before.
+#[test]
+fn texture_format_reaches_resonite() {
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full_with(dir.path(), |c| {
+        c.textures.output.format = TextureFormat::HighQuality;
+        c.textures
+            .output
+            .format_per_texture
+            .insert("Skin_Normal.png".into(), TextureFormat::Uncompressed);
+    });
+    let pkg = &pkgs["Test Avatar.resonitepackage"];
+    let tree = Tree::of(pkg);
+    let tex = |name: &str| {
+        component(
+            &tree.slot(&format!("Test Avatar/Assets/Textures/{name}")),
+            &tree.types,
+            "StaticTexture2D",
+        )
+        .clone()
+    };
+    assert_eq!(
+        tex("Skin_Normal").at("Uncompressed").data(),
+        &Bson::Bool(true)
+    );
+    // high quality is Unity's: Resonite compresses as usual
+    assert_eq!(
+        tex("Skin_BaseColor").at("Uncompressed").data(),
+        &Bson::Bool(false)
     );
 }
 

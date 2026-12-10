@@ -9,8 +9,8 @@
 //! - smoothness: the smoothness map, else `1 - roughness`, else the alpha of a metallic/smoothness map, else 0.5;
 //!   metallic: the metallic map, else the red channel of a metallic/smoothness map, else 0
 //! - bit depth: the deepest source, capped at 16 (float -> 16), never below 8: 8-bit sources stay 8-bit
-//! - size: the largest source (by area); smaller sources of the same file are scaled up (bilinear), with an info
-//!   warning. Nothing else is resized (Unity's max size is the importer's job)
+//! - size: the largest source (by area), scaled down to the file's max size (longer side, aspect kept,
+//!   `textures::size::fit`); smaller sources of the same file are scaled up to it (bilinear), with an info warning
 //! - written as PNG through a temp file and a rename
 
 use std::collections::BTreeMap;
@@ -225,10 +225,12 @@ pub(super) fn render(job: &FileJob, dir: &Path) -> Result<Rendered, Failure> {
             warnings,
         });
     };
-    let (w, h) = (largest.image.width(), largest.image.height());
+    let (w, h) =
+        crate::textures::size::fit(largest.image.width(), largest.image.height(), job.max_size);
     let depth = sources.values().map(|s| s.depth).max().unwrap_or(8);
     for (role, s) in &sources {
-        if (s.image.width(), s.image.height()) != (w, h) {
+        // only a source that is scaled up (scaling down to the max size is what was asked for)
+        if s.image.width() < w || s.image.height() < h {
             warnings.push(warn(
                 Severity::Info,
                 codes::RESIZED,

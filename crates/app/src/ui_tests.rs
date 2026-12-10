@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use avipack_core::config::{
     AvatarConfig, ChainOrigin, Decimation, Eyelid, FaceExpression, FirstPerson, Platform,
-    ResoniteShader, ShapeKeyPurpose, Targets, TextureAssignment, ToggleAction, Viseme,
+    ResoniteShader, ShapeKeyPurpose, Targets, TextureAssignment, TextureFormat, ToggleAction,
+    Viseme,
 };
 use avipack_core::derived::TextureRole;
 use avipack_core::storage::{Folders, Storage};
@@ -542,7 +543,7 @@ fn config_editors_save_avatar_json() {
     snapshot(&mut h, "config-6-textures");
     let t = saved_config(&h).textures;
     assert!(t.assignments["Skin"].none);
-    assert_eq!(t.output.unity_max_size, 1024);
+    assert_eq!(t.output.max_size, 1024);
     assert!(t.output.write_loose_files);
 
     // Resonite: PBS Metallic for all, PBS Specular for Cloth (Hair's mesh is Off: its material is not listed).
@@ -1314,7 +1315,8 @@ fn a_resonite_only_project_hides_unity() {
     // What the rules say about the Avatar Descriptor (one viseme of 15).
     assert!(h.query_by_label_contains("of the 15 visemes").is_some());
     setup(&mut h, "Textures");
-    assert!(h.query_by_label("Max size").is_some());
+    assert!(h.query_by_label("Max size for all").is_some());
+    assert!(h.query_by_label("High quality").is_some());
 
     // VRChat off: saved, and the inputs count as changed (the Unity project is no longer read).
     checkbox_nth(&mut h, "VRChat", 0);
@@ -1325,7 +1327,9 @@ fn a_resonite_only_project_hides_unity() {
     assert!(h.query_by_label(unity_notice).is_none());
     assert!(h.query_by_label_contains("of the 15 visemes").is_some());
     assert!(h.query_all_by_label("Mesh: Body").count() >= 1); // the rest stays
-    assert!(h.query_by_label("Max size").is_none());
+    // the size is for every target (task 080); high quality is VRChat's only
+    assert!(h.query_by_label("Max size for all").is_some());
+    assert!(h.query_by_label("High quality").is_none());
     assert!(has_setup(&h, "Resonite"));
     // The last platform that is on stays on.
     assert!(
@@ -2587,6 +2591,14 @@ fn textures_project(dir: &Path) -> (Harness<'static, AvipackApp>, Vec<String>) {
     (h, paths)
 }
 
+/// A material's name in the Textures page's materials table (the first label with it: the size table's "Used by"
+/// names materials too).
+fn material_name<'a>(h: &'a Harness<'_, AvipackApp>, material: &'a str) -> egui_kittest::Node<'a> {
+    h.get_all(by().label(material).role(Role::Label))
+        .next()
+        .unwrap_or_else(|| panic!("no material {material}"))
+}
+
 /// A material's texture choice in the saved `avatar.json`.
 fn texture_choice(h: &Harness<'_, AvipackApp>, material: &str) -> Option<TextureAssignment> {
     saved_config(h).textures.assignments.get(material).cloned()
@@ -2659,7 +2671,7 @@ fn material_preview_fills_the_right_of_a_wide_page() {
     setup(&mut h, "Textures");
     h.run_steps(2);
     let view = h.get(by().label("Preview of Skin")).rect();
-    let table = h.get(by().label("Skin").role(Role::Label)).rect();
+    let table = material_name(&h, "Skin").rect();
     // a column on the right, beside the materials, about as tall as the page
     assert!(view.left() > table.right() + 400.0, "{view:?} {table:?}");
     assert!(view.right() > 1850.0, "{view:?}");
@@ -2671,7 +2683,7 @@ fn material_preview_fills_the_right_of_a_wide_page() {
     h.set_size(egui::vec2(1100.0, 760.0));
     h.run_steps(2);
     let view = h.get(by().label("Preview of Skin")).rect();
-    let table = h.get(by().label("Skin").role(Role::Label)).rect();
+    let table = material_name(&h, "Skin").rect();
     assert!(view.top() > table.bottom(), "{view:?} {table:?}");
     assert!(view.height() < 300.0, "{view:?}");
     snapshot(&mut h, "material-preview-narrow");
@@ -2690,7 +2702,7 @@ fn material_preview_shows_the_picked_material() {
     snapshot(&mut h, "material-preview-skin");
 
     // A click on another material's name shows that one, with a fresh view.
-    h.get(by().label("Hair").role(Role::Label)).click();
+    material_name(&h, "Hair").click();
     h.run_steps(2);
     assert!(h.query_by_label("Preview of Skin").is_none());
     assert_eq!(preview_value(&h, "Hair"), start);
@@ -2838,7 +2850,7 @@ fn textures_assign_by_right_click_and_keyboard() {
     choose(&mut h, "Automatic", 2);
 
     // ... and from the keyboard: focus the material's name, Shift+F10, Enter on the set.
-    h.get(by().label("Hair").role(Role::Label)).focus();
+    material_name(&h, "Hair").focus();
     h.run_steps(1);
     h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
     h.run_steps(3);
@@ -2856,11 +2868,14 @@ fn textures_assign_by_right_click_and_keyboard() {
     assert_eq!(texture_choice(&h, "Hair").as_ref(), Some(&set_by_controls));
     // The menu closed and the focus is back on the material.
     assert!(h.query(by().role(Role::ListBoxOption)).is_none());
-    assert!(h.get(by().label("Hair").role(Role::Label)).is_focused());
+    assert!(material_name(&h, "Hair").is_focused());
 
     // The menu key on a material's map: another file as that map.
     choose(&mut h, "Automatic", 2);
-    h.get(by().label(paths[1].as_str()).role(Role::Image))
+    // the materials table's thumbnail (the size table shows the file too)
+    h.get_all(by().label(paths[1].as_str()).role(Role::Image))
+        .next()
+        .unwrap()
         .focus();
     h.run_steps(1);
     h.key_press(egui::Key::Menu);
@@ -2874,7 +2889,7 @@ fn textures_assign_by_right_click_and_keyboard() {
 
     // Escape closes a menu without a change.
     let before = saved_config(&h);
-    h.get(by().label("Skin").role(Role::Label)).focus();
+    material_name(&h, "Skin").focus();
     h.run_steps(1);
     h.key_press(egui::Key::Menu);
     h.run_steps(2);
@@ -3165,7 +3180,7 @@ fn material_preview_shows_the_texture() {
         .into_iter()
         .find(|m| base(&h, m).is_some())
         .expect("a material with a base colour");
-    h.get(by().label(textured).role(Role::Label)).click();
+    material_name(&h, textured).click();
     for _ in 0..200 {
         h.run_steps(1);
         if h.query_by_label("loading the texture…").is_none() {
@@ -3216,7 +3231,7 @@ fn material_preview_shows_the_whole_avatar() {
     assert!(h.query_by_label("Preview of Skin").is_none());
     snapshot(&mut h, "material-preview-whole-wireframe");
     // another material: still the whole avatar
-    h.get(by().label("Cloth").role(Role::Label)).click();
+    material_name(&h, "Cloth").click();
     h.run_steps(2);
     assert!(h.query_by_label("Preview of the whole avatar").is_some());
     // with the textures: loaded off the UI thread
@@ -3254,14 +3269,14 @@ fn mesh_preview_shows_the_picked_mesh_and_what_a_variant_keeps() {
     h.run_steps(2);
     // the first mesh at first, in a column on the right of the page
     let view = h.get(by().label("Preview of Body")).rect();
-    let name = h.get(by().label("Body").role(Role::Label)).rect();
+    let name = material_name(&h, "Body").rect();
     assert!(view.left() > name.right() + 300.0, "{view:?} {name:?}");
     assert!(view.height() > 600.0, "{view:?}");
     assert!(h.query_by_label("Preview · Body").is_some());
     snapshot(&mut h, "mesh-preview-wide");
 
     // a click on a mesh's name shows it
-    h.get(by().label("Hair").role(Role::Label)).click();
+    material_name(&h, "Hair").click();
     h.run_steps(2);
     assert!(h.query_by_label("Preview of Hair").is_some());
     assert!(h.query_by_label("Preview of Body").is_none());
@@ -3288,7 +3303,7 @@ fn mesh_preview_shows_the_picked_mesh_and_what_a_variant_keeps() {
     assert!(h.query_by_label("Preview of Hair").is_some());
     assert!(h.query_by_label("not in Variant").is_some());
     // a kept mesh has no note
-    h.get(by().label("Body").role(Role::Label)).click();
+    material_name(&h, "Body").click();
     h.run_steps(2);
     assert!(h.query_by_label("Preview of Body").is_some());
     assert!(h.query_by_label("not in Variant").is_none());
@@ -3297,7 +3312,7 @@ fn mesh_preview_shows_the_picked_mesh_and_what_a_variant_keeps() {
     h.set_size(egui::vec2(1100.0, 900.0));
     h.run_steps(2);
     let view = h.get(by().label("Preview of Body")).rect();
-    let name = h.get(by().label("Hair").role(Role::Label)).rect();
+    let name = material_name(&h, "Hair").rect();
     assert!(view.top() > name.bottom(), "{view:?} {name:?}");
     snapshot(&mut h, "mesh-preview-narrow");
 }
@@ -4314,4 +4329,156 @@ fn settings_of_a_material_no_longer_in_the_model_are_kept_unlisted() {
     assert_eq!(saved_config(&h), before);
     assert!(before.textures.assignments.contains_key("Gone"));
     assert!(before.resonite.material_shaders.contains_key("Gone"));
+}
+
+/// Task 080: a project whose materials Skin and Cloth have textures large enough for the memory to show (512 px),
+/// read by the real ingest and matched by name.
+fn sizes_project(dir: &Path) -> Harness<'static, AvipackApp> {
+    let paths: Vec<PathBuf> = [
+        "Skin_BaseColor.png",
+        "Skin_Normal.png",
+        "Cloth_BaseColor.png",
+    ]
+    .iter()
+    .map(|n| {
+        let p = dir.join(n);
+        image::RgbImage::from_fn(512, 512, |x, y| {
+            image::Rgb([(x % 251) as u8, (y % 241) as u8, 90])
+        })
+        .save(&p)
+        .unwrap();
+        p
+    })
+    .collect();
+    let mut h = derived_project(dir, &paths);
+    read_inputs(&mut h);
+    {
+        let state = &mut h.state_mut().state;
+        let open = state.project.as_mut().unwrap();
+        let d = open.derived.as_mut().unwrap();
+        let ing = avipack_core::textures::ingest::ingest(&paths);
+        d.texture_sets = ing.texture_sets;
+        d.texture_files = ing.texture_files;
+        avipack_core::textures::assign::apply(d, &Default::default());
+        state.revision += 1;
+    }
+    h.run_steps(3);
+    h
+}
+
+/// The label of the first node whose label contains `text`.
+fn label_with(h: &Harness<'_, AvipackApp>, text: &str) -> String {
+    h.query_by_label_contains(text)
+        .and_then(|n| node_text(&n))
+        .unwrap_or_else(|| panic!("nothing says {text}"))
+}
+
+/// A node's text: its label, else its value (egui gives a plain label its text as the value).
+fn node_text(n: &egui_kittest::Node<'_>) -> Option<String> {
+    let n = n.accesskit_node();
+    n.label().or_else(|| n.value())
+}
+
+/// Every texture memory Validation shows (one per variant box), as text.
+fn validation_memory(h: &mut Harness<'_, AvipackApp>) -> Vec<String> {
+    tab(h, "Validation");
+    let mb: Vec<String> = h
+        .query_all(by().predicate(|n| {
+            n.label()
+                .or_else(|| n.value())
+                .is_some_and(|l| l.starts_with('≈') && l.ends_with(" MB"))
+        }))
+        .filter_map(|n| node_text(&n))
+        .collect();
+    assert!(!mb.is_empty(), "Validation shows the texture memory");
+    mb
+}
+
+#[test]
+fn texture_sizes_edit_one_row_and_many() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = sizes_project(dir.path());
+    let validation_before = validation_memory(&mut h);
+    setup(&mut h, "Textures");
+    h.set_size(egui::vec2(1600.0, 1200.0));
+    h.run_steps(2);
+    // the used textures, one row each, with their size
+    for file in [
+        "Skin_BaseColor.png",
+        "Skin_Normal.png",
+        "Cloth_BaseColor.png",
+    ] {
+        assert_eq!(checkboxes(&h, file), 1, "{file} listed");
+    }
+    let totals_before = label_with(&h, "in VRChat (PC)");
+    assert!(
+        totals_before.starts_with("3 textures · ≈"),
+        "{totals_before}"
+    );
+    snapshot(&mut h, "texture-sizes");
+
+    // one row: Skin's base colour gets 256 px (the first row)
+    pick_nth(&mut h, "For all (2048 px)", 0, "256 px");
+    let out = saved_config(&h).textures.output;
+    assert_eq!(out.max_size_per_texture.len(), 1);
+    assert_eq!(out.max_size_per_texture["Skin_BaseColor.png"], 256);
+    assert!(h.query_by_label("256 × 256").is_some());
+    let totals_one = label_with(&h, "in VRChat (PC)");
+    assert_ne!(totals_one, totals_before);
+
+    // several rows: the normal map and Cloth's base colour, uncompressed and 1024 px together
+    checkbox_nth(&mut h, "Skin_Normal.png", 0);
+    checkbox_nth(&mut h, "Cloth_BaseColor.png", 0);
+    assert!(h.query_by_label("2 selected:").is_some());
+    pick(&mut h, "Set the format…", "Uncompressed");
+    pick(&mut h, "Set the size…", "1024 px");
+    let out = saved_config(&h).textures.output;
+    for file in ["Skin_Normal.png", "Cloth_BaseColor.png"] {
+        assert_eq!(out.format_per_texture[file], TextureFormat::Uncompressed);
+        assert_eq!(out.max_size_per_texture[file], 1024);
+    }
+    assert!(!out.format_per_texture.contains_key("Skin_BaseColor.png"));
+    assert_eq!(out.max_size_per_texture["Skin_BaseColor.png"], 256);
+    // uncompressed takes more memory: the totals and Validation follow
+    let totals_many = label_with(&h, "in VRChat (PC)");
+    let mb = |t: &str| -> f64 {
+        t.split('≈')
+            .nth(1)
+            .unwrap()
+            .split(' ')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    assert!(
+        mb(&totals_many) > mb(&totals_one),
+        "{totals_many} / {totals_one}"
+    );
+    let validation_after = validation_memory(&mut h);
+    assert_eq!(validation_after.len(), validation_before.len());
+    assert!(
+        mb(&validation_after[0]) > mb(&validation_before[0]),
+        "{validation_after:?} / {validation_before:?}"
+    );
+
+    // all rows back to the values for all
+    setup(&mut h, "Textures");
+    checkbox_nth(&mut h, "Select all", 0);
+    assert!(h.query_by_label("3 selected:").is_some());
+    pick(&mut h, "Set the size…", "For all (2048 px)");
+    pick(&mut h, "Set the format…", "For all (Compressed)");
+    let out = saved_config(&h).textures.output;
+    assert!(out.max_size_per_texture.is_empty());
+    assert!(out.format_per_texture.is_empty());
+    assert_eq!(label_with(&h, "in VRChat (PC)"), totals_before);
+    // and the value for all moves every row
+    choose(&mut h, "512", 0);
+    assert_eq!(saved_config(&h).textures.output.max_size, 512);
+    assert_eq!(h.query_all_by_label("512 × 512").count(), 6);
+    assert_eq!(
+        h.query_all(by().role(Role::ComboBox).value("For all (512 px)"))
+            .count(),
+        3
+    );
 }

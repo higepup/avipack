@@ -253,6 +253,7 @@ validation-rank-quest = Rank (Quest)
 validation-rank-hint-quest = VRChat's Avatar Performance Rank on Quest and Android, worked out before Unity sees the files: every stat against VRChat's mobile limits, the worst one sets the rank. Above Poor the avatar is hidden by default, and above the Poor PhysBone limits every PhysBone is removed. Texture memory is for the Android import. ≈ marks a value that is estimated.
 validation-triangles = Triangles
 validation-materials = Materials
+validation-texture-memory = Texture memory
 validation-physbones = PhysBones
 validation-toggles = Toggles
 validation-package = Package

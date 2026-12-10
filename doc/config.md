@@ -78,7 +78,7 @@ Choices made where the docs left things open (change freely, the schema follows 
   unchanged; positions out of range or repeated (a hand edit) are skipped and entries not named follow in stored
   order (`ListOrder::resolve`). Deleting an entry closes the gap (`ListOrder::removed`); new entries go last; "Reset
   avatar setup…" drops it with the lists it ordered. Setting the menu order on purpose would be a separate feature
-- texture overrides per material: a texture set, single maps by role, or no textures. Output: Unity max size for all (2048) and per output file, the Android max size for Quest variants (`questMaxSize`, 1024), and whether to write the loose files
+- texture overrides per material: a texture set, single maps by role, or no textures. Output: the max size and the format of the textures, for all (`maxSize` 2048, `format` compressed) and per output file (`maxSizePerTexture`, `formatPerTexture`; task 080, see textures below), the Android max size for Quest variants (`questMaxSize`, 1024), and whether to write the loose files
 - Resonite shader: one for all materials plus per-material overrides
 - Resonite context menu: `resonite.menuPageSize`, the most buttons one menu shows, its back button included (default 8, at least 3; doc/mapping.md, toggles)
 - **menu** (`menu`, task 056; both writers in doc/mapping.md, menus): toggles and sliders say where they go with
@@ -229,7 +229,22 @@ derived data, nothing is stored besides the config; warnings in `locales/en/rule
 
 ## textures
 - **bit depth**: PNG, same bit depth as the source channel, capped at 16-bit (8-bit sources stay 8-bit, so packages don't grow for nothing)
-- **unity max size**: 2048 by default, per texture or for all; compressed (Unity default)
+- **size and format** (task 080, `avipack_core::textures::size`): a texture is an output file of the repacking
+  (`Body_BaseColor.png`), named by its file name; the settings are per file, else the value for all. Keyed by the
+  output file and not by the source map, because one source can end up in several files (Poiyomi's packed map, PBS
+  Specular's base colour) and one file can mix sources; a file whose name changes (a renamed material, another
+  shader) falls back to the values for all, and an entry for a file no longer written stays in the config, unused
+    - **max size**: 2048 by default; the longer side of the texture at most this many pixels, rounded down to one of
+      Unity's sizes (32-16384). It is a property of the written file, for every target: the repacking scales a
+      larger file down to it (aspect kept, never enlarged), Unity imports it at that max size (`.meta`), Resonite gets
+      the smaller file (Resonite used to get the full size). One setting for both platforms because the file is
+      shared by Unity and Resonite materials; a platform-specific size would need two files. Before task 080 these
+      were `unityMaxSize` / `unityMaxSizePerTexture` (Unity only); those names still load (serde aliases, no format
+      version change) and are saved under the new ones
+    - **format**: compressed (default: Unity "Normal quality", DXT1 / DXT5; Resonite's usual compression), high quality
+      (Unity "High quality", BC7, 1 byte a pixel; Resonite has no such choice and compresses as usual, so a
+      Resonite-only project doesn't offer it) or uncompressed (Unity "None", counted as RGBA 32 bit; Resonite
+      `Uncompressed`). Android (Quest variants) keeps ASTC 6x6 at `questMaxSize` whatever the format
 - **EXR / HDR**: clamped to 0-1 and written as 16-bit PNG (colour maps converted to sRGB); a warning in the UI when values above 1 were clipped (mostly emission)
 - **PSD**: the flattened composite image, layers are not read
 - **packing per shader**: generation.md, texture repacking (task 013)
