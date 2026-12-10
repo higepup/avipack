@@ -49,6 +49,14 @@ pub struct ConfigView {
     textures: textures::State,
 }
 
+#[cfg(test)]
+impl ConfigView {
+    /// The triangles of the mesh preview's picked mesh, as it shows them now (task 079).
+    pub fn mesh_preview_triangles(&self) -> usize {
+        self.variants.preview_triangles()
+    }
+}
+
 /// What the editors read: translations, look, derived data.
 pub(super) struct Ctx<'a> {
     pub i18n: &'a Localizer,

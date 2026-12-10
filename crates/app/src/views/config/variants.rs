@@ -325,10 +325,12 @@ fn preview_ui(
         Some(i) => config.variants[i].name.clone(),
     };
     let kept = kept_meshes(c, config, selected);
+    let ratios = shown_ratios(c, config, selected);
     let subject = mesh_preview::Subject {
         mesh: shown,
         entry: &entry,
         kept: &kept,
+        ratios: &ratios,
     };
     preview.ui(ui, c, &subject, bases, outer);
 }
@@ -379,6 +381,22 @@ pub fn kept_meshes(c: &Ctx, config: &AvatarConfig, entry: Option<usize>) -> BTre
         .collect()
 }
 
+/// The share of triangles each mesh the Base (`None`) or a variant shows keeps there, for the meshes it decimates
+/// (task 079): the Base's decimation, or in a variant the decimated copy standing in for the mesh (made from the
+/// full mesh).
+pub fn shown_ratios(c: &Ctx, config: &AvatarConfig, entry: Option<usize>) -> BTreeMap<String, f32> {
+    kept_meshes(c, config, entry)
+        .into_iter()
+        .filter_map(|m| {
+            let ratio = match entry.map(|i| variant_mode(config, i, &m)) {
+                Some((VariantMode::Decimated, r)) => r,
+                _ => base_mode(config, &m).1,
+            };
+            (ratio < 1.0).then_some((m, ratio))
+        })
+        .collect()
+}
+
 /// Which entry of the list is shown (`None` the Base, else a variant), the mesh picked for the preview and the
 /// preview.
 #[derive(Default)]
@@ -392,6 +410,11 @@ pub struct State {
 }
 
 impl State {
+    #[cfg(test)]
+    pub fn preview_triangles(&self) -> usize {
+        self.preview.mesh_triangles()
+    }
+
     /// The base colour texture each material uses now (as the Textures page shows them).
     fn bases(&mut self, c: &Ctx, config: &TextureConfig) -> BaseColors {
         let fresh = self
@@ -642,7 +665,7 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
                         } else {
                             Some(kept(mesh.triangles, ratio))
                         };
-                        after_cell(ui, c, after);
+                        after_cell(ui, c, after, mesh.triangles);
                         total.0 += mesh.triangles;
                         total.1 += after.unwrap_or(0);
                         ui.end_row();
@@ -685,8 +708,16 @@ fn num(ui: &mut egui::Ui, c: &Ctx, n: u32, muted: bool) {
     });
 }
 
-fn after_cell(ui: &mut egui::Ui, c: &Ctx, after: Option<u32>) {
+/// Triangles after: the count, and the mesh's original count in brackets when decimation changes it
+/// (`34 206 (68 412)`, task 079).
+fn after_cell(ui: &mut egui::Ui, c: &Ctx, after: Option<u32>, original: u32) {
     match after {
+        Some(n) if n != original => {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new(format!("({})", grouped(original))).color(c.palette.muted));
+                ui.label(grouped(n));
+            });
+        }
         Some(n) => num(ui, c, n, false),
         None => {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -833,7 +864,7 @@ fn variant_ui(
                                 VariantMode::Decimated => Some(kept(mesh.triangles, ratio)),
                                 VariantMode::Removed => None,
                             };
-                            after_cell(ui, c, after);
+                            after_cell(ui, c, after, mesh.triangles);
                             total.0 += tris;
                             total.1 += after.unwrap_or(0);
                             ui.end_row();

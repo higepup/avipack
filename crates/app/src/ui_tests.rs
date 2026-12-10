@@ -3302,6 +3302,43 @@ fn mesh_preview_shows_the_picked_mesh_and_what_a_variant_keeps() {
     snapshot(&mut h, "mesh-preview-narrow");
 }
 
+/// Task 079: a decimated row shows the original triangles in brackets after the count it keeps, and the preview's
+/// Decimated switch (off at first) shows the mesh with its faces simplified to that share.
+#[test]
+fn decimated_rows_show_the_original_count_and_the_preview_can_show_them_decimated() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    h.set_size(egui::vec2(1920.0, 1040.0));
+    setup(&mut h, "Meshes & variants");
+    h.run_steps(2);
+    let full = h.state().views.config.mesh_preview_triangles();
+    assert!(full > 0);
+    assert!(h.query_by_label("(2 000)").is_none());
+    choose(&mut h, "Decimated", 0);
+    assert_eq!(
+        saved_config(&h).decimation["Body"],
+        Decimation { ratio: 0.5 }
+    );
+    assert!(h.query_by_label("1 000").is_some()); // Body's 2000 triangles at 0.5
+    assert!(h.query_by_label("(2 000)").is_some());
+    // the preview shows every face until the switch is on
+    assert_eq!(h.state().views.config.mesh_preview_triangles(), full);
+    checkbox_nth(&mut h, "Decimated", 0);
+    h.run_steps(2);
+    let fewer = h.state().views.config.mesh_preview_triangles();
+    assert!(fewer < full * 3 / 4 && fewer > 0, "{fewer} of {full}");
+    snapshot(&mut h, "mesh-preview-decimated");
+    // the whole avatar too
+    choose(&mut h, "Whole avatar", 0);
+    assert!(h.query_by_label("Preview of Base as a whole").is_some());
+    // a variant's decimated copy: the original count of the full mesh
+    click(&mut h, "Add variant");
+    choose(&mut h, "Decimated", 1);
+    h.run_steps(2);
+    assert!(h.query_all_by_label("(2 000)").count() >= 1);
+}
+
 /// Task 054: the placement preview on the Inputs page draws the models as a wireframe, filled in one colour (the
 /// picked additional model in the accent colour), or with each material's base colour texture; the look is kept.
 #[test]

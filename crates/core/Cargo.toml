@@ -17,6 +17,7 @@ directories = "6.0.0"
 flate2 = "1.1.11"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "tga", "tiff", "exr"] }
 lz4_flex = { version = "0.14.2", default-features = false, features = ["std", "safe-encode"] }
+meshopt = "0.7.0"
 minisign-verify = "0.3.0"
 schemars = "1.2.3"
 self-replace = "1.5.1"

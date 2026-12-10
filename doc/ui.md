@@ -143,7 +143,9 @@ built and where it differs from the mockups is under "built" at the end of this 
 - the setup list indents its entries under their group headings (Avatar, Platforms)
 - **meshes and variants in one tab** ("Meshes & variants"): Base is the first entry of the variant list. In Base each
   mesh is Full, Decimated (with how many triangles to keep) or Off (not part of the avatar at all); in a variant each
-  mesh is Unchanged, Decimated or Removed. Triangles before / after and a total per entry. No separate meshes or mesh
+  mesh is Unchanged, Decimated or Removed. Triangles before / after and a total per entry; a row whose after count
+  is a decimated one also shows the mesh's original count in brackets after it, muted: `1 000 (2 000)` (task 079;
+  in a variant the original is the full mesh's, as a copy is made from it). No separate meshes or mesh
   copies editor: the data model stays (Base Decimated = the mesh's `decimation`, Base Off = `excludedMeshes`, a variant's
   Decimated = a mesh copy with decimation that the variant shows instead of the original, Removed = `removed`); the
   editor creates and names the copies itself
@@ -448,10 +450,16 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - **Whole avatar**: what the Base or the variant picked in the list keeps, framed on the whole model with a camera
   of its own (kept across Base and variants, so switching between them compares them from the same angle); the
   title reads "Preview · <Base or variant>". Kept: not Off in the Base, and in a variant Unchanged or Decimated (a
-  decimated copy stands in for its mesh, drawn with all the mesh's faces: decided, the preview shows which parts
-  are there, not their triangle count). Wireframe: the other kept meshes' edges in grey, the picked one in the
+  decimated copy stands in for its mesh). Wireframe: the other kept meshes' edges in grey, the picked one in the
   accent colour; Solid: their faces the same way; Texture: every kept mesh with its textures. The meshes left out
   are only in the faint model behind, so a variant's removed parts show as ghosts
+- **Decimated** (task 079): a toggle after the look switch, `[ Decimated ]`, off at first (kept while the app
+  runs). Off, every mesh shows all its faces (which parts are there, as before). On, each mesh the Base or the picked
+  variant decimates shows with its faces simplified to that entry's ratio (the Base's decimation; in a variant the
+  decimated copy's, from the full mesh), in the Mesh and the Whole avatar view and every look; the edges are then
+  the triangles'. An estimate made in the app (generation.md, material preview: decimated), not Blender's result;
+  the box's tip says so. Off at first because it costs a simplification per mesh and ratio (cached, so dragging a
+  ratio only redoes that mesh)
 - **note** beside the switches: "not in <variant>" when the picked mesh is removed (or Off in the Base); else the
   textures' note in Texture
 - **data**: the meshes come out of the material preview's file (generation.md, material preview: meshes), picked

@@ -22,6 +22,8 @@ use std::path::{Path, PathBuf};
 use crate::derived::DerivedData;
 use crate::storage::Inputs;
 
+pub mod decimated;
+
 /// The derive script's module that writes the files (`import avipack_wireframe`).
 pub const MODULE: crate::tools::Script<'static> = crate::tools::Script {
     name: "avipack_wireframe.py",

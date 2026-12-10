@@ -5,12 +5,19 @@
 //! The same view, switches and looks as the material preview (`[ Mesh | Whole avatar ] [ Wireframe | Solid |
 //! Texture ]`); the meshes are picked out of the per-material wireframes by the parts the derive wrote for them
 //! ([`ModelWireframe::meshes`]).
+//!
+//! [`ModelWireframe::meshes`]: avipack_core::model::wireframe::ModelWireframe::meshes
+//!
+//! The Decimated switch (task 079, off at first) shows the meshes the Base or the variant decimates with their faces
+//! simplified to its ratio ([`decimated`]), cached per mesh and ratio, so dragging one ratio only simplifies that
+//! mesh again.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use avipack_core::model::wireframe::MaterialWire;
+use avipack_core::model::wireframe::decimated::decimated;
 use eframe::egui::{self, Vec2};
 
 use super::Ctx;
@@ -27,6 +34,9 @@ pub struct Subject<'a> {
     /// "Base" or the variant's name.
     pub entry: &'a str,
     pub kept: &'a BTreeSet<String>,
+    /// The share of triangles each mesh the entry decimates keeps there (task 079); a mesh not listed is not
+    /// decimated.
+    pub ratios: &'a BTreeMap<String, f32>,
 }
 
 /// The meshes picked out of the wireframes, made again when the wireframes, the mesh or the kept meshes change.
@@ -47,10 +57,23 @@ pub struct Preview {
     whole_view: WireView,
     look: Look,
     whole: bool,
+    /// Show the decimated meshes decimated (task 079).
+    decimated: bool,
     picked: Option<Picked>,
+    /// Simplified meshes by mesh name and ratio, for the wireframes `cache_for` (revision, wireframe) was made of.
+    cache: HashMap<(String, u32), Vec<MaterialWire>>,
+    cache_for: Option<(u64, usize)>,
 }
 
 impl Preview {
+    /// The triangles of the picked mesh as shown now.
+    #[cfg(test)]
+    pub fn mesh_triangles(&self) -> usize {
+        self.picked.as_ref().map_or(0, |p| {
+            avipack_core::model::wireframe::decimated::triangles(&p.mesh)
+        })
+    }
+
     /// The preview of `subject` (`bases`: every material's base colour texture) in a box of `outer` size.
     pub fn ui(
         &mut self,
@@ -83,6 +106,14 @@ impl Preview {
                     ];
                     widgets::seg(ui, &mut self.whole, &framing);
                     wire_view::look_switch(ui, c.i18n, &mut self.look);
+                    widgets::seg_toggles(
+                        ui,
+                        &mut [widgets::SegToggle {
+                            on: &mut self.decimated,
+                            text: c.tr("mesh-preview-decimated"),
+                            disabled: None,
+                        }],
+                    );
                     if !subject.kept.contains(subject.mesh) {
                         return Some(c.tr_args(
                             "mesh-preview-not-kept",
@@ -118,16 +149,60 @@ impl Preview {
         };
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (c.revision, Arc::as_ptr(model), subject.mesh, subject.kept).hash(&mut h);
+        if self.decimated {
+            for (m, r) in subject.ratios {
+                (m, r.to_bits()).hash(&mut h);
+            }
+        }
         let key = h.finish();
         if self.picked.as_ref().is_some_and(|p| p.key == key) {
             return;
         }
         let data = c.model();
+        if !self.decimated || subject.ratios.is_empty() {
+            self.picked = Some(Picked {
+                key,
+                mesh: model.meshes(data, |m| m == subject.mesh),
+                kept: model.meshes(data, |m| subject.kept.contains(m)),
+                others: model.meshes(data, |m| m != subject.mesh && subject.kept.contains(m)),
+            });
+            return;
+        }
+        // Decimated: each mesh on its own (the decimated ones simplified), then put together per material.
+        let source = (c.revision, Arc::as_ptr(model) as usize);
+        if self.cache_for != Some(source) {
+            self.cache.clear();
+            self.cache_for = Some(source);
+        }
+        let mut wires_of = |mesh: &str| -> Vec<MaterialWire> {
+            let full = || model.meshes(data, |m| m == mesh);
+            match subject.ratios.get(mesh) {
+                Some(&r) => self
+                    .cache
+                    .entry((mesh.to_owned(), r.to_bits()))
+                    .or_insert_with(|| decimated(&full(), mesh, r))
+                    .clone(),
+                None => full(),
+            }
+        };
+        let mesh = wires_of(subject.mesh);
+        let mut kept = Vec::new();
+        let mut others = Vec::new();
+        for m in subject.kept {
+            let wires = if m == subject.mesh {
+                mesh.clone()
+            } else {
+                let w = wires_of(m);
+                merge(&mut others, &w);
+                w
+            };
+            merge(&mut kept, &wires);
+        }
         self.picked = Some(Picked {
             key,
-            mesh: model.meshes(data, |m| m == subject.mesh),
-            kept: model.meshes(data, |m| subject.kept.contains(m)),
-            others: model.meshes(data, |m| m != subject.mesh && subject.kept.contains(m)),
+            mesh,
+            kept,
+            others,
         });
     }
 
@@ -264,5 +339,15 @@ impl Preview {
         view.show(ui, p, m, size, &scene, |v| {
             wire_view::describe(|k, a| c.tr_args(k, a), v)
         });
+    }
+}
+
+/// Adds `wires` to `into`, a material that is there already getting the new edges and faces.
+fn merge(into: &mut Vec<MaterialWire>, wires: &[MaterialWire]) {
+    for w in wires {
+        match into.iter_mut().find(|x| x.name == w.name) {
+            Some(x) => x.append(w),
+            None => into.push(w.clone()),
+        }
     }
 }
