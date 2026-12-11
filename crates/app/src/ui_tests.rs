@@ -3324,6 +3324,50 @@ fn mesh_preview_shows_the_picked_mesh_and_what_a_variant_keeps() {
     snapshot(&mut h, "mesh-preview-narrow");
 }
 
+/// A mesh that is Off is left out of every preview at once (doc/ui.md, previews leave Off meshes out): the whole
+/// avatar, the faint model, the Textures and PhysBones previews' wireframe; picked, it still shows on its own.
+#[test]
+fn off_meshes_are_left_out_of_the_previews() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    h.set_size(egui::vec2(1920.0, 1040.0));
+    setup(&mut h, "Meshes & variants");
+    h.run_steps(2);
+    choose(&mut h, "Whole avatar", 0);
+    choose(&mut h, "Solid", 0);
+    let kept = |h: &Harness<'_, AvipackApp>| h.state().views.config.mesh_preview_kept_triangles();
+    let context = |h: &mut Harness<'_, AvipackApp>| {
+        h.state_mut()
+            .state
+            .shown_wireframe()
+            .unwrap()
+            .context
+            .edges
+            .len()
+    };
+    let all = kept(&h);
+    let all_context = context(&mut h);
+    assert!(all > 0);
+    // Hair Off: gone from the whole avatar and the faint model
+    choose(&mut h, "Off", 1);
+    assert_eq!(saved_config(&h).excluded_meshes, ["Hair"]);
+    let without = kept(&h);
+    assert!(without > 0 && without < all, "{without} of {all}");
+    assert!(context(&mut h) < all_context);
+    snapshot(&mut h, "mesh-preview-off");
+    // picked, it still shows on its own, with the note
+    material_name(&h, "Hair").click();
+    choose(&mut h, "Mesh", 0);
+    assert!(h.state().views.config.mesh_preview_triangles() > 0);
+    assert!(h.query_by_label("not in Base").is_some());
+    // On again: back at once
+    choose(&mut h, "On", 1);
+    choose(&mut h, "Whole avatar", 0);
+    assert_eq!(kept(&h), all);
+    assert_eq!(context(&mut h), all_context);
+}
+
 /// Task 079: a decimated row shows the original triangles in brackets after the count it keeps, and the preview's
 /// Decimated switch (off at first) shows the mesh with its faces simplified to that share.
 #[test]

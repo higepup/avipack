@@ -144,6 +144,7 @@ inputs-placement-hint = Where the additional model sits on the model: the model 
 inputs-placement-label = Placement of { $model }
 inputs-placement-missing = No preview yet. Read the files to make it.
 inputs-placement-not-read = { $model } was not read yet. Read the files again to see it here.
+inputs-placement-off = Every mesh of { $model } is Off in Meshes & variants, so the preview leaves it out.
 inputs-placement-no-textures = no base colour textures found yet: shaded only
 inputs-texture-image = texture image
 inputs-texture-folder = folder

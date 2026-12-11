@@ -146,7 +146,8 @@ impl Preview {
         let label = c.tr_args("physbone-preview-label", &[("name", subject.name.clone())]);
         let scene = Scene {
             subject: &subject.key,
-            content: *key,
+            // the faint model changes when a mesh is turned Off or On
+            content: *key ^ c.off_key(),
             frame,
             layers: &layers,
             surfaces: &[],

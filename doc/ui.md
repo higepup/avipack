@@ -523,6 +523,28 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - **axes**: an offset is in the bone's own axes as both targets read them (mapping.md, dynamic bones; the lines are
   `wireframe::rig`)
 
+### built: previews leave Off meshes out
+- **what**: a mesh set to Off in Meshes & variants (the Base's `[ On | Off ]`, task 083) is not drawn in any 3D
+  preview, from the frame after the switch (a drag to paint shows it while the button is held). Asked for after 083:
+  the switch did not change what the previews drew. On brings it back at once
+- **where**: the Textures page's material preview (the material's edges and faces, the whole avatar, the faint model
+  behind), the Meshes & variants preview (the whole avatar kept it out already; now the faint model behind and the
+  whole avatar's frame too), the PhysBones preview's faint model, and the Inputs tab's placement preview (the main
+  model and the additional models, by their merged mesh names)
+- **how**: one filtered wireframe, `AppState::shown_wireframe` (`ModelWireframe::without_meshes`: each material
+  without the Off meshes' parts, the faint context thinned again from what is left), made again when the revision
+  or `excludedMeshes` changes and the same as the whole one while nothing is Off; the placement's files are
+  filtered with `Wireframe::without_meshes` and cached with the Off list. The previews' content keys take in the Off
+  list (`Ctx::off_key`), so a cached drawing is redone. A material only Off meshes use has no faces left ("This
+  material is on no faces of the model."; the Textures page hides such materials anyway, task 072)
+- **picked Off mesh**: the Meshes & variants preview still shows a picked Off mesh alone in its Mesh view (out of the
+  whole wireframe, `Ctx::all_meshes`), with the note "not in Base", so it can be told what it is before turning it on;
+  the whole avatar leaves it out. An additional model whose meshes are all Off: the placement preview says "Every mesh
+  of <file> is Off in Meshes & variants, so the preview leaves it out."
+- **not filtered**: Hidden meshes (task 082) are in the avatar, starting off: every preview draws them, as the
+  previews show what the avatar has, not its start state. A variant's Removed meshes stay as before: left out of that
+  variant's whole avatar, faint behind it. Decimated keeps its own switch in the Meshes & variants preview (task 079)
+
 ### built (task 050): additional models placed
 - **spacing**: the models in the Additional models box have half a section gap, a thin line and another half gap
   between them, and a gap before "Add models…" (they ran together with three rows each)

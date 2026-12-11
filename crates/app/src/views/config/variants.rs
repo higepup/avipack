@@ -503,6 +503,11 @@ impl State {
         self.preview.mesh_triangles()
     }
 
+    #[cfg(test)]
+    pub fn preview_kept_triangles(&self) -> usize {
+        self.preview.kept_triangles()
+    }
+
     /// The base colour texture each material uses now (as the Textures page shows them).
     fn bases(&mut self, c: &Ctx, config: &AvatarConfig) -> std::sync::Arc<BaseColors> {
         self.bases.get(c.revision, c.derived, Some(config))

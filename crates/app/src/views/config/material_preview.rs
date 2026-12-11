@@ -156,13 +156,15 @@ impl Preview {
                         .collect(),
                 ),
             };
-        // the whole avatar's subject stays when another material is picked: its edges are new content
-        let content = if self.whole {
+        // the whole avatar's subject stays when another material is picked: its edges are new content; turning a
+        // mesh Off or On makes another wireframe
+        let content = {
             let mut h = std::collections::hash_map::DefaultHasher::new();
-            (c.revision, material).hash(&mut h);
+            (c.revision, c.off_key()).hash(&mut h);
+            if self.whole {
+                material.hash(&mut h);
+            }
             h.finish()
-        } else {
-            c.revision
         };
         let scene = Scene {
             subject: if self.whole { WHOLE } else { material },
@@ -339,6 +341,7 @@ mod tests {
                     revision: 0,
                     project_name: String::new(),
                     wireframe: Some(wire.clone()),
+                    all_meshes: Some(wire.clone()),
                     read: Default::default(),
                     read_clicked: Default::default(),
                 };
