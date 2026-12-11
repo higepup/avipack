@@ -91,6 +91,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 081 | [PhysBones preview: bones and colliders per platform](081-physbone-preview.md) | ui | 023, 062, 076 |
 | 082 | [meshes: Hidden, in the avatar but starting off](082-mesh-hidden.md) | ui | 025, 034, 078 |
 | 083 | [meshes: On / Off, then Full / Decimated and Visible / Hidden](083-mesh-row-switches.md) | ui | 079, 082 |
+| 084 | [fuzzy search in the search fields](084-fuzzy-search.md) | ui | 025 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
