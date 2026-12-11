@@ -792,17 +792,31 @@ impl<'a> Dropdown<'a> {
                     });
                     ui.data_mut(|d| d.insert_temp(filter_id, filter.clone()));
                 }
-                let needle = filter.trim().to_lowercase();
+                // Fuzzy search (task 084): while something is typed, only the matching items, best first,
+                // without the group headings.
+                let search = crate::fuzzy::Fuzzy::new(&filter);
+                let order: Vec<usize> = if search.is_empty() {
+                    (0..entries.len()).collect()
+                } else {
+                    let mut scored: Vec<(i32, usize)> = entries
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, e)| match e {
+                            MenuEntry::Item { text, .. } => search.score(text).map(|s| (s, i)),
+                            MenuEntry::Group(_) => None,
+                        })
+                        .collect();
+                    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+                    scored.into_iter().map(|(_, i)| i).collect()
+                };
                 egui::ScrollArea::vertical()
                     .max_height(m.row_height * 14.0)
                     .show(ui, |ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        for e in entries {
-                            match e {
+                        for &i in &order {
+                            match &entries[i] {
                                 MenuEntry::Group(t) => {
-                                    if needle.is_empty() {
-                                        menu_heading(ui, t);
-                                    }
+                                    menu_heading(ui, t);
                                 }
                                 MenuEntry::Item {
                                     value,
@@ -810,10 +824,6 @@ impl<'a> Dropdown<'a> {
                                     note,
                                     disabled,
                                 } => {
-                                    if !needle.is_empty() && !text.to_lowercase().contains(&needle)
-                                    {
-                                        continue;
-                                    }
                                     let sel = value == current;
                                     let r = menu_row(
                                         ui,

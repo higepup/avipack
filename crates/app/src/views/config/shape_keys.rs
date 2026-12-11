@@ -138,7 +138,8 @@ impl State {
             widgets::tip(ui, c.tr("config-shape-keys-hint"));
         });
         c.gap(ui);
-        let needle = self.filter.trim().to_lowercase();
+        // Fuzzy search (task 084): letters in order, words in any order.
+        let search = crate::fuzzy::Fuzzy::new(&self.filter);
         // Where each key's settings are in the config, looked up once per frame instead of once per row.
         let mut index: HashMap<(String, String), usize> = config
             .shape_keys
@@ -189,7 +190,7 @@ impl State {
                         // Keys in a row with the same section form one group, in model order.
                         let mut groups: Vec<(Option<&str>, Vec<_>)> = Vec::new();
                         for key in mesh.shape_keys.iter().filter(|k| !k.separator) {
-                            if !needle.is_empty() && !key.name.to_lowercase().contains(&needle) {
+                            if !search.matches(&key.name) {
                                 continue;
                             }
                             let s = key.section.as_deref();
@@ -202,7 +203,7 @@ impl State {
                             any = true;
                             let id = (mesh.name.clone(), section.map(str::to_owned));
                             // Groups start closed (opening hundreds of rows at once is slow); a filter opens them.
-                            let open = !needle.is_empty() || self.open.contains(&id);
+                            let open = !search.is_empty() || self.open.contains(&id);
                             let title = match section {
                                 Some(s) => c.tr_args(
                                     "config-shape-key-group",
@@ -236,7 +237,7 @@ impl State {
                                     &title,
                                 )
                             });
-                            if r.clicked() && needle.is_empty() {
+                            if r.clicked() && search.is_empty() {
                                 if open {
                                     self.open.remove(&id);
                                 } else {

@@ -187,7 +187,9 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   since it is not made for that platform whatever its own flag holds; the flag is kept for when it applies again.
   Fixed 2026-12-01: a greyed part whose flag was on was drawn in a dim filled box, which read as "on" for a Quest
   variant's Resonite), `[ name ▾ ]`
-  dropdowns with a boxed menu (a search field above 12 entries, group headings, notes such as which key already has a
+  dropdowns with a boxed menu (a search field above 12 entries: fuzzy since task 084, the letters typed in that order
+  but not necessarily side by side, words typed apart in any order, case ignored, best matches first, no group
+  headings while searching; the Shape keys filter matches the same way; group headings, notes such as which key already has a
   viseme, greyed entries with the reason on hover), the slider (drag, or click to type; it keeps its size while typed
   in), sections with the title in their top line, ⓘ tips, tags, badges, chips. The bundled font (Hack) has no ✓, ✕,
   ＋ or ⓘ: the app writes `√` and `+`, and draws ✕ and ⓘ. A light variant of the colours exists for a light OS theme
