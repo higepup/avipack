@@ -7,7 +7,7 @@ use avipack_i18n::FluentArgs;
 use eframe::egui::{self, RichText};
 
 use super::config::textures::{match_text, role_key};
-use super::config::variants::{BaseMode, base_mode, grouped, kept};
+use super::config::variants::{base_state, grouped, kept};
 use super::{View, platform_key};
 use crate::state::AppState;
 use crate::theme::{self, Palette};
@@ -118,11 +118,11 @@ fn numbers(
     let removed = config.removed_for(platform, variant);
     let mut triangles = 0;
     for m in &model.meshes {
-        let (mode, ratio) = base_mode(config, &m.name);
-        if mode == BaseMode::Off || removed.contains(&m.name) {
+        let state = base_state(config, &m.name);
+        if !state.on || removed.contains(&m.name) {
             continue;
         }
-        triangles += kept(m.triangles, ratio);
+        triangles += kept(m.triangles, state.ratio());
     }
     for k in &config.clones {
         let Some(src) = model.meshes.iter().find(|m| m.name == k.source) else {
@@ -130,7 +130,7 @@ fn numbers(
         };
         if !config.clone_shown(k, variant)
             || removed.contains(&k.name)
-            || base_mode(config, &k.source).0 == BaseMode::Off
+            || !base_state(config, &k.source).on
         {
             continue;
         }
@@ -237,7 +237,7 @@ fn variant_box(
                     m.meshes
                         .iter()
                         .map(|m| m.name.clone())
-                        .filter(|m| base_mode(config, m).0 != BaseMode::Off)
+                        .filter(|m| base_state(config, m).on)
                         .collect()
                 })
                 .unwrap_or_default();

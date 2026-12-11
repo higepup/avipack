@@ -149,16 +149,22 @@ built and where it differs from the mockups is under "built" at the end of this 
   copies editor: the data model stays (Base Decimated = the mesh's `decimation`, Base Off = `excludedMeshes`, a variant's
   Decimated = a mesh copy with decimation that the variant shows instead of the original, Removed = `removed`); the
   editor creates and names the copies itself
-- **Hidden** (task 082): Base `[ Full | Decimated | Hidden | Off ]`, a variant `[ Unchanged | Decimated | Hidden |
-  Removed ]`. Hidden keeps the mesh in the avatar (full, not decimated) and starts it hidden: asked for to set the
-  toggles' start states from the meshes table (Full / Decimated = on, Hidden = off). No field of its own: it is the
+- **three switches per row** (task 083, replacing 082's one four-way choice): Base `[ On | Off ] [ Full | Decimated ]
+  (keep) [ Visible | Hidden ]`, a variant `[ On | Removed ] [ Unchanged | Decimated ] (keep) [ Visible | Hidden ]`;
+  columns In the avatar / In this variant, Detail, the keep slider (only while Decimated), At start. Off / Removed
+  greys the other two out: they can't be changed and are not processed, but Off keeps the mesh's decimation and start
+  state in the config, so On brings them back (a variant's decimated copy goes with Removed, as before). Hidden and
+  Decimated go together: a decimated mesh can start hidden. Visible / Hidden writes only the start states, Full /
+  Decimated only the decimation, On / Off only `excludedMeshes` / `removed`
+- **Hidden** (task 082): keeps the mesh in the avatar and starts it hidden: asked for to set the
+  toggles' start states from the meshes table (Visible = on, Hidden = off). No field of its own: it is the
   start state of every plain toggle with a mesh action on the mesh (the Base: `defaultOn`; a variant:
   `toggleDefaults`, an override equal to the Base's dropped), so the Toggles page shows the same. A mesh starts
-  hidden when toggles act on it and all of them hide it at start. Full, Unchanged and Decimated start it shown;
-  Removed and Off leave the start states alone. A mesh no toggle acts on gets one when set Hidden: labelled after
+  hidden when toggles act on it and all of them hide it at start. Visible starts it shown; the other switches leave
+  the start states alone. A mesh no toggle acts on gets one when set Hidden: labelled after
   the mesh (made unique), showing it while on, top level, saved, both platforms; it stays when the mesh is shown
   again. A toggle that acts on several meshes changes for all of them. Cyclers are not touched (their start option
-  is set on the Toggles page). A variant whose Base has the mesh Hidden shows it Hidden until set Unchanged
+  is set on the Toggles page). A variant whose Base has the mesh Hidden shows it Hidden until set Visible
 - "Start over" moves to the project menu (top left) as "Reset avatar setup…": puts every setting back to what the app
   guessed from the files
 - PhysBones: each chain shows where its root bone sits (the path down from the hips, its parent highlighted; "under

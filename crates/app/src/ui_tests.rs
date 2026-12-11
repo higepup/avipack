@@ -4298,10 +4298,9 @@ fn an_off_mesh_hides_its_setup_and_keeps_it() {
     read_inputs(&mut h);
     assert_eq!(saved_config(&h), expected);
 
-    // Body on again: everything shows as it was. Its toggles start off, so it was Hidden (task 082; Full would
-    // start them on)
+    // Body on again: everything shows as it was, its start state too (Off keeps it, task 083)
     setup(&mut h, "Meshes & variants");
-    choose(&mut h, "Hidden", 0);
+    choose(&mut h, "On", 0);
     assert_eq!(saved_config(&h), before);
     setup(&mut h, "Shape keys");
     assert!(h.query_by_label("Body (3)").is_some());
@@ -4553,7 +4552,7 @@ fn hidden_meshes_start_their_toggle_off() {
     assert!(cfg.excluded_meshes.is_empty());
     // a variant shows the hair: an override on
     click(&mut h, "Add variant");
-    choose(&mut h, "Unchanged", 1);
+    choose(&mut h, "Visible", 1);
     let cfg = saved_config(&h);
     assert!(cfg.variants[0].toggle_defaults["Hair"]);
     // and hides the body
@@ -4562,4 +4561,43 @@ fn hidden_meshes_start_their_toggle_off() {
     let body = cfg.toggles.iter().find(|t| t.label == "Body").unwrap();
     assert!(body.default_on);
     assert!(!cfg.variants[0].toggle_defaults["Body"]);
+}
+
+/// Task 083: a mesh row is On / Off, then Full / Decimated and Visible / Hidden. Off greys the other two out and
+/// keeps them; Hidden and Decimated go together.
+#[test]
+fn mesh_rows_are_three_switches() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    setup(&mut h, "Meshes & variants");
+    h.run_steps(2);
+    // Body decimated and hidden
+    choose(&mut h, "Decimated", 0);
+    choose(&mut h, "Hidden", 0);
+    let cfg = saved_config(&h);
+    assert_eq!(cfg.decimation["Body"], Decimation { ratio: 0.5 });
+    assert!(
+        !cfg.toggles
+            .iter()
+            .find(|t| t.label == "Body")
+            .unwrap()
+            .default_on
+    );
+    // Off: both kept, both greyed out
+    choose(&mut h, "Off", 0);
+    let off = saved_config(&h);
+    assert_eq!(off.excluded_meshes, ["Body"]);
+    assert_eq!(off.decimation, cfg.decimation);
+    assert_eq!(off.toggles, cfg.toggles);
+    for label in ["Full", "Decimated", "Visible", "Hidden"] {
+        let first = h.query_all_by_label(label).next().unwrap();
+        assert!(first.accesskit_node().is_disabled(), "{label}");
+    }
+    // Hair is on: its switches work
+    let hair = h.query_all_by_label("Hidden").nth(1).unwrap();
+    assert!(!hair.accesskit_node().is_disabled());
+    // On again: as before
+    choose(&mut h, "On", 0);
+    assert_eq!(saved_config(&h), cfg);
 }

@@ -35,37 +35,29 @@ const MIN_RATIO: f32 = 0.01;
 /// The share of triangles a mesh gets when it is first decimated.
 const START_RATIO: f32 = 0.5;
 
-/// What a mesh is in the Base.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BaseMode {
-    Full,
-    Decimated,
-    Hidden,
-    Off,
+/// A mesh's row in the Base or a variant (task 083): three switches, the last two only count while it is on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MeshState {
+    /// In the avatar (Base: not `excludedMeshes`) or the variant (kept, or a decimated copy stands in).
+    pub on: bool,
+    /// Decimated, with the share of triangles kept (Base: the mesh's `decimation`; a variant: its copy's).
+    pub decimated: Option<f32>,
+    /// Starts hidden: the start state of the toggles that show or hide it (task 082).
+    pub hidden: bool,
 }
 
-/// What a mesh is in a variant.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum VariantMode {
-    Unchanged,
-    Decimated,
-    Hidden,
-    Removed,
+impl MeshState {
+    /// The share of triangles kept (1 when not decimated).
+    pub fn ratio(&self) -> f32 {
+        self.decimated.unwrap_or(1.0)
+    }
 }
 
-const BASE_MODES: [(BaseMode, &str); 4] = [
-    (BaseMode::Full, "mesh-full"),
-    (BaseMode::Decimated, "mesh-decimated"),
-    (BaseMode::Hidden, "mesh-hidden"),
-    (BaseMode::Off, "mesh-off"),
-];
-
-const VARIANT_MODES: [(VariantMode, &str); 4] = [
-    (VariantMode::Unchanged, "mesh-unchanged"),
-    (VariantMode::Decimated, "mesh-decimated"),
-    (VariantMode::Hidden, "mesh-hidden"),
-    (VariantMode::Removed, "mesh-removed"),
-];
+const BASE_ON: [(bool, &str); 2] = [(true, "mesh-on"), (false, "mesh-off")];
+const VARIANT_ON: [(bool, &str); 2] = [(true, "mesh-on"), (false, "mesh-removed")];
+const BASE_DECIMATED: [(bool, &str); 2] = [(false, "mesh-full"), (true, "mesh-decimated")];
+const VARIANT_DECIMATED: [(bool, &str); 2] = [(false, "mesh-unchanged"), (true, "mesh-decimated")];
+const START_HIDDEN: [(bool, &str); 2] = [(false, "mesh-visible"), (true, "mesh-hidden")];
 
 // ---------------------------------------------------------------- mapping onto the config
 
@@ -157,46 +149,32 @@ pub fn set_starts_hidden(
     }
 }
 
-/// The Base mode of a mesh and its share of triangles kept.
-pub fn base_mode(config: &AvatarConfig, mesh: &str) -> (BaseMode, f32) {
-    if config.excluded_meshes.iter().any(|m| m == mesh) {
-        (BaseMode::Off, 1.0)
-    } else if starts_hidden(config, mesh, None) {
-        let ratio = config.decimation.get(mesh).map_or(1.0, |d| d.ratio);
-        (BaseMode::Hidden, ratio)
-    } else if let Some(d) = config.decimation.get(mesh) {
-        (BaseMode::Decimated, d.ratio)
-    } else {
-        (BaseMode::Full, 1.0)
+/// A mesh's row in the Base. While Off, Decimated and Hidden are what they will be when it is on again.
+pub fn base_state(config: &AvatarConfig, mesh: &str) -> MeshState {
+    MeshState {
+        on: !config.excluded_meshes.iter().any(|m| m == mesh),
+        decimated: config.decimation.get(mesh).map(|d| d.ratio),
+        hidden: starts_hidden(config, mesh, None),
     }
 }
 
-pub fn set_base_mode(config: &mut AvatarConfig, mesh: &str, mode: BaseMode) {
-    match mode {
-        BaseMode::Full => {
-            config.excluded_meshes.retain(|m| m != mesh);
-            config.decimation.remove(mesh);
-            set_starts_hidden(config, mesh, None, false);
-        }
-        BaseMode::Decimated => {
-            config.excluded_meshes.retain(|m| m != mesh);
-            config
-                .decimation
-                .entry(mesh.to_owned())
-                .or_insert(Decimation { ratio: START_RATIO });
-            set_starts_hidden(config, mesh, None, false);
-        }
-        BaseMode::Hidden => {
-            config.excluded_meshes.retain(|m| m != mesh);
-            config.decimation.remove(mesh);
-            set_starts_hidden(config, mesh, None, true);
-        }
-        BaseMode::Off => {
-            if !config.excluded_meshes.iter().any(|m| m == mesh) {
-                config.excluded_meshes.push(mesh.to_owned());
-            }
-            config.decimation.remove(mesh);
-        }
+/// On / Off in the Base. Off keeps the mesh's decimation and start state (greyed, not processed).
+pub fn set_base_on(config: &mut AvatarConfig, mesh: &str, on: bool) {
+    config.excluded_meshes.retain(|m| m != mesh);
+    if !on {
+        config.excluded_meshes.push(mesh.to_owned());
+    }
+}
+
+/// Full / Decimated in the Base: the mesh's `decimation`, starting at [`START_RATIO`].
+pub fn set_base_decimated(config: &mut AvatarConfig, mesh: &str, decimated: bool) {
+    if decimated {
+        config
+            .decimation
+            .entry(mesh.to_owned())
+            .or_insert(Decimation { ratio: START_RATIO });
+    } else {
+        config.decimation.remove(mesh);
     }
 }
 
@@ -208,71 +186,72 @@ fn stand_in<'a>(config: &'a AvatarConfig, variant: &Variant, mesh: &str) -> Opti
         .find(|k| k.source == mesh && variant.keeps(&k.name))
 }
 
-/// The mode of a mesh in variant `index` and the share of triangles its copy keeps.
-pub fn variant_mode(config: &AvatarConfig, index: usize, mesh: &str) -> (VariantMode, f32) {
+/// A mesh's row in variant `index`: on when the variant keeps it or a decimated copy stands in for it.
+pub fn variant_state(config: &AvatarConfig, index: usize, mesh: &str) -> MeshState {
     let v = &config.variants[index];
-    if v.keeps(mesh) {
-        if starts_hidden(config, mesh, Some(index)) {
-            (VariantMode::Hidden, 1.0)
-        } else {
-            (VariantMode::Unchanged, 1.0)
-        }
-    } else if let Some(k) = stand_in(config, v, mesh) {
-        (
-            VariantMode::Decimated,
-            k.decimation.as_ref().map_or(1.0, |d| d.ratio),
-        )
-    } else {
-        (VariantMode::Removed, 1.0)
+    let copy = (!v.keeps(mesh))
+        .then(|| stand_in(config, v, mesh))
+        .flatten();
+    MeshState {
+        on: v.keeps(mesh) || copy.is_some(),
+        decimated: copy.map(|k| k.decimation.as_ref().map_or(1.0, |d| d.ratio)),
+        hidden: starts_hidden(config, mesh, Some(index)),
     }
 }
 
-pub fn set_variant_mode(config: &mut AvatarConfig, index: usize, mesh: &str, mode: VariantMode) {
-    let copies: Vec<String> = config
+/// The copies of `mesh`.
+fn copies_of(config: &AvatarConfig, mesh: &str) -> Vec<String> {
+    config
         .clones
         .iter()
         .filter(|k| k.source == mesh)
         .map(|k| k.name.clone())
-        .collect();
-    match mode {
-        VariantMode::Unchanged | VariantMode::Hidden | VariantMode::Removed => {
-            let v = &mut config.variants[index];
-            if mode != VariantMode::Removed {
-                v.removed.remove(mesh);
+        .collect()
+}
+
+/// On / Removed in variant `index`. On shows the mesh as the Base has it; Removed drops it and its copy. The start
+/// state is left alone.
+pub fn set_variant_on(config: &mut AvatarConfig, index: usize, mesh: &str, on: bool) {
+    let copies = copies_of(config, mesh);
+    let v = &mut config.variants[index];
+    if on {
+        v.removed.remove(mesh);
+    } else {
+        v.removed.insert(mesh.to_owned());
+    }
+    // No copy stands in for it any more.
+    v.removed.extend(copies);
+    remove_unused_copies(config);
+}
+
+/// Unchanged / Decimated in variant `index`: Decimated removes the mesh and shows a decimated copy of it instead
+/// (made and named here), Unchanged shows the mesh again.
+pub fn set_variant_decimated(config: &mut AvatarConfig, index: usize, mesh: &str, decimated: bool) {
+    if !decimated {
+        set_variant_on(config, index, mesh, true);
+        return;
+    }
+    config.variants[index].removed.insert(mesh.to_owned());
+    if stand_in(config, &config.variants[index], mesh).is_none() {
+        let base = format!("{mesh}_{}", config.variants[index].name.trim());
+        let name = unique_name(&base, |n| {
+            n == mesh
+                || config.clones.iter().any(|k| k.name == n)
+                || config.excluded_meshes.iter().any(|m| m == n)
+                || config.decimation.contains_key(n)
+        });
+        config.clones.push(MeshClone {
+            name: name.clone(),
+            source: mesh.to_owned(),
+            decimation: Some(Decimation { ratio: START_RATIO }),
+            enabled: false,
+        });
+        for (i, v) in config.variants.iter_mut().enumerate() {
+            if i == index {
+                v.removed.remove(&name);
             } else {
-                v.removed.insert(mesh.to_owned());
+                v.removed.insert(name.clone());
             }
-            // No copy stands in for it any more.
-            v.removed.extend(copies);
-            if mode != VariantMode::Removed {
-                set_starts_hidden(config, mesh, Some(index), mode == VariantMode::Hidden);
-            }
-        }
-        VariantMode::Decimated => {
-            config.variants[index].removed.insert(mesh.to_owned());
-            if stand_in(config, &config.variants[index], mesh).is_none() {
-                let base = format!("{mesh}_{}", config.variants[index].name.trim());
-                let name = unique_name(&base, |n| {
-                    n == mesh
-                        || config.clones.iter().any(|k| k.name == n)
-                        || config.excluded_meshes.iter().any(|m| m == n)
-                        || config.decimation.contains_key(n)
-                });
-                config.clones.push(MeshClone {
-                    name: name.clone(),
-                    source: mesh.to_owned(),
-                    decimation: Some(Decimation { ratio: START_RATIO }),
-                    enabled: false,
-                });
-                for (i, v) in config.variants.iter_mut().enumerate() {
-                    if i == index {
-                        v.removed.remove(&name);
-                    } else {
-                        v.removed.insert(name.clone());
-                    }
-                }
-            }
-            set_starts_hidden(config, mesh, Some(index), false);
         }
     }
     remove_unused_copies(config);
@@ -357,18 +336,11 @@ pub fn new_variant(config: &AvatarConfig, name: String) -> Variant {
 
 /// Triangles of the Base: exported meshes after their decimation, and copies shown in the Base.
 pub fn base_triangles(c: &Ctx, config: &AvatarConfig) -> u32 {
-    let meshes: u32 = c
-        .mesh_names()
-        .iter()
-        .map(|m| match base_mode(config, m) {
-            (BaseMode::Off, _) => 0,
-            (_, ratio) => kept(c.triangles(m), ratio),
-        })
-        .sum();
+    let meshes: u32 = c.mesh_names().iter().map(|m| base_kept(c, config, m)).sum();
     let copies: u32 = config
         .clones
         .iter()
-        .filter(|k| config.clone_shown(k, None) && base_mode(config, &k.source).0 != BaseMode::Off)
+        .filter(|k| config.clone_shown(k, None) && base_state(config, &k.source).on)
         .map(|k| kept(c.triangles(&k.source), copy_ratio(k)))
         .sum();
     meshes + copies
@@ -380,20 +352,25 @@ pub fn variant_triangles(c: &Ctx, config: &AvatarConfig, v: &Variant) -> u32 {
         .mesh_names()
         .iter()
         .filter(|m| v.keeps(m))
-        .map(|m| match base_mode(config, m) {
-            (BaseMode::Off, _) => 0,
-            (_, ratio) => kept(c.triangles(m), ratio),
-        })
+        .map(|m| base_kept(c, config, m))
         .sum();
     let copies: u32 = config
         .clones
         .iter()
-        .filter(|k| {
-            config.clone_shown(k, Some(v)) && base_mode(config, &k.source).0 != BaseMode::Off
-        })
+        .filter(|k| config.clone_shown(k, Some(v)) && base_state(config, &k.source).on)
         .map(|k| kept(c.triangles(&k.source), copy_ratio(k)))
         .sum();
     meshes + copies
+}
+
+/// A mesh's triangles in the Base: none while Off, else after its decimation.
+fn base_kept(c: &Ctx, config: &AvatarConfig, mesh: &str) -> u32 {
+    let state = base_state(config, mesh);
+    if state.on {
+        kept(c.triangles(mesh), state.ratio())
+    } else {
+        0
+    }
 }
 
 fn copy_ratio(k: &MeshClone) -> f32 {
@@ -488,8 +465,8 @@ impl MeshTable<'_> {
 pub fn kept_meshes(c: &Ctx, config: &AvatarConfig, entry: Option<usize>) -> BTreeSet<String> {
     c.mesh_names()
         .into_iter()
-        .filter(|m| base_mode(config, m).0 != BaseMode::Off)
-        .filter(|m| entry.is_none_or(|i| variant_mode(config, i, m).0 != VariantMode::Removed))
+        .filter(|m| base_state(config, m).on)
+        .filter(|m| entry.is_none_or(|i| variant_state(config, i, m).on))
         .collect()
 }
 
@@ -500,10 +477,9 @@ pub fn shown_ratios(c: &Ctx, config: &AvatarConfig, entry: Option<usize>) -> BTr
     kept_meshes(c, config, entry)
         .into_iter()
         .filter_map(|m| {
-            let ratio = match entry.map(|i| variant_mode(config, i, &m)) {
-                Some((VariantMode::Decimated, r)) => r,
-                _ => base_mode(config, &m).1,
-            };
+            let ratio = entry
+                .and_then(|i| variant_state(config, i, &m).decimated)
+                .unwrap_or_else(|| base_state(config, &m).ratio());
             (ratio < 1.0).then_some((m, ratio))
         })
         .collect()
@@ -721,7 +697,7 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
                 .show(ui, |ui| {
                     header(ui, c, "config-in-avatar");
                     for mesh in &model.meshes {
-                        let (mut mode, mut ratio) = base_mode(config, &mesh.name);
+                        let state = base_state(config, &mesh.name);
                         ui.horizontal(|ui| {
                             let r = table.name(ui, c, &mesh.name);
                             if mesh.hidden {
@@ -743,23 +719,21 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
                             }
                         });
                         num(ui, c, mesh.triangles, true);
-                        if seg_choice(ui, c, &mut mode, &BASE_MODES) {
-                            set_base_mode(config, &mesh.name, mode);
-                        }
-                        if mode == BaseMode::Decimated {
-                            if ratio_slider(ui, c, &mut ratio).changed() {
+                        let edit = switches(ui, c, state, &BASE_ON, &BASE_DECIMATED);
+                        match edit {
+                            Some(Switch::On(on)) => set_base_on(config, &mesh.name, on),
+                            Some(Switch::Decimated(d)) => set_base_decimated(config, &mesh.name, d),
+                            Some(Switch::Ratio(ratio)) => {
                                 config
                                     .decimation
                                     .insert(mesh.name.clone(), Decimation { ratio });
                             }
-                        } else {
-                            ui.label("");
+                            Some(Switch::Hidden(h)) => {
+                                set_starts_hidden(config, &mesh.name, None, h)
+                            }
+                            None => {}
                         }
-                        let after = if mode == BaseMode::Off {
-                            None
-                        } else {
-                            Some(kept(mesh.triangles, ratio))
-                        };
+                        let after = state.on.then(|| kept(mesh.triangles, state.ratio()));
                         after_cell(ui, c, after, mesh.triangles);
                         total.0 += mesh.triangles;
                         total.1 += after.unwrap_or(0);
@@ -791,9 +765,58 @@ fn header(ui: &mut egui::Ui, c: &Ctx, mode_key: &str) {
     c.label(ui, "config-mesh");
     c.label(ui, "config-triangles");
     c.label(ui, mode_key);
+    c.label(ui, "config-mesh-detail");
     ui.label("");
+    c.label(ui, "config-mesh-start");
     c.label(ui, "config-triangles-after");
     ui.end_row();
+}
+
+/// What a row's switches changed.
+enum Switch {
+    On(bool),
+    Decimated(bool),
+    Ratio(f32),
+    Hidden(bool),
+}
+
+/// A row's switches (task 083), four grid cells: On / Off, Full / Decimated, the keep slider while decimated,
+/// Visible / Hidden. While off the last three are greyed out and can't be changed.
+fn switches(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    state: MeshState,
+    on_choices: &[(bool, &str)],
+    decimated_choices: &[(bool, &str)],
+) -> Option<Switch> {
+    let mut out = None;
+    let mut on = state.on;
+    if seg_choice(ui, c, &mut on, on_choices) {
+        out = Some(Switch::On(on));
+    }
+    ui.add_enabled_ui(state.on, |ui| {
+        let mut decimated = state.decimated.is_some();
+        if seg_choice(ui, c, &mut decimated, decimated_choices) {
+            out = Some(Switch::Decimated(decimated));
+        }
+    });
+    match state.decimated {
+        Some(mut ratio) if state.on => {
+            if ratio_slider(ui, c, &mut ratio).changed() {
+                out = Some(Switch::Ratio(ratio));
+            }
+        }
+        _ => {
+            ui.label("");
+        }
+    }
+    ui.add_enabled_ui(state.on, |ui| {
+        let mut hidden = state.hidden;
+        if seg_choice(ui, c, &mut hidden, &START_HIDDEN) {
+            out = Some(Switch::Hidden(hidden));
+        }
+    });
+    out
 }
 
 fn num(ui: &mut egui::Ui, c: &Ctx, n: u32, muted: bool) {
@@ -825,8 +848,9 @@ fn after_cell(ui: &mut egui::Ui, c: &Ctx, after: Option<u32>, original: u32) {
 fn total_row(ui: &mut egui::Ui, c: &Ctx, (before, after): (u32, u32)) {
     ui.label(RichText::new(c.tr("config-total")).strong());
     num(ui, c, before, true);
-    ui.label("");
-    ui.label("");
+    for _ in 0..4 {
+        ui.label("");
+    }
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         ui.label(RichText::new(grouped(after)).strong());
     });
@@ -935,29 +959,31 @@ fn variant_ui(
                     .show(ui, |ui| {
                         header(ui, c, "config-in-variant");
                         for mesh in &model.meshes {
-                            let base = base_mode(config, &mesh.name);
-                            if base.0 == BaseMode::Off {
+                            let base = base_state(config, &mesh.name);
+                            if !base.on {
                                 continue;
                             }
-                            let tris = kept(mesh.triangles, base.1);
-                            let (mut mode, mut ratio) = variant_mode(config, index, &mesh.name);
+                            let tris = kept(mesh.triangles, base.ratio());
+                            let state = variant_state(config, index, &mesh.name);
                             table.name(ui, c, &mesh.name);
                             num(ui, c, tris, true);
-                            if seg_choice(ui, c, &mut mode, &VARIANT_MODES) {
-                                set_variant_mode(config, index, &mesh.name, mode);
-                            }
-                            if mode == VariantMode::Decimated {
-                                if ratio_slider(ui, c, &mut ratio).changed() {
-                                    set_variant_ratio(config, index, &mesh.name, ratio);
+                            let name = &mesh.name;
+                            match switches(ui, c, state, &VARIANT_ON, &VARIANT_DECIMATED) {
+                                Some(Switch::On(on)) => set_variant_on(config, index, name, on),
+                                Some(Switch::Decimated(d)) => {
+                                    set_variant_decimated(config, index, name, d)
                                 }
-                            } else {
-                                ui.label("");
+                                Some(Switch::Ratio(r)) => set_variant_ratio(config, index, name, r),
+                                Some(Switch::Hidden(h)) => {
+                                    set_starts_hidden(config, name, Some(index), h)
+                                }
+                                None => {}
                             }
                             // A copy is made from the undecimated mesh.
-                            let after = match mode {
-                                VariantMode::Unchanged | VariantMode::Hidden => Some(tris),
-                                VariantMode::Decimated => Some(kept(mesh.triangles, ratio)),
-                                VariantMode::Removed => None,
+                            let after = match (state.on, state.decimated) {
+                                (false, _) => None,
+                                (true, Some(r)) => Some(kept(mesh.triangles, r)),
+                                (true, None) => Some(tris),
                             };
                             after_cell(ui, c, after, mesh.triangles);
                             total.0 += tris;
@@ -1085,19 +1111,41 @@ mod tests {
         c
     }
 
+    fn state(on: bool, decimated: Option<f32>, hidden: bool) -> MeshState {
+        MeshState {
+            on,
+            decimated,
+            hidden,
+        }
+    }
+
+    /// Task 083: the three switches map onto `excludedMeshes`, `decimation` and the toggles' start states on
+    /// their own; Off keeps the other two.
     #[test]
-    fn base_modes_map_onto_decimation_and_excluded_meshes() {
+    fn base_switches_map_onto_the_config_independently() {
         let mut c = config();
-        assert_eq!(base_mode(&c, "Body"), (BaseMode::Full, 1.0));
-        set_base_mode(&mut c, "Body", BaseMode::Decimated);
+        assert_eq!(base_state(&c, "Body"), state(true, None, false));
+        set_base_decimated(&mut c, "Body", true);
         assert_eq!(c.decimation["Body"].ratio, START_RATIO);
-        assert_eq!(base_mode(&c, "Body"), (BaseMode::Decimated, START_RATIO));
-        set_base_mode(&mut c, "Body", BaseMode::Off);
+        set_starts_hidden(&mut c, "Body", None, true);
+        // Hidden and Decimated together
+        assert_eq!(base_state(&c, "Body"), state(true, Some(START_RATIO), true));
+        // Off keeps both, for when it is on again
+        set_base_on(&mut c, "Body", false);
         assert_eq!(c.excluded_meshes, ["Body"]);
+        assert_eq!(
+            base_state(&c, "Body"),
+            state(false, Some(START_RATIO), true)
+        );
+        set_base_on(&mut c, "Body", false);
+        assert_eq!(c.excluded_meshes, ["Body"]);
+        set_base_on(&mut c, "Body", true);
+        assert!(c.excluded_meshes.is_empty());
+        assert_eq!(base_state(&c, "Body"), state(true, Some(START_RATIO), true));
+        // Full drops the decimation and leaves the start state
+        set_base_decimated(&mut c, "Body", false);
         assert!(c.decimation.is_empty());
-        assert_eq!(base_mode(&c, "Body").0, BaseMode::Off);
-        set_base_mode(&mut c, "Body", BaseMode::Full);
-        assert!(c.excluded_meshes.is_empty() && c.decimation.is_empty());
+        assert_eq!(base_state(&c, "Body"), state(true, None, true));
     }
 
     /// Task 082: Hidden is the start state of the mesh's toggles; a mesh without one gets one.
@@ -1105,7 +1153,7 @@ mod tests {
     fn hidden_in_the_base_sets_the_toggles_start_state() {
         let mut c = config();
         // no toggle yet: Hidden makes one, named after the mesh, starting off
-        set_base_mode(&mut c, "Body", BaseMode::Hidden);
+        set_starts_hidden(&mut c, "Body", None, true);
         assert_eq!(c.toggles.len(), 1);
         let t = &c.toggles[0];
         assert_eq!(t.label, "Body");
@@ -1117,62 +1165,61 @@ mod tests {
                 on: true
             }]
         );
-        assert_eq!(base_mode(&c, "Body"), (BaseMode::Hidden, 1.0));
-        // Full starts it shown again; the toggle stays
-        set_base_mode(&mut c, "Body", BaseMode::Full);
+        assert!(base_state(&c, "Body").hidden);
+        // Visible starts it shown again; the toggle stays
+        set_starts_hidden(&mut c, "Body", None, false);
         assert!(c.toggles[0].default_on);
-        assert_eq!(base_mode(&c, "Body").0, BaseMode::Full);
-        // Hidden drops the decimation, Decimated starts it shown
-        set_base_mode(&mut c, "Body", BaseMode::Decimated);
-        set_base_mode(&mut c, "Body", BaseMode::Hidden);
-        assert!(c.decimation.is_empty() && !c.toggles[0].default_on);
-        set_base_mode(&mut c, "Body", BaseMode::Decimated);
-        assert!(c.toggles[0].default_on);
+        assert!(!base_state(&c, "Body").hidden);
         // a toggle that shows the mesh while off: Hidden starts it on
         c.toggles[0].actions = vec![ToggleAction::Mesh {
             mesh: "Body".into(),
             on: false,
         }];
         c.toggles[0].default_on = false;
-        assert_eq!(base_mode(&c, "Body").0, BaseMode::Decimated);
-        set_base_mode(&mut c, "Body", BaseMode::Hidden);
+        assert!(!base_state(&c, "Body").hidden);
+        set_starts_hidden(&mut c, "Body", None, true);
         assert!(c.toggles[0].default_on);
         assert_eq!(c.toggles.len(), 1);
         // no toggle needed to show a mesh
-        set_base_mode(&mut c, "Hair", BaseMode::Full);
+        set_starts_hidden(&mut c, "Hair", None, false);
         assert_eq!(c.toggles.len(), 1);
     }
 
     #[test]
     fn hidden_in_a_variant_is_its_toggle_override() {
         let mut c = config();
-        set_variant_mode(&mut c, 0, "Body", VariantMode::Hidden);
+        set_starts_hidden(&mut c, "Body", Some(0), true);
         // the new toggle is on in the Base, off in this variant
         assert!(c.toggles[0].default_on);
         assert!(!c.variants[0].toggle_defaults["Body"]);
-        assert_eq!(variant_mode(&c, 0, "Body").0, VariantMode::Hidden);
-        assert_eq!(variant_mode(&c, 1, "Body").0, VariantMode::Unchanged);
-        assert_eq!(base_mode(&c, "Body").0, BaseMode::Full);
-        // Unchanged drops the override, as it equals the Base
-        set_variant_mode(&mut c, 0, "Body", VariantMode::Unchanged);
+        assert_eq!(variant_state(&c, 0, "Body"), state(true, None, true));
+        assert_eq!(variant_state(&c, 1, "Body"), state(true, None, false));
+        assert!(!base_state(&c, "Body").hidden);
+        // Visible drops the override, as it equals the Base
+        set_starts_hidden(&mut c, "Body", Some(0), false);
         assert!(c.variants[0].toggle_defaults.is_empty());
-        // hidden in the Base: the variant shows it Hidden until it is set Unchanged (an override on) or Decimated
-        set_base_mode(&mut c, "Body", BaseMode::Hidden);
-        assert_eq!(variant_mode(&c, 1, "Body").0, VariantMode::Hidden);
-        set_variant_mode(&mut c, 1, "Body", VariantMode::Unchanged);
+        // hidden in the Base: the variant shows it Hidden until set Visible (an override on)
+        set_starts_hidden(&mut c, "Body", None, true);
+        assert!(variant_state(&c, 1, "Body").hidden);
+        set_starts_hidden(&mut c, "Body", Some(1), false);
         assert!(c.variants[1].toggle_defaults["Body"]);
-        set_variant_mode(&mut c, 0, "Body", VariantMode::Decimated);
-        assert!(c.variants[0].toggle_defaults["Body"]);
-        assert_eq!(variant_mode(&c, 0, "Body").0, VariantMode::Decimated);
-        // Removed leaves the start states alone
-        set_variant_mode(&mut c, 1, "Body", VariantMode::Removed);
+        // Decimated and Removed leave the start state alone: Hidden + Decimated in a variant
+        set_variant_decimated(&mut c, 0, "Body", true);
+        assert_eq!(
+            variant_state(&c, 0, "Body"),
+            state(true, Some(START_RATIO), true)
+        );
+        set_variant_on(&mut c, 1, "Body", false);
         assert!(c.variants[1].toggle_defaults["Body"]);
+        assert_eq!(variant_state(&c, 1, "Body"), state(false, None, false));
+        set_variant_on(&mut c, 1, "Body", true);
+        assert_eq!(variant_state(&c, 1, "Body"), state(true, None, false));
     }
 
     #[test]
     fn a_decimated_mesh_in_a_variant_is_a_copy_shown_instead() {
         let mut c = config();
-        set_variant_mode(&mut c, 0, "Body", VariantMode::Decimated);
+        set_variant_decimated(&mut c, 0, "Body", true);
         // The copy: decimated, off in the Base, removed by the other variant, kept by this one.
         assert_eq!(c.clones.len(), 1);
         let k = c.clones[0].clone();
@@ -1183,30 +1230,28 @@ mod tests {
         assert!(c.clone_shown(&k, Some(&c.variants[0])));
         assert!(!c.variants[1].keeps("Body_Light"));
         assert!(!c.clone_shown(&k, None));
-        assert_eq!(
-            variant_mode(&c, 0, "Body"),
-            (VariantMode::Decimated, START_RATIO)
-        );
-        assert_eq!(variant_mode(&c, 1, "Body").0, VariantMode::Unchanged);
+        assert_eq!(variant_state(&c, 0, "Body").decimated, Some(START_RATIO));
+        assert_eq!(variant_state(&c, 1, "Body"), state(true, None, false));
 
         set_variant_ratio(&mut c, 0, "Body", 0.3);
         assert_eq!(c.clones[0].decimation, Some(Decimation { ratio: 0.3 }));
-        assert_eq!(variant_mode(&c, 0, "Body"), (VariantMode::Decimated, 0.3));
+        assert_eq!(variant_state(&c, 0, "Body").decimated, Some(0.3));
 
         // A variant added later removes the copy too.
         c.variants.push(new_variant(&c, "Third".into()));
         assert!(!c.variants[2].keeps("Body_Light"));
 
         // Removed: the mesh and its copy are gone from the variant; nothing uses the copy, so it is deleted.
-        set_variant_mode(&mut c, 0, "Body", VariantMode::Removed);
-        assert_eq!(variant_mode(&c, 0, "Body").0, VariantMode::Removed);
+        set_variant_on(&mut c, 0, "Body", false);
+        assert!(!variant_state(&c, 0, "Body").on);
         assert!(c.clones.is_empty());
         assert!(c.variants.iter().all(|v| !v.removed.contains("Body_Light")));
         assert_eq!(c.variants[0].removed.iter().collect::<Vec<_>>(), ["Body"]);
 
-        // Unchanged again.
-        set_variant_mode(&mut c, 0, "Body", VariantMode::Unchanged);
+        // On again: Unchanged.
+        set_variant_on(&mut c, 0, "Body", true);
         assert!(c.variants[0].removed.is_empty());
+        assert_eq!(variant_state(&c, 0, "Body"), state(true, None, false));
     }
 
     #[test]
@@ -1235,8 +1280,8 @@ mod tests {
         assert!(c.variants[1].quest);
         assert!(!c.variants[1].wants(Platform::Resonite));
         // the preset's copy reads as Decimated in the editor, at a quarter of Body
-        assert_eq!(variant_mode(&c, 1, "Body"), (VariantMode::Decimated, 0.25));
-        assert_eq!(variant_mode(&c, 0, "Body").0, VariantMode::Unchanged);
+        assert_eq!(variant_state(&c, 1, "Body").decimated, Some(0.25));
+        assert_eq!(variant_state(&c, 0, "Body"), state(true, None, false));
         assert!(!c.variants[0].keeps("Body_No hair"));
         // turning it off keeps the copies (the user may still want them)
         c.variants[1].quest = false;
@@ -1250,14 +1295,14 @@ mod tests {
     #[test]
     fn copies_others_use_are_kept() {
         let mut c = config();
-        set_variant_mode(&mut c, 0, "Body", VariantMode::Decimated);
-        set_variant_mode(&mut c, 1, "Body", VariantMode::Decimated);
+        set_variant_decimated(&mut c, 0, "Body", true);
+        set_variant_decimated(&mut c, 1, "Body", true);
         assert_eq!(c.clones.len(), 2);
         assert_eq!(c.clones[1].name, "Body_No hair");
         // Each variant shows its own copy.
         assert!(c.variants[0].keeps("Body_Light") && !c.variants[0].keeps("Body_No hair"));
         assert!(c.variants[1].keeps("Body_No hair") && !c.variants[1].keeps("Body_Light"));
-        set_variant_mode(&mut c, 0, "Body", VariantMode::Unchanged);
+        set_variant_decimated(&mut c, 0, "Body", false);
         assert_eq!(c.clones.len(), 1);
         assert_eq!(c.clones[0].name, "Body_No hair");
         // A copy a toggle shows is never deleted.
