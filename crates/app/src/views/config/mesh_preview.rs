@@ -8,6 +8,9 @@
 //!
 //! [`ModelWireframe::meshes`]: avipack_core::model::wireframe::ModelWireframe::meshes
 //!
+//! Meshes that are Off are not drawn (doc/ui.md, previews leave Off meshes out): not kept, and not in the faint
+//! model behind ([`Ctx::wireframe`] is without them); a picked Off mesh still shows on its own in the Mesh view.
+//!
 //! The Decimated switch (task 079, off at first) shows the meshes the Base or the variant decimates with their faces
 //! simplified to its ratio ([`decimated`]), cached per mesh and ratio, so dragging one ratio only simplifies that
 //! mesh again.
@@ -71,6 +74,14 @@ impl Preview {
     pub fn mesh_triangles(&self) -> usize {
         self.picked.as_ref().map_or(0, |p| {
             avipack_core::model::wireframe::decimated::triangles(&p.mesh)
+        })
+    }
+
+    /// The triangles of the meshes the whole avatar keeps, as shown now.
+    #[cfg(test)]
+    pub fn kept_triangles(&self) -> usize {
+        self.picked.as_ref().map_or(0, |p| {
+            avipack_core::model::wireframe::decimated::triangles(&p.kept)
         })
     }
 
@@ -139,9 +150,10 @@ impl Preview {
         );
     }
 
-    /// Picks the mesh and the kept meshes out of the wireframes, when they changed.
+    /// Picks the mesh and the kept meshes out of the wireframes, when they changed. Out of every mesh's
+    /// ([`Ctx::all_meshes`]): a picked mesh that is Off still shows on its own; the kept ones are never Off.
     fn pick(&mut self, c: &Ctx, subject: &Subject<'_>) {
-        let Some(model) = c.wireframe.as_ref() else {
+        let Some(model) = c.all_meshes.as_ref().or(c.wireframe.as_ref()) else {
             self.picked = None;
             return;
         };
@@ -260,6 +272,7 @@ impl Preview {
             return;
         }
         // the picked mesh stands out in the whole avatar only where it is kept
+        // (the faint model and the whole avatar's frame are without the meshes that are Off)
         let picked_mesh: &[MaterialWire] = if self.whole && !subject.kept.contains(subject.mesh) {
             &[]
         } else {
@@ -327,7 +340,8 @@ impl Preview {
         let hint = c.tr("mesh-preview-hint");
         let scene = Scene {
             subject: if self.whole { WHOLE } else { subject.mesh },
-            content: picked.key,
+            // the faint model changes when a mesh is turned Off or On
+            content: picked.key ^ c.off_key(),
             frame,
             layers: &layers,
             surfaces: &surfaces,

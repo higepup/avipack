@@ -218,8 +218,8 @@ impl MaterialWire {
         }
     }
 
-    /// The edges and faces of the meshes `keep` picks, with only the points they use; none when it picks no part
-    /// with edges or faces.
+    /// The edges and faces of the meshes `keep` picks, with only the points they use and their parts (so they can be
+    /// picked again); none when it picks no part with edges or faces.
     pub fn of_meshes(&self, keep: impl Fn(&str) -> bool) -> Option<MaterialWire> {
         let mut out = MaterialWire {
             name: self.name.clone(),
@@ -257,6 +257,11 @@ impl MaterialWire {
                     });
                     out.surface.triangles.push(t);
                 }
+                out.parts.push(MeshPart {
+                    mesh: p.mesh.clone(),
+                    edges: out.edges.len() as u32,
+                    triangles: out.surface.triangles.len() as u32,
+                });
             }
             (e0, t0) = (e1, t1);
         }
@@ -265,6 +270,24 @@ impl MaterialWire {
 }
 
 impl Wireframe {
+    /// Without the meshes `off` picks (a mesh that is Off in Meshes & variants, doc/ui.md, previews leave Off
+    /// meshes out). A material from a file before version 3 says nothing of its meshes and stays whole.
+    pub fn without_meshes(&self, off: impl Fn(&str) -> bool) -> Wireframe {
+        Wireframe {
+            materials: self
+                .materials
+                .iter()
+                .filter_map(|m| {
+                    if m.parts.is_empty() {
+                        Some(m.clone())
+                    } else {
+                        m.of_meshes(|n| !off(n))
+                    }
+                })
+                .collect(),
+        }
+    }
+
     /// Every material together, thinned to at most `max` edges (a model file as one wire).
     pub fn whole(&self, max: usize) -> MaterialWire {
         let mut all = MaterialWire::default();
@@ -562,6 +585,24 @@ impl ModelWireframe {
                 on_kept.then(|| m.clone())
             })
             .collect()
+    }
+
+    /// The model without the meshes `off` picks, the faint context made again from what is left (doc/ui.md,
+    /// previews leave Off meshes out). `model` places a material from a file before version 3, as in [`Self::meshes`].
+    pub fn without_meshes(
+        &self,
+        model: Option<&crate::derived::ModelData>,
+        off: impl Fn(&str) -> bool,
+    ) -> Self {
+        let materials = self.meshes(model, |m| !off(m));
+        let mut all = MaterialWire::default();
+        for m in &materials {
+            all.append(m);
+        }
+        Self {
+            context: all.thinned(CONTEXT_EDGES),
+            materials,
+        }
     }
 
     /// Puts files together, each with its material renames (an additional model's materials whose names

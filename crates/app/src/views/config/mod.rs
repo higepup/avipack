@@ -57,6 +57,11 @@ impl ConfigView {
         self.variants.preview_triangles()
     }
 
+    /// The triangles of the meshes the mesh preview's whole avatar keeps (doc/ui.md, previews leave Off meshes out).
+    pub fn mesh_preview_kept_triangles(&self) -> usize {
+        self.variants.preview_kept_triangles()
+    }
+
     /// The PhysBones preview's lines: bones, highlighted, colliders (task 081).
     pub fn physbone_preview_edges(&self) -> [usize; 3] {
         self.physbones.preview_edges()
@@ -82,8 +87,10 @@ pub(super) struct Ctx<'a> {
     /// The project's display name.
     pub project_name: String,
     /// The previews' wireframes (task 049, task 062, task 081); only read for the Textures, Meshes & variants and PhysBones parts, none
-    /// while the cache has none.
+    /// while the cache has none. Without the meshes that are Off (doc/ui.md, previews leave Off meshes out).
     pub wireframe: Option<Arc<ModelWireframe>>,
+    /// The same with every mesh, Off ones included: the mesh preview shows a picked Off mesh on its own.
+    pub all_meshes: Option<Arc<ModelWireframe>>,
     /// Whether the inputs can be read now (a "Read files again" button's state).
     pub read: crate::views::ReadFiles,
     /// Set by such a button: the view starts reading the inputs after drawing.
@@ -112,6 +119,15 @@ impl Ctx<'_> {
 
     pub fn model(&self) -> Option<&ModelData> {
         self.derived.and_then(|d| d.model.as_ref())
+    }
+
+    /// Changes whenever the meshes that are Off do: part of the previews' content keys, as their faint model and
+    /// whole avatar leave those meshes out (doc/ui.md, previews leave Off meshes out).
+    pub fn off_key(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.setup.excluded_meshes.hash(&mut h);
+        h.finish()
     }
 
     /// Exported mesh names, in model order.
@@ -247,14 +263,14 @@ impl Ctx<'_> {
 
 impl View for ConfigView {
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
-        // The material preview's wireframes, read only where they are shown.
-        let wireframe = if matches!(
+        // The previews' wireframes, read only where they are shown; the meshes that are Off left out.
+        let (wireframe, all_meshes) = if matches!(
             state.setup_tab,
             SetupTab::Textures | SetupTab::Variants | SetupTab::PhysBones
         ) {
-            state.model_wireframe()
+            (state.shown_wireframe(), state.model_wireframe())
         } else {
-            None
+            (None, None)
         };
         let Some(open) = &state.project else {
             return;
@@ -292,6 +308,7 @@ impl View for ConfigView {
                 revision: state.revision,
                 project_name: open.project.info().name.clone(),
                 wireframe,
+                all_meshes,
                 read: crate::views::ReadFiles::of(state),
                 read_clicked: Default::default(),
             };
@@ -380,6 +397,7 @@ pub(super) fn input_texture_menu(
         revision: state.revision,
         project_name: open.project.info().name.clone(),
         wireframe: None,
+        all_meshes: None,
         read: Default::default(),
         read_clicked: Default::default(),
     };

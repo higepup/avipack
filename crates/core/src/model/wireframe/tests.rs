@@ -443,6 +443,16 @@ fn meshes_are_picked_out_of_a_material() {
     assert_eq!(other.surface.positions[0], [2.0, 0.0, 0.0]);
     assert_eq!(a.of_meshes(|_| true).unwrap().edges.len(), 24);
     assert!(a.of_meshes(|_| false).is_none());
+    // a picked mesh keeps its part, so it can be picked again
+    assert_eq!(
+        other
+            .parts
+            .iter()
+            .map(|p| (p.mesh.as_str(), p.edges, p.triangles))
+            .collect::<Vec<_>>(),
+        [("Other", 12, 2)]
+    );
+    assert_eq!(other.of_meshes(|m| m == "Other").unwrap(), other);
     // the file keeps them
     let w = Wireframe {
         materials: vec![a.clone()],
@@ -477,4 +487,36 @@ fn a_model_shows_the_meshes_asked_for() {
         ["Body", "Hair ✂"]
     );
     assert!(w.meshes(None, |_| true).is_empty());
+}
+
+/// The previews leave meshes that are Off out (doc/ui.md, previews leave Off meshes out): their edges, faces and the
+/// faint context.
+#[test]
+fn off_meshes_are_left_out() {
+    let mut body = cube("Body", 0.0);
+    let mut jacket = cube("Body", 5.0);
+    jacket.parts[0].mesh = "Jacket".into();
+    body.append(&jacket);
+    let file = Wireframe {
+        materials: vec![body, cube("Hair ✂", 3.0)],
+    };
+    let w = ModelWireframe::from_files(vec![(file.clone(), BTreeMap::new())]);
+    let off = |m: &str| m == "Jacket" || m == "Hair ✂Mesh";
+    let shown = w.without_meshes(None, off);
+    assert_eq!(shown.materials.len(), 1);
+    let body = shown.material("Body").unwrap();
+    assert_eq!(body.edges.len(), 12);
+    assert!(body.bounds().unwrap().max[0] <= 1.0);
+    assert_eq!(shown.context.edges.len(), 12);
+    assert!(shown.context.bounds().unwrap().max[0] <= 1.0);
+    // picked again by mesh, as the mesh preview does
+    assert_eq!(shown.meshes(None, |m| m == "BodyMesh").len(), 1);
+    assert!(shown.meshes(None, |m| m == "Jacket").is_empty());
+    let all = w.without_meshes(None, |_| false);
+    assert_eq!(all.materials.len(), 2);
+    assert_eq!(all.context.edges.len(), w.context.edges.len());
+    // one file on its own (the Inputs page's placement preview)
+    let file = file.without_meshes(off);
+    assert_eq!(file.materials.len(), 1);
+    assert_eq!(file.materials[0].edges.len(), 12);
 }

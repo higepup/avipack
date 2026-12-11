@@ -28,6 +28,9 @@ pub struct Placement {
     pub additional: Vec<(PathBuf, PlacedModel)>,
 }
 
+/// [`Placement`] with what it was made for: the revision, the input hashes and the meshes that are Off.
+type PlacementCache = (u64, Vec<String>, Vec<String>, Arc<Placement>);
+
 /// One model file in the placement preview.
 #[derive(Debug, Default)]
 pub struct PlacedModel {
@@ -485,8 +488,15 @@ pub struct AppState {
         u64,
         Option<Arc<avipack_core::model::wireframe::ModelWireframe>>,
     )>,
-    /// The placement preview's wireframes (task 050), read for these input hashes in this revision.
-    placement: Option<(u64, Vec<String>, Arc<Placement>)>,
+    /// [`Self::wireframe`] without the meshes that are Off (doc/ui.md, previews leave Off meshes out), made for this
+    /// revision and these Off meshes.
+    shown_wireframe: Option<(
+        u64,
+        Vec<String>,
+        Arc<avipack_core::model::wireframe::ModelWireframe>,
+    )>,
+    /// The placement preview's wireframes (task 050), read for these input hashes and Off meshes in this revision.
+    placement: Option<PlacementCache>,
     /// The updater: its last check, the release it found, its running check or download.
     pub updates: crate::update::Updates,
     deriver: Arc<dyn Deriver>,
@@ -535,6 +545,7 @@ impl AppState {
             revision: 0,
             thumbnails: Default::default(),
             wireframe: None,
+            shown_wireframe: None,
             placement: None,
             updates: crate::update::Updates::new(crate::update::default_updates()),
             deriver: default_deriver(),
@@ -1019,8 +1030,37 @@ impl AppState {
         w
     }
 
+    /// [`Self::model_wireframe`] without the meshes that are Off in Meshes & variants (doc/ui.md, previews leave
+    /// Off meshes out), what the previews draw. Made again when the revision or the Off meshes change, so turning a
+    /// mesh Off or On shows at once; the same `Arc` while none is Off.
+    pub fn shown_wireframe(
+        &mut self,
+    ) -> Option<Arc<avipack_core::model::wireframe::ModelWireframe>> {
+        let all = self.model_wireframe()?;
+        let open = self.project.as_ref()?;
+        let off = open
+            .config
+            .as_ref()
+            .map(|c| c.excluded_meshes.clone())
+            .unwrap_or_default();
+        if off.is_empty() {
+            return Some(all);
+        }
+        if let Some((revision, o, w)) = &self.shown_wireframe
+            && *revision == self.revision
+            && *o == off
+        {
+            return Some(w.clone());
+        }
+        let model = open.derived.as_ref().and_then(|d| d.model.as_ref());
+        let w = Arc::new(all.without_meshes(model, |m| off.iter().any(|o| o == m)));
+        self.shown_wireframe = Some((self.revision, off, w.clone()));
+        Some(w)
+    }
+
     /// The placement preview's wireframes of the open project's models (task 050): each file alone, not moved,
-    /// as the last derive wrote it. Read again when the revision or an input's hash changes (a changed file).
+    /// as the last derive wrote it, without the meshes that are Off (doc/ui.md, previews leave Off meshes out).
+    /// Read again when the revision, an input's hash (a changed file) or the Off meshes change.
     pub fn placement_wireframes(&mut self) -> Option<Arc<Placement>> {
         let open = self.project.as_ref()?;
         let storage = self.storage.as_ref()?;
@@ -1037,9 +1077,15 @@ impl AppState {
                     .unwrap_or_default()
             })
             .collect();
-        if let Some((revision, h, w)) = &self.placement
+        let off = open
+            .config
+            .as_ref()
+            .map(|c| c.excluded_meshes.clone())
+            .unwrap_or_default();
+        if let Some((revision, h, o, w)) = &self.placement
             && *revision == self.revision
             && *h == hashes
+            && *o == off
         {
             return Some(w.clone());
         }
@@ -1054,9 +1100,29 @@ impl AppState {
                     .map(|a| &a.materials)
             })
         };
+        // an additional model's mesh names in the merged model (a clashing name was renamed)
+        let merged = |p: &Path| {
+            open.derived.as_ref().and_then(|d| {
+                d.additional_models
+                    .iter()
+                    .find(|a| Path::new(&a.path) == p)
+                    .map(|a| &a.meshes)
+            })
+        };
         let read = |p: &Path, main: bool| {
-            for_input(&cache, &open.records, p)
-                .map(|w| PlacedModel::new(w, if main { None } else { renames(p) }))
+            let meshes = if main { None } else { merged(p) };
+            let is_off = |m: &str| {
+                let name = meshes.and_then(|r| r.get(m)).map_or(m, String::as_str);
+                off.iter().any(|o| o == name)
+            };
+            for_input(&cache, &open.records, p).map(|w| {
+                let w = if off.is_empty() {
+                    w
+                } else {
+                    w.without_meshes(is_off)
+                };
+                PlacedModel::new(w, if main { None } else { renames(p) })
+            })
         };
         let w = Arc::new(Placement {
             main: read(model, true),
@@ -1065,7 +1131,7 @@ impl AppState {
                 .filter_map(|p| read(p, false).map(|w| ((*p).clone(), w)))
                 .collect(),
         });
-        self.placement = Some((self.revision, hashes, w.clone()));
+        self.placement = Some((self.revision, hashes, off, w.clone()));
         Some(w)
     }
 

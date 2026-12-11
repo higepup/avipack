@@ -1031,14 +1031,16 @@ fn placement_box(
                     clicked.set(true);
                 }
             };
-            let main = shown.placement.and_then(|w| {
-                let main = w.main.as_ref()?;
-                Some((w, main, main.wire.bounds()?))
-            });
-            let Some((wires, main, main_bounds)) = main else {
+            // the meshes that are Off are not in the wires (doc/ui.md, previews leave Off meshes out): a model
+            // can have none left
+            let main = shown
+                .placement
+                .and_then(|w| w.main.as_ref().map(|main| (w, main)));
+            let Some((wires, main)) = main else {
                 placeholder(ui, &state.i18n.tr("inputs-placement-missing"));
                 return;
             };
+            let main_bounds = main.wire.bounds();
             let offset_of = |path: &Path| {
                 open.inputs
                     .additional
@@ -1046,18 +1048,26 @@ fn placement_box(
                     .find(|a| a.path == path)
                     .map_or([0.0; 3], |a| a.settings.offset)
             };
-            let found = wires
+            let Some(picked_model) = wires
                 .additional
                 .iter()
                 .find(|(path, _)| path == picked)
-                .and_then(|(_, w)| w.wire.bounds().map(|b| (w, b)));
-            let Some((picked_model, picked_bounds)) = found else {
+                .map(|(_, w)| w)
+            else {
                 let text = tr_args("inputs-placement-not-read", &[("model", model.clone())]);
                 placeholder(ui, &text);
                 return;
             };
+            let Some(picked_bounds) = picked_model.wire.bounds() else {
+                let text = tr_args("inputs-placement-off", &[("model", model.clone())]);
+                placeholder(ui, &text);
+                return;
+            };
             // a file from before the faces were written has none to fill
-            if look.filled() && (main.surfaces.is_empty() || picked_model.surfaces.is_empty()) {
+            if look.filled()
+                && ((main.surfaces.is_empty() && main_bounds.is_some())
+                    || picked_model.surfaces.is_empty())
+            {
                 placeholder(ui, &state.i18n.tr("preview-no-surface"));
                 return;
             }
@@ -1104,8 +1114,21 @@ fn placement_box(
             let hint = state.i18n.tr("inputs-placement-hint");
             let scene = Scene {
                 subject: &subject,
-                content: std::sync::Arc::as_ptr(wires) as usize as u64,
-                frame: wire_view::union(main_bounds, wire_view::moved(picked_bounds, offset)),
+                // the wires change with the meshes that are Off
+                content: {
+                    use std::hash::{Hash, Hasher};
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    (std::sync::Arc::as_ptr(wires) as usize).hash(&mut h);
+                    open.config
+                        .as_ref()
+                        .map(|c| &c.excluded_meshes)
+                        .hash(&mut h);
+                    h.finish()
+                },
+                frame: {
+                    let moved = wire_view::moved(picked_bounds, offset);
+                    main_bounds.map_or(moved, |b| wire_view::union(b, moved))
+                },
                 layers: &layers,
                 surfaces: &surfaces,
                 label: &label,
