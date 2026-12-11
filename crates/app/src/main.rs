@@ -17,6 +17,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod derive;
+mod fuzzy;
 mod generate;
 mod inputs;
 mod jobs;
