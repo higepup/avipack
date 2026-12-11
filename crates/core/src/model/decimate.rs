@@ -122,6 +122,10 @@ pub fn plan(derived: &ModelData, config: &AvatarConfig) -> (Plan, Vec<Warning>) 
     let mut warnings = Vec::new();
     let mut plan = Plan::default();
     for (mesh, d) in &config.decimation {
+        // An Off mesh keeps its decimation for when it is on again (task 083): not processed, no warning.
+        if config.excluded_meshes.iter().any(|m| m == mesh) {
+            continue;
+        }
         if !exported.contains(&mesh.as_str()) {
             warnings.push(warning(
                 WARN_DECIMATION_MESH,
@@ -241,7 +245,8 @@ mod tests {
         }
         let (p, w) = plan(&derived(), &c);
         assert_eq!(p.meshes, BTreeMap::from([("Body".into(), 0.5)]));
-        assert_eq!(codes(&w), [WARN_DECIMATION_MESH, WARN_DECIMATION_MESH]);
+        // only Gone warns: Excluded is Off and keeps its decimation for later (task 083)
+        assert_eq!(codes(&w), [WARN_DECIMATION_MESH]);
         for bad in [0.0, -0.1, 1.5, f32::NAN] {
             c.decimation = BTreeMap::from([("Body".into(), Decimation { ratio: bad })]);
             let (p, w) = plan(&derived(), &c);
