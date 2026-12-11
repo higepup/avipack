@@ -471,6 +471,12 @@ fn config_editors_save_avatar_json() {
     // A filter opens the groups that have matches.
     type_into(&mut h, "Filter", "jack");
     assert!(h.query_by_label("Jacket_off").is_some());
+    // fuzzy (task 084): letters in order, not side by side
+    retype(&mut h, "Filter", "jkof");
+    assert!(h.query_by_label("Jacket_off").is_some());
+    retype(&mut h, "Filter", "fojk");
+    assert!(h.query_by_label("Jacket_off").is_none());
+    retype(&mut h, "Filter", "");
 
     // Toggles: one in an exclusive group that sets a shape key.
     setup(&mut h, "Toggles");
