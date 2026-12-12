@@ -100,7 +100,7 @@ pub fn map_name(channel_type: &str) -> String {
     }
 }
 
-/// Channels the standard maps already export; every other channel is exported raw.
+/// Channels the standard maps already export (height in the normal map); every other channel is exported raw.
 pub const STANDARD_CHANNELS: &[&str] = &[
     "basecolor",
     "opacity",
@@ -176,7 +176,7 @@ fn definition(file: &str, channels: Vec<Value>, bit_depth: u8) -> Value {
 /// Standard maps (doc/app_control.md): `BaseColor` (RGB base colour, A opacity when the set has it; `Opacity`
 /// alone without base colour), `Normal` (OpenGL, from Painter's `Normal_OpenGL` so baked normals and height are
 /// in it), `Metallic`, `Smoothness` (Painter's `Glossiness`, from roughness or glossiness), `Emission`,
-/// `Occlusion` (`AO_Mixed`: baked times painted AO), `Height`. Normal and occlusion are always exported, since
+/// `Occlusion` (`AO_Mixed`: baked times painted AO). Height is only in the normal map. Normal and occlusion are always exported, since
 /// baked mesh maps feed them without a channel; the empty-map check drops flat ones. Then one `Channel_<name>`
 /// per remaining channel: grayscale for `L` formats, RGB otherwise.
 pub fn plan(set: &SetInfo) -> Vec<PlannedMap> {
@@ -304,17 +304,6 @@ pub fn plan(set: &SetInfo) -> Vec<PlannedMap> {
         vec![virt("AO_Mixed", "L", "L")],
         find("ambientOcclusion").map_or(8, |c| depth(&c.format)),
     );
-    if let Some(h) = find("height") {
-        push(
-            &mut maps,
-            "Height",
-            TextureRole::Height,
-            "height",
-            ColorSpace::Linear,
-            vec![doc("height", "L", "L")],
-            depth(&h.format),
-        );
-    }
 
     for c in &set.channels {
         let name = c.map_name();

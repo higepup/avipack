@@ -84,7 +84,12 @@ impl Default for AvatarConfig {
 impl AvatarConfig {
     /// Read `avatar.json`, refusing files from a newer app.
     pub fn from_json(json: &str) -> Result<Self, FormatError> {
-        versioned::from_json(json, FORMAT_VERSION)
+        let mut config: Self = versioned::from_json(json, FORMAT_VERSION)?;
+        // height maps are not used for now (doc/generation.md, height maps)
+        for a in config.textures.assignments.values_mut() {
+            a.maps.remove(&crate::derived::TextureRole::Height);
+        }
+        Ok(config)
     }
 
     /// Write `avatar.json` (pretty-printed).

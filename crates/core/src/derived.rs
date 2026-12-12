@@ -75,7 +75,9 @@ impl Default for DerivedData {
 impl DerivedData {
     /// Read `derived.json`, refusing files from a newer app.
     pub fn from_json(json: &str) -> Result<Self, FormatError> {
-        versioned::from_json(json, FORMAT_VERSION)
+        let mut derived: Self = versioned::from_json(json, FORMAT_VERSION)?;
+        crate::textures::drop_height_maps(&mut derived);
+        Ok(derived)
     }
 
     /// Write `derived.json` (pretty-printed).
@@ -414,7 +416,7 @@ pub enum TextureRole {
     Emission,
     /// Ambient occlusion.
     Occlusion,
-    /// Height.
+    /// Height. Only recognized, to leave such maps out (`textures::drop_height_maps`); nothing uses them for now.
     Height,
     /// Outline mask (Poiyomi outline, Xiexe `OutlineMask`).
     OutlineMask,

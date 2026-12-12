@@ -241,7 +241,7 @@ Texture fields per shader:
 | occlusion | OcclusionMap | OcclusionMap | OcclusionMap |
 | outline mask | OutlineMask (Outline style, width, colour) | - | - |
 | shadow ramp mask | ShadowRampMask | - | - |
-| height | - | HeightMap (single-sided only) | HeightMap (single-sided only) |
+| height | - | - (not used for now: generation.md, height maps) | - |
 
 Textures are `StaticTexture2D` providers; normal maps set `IsNormalMap = true`. The packed layouts of these files (which
 channel holds what, PBS Specular's conversion from metallic) are in generation.md, texture repacking. Normal maps are

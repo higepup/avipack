@@ -124,7 +124,6 @@ fn properties_and_keywords_are_the_shaders() {
     };
     assert!(toggle("MOCHIE_PBR", "_MochieBRDF"));
     assert!(toggle("_EMISSION", "_EnableEmission"));
-    assert!(toggle("POI_PARALLAX", "_PoiParallax"));
     assert!(toggle("POI_UDIMDISCARD", "_EnableUDIMDiscardOptions"));
     assert!(
         src.lines()
@@ -135,7 +134,6 @@ fn properties_and_keywords_are_the_shaders() {
         all.keywords().into_iter().collect::<Vec<_>>(),
         [
             "MOCHIE_PBR",
-            "POI_PARALLAX",
             "POI_UDIMDISCARD",
             "PROP_LIGHTINGAOMAPS",
             "_EMISSION"
@@ -270,12 +268,12 @@ fn writes_textures_sections_and_keywords() {
         (Slot::Metallic, "Body_PoiyomiPacked.png"),
         (Slot::Emission, "Body_Emission.png"),
         (Slot::Occlusion, "Body_Occlusion.png"),
-        (Slot::Height, "Body_Height.png"),
         (Slot::OutlineMask, "Body_OutlineMask.png"),
     ] {
         m.slots.insert(s, f.into());
     }
-    let text = m.to_yaml(|f| (f != "Body_Height.png").then_some(guid));
+    // a file without a GUID is left out of the textures
+    let text = m.to_yaml(|f| (f != "Body_OutlineMask.png").then_some(guid));
     let body = material_doc(&text);
     assert_eq!(body["m_Name"].as_str(), Some("Body"));
     let tex = named(&body["m_SavedProperties"]["m_TexEnvs"]);
@@ -286,8 +284,7 @@ fn writes_textures_sections_and_keywords() {
             "_EmissionMap",
             "_LightingAOMaps",
             "_MainTex",
-            "_MochieMetallicMaps",
-            "_OutlineMask"
+            "_MochieMetallicMaps"
         ]
     );
     let t = &tex["_MainTex"]["m_Texture"];
@@ -303,20 +300,15 @@ fn writes_textures_sections_and_keywords() {
         ("_MochieMetallicMultiplier", 1.0),
         ("_EnableEmission", 1.0),
         ("_EmissionStrength", 1.0),
-        ("_PoiParallax", 1.0),
         ("_EnableOutlines", 1.0),
     ] {
         assert_eq!(f[k], v, "{k}");
     }
+    assert!(!text.contains("Parallax") && !text.contains("_HeightMap"));
     assert_eq!(body["m_CustomRenderQueue"].as_i64(), Some(2450));
     assert_eq!(
         keywords(&body),
-        [
-            "MOCHIE_PBR",
-            "POI_PARALLAX",
-            "PROP_LIGHTINGAOMAPS",
-            "_EMISSION"
-        ]
+        ["MOCHIE_PBR", "PROP_LIGHTINGAOMAPS", "_EMISSION"]
     );
     // a plain material: no textures, no keywords
     let p = material_doc(&plain("P", RenderingPreset::Opaque, true).to_yaml(|_| None));

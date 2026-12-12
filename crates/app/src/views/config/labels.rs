@@ -52,7 +52,8 @@ pub const SHADERS: [(ResoniteShader, &str); 3] = [
     (ResoniteShader::PbsSpecular, "shader-pbs-specular"),
 ];
 
-pub const ROLES: [(TextureRole, &str); 14] = [
+/// Without height: such maps are left out (doc/generation.md, height maps).
+pub const ROLES: [(TextureRole, &str); 13] = [
     (TextureRole::BaseColor, "role-base-color"),
     (TextureRole::Opacity, "role-opacity"),
     (TextureRole::Normal, "role-normal"),
@@ -63,7 +64,6 @@ pub const ROLES: [(TextureRole, &str); 14] = [
     (TextureRole::MetallicSmoothness, "role-metallic-smoothness"),
     (TextureRole::Emission, "role-emission"),
     (TextureRole::Occlusion, "role-occlusion"),
-    (TextureRole::Height, "role-height"),
     (TextureRole::OutlineMask, "role-outline-mask"),
     (TextureRole::ShadowRampMask, "role-shadow-ramp-mask"),
     (TextureRole::Mask, "role-mask"),

@@ -11,6 +11,7 @@
 //!   above 1, unreadable files, unsupported files, missing inputs
 //! - in folders, hidden files (`.name`), `Thumbs.db`, `desktop.ini` and Unity `.meta` files are skipped
 //!   without a warning; every other non-image file gets an info warning
+//! - files named like a height map are skipped too, without a warning (not used for now)
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -105,6 +106,7 @@ pub fn ingest_with<P: AsRef<Path>>(
             continue;
         }
         match format_of(&path) {
+            Some(_) if is_height(&path) => {}
             Some(format) => images.push((path, format)),
             None => {
                 let severity = if in_folder {
@@ -320,6 +322,12 @@ fn decoder_format(format: ImageFormat) -> image::ImageFormat {
         ImageFormat::Exr => image::ImageFormat::OpenExr,
         ImageFormat::Psd => unreachable!("PSD is read by textures::psd"),
     }
+}
+
+/// Whether the file name says height map.
+fn is_height(path: &Path) -> bool {
+    path.file_stem()
+        .is_some_and(|s| parse_name(&s.to_string_lossy()).role == Some(TextureRole::Height))
 }
 
 /// Files in a folder that are skipped without a warning.

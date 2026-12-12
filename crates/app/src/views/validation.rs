@@ -48,7 +48,6 @@ fn slot_key(shader: Shader, slot: Slot) -> &'static str {
         (Shader::PbsSpecular, Slot::Metallic) => "slot-specular",
         (_, Slot::Emission) => "slot-emission",
         (_, Slot::Occlusion) => "slot-occlusion",
-        (_, Slot::Height) => "slot-height",
         (_, Slot::OutlineMask) => "slot-outline-mask",
         (_, Slot::ShadowRampMask) => "slot-shadow-ramp",
     }
@@ -584,7 +583,7 @@ fn slots_cell(
                     .args
                     .get("role")
                     .and_then(|r| role_of(r))
-                    .map_or_else(|| tr("slot-height"), |r| tr(role_key(r)));
+                    .map_or_else(|| tr("role-mask"), |r| tr(role_key(r)));
                 let mut args = FluentArgs::new();
                 for (k, v) in &w.args {
                     args.set(k.as_str(), v.clone());

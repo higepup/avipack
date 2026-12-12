@@ -484,6 +484,7 @@ pub fn run(
     let channel_warnings =
         crate::textures::assign::resolve_channel_roles(&mut derived.texture_sets);
     derived.warnings.extend(channel_warnings);
+    crate::textures::drop_height_maps(&mut derived);
     crate::textures::assign::apply(&mut derived, &Default::default());
     // Picks of collections the models no longer have (task 071).
     drop_gone_collections(&mut inputs, &model_path, &mut derived);

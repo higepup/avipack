@@ -236,7 +236,6 @@ fn run() -> Result<(), Error> {
             ("Hat_Metallic.png", gray(size, 200)),
             ("Hat_Roughness.png", gray(size, 80)),
             ("Hat_AO.png", gray(size, 180)),
-            ("Hat_Height.png", gray(size, 128)),
             ("Hat_OutlineMask.png", gray(size, 255)),
             ("Hat_Emission.png", emission(size)),
         ];
@@ -290,7 +289,7 @@ fn run() -> Result<(), Error> {
             }));
         }
         let hat = mats.materials.iter().find(|m| m.name == "Hat");
-        if hat.is_none_or(|m| m.slots.len() < 6 || !m.slots.contains_key(&Slot::Height)) {
+        if hat.is_none_or(|m| m.slots.len() < 5 || !m.slots.contains_key(&Slot::OutlineMask)) {
             return Err(format!("the Hat material misses slots: {hat:?}").into());
         }
         let quest_mats = quest::add_to_package(&mut pkg, &config, &mats)?;

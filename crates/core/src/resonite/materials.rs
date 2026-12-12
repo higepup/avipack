@@ -414,7 +414,7 @@ impl Materials for RepackMaterials<'_> {
                     .reference("EmissiveMap", t(Slot::Emission))
                     .value("NormalScale", 1.0f32)
                     .reference("NormalMap", t(Slot::Normal))
-                    .reference("HeightMap", t(Slot::Height))
+                    .reference("HeightMap", None)
                     .value("HeightScale", 0.02f32)
                     .reference("OcclusionMap", t(Slot::Occlusion))
                     .reference("DetailAlbedoTexture", None)

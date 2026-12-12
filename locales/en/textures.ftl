@@ -15,7 +15,6 @@ warn-texture-duplicate-role = { $file } is a second { $role ->
         [metallicSmoothness] metallic/smoothness
         [emission] emission
         [occlusion] ambient occlusion
-        [height] height
         [outlineMask] outline mask
         [shadowRampMask] shadow ramp mask
        *[other] mask
@@ -44,15 +43,8 @@ warn-repack-no-slot = { $shader ->
         [metallicSmoothness] metallic/smoothness
         [emission] emission
         [occlusion] ambient occlusion
-        [height] height
         [outlineMask] outline mask
         [shadowRampMask] shadow ramp mask
        *[other] mask
     } map { $file }, so material { $material } does not use it there.
-warn-repack-height-dual-sided = Material { $material } is double-sided, and the double-sided { $shader ->
-        [poiyomi] Poiyomi Toon
-        [xiexeToon] XiexeToon
-        [pbsMetallic] PBS Metallic
-       *[pbsSpecular] PBS Specular
-    } shader has no height map, so { $file } is not used there.
 warn-repack-smoothness-default = Material { $material } has a metallic map but no smoothness or roughness map, so its smoothness is set to 0.5.

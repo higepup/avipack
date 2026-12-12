@@ -125,7 +125,8 @@ pub fn apply(derived: &mut DerivedData, config: &TextureConfig) {
 // ---------------------------------------------------------------- channel roles
 
 /// Roles a raw Painter channel may get from its label or preset file name. Base colour and normal come from
-/// Painter's own channels, an unknown mask stays unknown.
+/// Painter's own channels, an unknown mask stays unknown. Height is recognized and then left out
+/// (`textures::drop_height_maps`).
 const CHANNEL_ROLES: &[TextureRole] = &[
     TextureRole::Opacity,
     TextureRole::Metallic,
@@ -458,7 +459,6 @@ fn unity_role(property: &str) -> Option<TextureRole> {
         "_EmissionMap" => TextureRole::Emission,
         "_OcclusionMap" => TextureRole::Occlusion,
         "_MetallicGlossMap" => TextureRole::MetallicSmoothness,
-        "_ParallaxMap" | "_HeightMap" => TextureRole::Height,
         "_AlphaMask" => TextureRole::Opacity,
         "_OutlineMask" => TextureRole::OutlineMask,
         "_ShadowRampMask" => TextureRole::ShadowRampMask,

@@ -1537,7 +1537,7 @@
           "const": "occlusion"
         },
         {
-          "description": "Height.",
+          "description": "Height. Only recognized, to leave such maps out (`textures::drop_height_maps`); nothing uses them for now.",
           "type": "string",
           "const": "height"
         },
