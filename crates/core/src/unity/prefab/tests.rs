@@ -746,7 +746,8 @@ fn a_variant_removes_and_moves_toggles_to_the_clone() {
         removed.iter().copied().collect::<BTreeSet<_>>(),
         BTreeSet::from([
             in_base("GameObject", "Body"),
-            in_base("GameObject", "Glasses")
+            in_base("GameObject", "Glasses"),
+            hierarchy(&parse(&m.prefabs.base.yaml))["Toggles/No glasses"],
         ])
     );
     let mods = modifications(&f);
@@ -768,7 +769,7 @@ fn a_variant_removes_and_moves_toggles_to_the_clone() {
         "AvipackReference Light"
     );
     // the descriptor and the toggles acting on Body are removed and added again on the clone; "No glasses"
-    // acts on nothing left: removed
+    // acts on nothing left: its object is removed
     let base = parse(&m.prefabs.base.yaml);
     let base_toggle = |n: &str| {
         base.docs
@@ -790,13 +791,13 @@ fn a_variant_removes_and_moves_toggles_to_the_clone() {
         id_list(&f, "m_RemovedComponents").into_iter().collect();
     for id in [
         descriptor,
-        base_toggle("No glasses"),
         base_toggle("Clothes/Hat"),
         base_toggle("Sock"),
         base_toggle("Face/Cheeks"),
     ] {
         assert!(removed_components.contains(&id));
     }
+    assert!(!removed_components.contains(&base_toggle("No glasses")));
     let added: Vec<&Doc> = f
         .docs
         .iter()
@@ -822,16 +823,142 @@ fn a_variant_removes_and_moves_toggles_to_the_clone() {
         standin.file_id,
         prefab_instance_object_id(inst.file_id, in_base("SkinnedMeshRenderer", "Body_Light"))
     );
-    // added components sit on the root's stand-in, targeting the Base's root
+    // added components sit on the stand-ins of the Base's objects: the descriptor on the root, each toggle on its
+    // own object
     let added_list = inst.body["m_Modification"]["m_AddedComponents"]
         .as_vec()
         .unwrap();
-    for a in added_list {
-        assert_eq!(
-            a["targetCorrespondingSourceObject"]["fileID"].as_i64(),
-            Some(in_base("GameObject", "//RootNode"))
-        );
+    let targets: BTreeSet<i64> = added_list
+        .iter()
+        .map(|a| {
+            a["targetCorrespondingSourceObject"]["fileID"]
+                .as_i64()
+                .unwrap()
+        })
+        .collect();
+    let objects = hierarchy(&base);
+    assert_eq!(
+        targets,
+        BTreeSet::from([
+            in_base("GameObject", "//RootNode"),
+            objects["Toggles/Clothes/Hat"],
+            objects["Toggles/Sock"],
+            objects["Toggles/Face/Cheeks"],
+        ])
+    );
+    assert!(id_list(&f, "m_AddedGameObjects").is_empty());
+}
+
+/// The objects a prefab adds, by their path below the avatar's root -> GameObject id. Checks that every parent
+/// lists its children and that each object owns its components.
+fn hierarchy(f: &UnityFile) -> BTreeMap<String, i64> {
+    let mut out = BTreeMap::new();
+    for go in f.docs.iter().filter(|d| d.class_id == 1 && !d.stripped) {
+        let components: Vec<&Doc> = go.body["m_Component"]
+            .as_vec()
+            .unwrap()
+            .iter()
+            .map(|c| f.get(c["component"]["fileID"].as_i64().unwrap()).unwrap())
+            .collect();
+        for c in &components {
+            assert_eq!(c.body["m_GameObject"]["fileID"].as_i64(), Some(go.file_id));
+        }
+        let mut path = go.body["m_Name"].as_str().unwrap().to_owned();
+        let mut transform = components[0];
+        loop {
+            let parent = f
+                .get(transform.body["m_Father"]["fileID"].as_i64().unwrap())
+                .unwrap();
+            if parent.stripped {
+                break;
+            }
+            assert!(
+                parent.body["m_Children"]
+                    .as_vec()
+                    .unwrap()
+                    .iter()
+                    .any(|c| c["fileID"].as_i64() == Some(transform.file_id))
+            );
+            let parent_object = f
+                .get(parent.body["m_GameObject"]["fileID"].as_i64().unwrap())
+                .unwrap();
+            path = format!("{}/{path}", parent_object.body["m_Name"].as_str().unwrap());
+            transform = parent;
+        }
+        assert!(out.insert(path.clone(), go.file_id).is_none(), "{path}");
     }
+    out
+}
+
+/// Every toggle has an object of its own under `Toggles`, nested like the menu; nothing of VRCFury is on the root.
+#[test]
+fn the_toggles_are_on_objects_that_follow_the_menu() {
+    let mut c = config();
+    c.menu.top.label = "Top".into();
+    c.menu.top.color = "#ff8800".into();
+    let m = make(&derived(), &c);
+    let f = parse(&m.prefabs.base.yaml);
+    let objects = hierarchy(&f);
+    assert_eq!(
+        objects.keys().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "Toggles",
+            "Toggles/Clothes",
+            "Toggles/Clothes/Hat",
+            "Toggles/Face",
+            "Toggles/Face/Cheeks",
+            "Toggles/No glasses",
+            "Toggles/Sock",
+        ]
+    );
+    for d in f
+        .docs
+        .iter()
+        .filter(|d| d.class_id == 114 && script_id(d) == VRCFURY_SCRIPT.file_id)
+    {
+        let on = d.body["m_GameObject"]["fileID"].as_i64().unwrap();
+        let r = &d.body["references"]["RefIds"][0];
+        let path = match r["type"]["class"].as_str().unwrap() {
+            "Toggle" => r["data"]["name"]
+                .as_str()
+                .unwrap()
+                .replacen("Top", "Toggles", 1),
+            _ => "Toggles".to_owned(),
+        };
+        assert_eq!(on, objects[&path], "{path}");
+    }
+    // one object is added to the root, the others are in it
+    let added = &instance(&f).body["m_Modification"]["m_AddedGameObjects"];
+    assert_eq!(added.as_vec().unwrap().len(), 1);
+    assert_eq!(
+        added[0]["targetCorrespondingSourceObject"]["fileID"].as_i64(),
+        Some(FbxObjects::root_transform())
+    );
+
+    // no toggles, no objects
+    c.toggles.clear();
+    c.shape_keys.clear();
+    let f = parse(&make(&derived(), &c).prefabs.base.yaml);
+    assert!(hierarchy(&f).is_empty());
+}
+
+/// An object of the model named `Toggles` keeps its name; a slash in a label doesn't end up in an object's name.
+#[test]
+fn toggle_object_names_are_safe() {
+    let mut d = derived();
+    let mut c = config();
+    let meshes = &mut d.model.as_mut().unwrap().meshes;
+    meshes
+        .iter_mut()
+        .find(|m| m.name == "Glasses")
+        .unwrap()
+        .name = "Toggles".into();
+    c.toggles[0].label = "Hat/Cap".into();
+    let objects = hierarchy(&parse(&make(&d, &c).prefabs.base.yaml));
+    assert!(
+        objects.contains_key("Toggles 2/Clothes/Hat-Cap"),
+        "{objects:?}"
+    );
 }
 
 /// `m_Modifications` setting materials: (target fileID, propertyPath) -> material GUID.

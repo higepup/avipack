@@ -540,7 +540,8 @@ fn prefab_config(config: &mut AvatarConfig, with_quest: bool) {
 }
 
 /// What Unity should make of a prefab of the import check's avatar ([`prefab_config`]), written from the config's
-/// meaning rather than from the writer: objects (by name) with their active state, removed ones, blendshape
+/// meaning rather than from the writer: objects (by name, the toggles' by
+/// path) with their active state, removed ones, blendshape
 /// weights, materials, and components with property values (a path starting with `*` matches the end of a
 /// property path; an object reference `<path below the root>|<type>` is matched by its end).
 fn prefab_expectation(
@@ -577,25 +578,25 @@ fn prefab_expectation(
             "shapeType": 0, "radius": 0.12, "position": [0.0, 0.02, -0.05],
         }}),
         if mobile {
-            json!({"object": "", "type": "VF.Model.VRCFury", "properties": {
+            json!({"object": "Toggles/Blink", "type": "VF.Model.VRCFury", "properties": {
                 "*.name": "Blink", "*.blendShape": "Blink", "*.renderer": renderer, "*.saved": true,
             }})
         } else {
-            json!({"object": "", "type": "VF.Model.VRCFury", "properties": {
+            json!({"object": "Toggles/Blink", "type": "VF.Model.VRCFury", "properties": {
                 "*.name": "Blink", "*.blendShape": "Blink", "*.renderer": renderer, "*.saved": true,
                 "*.propertyName": "_UDIMDiscardRow0_1", "*.renderer2": format!("{face}|GameObject"),
             }})
         },
-        json!({"object": "", "type": "VF.Model.VRCFury", "properties": {
+        json!({"object": "Toggles/Face/Smile", "type": "VF.Model.VRCFury", "properties": {
             "*.name": "Face/Smile", "*.slider": true, "*.defaultSliderValue": 0.25, "*.renderer": renderer,
         }}),
-        json!({"object": "", "type": "VF.Model.VRCFury", "properties": {
+        json!({"object": "Toggles/Clothes/Hat", "type": "VF.Model.VRCFury", "properties": {
             "*.name": "Clothes/Hat", "*.defaultOn": hat_on, "*.obj": "Hat|GameObject", "*.mode": 0,
         }}),
     ];
     if !light {
         components.push(
-            json!({"object": "", "type": "VF.Model.VRCFury", "properties": {
+            json!({"object": "Toggles/No tail", "type": "VF.Model.VRCFury", "properties": {
                 "*.name": "No tail", "*.enableExclusiveTag": true, "*.exclusiveTag": "Body",
                 "*.obj": "Tail_mesh|GameObject", "*.mode": 1,
             }}),
@@ -606,7 +607,7 @@ fn prefab_expectation(
         "guid": guid.to_string(),
         "source": source,
         "objects": objects,
-        "removed": if light { json!(["Body", "Tail_mesh"]) } else { json!([]) },
+        "removed": if light { json!(["Body", "Tail_mesh", "Toggles/No tail"]) } else { json!([]) },
         "weights": {face: {"Blink": 100.0, "Smile": 0.0}},
         "materials": materials,
         "mobile": mobile,

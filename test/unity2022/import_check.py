@@ -497,15 +497,17 @@ def prefab_checks(report, expected, check):
         check(f"prefab {name} source", p.get("source") == ep["source"], p.get("source"))
         check(f"prefab {name} no missing scripts", p["missingScripts"] == 0, p["missingScripts"])
         root = p["hierarchy"][0]
-        by_name = {h["path"].split("/")[-1]: h for h in p["hierarchy"][1:]}
+        # by path below the root; by name too, except the toggles' objects (a toggle may be named like its mesh)
+        by_path = {h["path"].split("/", 1)[-1]: h for h in p["hierarchy"][1:]}
+        by_name = {path.split("/")[-1]: h for path, h in by_path.items() if not path.startswith("Toggles/")}
         off = {o: [a, by_name.get(o, {}).get("active")] for o, a in ep["objects"].items()
                if o not in by_name or by_name[o]["active"] != a}
         check(f"prefab {name} objects active", not off, off)
-        present = [o for o in ep["removed"] if o in by_name]
+        present = [o for o in ep["removed"] if o in by_name or o in by_path]
         check(f"prefab {name} removed objects", not present, present)
 
         def components(obj):
-            h = root if obj == "" else by_name.get(obj)
+            h = root if obj == "" else by_name.get(obj) or by_path.get(obj)
             return [c for c in (h or {}).get("components", []) if c.get("type")]
 
         def renderer(obj):

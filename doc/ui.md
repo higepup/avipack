@@ -341,8 +341,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - **Validation** (`views/results.rs`, below the variant boxes, worked out once per revision and config):
     - Meshes: every mesh and copy with vertices and triangles in the model and as the last build exported them
       ("not built yet" before one); meshes that are off struck through
-    - VRChat · Unity package: the Base prefab's hierarchy (root with the descriptor and the number of VRCFury
-      toggles, the armature with its bone count, the bones that carry a PhysBone or collider, every mesh and copy
+    - VRChat · Unity package: the Base prefab's hierarchy (root with the descriptor, the `Toggles` object with
+      the number of VRCFury toggles, the armature with its bone count, the bones that carry a PhysBone or collider, every mesh and copy
       with its materials and the toggles that switch it), and the toggles with their menu path and start state
     - Resonite · base package: the context menu items (menu path, start state, slider step, exclusive group;
       `resonite::toggles::resolve`, the writer's own rule), the dynamic bone chains with how many bones swing (a chain split per
