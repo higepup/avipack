@@ -113,8 +113,14 @@ Code: `avipack_core::unity::prefab` (`prefabs`, `add_to_package`; component YAML
   components and VRCFury's `rid`s by a hash of what they are (`stable_id`: `component\0<file>\0<key>` with keys
   such as `descriptor`, `physbone\0<root bone>`, `collider\0<name>`, `toggle\0<label>`, `key\0<mesh>/<key>`), so
   every export writes the same ids and a reimport keeps references to them
+- renderer slots are **not** the Blender slots: Unity orders a mesh's submeshes by the first face that uses each
+  material, and makes none for a material no face uses (checked in 2022.3.22 with generated FBX files, both with and
+  without material import). Blender's FBX exporter makes one material of slots holding the same one, and gives faces
+  of an empty or missing slot to the first material. `export.py` (`submeshes`) reports the resulting order per mesh
+  (`ExportedMesh::submeshes`, Blender slot per submesh); materials, material swaps and cyclers go through it
+  (`Cx::fbx_slot`). The faces themselves are not reordered (that could change custom normals)
 - Base: modifications for the root Transform and name, `m_IsActive 0` for meshes inactive at rest, every
-  renderer slot's Poiyomi material (FBX slot = Blender slot without the empty ones), blendshape rest weights (the off
+  renderer slot's Poiyomi material (slot = Unity's submesh, see below), blendshape rest weights (the off
   value x 100 of a built toggle's key, 0 for a slider, the baked value of a left-out toggle's key, else the key's
   `defaultValue` x 100, task 075); removals for what
   left-out toggles remove (`m_RemovedGameObjects` on the FBX's ids; not checked in Unity yet, the test avatar has no

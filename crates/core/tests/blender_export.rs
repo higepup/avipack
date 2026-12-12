@@ -204,6 +204,11 @@ fn check_kind(kind: &str) {
             [Some("Skin".into()), Some("Cloth".into())]
         );
         assert_eq!(body.uv_layers.len(), 2);
+        // Unity orders submeshes by the first face that uses them (glTF groups the faces by material).
+        if matches!(kind, "blend" | "fbx") && target == Target::Unity {
+            assert_eq!(back.mesh("Body").unwrap().submeshes, [1, 0], "{kind}");
+            assert_eq!(o.exported.mesh("Body").unwrap().submeshes, [1, 0], "{kind}");
+        }
         // Every transform is baked: the meshes are where they were in the world.
         for (name, bounds) in expected_bounds {
             let got = back.mesh(name).unwrap();

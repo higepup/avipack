@@ -150,6 +150,10 @@ pub struct ExportedMesh {
     pub name: String,
     #[serde(default)]
     pub material_slots: Vec<Option<String>>,
+    /// The submeshes Unity makes of the mesh's FBX, as indices into `material_slots`: in the order the faces first
+    /// use them, without the ones no face uses. Empty from older reports.
+    #[serde(default)]
+    pub submeshes: Vec<u32>,
     /// Shape key names in order, without the basis.
     #[serde(default)]
     pub shape_keys: Vec<String>,
@@ -684,6 +688,7 @@ mod tests {
                         .cloned()
                         .map(Some)
                         .collect(),
+                    submeshes: vec![],
                     shape_keys: m.shape_keys.iter().map(|k| k.name.clone()).collect(),
                     moved_vertices: vec![1; m.shape_keys.len()],
                     moved_face_vertices: vec![],

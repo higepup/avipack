@@ -380,6 +380,27 @@ def weighted_bones(o, bone_names):
     return sorted(used)
 
 
+def submeshes(o):
+    """The submeshes Unity makes of o's FBX, as slot indices: Unity orders them by the first face that uses each
+    material, not by slot, and makes none for a material without faces. Like Blender's FBX exporter, slots with the
+    same material are one (its first slot), and faces of an empty or missing slot go to the first material."""
+    import numpy as np
+    materials = [s.material for s in o.material_slots]
+    first = {}
+    for i, m in enumerate(materials):
+        if m is not None:
+            first.setdefault(m, i)
+    if not first or not o.data.polygons:
+        return []
+    default = min(first.values())
+    to = np.array([first.get(m, default) for m in materials], dtype=np.int64)
+    index = np.empty(len(o.data.polygons), dtype=np.int64)
+    o.data.polygons.foreach_get("material_index", index)
+    index[(index < 0) | (index >= len(to))] = default
+    used, at = np.unique(to[index], return_index=True)
+    return [int(i) for i in used[np.argsort(at)]]
+
+
 def contents(objects=None):
     """The meshes and the armature among `objects` (default: the scene's), for the report and the re-import
     check."""
@@ -431,6 +452,7 @@ def contents(objects=None):
         meshes.append({
             "name": o.name,
             "materialSlots": [s.material.name if s.material else None for s in o.material_slots],
+            "submeshes": submeshes(o),
             "shapeKeys": keys,
             "movedVertices": moved,
             "movedFaceVertices": moved_in_faces,

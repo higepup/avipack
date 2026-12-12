@@ -304,6 +304,7 @@ fn exported(d: &DerivedData, c: &AvatarConfig) -> Contents {
         .map(|(name, m)| ExportedMesh {
             name,
             material_slots: m.material_slots.clone(),
+            submeshes: Vec::new(),
             shape_keys: m.shape_keys.iter().map(|k| k.name.clone()).collect(),
             moved_vertices: Vec::new(),
             moved_face_vertices: Vec::new(),
@@ -361,7 +362,16 @@ fn make_full(
     quest: &BTreeMap<String, UnityGuid>,
     menu_icons: &BTreeMap<String, UnityGuid>,
 ) -> Made {
-    let e = exported(d, c);
+    make_exported(d, c, quest, menu_icons, exported(d, c))
+}
+
+fn make_exported(
+    d: &DerivedData,
+    c: &AvatarConfig,
+    quest: &BTreeMap<String, UnityGuid>,
+    menu_icons: &BTreeMap<String, UnityGuid>,
+    e: Contents,
+) -> Made {
     // Body, Skin, Hat, Glasses, HatGold, then any merged in (task 043)
     let materials: BTreeMap<String, UnityGuid> = d
         .model
@@ -580,6 +590,45 @@ fn the_base_holds_the_rest_state() {
     // the clone is off; its weights follow its source only in a variant that shows it in its place
     let light = fbx("SkinnedMeshRenderer", "Body_Light");
     assert!(!mods.contains_key(&(light, "m_BlendShapeWeights.Array.data[18]".into())));
+}
+
+/// Unity orders submeshes by the first face that uses each material and makes none for an unused slot: the
+/// prefab's materials follow the export's report, not the slots.
+#[test]
+fn materials_follow_unitys_submesh_order() {
+    let mut d = derived();
+    let slots = ["Body", "Skin", "Hat", "Glasses"].map(|s| Some(s.to_owned()));
+    d.model.as_mut().unwrap().meshes[0].material_slots = slots.to_vec();
+    let mut c = config();
+    c.toggles = vec![Toggle {
+        label: "Gold".into(),
+        actions: vec![ToggleAction::Material {
+            mesh: "Body".into(),
+            slot: 3,
+            material: "HatGold".into(),
+        }],
+        ..c.toggles[0].clone()
+    }];
+    let mut e = exported(&d, &c);
+    e.meshes
+        .iter_mut()
+        .find(|m| m.name == "Body")
+        .unwrap()
+        .submeshes = vec![0, 3, 2];
+    let none = BTreeMap::new();
+    let m = make_exported(&d, &c, &none, &none, e);
+    let mods = material_modifications(&parse(&m.prefabs.base.yaml));
+    let body = crate::unity::fileid::model_file_id("SkinnedMeshRenderer", "Body", 0);
+    let material = |i: usize| {
+        mods.get(&(body, format!("m_Materials.Array.data[{i}]")))
+            .map(ToString::to_string)
+    };
+    assert_eq!(material(0), Some(guid(10).to_string()));
+    assert_eq!(material(1), Some(guid(13).to_string()));
+    assert_eq!(material(2), Some(guid(12).to_string()));
+    assert_eq!(material(3), None);
+    // the swap on Blender slot 3 is on Unity's submesh 1
+    assert!(m.prefabs.base.yaml.contains("materialIndex: 1"));
 }
 
 /// Task 075: a shape key's default value is its rest weight; a slider driving the key overrides it.
@@ -1218,6 +1267,7 @@ fn the_name_table_is_the_one_unity_used() {
             .map(|n| ExportedMesh {
                 name: (*n).into(),
                 material_slots: Vec::new(),
+                submeshes: Vec::new(),
                 shape_keys: Vec::new(),
                 moved_vertices: Vec::new(),
                 moved_face_vertices: Vec::new(),
