@@ -46,7 +46,9 @@ config-mesh-from-hint = From the additional model { $model }{ $renamed ->
 }
 config-mesh-hidden-hint = Hidden in the model. It is still exported, so it can be turned on with a toggle.
 config-ratio-hint = Share of triangles kept (1 = unchanged).
-config-meshes-stale = These meshes are set up but no longer in the model:
+config-meshes-stale = Meshes set up but no longer in the model
+config-stale-open = Show them
+config-stale-close = Hide them
 config-hidden-off-meshes = { $count ->
     [one] 1 entry hidden
    *[other] { $count } entries hidden
@@ -59,7 +61,7 @@ config-shape-keys-hint = Choose what each shape key is for. Keys are grouped by 
 config-shape-keys-none = No shape keys to show.
 config-shape-key-moves-nothing-hint = This shape key moves no vertices. Resonite drops such keys.
 config-purpose-used-twice = This viseme or eyelid is also used by { $key }. Only one key can have it.
-config-shape-keys-stale = These shape keys are set up but no longer in the model:
+config-shape-keys-stale = Shape keys set up but no longer in the model
 config-key-value = Value
 config-key-value-hint = The value the shape key has when the avatar loads, in VRChat and Resonite (0 to 1). A toggle or slider that moves the key decides its value instead.
 config-key-value-own-hint = This key's toggle or slider decides its value. Set the start value in its settings below the table.
@@ -335,7 +337,7 @@ config-blink-keys-hint = The shape keys that close the eyes, one for both eyes o
 config-blink-none = None
 config-first-person = First person
 config-first-person-hint = In your own view the parts of these meshes that move with the head are hidden, so the head doesn't block what you see. Auto: meshes weighted to the head bone. A copy of a mesh follows the mesh.
-config-first-person-stale = These meshes are set up but no longer in the model:
+config-first-person-stale = Meshes set up but no longer in the model
 first-person-auto = Auto
 first-person-hide = Hide
 first-person-show = Show

@@ -555,7 +555,8 @@ pub(super) fn error_line(ui: &mut egui::Ui, c: &Ctx, key: &str) {
     ui.colored_label(c.palette.error, c.tr(key));
 }
 
-/// Names in the config the model no longer has, each with a remove button. Returns the one to remove.
+/// Names in the config the model no longer has, each with a remove button, in a collapsible box that starts
+/// closed (open or closed is kept for the session in egui's memory, per `heading`). Returns the one to remove.
 pub(super) fn stale_list(
     ui: &mut egui::Ui,
     c: &Ctx,
@@ -565,18 +566,31 @@ pub(super) fn stale_list(
     if names.is_empty() {
         return None;
     }
+    let id = egui::Id::unique(("stale-list", heading));
+    let open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    let toggle = if open {
+        "config-stale-close"
+    } else {
+        "config-stale-open"
+    };
     let mut remove = None;
     c.gap(ui);
-    widgets::Section::new(RichText::new(c.tr(heading)).color(c.palette.warning)).show(ui, |ui| {
-        for n in names {
-            ui.horizontal(|ui| {
-                ui.label(n);
-                if widgets::close_button(ui, &c.tr("config-remove")).clicked() {
-                    remove = Some(n.clone());
-                }
-            });
-        }
-    });
+    let response = widgets::Section::new(RichText::new(c.tr(heading)).color(c.palette.warning))
+        .collapsible(open, c.tr(toggle))
+        .note(RichText::new(names.len().to_string()).color(c.palette.warning))
+        .show(ui, |ui| {
+            for n in names {
+                ui.horizontal(|ui| {
+                    ui.label(n);
+                    if widgets::close_button(ui, &c.tr("config-remove")).clicked() {
+                        remove = Some(n.clone());
+                    }
+                });
+            }
+        });
+    if response.toggled {
+        ui.data_mut(|d| d.insert_temp(id, !open));
+    }
     remove
 }
 
