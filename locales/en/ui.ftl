@@ -355,7 +355,6 @@ slot-metallic = Metallic
 slot-specular = Specular
 slot-emission = Emission
 slot-occlusion = AO
-slot-height = Height
 slot-outline-mask = Outline mask
 slot-shadow-ramp = Shadow ramp
 

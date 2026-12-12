@@ -306,7 +306,6 @@ role-smoothness = Smoothness
 role-metallic-smoothness = Metallic + smoothness
 role-emission = Emission
 role-occlusion = Ambient occlusion
-role-height = Height
 role-outline-mask = Outline mask
 role-shadow-ramp-mask = Shadow ramp mask
 role-mask = Mask (unknown use)

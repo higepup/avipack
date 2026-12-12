@@ -119,6 +119,7 @@ fn full_set() -> Vec<(&'static str, DynamicImage)> {
         ("Body_Roughness.png", l8(&[51, 204])),
         ("Body_Emission.png", rgb8(&[[255, 0, 0], [0, 0, 0]])),
         ("Body_AO.png", l8(&[255, 128])),
+        // not used anywhere
         ("Body_Height.png", l8(&[10, 20])),
         ("Body_OutlineMask.png", l8(&[255, 0])),
         ("Body_ShadowRampMask.png", l8(&[1, 2])),
@@ -162,10 +163,6 @@ fn poiyomi_layouts() {
         l8(&[255, 128])
     );
     assert_eq!(
-        slot(&r, "Body", Platform::Unity, Slot::Height).1,
-        l8(&[10, 20])
-    );
-    assert_eq!(
         slot(&r, "Body", Platform::Unity, Slot::OutlineMask).1,
         l8(&[255, 0])
     );
@@ -193,7 +190,6 @@ fn poiyomi_layouts() {
         [
             "Body_BaseColor.png",
             "Body_Emission.png",
-            "Body_Height.png",
             "Body_Normal.png",
             "Body_Occlusion.png",
             "Body_OutlineMask.png",
@@ -254,13 +250,9 @@ fn xiexe_layouts() {
         Some("MetallicGlossMap")
     );
 
-    // Xiexe has no height; nothing of Poiyomi is written
-    assert!(!m.slots.contains_key(&Slot::Height));
-    assert!(
-        r.warnings
-            .iter()
-            .any(|w| w.code == codes::NO_SLOT && w.args["role"] == "height")
-    );
+    // nothing of Poiyomi is written, and nothing is said about the height map
+    assert_eq!(m.slots.len(), 7);
+    assert!(!codes(&r).contains(&codes::NO_SLOT));
     assert!(r.file("Body_PoiyomiPacked.png").is_none());
 }
 
@@ -269,7 +261,7 @@ fn pbs_metallic_layouts_and_shared_files() {
     let dir = tempfile::tempdir().unwrap();
     let mut files = full_set();
     files.push(("Hat_BaseColor.png", rgb8(&[[1, 2, 3], [4, 5, 6]])));
-    // Body double-sided (no height on the dual-sided PBS shader), Hat and Hat.001 share the Hat set
+    // Hat and Hat.001 share the Hat set
     let d = setup(
         dir.path(),
         &files,
@@ -300,16 +292,7 @@ fn pbs_metallic_layouts_and_shared_files() {
     );
 
     let m = r.material("Body", Platform::Resonite).unwrap();
-    assert!(!m.slots.contains_key(&Slot::Height));
     assert!(!m.slots.contains_key(&Slot::OutlineMask));
-    assert!(codes(&r).contains(&codes::HEIGHT_DUAL_SIDED));
-    // Unity still gets the height
-    assert!(
-        r.material("Body", Platform::Unity)
-            .unwrap()
-            .slots
-            .contains_key(&Slot::Height)
-    );
 
     // opaque base colour: RGB, no alpha; one file for both Hat materials
     let (f, img) = slot(&r, "Hat", Platform::Resonite, Slot::BaseColor);
@@ -387,7 +370,7 @@ fn bit_depth_exr_and_sizes() {
             "Body_Emission.png",
             rgb8(&[[255, 0, 0], [0, 255, 0], [0, 0, 255], [9, 9, 9]]),
         ),
-        ("Body_Height.png", l8(&[0, 255])),
+        ("Body_OutlineMask.png", l8(&[0, 255])),
     ];
     let d = setup(dir.path(), &files, &[("Body", false)]);
     assert!(
@@ -428,7 +411,7 @@ fn bit_depth_exr_and_sizes() {
     assert_eq!(b.as_raw(), &[32768, 65535]);
 
     // 8-bit stays 8-bit
-    let (f, _) = slot(&r, "Body", Platform::Unity, Slot::Height);
+    let (f, _) = slot(&r, "Body", Platform::Unity, Slot::OutlineMask);
     assert_eq!(f.bit_depth, 8);
     assert!(!codes(&r).contains(&codes::RESIZED));
 }

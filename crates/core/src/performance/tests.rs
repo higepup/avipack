@@ -536,7 +536,7 @@ fn quest_texture_memory_is_the_android_import() {
             image: image("a.png", 2048),
         },
         TextureFile {
-            role: Some(TextureRole::Height),
+            role: Some(TextureRole::OutlineMask),
             image: image("h.png", 2048),
         },
     ];
@@ -556,9 +556,9 @@ fn quest_texture_memory_is_the_android_import() {
                 "a.png",
             ),
             job(
-                "Body_Height.png",
-                Layout::Height,
-                TextureRole::Height,
+                "Body_OutlineMask.png",
+                Layout::OutlineMask,
+                TextureRole::OutlineMask,
                 "h.png",
             ),
         ],
@@ -567,7 +567,7 @@ fn quest_texture_memory_is_the_android_import() {
             shader: Shader::Poiyomi,
             slots: [
                 (Slot::BaseColor, "Body_BaseColor.png".to_owned()),
-                (Slot::Height, "Body_Height.png".to_owned()),
+                (Slot::OutlineMask, "Body_OutlineMask.png".to_owned()),
             ]
             .into(),
         }],
@@ -582,7 +582,7 @@ fn quest_texture_memory_is_the_android_import() {
         resonite: false,
         quest: true,
     };
-    // the height map has no slot on Toon Standard; the base colour at Android's 1024
+    // the outline mask has no slot on Toon Standard; the base colour at Android's 1024
     let mem = |c: &AvatarConfig| {
         estimate(&d, c, &plan, Some(&quest))
             .get(Stat::TextureMemory)

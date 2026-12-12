@@ -296,8 +296,8 @@ Code: `avipack_core::unity::poiyomi` (`materials`, `PoiyomiMaterial::to_yaml`, `
   otherwise (written also when it is the default)
 - sections turned on by their slot: packed metallic map -> `_MochieBRDF` 1 + `MOCHIE_PBR`, and
   `_MochieMetallicMultiplier` 1 (its default 0 multiplies the map away; the smoothness multiplier is already 1);
-  emission map -> `_EnableEmission` 1 + `_EMISSION`, `_EmissionStrength` 1 (default 0); height map ->
-  `_PoiParallax` 1 + `POI_PARALLAX` (strength stays at the default 0.005); outline mask -> `_EnableOutlines` 1
+  emission map -> `_EnableEmission` 1 + `_EMISSION`, `_EmissionStrength` 1 (default 0); parallax
+  stays off (no height maps for now: generation.md); outline mask -> `_EnableOutlines` 1
   (width and colour defaults); AO map -> keyword `PROP_LIGHTINGAOMAPS` (its property is a `TextureKeyword`, and
   unlike the other `PROP_*` keywords the shader samples it only with the keyword, also unlocked). The packed
   map's channel defaults (R metallic, G smoothness, B reflection, A specular) and AO's R strength 1 match the
@@ -315,7 +315,7 @@ Code: `avipack_core::unity::poiyomi` (`materials`, `PoiyomiMaterial::to_yaml`, `
 - not done: taking over settings of the Unity project's existing materials (the reader has them, 015), colour /
   strength choices in the UI, Poiyomi Pro
 - checked in Unity 2022.3.22 and Unity 6000.0.85f2 with Poiyomi 10.0.31 (the import check's test package has Body: cutout, normal,
-  tile discard; Hat: opaque, packed metallic, emission, AO, height, outline mask): shader found and supported,
+  tile discard; Hat: opaque, packed metallic, emission, AO, outline mask): shader found and supported,
   render queue, `RenderType`, keywords, textures and every written float as written (the check reads every
   float property of the material)
 
@@ -339,7 +339,7 @@ editor (`GUI/ToonStandardEditor.cs`).
   them, found in the Android import check); `_Ramp` = the SDK's `ShadowRampRealisticSoft.png` (GUID
   `636cf1b5dfca6f54b94ca3d2ff8216c9`), the ramp its editor's reset sets (the shader default is white, i.e. no
   shading); `m_EnableInstancingVariants: 1` (VRChat asks for GPU instancing on mobile materials)
-- lost on Quest: transparency (a Cutout / Fade Poiyomi material is opaque: `warn-unity-quest-transparency`), height and
+- lost on Quest: transparency (a Cutout / Fade Poiyomi material is opaque: `warn-unity-quest-transparency`), the
   outline mask (`warn-unity-quest-maps-dropped`, info; the outline version of Toon Standard is PC only), UV tile
   discard (Poiyomi only: the Quest variant's toggles have no material property action, `warn-unity-quest-uv-discard`,
   info; the shape key still moves)

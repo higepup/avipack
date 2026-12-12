@@ -10,7 +10,7 @@
 //! - the textures of the repacking step (`textures::repack`, task 013) in their Poiyomi slots, and the section
 //!   each needs turned on: Reflections & Specular for the packed metallic map (`_MochieBRDF` + `MOCHIE_PBR`,
 //!   metallic multiplier 1, as its default 0 would ignore the map), emission (`_EnableEmission` + `_EMISSION`,
-//!   strength 1), parallax for the height map (`_PoiParallax` + `POI_PARALLAX`), outlines for the outline mask
+//!   strength 1), outlines for the outline mask
 //!   (`_EnableOutlines`), and the `PROP_LIGHTINGAOMAPS` keyword for the AO map (a `TextureKeyword` property)
 //! - UV tile discard (`_EnableUDIMDiscardOptions` + `POI_UDIMDISCARD`) on the materials of meshes with a
 //!   discard layer (`model::uv_discard`, task 008): its UV channel, and the tiles hidden at rest
@@ -116,7 +116,6 @@ impl PoiyomiMaterial {
                     set("_EnableEmission", 1.0);
                     set("_EmissionStrength", 1.0);
                 }
-                Slot::Height => set("_PoiParallax", 1.0),
                 Slot::OutlineMask => set("_EnableOutlines", 1.0),
                 _ => {}
             }
@@ -138,7 +137,6 @@ impl PoiyomiMaterial {
             match slot {
                 Slot::Metallic => k.insert("MOCHIE_PBR"),
                 Slot::Emission => k.insert("_EMISSION"),
-                Slot::Height => k.insert("POI_PARALLAX"),
                 Slot::Occlusion => k.insert("PROP_LIGHTINGAOMAPS"),
                 _ => false,
             };

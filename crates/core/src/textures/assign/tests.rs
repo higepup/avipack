@@ -449,7 +449,7 @@ fn user_overrides_win() {
                     texture_set: "Extra".into(),
                     maps: BTreeMap::from([
                         (Emission, "/t/glow_Emission.png".to_owned()),
-                        (Height, "/nowhere/h.png".to_owned()),
+                        (Occlusion, "/nowhere/ao.png".to_owned()),
                     ]),
                     none: false,
                 },
@@ -473,7 +473,7 @@ fn user_overrides_win() {
     assert_eq!(hair.texture_set.as_deref(), Some("Extra"));
     assert_eq!(hair.maps[&BaseColor], "/t/Extra_BaseColor.png");
     assert_eq!(hair.maps[&Emission], "/t/glow_Emission.png");
-    assert!(!hair.maps.contains_key(&Height));
+    assert!(!hair.maps.contains_key(&Occlusion));
     assert_eq!(hair.matched_by, MatchSource::User);
     assert_eq!(hair.confidence, 1.0);
     let face = of(&r, "Face");

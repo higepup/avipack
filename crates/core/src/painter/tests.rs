@@ -81,7 +81,6 @@ fn standard_maps_then_every_other_channel_raw() {
             "Smoothness",
             "Emission",
             "Occlusion",
-            "Height",
             "Channel_user0",
             "Channel_user3",
             "Channel_user5",
@@ -118,13 +117,13 @@ fn standard_maps_then_every_other_channel_raw() {
     assert_eq!(smooth.channel, "roughness");
     assert_eq!(sources(smooth), [src("virtualMap", "Glossiness", "L")]);
 
-    let user3 = &maps[8];
+    let user3 = &maps[7];
     assert!(user3.raw && user3.role.is_none());
     assert_eq!(user3.channel, "user3");
     assert_eq!(user3.definition["parameters"]["bitDepth"], "16");
     assert_eq!(sources(user3), [src("documentMap", "user3", "L")]);
     // A colour user channel keeps its colours.
-    let user5 = &maps[9];
+    let user5 = &maps[8];
     assert_eq!(user5.color_space, ColorSpace::Srgb);
     assert_eq!(sources(user5).len(), 3);
 }

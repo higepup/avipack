@@ -604,11 +604,9 @@ pub(crate) fn file_memory(
         // A is 1 everywhere: Unity drops an unused alpha channel
         Layout::PoiyomiPacked => false,
         Layout::MetallicGloss | Layout::SpecularGloss => true,
-        Layout::Emission
-        | Layout::Occlusion
-        | Layout::Height
-        | Layout::OutlineMask
-        | Layout::ShadowRampMask => false,
+        Layout::Emission | Layout::Occlusion | Layout::OutlineMask | Layout::ShadowRampMask => {
+            false
+        }
     };
     compressed_bytes(w, h, max_size, if alpha { 16 } else { 8 })
 }

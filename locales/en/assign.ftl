@@ -16,7 +16,6 @@ warn-assign-map-unused = { $file } of texture set { $set } is not used: the mate
         [metallicSmoothness] metallic/smoothness
         [emission] emission
         [occlusion] ambient occlusion
-        [height] height
         [outlineMask] outline mask
         [shadowRampMask] shadow ramp mask
        *[other] mask
@@ -35,7 +34,6 @@ warn-texture-channel-duplicate = { $file }: channel { $channel } of texture set 
         [smoothness] smoothness
         [emission] emission
         [occlusion] ambient occlusion
-        [height] height
         [outlineMask] outline mask
         [shadowRampMask] shadow ramp mask
        *[other] texture

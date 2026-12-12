@@ -352,7 +352,6 @@ fn pack(layout: Layout, sources: &BTreeMap<TextureRole, Source>, w: u32, h: u32)
             .map(Vec::from)
             .unwrap_or_else(|| vec![constant(0), constant(0), constant(0)]),
         Layout::Occlusion => gray(R::Occlusion),
-        Layout::Height => gray(R::Height),
         Layout::OutlineMask => gray(R::OutlineMask),
         Layout::ShadowRampMask => gray(R::ShadowRampMask),
     }

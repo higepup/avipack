@@ -93,7 +93,6 @@ fn carries_over_the_maps_toon_standard_has() {
         Slot::Metallic,
         Slot::Emission,
         Slot::Occlusion,
-        Slot::Height,
         Slot::OutlineMask,
     ];
     let (q, w) = QuestMaterial::from_poiyomi(&poiyomi("Body", RenderingPreset::Cutout, &all));
@@ -116,8 +115,8 @@ fn carries_over_the_maps_toon_standard_has() {
     assert_eq!(codes, [codes::TRANSPARENCY, codes::MAPS_DROPPED]);
     assert_eq!(w[0].severity, Severity::Warning);
     assert_eq!(w[1].severity, Severity::Info);
-    assert_eq!(w[1].args["maps"], "height, outline mask");
-    assert!(carries_over(Slot::Emission) && !carries_over(Slot::Height));
+    assert_eq!(w[1].args["maps"], "outline mask");
+    assert!(carries_over(Slot::Emission) && !carries_over(Slot::OutlineMask));
 
     // an opaque material with only a base colour loses nothing
     let (_, w) =

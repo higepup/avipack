@@ -40,20 +40,11 @@ pub mod codes {
     pub const RESIZED: &str = "warn-repack-resized";
     /// The shader has no slot for a map the material has. Args: `material`, `shader`, `role`, `file`.
     pub const NO_SLOT: &str = "warn-repack-no-slot";
-    /// Height map on a double-sided PBS material (the dual-sided shaders have none). Args: `material`, `shader`,
-    /// `file`.
-    pub const HEIGHT_DUAL_SIDED: &str = "warn-repack-height-dual-sided";
     /// A metallic map without smoothness or roughness: smoothness 0.5 is written. Args: `material`.
     pub const SMOOTHNESS_DEFAULT: &str = "warn-repack-smoothness-default";
 
     /// Every key, for the translation test.
-    pub const ALL: &[&str] = &[
-        UNREADABLE,
-        RESIZED,
-        NO_SLOT,
-        HEIGHT_DUAL_SIDED,
-        SMOOTHNESS_DEFAULT,
-    ];
+    pub const ALL: &[&str] = &[UNREADABLE, RESIZED, NO_SLOT, SMOOTHNESS_DEFAULT];
 }
 
 /// A target shader.
@@ -108,7 +99,6 @@ impl Shader {
             (Poiyomi, Metallic) => "_MochieMetallicMaps",
             (Poiyomi, Emission) => "_EmissionMap",
             (Poiyomi, Occlusion) => "_LightingAOMaps",
-            (Poiyomi, Height) => "_HeightMap",
             (Poiyomi, OutlineMask) => "_OutlineMask",
             (XiexeToon, BaseColor) => "MainTexture",
             (XiexeToon, Normal) => "NormalMap",
@@ -123,7 +113,6 @@ impl Shader {
             (PbsSpecular, Metallic) => "SpecularMap",
             (PbsMetallic | PbsSpecular, Emission) => "EmissiveMap",
             (PbsMetallic | PbsSpecular, Occlusion) => "OcclusionMap",
-            (PbsMetallic | PbsSpecular, Height) => "HeightMap",
             _ => return None,
         })
     }
@@ -143,7 +132,6 @@ impl Shader {
             },
             Slot::Emission => Layout::Emission,
             Slot::Occlusion => Layout::Occlusion,
-            Slot::Height => Layout::Height,
             Slot::OutlineMask => Layout::OutlineMask,
             Slot::ShadowRampMask => Layout::ShadowRampMask,
         }
@@ -164,8 +152,6 @@ pub enum Slot {
     Emission,
     /// Ambient occlusion.
     Occlusion,
-    /// Height (parallax).
-    Height,
     /// Outline mask.
     OutlineMask,
     /// Xiexe shadow ramp mask.
@@ -174,13 +160,12 @@ pub enum Slot {
 
 impl Slot {
     /// Every slot, in this order.
-    pub const ALL: [Slot; 8] = [
+    pub const ALL: [Slot; 7] = [
         Slot::BaseColor,
         Slot::Normal,
         Slot::Metallic,
         Slot::Emission,
         Slot::Occlusion,
-        Slot::Height,
         Slot::OutlineMask,
         Slot::ShadowRampMask,
     ];
@@ -206,8 +191,6 @@ pub enum Layout {
     Emission,
     /// Grayscale ambient occlusion.
     Occlusion,
-    /// Grayscale height.
-    Height,
     /// Grayscale outline mask.
     OutlineMask,
     /// Grayscale shadow ramp mask.
@@ -226,7 +209,6 @@ impl Layout {
             Self::SpecularGloss => "SpecularGloss",
             Self::Emission => "Emission",
             Self::Occlusion => "Occlusion",
-            Self::Height => "Height",
             Self::OutlineMask => "OutlineMask",
             Self::ShadowRampMask => "ShadowRampMask",
         }
@@ -243,7 +225,6 @@ impl Layout {
             Self::PoiyomiPacked | Self::MetallicGloss => TextureRole::MetallicSmoothness,
             Self::Emission => TextureRole::Emission,
             Self::Occlusion => TextureRole::Occlusion,
-            Self::Height => TextureRole::Height,
             Self::OutlineMask => TextureRole::OutlineMask,
             Self::ShadowRampMask => TextureRole::ShadowRampMask,
         }
@@ -273,7 +254,6 @@ impl Layout {
             ],
             Self::Emission => &[Emission],
             Self::Occlusion => &[Occlusion],
-            Self::Height => &[Height],
             Self::OutlineMask => &[OutlineMask],
             Self::ShadowRampMask => &[ShadowRampMask],
         }
@@ -297,7 +277,6 @@ fn slot_roles(slot: Slot) -> &'static [TextureRole] {
         Slot::Metallic => METALLIC_ROLES,
         Slot::Emission => &[R::Emission],
         Slot::Occlusion => &[R::Occlusion],
-        Slot::Height => &[R::Height],
         Slot::OutlineMask => &[R::OutlineMask],
         Slot::ShadowRampMask => &[R::ShadowRampMask],
     }
@@ -357,13 +336,6 @@ pub fn plan(derived: &DerivedData, config: &AvatarConfig) -> Plan {
                 .unwrap_or(config.resonite.shader),
         ),
     };
-    let double_sided = |m: &str| {
-        derived
-            .model
-            .as_ref()
-            .and_then(|d| d.materials.iter().find(|x| x.name == m))
-            .is_some_and(|x| x.double_sided)
-    };
 
     let mut by_key: BTreeMap<(Layout, BTreeMap<TextureRole, String>), String> = BTreeMap::new();
     let mut taken: HashSet<String> = HashSet::new();
@@ -402,13 +374,6 @@ pub fn plan(derived: &DerivedData, config: &AvatarConfig) -> Plan {
                         codes::NO_SLOT,
                         vec![("role", super::ingest::role_id(*role))],
                     ));
-                    continue;
-                }
-                if slot == Slot::Height
-                    && matches!(shader, Shader::PbsMetallic | Shader::PbsSpecular)
-                    && double_sided(&a.material)
-                {
-                    out.warnings.push(warn(codes::HEIGHT_DUAL_SIDED, vec![]));
                     continue;
                 }
                 let layout = shader.layout(slot, metallic_source);

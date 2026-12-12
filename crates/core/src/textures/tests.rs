@@ -590,3 +590,64 @@ fn listing(dir: &Path) -> Vec<(PathBuf, u64)> {
     out.sort();
     out
 }
+
+/// Height maps are left out: not read from folders, dropped from what an earlier app version derived and from a
+/// user's choices, with the warnings about them.
+#[test]
+fn height_maps_are_left_out() {
+    use crate::derived::{Subject, TextureFile, TextureImage, TextureMap, Warning};
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    save(d, "Body_BaseColor.png", &gradient_rgba(4, 4, 255));
+    save(d, "Body_Height.png", &gradient_rgba(4, 4, 255));
+    save(d, "Rock_Displacement.png", &flat_rgb(4, 4));
+    let r = ingest(&[d]);
+    assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+    assert!(r.texture_files.is_empty());
+    assert_eq!(r.texture_sets.len(), 1);
+    assert_eq!(r.texture_sets[0].maps.len(), 1);
+    assert!(ingest(&[d.join("Body_Height.png")]).texture_sets.is_empty());
+
+    // derived.json of an earlier version
+    let mut old = crate::derived::DerivedData {
+        texture_sets: r.texture_sets.clone(),
+        ..Default::default()
+    };
+    let image = |path: &str| TextureImage {
+        path: path.into(),
+        ..r.texture_sets[0].maps[0].image.clone()
+    };
+    let map = |path: &str| TextureMap {
+        role: Some(Height),
+        channel: String::new(),
+        image: image(path),
+    };
+    old.texture_sets[0].maps.push(map("/t/Body_Height.png"));
+    let mut only = r.texture_sets[0].clone();
+    only.name = "Rock".into();
+    only.maps = vec![map("/t/Rock_Height.png")];
+    old.texture_sets.push(only);
+    old.texture_files.push(TextureFile {
+        role: Some(Height),
+        image: image("/t/h.png"),
+    });
+    let about = |path: &str| Warning {
+        severity: Severity::Info,
+        code: codes::EMPTY.into(),
+        args: Default::default(),
+        subject: Some(Subject::Texture { path: path.into() }),
+    };
+    old.warnings = vec![about("/t/h.png"), about("/t/other.png")];
+    let new = crate::derived::DerivedData::from_json(&old.to_json()).unwrap();
+    assert_eq!(new.texture_sets, r.texture_sets);
+    assert!(new.texture_files.is_empty());
+    assert_eq!(new.warnings, [about("/t/other.png")]);
+
+    let config = crate::config::AvatarConfig::from_json(
+        r#"{"formatVersion": 1, "textures": {"assignments": {"Body": {"maps":
+            {"height": "/t/h.png", "normal": "/t/n.png"}}}}}"#,
+    )
+    .unwrap();
+    let maps = &config.textures.assignments["Body"].maps;
+    assert_eq!(maps.keys().copied().collect::<Vec<_>>(), [Normal]);
+}

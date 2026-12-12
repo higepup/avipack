@@ -269,9 +269,16 @@ Code: `avipack_core::generate` (`outputs`, `run`); the UI runs it as a job (`cra
         - colour space: EXR always linear; base colour, emission and unknown files sRGB; everything else linear
         - single-colour maps (alpha included) get an info warning and are not assigned; EXR values above 1 get a warning
         - in folders, hidden files, `Thumbs.db`, `desktop.ini` and Unity `.meta` files are skipped silently; any other non-image file gets an info warning (a warning when given directly)
+- height maps are left out of the whole pipeline for now (decided 2026-12-12: the detail is nearly always in the
+  normal map already, and a Painter export has a height map for every set, so it turned Poiyomi's parallax on for
+  materials nobody wanted it on; to be researched before it comes back). A file named like one (`_Height`,
+  `_HeightMap`, `_Displacement`, `_Disp`, `_Bump`) is not read and gets no warning; Painter's height channel is not exported
+  on its own (its `Normal_OpenGL` holds it); no shader gets a height map or parallax, in Unity or Resonite.
+  `TextureRole::Height` stays only to recognize them; `textures::drop_height_maps` and `AvatarConfig::from_json`
+  take them out of older projects when they load
 - assignment (`avipack_core::textures::assign`, task 012), pure Rust on the derived data, last step of derive:
-    - raw Painter channels (`Channel_userN`, no role): role from the channel's user label (`Outline Mask`, `Glow`, read like a file-name suffix), else from the file name of a project-preset output map that holds only that channel (`L`, `RGB`, `RGBA`; a channel packed with others into one file says nothing). Only opacity, metallic, roughness, smoothness, emission, occlusion, height, outline mask and shadow ramp mask; an unknown mask stays unknown (`warn-texture-channel-unknown`), a role the set already has is not used (`warn-texture-channel-duplicate`, info). Not from the Unity project yet
-    - per material of the model, in this order: the user's override (config, confidence 1); the Unity project's material (the model's material remap, else the renderer slot of the mesh holding it, else a project material of the same name): its texture properties (`_MainTex`, `_BumpMap`, `_EmissionMap`, `_OcclusionMap`, `_MetallicGlossMap`, `_ParallaxMap`, `_AlphaMask`, `_OutlineMask`, `_ShadowRampMask`) are found among the inputs by file stem (case ignored), confidence 1, the set holding the base colour (else most of them) fills the roles the Unity material leaves empty; else texture set names
+    - raw Painter channels (`Channel_userN`, no role): role from the channel's user label (`Outline Mask`, `Glow`, read like a file-name suffix), else from the file name of a project-preset output map that holds only that channel (`L`, `RGB`, `RGBA`; a channel packed with others into one file says nothing). Only opacity, metallic, roughness, smoothness, emission, occlusion, outline mask and shadow ramp mask (one that names height is dropped, see height maps); an unknown mask stays unknown (`warn-texture-channel-unknown`), a role the set already has is not used (`warn-texture-channel-duplicate`, info). Not from the Unity project yet
+    - per material of the model, in this order: the user's override (config, confidence 1); the Unity project's material (the model's material remap, else the renderer slot of the mesh holding it, else a project material of the same name): its texture properties (`_MainTex`, `_BumpMap`, `_EmissionMap`, `_OcclusionMap`, `_MetallicGlossMap`, `_AlphaMask`, `_OutlineMask`, `_ShadowRampMask`) are found among the inputs by file stem (case ignored), confidence 1, the set holding the base colour (else most of them) fills the roles the Unity material leaves empty; else texture set names
     - name match, against the material name, the Unity material's name (x0.9) and the name of a mesh whose only material it is (x0.8): same name 1, same apart from case 0.95, same key 0.85 (words split at separators, camelCase and letter/digit changes, lowercased, `M_` `Mat_` `T_` `Tex_` prefixes and `_mat` `_mtl` `_tex` `_texture(s)` `_set` suffixes dropped), same key apart from trailing numbers 0.7 (`Body.001` / `Body`; also `Outfit_1` / `Outfit_2`, so an exact number wins), one key a run of the other's words 0.6 (`Avatar_Body` / `Body`, the shorter at least 3 letters); below 0.45 no match. Ties: the set with more maps, then input order, confidence x0.75 and `warn-assign-ambiguous` (info). One set may feed several materials
     - loose files with a role (name without the role suffix, else the folder name) fill roles still empty, for the material(s) they match best
     - word matching (task 046, `name_words`, `word_score`), the fallback for a material that still has no textures and no override of the user: names are split into words like the name key (spaces, `_ - . ( ) [ ]` and anything else not a letter or digit, camelCase and letter/digit changes, lowercased), the image extension dropped, then words naming a texture slot (every file-name suffix of ingest plus `base` `ambient` `map` `gl` `dx` `main` `shadow` `ramp` ...; the slot comes from the suffix, not from here), the `mat` / `tex` / `set` words, numbers, single ASCII letters and repeats dropped: `Baggy_jeans_-_Black_-_Dragon.png` -> `baggy jeans black dragon`
@@ -305,18 +312,17 @@ Code: `avipack_core::textures::repack` (`plan`, `run`; pixel rules in `repack/pi
   | metallic | `_MochieMetallicMaps` | `MetallicGlossMap` | `MetallicMap` | `SpecularMap` | Poiyomi: R metallic, G smoothness, B reflection mask 1, A specular mask 1 (the shader's packer order, default channels R / G); Xiexe and PBS Metallic: R metallic, G 0, B 0, A smoothness; PBS Specular: RGB specular colour (sRGB) = lerp(0.04, base colour, metallic) in linear space (Unity's dielectric value), A smoothness |
   | emission | `_EmissionMap` | `EmissionMap` | `EmissiveMap` | `EmissiveMap` | RGB (sRGB) |
   | occlusion | `_LightingAOMaps` (R) | `OcclusionMap` | `OcclusionMap` | `OcclusionMap` | gray |
-  | height | `_HeightMap` | - | `HeightMap` | `HeightMap` | gray; not on a double-sided PBS material (the dual-sided shaders have none, `warn-repack-height-dual-sided`) |
   | outline mask | `_OutlineMask` (R) | `OutlineMask` | - | - | gray |
   | shadow ramp mask | - | `ShadowRampMask` | - | - | gray |
 
   A map the shader has no slot for is not used there (`warn-repack-no-slot`, info). Poiyomi's alpha is in
-  `_MainTex`, so its `_AlphaMask` is not used; its Reflections & Specular, emission, outline and parallax sections
+  `_MainTex`, so its `_AlphaMask` is not used; its Reflections & Specular, emission and outline sections
   are turned on by the material writer (018) when the slot is filled
 - metallic: the metallic map, else R of a metallic/smoothness map, else 0. Smoothness: the smoothness map, else
   1 - roughness (Painter's roughness is perceptual, as Unity's smoothness is 1 - perceptual roughness), else A of a
   metallic/smoothness map (1 when it has no alpha), else 0.5 (info `warn-repack-smoothness-default`, once per
   material)
-- channels: a single-value role (metallic, roughness, masks, AO, height, opacity) reads the first channel (gray, or R
+- channels: a single-value role (metallic, roughness, masks, AO, opacity) reads the first channel (gray, or R
   of an RGB file). Colour channels (base colour, emission) of a linear source (EXR) are encoded to sRGB; data
   channels are never converted. EXR values are clamped to 0-1; ingest already warns (`warn-texture-values-clipped`)
 - bit depth: the deepest source of the file, at most 16 (EXR / float -> 16), at least 8; 8-bit sources stay 8-bit

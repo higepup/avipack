@@ -16,7 +16,7 @@
 //! - double-sided -> `_Culling` 0 (else 2)
 //! - the shadow ramp: `ShadowRampRealisticSoft`, the one the shader's editor sets when it resets the lighting
 //!
-//! Dropped (info): height (no parallax), outline mask (the outline version of Toon Standard is PC only), UV tile
+//! Dropped (info): outline mask (the outline version of Toon Standard is PC only), UV tile
 //! discard (Poiyomi only).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -72,7 +72,6 @@ fn slot_name(slot: Slot) -> &'static str {
         Slot::Metallic => "metallic",
         Slot::Emission => "emission",
         Slot::Occlusion => "occlusion",
-        Slot::Height => "height",
         Slot::OutlineMask => "outline mask",
         Slot::ShadowRampMask => "shadow ramp mask",
     }
