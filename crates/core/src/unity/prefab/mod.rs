@@ -6,14 +6,16 @@
 //!   eyelids from the config's shape key purposes, eye look and view position from `rules::avatar_setup`), one
 //!   PhysBone per chain, one collider per collider, and one VRCFury component per toggle or slider built for
 //!   Unity (`targets`) plus VRCFury menu features for the menu's look (task 056: a top menu every toggle goes in,
-//!   icons, colours, submenu order; doc/mapping.md, menus), all as added components on stand-ins of the FBX's
-//!   objects. Its modifications set the
+//!   icons, colours, submenu order; doc/mapping.md, menus). The descriptor, PhysBones and colliders are added
+//!   components on stand-ins of the FBX's objects; the toggles are on objects of their own, one each, under an
+//!   added `Toggles` object that follows the menu ([`MenuObjects`]). Its modifications set the
 //!   Poiyomi material of every renderer slot, the rest state of the meshes and the blendshape rest weights.
 //! - **Variants** (`<avatar> <variant>.prefab`): prefab variants of the Base. What the variant removes (and what
 //!   left-out toggles remove there) is in `m_RemovedGameObjects`; a kept clone whose source is removed takes the
 //!   source's place (its rest state, `AvatarConfig::clone_shown`), and the toggles act on it. Every component
 //!   whose content differs from the Base's (toggle start states, actions moved to a clone, the descriptor's face
-//!   mesh) is removed and added again with the variant's content; a toggle with nothing left to act on is removed.
+//!   mesh) is removed and added again with the variant's content, on the same object; the object of a toggle with
+//!   nothing left to act on is removed.
 //! - **Quest variants** (task 032): the same kind of prefab variant, with every renderer slot set to its material's
 //!   Quest version (`unity::quest`, VRChat's mobile Toon Standard); toggles that swap materials swap in the Quest
 //!   versions, and UV tile discard (Poiyomi only) is left out of their actions.
@@ -261,6 +263,65 @@ pub(crate) enum Obj {
     Root,
     Bone(String),
     Mesh(String),
+    /// One of the app's own objects that hold the toggles ([`MenuObject`]), by its key.
+    Menu(String),
+}
+
+/// An empty object the prefab adds for the toggles.
+#[derive(Debug, Clone, PartialEq)]
+struct MenuObject {
+    /// What the object is (its ids are made from it).
+    key: String,
+    /// The key of the object it is in; `None`: in the avatar's root.
+    parent: Option<String>,
+    name: String,
+}
+
+/// The objects of a prefab's toggles: `Toggles` in the root, one object per submenu in it and one per toggle,
+/// nested like the menu (a cycler is a submenu of its options). VRCFury orders a menu by its components' order in
+/// the hierarchy; objects are made in first-use order, so that is the config's order in every menu.
+struct MenuObjects {
+    root_name: String,
+    objects: Vec<MenuObject>,
+}
+
+impl MenuObjects {
+    const ROOT: &'static str = "toggles";
+
+    fn object(&mut self, key: String, parent: Option<&str>, name: &str) -> String {
+        if !self.objects.iter().any(|o| o.key == key) {
+            // a slash in an object's name would read as a path in Unity's animations
+            let name = name.replace("\\/", "/").replace('/', "-");
+            self.objects.push(MenuObject {
+                key: key.clone(),
+                parent: parent.map(str::to_owned),
+                name: if name.trim().is_empty() {
+                    "Toggle".to_owned()
+                } else {
+                    name
+                },
+            });
+        }
+        key
+    }
+
+    /// The object every other one is in.
+    fn root(&mut self) -> Obj {
+        let name = self.root_name.clone();
+        Obj::Menu(self.object(Self::ROOT.to_owned(), None, &name))
+    }
+
+    /// The object of the toggle `component` (its component's key).
+    fn toggle(&mut self, toggle: &VrcToggle, component: &str) -> Obj {
+        self.root();
+        let mut parent = Self::ROOT.to_owned();
+        for (i, name) in toggle.menu.iter().enumerate() {
+            let key = format!("{}\0menu\0{}", Self::ROOT, toggle.menu[..=i].join("/"));
+            parent = self.object(key, Some(&parent), name);
+        }
+        let key = format!("{}\0item\0{component}", Self::ROOT);
+        Obj::Menu(self.object(key, Some(&parent), &toggle.label))
+    }
 }
 
 /// Something a prefab references or modifies.
@@ -283,6 +344,8 @@ struct Cx<'a> {
     materials: &'a BTreeMap<String, UnityGuid>,
     quest_materials: &'a BTreeMap<String, UnityGuid>,
     menu_icons: &'a BTreeMap<String, UnityGuid>,
+    /// Name of the object the toggles are in: `Toggles`, numbered when the model has an object of that name.
+    toggles_name: String,
     /// Meshes and clones in the FBX, in export order, with the derived mesh (a clone's source).
     meshes: Vec<(String, &'a Mesh)>,
     clones: BTreeMap<&'a str, &'a MeshClone>,
@@ -301,6 +364,8 @@ struct State {
     /// (mesh, FBX material slot) -> material name.
     materials: BTreeMap<(String, usize), String>,
     components: Vec<Component>,
+    /// The toggles' objects, parents first.
+    objects: Vec<MenuObject>,
     /// A Quest variant: its materials are the Quest versions.
     quest: bool,
 }
@@ -335,6 +400,15 @@ impl<'a> Cx<'a> {
                 (p.mesh, t)
             })
             .collect();
+        let mut taken: BTreeSet<String> = input
+            .exported
+            .meshes
+            .iter()
+            .filter_map(|m| objects.mesh_name(&m.name))
+            .chain(objects.armature_name())
+            .map(str::to_lowercase)
+            .collect();
+        let toggles_name = unique_name("Toggles", &mut taken);
         let face = face_mesh(config);
         let (setup, _) = rules::avatar_setup(model, face);
         Self {
@@ -346,6 +420,7 @@ impl<'a> Cx<'a> {
             materials: input.materials,
             quest_materials: input.quest_materials,
             menu_icons: input.menu_icons,
+            toggles_name,
             meshes,
             clones: config.clones.iter().map(|c| (c.name.as_str(), c)).collect(),
             tiles,
@@ -625,6 +700,10 @@ impl<'a> Cx<'a> {
                 }),
             });
         }
+        let mut objects = MenuObjects {
+            root_name: self.toggles_name.clone(),
+            objects: Vec::new(),
+        };
         for t in &built {
             if let ToggleRef::Cycler(c) = t {
                 for (i, toggle) in self
@@ -632,9 +711,10 @@ impl<'a> Cx<'a> {
                     .into_iter()
                     .enumerate()
                 {
+                    let key = format!("cycler\0{}\0{i}", c.label);
                     components.push(Component {
-                        key: format!("cycler\0{}\0{i}", c.label),
-                        owner: Obj::Root,
+                        owner: objects.toggle(&toggle, &key),
+                        key,
                         data: Data::Toggle(toggle),
                     });
                 }
@@ -655,8 +735,8 @@ impl<'a> Cx<'a> {
                 _ => format!("key\0{}", t.id()),
             };
             components.push(Component {
+                owner: objects.toggle(&toggle, &key),
                 key,
-                owner: Obj::Root,
                 data: Data::Toggle(toggle),
             });
         }
@@ -667,7 +747,9 @@ impl<'a> Cx<'a> {
                 _ => None,
             })
             .collect();
-        components.extend(self.menu_features(&menus));
+        if !menus.is_empty() {
+            components.extend(self.menu_features(&menus, &objects.root()));
+        }
         State {
             present,
             removed,
@@ -675,6 +757,7 @@ impl<'a> Cx<'a> {
             weights,
             materials,
             components,
+            objects: objects.objects,
             quest: variant.is_some_and(|v| v.quest),
         }
     }
@@ -867,10 +950,11 @@ impl<'a> Cx<'a> {
         let menu = crate::menu::split_path(&menu);
         let mut path: Vec<String> = self.top_menu().into_iter().collect();
         path.extend(menu.iter().cloned());
-        path.push(label);
+        path.push(label.clone());
         VrcToggle {
             name: path.join("/"),
             menu,
+            label,
             saved,
             slider,
             default_on,
@@ -969,6 +1053,7 @@ impl<'a> Cx<'a> {
                 VrcToggle {
                     name: path.join("/"),
                     menu: menu.clone(),
+                    label: o.name.clone(),
                     saved: t.saved,
                     slider: false,
                     default_on: i == start,
@@ -991,14 +1076,13 @@ impl<'a> Cx<'a> {
     /// The VRCFury menu features for the menus the toggles of a prefab use (`menus`: each toggle's submenu path,
     /// in component order): the icons (`SetIcon`), the colours as a rich text rename (`MoveMenuItem` to
     /// `<color=#rrggbb>name<\/color>`, innermost first) and the order of the submenus `menu.submenus` lists
-    /// (`ReorderMenuItem`, positions 0.. in their menu). A submenu no toggle uses gets nothing.
-    fn menu_features(&self, menus: &[Vec<String>]) -> Vec<Component> {
+    /// (`ReorderMenuItem`, positions 0.. in their menu). A submenu no toggle uses gets nothing. All are on `owner`
+    /// (the `Toggles` object), not on their submenus' objects: the renames have to go innermost first, and the
+    /// hierarchy's order is outermost first.
+    fn menu_features(&self, menus: &[Vec<String>], owner: &Obj) -> Vec<Component> {
         let menu = &self.config.menu;
         let top = self.top_menu();
         let mut out = Vec::new();
-        if menus.is_empty() {
-            return out;
-        }
         let full = |p: &[String]| -> String {
             top.iter()
                 .cloned()
@@ -1018,7 +1102,7 @@ impl<'a> Cx<'a> {
         let mut push = |key: String, feature: MenuFeature| {
             out.push(Component {
                 key: format!("menu\0{key}"),
-                owner: Obj::Root,
+                owner: owner.clone(),
                 data: Data::Menu(feature),
             });
         };
@@ -1130,6 +1214,7 @@ impl<'a> Cx<'a> {
                 Obj::Root => Some([FbxObjects::root_game_object(), FbxObjects::root_transform()]),
                 Obj::Bone(b) => self.objects.bone(b),
                 Obj::Mesh(m) => self.objects.mesh(m),
+                Obj::Menu(_) => None,
             }
         };
         match t {
@@ -1160,6 +1245,9 @@ impl<'a> Cx<'a> {
                 f.remove_object(&Target::Go(Obj::Mesh(m.clone())));
             }
         }
+        for o in &state.objects {
+            f.add_object(o);
+        }
         for c in &state.components {
             f.declare(&c.key);
         }
@@ -1185,6 +1273,12 @@ impl<'a> Cx<'a> {
             &format!("variant\0{}", variant.name),
             Box::new(move |t: &Target| match t {
                 Target::Component(key) => Some((114, component_id("base", key))),
+                Target::Go(Obj::Menu(key)) => {
+                    Some((class::GAME_OBJECT, object_ids("base", key)[0]))
+                }
+                Target::Transform(Obj::Menu(key)) => {
+                    Some((class::TRANSFORM, object_ids("base", key)[1]))
+                }
                 _ => self
                     .fbx_id(t)
                     .map(|(c, id)| (c, prefab_instance_object_id(base_instance, id))),
@@ -1207,7 +1301,24 @@ impl<'a> Cx<'a> {
                 f.remove_object(&Target::Go(Obj::Mesh(m.clone())));
             }
         }
+        // an object goes with everything in it, so only the topmost of those the variant doesn't have is listed
+        let has = |s: &State, key: &str| s.objects.iter().any(|o| o.key == key);
+        for o in &base.objects {
+            if !has(state, &o.key) && o.parent.as_ref().is_none_or(|p| has(state, p)) {
+                f.remove_object(&Target::Go(Obj::Menu(o.key.clone())));
+            }
+        }
+        for o in &state.objects {
+            if !has(base, &o.key) {
+                f.add_object(o);
+            }
+        }
         for c in &base.components {
+            if let Obj::Menu(key) = &c.owner
+                && !has(state, key)
+            {
+                continue;
+            }
             match state.components.iter().find(|v| v.key == c.key) {
                 Some(v) if v == c => {}
                 Some(v) => {
@@ -1286,6 +1397,11 @@ fn component_id(scope: &str, key: &str) -> i64 {
     stable_id(&format!("component\0{scope}\0{key}"))
 }
 
+/// The file ids of one of the app's own objects: its GameObject and Transform.
+fn object_ids(scope: &str, key: &str) -> [i64; 2] {
+    ["GameObject", "Transform"].map(|c| stable_id(&format!("{c}\0{scope}\0{key}")))
+}
+
 /// A number as Unity writes it (no `-0`, no exponent).
 pub(crate) fn num(x: f32) -> String {
     let x = if x == 0.0 { 0.0 } else { x };
@@ -1296,8 +1412,20 @@ pub(crate) fn num(x: f32) -> String {
 
 type SourceIds<'s> = Box<dyn Fn(&Target) -> Option<(i32, i64)> + 's>;
 
-/// One prefab file: a PrefabInstance of its source with modifications, removals and added components, plus the
-/// stand-ins the added components reference.
+/// One of the app's own objects in a prefab file.
+struct OwnObject {
+    key: String,
+    name: String,
+    /// `{fileID: ..}` of the parent's Transform.
+    father: String,
+    /// File ids of the components on it, without its Transform.
+    components: Vec<i64>,
+    /// File ids of its children's Transforms.
+    children: Vec<i64>,
+}
+
+/// One prefab file: a PrefabInstance of its source with modifications, removals, added objects and components,
+/// plus the stand-ins the added ones reference.
 struct File<'s> {
     instance: i64,
     source_guid: UnityGuid,
@@ -1310,7 +1438,51 @@ struct File<'s> {
     modifications: Vec<(i64, String, String, Option<String>)>,
     removed_objects: Vec<i64>,
     removed_components: Vec<i64>,
-    added: Vec<(i64, i64, String)>,
+    /// Own objects, parents first.
+    objects: Vec<OwnObject>,
+    /// Own objects in an object of the source: (the parent Transform's id in the source, own Transform's id).
+    added_objects: Vec<(i64, i64)>,
+    /// Added components: the owner's id in the source (`None`: on an own object), own id, document.
+    added: Vec<(Option<i64>, i64, String)>,
+}
+
+impl OwnObject {
+    /// The GameObject's and Transform's documents, as Unity 2022.3 writes them.
+    fn write(&self, s: &mut String, scope: &str) {
+        let [object, transform] = object_ids(scope, &self.key);
+        let header = "  m_ObjectHideFlags: 0\n  m_CorrespondingSourceObject: {fileID: 0}\n  \
+                      m_PrefabInstance: {fileID: 0}\n  m_PrefabAsset: {fileID: 0}\n";
+        let _ = write!(
+            s,
+            "--- !u!1 &{object}\nGameObject:\n{header}  serializedVersion: 6\n  m_Component:\n"
+        );
+        for id in std::iter::once(&transform).chain(&self.components) {
+            let _ = writeln!(s, "  - component: {{fileID: {id}}}");
+        }
+        let _ = write!(
+            s,
+            "  m_Layer: 0\n  m_Name: {}\n  m_TagString: Untagged\n  m_Icon: {{fileID: 0}}\n  \
+             m_NavMeshLayer: 0\n  m_StaticEditorFlags: 0\n  m_IsActive: 1\n\
+             --- !u!4 &{transform}\nTransform:\n{header}  m_GameObject: {{fileID: {object}}}\n  \
+             serializedVersion: 2\n  m_LocalRotation: {{x: 0, y: 0, z: 0, w: 1}}\n  \
+             m_LocalPosition: {{x: 0, y: 0, z: 0}}\n  m_LocalScale: {{x: 1, y: 1, z: 1}}\n  \
+             m_ConstrainProportionsScale: 0\n",
+            yaml_str(&self.name)
+        );
+        if self.children.is_empty() {
+            s.push_str("  m_Children: []\n");
+        } else {
+            s.push_str("  m_Children:\n");
+            for id in &self.children {
+                let _ = writeln!(s, "  - {{fileID: {id}}}");
+            }
+        }
+        let _ = write!(
+            s,
+            "  m_Father: {}\n  m_LocalEulerAnglesHint: {{x: 0, y: 0, z: 0}}\n",
+            self.father
+        );
+    }
 }
 
 impl<'s> File<'s> {
@@ -1332,6 +1504,8 @@ impl<'s> File<'s> {
             modifications: Vec::new(),
             removed_objects: Vec::new(),
             removed_components: Vec::new(),
+            objects: Vec::new(),
+            added_objects: Vec::new(),
             added: Vec::new(),
         }
     }
@@ -1340,11 +1514,22 @@ impl<'s> File<'s> {
         (self.source_ids)(t)
     }
 
-    /// `{fileID: <id>}` of a target in this file: one of its own components, else a stand-in.
+    /// `{fileID: <id>}` of a target in this file: one of its own components or objects, else a stand-in.
     fn reference(&mut self, t: &Target) -> String {
         if let Target::Component(key) = t
             && let Some(id) = self.own.get(key)
         {
+            return format!("{{fileID: {id}}}");
+        }
+        if let Target::Go(Obj::Menu(key)) | Target::Transform(Obj::Menu(key)) = t
+            && self.objects.iter().any(|o| &o.key == key)
+        {
+            let [object, transform] = object_ids(&self.scope, key);
+            let id = if matches!(t, Target::Go(_)) {
+                object
+            } else {
+                transform
+            };
             return format!("{{fileID: {id}}}");
         }
         match self.source(t) {
@@ -1401,10 +1586,45 @@ impl<'s> File<'s> {
             .insert(key.to_owned(), component_id(&self.scope, key));
     }
 
+    /// Adds an object of the app's own; its parent (an own object or one of the source) has to be there.
+    fn add_object(&mut self, o: &MenuObject) {
+        let [_, id] = object_ids(&self.scope, &o.key);
+        let parent = Target::Transform(o.parent.clone().map_or(Obj::Root, Obj::Menu));
+        let father = self.reference(&parent);
+        match self
+            .objects
+            .iter_mut()
+            .find(|p| Some(&p.key) == o.parent.as_ref())
+        {
+            Some(p) => p.children.push(id),
+            None => {
+                if let Some((_, source)) = self.source(&parent) {
+                    self.added_objects.push((source, id));
+                }
+            }
+        }
+        self.objects.push(OwnObject {
+            key: o.key.clone(),
+            name: o.name.clone(),
+            father,
+            components: Vec::new(),
+            children: Vec::new(),
+        });
+    }
+
     fn add(&mut self, c: &Component) {
         self.declare(&c.key);
         let id = self.own[&c.key];
-        let Some((_, owner_source)) = self.source(&Target::Go(c.owner.clone())) else {
+        let own = match &c.owner {
+            Obj::Menu(key) => self.objects.iter_mut().find(|o| &o.key == key),
+            _ => None,
+        };
+        let owner_source = if let Some(o) = own {
+            o.components.push(id);
+            None
+        } else if let Some((_, source)) = self.source(&Target::Go(c.owner.clone())) {
+            Some(source)
+        } else {
             return;
         };
         let owner = self.reference(&Target::Go(c.owner.clone()));
@@ -1451,19 +1671,27 @@ impl<'s> File<'s> {
         };
         list(&mut s, "m_RemovedComponents", &self.removed_components);
         list(&mut s, "m_RemovedGameObjects", &self.removed_objects);
-        s.push_str("    m_AddedGameObjects: []\n");
-        if self.added.is_empty() {
-            s.push_str("    m_AddedComponents: []\n");
-        } else {
-            s.push_str("    m_AddedComponents:\n");
-            for (owner, id, _) in &self.added {
-                let _ = write!(
-                    s,
-                    "    - targetCorrespondingSourceObject: {{fileID: {owner}, guid: {g}, type: 3}}\n      \
-                     insertIndex: -1\n      addedObject: {{fileID: {id}}}\n"
-                );
+        let added_list = |s: &mut String, key: &str, added: &[(i64, i64)]| {
+            if added.is_empty() {
+                let _ = writeln!(s, "    {key}: []");
+            } else {
+                let _ = writeln!(s, "    {key}:");
+                for (owner, id) in added {
+                    let _ = write!(
+                        s,
+                        "    - targetCorrespondingSourceObject: {{fileID: {owner}, guid: {g}, type: 3}}\n      \
+                         insertIndex: -1\n      addedObject: {{fileID: {id}}}\n"
+                    );
+                }
             }
-        }
+        };
+        added_list(&mut s, "m_AddedGameObjects", &self.added_objects);
+        let components: Vec<(i64, i64)> = self
+            .added
+            .iter()
+            .filter_map(|(owner, id, _)| Some(((*owner)?, *id)))
+            .collect();
+        added_list(&mut s, "m_AddedComponents", &components);
         let _ = writeln!(
             s,
             "  m_SourcePrefab: {{fileID: {}, guid: {g}, type: 3}}",
@@ -1488,6 +1716,9 @@ impl<'s> File<'s> {
                  guid: {g}, type: 3}}\n  m_PrefabInstance: {{fileID: {}}}\n  m_PrefabAsset: {{fileID: 0}}\n",
                 self.instance
             );
+        }
+        for o in &self.objects {
+            o.write(&mut s, &self.scope);
         }
         for (_, _, doc) in &self.added {
             s.push_str(doc);

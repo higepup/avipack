@@ -296,10 +296,10 @@ results-not-built-hint = The exported numbers show after the first build.
 results-unity = VRChat · Unity package
 results-unity-hint = What the Base prefab holds once Unity imports the package: every object with its components and materials, and the toggles VRCFury turns into the menu.
 results-hierarchy = Hierarchy
-results-root = Avatar Descriptor · { $toggles ->
-    [0] no VRCFury toggles
-    [one] 1 VRCFury toggle
-   *[other] { $toggles } VRCFury toggles
+results-root = Avatar Descriptor
+results-toggle-objects = { $toggles ->
+    [one] 1 VRCFury toggle, on its own object
+   *[other] { $toggles } VRCFury toggles, each on its own object, grouped like the menu
 }
 results-bones = { $count } bones
 results-physbone = PhysBone ({ $count } bones)

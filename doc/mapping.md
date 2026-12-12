@@ -72,7 +72,7 @@ Built (task 023, `avipack_core::resonite::bones`; starting values, to tune in Re
 ## toggles
 Toggles and sliders excluded for a platform (doc/config.md, excluding toggles) are not converted: only their start state is baked in.
 
-In Unity every toggle and slider is a VRCFury Toggle component (VRCFury builds the animator, menu and parameters, and compresses parameters, so the 256-bit limit is not our problem).
+In Unity every toggle and slider is a VRCFury Toggle component on an object of its own, under a `Toggles` object in the avatar's root that is nested like the menu (doc/unity_formats.md, the writer) (VRCFury builds the animator, menu and parameters, and compresses parameters, so the 256-bit limit is not our problem).
 
 In Resonite a toggle is a menu item that flips a bool, and drivers that follow that bool. No ProtoFlux needed:
 - menu: `RootContextMenuItem` (on the avatar root) -> `ContextMenuItemSource` (Label, Sprite) with `ButtonToggle` on the same slot; groups of toggles in a `ContextMenuSubmenu`
@@ -149,7 +149,7 @@ Task 056; the config is `menu` (doc/config.md, menu), shared code in `avipack_co
 - **Unity**: VRChat's root expressions menu has no name, icon or colour of its own. So when `menu.top` sets anything
   (label, icon or colour), every toggle goes into one submenu of that name (the top label, else the avatar's name;
   a `/` in it is escaped `\/` for VRCFury, whose paths split at unescaped `/`); with an empty `menu.top` the toggles
-  stay in the root menu as before. The looks are VRCFury features on the root, which VRCFury applies after it built
+  stay in the root menu as before. The looks are VRCFury features on the `Toggles` object, which VRCFury applies after it built
   the menu from the toggles (`MenuChangesService`, `FeatureOrder.MoveMenuItems`; `FinalizeMenuService`), so the
   toggles' names and parameters don't change with them:
   - icon: `SetIcon` ("Override Menu Icon") with the menu's path and the icon as a texture in the package
@@ -164,7 +164,7 @@ Task 056; the config is `menu` (doc/config.md, menu), shared code in `avipack_co
   - order: `ReorderMenuItem` (position 0, 1, ... in its menu) for the listed submenus a toggle uses; the others keep
     VRCFury's order (the toggles' component order)
   - a variant keeps the Base's features; one whose menu the variant no longer uses (all its toggles removed) is
-    removed there like a toggle (`m_RemovedComponents`)
+    removed there (`m_RemovedComponents`)
   - not checked in Unity or VRChat yet (written from VRCFury 1.1526.0's sources: `SetIcon` version 1,
     `MoveMenuItem` 3, `ReorderMenuItem` 0, the icon a `GuidTexture2d` like `MaterialAction`'s `mat`). The safe subset
     if rich text turns out not to show: drop the colour renames, keep icons and order

@@ -56,10 +56,10 @@ pub struct Node {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Note {
-    /// Avatar Descriptor and the VRCFury components.
-    Root {
-        toggles: usize,
-    },
+    /// The Avatar Descriptor.
+    Root,
+    /// The VRCFury toggles, each on an object of its own.
+    Toggles(usize),
     Bones(usize),
     PhysBone {
         bones: usize,
@@ -317,9 +317,7 @@ impl Details {
         let mut nodes = vec![Node {
             depth: 0,
             name: root,
-            notes: vec![Note::Root {
-                toggles: built.len(),
-            }],
+            notes: vec![Note::Root],
         }];
         if let Some(arm) = &model.armature {
             nodes.push(Node {
@@ -386,6 +384,13 @@ impl Details {
                 depth: 1,
                 name: c.name.clone(),
                 notes,
+            });
+        }
+        if !built.is_empty() {
+            nodes.push(Node {
+                depth: 1,
+                name: "Toggles".to_owned(),
+                notes: vec![Note::Toggles(built.len())],
             });
         }
         self.hierarchy = nodes;
@@ -594,7 +599,8 @@ fn start_text(state: &AppState, slider: bool, start: f32) -> String {
 fn note_text(state: &AppState, note: &Note) -> Option<String> {
     let i = &state.i18n;
     Some(match note {
-        Note::Root { toggles } => i.tr_args("results-root", &args_n("toggles", *toggles)),
+        Note::Root => i.tr("results-root"),
+        Note::Toggles(n) => i.tr_args("results-toggle-objects", &args_n("toggles", *n)),
         Note::Bones(n) => i.tr_args("results-bones", &args_n("count", *n)),
         Note::PhysBone { bones } => i.tr_args("results-physbone", &args_n("count", *bones)),
         Note::Collider(name) => i.tr_args("results-collider", &args1("name", name.clone())),

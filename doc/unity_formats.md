@@ -118,8 +118,8 @@ Code: `avipack_core::unity::prefab` (`prefabs`, `add_to_package`; component YAML
   value x 100 of a built toggle's key, 0 for a slider, the baked value of a left-out toggle's key, else the key's
   `defaultValue` x 100, task 075); removals for what
   left-out toggles remove (`m_RemovedGameObjects` on the FBX's ids; not checked in Unity yet, the test avatar has no
-  such toggle); added components: the descriptor and VRCFury toggles on the root, each PhysBone on its root bone,
-  each collider on its bone. Rest state: every toggle off (VRCFury applies on states, also `defaultOn`), so a mesh a
+  such toggle); added components: the descriptor on the root, each PhysBone on its root bone,
+  each collider on its bone; added objects for the VRCFury toggles (below). Rest state: every toggle off (VRCFury applies on states, also `defaultOn`), so a mesh a
   toggle turns on is inactive, one it turns off active; a clone is off unless `enabled`; a mesh hidden in Blender that
   no toggle drives stays inactive
 - descriptor: visemes from the config's viseme keys (the mesh of the first one; `-none-` for a missing viseme,
@@ -129,6 +129,15 @@ Code: `avipack_core::unity::prefab` (`prefabs`, `add_to_package`; component YAML
 - PhysBone: the chain's values, ignored bones, its colliders; `allowCollision` 1 with self collision, else 2 with
   `allowSelf: 0`; a chain root without children gets `endpointPosition (0, 0.1, 0)` (its length is not known);
   curves empty, the rest the component's defaults
+- toggle objects (`MenuObjects`): nothing of VRCFury is on the root. One empty object `Toggles` is added to the root
+  (`Toggles 2` when the model has an object of that name there), in it one object per submenu and one per toggle or
+  slider holding its one VRCFury component, nested like the menu (`Toggles/Clothes/Hat`; a cycler is an object with
+  one per option). The top menu is not a level of its own, and a `/` in a label is `-` in the object's name. The menu
+  features are all on `Toggles`, because the colour renames have to go innermost first and the hierarchy's order is
+  outermost first. Siblings are in first-use order, so VRCFury's component order (depth first) keeps the config's
+  order in every menu. Only the `Toggles` Transform is in `m_AddedGameObjects` (target: the source's root Transform);
+  the rest are normal GameObject / Transform documents linked by `m_Children` / `m_Father`, their components in the
+  GameObject's `m_Component` and not in `m_AddedComponents`. Without toggles there is no object
 - VRCFury: one component per toggle / slider built for Unity, menu path `<menu>/<label>` (with a top menu look,
   `<top>/<menu>/<label>`, and menu features for icons, colours and order: mapping.md, menus; a shape key toggle's menu
   is its Blender section, its label the key without `_on` / `_off` / `_toggle`); actions `ObjectToggleAction`
@@ -144,8 +153,9 @@ Code: `avipack_core::unity::prefab` (`prefabs`, `add_to_package`; component YAML
   clone shown in place of its removed source is active and takes the source's rest weights); every component whose
   content differs from the Base's (start states, actions moved to the clone, the descriptor's face mesh on the clone)
   is removed (`m_RemovedComponents`, its id in the Base) and added again with the variant's content, owned by the
-  variant's stand-in of the root (`targetCorrespondingSourceObject` the Base's root id); a toggle left with nothing to
-  act on is only removed. Re-added toggles come after the others in the variant's menu
+  variant's stand-in of the same object (`targetCorrespondingSourceObject` its id in the Base: the root, or the
+  toggle's object, so a re-added toggle keeps its place in the menu). The object of a toggle left with nothing to
+  act on is removed (`m_RemovedGameObjects`; a submenu left empty goes as a whole)
 - checked in 2022.3.22 and 6000.0.85f2 (import check `--build`, test avatar: Base and a variant that removes Body and
   the Tail mesh, a decimated copy of Body in Body's place): both prefabs import as prefab variants of their source,
   no missing scripts, the removed objects are gone, the copy is active with Body's rest weights, every component and
@@ -198,7 +208,8 @@ an `...Curve` (`AnimationCurve`: `serializedVersion: 2`, `m_Curve` keys with `se
 2 plane, `insideBounds`, `radius`, `height`, `position`, `rotation` (quaternion), `bonesAsSpheres`, the
 `globalCollision...` fields, `_globalCollisionSerializationVersion: 1`.
 
-**VRCFury** (toggles and sliders): one component per toggle, here on the root. `version: 3`,
+**VRCFury** (toggles and sliders): one component per toggle (the reference has them on the root, the writer puts each
+on its own object). `version: 3`,
 `unityVersion: 2022.3.22f1`, `vrcfuryVersion: 1.1526.0`, `somethingIsBroken: 0`, `config: {features: []}` (written
 as a block), `content: {rid: <n>}`, and `references` (`version: 2`, `RefIds`: one entry per `[SerializeReference]`
 object: `rid`, `type: {class: Toggle, ns: VF.Model.Feature, asm: VRCFury}`, `data`). The rids are any unique 64-bit
@@ -212,7 +223,7 @@ with `slider: 1`. A cycler (task 078; mapping.md, cyclers) is one toggle per opt
 on whenever every other toggle of the tag is off); other toggles write `exclusiveOffState: 0`.
 VRCFury upgrades older `version`s on load; writing the current ones avoids that.
 
-**VRCFury menu features** (task 056, mapping.md, menus): one component per feature on the root, the same header as a
+**VRCFury menu features** (task 056, mapping.md, menus): one component per feature on the `Toggles` object, the same header as a
 toggle with `type: {class: <Feature>, ns: VF.Model.Feature, asm: VRCFury}`. Fields from VRCFury 1.1526.0's sources
 (`Runtime/Model/Feature/*.cs`; `version` is the feature's `GetLatestVersion`, -1 would also mean "latest"); not in
 the reference avatar and not checked in Unity yet:

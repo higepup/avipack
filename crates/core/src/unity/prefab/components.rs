@@ -116,8 +116,11 @@ pub(crate) struct Collider {
 pub(crate) struct VrcToggle {
     /// Menu path.
     pub name: String,
-    /// The submenu path below the top menu (not written; the menu features are made from it).
+    /// The submenu path below the top menu (not written; the menu features and the toggle's object are made from
+    /// it).
     pub menu: Vec<String>,
+    /// The last part of `name`, the name of the toggle's object.
+    pub label: String,
     pub saved: bool,
     pub slider: bool,
     pub default_on: bool,
