@@ -348,6 +348,8 @@ struct Cx<'a> {
     toggles_name: String,
     /// Meshes and clones in the FBX, in export order, with the derived mesh (a clone's source).
     meshes: Vec<(String, &'a Mesh)>,
+    /// Per mesh in the FBX: the Blender slot of each submesh Unity makes ([`submesh_slots`]).
+    submeshes: BTreeMap<&'a str, Vec<usize>>,
     clones: BTreeMap<&'a str, &'a MeshClone>,
     /// Mesh -> UV tile discard: key -> (row, column). Only meshes whose layer Poiyomi can read.
     tiles: BTreeMap<String, BTreeMap<String, (u32, u32)>>,
@@ -387,6 +389,16 @@ impl<'a> Cx<'a> {
             .into_iter()
             .filter(|(n, _)| in_fbx.contains(n.as_str()))
             .collect();
+        let meshes: Vec<(String, &Mesh)> = meshes;
+        let submeshes = input
+            .exported
+            .meshes
+            .iter()
+            .filter_map(|e| {
+                let (_, mesh) = meshes.iter().find(|(n, _)| *n == e.name)?;
+                Some((e.name.as_str(), submesh_slots(mesh, &e.submeshes)))
+            })
+            .collect();
         let tiles = uv_discard::plan(model, config)
             .0
             .into_iter()
@@ -422,6 +434,7 @@ impl<'a> Cx<'a> {
             menu_icons: input.menu_icons,
             toggles_name,
             meshes,
+            submeshes,
             clones: config.clones.iter().map(|c| (c.name.as_str(), c)).collect(),
             tiles,
             setup,
@@ -448,12 +461,14 @@ impl<'a> Cx<'a> {
             .position(|k| k.name == key)
     }
 
-    /// FBX material slot of a Blender slot (empty slots are not in the FBX).
+    /// Unity's renderer slot (submesh) of a Blender slot; `None` for an empty slot or one no face uses.
     fn fbx_slot(&self, mesh: &str, slot: u32) -> Option<usize> {
         let slots = &self.mesh(mesh)?.material_slots;
-        let slot = slot as usize;
-        slots.get(slot)?.as_ref()?;
-        Some(slots[..slot].iter().filter(|s| s.is_some()).count())
+        let material = slots.get(slot as usize)?.as_ref()?;
+        self.submeshes
+            .get(mesh)?
+            .iter()
+            .position(|s| slots[*s].as_ref() == Some(material))
     }
 
     /// The meshes present in the prefab an action on `mesh` acts on.
@@ -598,8 +613,10 @@ impl<'a> Cx<'a> {
         let mut materials = BTreeMap::new();
         for name in &present {
             if let Some(mesh) = self.mesh(name) {
-                for (i, m) in mesh.material_slots.iter().flatten().enumerate() {
-                    materials.insert((name.clone(), i), m.clone());
+                for i in 0..mesh.material_slots.len() {
+                    if let Some(m) = self.own_material(name, i) {
+                        materials.insert((name.clone(), i), m.to_owned());
+                    }
                 }
             }
         }
@@ -977,12 +994,8 @@ impl<'a> Cx<'a> {
 
     /// The material in an FBX slot of a mesh as it is in the model (`index` the FBX slot).
     fn own_material(&self, mesh: &str, index: usize) -> Option<&'a str> {
-        self.mesh(mesh)?
-            .material_slots
-            .iter()
-            .flatten()
-            .nth(index)
-            .map(String::as_str)
+        let slot = *self.submeshes.get(mesh)?.get(index)?;
+        self.mesh(mesh)?.material_slots.get(slot)?.as_deref()
     }
 
     /// A cycler's VRCFury toggles (doc/mapping.md, cyclers): a submenu named after it with one toggle per option,
@@ -1400,6 +1413,25 @@ fn component_id(scope: &str, key: &str) -> i64 {
 /// The file ids of one of the app's own objects: its GameObject and Transform.
 fn object_ids(scope: &str, key: &str) -> [i64; 2] {
     ["GameObject", "Transform"].map(|c| stable_id(&format!("{c}\0{scope}\0{key}")))
+}
+
+/// The Blender slot of each submesh Unity makes of a mesh. `reported` is the export's
+/// ([`crate::model::export::ExportedMesh::submeshes`]); without one (older reports) the slots in order, empty and
+/// repeated ones left out.
+fn submesh_slots(mesh: &Mesh, reported: &[u32]) -> Vec<usize> {
+    let slots = &mesh.material_slots;
+    let filled = |i: &usize| slots.get(*i).is_some_and(Option::is_some);
+    if !reported.is_empty() {
+        return reported
+            .iter()
+            .map(|i| *i as usize)
+            .filter(filled)
+            .collect();
+    }
+    (0..slots.len())
+        .filter(filled)
+        .filter(|i| !slots[..*i].contains(&slots[*i]))
+        .collect()
 }
 
 /// A number as Unity writes it (no `-0`, no exponent).

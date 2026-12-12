@@ -9,7 +9,7 @@ Scene (nothing at the origin, nothing at scale 1):
   Armature "Armature" at (1, 2, 0), rotated 90 deg about Z, scale 2: Hips > Spine > Head
   "Body"     deformed by Armature, rotated and scaled; a Mirror modifier (X) before the armature modifier, a
              disabled Subdivision; shape keys "---- Face ----", "smile", "flat" (moves nothing), "Shirt_off";
-             2 UV layers; materials Skin, Cloth
+             2 UV layers; materials Skin, Cloth (the first face uses Cloth)
   "Hat"      parented to the Head bone, not deformed
   "Hidden"   deformed, hidden
   "Belt"     child of the empty "Group" (scaled), which is a child of Armature; "Twin" shares Belt's mesh data
@@ -144,7 +144,7 @@ def main(args):
     body.data.materials.append(skin)
     body.data.materials.append(cloth)
     for i, p in enumerate(body.data.polygons):
-        p.material_index = i % 2
+        p.material_index = (i + 1) % 2  # Cloth is used first
     body.data.uv_layers.new(name="UVSecond")
     body.shape_key_add(name="Basis", from_mix=False)
     body.shape_key_add(name="---- Face ----", from_mix=False)
