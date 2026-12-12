@@ -841,4 +841,7 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   settings of such a material (its texture choice, its Resonite shader) stay in `avatar.json` and are used again
   when the material comes back in the model. The other "no longer in the model" lists (meshes, shape keys, first
   person) stay
+- those "no longer in the model" lists (`config::stale_list`) are [`Section::collapsible`] boxes too, closed by
+  default (`▸ Meshes set up but no longer in the model 4`, the title and count in the warning colour); open, each
+  name has its remove button. Open or closed is kept for the session per list (egui memory), not saved
 
