@@ -26,7 +26,7 @@ card-read-days = Read { $count ->
 drop-files-new-project = Drop a model file to start a new avatar
 
 ## project menu and its dialogs
-project-menu-hint = Rename, reset the avatar setup, close or delete this project.
+project-menu-hint = Rename, reset the avatar setup, save it as a project file, show its files, close or delete this project.
 project-rename = Rename…
 project-reset = Reset avatar setup…
 project-reset-not-read = Read the files first.
@@ -38,6 +38,21 @@ dialog-cancel = Cancel
 dialog-delete-title = Delete { $name }?
 dialog-delete-text = The project's settings are deleted. Your own files (model, textures, Unity project) are not touched.
 dialog-delete-ok = Delete project
+dialog-delete-file-kept = The project file { $file } is yours and stays.
+
+## the project file (a file the user keeps the project in: their own folder, git, sending it)
+project-save-file = Save project file…
+project-save-file-as = Save project file as…
+project-show-file = Show project file
+project-unlink-file = Stop saving the project file
+project-show-data = Show { $app }'s files for this project
+project-open-file = Open project file…
+project-open-file-hint = Open a project you keep in a folder of your own, or one someone sent you. Its inputs are looked for next to it.
+filter-project-file = Project files
+project-file-missing = The project file { $file } is gone; using the copy { $app } keeps. Save it again from the project menu to keep it in a file.
+project-file-broken = The project file { $file } can't be read, so it is not written until it is fixed (changes are kept by { $app }): { $detail }
+project-file-inputs-missing = Not on this computer (add them again on the Inputs tab): { $files }
+project-file-open-failed = { $file } can't be opened as a project file: { $detail }
 
 ## tabs and the setup list
 tab-inputs = Inputs

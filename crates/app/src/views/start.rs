@@ -10,9 +10,11 @@ use eframe::egui::{
 use super::{View, platform_key, status_line};
 use crate::state::{AppState, ProjectCard};
 use crate::theme;
+use crate::widgets;
 
 /// The start screen (no project open): a "New avatar" card and one card per project with its model, inputs, when
-/// it was last read and its platforms. Files dropped on the window start a new project (`AppState::add_inputs`).
+/// it was last read and its platforms, and "Open project file…". Files dropped on the window start a new project
+/// (`AppState::add_inputs`); a dropped project file opens its project.
 #[derive(Default)]
 pub struct Start;
 
@@ -48,6 +50,7 @@ impl View for Start {
         let width = columns as f32 * m.card_size.x + (columns - 1) as f32 * gap;
         let mut open = None;
         let mut create = false;
+        let mut open_file = None;
         ui.add_space(36.0);
         ui.vertical_centered(|ui| {
             ui.set_max_width(width);
@@ -108,10 +111,21 @@ impl View for Start {
                 });
                 ui.add_space(gap);
             }
+            // a project file kept elsewhere or sent by someone (doc/storage.md, project file)
+            if widgets::button_enabled(ui, state.job.is_none(), state.i18n.tr("project-open-file"))
+                .on_hover_text(state.i18n.tr("project-open-file-hint"))
+                .clicked()
+            {
+                let filter = state.i18n.tr("filter-project-file");
+                open_file =
+                    super::pick_path(state, |d| d.add_filter(filter, &["json"]).pick_file());
+            }
             ui.add_space(gap);
             ui.horizontal(|ui| status_line(ui, state));
         });
-        if create {
+        if let Some(path) = open_file {
+            state.open_project_file(&path);
+        } else if create {
             state.create_project("");
         } else if let Some(id) = open {
             state.open_project(&id);

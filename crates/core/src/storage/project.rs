@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use super::inputs::Inputs;
+use super::project_file::ProjectFile;
 use super::{Result, StorageError, fsutil};
 
 /// Project metadata file: id, name, creation time.
@@ -65,6 +66,21 @@ pub struct ProjectInfo {
     pub name: String,
     /// Creation time, seconds since the Unix epoch.
     pub created: u64,
+    /// The project file the user keeps this project in (doc/storage.md, project file), absolute; left out while
+    /// the project lives only in the app folders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<PathBuf>,
+}
+
+/// What [`Project::sync_from_file`] found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileSync {
+    /// The project is not kept in a project file.
+    NotLinked,
+    /// The project file is gone (moved, deleted, not checked out); the app folders' copy is used.
+    Missing(PathBuf),
+    /// The project file was read; `changed`: it differed from the app folders' copy, which now has its content.
+    Read { changed: bool },
 }
 
 /// One avatar project folder in the data folder.
@@ -88,6 +104,7 @@ impl Project {
                 id,
                 name: name.to_owned(),
                 created,
+                file: None,
             },
         };
         project.save_info()?;
@@ -120,7 +137,97 @@ impl Project {
 
     pub fn rename(&mut self, name: &str) -> Result<()> {
         self.info.name = name.to_owned();
+        self.save_info()?;
+        self.write_file()
+    }
+
+    /// The project file this project is kept in, if any.
+    pub fn file(&self) -> Option<&Path> {
+        self.info.file.as_deref()
+    }
+
+    /// Keeps the project in the project file at `path` from now on (the path is made absolute) and writes it with
+    /// the project's current name, inputs and config. Replaces a file that is there (the user picked it in a save
+    /// dialog, which asked).
+    pub fn save_to_file(&mut self, path: &Path) -> Result<()> {
+        let path = std::path::absolute(path).map_err(|e| StorageError::io(path, e))?;
+        let old = self.info.file.replace(path.clone());
+        let written = self.shared(&path).and_then(|f| f.write(&path));
+        if let Err(e) = written {
+            self.info.file = old;
+            return Err(e);
+        }
         self.save_info()
+    }
+
+    /// Stops writing the project file; the file itself is left as it is (it is the user's).
+    pub fn unlink_file(&mut self) -> Result<()> {
+        if self.info.file.take().is_some() {
+            self.save_info()?;
+        }
+        Ok(())
+    }
+
+    /// Links the project to `path` without writing it (it is read next, [`Self::sync_from_file`]).
+    pub(crate) fn link_file(&mut self, path: PathBuf) -> Result<()> {
+        self.info.file = Some(path);
+        self.save_info()
+    }
+
+    /// Reads the project file into the app folders' copy (`avatar.json`, `inputs.json`, the name), so changes made
+    /// to it elsewhere (a `git pull`, a file someone sent) are what the app opens. Input hashes of unchanged paths
+    /// are kept. A broken file is an error and is not written until it can be read again ([`Self::write_file`]).
+    pub fn sync_from_file(&mut self) -> Result<FileSync> {
+        let Some(path) = self.info.file.clone() else {
+            return Ok(FileSync::NotLinked);
+        };
+        let Some(file) = ProjectFile::read(&path)? else {
+            return Ok(FileSync::Missing(path));
+        };
+        let base = path.parent().unwrap_or(Path::new(""));
+        let previous = self.read_inputs()?;
+        let records = file.records(base, &previous);
+        let avatar = self.read_avatar()?;
+        let mut changed = false;
+        if records != previous {
+            fsutil::write_json(&self.inputs_file(), &records)?;
+            changed = true;
+        }
+        if avatar != file.avatar {
+            match &file.avatar {
+                Some(a) => fsutil::write_json(&self.avatar_file(), a)?,
+                None => fsutil::remove_file(&self.avatar_file())?,
+            }
+            changed = true;
+        }
+        let name = file.name.trim();
+        if !name.is_empty() && name != self.info.name {
+            self.info.name = name.to_owned();
+            self.save_info()?;
+            changed = true;
+        }
+        Ok(FileSync::Read { changed })
+    }
+
+    /// The project file's content from the app folders' copy, for a file at `path`.
+    fn shared(&self, path: &Path) -> Result<ProjectFile> {
+        let base = path.parent().unwrap_or(Path::new(""));
+        Ok(ProjectFile::new(
+            &self.info.name,
+            &self.read_inputs()?,
+            self.read_avatar()?,
+            base,
+        ))
+    }
+
+    /// Writes the project file, if the project is kept in one. A file there that can't be read as a project file
+    /// (e.g. a merge conflict left in it) is not replaced: the error says so, and the app folders keep the change.
+    fn write_file(&self) -> Result<()> {
+        let Some(path) = &self.info.file else {
+            return Ok(());
+        };
+        ProjectFile::read(path)?;
+        self.shared(path)?.write(path)
     }
 
     fn save_info(&self) -> Result<()> {
@@ -144,8 +251,10 @@ impl Project {
         fsutil::read_json(&self.avatar_file())
     }
 
+    /// Writes `avatar.json`, and the project file when the project is kept in one.
     pub fn write_avatar(&self, value: &serde_json::Value) -> Result<()> {
-        fsutil::write_json(&self.avatar_file(), value)
+        fsutil::write_json(&self.avatar_file(), value)?;
+        self.write_file()
     }
 
     /// The derived data, `None` until something was derived. Kept opaque here; task 003 owns its types.
@@ -162,7 +271,9 @@ impl Project {
         Ok(fsutil::read_json(&self.inputs_file())?.unwrap_or_default())
     }
 
+    /// Writes `inputs.json`, and the project file when the project is kept in one.
     pub fn write_inputs(&self, inputs: &Inputs) -> Result<()> {
-        fsutil::write_json(&self.inputs_file(), inputs)
+        fsutil::write_json(&self.inputs_file(), inputs)?;
+        self.write_file()
     }
 }
