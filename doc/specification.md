@@ -26,7 +26,7 @@ What the app is built for: the platforms it runs on, the tools it reads from and
 # rules
 dont edit input files that the user gives
 
-**No writing next to the user's files.** Config, derived data, caches and temp files go in the OS app-data folders; outputs go to a folder the user picks. Details in [storage.md](storage.md)
+**No writing next to the user's files.** Config, derived data, caches and temp files go in the OS app-data folders; outputs go to a folder the user picks. A project file the user saves (to keep the avatar's settings in their own folder under git, or send them) goes only where they pick it. Details in [storage.md](storage.md)
 
 **No user setup for blender, substance painter.** The user only owns the apps and their licenses. No plugins, add-ons, mods, ports or settings to configure. [references.md](../references/references.md) has code that might help
 - **Substance Painter** is the only app the tool launches with a window.

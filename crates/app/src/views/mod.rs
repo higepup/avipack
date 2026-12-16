@@ -137,6 +137,37 @@ fn file_dialog(state: &AppState) -> rfd::FileDialog {
     }
 }
 
+/// Opens a folder in the system's file manager (not in tests).
+#[cfg_attr(test, allow(unused_variables, unreachable_code))]
+pub(crate) fn open_folder(dir: &std::path::Path) {
+    #[cfg(test)]
+    return;
+    #[cfg(target_os = "windows")]
+    let cmd = "explorer";
+    #[cfg(target_os = "macos")]
+    let cmd = "open";
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let cmd = "xdg-open";
+    let _ = std::process::Command::new(cmd).arg(dir).spawn();
+}
+
+/// A path from a native file dialog. UI tests queue the "picked" path in `AppState::test_picks` instead (a native
+/// dialog can't be driven there, so none opens).
+#[cfg_attr(test, allow(unused_variables))]
+fn pick_path(
+    state: &AppState,
+    dialog: impl FnOnce(rfd::FileDialog) -> Option<std::path::PathBuf>,
+) -> Option<std::path::PathBuf> {
+    #[cfg(test)]
+    {
+        state.test_picks.lock().ok()?.pop_front()
+    }
+    #[cfg(not(test))]
+    {
+        dialog(file_dialog(state))
+    }
+}
+
 /// The file name of a path (the whole path when it has none).
 fn file_name(path: &std::path::Path) -> String {
     path.file_name().map_or_else(

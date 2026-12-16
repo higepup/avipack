@@ -29,6 +29,8 @@ All names come from the app identity constants (see Naming in distribution.md), 
       when there are none, so older records read unchanged. A changed pick marks the model to be read again
     - what is skipped when unchanged: the model (no Blender run, if its material preview is still in the cache), each `.spp` (no Painter run, if its export is still in the cache), the texture files and folders as a whole (no ingest), the Unity project (no read); texture assignment always runs. Earlier results are only reused from a `derived.json` written by the same app version (`appVersion`), since a newer app may read inputs differently
     - reading one input again (task 060): the others keep their earlier record as it was, hash included, also when their file changed since; their hash is only renewed when they are read
+- **project file** (task 085, optional): a project can be kept in a file the user picks, so they can keep it in their
+  own project folder under git, or send it to someone. See project file below.
 - **cache / temp**: anything that can be rebuilt, one `<project id>/` folder per project:
     - the `.spp` copy that Painter opens (`painter/session/project/<n>/`, one folder per `.spp` in the session, with Painter's log and script runs), removed after the derive step
     - Painter's texture export, `painter/export/<stem>-<path hash>/<set>/<map>.png`, kept until the cache is cleared (an export that is gone is made again)
@@ -51,9 +53,43 @@ All names come from the app identity constants (see Naming in distribution.md), 
   the Unity project, which a build must not change (`AppState::output_dir`). Once the user picked a folder, theirs
   is kept
 
+## project file
+Asked for by the user (2026-12-16): the avatar's settings should be findable and keepable where the user wants them
+(their project folder under git, a file sent to someone). Decided (task 085):
+- one JSON file, `<name>.avipack.json` (the ending comes from the identity: `.<identifier>.json`,
+  `storage::project_file_suffix`), saved where the user picks with "Save project file…" in the project menu. It holds
+  what is the user's to share: `projectFileVersion` (1; marks the file as a project file), `name`, `inputs` (each
+  input's path, kind, additional model settings and collection picks, as in `inputs.json`) and `avatar` (the content
+  of `avatar.json`, left out before there is one)
+- what only this computer needs stays in the app folders: the input hashes, `derived.json`, the caches, the output
+  folder (`settings.json`). So the file only changes when the project does (an unchanged file is not written again),
+  which keeps git diffs to real changes
+- input paths inside the file's folder (or below it) are written relative to it, with `/` between the parts (the same
+  on every OS); other paths stay absolute. Relative paths are read from the file's folder (`.` and `..` in a hand
+  edited path work)
+- the project still lives in the app folders (`projects/<id>/`, as before); `project.json` gets `file` (absolute path)
+  while it is kept in a file. Every write of `avatar.json` or `inputs.json`, and a rename, writes the file too
+  (atomic, like the app's own files). "Stop saving the project file" removes the link; the file is left as it is
+- the file is the source when a project opens: its name, inputs and config are read into the app folders' copy
+  (`Project::sync_from_file`), so a `git pull` or a hand edit shows when the project is opened again. Hashes of
+  inputs whose path and kind are unchanged are kept, so nothing is read again that need not be
+- a file that is gone (moved, not checked out) is reported and the app folders' copy is used; the app does not make
+  the file's folder again. A file that can't be read (e.g. a merge conflict in it) is reported and is not written
+  until it is fixed; the change stays in the app folders
+- "Open project file…" on the start screen, or dropping the file on the window: the project already kept in that file
+  opens, else a new project is made from it (a new id: GUIDs come from the avatar's name, not the id, so a package
+  built from it on another computer still replaces the same Unity assets). Inputs it names that are not on this
+  computer are listed in a warning; they stay in the list (marked missing on the Inputs tab) until the user removes
+  or replaces them. A file that is not a project file is refused and no project is made
+- deleting a project never deletes its project file (it is the user's)
+- "Show project file" (the file's folder) and "Show <app>'s files for this project" (`projects/<id>/` in the app
+  folders) open them in the file manager
+
 ## rules
 - "no writing next to the user's files" (specification.md) covers what the app keeps for itself: config, derived
-  data, caches and temp files never go next to the inputs. The final outputs are the exception: they default to the
+  data, caches and temp files never go next to the inputs. The project file is not that: it is only written where
+  the user picked it in a save dialog (or opened it), like the output folder, and only holds what they chose to keep
+  there (task 085). The final outputs are the exception: they default to the
   model's folder (2026-12-01, the user's choice). Only the output files go there (each written through
   `<file>.tmp` and a rename, so nothing else stays); the generation's work files stay in the cache
 - never write into an input folder (a texture folder, the Unity project folder: the user imports the `.unitypackage`

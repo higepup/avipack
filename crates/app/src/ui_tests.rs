@@ -27,6 +27,7 @@ use crate::state::{AppState, ProjectTab};
 use crate::update::{Phase, StubUpdates};
 use crate::views::ViewId;
 
+mod project_file;
 mod toggle_tree;
 
 #[derive(Debug)]

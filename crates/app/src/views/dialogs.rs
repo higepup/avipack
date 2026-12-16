@@ -120,6 +120,11 @@ impl View for Dialogs {
                         );
                         ui.add_space(m.section_gap / 2.0);
                         ui.label(tr("dialog-delete-text"));
+                        if let Some(f) = open.project.file() {
+                            let mut args = FluentArgs::new();
+                            args.set("file", f.display().to_string());
+                            ui.label(state.i18n.tr_args("dialog-delete-file-kept", &args));
+                        }
                         ui.add_space(m.section_gap);
                         ui.horizontal(|ui| {
                             if widgets::primary(ui, true, tr("dialog-delete-ok")).clicked() {
