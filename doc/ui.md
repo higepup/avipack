@@ -202,8 +202,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - **start screen**: a "New avatar" card (a project named "New avatar", renamed from the project menu) and one card
   per project: name, model file and number of texture inputs, when it was last read, its platforms. Dropping a model
   file on the start screen starts a project named after the file
-- **top bar**: app name, the project menu (Rename…, Reset avatar setup…, Close project, Delete project…, each but
-  Close with a dialog), the "Make for" chips, Settings (a window). Renaming the project also renames the avatar
+- **top bar**: app name, the project menu (Rename…, Reset avatar setup…, the project file's entries (task 085, below),
+  Close project, Delete project…; Rename, Reset and Delete with a dialog), the "Make for" chips, Settings (a window). Renaming the project also renames the avatar
   (`config.name`: Unity folder, package names), so there is no separate avatar name field any more
 - **tabs**: Inputs, Avatar setup (badge), Validation, Build, current in inverse video. A project that has a setup
   opens on Avatar setup, a new one on Inputs; the first read switches to Avatar setup
@@ -265,6 +265,21 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   in a box that opens with its `▸` (task 073).
   VRChat max size: 512 / 1024 / 2048 / 4096 as joined choices plus a dropdown with every Unity size (moved into
   Texture size / format by task 080, below)
+
+### built (task 085): the project file
+Asked for by the user: the avatar's settings should be findable, and keepable in their own project folder (git) or
+sendable (doc/storage.md, project file).
+- **project menu**: "Save project file…" (a save dialog starting in the model's folder, named
+  `<project>.avipack.json`; once saved, "Save project file as…" starting at the file), then while the project is kept
+  in a file "Show project file" (the file's name as the note; opens its folder) and "Stop saving the project file",
+  and always "Show <app>'s files for this project" (opens `projects/<id>/` in the app folders). The menu's hover
+  says so
+- **start screen**: "Open project file…" under the cards; dropping a project file anywhere on the window does the
+  same (it never becomes an input)
+- **messages**: a project file that is gone, can't be read (not written until fixed), can't be opened, or names
+  inputs that are not on this computer shows in the status line (the missing inputs are also marked on the Inputs
+  tab as before)
+- the Delete dialog says the project file stays, when there is one
 
 ### built (task 080): Texture size / format
 - a section of the Textures page under the unused files (`views/config/texture_sizes.rs`), for every target (it was
