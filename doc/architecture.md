@@ -98,7 +98,7 @@ The UI is split so the layout and the look can be redone later without touching 
   crate needs them, then move to `avipack-core`.
 - Keys passed to `Message::new` are checked by a test in `jobs.rs`; keys chosen at run time (warning codes,
   subjects) by tests next to their use.
-- `views/`: `top_bar` (app name, project menu, Make for chips, Settings), `project_tabs`, `start` (cards),
+- `views/`: `top_bar` (app name, project menu with the project file's entries, Make for chips, Settings), `project_tabs`, `start` (cards),
   `input_section`, `setup_nav` (setup list and badges), `config/` (the editors), `validation`, `build`,
   `results` (the result boxes of Validation), `messages` (the drawer), `job_status`, `job_question`, `dialogs` (the project menu's), `update_dialog` (release notes, install), `settings`.
 - `views/config/`: the config editors, one module per part of the setup list (`variants` is Meshes & variants, with
@@ -120,6 +120,9 @@ The UI is split so the layout and the look can be redone later without touching 
   builds one egui mesh of thin quads and keeps it while nothing changes. `views/wire_view.rs` is the view shared with
   the Inputs tab's placement preview, with the shared `[ Wireframe | Solid | Texture ]` switch (`Look`, task 054)
   and its note row.
+- `views/mod.rs` has the shared file helpers: `file_dialog` (starts in the last folder), `pick_path` (a native
+  dialog, or in UI tests the next path queued in `AppState::test_picks`) and `open_folder` (the file manager; does
+  nothing in tests)
 - `thumbnails.rs`: texture previews. `Thumbnails::get` never blocks: it queues the file for a few worker threads
   (newest request first) and answers `Loading` until the decoded image is turned into an egui texture; cached per
   path and size, checked again after `invalidate` (each derive). `thumbnails::show` is the widget; `show_target` the clickable one (a left-click opens the lightbox, a right-click is the caller's texture menu), `preview` a larger image from the same cache (the hover tooltip, the lightbox). The lightbox's open texture lives in egui's temp memory (`open_lightbox` / `lightbox`); `views/lightbox.rs` draws it as an overlay modal (task 074).

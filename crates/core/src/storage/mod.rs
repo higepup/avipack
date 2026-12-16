@@ -4,6 +4,7 @@
 //!   names in [`crate::identity`]
 //! - [`Storage`]: avatar projects (create / open / list), app settings file, cache clearing, default output folder
 //! - [`Project`]: one avatar project folder with `project.json`, `avatar.json`, `derived.json`, `inputs.json`
+//! - [`ProjectFile`]: the project file the user keeps a project in (their own folder, git, sending it)
 //! - [`Inputs`]: the input paths and their hashes, so unchanged inputs are not derived again
 //! - [`migrate_previous`]: moves the storage folders of a previous app name once (doc/distribution.md, naming)
 //!
@@ -15,6 +16,7 @@ pub(crate) mod fsutil;
 mod inputs;
 mod migrate;
 mod project;
+mod project_file;
 
 pub use error::{Result, StorageError};
 pub use folders::{AppNames, BaseFolders, Folders, Os};
@@ -22,7 +24,11 @@ pub use inputs::{
     AdditionalModelInput, CollectionPicks, InputKind, InputRecord, Inputs, hash_path,
 };
 pub use migrate::{Migration, migrate_previous};
-pub use project::{Project, ProjectId, ProjectInfo};
+pub use project::{FileSync, Project, ProjectId, ProjectInfo};
+pub use project_file::{
+    PROJECT_FILE_VERSION, ProjectFile, SharedInput, is_project_file_name, project_file_name,
+    project_file_suffix, resolve_path, shared_path,
+};
 
 use std::path::{Path, PathBuf};
 
@@ -100,6 +106,42 @@ impl Storage {
         Project::create(&self.projects_dir(), name)
     }
 
+    /// The folder of one project in the app folders (`project.json`, `avatar.json`, `derived.json`, `inputs.json`).
+    pub fn project_dir(&self, id: &ProjectId) -> PathBuf {
+        self.projects_dir().join(id.as_str())
+    }
+
+    /// Opens a project file (one the user keeps, or one someone sent): the project already kept in that file when
+    /// there is one, else a new project in the app folders kept in it, with its content read in
+    /// ([`Project::sync_from_file`]). The file is not written here.
+    pub fn open_project_file(&self, path: &Path) -> Result<Project> {
+        let path = std::path::absolute(path).map_err(|e| StorageError::io(path, e))?;
+        let file =
+            ProjectFile::read(&path)?.ok_or_else(|| StorageError::NotAProject(path.clone()))?;
+        for info in self.list_projects()? {
+            if info.file.as_deref().is_some_and(|f| same_file(f, &path)) {
+                return self.open_project(&info.id);
+            }
+        }
+        let name = match file.name.trim() {
+            "" => path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| n.trim_end_matches(&project_file_suffix()).to_owned())
+                .unwrap_or_default(),
+            n => n.to_owned(),
+        };
+        let mut project = self.create_project(&name)?;
+        let read = project
+            .link_file(path)
+            .and_then(|()| project.sync_from_file());
+        if let Err(e) = read {
+            let _ = fsutil::remove_dir_all(project.dir());
+            return Err(e);
+        }
+        Ok(project)
+    }
+
     /// Opens an existing project by id.
     pub fn open_project(&self, id: &ProjectId) -> Result<Project> {
         Project::open(&self.projects_dir().join(id.as_str()))
@@ -135,7 +177,7 @@ impl Storage {
 
     /// Deletes a project folder and its cache.
     pub fn delete_project(&self, id: &ProjectId) -> Result<()> {
-        let dir = self.projects_dir().join(id.as_str());
+        let dir = self.project_dir(id);
         Project::open(&dir)?;
         fsutil::remove_dir_all(&dir)?;
         self.clear_project_cache(id)
@@ -167,6 +209,15 @@ impl Storage {
             docs.join(crate::identity::DISPLAY_NAME)
                 .join(fsutil::safe_file_name(avatar_name)),
         )
+    }
+}
+
+/// Whether two absolute paths name the same file (case ignored on Windows and macOS, whose file systems usually do).
+fn same_file(a: &Path, b: &Path) -> bool {
+    if cfg!(any(windows, target_os = "macos")) {
+        a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+    } else {
+        a == b
     }
 }
 

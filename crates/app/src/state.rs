@@ -9,7 +9,9 @@ use std::sync::Arc;
 
 use avipack_core::config::{AvatarConfig, Platform, Targets};
 use avipack_core::derived::{DerivedData, Severity, Warning};
-use avipack_core::storage::{Inputs, Project, ProjectId, ProjectInfo, Storage};
+use avipack_core::storage::{
+    FileSync, Inputs, Project, ProjectId, ProjectInfo, Storage, is_project_file_name,
+};
 use avipack_i18n::{FALLBACK_LANGUAGE, FluentArgs, Language, Localizer, available_languages};
 use eframe::egui;
 
@@ -758,7 +760,10 @@ impl AppState {
         let Some(storage) = &self.storage else {
             return;
         };
-        let opened = storage.open_project(id).and_then(|project| {
+        // A project kept in a project file opens with what the file says now (doc/storage.md, project file).
+        let mut file_note = None;
+        let opened = storage.open_project(id).and_then(|mut project| {
+            file_note = Some(project.sync_from_file());
             let records = project.read_inputs()?;
             let derived = project
                 .read_derived()?
@@ -806,6 +811,7 @@ impl AppState {
                     last_build: None,
                 });
                 self.revision += 1;
+                self.report_project_file(file_note);
                 if let Some(e) = self.project.as_ref().and_then(|p| p.config_error.clone()) {
                     self.report(
                         Severity::Error,
@@ -819,6 +825,115 @@ impl AppState {
             }
             Err(e) => self.report(Severity::Error, storage_error(&e)),
         }
+    }
+
+    /// Tells what reading the open project's project file found: the file is gone or broken (the app's own copy
+    /// is used), or inputs it names are not on this computer (e.g. a file someone sent).
+    fn report_project_file(&mut self, note: Option<avipack_core::storage::Result<FileSync>>) {
+        let Some(open) = &self.project else {
+            return;
+        };
+        let file = || {
+            open.project
+                .file()
+                .map(|f| f.display().to_string())
+                .unwrap_or_default()
+        };
+        match note {
+            None | Some(Ok(FileSync::NotLinked)) => {}
+            Some(Ok(FileSync::Missing(path))) => self.report(
+                Severity::Warning,
+                Message::new("project-file-missing").arg("file", path.display().to_string()),
+            ),
+            Some(Err(e)) => {
+                let file = file();
+                self.report(
+                    Severity::Error,
+                    Message::new("project-file-broken")
+                        .arg("file", file)
+                        .arg("detail", e.to_string()),
+                )
+            }
+            Some(Ok(FileSync::Read { .. })) => {
+                let missing: Vec<String> = open
+                    .inputs
+                    .paths()
+                    .filter(|p| !p.exists())
+                    .map(|p| p.display().to_string())
+                    .collect();
+                if !missing.is_empty() {
+                    self.report(
+                        Severity::Warning,
+                        Message::new("project-file-inputs-missing")
+                            .arg("files", missing.join(", ")),
+                    );
+                }
+            }
+        }
+    }
+
+    /// Opens a project file the user picked or dropped (doc/storage.md, project file): the project kept in it, or a
+    /// new one made from it.
+    pub fn open_project_file(&mut self, path: &Path) {
+        if self.job.is_some() {
+            return;
+        }
+        let Some(storage) = &self.storage else {
+            return;
+        };
+        match storage.open_project_file(path) {
+            Ok(p) => {
+                let id = p.id().clone();
+                self.remember_folder(path);
+                self.refresh_projects();
+                self.open_project(&id);
+            }
+            Err(e) => self.report(
+                Severity::Error,
+                Message::new("project-file-open-failed")
+                    .arg("file", path.display().to_string())
+                    .arg("detail", e.to_string()),
+            ),
+        }
+    }
+
+    /// Keeps the open project in the project file at `path` from now on and writes it.
+    pub fn save_project_file(&mut self, path: &Path) {
+        if self.job.is_some() {
+            return;
+        }
+        let Some(open) = &mut self.project else {
+            return;
+        };
+        // a change held back during a drag is in the file too
+        if open.config_unsaved
+            && let Some(c) = open.config.clone()
+        {
+            self.set_config(c);
+        }
+        let Some(open) = &mut self.project else {
+            return;
+        };
+        match open.project.save_to_file(path) {
+            Ok(()) => self.remember_folder(path),
+            Err(e) => self.report(Severity::Error, storage_error(&e)),
+        }
+    }
+
+    /// Stops writing the open project's project file (the file stays).
+    pub fn unlink_project_file(&mut self) {
+        let Some(open) = &mut self.project else {
+            return;
+        };
+        if let Err(e) = open.project.unlink_file() {
+            self.report(Severity::Error, storage_error(&e));
+        }
+    }
+
+    /// The open project's folder in the app folders.
+    pub fn project_data_dir(&self) -> Option<PathBuf> {
+        let open = self.project.as_ref()?;
+        Some(self.storage.as_ref()?.project_dir(open.project.id()))
     }
 
     pub fn close_project(&mut self) {
@@ -841,6 +956,14 @@ impl AppState {
     /// start a new project, named after the model file.
     pub fn add_inputs(&mut self, role: Option<Role>, paths: Vec<PathBuf>) {
         if self.job.is_some() || paths.is_empty() {
+            return;
+        }
+        // a dropped project file opens its project
+        if role.is_none()
+            && let Some(file) = paths.iter().find(|p| is_project_file_name(p))
+        {
+            let file = file.clone();
+            self.open_project_file(&file);
             return;
         }
         if self.project.is_none() {

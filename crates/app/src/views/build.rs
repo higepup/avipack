@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use avipack_core::config::AvatarConfig;
 use avipack_core::derived::Severity;
@@ -6,7 +6,7 @@ use avipack_core::generate::{Output, OutputKind};
 use avipack_i18n::FluentArgs;
 use eframe::egui::{self, RichText};
 
-use super::{View, file_dialog};
+use super::{View, file_dialog, open_folder};
 use crate::state::AppState;
 use crate::theme::{self, Palette};
 use crate::widgets::{self, Section};
@@ -60,17 +60,6 @@ pub fn local_date_time(t: std::time::SystemTime) -> (String, String) {
         }
         Err(_) => (String::new(), String::new()),
     }
-}
-
-/// Opens a folder in the system's file manager.
-fn open_folder(dir: &Path) {
-    #[cfg(target_os = "windows")]
-    let cmd = "explorer";
-    #[cfg(target_os = "macos")]
-    let cmd = "open";
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    let cmd = "xdg-open";
-    let _ = std::process::Command::new(cmd).arg(dir).spawn();
 }
 
 impl Build {

@@ -405,3 +405,183 @@ fn migrate_without_old_folders_does_nothing() {
     );
     assert!(!current.config.exists());
 }
+
+/// A project kept in a project file (doc/storage.md, project file).
+mod project_file {
+    use super::*;
+
+    fn record(path: &Path, hash: &str) -> InputRecord {
+        InputRecord {
+            path: path.to_path_buf(),
+            kind: InputKind::File,
+            hash: hash.into(),
+            additional_model: None,
+            collections: Default::default(),
+        }
+    }
+
+    #[test]
+    fn paths_in_the_folder_are_relative_others_absolute() {
+        let base = std::path::absolute("repo").unwrap();
+        let inside = base.join("models").join("body.blend");
+        let outside = std::path::absolute("elsewhere").unwrap().join("tex.png");
+        assert_eq!(shared_path(&base, &inside), "models/body.blend");
+        assert_eq!(
+            shared_path(&base, &outside),
+            outside.to_string_lossy().as_ref()
+        );
+        assert_eq!(resolve_path(&base, "models/body.blend"), inside);
+        assert_eq!(resolve_path(&base, "./a/../models/body.blend"), inside);
+        assert_eq!(
+            resolve_path(&base, &outside.to_string_lossy()),
+            outside,
+            "absolute stays"
+        );
+    }
+
+    #[test]
+    fn suffix_and_name() {
+        assert_eq!(project_file_name("My: Avatar"), "My_ Avatar.avipack.json");
+        assert!(is_project_file_name(Path::new("x/Fox.Avipack.JSON")));
+        assert!(!is_project_file_name(Path::new("x/avatar.json")));
+    }
+
+    #[test]
+    fn saving_writes_the_file_and_every_change_follows() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = storage(dir.path());
+        let repo = dir.path().join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        let model = repo.join("fox.blend");
+        let mut p = s.create_project("Fox").unwrap();
+        p.write_inputs(&Inputs {
+            inputs: vec![record(&model, "blake3:aa")],
+        })
+        .unwrap();
+        let file = repo.join("Fox.avipack.json");
+        p.save_to_file(&file).unwrap();
+        assert_eq!(p.file(), Some(file.as_path()));
+        let raw: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        assert_eq!(raw["projectFileVersion"], 1);
+        assert_eq!(raw["name"], "Fox");
+        assert_eq!(raw["inputs"][0]["path"], "fox.blend");
+        assert!(raw["inputs"][0].get("hash").is_none(), "hashes stay local");
+        assert!(raw.get("avatar").is_none());
+
+        p.write_avatar(&json!({"name": "Fox", "x": 1})).unwrap();
+        p.rename("Fox 2").unwrap();
+        let f = ProjectFile::read(&file).unwrap().unwrap();
+        assert_eq!(f.avatar, Some(json!({"name": "Fox", "x": 1})));
+        assert_eq!(f.name, "Fox 2");
+        // the link survives reopening
+        let again = s.open_project(p.id()).unwrap();
+        assert_eq!(again.file(), Some(file.as_path()));
+
+        // unlinked: the file stays as it was
+        p.unlink_file().unwrap();
+        p.write_avatar(&json!({"name": "Fox", "x": 2})).unwrap();
+        let f = ProjectFile::read(&file).unwrap().unwrap();
+        assert_eq!(f.avatar, Some(json!({"name": "Fox", "x": 1})));
+        assert!(s.open_project(p.id()).unwrap().file().is_none());
+    }
+
+    #[test]
+    fn changes_to_the_file_are_read_keeping_hashes() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = storage(dir.path());
+        let repo = dir.path().join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        let mut p = s.create_project("Fox").unwrap();
+        p.write_inputs(&Inputs {
+            inputs: vec![record(&repo.join("fox.blend"), "blake3:aa")],
+        })
+        .unwrap();
+        let file = repo.join("fox.avipack.json");
+        p.save_to_file(&file).unwrap();
+        assert_eq!(
+            p.sync_from_file().unwrap(),
+            FileSync::Read { changed: false }
+        );
+
+        // edited elsewhere (a pull): a texture folder added, the config changed
+        let mut f = ProjectFile::read(&file).unwrap().unwrap();
+        f.inputs.push(SharedInput {
+            path: "textures".into(),
+            kind: InputKind::Directory,
+            additional_model: None,
+            collections: Default::default(),
+        });
+        f.avatar = Some(json!({"name": "Fox"}));
+        fs::write(&file, serde_json::to_vec(&f).unwrap()).unwrap();
+        assert_eq!(
+            p.sync_from_file().unwrap(),
+            FileSync::Read { changed: true }
+        );
+        let records = p.read_inputs().unwrap();
+        assert_eq!(records.inputs.len(), 2);
+        assert_eq!(
+            records.inputs[0].hash, "blake3:aa",
+            "unchanged path keeps its hash"
+        );
+        assert_eq!(records.inputs[1].path, repo.join("textures"));
+        assert!(records.inputs[1].hash.is_empty());
+        assert_eq!(p.read_avatar().unwrap(), Some(json!({"name": "Fox"})));
+
+        // a broken file (merge conflict) is an error and is not overwritten
+        fs::write(&file, "<<<<<<< HEAD\n").unwrap();
+        assert!(p.sync_from_file().is_err());
+        assert!(p.write_avatar(&json!({"name": "Fox", "y": 1})).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "<<<<<<< HEAD\n");
+        assert_eq!(
+            p.read_avatar().unwrap(),
+            Some(json!({"name": "Fox", "y": 1})),
+            "the app folders keep the change"
+        );
+
+        // gone: reported, the app folders' copy is used
+        fs::remove_file(&file).unwrap();
+        assert_eq!(p.sync_from_file().unwrap(), FileSync::Missing(file.clone()));
+    }
+
+    #[test]
+    fn opening_a_sent_file_makes_a_project_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = storage(dir.path());
+        let sent = dir.path().join("sent");
+        fs::create_dir_all(&sent).unwrap();
+        let file = sent.join("Fox.avipack.json");
+        let f = ProjectFile {
+            project_file_version: 1,
+            name: "Fox".into(),
+            inputs: vec![SharedInput {
+                path: "fox.fbx".into(),
+                kind: InputKind::File,
+                additional_model: None,
+                collections: Default::default(),
+            }],
+            avatar: Some(json!({"name": "Fox"})),
+        };
+        fs::write(&file, serde_json::to_vec(&f).unwrap()).unwrap();
+        let p = s.open_project_file(&file).unwrap();
+        assert_eq!(p.info().name, "Fox");
+        assert_eq!(p.file(), Some(file.as_path()));
+        assert_eq!(
+            p.read_inputs().unwrap().inputs[0].path,
+            sent.join("fox.fbx")
+        );
+        assert_eq!(p.read_avatar().unwrap(), Some(json!({"name": "Fox"})));
+        // opened again: the same project
+        let again = s.open_project_file(&file).unwrap();
+        assert_eq!(again.id(), p.id());
+        assert_eq!(s.list_projects().unwrap().len(), 1);
+
+        // not a project file: refused, no project made
+        let other = sent.join("other.json");
+        fs::write(&other, "{\"a\": 1}").unwrap();
+        assert!(s.open_project_file(&other).is_err());
+        assert_eq!(s.list_projects().unwrap().len(), 1);
+        // deleting the project leaves the user's file
+        s.delete_project(p.id()).unwrap();
+        assert!(file.exists());
+    }
+}
