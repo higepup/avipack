@@ -128,9 +128,9 @@ fn broken_files_are_refused() {
             "cut at {cut}"
         );
     }
-    let mut v4 = bytes.clone();
-    v4[4] = 4;
-    assert!(matches!(parse(&v4), Err(FormatError::Version(4))));
+    let mut newer = bytes.clone();
+    newer[4] = VERSION as u8 + 1;
+    assert!(matches!(parse(&newer), Err(FormatError::Version(v)) if v == VERSION + 1));
     // a triangle pointing past the surface's vertices
     let mut bad = cube("x", 0.0);
     bad.surface.triangles.push([0, 1, 4]);

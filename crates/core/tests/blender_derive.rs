@@ -582,3 +582,87 @@ fn open_blend_is_noticed() {
     assert_eq!(codes(&while_open.unwrap())[0], model::WARN_FILE_OPEN);
     assert!(!model::open_in_blender(&blend));
 }
+
+/// A material over `MAX_TRIANGLES` is simplified, not thinned: its surface stays closed (no holes), while a small
+/// material on the same object keeps every triangle.
+#[test]
+fn a_dense_material_preview_is_simplified_without_holes() {
+    let Some(exe) = blender_exe() else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let made = dir.path().join("dense.blend");
+    let work = tempfile::tempdir().unwrap();
+    let small: u64 = Blender::new(exe.clone())
+        .run::<_, u64>(
+            &Script {
+                name: "dense.py",
+                code: r#"
+import bpy
+def main(args):
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=320, ring_count=160, radius=1.0)
+    o = bpy.context.active_object
+    o.name = "Ball"
+    for n in ("Dense", "Cap"):
+        o.data.materials.append(bpy.data.materials.new(n))
+    small = 0
+    for p in o.data.polygons:
+        if p.center.z > 0.98:
+            p.material_index = 1
+            small += len(p.vertices) - 2
+    bpy.ops.wm.save_as_mainfile(filepath=args["out"])
+    return small
+"#,
+            },
+            None,
+            &json!({"out": made}),
+            work.path(),
+            &RunOptions::default(),
+        )
+        .unwrap()
+        .result;
+    let file = dir.path().join("dense.wire");
+    model::derive_with_preview(
+        &Blender::new(exe),
+        &made,
+        work.path(),
+        &RunOptions::default(),
+        Some(&file),
+        &Default::default(),
+    )
+    .unwrap();
+    let w = wireframe::read(&file).unwrap();
+    let dense = &w
+        .materials
+        .iter()
+        .find(|m| m.name == "Dense")
+        .unwrap()
+        .surface;
+    let n = dense.triangles.len();
+    assert!(
+        n <= wireframe::MAX_TRIANGLES && n > wireframe::MAX_TRIANGLES / 2,
+        "{n}"
+    );
+    // welded by place, every edge has two triangles except along the cap's border
+    let key = |i: u32| dense.positions[i as usize].map(|c| (c * 1e4).round() as i64);
+    let mut edges: BTreeMap<_, u32> = BTreeMap::new();
+    for t in &dense.triangles {
+        for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+            let (a, b) = (key(a), key(b));
+            *edges
+                .entry(if a < b { (a, b) } else { (b, a) })
+                .or_default() += 1;
+        }
+    }
+    let open = edges.values().filter(|c| **c == 1).count();
+    assert!(open < 2_000, "{open} open edges of {}", edges.len());
+    let cap = &w
+        .materials
+        .iter()
+        .find(|m| m.name == "Cap")
+        .unwrap()
+        .surface;
+    assert_eq!(cap.triangles.len() as u64, small);
+}

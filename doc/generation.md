@@ -200,8 +200,12 @@ without a telling name can be recognised. The geometry comes from the derive ste
   faintly as context, thinned to 20 000 edges (`CONTEXT_EDGES`), so a frame draws at most ~50 000 edges
 - **surface** (task 051, the textured preview): per material also its faces as triangles (Blender's loop
   triangles) with the render UV map (the one marked for rendering, else the first; none = UV 0, 0): one vertex per
-  face corner used, so UV seams stay apart. More than 60 000 triangles (`wireframe::MAX_TRIANGLES`) keeps an even
-  spread of 60 000 (holes in a very dense part are accepted for a preview)
+  face corner used, so UV seams stay apart. A material with more than 60 000 triangles (`wireframe::MAX_TRIANGLES`)
+  is simplified to about 57 000: its objects get a temporary Decimate modifier (collapse; an object with several such
+  materials takes the smallest ratio) and are evaluated once more, and only those materials' surfaces are taken from
+  that pass (their edges and the other materials stay as read). Only what is still over keeps an even spread.
+  Decided 2026-12-16: the even spread alone left holes all over a dense body (the background showed through as
+  black triangles). Format version 4 (the layout of 3) marks these files, so older ones are read again
 - **meshes** (task 062, the mesh preview on the Meshes & variants page): per material also which object each
   stretch of its edges and triangles comes from, in order (`MeshPart`: object name, where its edges and triangles
   end after the thinning; the even spread keeps the order, so each stretch is the picks inside it). The merge renames
@@ -215,7 +219,7 @@ without a telling name can be recognised. The geometry comes from the derive ste
   UV seams and material borders stay seams; the result is triangles, the edges are theirs (welded by place, a seam
   draws one line), thinned to `MAX_EDGES`. Decided against running Blender's collapse for the preview: a Blender
   start per ratio tried takes seconds, the app's simplification milliseconds. Its triangles are like Blender's, not
-  the same; a material thinned to `MAX_TRIANGLES` is simplified from the thinned faces (holes included)
+  the same; a material over `MAX_TRIANGLES` is simplified from the preview's already simplified faces
 - **not the export's GLB**: decided against reusing it. The GLB only exists during a build (generation removes its
   cache files), is made only for Resonite, and comes after decimation; the preview is needed right after the first
   derive. An extra Blender run just for the preview would cost seconds on every derive; writing it during derive's
