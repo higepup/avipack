@@ -94,6 +94,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 084 | [fuzzy search in the search fields](084-fuzzy-search.md) | ui | 025 |
 | 085 | [the project file: keep it in your own folder, open one sent](085-project-file.md) | rules | 002, 024 |
 | 086 | [shape keys: bake a key into the mesh at its value](086-shape-key-bake.md) | blender | 006, 075 |
+| 087 | [resonite avatar standard: dynamic variables, material drivers, a tab of its own](087-resonite-avatar-standard.md) | resonite | 023, 038, 040 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

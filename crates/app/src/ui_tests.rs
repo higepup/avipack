@@ -554,12 +554,50 @@ fn config_editors_save_avatar_json() {
 
     // Resonite: PBS Metallic for all, PBS Specular for Cloth (Hair's mesh is Off: its material is not listed).
     setup(&mut h, "Resonite");
+    for t in [
+        "Avatar",
+        "First person",
+        "Materials",
+        "Menu",
+        "Avatar Standards",
+    ] {
+        assert!(
+            h.query_all(by().label(t).role(Role::Tab)).next().is_some(),
+            "tab {t}"
+        );
+    }
+    tab(&mut h, "Materials");
     choose(&mut h, "PBS Metallic", 0);
     choose(&mut h, "PBS Specular", 2); // all, Skin, Cloth
     let r = saved_config(&h).resonite;
     assert_eq!(r.shader, ResoniteShader::PbsMetallic);
     assert_eq!(r.material_shaders["Cloth"], ResoniteShader::PbsSpecular);
     snapshot(&mut h, "config-7-resonite");
+
+    // Avatar Standards (task 087): the variables by context; switch the meshes' off, Root off on its own, rename
+    // Skin's material variable, then the whole standard off.
+    tab(&mut h, "Avatar Standards");
+    snapshot(&mut h, "config-8-avatar-standards");
+    for v in ["Root", "Name", "Systems", "Material.Skin", "Renderer.Body"] {
+        assert!(
+            h.query_all(by().label(v)).next().is_some(),
+            "variable {v} listed"
+        );
+    }
+    assert!(
+        h.query_all(by().label("IAssetProvider<Material>"))
+            .next()
+            .is_some()
+    );
+    checkbox_nth(&mut h, "Write these", 2); // Avatar, Materials, Meshes
+    click_nth(&mut h, Role::CheckBox, "Root", 0);
+    type_into(&mut h, "Material.Skin", "Material.Fur");
+    let s = saved_config(&h).resonite.standard;
+    assert!(s.enabled && s.avatar && s.materials && !s.renderers);
+    assert!(s.off.contains("Root"));
+    assert_eq!(s.names["Material.Skin"], "Material.Fur");
+    click(&mut h, "Follow the avatar standard");
+    assert!(!saved_config(&h).resonite.standard.enabled);
 
     // Validation: a box per variant and the texture slots.
     tab(&mut h, "Validation");
@@ -1638,7 +1676,8 @@ fn resonite_avatar_settings() {
     );
     assert_eq!(purpose(&h, "Blink"), Some(ShapeKeyPurpose::Unassigned));
 
-    // First person: Body always shown, Hair hidden.
+    // First person (its own tab): Body always shown, Hair hidden.
+    tab(&mut h, "First person");
     choose(&mut h, "Show", 0);
     choose(&mut h, "Hide", 1);
     snapshot(&mut h, "resonite-2-avatar");
