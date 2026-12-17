@@ -9,6 +9,8 @@ pub struct Mesh {
     pub normals: Vec<[f32; 3]>,
     /// `w` = handedness (bitangent = cross(normal, tangent) * w). Empty: no tangents.
     pub tangents: Vec<[f32; 4]>,
+    /// Vertex colours RGBA, linear (the header's colour profile is `Linear`). Empty: no colours.
+    pub colors: Vec<[f32; 4]>,
     /// Four bone indices (into `bones`, -1 unused) and weights per vertex. Empty: not skinned.
     pub bone_bindings: Vec<([i32; 4], [f32; 4])>,
     /// UV channels, 2 floats per vertex each.
@@ -32,6 +34,7 @@ pub struct BlendShape {
 pub const VERSION: i32 = 7;
 const FLAG_NORMALS: u32 = 1;
 const FLAG_TANGENTS: u32 = 2;
+const FLAG_COLORS: u32 = 4;
 const FLAG_BONES: u32 = 8;
 /// `MeshX` body encoding: LZ4 (what Resonite writes).
 const ENCODING_LZ4: u8 = 1;
@@ -62,6 +65,10 @@ pub fn encode(mesh: &Mesh) -> Vec<u8> {
         assert_eq!(mesh.tangents.len(), n, "tangents per vertex");
         flags |= FLAG_TANGENTS;
     }
+    if !mesh.colors.is_empty() {
+        assert_eq!(mesh.colors.len(), n, "colours per vertex");
+        flags |= FLAG_COLORS;
+    }
     if !mesh.bone_bindings.is_empty() {
         assert_eq!(mesh.bone_bindings.len(), n, "bone bindings per vertex");
         flags |= FLAG_BONES;
@@ -80,6 +87,7 @@ pub fn encode(mesh: &Mesh) -> Vec<u8> {
         varint(&mut out, count as u64);
     }
     out.extend(mesh.uvs.iter().map(|_| 2u8));
+    // the colour profile: the vertex colours are linear, as glTF's COLOR_0
     string(&mut out, "Linear");
     out.push(ENCODING_LZ4);
 
@@ -87,6 +95,7 @@ pub fn encode(mesh: &Mesh) -> Vec<u8> {
     floats(&mut body, mesh.positions.iter().flatten());
     floats(&mut body, mesh.normals.iter().flatten());
     floats(&mut body, mesh.tangents.iter().flatten());
+    floats(&mut body, mesh.colors.iter().flatten());
     for (idx, w) in &mesh.bone_bindings {
         for i in idx {
             varint(&mut body, i64::from(*i) as u64);
@@ -136,7 +145,7 @@ fn body_size(m: &Mesh) -> usize {
         .iter()
         .map(|b| 8 + 12 * (b.position_deltas.len() + b.normal_deltas.len()))
         .sum();
-    n * (12 + 12 + 16 + 24 + 8 * m.uvs.len())
+    n * (12 + 12 + 16 + 16 + 24 + 8 * m.uvs.len())
         + 12 * m.triangle_count()
         + 64 * m.bones.len()
         + shapes
@@ -209,5 +218,17 @@ mod tests {
         assert!(bytes.starts_with(
             b"\x05MeshX\x07\x00\x00\x00\x01\x00\x00\x00\x03\x01\x00\x00\x01\x02\x06Linear\x01"
         ));
+    }
+
+    #[test]
+    fn colours_are_flagged() {
+        let mesh = Mesh {
+            positions: vec![[0.0; 3]; 3],
+            colors: vec![[1.0, 0.5, 0.0, 1.0]; 3],
+            submeshes: vec![vec![[0, 1, 2]]],
+            ..Mesh::default()
+        };
+        let bytes = encode(&mesh);
+        assert!(bytes.starts_with(b"\x05MeshX\x07\x00\x00\x00\x04\x00\x00\x00"));
     }
 }

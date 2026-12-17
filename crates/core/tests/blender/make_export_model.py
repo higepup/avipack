@@ -10,7 +10,8 @@ Scene (nothing at the origin, nothing at scale 1):
   "Body"     deformed by Armature, rotated and scaled; a Mirror modifier (X) before the armature modifier, a
              disabled Subdivision; shape keys "---- Face ----", "smile", "flat" (moves nothing), "Shirt_off";
              2 UV layers; materials Skin, Cloth (the first face uses Cloth)
-  "Hat"      parented to the Head bone, not deformed
+  "Hat"      parented to the Head bone, not deformed; a float colour attribute "Col" (point domain, linear
+             (0.8, 0.02, 0.02, 1)), active and render, that its material does not use
   "Hidden"   deformed, hidden
   "Belt"     child of the empty "Group" (scaled), which is a child of Armature; "Twin" shares Belt's mesh data
   "Excluded" deformed (the test excludes it in the config)
@@ -164,6 +165,11 @@ def main(args):
 
     hat = mesh_object("Hat", 0.2, (1, 2, 1.8))
     hat.data.materials.append(skin)
+    col = hat.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+    for d in col.data:
+        d.color = (0.8, 0.02, 0.02, 1.0)
+    hat.data.color_attributes.active_color = col
+    hat.data.color_attributes.render_color_index = hat.data.color_attributes.find("Col")
     bpy.context.view_layer.update()
     world = hat.matrix_world.copy()
     hat.parent = arm

@@ -1,14 +1,15 @@
 //! Reads the Resonite GLB of the Blender export (doc/generation.md, export) into Resonite's space.
 //!
 //! Only what Blender's glTF exporter writes for the app's settings is read: one scene, triangle primitives
-//! (`POSITION`, `NORMAL`, `TEXCOORD_n`, `JOINTS_0`, `WEIGHTS_0`), morph targets with `POSITION` / `NORMAL` deltas
+//! (`POSITION`, `NORMAL`, `TEXCOORD_n`, `COLOR_0`, `JOINTS_0`, `WEIGHTS_0`), morph targets with `POSITION` / `NORMAL` deltas
 //! (dense or sparse accessors) named by the mesh's `extras.targetNames`, skins with inverse bind matrices, and node
 //! TRS transforms.
 //!
 //! glTF is right-handed (Y up, the model faces +Z); Resonite is left-handed like Unity (Y up, +Z forward). The
 //! conversion mirrors X: points `(-x, y, z)`, rotations `(x, -y, -z, w)`, matrices `S M S` with `S = diag(-1, 1, 1)`,
 //! and every triangle's winding is reversed so front faces stay front faces. glTF's V runs down the texture, so
-//! `v' = 1 - v`. Tangents are computed from the UVs (glTF from Blender carries none, normal maps need them).
+//! `v' = 1 - v`. `COLOR_0` is linear RGB(A) (glTF's rule) and stays linear; a mesh with colours on only some
+//! primitives gets white on the others. Tangents are computed from the UVs (glTF from Blender carries none, normal maps need them).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -349,6 +350,17 @@ impl Doc<'_> {
             .collect())
     }
 
+    /// `COLOR_0` as RGBA (VEC3 gets alpha 1), `n` per primitive.
+    fn colors(&self, index: usize, n: usize) -> Result<Vec<[f32; 4]>, GlbError> {
+        let (v, c) = self.floats(index)?;
+        if !(c == 3 || c == 4) || v.len() != n * c {
+            return Err(bad("COLOR_0 must be VEC3 or VEC4 per vertex"));
+        }
+        Ok(v.chunks_exact(c)
+            .map(|p| [p[0], p[1], p[2], if c == 4 { p[3] } else { 1.0 }])
+            .collect())
+    }
+
     fn mesh(&self, name: &str, mesh: usize, skin: Option<u64>) -> Result<MeshObject, GlbError> {
         let m = &self.json["meshes"][mesh];
         let names: Vec<String> = m["extras"]["targetNames"]
@@ -393,6 +405,9 @@ impl Doc<'_> {
         let has_normals = prims
             .iter()
             .all(|p| p["attributes"].get("NORMAL").is_some());
+        let has_colors = prims
+            .iter()
+            .any(|p| p["attributes"].get("COLOR_0").is_some());
         for p in &prims {
             if p["mode"].as_u64().unwrap_or(4) != 4 {
                 continue; // only triangles (Blender writes loose edges / points only when asked)
@@ -409,6 +424,12 @@ impl Doc<'_> {
             if has_normals {
                 out.normals
                     .extend(self.vec3s(attr["NORMAL"].as_u64().unwrap() as usize)?);
+            }
+            if has_colors {
+                match attr["COLOR_0"].as_u64() {
+                    Some(i) => out.colors.extend(self.colors(i as usize, n)?),
+                    None => out.colors.extend(std::iter::repeat_n([1.0; 4], n)),
+                }
             }
             for (ch, uv) in out.uvs.iter_mut().enumerate() {
                 let (v, c) =

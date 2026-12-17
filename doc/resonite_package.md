@@ -163,9 +163,11 @@ groups, a negative int written as its 64-bit two's complement, 10 bytes). From `
 | flags | uint32: bit 0 normals, 1 tangents, 2 colours, 3 bone bindings (reference: `0b1011`) |
 | counts | varints: vertices, submeshes, bones, blendshapes, UV channels |
 | UV dimensions | one byte per channel (2, 3 or 4) |
-| colour profile | enum as string (`"Linear"`) |
+| colour profile | enum as string (`"Linear"`): the colour space of the vertex colours. The writer always writes `Linear` and the colours as linear values (the GLB's `COLOR_0`, linear by glTF's rule, unchanged); a mesh without a colour attribute has no colours flag |
 | encoding | one byte: 0 plain, 1 LZ4 (reference), 2 LZMA |
 | body | the rest, encoded as above |
+
+The vertex colours are linear, so a vertex-colour material (`PBS_VertexColor*`) is set to `VertexColorInterpolationSpace` = `Linear` to match (not yet checked in Resonite). The app's own materials leave `UseVertexColors` off.
 
 LZ4 body: lz4net `LZ4Stream` chunks, each varint flags (bit 0 compressed; the reference has 3), varint
 original length, varint compressed length when compressed, then an LZ4 block (or the raw bytes). Plain

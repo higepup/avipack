@@ -245,6 +245,21 @@ fn blender_glb_becomes_a_package() {
         );
         let keys: Vec<&str> = m.blendshapes.iter().map(|b| b.name.as_str()).collect();
         assert_eq!(keys, e.shape_keys, "{name}");
+        // Hat's colour attribute reaches the mesh, linear as in Blender; meshes without one have no colours
+        if name == "Hat" {
+            assert_eq!(m.flags & 4, 4, "{name}");
+            assert_eq!(m.profile, "Linear");
+            assert_eq!(m.colors.len(), m.positions.len());
+            for c in &m.colors {
+                let want = [0.8, 0.02, 0.02, 1.0];
+                assert!(
+                    c.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-3),
+                    "{c:?}"
+                );
+            }
+        } else {
+            assert!(m.colors.is_empty() && m.flags & 4 == 0, "{name}");
+        }
         // bounds where Blender has them, in Resonite's axes
         let [lo, hi] = made.bounds["blend"][name];
         let (a, b) = (to_resonite(lo), to_resonite(hi));

@@ -447,9 +447,10 @@ def submeshes(o):
     return [int(i) for i in used[np.argsort(at)]]
 
 
-def contents(objects=None):
+def contents(objects=None, material_names=None):
     """The meshes and the armature among `objects` (default: the scene's), for the report and the re-import
-    check."""
+    check. `material_names` maps a material's name to the one reported (see glb_material_names)."""
+    material_names = material_names or {}
     meshes, arm, identity = [], None, True
     objects = list(bpy.context.scene.objects if objects is None else objects)
     bone_names = {b.name for o in objects if o.type == "ARMATURE" for b in o.data.bones}
@@ -497,7 +498,8 @@ def contents(objects=None):
                     moved_in_faces.append(of_faces)
         meshes.append({
             "name": o.name,
-            "materialSlots": [s.material.name if s.material else None for s in o.material_slots],
+            "materialSlots": [material_names.get(s.material.name, s.material.name) if s.material else None
+                              for s in o.material_slots],
             "submeshes": submeshes(o),
             "shapeKeys": keys,
             "movedVertices": moved,
@@ -554,20 +556,50 @@ def rename(objects, names):
     return undo
 
 
+def render_colors(meshes):
+    """The glTF exporter writes a mesh's render colour attribute as COLOR_0: a mesh with colour attributes but no
+    render one uses its active one (in memory only)."""
+    for o in meshes:
+        ca = o.data.color_attributes
+        if len(ca) and ca.render_color_index == -1:
+            ca.render_color_index = ca.active_color_index if ca.active_color_index != -1 else 0
+
+
 def write_glb(path):
     bpy.ops.export_scene.gltf(
         filepath=path, check_existing=False, export_format="GLB", use_selection=True, export_apply=False,
         export_yup=True, export_texcoords=True, export_normals=True, export_tangents=False,
+        # vertex colours: the render colour attribute as COLOR_0 (linear) whether or not a material uses it
+        export_vertex_color="ACTIVE", export_all_vertex_colors=False,
+        export_active_vertex_color_when_no_material=True,
         export_materials="EXPORT", export_image_format="NONE",
         export_skins=True, export_def_bones=False, export_morph=True, export_morph_normal=True,
         export_morph_tangent=False, export_animations=False, export_cameras=False, export_lights=False,
         export_extras=False)
 
 
+def glb_material_names(path):
+    """Blender's glTF importer makes a second Blender material ("Skin.001") for a glTF material that a primitive
+    with vertex colours uses: the imported materials -> the GLB's own material names."""
+    import json
+    import struct
+    with open(path, "rb") as f:
+        f.seek(12)
+        length, _ = struct.unpack("<II", f.read(8))
+        doc = json.loads(f.read(length))
+    names = {m.get("name") for m in doc.get("materials", [])}
+    out = {}
+    for m in bpy.data.materials:
+        base = re.sub(r"\.\d{3}$", "", m.name)
+        if m.name not in names and base in names:
+            out[m.name] = base
+    return out
+
+
 def reimport(path, kind):
     bpy.ops.wm.read_homefile(use_empty=True)
     import_file(path, kind)
-    return contents()
+    return contents(material_names=glb_material_names(path) if kind == "glb" else None)
 
 
 def main(args):
@@ -597,6 +629,7 @@ def main(args):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             if target == "resonite":
                 strip_uv_discard(meshes, discard)
+                render_colors(meshes)
             select(arm, meshes)
             undo = rename(([arm] if arm else []) + meshes, args.get("unityNames") or {}) if target == "unity" else {}
             write(path)
