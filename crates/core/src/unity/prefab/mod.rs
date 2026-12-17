@@ -496,7 +496,8 @@ impl<'a> Cx<'a> {
                 }
             }
         }
-        // a cycler's meshes rest as its start option shows them (unset: the mesh's own state, below)
+        // a cycler's meshes rest as its start option shows them (what it doesn't set: the opposite of what the
+        // other options set, `CyclerField`; left unset when they don't agree: the mesh's own state, below)
         let mut cycler_meshes = BTreeSet::new();
         for t in &built {
             if let ToggleRef::Cycler(t) = t {
@@ -961,7 +962,8 @@ impl<'a> Cx<'a> {
     /// A cycler's VRCFury toggles (doc/mapping.md, cyclers): a submenu named after it with one toggle per option,
     /// all with one exclusive tag; the start option starts on and is the tag's off state, so turning the current
     /// option off goes back to it. Every option sets every field the cycler drives (what it doesn't set: the
-    /// key's default value, the mesh's own state, the slot's own material). An option with nothing left in the
+    /// opposite of what the other options set, see `CyclerField`; when they don't agree the key's default value
+    /// and the mesh's own state; the slot's own material). An option with nothing left in the
     /// variant still gets its toggle, which does nothing.
     fn cycler_toggles(
         &self,

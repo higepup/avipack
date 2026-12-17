@@ -1245,6 +1245,29 @@ pub fn unit_slider(ui: &mut Ui, value: &mut f32, label: impl Into<String>) -> Re
     Slider::new(value, 0.0..=1.0).label(label).show(ui)
 }
 
+/// The off and on values of a toggle's shape key, two 0-1 sliders. Moving one moves the other to its opposite
+/// (`key_toggles::opposite_value`) while the other still is the opposite of the old value; a value the user set
+/// apart from that stays. Whether either changed.
+pub fn off_on_sliders(
+    ui: &mut Ui,
+    off: &mut f32,
+    on: &mut f32,
+    off_label: impl Into<String>,
+    on_label: impl Into<String>,
+) -> bool {
+    use avipack_core::config::key_toggles::opposite_value;
+    let (old_off, old_on) = (*off, *on);
+    let off_changed = unit_slider(ui, off, off_label).changed();
+    if off_changed && old_on == opposite_value(old_off) {
+        *on = opposite_value(*off);
+    }
+    let on_changed = unit_slider(ui, on, on_label).changed();
+    if on_changed && *off == opposite_value(old_on) {
+        *off = opposite_value(*on);
+    }
+    off_changed || on_changed
+}
+
 // ---------------------------------------------------------------- small things
 
 /// ⓘ: the text on hover.

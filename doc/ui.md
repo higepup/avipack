@@ -236,6 +236,10 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   with a tip that it is also on the Toggles page. A key moved only by toggles that do more (or by none) shows which
   ones in that box instead. Picking another purpose deletes the toggle that only moved the key. A slider's label
   hint is the key's name
+- **a toggle's off / on values** (here and in a shape key action on the Toggles page, decided 2026-12-17):
+  picking a key in an action takes the values from its name ("… off": off 1, on 0), and moving one value moves the
+  other to its opposite (0 for a value above 0, 1 for 0; `widgets::off_on_sliders`) while the other still is the
+  opposite of the old value, so a value the user set apart stays
 - **toggles**: the "set up toggles myself" switches stay above the list (not in the mockups); the list is the
   menu as a tree since task 057 (see "built (task 057)" below)
 - **lists** (list / detail split: variants, toggles, PhysBone chains and colliders; 2026-12-01): a row's name is

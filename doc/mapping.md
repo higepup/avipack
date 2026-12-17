@@ -191,8 +191,11 @@ each field once, from one index, with a value per option. In the config it is a 
 (doc/config.md, cyclers).
 - **fields** (`AvatarConfig::cycler_fields`, `targets::CyclerField`): every mesh, (mesh, key) and (mesh, slot) any
   option sets, in first-use order, with each option's value. An option that doesn't set one that another option
-  sets: a shape key takes its default value (doc/config.md, shape keys, task 075), a mesh its start state (as the
-  model has it), a material slot its own material. In a variant, actions on a removed mesh act on the clone in its
+  sets takes the opposite of what the others set (decided 2026-12-17: options are mostly made to show things, so
+  a mesh one option shows is hidden in the others, and a key the others raise above 0 is at 0, one they set to 0
+  at 1; `key_toggles::opposite_value`). When the options that set it don't agree (one shows, another hides; one
+  raises the key, another sets 0), a shape key takes its default value (doc/config.md, shape keys, task 075), a
+  mesh its start state (as the model has it). A material slot takes its own material. In a variant, actions on a removed mesh act on the clone in its
   place or do nothing; every option keeps its place, so the indices stay the same. A material the model doesn't
   have leaves that option on the slot's own (`warn-resonite-material-swap`)
 - **order and claims**: cyclers are in `toggles`, so in config order with the toggles and before the shape keys'
@@ -212,11 +215,11 @@ each field once, from one index, with a value per option. In the config it is a 
 - **Unity** (VRChat has no cycling button): a submenu named after the cycler (`<menu>/<label>`) with one VRCFury
   toggle per option (`<menu>/<label>/<option>`), all with the exclusive tag `cycler <label>` (commas dropped). The
   start option starts on and is the tag's off state (`exclusiveOffState: 1`), so turning the current option off
-  goes back to it. Every option's toggle sets every field (the defaults above written out: the key's value, the
-  mesh's own state with `ObjectToggleAction`, the slot's own material with `MaterialAction`); at rest the prefab
+  goes back to it. Every option's toggle sets every field (the values above written out: the key's value, the
+  mesh's state with `ObjectToggleAction`, the slot's own material with `MaterialAction`); at rest the prefab
   shows the start option. No UV tile discard in a cycler
-- **left out of a platform**: the start option's own actions are baked in like a left-out toggle's start state
-  (`AvatarConfig::baked`); what it doesn't set stays at its default
+- **left out of a platform**: the start option as the fields above have it is baked in like a left-out toggle's
+  start state (`AvatarConfig::baked`), so what it doesn't set is the opposite of what the other options set
 - a cycler has no on / off start state: variants don't set its start (`toggleDefaults` ignores it; a per-variant
   start option is left for later), and it starts with `startOption` everywhere
 

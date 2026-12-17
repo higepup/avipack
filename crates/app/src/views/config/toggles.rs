@@ -16,7 +16,7 @@ use std::path::Path;
 
 use avipack_core::config::{
     AvatarConfig, CyclerAction, CyclerOption, ListOrder, Platform, ShapeKeyPurpose, Toggle,
-    ToggleAction, parse_rgb,
+    ToggleAction, key_toggles, parse_rgb,
 };
 use eframe::egui::{self, RichText};
 
@@ -1932,9 +1932,16 @@ fn actions_ui(
                         }
                         if name_dropdown(ui, c, "key", key, &c.shape_key_names(mesh), w) {
                             picked = Some(key.clone());
+                            // "… off" in the key's name: at 1 while off (doc/config.md, default rules)
+                            (*off_value, *on_value, _) = key_toggles::values_for(key);
                         }
-                        widgets::unit_slider(ui, off_value, c.tr("config-off"));
-                        widgets::unit_slider(ui, on_value, c.tr("config-on"));
+                        widgets::off_on_sliders(
+                            ui,
+                            off_value,
+                            on_value,
+                            c.tr("config-off"),
+                            c.tr("config-on"),
+                        );
                         if c.unity() {
                             widgets::checkbox(ui, uv_discard, c.tr("config-uv-discard"))
                                 .on_hover_text(c.tr("config-uv-discard-hint"));
