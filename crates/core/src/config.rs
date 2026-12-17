@@ -470,11 +470,61 @@ pub struct ShapeKeyConfig {
     #[serde(default, skip_serializing_if = "is_zero")]
     #[schemars(range(min = 0.0, max = 1.0))]
     pub default_value: f32,
+    /// Bake the key into the mesh at `defaultValue` and leave it out of both outputs. Ignored while the key is
+    /// used (a purpose other than unassigned / ignored, or moved by a toggle or cycler: [`AvatarConfig::bakes_key`]).
+    /// Left out of the file when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bake: bool,
 }
 
 /// For `skip_serializing_if`: a value that is 0.
 fn is_zero(v: &f32) -> bool {
     *v == 0.0
+}
+
+/// A shape key baked into its mesh: the key's value is added to the mesh and the key left out (task 086).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BakedKey {
+    pub mesh: String,
+    pub key: String,
+    pub value: f32,
+}
+
+impl AvatarConfig {
+    /// Whether the key is used: a purpose other than unassigned / ignored, or moved by a toggle or cycler. A used
+    /// key can't be baked.
+    pub fn key_used(&self, mesh: &str, key: &str) -> bool {
+        let purpose = self
+            .shape_keys
+            .iter()
+            .find(|s| s.mesh == mesh && s.key == key)
+            .map(|s| &s.purpose);
+        !matches!(
+            purpose,
+            None | Some(ShapeKeyPurpose::Unassigned | ShapeKeyPurpose::Ignored)
+        ) || self.toggles.iter().any(|t| t.moves_key(mesh, key))
+    }
+
+    /// Whether the key `key` of `mesh` is baked: its Bake is on and it is not used.
+    pub fn bakes_key(&self, mesh: &str, key: &str) -> bool {
+        self.shape_keys
+            .iter()
+            .any(|s| s.mesh == mesh && s.key == key && s.bake)
+            && !self.key_used(mesh, key)
+    }
+
+    /// The keys baked into their meshes, in config order, each at its default value.
+    pub fn baked_keys(&self) -> Vec<BakedKey> {
+        self.shape_keys
+            .iter()
+            .filter(|s| s.bake && !self.key_used(&s.mesh, &s.key))
+            .map(|s| BakedKey {
+                mesh: s.mesh.clone(),
+                key: s.key.clone(),
+                value: s.default_value.clamp(0.0, 1.0),
+            })
+            .collect()
+    }
 }
 
 /// What a shape key is used for.
@@ -1397,6 +1447,7 @@ mod tests {
     fn a_shape_key_default_value_is_left_out_when_0() {
         let mut c = AvatarConfig::default();
         c.shape_keys.push(ShapeKeyConfig {
+            bake: false,
             mesh: "Body".into(),
             key: "Smile".into(),
             purpose: ShapeKeyPurpose::Unassigned,
@@ -1411,5 +1462,45 @@ mod tests {
         let json = c.to_json();
         assert!(json.contains("\"defaultValue\": 0.5"));
         assert_eq!(AvatarConfig::from_json(&json).unwrap(), c);
+    }
+
+    /// Task 086: Bake is left out of the file when off; a key is baked at its value only while it is not used
+    /// (a purpose, or moved by a toggle or cycler), and a baked key gets no load weight in the outputs.
+    #[test]
+    fn a_shape_key_is_baked_only_while_not_used() {
+        let mut c = AvatarConfig::default();
+        let key = |key: &str, purpose| ShapeKeyConfig {
+            mesh: "Body".into(),
+            key: key.into(),
+            purpose,
+            default_value: 0.5,
+            bake: true,
+        };
+        c.shape_keys = vec![
+            key("Smile", ShapeKeyPurpose::Unassigned),
+            key("Frown", ShapeKeyPurpose::Ignored),
+            key("Shirt_off", ShapeKeyPurpose::Toggle),
+            key("A", ShapeKeyPurpose::Viseme { viseme: Viseme::Aa }),
+        ];
+        let json = c.to_json();
+        assert_eq!(json.matches("\"bake\": true").count(), 4);
+        assert_eq!(AvatarConfig::from_json(&json).unwrap(), c);
+        let baked: Vec<String> = c.baked_keys().into_iter().map(|b| b.key).collect();
+        assert_eq!(baked, ["Smile", "Frown"]);
+        assert_eq!(c.baked_keys()[0].value, 0.5);
+        // a toggle (or cycler option) that moves Frown: used, not baked
+        c.make_key_toggle("Body", "Frown", None);
+        assert!(!c.bakes_key("Body", "Frown"));
+        assert!(c.bakes_key("Body", "Smile"));
+        // no load weight for a baked key; Frown (used) keeps its own
+        let weights = c.baked(Platform::Resonite, None).shape_keys;
+        assert!(!weights.contains_key(&("Body".into(), "Smile".into())));
+        c.shape_keys[0].bake = false;
+        let json = c.to_json();
+        assert_eq!(json.matches("\"bake\"").count(), 3, "left out when off");
+        assert_eq!(
+            c.baked(Platform::Resonite, None).shape_keys[&("Body".into(), "Smile".into())],
+            0.5
+        );
     }
 }

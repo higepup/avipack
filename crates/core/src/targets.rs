@@ -332,7 +332,12 @@ impl AvatarConfig {
             }
         }
         // The keys' default values (task 075), under what the toggles and sliders set.
-        for s in self.shape_keys.iter().filter(|s| s.default_value > 0.0) {
+        // A baked key is in the mesh itself and not in the outputs (task 086).
+        for s in self
+            .shape_keys
+            .iter()
+            .filter(|s| s.default_value > 0.0 && !self.bakes_key(&s.mesh, &s.key))
+        {
             for m in self.acted_on(&s.mesh, variant) {
                 set_key(&mut baked, m, &s.key, s.default_value, false);
             }

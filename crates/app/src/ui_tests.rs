@@ -3998,6 +3998,44 @@ fn a_shape_key_toggle_is_an_ordinary_toggle() {
     assert!(h.query_by_label("Add action").is_some());
 }
 
+/// Task 086: a key's Bake is greyed out while the key is used (here its guessed toggle); once it is not used, Bake
+/// is saved and the key is baked at its value.
+#[test]
+fn a_shape_key_is_baked_only_when_not_used() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    setup(&mut h, "Shape keys");
+    click(&mut h, "Body · Outfit (1)");
+    let bake = |h: &Harness<'_, AvipackApp>| {
+        h.get(by().label("Bake").role(Role::CheckBox))
+            .accesskit_node()
+            .is_disabled()
+    };
+    assert!(bake(&h), "a toggle's key can't be baked");
+    pick(&mut h, "Toggle", "Not used");
+    assert!(!bake(&h));
+    checkbox_nth(&mut h, "Bake", 0);
+    let cfg = saved_config(&h);
+    let k = cfg
+        .shape_keys
+        .iter()
+        .find(|k| k.key == "Jacket_off")
+        .unwrap();
+    assert!(k.bake);
+    assert_eq!(cfg.baked_keys().len(), 1);
+    // used again: Bake is kept in the file but greyed out and not applied
+    pick(&mut h, "Not used", "Toggle");
+    assert!(bake(&h));
+    let cfg = saved_config(&h);
+    assert!(
+        cfg.shape_keys
+            .iter()
+            .any(|k| k.key == "Jacket_off" && k.bake)
+    );
+    assert!(cfg.baked_keys().is_empty());
+}
+
 /// Task 058: keys in the menu tree. Delete asks and deletes the picked toggle (Enter answers), deletes a picked
 /// submenu at once; F2 puts the keyboard in the name field; Escape picks the top menu.
 #[test]

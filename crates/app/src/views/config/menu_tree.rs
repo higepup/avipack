@@ -777,6 +777,7 @@ mod tests {
     /// A slider on a key of Body.
     fn key_slider(key: &str, menu: &str) -> ShapeKeyConfig {
         ShapeKeyConfig {
+            bake: false,
             default_value: 0.0,
             mesh: "Body".into(),
             key: key.into(),
@@ -812,6 +813,7 @@ mod tests {
             shape_keys: vec![
                 key_slider("Jacket_off", ""),
                 ShapeKeyConfig {
+                    bake: false,
                     default_value: 0.0,
                     mesh: "Body".into(),
                     key: "Smile".into(),

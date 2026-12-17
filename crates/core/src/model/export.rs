@@ -43,6 +43,8 @@ pub const WARN_MESH_NOT_FOUND: &str = "warn-export-mesh-not-found";
 pub const WARN_MODIFIER_TOPOLOGY: &str = "warn-export-modifier-topology";
 pub const WARN_MODIFIER_DISABLED: &str = "warn-export-modifier-disabled";
 pub const WARN_BONE_PARENT: &str = "warn-export-bone-parent";
+/// A baked shape key of a mesh with absolute (not relative) shape keys stays a key (task 086).
+pub const WARN_BAKE_ABSOLUTE: &str = "warn-export-bake-absolute";
 pub const WARN_TURNED_AROUND: &str = "warn-export-turned-around";
 /// The re-import check's warnings ([`check`]).
 pub const WARN_MESHES: &str = "warn-export-meshes";
@@ -63,6 +65,7 @@ pub const WARNING_CODES: &[&str] = &[
     WARN_MODIFIER_TOPOLOGY,
     WARN_MODIFIER_DISABLED,
     WARN_BONE_PARENT,
+    WARN_BAKE_ABSOLUTE,
     WARN_TURNED_AROUND,
     WARN_MESHES,
     WARN_SHAPE_KEYS,
@@ -306,6 +309,8 @@ pub fn export(
     }
     let (plan, decimation_warnings) = decimate::plan(req.derived, req.config);
     args["decimation"] = serde_json::json!(plan);
+    // shape keys baked into their meshes (task 086), before decimation so clones get them too
+    args["bakeKeys"] = serde_json::json!(req.config.baked_keys());
     // The discard layer is only for the Unity FBX (Resonite has no tile discard).
     let (plans, discard_warnings) = if req.targets.contains(&Target::Unity) {
         uv_discard::plan(req.derived, req.config)
@@ -471,7 +476,13 @@ pub fn check(derived: &ModelData, config: &AvatarConfig, outcome: &Outcome) -> V
                     ("found", found),
                 ]
             };
-            let keys: Vec<&str> = mesh.shape_keys.iter().map(|k| k.name.as_str()).collect();
+            // a baked key is left out of the files (task 086)
+            let keys: Vec<&str> = mesh
+                .shape_keys
+                .iter()
+                .map(|k| k.name.as_str())
+                .filter(|k| !config.bakes_key(&mesh.name, k))
+                .collect();
             if back.shape_keys != keys {
                 out.push(warning(
                     WARN_SHAPE_KEYS,
@@ -914,6 +925,7 @@ mod tests {
             WARN_MODIFIER_TOPOLOGY,
             WARN_MODIFIER_DISABLED,
             WARN_BONE_PARENT,
+            WARN_BAKE_ABSOLUTE,
         ] {
             assert!(script.contains(&format!("\"{code}\"")), "{code}");
         }

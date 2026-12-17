@@ -203,6 +203,12 @@ derived data, nothing is stored besides the config; warnings in `locales/en/rule
   and a left-out one's start value wins over it. Resonite: the renderer's start `BlendShapeWeights` element; Unity:
   the prefab's rest weight (`m_BlendShapeWeights`, x 100). A viseme, eyelid or face tracking key is moved at runtime
   by the descriptor / Resonite's drivers on top of it. The default rules never set it
+- **bake** (task 086, decided 2026-12-17): `bake: true` on a key (left out of the JSON when off) mixes the key into
+  its mesh at its `defaultValue` in the export and leaves the key out of both files (fewer keys, a lighter avatar).
+  Only while the key is not used (`AvatarConfig::key_used`): a purpose other than unassigned / ignored, or moved by
+  any toggle or cycler action, keeps it a key; the setting stays in the file and applies again once the key is not
+  used (`bakes_key`, `baked_keys`). A baked key gets no load weight (`baked`), the Unity writer counts its blend
+  shape indices without baked keys, and the re-import check expects the files without them
 - everything else: listed in `shapeKeys` as `unassigned`, so the UI shows it
 
 ## physbones

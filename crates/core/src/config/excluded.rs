@@ -380,6 +380,7 @@ mod tests {
     fn warnings_about_excluded_things_are_left_out() {
         let mut c = config();
         c.shape_keys.push(ShapeKeyConfig {
+            bake: false,
             default_value: 0.0,
             mesh: "Jacket".into(),
             key: "Zip".into(),

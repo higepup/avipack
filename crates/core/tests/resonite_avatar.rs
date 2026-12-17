@@ -321,6 +321,7 @@ fn derived(model: &glb::Model) -> DerivedData {
 /// eyelid shape, on `Body` (the creator found the same keys by name).
 fn config() -> AvatarConfig {
     let key = |key: &str, purpose: ShapeKeyPurpose| ShapeKeyConfig {
+        bake: false,
         default_value: 0.0,
         mesh: "Body".into(),
         key: key.into(),
@@ -1384,6 +1385,7 @@ fn face_follows_the_config() {
         }
     }
     config.shape_keys.push(ShapeKeyConfig {
+        bake: false,
         default_value: 0.0,
         mesh: "Body".into(),
         key: "LookDown".into(),
@@ -1392,6 +1394,7 @@ fn face_follows_the_config() {
         },
     });
     config.shape_keys.push(ShapeKeyConfig {
+        bake: false,
         default_value: 0.0,
         mesh: "Body".into(),
         key: "Smile".into(),
@@ -1400,6 +1403,7 @@ fn face_follows_the_config() {
         },
     });
     config.shape_keys.push(ShapeKeyConfig {
+        bake: false,
         default_value: 0.0,
         mesh: "Body".into(),
         key: "Cheeks".into(),

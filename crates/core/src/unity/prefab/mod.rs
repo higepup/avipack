@@ -441,10 +441,12 @@ impl<'a> Cx<'a> {
         self.meshes.iter().find(|(n, _)| n == name).map(|(_, m)| *m)
     }
 
+    /// The key's index in the FBX mesh: baked keys (task 086) are not in it. `None` for a baked key too.
     fn key_index(&self, mesh: &str, key: &str) -> Option<usize> {
-        self.mesh(mesh)?
-            .shape_keys
+        let m = self.mesh(mesh)?;
+        m.shape_keys
             .iter()
+            .filter(|k| !self.config.bakes_key(&m.name, &k.name))
             .position(|k| k.name == key)
     }
 

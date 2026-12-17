@@ -87,12 +87,14 @@ fn config() -> AvatarConfig {
         toggles: vec![hat, glasses, jacket],
         shape_keys: vec![
             ShapeKeyConfig {
+                bake: false,
                 default_value: 0.0,
                 mesh: "Body".into(),
                 key: "Jacket_off".into(),
                 purpose: ShapeKeyPurpose::Toggle,
             },
             ShapeKeyConfig {
+                bake: false,
                 default_value: 0.0,
                 mesh: "Body".into(),
                 key: "Chest".into(),
@@ -103,6 +105,7 @@ fn config() -> AvatarConfig {
                 }),
             },
             ShapeKeyConfig {
+                bake: false,
                 default_value: 0.0,
                 mesh: "Body".into(),
                 key: "vrc.v_aa".into(),
@@ -411,6 +414,7 @@ fn cycler(start: usize) -> AvatarConfig {
         name: "A".into(),
         toggles: vec![glove],
         shape_keys: vec![ShapeKeyConfig {
+            bake: false,
             default_value: 0.5,
             mesh: "Body".into(),
             key: "Claw".into(),

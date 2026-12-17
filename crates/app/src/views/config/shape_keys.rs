@@ -1,6 +1,6 @@
 //! Shape key purposes (doc/config.md, shape keys), as one table grouped by mesh and Blender section: key, purpose
 //! (with the viseme / eyelid, used by both platforms), the platforms it is made for, the value it loads at (task
-//! 075, both platforms), then a column per platform
+//! 075, both platforms) with its Bake switch (task 086), then a column per platform
 //! with what only that platform uses (doc/ui.md, design: VRChat saved, hide faces; Resonite slider step and face
 //! tracking expression). Below the table the label, menu and values of the slider picked in it.
 //!
@@ -456,13 +456,33 @@ impl State {
             purpose,
             ShapeKeyPurpose::Toggle | ShapeKeyPurpose::Slider(_)
         );
+        // Bake (task 086): mixed into the mesh at the value, left out of the outputs. Not for a key that is used
+        // (a purpose, or moved by a toggle or cycler); its setting is kept.
+        let old_bake = at.is_some_and(|i| config.shape_keys[i].bake);
+        let mut bake = old_bake;
+        let used = !matches!(
+            purpose,
+            ShapeKeyPurpose::Unassigned | ShapeKeyPurpose::Ignored
+        ) || config.toggles.iter().any(|t| t.moves_key(mesh, key));
         ui.push_id((mesh, key, "value"), |ui| {
-            ui.add_enabled_ui(!own, |ui| {
-                widgets::Slider::new(&mut value, 0.0..=1.0)
-                    .width(64.0)
-                    .show(ui)
-                    .on_hover_text(c.tr("config-key-value-hint"))
-                    .on_disabled_hover_text(c.tr("config-key-value-own-hint"));
+            ui.horizontal(|ui| {
+                ui.add_enabled_ui(!own, |ui| {
+                    widgets::Slider::new(&mut value, 0.0..=1.0)
+                        .width(64.0)
+                        .show(ui)
+                        .on_hover_text(c.tr("config-key-value-hint"))
+                        .on_disabled_hover_text(c.tr("config-key-value-own-hint"));
+                });
+                ui.add_enabled_ui(!used, |ui| {
+                    let mut shown = bake && !used;
+                    if widgets::checkbox(ui, &mut shown, c.tr("config-key-bake"))
+                        .on_hover_text(c.tr("config-key-bake-hint"))
+                        .on_disabled_hover_text(c.tr("config-key-bake-used-hint"))
+                        .changed()
+                    {
+                        bake = shown;
+                    }
+                });
             });
         });
 
@@ -524,15 +544,17 @@ impl State {
         if before == ShapeKeyPurpose::Toggle && purpose != ShapeKeyPurpose::Toggle {
             config.remove_key_toggles(mesh, key);
         }
-        if purpose != before || value != old_value {
+        if purpose != before || value != old_value || bake != old_bake {
             match at {
                 Some(i) => {
                     config.shape_keys[i].purpose = purpose;
                     config.shape_keys[i].default_value = value;
+                    config.shape_keys[i].bake = bake;
                 }
                 None => {
                     index.insert((mesh.to_owned(), key.to_owned()), config.shape_keys.len());
                     config.shape_keys.push(ShapeKeyConfig {
+                        bake,
                         mesh: mesh.to_owned(),
                         key: key.to_owned(),
                         purpose,
