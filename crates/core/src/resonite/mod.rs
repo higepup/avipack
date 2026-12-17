@@ -18,7 +18,8 @@
 //!
 //! [`build_avatar`] makes the whole package: [`build`] (task 022) with the real materials, then the toggles and
 //! the dynamic bones (task 023) on top through [`Built`], which holds every slot and the renderers' member IDs,
-//! and last the avatar setup that makes it wearable ([`avatar`], task 038).
+//! then the avatar setup that makes it wearable ([`avatar`], task 038), and last the avatar standard's dynamic
+//! variables and material drivers ([`standard`], task 087).
 
 pub mod avatar;
 pub mod bones;
@@ -28,6 +29,7 @@ pub mod materials;
 pub mod meshx;
 pub mod package;
 pub mod record;
+pub mod standard;
 pub mod toggles;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -367,6 +369,8 @@ pub struct Built {
     pub meshes: Vec<BuiltMesh>,
     /// Material name (`None` for a submesh without one) -> material component ID.
     pub materials: BTreeMap<Option<String>, String>,
+    /// Material name -> its slot under `Assets/Materials`.
+    pub material_slots: BTreeMap<Option<String>, SlotId>,
     /// What [`build_avatar`] left out or could not do (`warn-resonite-*`).
     pub warnings: Vec<Warning>,
     /// The menu items (toggles and sliders) [`build_avatar`] added.
@@ -428,6 +432,7 @@ pub fn build(
 
     let mut built_meshes = Vec::new();
     let mut material_ids: BTreeMap<Option<String>, String> = BTreeMap::new();
+    let mut material_slots: BTreeMap<Option<String>, SlotId> = BTreeMap::new();
     for m in &model.meshes {
         if removed.contains(&m.name) {
             continue;
@@ -440,6 +445,7 @@ pub fn build(
                     .add_slot(parent, name.as_deref().unwrap_or("Default"));
                 let id = materials.material(&mut b, slot, name.as_deref());
                 material_ids.insert(name.clone(), id);
+                material_slots.insert(name.clone(), slot);
             }
         }
         let slot = b.tree.add_slot(model_slot, &m.name);
@@ -512,6 +518,7 @@ pub fn build(
         bones,
         meshes: built_meshes,
         materials: material_ids,
+        material_slots,
         warnings: Vec::new(),
         menu_items: 0,
     }
@@ -546,6 +553,7 @@ pub fn build_avatar(
                 let slot = built.builder.tree.add_slot(parent, material);
                 let id = mats.material(&mut built.builder, slot, Some(material));
                 built.materials.insert(Some(material.clone()), id);
+                built.material_slots.insert(Some(material.clone()), slot);
             }
         }
     }
@@ -576,6 +584,17 @@ pub fn build_avatar(
         &driven,
     );
     built.warnings.append(&mut w);
+    // material slots a toggle or cycler swaps: the standard's drivers leave them alone
+    let swapped: BTreeSet<(String, usize)> = items
+        .iter()
+        .flat_map(|it| &it.targets)
+        .filter_map(|t| match t {
+            toggles::Target::Material { mesh, slot, .. }
+            | toggles::Target::CyclerMaterial { mesh, slot, .. } => Some((mesh.clone(), *slot)),
+            _ => None,
+        })
+        .collect();
+    standard::add(&mut built, config, sources.derived, &swapped);
     built
 }
 

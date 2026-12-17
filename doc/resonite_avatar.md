@@ -259,3 +259,41 @@ What the package gets for voice, lip sync, eyes and face tracking, compared with
   the creator's reference; the in-Resonite check (doc/testing/resonite.md) needs, as expected differences, the
   driven values that move at run time (the eye pivots' rotation, the driven blend shape weights, the visual's scale
   and colour)
+
+## avatar standard (task 087)
+The community's avatar standard (https://wiki.resonite.com/Avatar_standard, read 2026-12-17; a proposal page, no
+version, nothing marked required) names the avatar's parts as dynamic variables `Avatar/<name>`, so systems and
+tools find them on any avatar that follows it. The package gets the parts the app knows without user input; code
+`resonite::standard`, settings in doc/config.md, UI in doc/ui.md (task 087):
+- **space**: a `DynamicVariableSpace` `SpaceName` `Avatar`, `OnlyDirectBinding` false, on the root, after the avatar
+  setup's components (the wiki's tip to put it first only shortens look-ups). Every variable names it
+  (`Avatar/...`), as the standard asks
+- **Avatar**: `Root` (`DynamicReferenceVariable<Slot>` on the root, the root), `Name` (`DynamicField<string>` on the
+  root, its `Name` member), `Systems` (a `Systems` slot under the root and a `Slot` variable on it: the standard
+  installs systems by moving them under `Avatar/Systems`)
+- **Materials**: `Material.<material>` (`DynamicReferenceVariable<IAssetProvider<Material>>`) on the material's own
+  slot under `Assets/Materials` (one slot per material, which the package had already; a submesh without material:
+  `Material.Default`). Every renderer's material slot gets a `DynamicReferenceVariableDriver<IAssetProvider<Material>>`
+  on the mesh slot, `Target` the `Materials` element, `VariableName` the material's variable and `DefaultTarget`
+  the material itself (so a slot keeps its material if the variable goes away). Changing a material variable (or
+  overriding it from a system with `OverrideOnLink`) changes every slot that uses the material. Not driven: a slot a
+  toggle or cycler swaps (its `AssetMultiplexer` drives it; one driver per value), and a slot whose variable is
+  switched off. Known cost: `SimpleAwayIndicator` swaps the materials to the away material by writing the slots,
+  which a driven slot doesn't take, so an away wearer keeps their look (the standard's `Material.<name>.Away` is the
+  intended fix; not written yet). **To check** in Resonite
+- **Meshes**: `Renderer.<mesh>` (`DynamicReferenceVariable<SkinnedMeshRenderer>`) on the mesh slot. The standard's
+  `Renderers` slot (every renderer under one slot that `Avatar/Visible` switches) is not written: the meshes would
+  have to leave `Model`
+- **Bones**: `Bone.<bone>` (`Slot`) on each bone slot; **Body parts**: `BodyNode.<node>` (`Slot`, Resonite's
+  `BodyNode` names as `BipedRig` uses them, `resonite::avatar::body_node`) on each mapped humanoid bone (non-thumb
+  metacarpals are not listed)
+- **Menu**: `Menu` (`Slot`) on the `Context menu` slot, when the package has one
+- **names**: the standard's rule for bone names for every name: letters, digits, space, `-`, `.`, `_` stay, any
+  other character becomes `_`. Two parts that clean to the same name get `_2`, `_3`, ... (they would share one
+  variable). The user can rename every variable and switch each off, per context or alone
+- **not written** (need Resonite to fill them on equip, user input, or are proposals): `User`, `HasUser`, `Voice`,
+  `EyeData`, `MouthData`, `IsAway`, `Base`, `Visible`, `Renderer.<mesh>.Enabled`, `Blendshape.<name>`, `Proxy.*`,
+  `Anchor.*`, `VisemeAnalyzer.*`, colours, fonts, the booper
+- switched off (`AvatarStandard::off`, or every context off) the package is the same as before task 087
+  (`the_avatar_standard_switched_off_leaves_the_package_as_before`). The creator comparisons in
+  `tests/resonite_avatar.rs` run with it off; `every_reference_resolves` runs with it on

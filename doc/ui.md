@@ -439,7 +439,7 @@ sendable (doc/storage.md, project file).
 - **Bake** (task 086): a "Bake" checkbox next to each key's value, with a tip (built into the mesh at that value,
   left out of the avatar). Greyed out while the key is used (a purpose, or a toggle / cycler moves it), with a hover
   saying why; it then shows off, but a Bake set before stays in the config
-- **Platforms > Resonite** (`views/config/resonite.rs`), before the shader parts:
+- **Platforms > Resonite** (`views/config/resonite.rs`; since task 087 in tabs, see below), before the shader parts:
     - Avatar: what was found for the setup (humanoid bones, eye bones, visemes "n of 15", face tracking keys; "not
       found" for the humanoid in the warning colour with the reason on hover), "Avatar protection" and "Eyes look
       around" (both on by default)
@@ -454,6 +454,23 @@ sendable (doc/storage.md, project file).
   bones, only while eye look is on), lip sync (no visemes in that variant), blinking (no blink keys)
   (`resonite::avatar::missing`). A Quest variant's Resonite column says "Not made for Resonite" and that a Quest
   variant is made for VRChat only
+
+### built (task 087): Resonite in tabs, Avatar Standards
+- **tabs**: Platforms > Resonite has a row of tabs at the top (`widgets::tab`, the project tabs' look: inverse video
+  for the current one, role Tab): **Avatar** (what was found, protection, eye look, the blink keys), **First person**,
+  **Materials** (the shader for all and per material), **Menu** (buttons per menu), **Avatar Standards**. The open
+  tab is kept while the app runs (view state), Avatar first
+- **Avatar Standards**: a box "Resonite avatar standard" with an ⓘ (what the standard is), "Follow the avatar
+  standard" (the master switch) and "n variables written". Then a box per context in the standard's order (Avatar,
+  Materials, Meshes, Bones, Body parts, Menu; a context with nothing is not shown) with an ⓘ on what it is for and
+  "n variables" after the title: "Write these" (the context's switch, greyed while the master is off), then a table
+  `☑ | Avatar/[name] | Type | Points at`. The checkbox switches the one variable (read out by its default name);
+  the name field shows the standard's name as its hint, typing sets the user's name (cleared: the standard's again);
+  a name whose characters the standard doesn't allow shows what is written instead, muted. Rows grey out while their
+  context or the master is off. A context with more than 12 variables (bones, body parts) starts closed behind
+  "Show the list" / "Hide the list", so the switch stays reachable
+- the Materials ⓘ says what the drivers do and what they cost: a slot a toggle swaps is left to the toggle, and the
+  grey look of an away wearer can't replace slots that follow the variables
 
 ### built (task 049): material preview
 - **what**: in Avatar setup › Textures, a box "Preview · <material>" shows the faces the material is on as a

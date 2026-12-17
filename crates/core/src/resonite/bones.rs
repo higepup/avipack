@@ -383,6 +383,7 @@ mod tests {
             bones,
             meshes: Vec::new(),
             materials: BTreeMap::new(),
+            material_slots: BTreeMap::new(),
             warnings: Vec::new(),
             menu_items: 0,
         };

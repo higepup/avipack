@@ -1,13 +1,16 @@
-//! Resonite settings: the material shader for all materials and per material (doc/mapping.md, materials), the
-//! context menu's page size (doc/mapping.md, toggles), and the avatar setup (doc/resonite_avatar.md, task 040):
-//! what the app found for it, avatar protection, eye look and the blink keys, and which meshes are hidden in
-//! first person.
+//! Resonite settings, in tabs (doc/ui.md, Resonite): the avatar setup (doc/resonite_avatar.md, task 040: what the
+//! app found for it, avatar protection, eye look and the blink keys), which meshes are hidden in first person, the
+//! material shader for all materials and per material (doc/mapping.md, materials), the context menu's page size
+//! (doc/mapping.md, toggles), and the avatar standard's variables (task 087).
+
+use std::collections::BTreeSet;
 
 use avipack_core::config::{
-    AvatarConfig, Eyelid, FirstPerson, ResoniteConfig, ResoniteShader, ShapeKeyConfig,
-    ShapeKeyPurpose, Viseme,
+    AvatarConfig, AvatarStandard, Eyelid, FirstPerson, ResoniteConfig, ResoniteShader,
+    ShapeKeyConfig, ShapeKeyPurpose, Viseme,
 };
 use avipack_core::resonite::avatar::{self, Missing};
+use avipack_core::resonite::standard::{self, Context, Entry, Key};
 use eframe::egui::{self, RichText};
 
 use super::labels::{EYELIDS, SHADERS};
@@ -21,11 +24,67 @@ const FIRST_PERSON: [(Option<FirstPerson>, &str); 3] = [
     (Some(FirstPerson::Show), "first-person-show"),
 ];
 
-pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
-    avatar_section(ui, c, config);
-    c.gap(ui);
-    first_person_section(ui, c, config);
-    c.gap(ui);
+/// The tabs of the Resonite part (doc/ui.md, Resonite).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tab {
+    #[default]
+    Avatar,
+    FirstPerson,
+    Materials,
+    Menu,
+    Standards,
+}
+
+impl Tab {
+    pub const ALL: [Tab; 5] = [
+        Tab::Avatar,
+        Tab::FirstPerson,
+        Tab::Materials,
+        Tab::Menu,
+        Tab::Standards,
+    ];
+
+    fn key(self) -> &'static str {
+        match self {
+            Tab::Avatar => "resonite-tab-avatar",
+            Tab::FirstPerson => "resonite-tab-first-person",
+            Tab::Materials => "resonite-tab-materials",
+            Tab::Menu => "resonite-tab-menu",
+            Tab::Standards => "resonite-tab-standards",
+        }
+    }
+}
+
+/// The open tab and which long lists of the standard are open.
+#[derive(Default)]
+pub struct State {
+    tab: Tab,
+    open: BTreeSet<Context>,
+}
+
+impl State {
+    pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for t in Tab::ALL {
+                if widgets::tab(ui, &c.tr(t.key()), self.tab == t).clicked() {
+                    self.tab = t;
+                }
+            }
+        });
+        c.gap(ui);
+        match self.tab {
+            Tab::Avatar => avatar_section(ui, c, config),
+            Tab::FirstPerson => first_person_section(ui, c, config),
+            Tab::Materials => materials_tab(ui, c, config),
+            Tab::Menu => menu_tab(ui, c, config),
+            Tab::Standards => standards_tab(ui, c, config, &mut self.open),
+        }
+    }
+}
+
+/// The shader for all materials and per material.
+fn materials_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
     let r = &mut config.resonite;
     Section::new(c.tr("config-shader"))
         .tip(c.tr("config-resonite-hint"))
@@ -68,7 +127,13 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
             });
         c.hidden_note(ui, model_materials.len() - materials.len());
     });
-    c.gap(ui);
+    // Shaders of materials the model no longer has are kept, not listed (task 073): a material that comes back
+    // gets its old shader.
+}
+
+/// The context menu's page size.
+fn menu_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+    let r = &mut config.resonite;
     Section::new(c.tr("config-resonite-menu"))
         .tip(c.tr("config-menu-page-size-hint"))
         .show(ui, |ui| {
@@ -85,8 +150,159 @@ pub fn ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
                 r.menu_page_size = size;
             }
         });
-    // Shaders of materials the model no longer has are kept, not listed (task 073): a material that comes back
-    // gets its old shader.
+}
+
+/// The context's title and ⓘ keys.
+fn context_keys(ctx: Context) -> (&'static str, &'static str) {
+    match ctx {
+        Context::Avatar => ("standard-avatar", "standard-avatar-hint"),
+        Context::Materials => ("standard-materials", "standard-materials-hint"),
+        Context::Renderers => ("standard-renderers", "standard-renderers-hint"),
+        Context::Bones => ("standard-bones", "standard-bones-hint"),
+        Context::BodyNodes => ("standard-body-nodes", "standard-body-nodes-hint"),
+        Context::Menu => ("standard-menu", "standard-menu-hint"),
+    }
+}
+
+/// What an entry points at, for the overview.
+fn target_text(c: &Ctx, key: &Key) -> String {
+    match key {
+        Key::Root => c.tr("standard-target-root"),
+        Key::Name => c.tr("standard-target-name"),
+        Key::Systems => c.tr("standard-target-systems"),
+        Key::Material(m) => m
+            .clone()
+            .unwrap_or_else(|| c.tr("standard-target-no-material")),
+        Key::Renderer(m) | Key::Bone(m) => m.clone(),
+        Key::BodyNode { bone, .. } => bone.clone(),
+        Key::Menu => c.tr("standard-target-menu"),
+    }
+}
+
+/// Lists of more entries than this start closed.
+const LONG_LIST: usize = 12;
+
+/// The avatar standard: what the package exposes, by context, each context and entry switchable, every name
+/// editable (doc/resonite_avatar.md, avatar standard).
+fn standards_tab(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    config: &mut AvatarConfig,
+    open: &mut BTreeSet<Context>,
+) {
+    let found = c
+        .derived
+        .map(|d| standard::Found::of(config, d))
+        .unwrap_or_default();
+    let s = &mut config.resonite.standard;
+    let entries = standard::entries(s, &found);
+    Section::new(c.tr("standard-title"))
+        .tip(c.tr("standard-hint"))
+        .show(ui, |ui| {
+            widgets::checkbox(ui, &mut s.enabled, c.tr("standard-enabled"));
+            let count = entries.iter().filter(|e| e.on).count();
+            c.muted(ui, c.tr_count("standard-count", count));
+        });
+    for ctx in Context::ALL {
+        let list: Vec<&Entry> = entries.iter().filter(|e| e.context == ctx).collect();
+        if list.is_empty() {
+            continue;
+        }
+        c.gap(ui);
+        let (title, hint) = context_keys(ctx);
+        let long = list.len() > LONG_LIST;
+        let count = c.tr_count("standard-variables", list.len());
+        ui.push_id(("standard", ctx), |ui| {
+            Section::new(c.tr(title))
+                .tip(c.tr(hint))
+                .note(RichText::new(count.clone()).color(c.palette.muted))
+                .show(ui, |ui| {
+                    ui.add_enabled_ui(s.enabled, |ui| {
+                        widgets::checkbox(ui, ctx.switch(s), c.tr("standard-context-on"));
+                    });
+                    let group_on = s.enabled && ctx.on(s);
+                    if !long {
+                        ui.add_enabled_ui(group_on, |ui| entry_grid(ui, c, s, ctx, &list));
+                        return;
+                    }
+                    // a long list (bones) starts closed
+                    let is_open = open.contains(&ctx);
+                    let label = c.tr(if is_open {
+                        "standard-hide-list"
+                    } else {
+                        "standard-show-list"
+                    });
+                    if widgets::button(ui, label).clicked() {
+                        if is_open {
+                            open.remove(&ctx);
+                        } else {
+                            open.insert(ctx);
+                        }
+                    }
+                    if is_open {
+                        ui.add_enabled_ui(group_on, |ui| entry_grid(ui, c, s, ctx, &list));
+                    }
+                });
+        });
+    }
+}
+
+/// One row per entry: on, the variable name (empty: the standard's), its type and what it points at.
+fn entry_grid(ui: &mut egui::Ui, c: &Ctx, s: &mut AvatarStandard, ctx: Context, list: &[&Entry]) {
+    egui::Grid::new(("standard-grid", ctx))
+        .spacing(c.metrics.grid_spacing)
+        .show(ui, |ui| {
+            c.muted(ui, "");
+            c.muted(ui, c.tr("standard-column-variable"));
+            c.muted(ui, c.tr("standard-column-type"));
+            c.muted(ui, c.tr("standard-column-target"));
+            ui.end_row();
+            for e in list {
+                let switch = ui.push_id(&e.default_name, |ui| {
+                    let mut on = !s.off.contains(&e.default_name);
+                    let r = widgets::checkbox(ui, &mut on, "");
+                    // read out (and found by tests) by the variable it switches
+                    r.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::accesskit::Role::CheckBox,
+                            true,
+                            on,
+                            &e.default_name,
+                        )
+                    });
+                    if r.changed() {
+                        if on {
+                            s.off.remove(&e.default_name);
+                        } else {
+                            s.off.insert(e.default_name.clone());
+                        }
+                    }
+                    r.id
+                });
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("{}/", standard::SPACE)).color(c.palette.muted));
+                    let mut name = s.names.get(&e.default_name).cloned().unwrap_or_default();
+                    let r = ui.push_id(("name", &e.default_name), |ui| {
+                        widgets::text_field(ui, &mut name, &e.default_name, 220.0, false)
+                            .labelled_by(switch.inner)
+                    });
+                    if r.inner.changed() {
+                        if name.trim().is_empty() || name == e.default_name {
+                            s.names.remove(&e.default_name);
+                        } else {
+                            s.names.insert(e.default_name.clone(), name);
+                        }
+                    }
+                    if e.name != e.default_name && !s.names.contains_key(&e.default_name) {
+                        // a name the standard's rules changed (characters it doesn't allow)
+                        c.muted(ui, e.name.clone());
+                    }
+                });
+                ui.label(RichText::new(e.kind.type_name()).color(c.palette.muted));
+                ui.label(target_text(c, &e.key));
+                ui.end_row();
+            }
+        });
 }
 
 /// What the app found for the avatar setup, avatar protection, eye look and the blink keys.
