@@ -436,6 +436,9 @@ sendable (doc/storage.md, project file).
   a narrow 0-1 slider per key (drag, or click to type), the weight the key loads at (`defaultValue`, doc/config.md).
   Greyed out for a key that is a toggle or slider itself, with a hover saying its own start value decides (set
   below the table); a key another toggle drives keeps the control, the tip says the toggle overrides it
+- **Bake** (task 086): a "Bake" checkbox next to each key's value, with a tip (built into the mesh at that value,
+  left out of the avatar). Greyed out while the key is used (a purpose, or a toggle / cycler moves it), with a hover
+  saying why; it then shows off, but a Bake set before stays in the config
 - **Platforms > Resonite** (`views/config/resonite.rs`), before the shader parts:
     - Avatar: what was found for the setup (humanoid bones, eye bones, visemes "n of 15", face tracking keys; "not
       found" for the humanoid in the warning colour with the reason on hover), "Avatar protection" and "Eyes look

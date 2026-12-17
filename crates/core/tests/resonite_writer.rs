@@ -530,6 +530,7 @@ fn weights(pkg: &resonite::Package, mesh: &str) -> Vec<f64> {
 #[test]
 fn shape_key_default_values_set_the_weight() {
     let key = |key: &str, purpose, default_value| ShapeKeyConfig {
+        bake: false,
         mesh: "Body".into(),
         key: key.into(),
         purpose,
@@ -842,12 +843,14 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
     config.resonite.material_shaders = [("Cloth".to_owned(), ResoniteShader::PbsSpecular)].into();
     config.shape_keys = vec![
         ShapeKeyConfig {
+            bake: false,
             default_value: 0.0,
             mesh: "Body".into(),
             key: "Smile".into(),
             purpose: ShapeKeyPurpose::Toggle,
         },
         ShapeKeyConfig {
+            bake: false,
             default_value: 0.0,
             mesh: "Body".into(),
             key: "Sparse".into(),

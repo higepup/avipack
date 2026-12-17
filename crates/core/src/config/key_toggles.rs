@@ -206,6 +206,7 @@ impl AvatarConfig {
         {
             Some(k) => k.purpose = purpose,
             None => self.shape_keys.push(super::ShapeKeyConfig {
+                bake: false,
                 mesh: mesh.to_owned(),
                 key: key.to_owned(),
                 purpose,

@@ -146,6 +146,7 @@ fn config() -> AvatarConfig {
         .iter()
         .zip(VISEMES)
         .map(|(v, k)| ShapeKeyConfig {
+            bake: false,
             default_value: 0.0,
             mesh: "Body".into(),
             key: k.into(),
@@ -154,6 +155,7 @@ fn config() -> AvatarConfig {
         .collect();
     shape_keys.extend([
         ShapeKeyConfig {
+            bake: false,
             default_value: 0.0,
             mesh: "Body".into(),
             key: "Blink".into(),
@@ -162,6 +164,7 @@ fn config() -> AvatarConfig {
             },
         },
         ShapeKeyConfig {
+            bake: false,
             default_value: 0.0,
             mesh: "Body".into(),
             key: "Cheeks".into(),
@@ -171,6 +174,7 @@ fn config() -> AvatarConfig {
             }),
         },
         ShapeKeyConfig {
+            bake: false,
             default_value: 0.0,
             mesh: "Body".into(),
             key: "Sock_off".into(),

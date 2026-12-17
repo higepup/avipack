@@ -875,6 +875,10 @@
       "description": "The purpose of one shape key.",
       "type": "object",
       "properties": {
+        "bake": {
+          "description": "Bake the key into the mesh at `defaultValue` and leave it out of both outputs. Ignored while the key is\nused (a purpose other than unassigned / ignored, or moved by a toggle or cycler: [`AvatarConfig::bakes_key`]).\nLeft out of the file when off.",
+          "type": "boolean"
+        },
         "defaultValue": {
           "description": "The weight the key has when the avatar loads (0 to 1), set on the mesh in both outputs (Resonite's\nSkinnedMeshRenderer, Unity's prefab). A toggle or slider that drives the key overrides it. Left out of\nthe file when 0.",
           "type": "number",

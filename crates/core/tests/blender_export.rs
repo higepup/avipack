@@ -275,6 +275,51 @@ fn blend_export_applies_modifiers_and_keeps_shape_keys() {
     assert!(names.iter().all(|n| n.starts_with("Rigged")), "{names:?}");
 }
 
+/// Task 086: keys with Bake on are mixed into the mesh and left out of both files; a used key (here a toggle)
+/// stays a key although its Bake is on. The re-import check expects the files without the baked keys.
+#[test]
+fn baked_shape_keys_are_left_out_of_the_files() {
+    use avipack_core::config::{ShapeKeyConfig, ShapeKeyPurpose};
+    let Some((made, _)) = models() else {
+        return;
+    };
+    let (_dir, input) = copy_model(made, "blend");
+    let derived = derive(&input);
+    let cache = tempfile::tempdir().unwrap();
+    let mut c = config();
+    let key = |key: &str, purpose, default_value| ShapeKeyConfig {
+        mesh: "Body".into(),
+        key: key.into(),
+        purpose,
+        default_value,
+        bake: true,
+    };
+    c.shape_keys = vec![
+        key("smile", ShapeKeyPurpose::Unassigned, 1.0),
+        key("flat", ShapeKeyPurpose::Ignored, 0.0),
+        key("Shirt_off", ShapeKeyPurpose::Toggle, 0.0),
+    ];
+    c.make_key_toggle("Body", "Shirt_off", None);
+    assert_eq!(c.baked_keys().len(), 2);
+    let o = run_export(&input, &derived, &c, cache.path());
+    let errors: Vec<_> = o
+        .warnings
+        .iter()
+        .filter(|w| w.severity == Severity::Error)
+        .collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+    for target in [Target::Unity, Target::Resonite] {
+        let body = o.file(target).unwrap().reimport.mesh("Body").unwrap();
+        assert_eq!(
+            body.shape_keys,
+            ["---- Face ----", "Shirt_off"],
+            "{target:?}"
+        );
+    }
+    // Shirt_off still moves its two vertices (the bake moved the basis and it alike)
+    assert_eq!(o.exported.mesh("Body").unwrap().moved_vertices, [0, 2]);
+}
+
 #[test]
 fn scene_unit_scale_is_baked_into_metres() {
     check_kind("units");

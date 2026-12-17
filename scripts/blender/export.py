@@ -11,6 +11,7 @@ args: {
   "uvDiscard": [{"mesh", "tiles": [{"key", "row", "column"}]}],  # avipack_core::model::uv_discard::plan
   "unityNames": {<object name>: <name in the FBX>},  # avipack_core::unity::model_ids::unity_names
   "additional": [<spec>, ...],                  # additional models (task 043), see avipack_additional.py
+  "bakeKeys": [{"mesh", "key", "value"}],        # shape keys mixed into the mesh and removed (task 086)
 }
 
 Everything happens in memory on the loaded scene; nothing is ever saved (a .blend is opened by the runner, the
@@ -19,7 +20,8 @@ other kinds are imported on an empty scene). Steps:
   1. pick: the main armature and the listed meshes, made visible and selectable (hidden meshes are exported too)
   2. modifiers: every modifier enabled in the viewport is applied, shape keys kept (same names, order, relative
      keys); the armature modifier of the main armature stays as skinning, disabled modifiers and armature
-     modifiers of other armatures are dropped. Done first, in each object's own space
+     modifiers of other armatures are dropped. Done first, in each object's own space. Then the baked shape
+     keys (task 086) are mixed into their meshes and removed
   3. normalise: rest pose; every transform (parents, empties, bone parents, scene unit scale) baked into the mesh
      and armature data, so every object sits at the origin with an identity transform, in metres; meshes are
      children of the armature; a mesh held by a bone (bone parent) is skinned to that bone instead. The
@@ -340,6 +342,50 @@ def apply_modifiers(o, arm, warnings):
     new.update()
 
 
+def bake_keys(meshes, bakes, warnings):
+    """Task 086: each listed key is mixed into the mesh at its value and removed. Everything else moves with it, so
+    the other keys keep their offsets: every other key block (the basis too) gets value * (key - its relative key);
+    a key relative to the baked one is made relative to that key's own relative key. Keys of a mesh without
+    relative keys (absolute shape keys) are not baked (info `warn-export-bake-absolute`)."""
+    by_name = {o.name: o for o in meshes}
+    for b in bakes:
+        o = by_name.get(b["mesh"])
+        key = o.data.shape_keys if o is not None and o.type == "MESH" else None
+        if key is None or b["key"] not in key.key_blocks:
+            continue
+        if not key.use_relative:
+            warnings.append(warning("info", "warn-export-bake-absolute", mesh_subject(o.name), mesh=o.name,
+                                    key=b["key"]))
+            continue
+        blocks = key.key_blocks
+        k = blocks[b["key"]]
+        rel = k.relative_key
+        if k == key.reference_key:
+            continue
+        n = len(k.data) * 3
+        co, rco = [0.0] * n, [0.0] * n
+        k.data.foreach_get("co", co)
+        rel.data.foreach_get("co", rco)
+        delta = [c - r for c, r in zip(co, rco)]
+        value = float(b["value"])
+        for other in blocks:
+            if other == k:
+                continue
+            oco = [0.0] * n
+            other.data.foreach_get("co", oco)
+            # a key relative to the baked one: its shape is the same offset from the baked key's relative key
+            back = 1.0 if other.relative_key == k else 0.0
+            other.data.foreach_set("co", [c + (value - back) * d for c, d in zip(oco, delta)])
+            if back:
+                other.relative_key = rel
+        o.shape_key_remove(k)
+        # the mesh's own vertices follow the basis
+        basis = [0.0] * n
+        key.reference_key.data.foreach_get("co", basis)
+        o.data.vertices.foreach_set("co", basis)
+        o.data.update()
+
+
 # ---------------------------------------------------------------- 4. later steps
 
 def decimate(arm, meshes, args, warnings):
@@ -536,6 +582,8 @@ def main(args):
     # additional model keeps its own armature's modifier until it is bound.
     for o in meshes:
         apply_modifiers(o, owner[o.name]["armature"] if o.name in owner else arm, warnings)
+    # Baked keys before normalising: the basis changes, and the bind pose is taken from it.
+    bake_keys(meshes, args.get("bakeKeys") or [], warnings)
     normalise(arm, meshes, warnings, loaded, owner)
     decimation = decimate(arm, meshes, args, warnings)
     discard = uv_discard(arm, meshes, args, warnings)

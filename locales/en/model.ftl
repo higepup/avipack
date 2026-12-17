@@ -15,6 +15,7 @@ warn-export-mesh-not-found = The mesh { $mesh } is no longer in the model: read 
 warn-export-modifier-topology = The modifiers of { $mesh } ({ $modifiers }) change the mesh differently for the shape key { $key }, so they can't be applied with the shape keys kept. They are left out of the export.
 warn-export-modifier-disabled = The modifier { $modifier } of { $mesh } is turned off in the viewport and is left out of the export.
 warn-export-bone-parent = { $mesh } is attached to the bone { $bone }; it is exported skinned to that bone, so it moves with it.
+warn-export-bake-absolute = { $mesh } has absolute shape keys (Relative is off), so { $key } can't be baked; it stays a shape key.
 warn-export-meshes = The exported { $target } file has the meshes { $found } instead of { $expected }.
 warn-export-shape-keys = In the exported { $target } file, the shape keys of { $mesh } are { $found } instead of { $expected }.
 warn-export-uv-layers = In the exported { $target } file, the UV maps of { $mesh } are { $found } instead of { $expected }.

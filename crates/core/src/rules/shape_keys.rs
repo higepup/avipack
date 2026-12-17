@@ -338,6 +338,7 @@ pub fn shape_keys(model: &ModelData) -> ShapeKeyRules {
                 },
             };
             out.push(ShapeKeyConfig {
+                bake: false,
                 default_value: 0.0,
                 mesh: mesh.name.clone(),
                 key: key.name.clone(),
