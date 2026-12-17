@@ -55,6 +55,15 @@ checks it:
 | `ValueMultiplexer<T>` (`bool`, `float`, `string`) | `Target` (drive), `Index` (int), `Values` (list of `T`), `AllowWriteBack` (bool) |
 | `ButtonValueShift<int>` | as `ButtonValueShift<float>` with ints: `TargetValue`, `Delta`, `Min`, `Max`, `WrapAround`, `MaxIsExclusive` |
 | `ValueCopy<int>` | as `ValueCopy<bool>`: `Source`, `Target`, `WriteBack` |
+| `DynamicVariableSpace` (task 087) | `SpaceName` (string), `OnlyDirectBinding` (bool) |
+| `DynamicReferenceVariable<T>` (`Slot`, `SkinnedMeshRenderer`, `IAssetProvider<Material>`) | `VariableName` (string), `Reference` (a reference to `T`), `OverrideOnLink` (bool) |
+| `DynamicReferenceVariableDriver<IAssetProvider<Material>>` | `VariableName`, `Target` (drive: a renderer's `Materials` element), `DefaultTarget` (a reference) |
+| `DynamicField<string>` | `VariableName`, `TargetField` (the root slot's `Name` member), `OverrideOnLink` |
+
+The task 087 rows come from the Resonite wiki's component pages (2026-12-17), not from ResoniteLink: **to check** with
+`avipack-probe-types.ts` in Resonite. Type names are written like the reference's generics: engine types in full
+(`DynamicReferenceVariable<[FrooxEngine]FrooxEngine.IAssetProvider<[FrooxEngine]FrooxEngine.Material>>`), primitives
+bare (`DynamicField<string>`).
 
 To have them in the reference too, add a cycler to 021's script and export the item again.
 

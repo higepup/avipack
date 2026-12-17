@@ -356,6 +356,7 @@ fn round_trip_matches_the_source_mesh() {
             "Test Avatar/Model/Body",
             "Test Avatar/Model/Hat",
             "Test Avatar/Model/Body Light",
+            "Test Avatar/Systems",
         ]
     );
     // bone slots: local rest transforms, mirrored on X
@@ -1084,7 +1085,10 @@ fn write_full_with(
 #[test]
 fn components_follow_the_reference_package() {
     let dir = tempfile::tempdir().unwrap();
-    let (pkgs, _) = write_full(dir.path());
+    // the avatar standard's types are not in the reference (doc/resonite_package.md, types outside the reference)
+    let (pkgs, _) = write_full_with(dir.path(), |c| {
+        c.resonite.standard = avipack_core::config::AvatarStandard::off()
+    });
     let pkg = &pkgs["Test Avatar.resonitepackage"];
     let ours = Tree::of(pkg);
     let theirs = Tree::of(&reference());
@@ -1978,4 +1982,149 @@ fn cycler_types_have_the_members_resonite_has() {
             .unwrap_or_else(|| panic!("{ty} written"));
         assert_eq!(members(&found.2), want, "{ty}");
     }
+}
+
+/// Every component of a slot whose type starts with `ty`.
+fn components_of<'a>(slot: &'a Bson, types: &[Bson], ty: &str) -> Vec<(String, &'a Bson)> {
+    slot.at("Components")
+        .data()
+        .arr()
+        .iter()
+        .filter(|c| type_name(types, c).starts_with(ty))
+        .map(|c| (type_name(types, c), c.at("Data")))
+        .collect()
+}
+
+/// The avatar standard (task 087): the `Avatar` space, the variables on the parts they name, and the renderers'
+/// material slots driven by the material variables (but not the slot a toggle swaps).
+#[test]
+fn the_avatar_standard_exposes_the_parts_and_drives_the_materials() {
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full(dir.path());
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let var = |path: &str, ty: &str| {
+        let slot = tree.slot(path);
+        let found = components_of(&slot, &tree.types, ty);
+        assert_eq!(found.len(), 1, "{ty} on {path}");
+        let c = found[0].1.clone();
+        (c.at("VariableName").data().str().to_owned(), c)
+    };
+    let root = tree.slot("Test Avatar");
+    let space = component(&root, &tree.types, "DynamicVariableSpace");
+    assert_eq!(space.at("SpaceName").data().str(), "Avatar");
+    assert_eq!(space.at("OnlyDirectBinding").data(), &Bson::Bool(false));
+    let slot_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.Slot>";
+    let (name, c) = var("Test Avatar", slot_var);
+    assert_eq!(name, "Avatar/Root");
+    assert_eq!(c.at("Reference").data().str(), id(&root));
+    let (name, c) = var("Test Avatar", "DynamicField<string>");
+    assert_eq!(name, "Avatar/Name");
+    assert_eq!(c.at("TargetField").data().str(), id(root.at("Name")));
+    let (name, _) = var("Test Avatar/Systems", slot_var);
+    assert_eq!(name, "Avatar/Systems");
+    let (name, _) = var("Test Avatar/Context menu", slot_var);
+    assert_eq!(name, "Avatar/Menu");
+    // a bone has its own variable and, when humanoid, its body node's
+    let hips = tree.slot("Test Avatar/Model/Armature/Hips");
+    let names: Vec<String> = components_of(&hips, &tree.types, slot_var)
+        .iter()
+        .map(|(_, c)| c.at("VariableName").data().str().to_owned())
+        .collect();
+    assert!(names.contains(&"Avatar/Bone.Hips".to_owned()), "{names:?}");
+
+    // materials: a variable on each material's slot
+    let mat_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.IAssetProvider";
+    let skin_slot = tree.slot("Test Avatar/Assets/Materials/Skin");
+    let skin = component(&skin_slot, &tree.types, "XiexeToonMaterial");
+    let (name, c) = var("Test Avatar/Assets/Materials/Skin", mat_var);
+    assert_eq!(name, "Avatar/Material.Skin");
+    assert_eq!(c.at("Reference").data().str(), id(skin));
+    let (name, _) = var("Test Avatar/Assets/Materials/Cloth", mat_var);
+    assert_eq!(name, "Avatar/Material.Cloth");
+
+    // Body: slot 0 is swapped by a toggle (no driver), slot 1 (Cloth) follows its variable
+    let body = tree.slot("Test Avatar/Model/Body");
+    let smr = component(&body, &tree.types, "SkinnedMeshRenderer");
+    let (name, c) = var(
+        "Test Avatar/Model/Body",
+        "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.SkinnedMeshRenderer>",
+    );
+    assert_eq!(name, "Avatar/Renderer.Body");
+    assert_eq!(c.at("Reference").data().str(), id(smr));
+    let elements = smr.at("Materials").data().arr();
+    let drivers = components_of(&body, &tree.types, "DynamicReferenceVariableDriver<");
+    assert_eq!(drivers.len(), 1);
+    let d = drivers[0].1;
+    assert_eq!(d.at("VariableName").data().str(), "Avatar/Material.Cloth");
+    assert_eq!(d.at("Target").data().str(), id(&elements[1]));
+    assert_eq!(d.at("DefaultTarget").data().str(), elements[1].data().str());
+    // the Hat: every slot driven
+    let hat = tree.slot("Test Avatar/Model/Hat");
+    let hat_smr = component(&hat, &tree.types, "SkinnedMeshRenderer");
+    let hat_drivers = components_of(&hat, &tree.types, "DynamicReferenceVariableDriver<");
+    assert_eq!(
+        hat_drivers.len(),
+        hat_smr.at("Materials").data().arr().len()
+    );
+}
+
+/// Switched off, the package has none of the standard: the same as with every part switched off, and no
+/// dynamic variable types or `Systems` slot.
+#[test]
+fn the_avatar_standard_switched_off_leaves_the_package_as_before() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (off, _) = write_full_with(a.path(), |c| {
+        c.resonite.standard = avipack_core::config::AvatarStandard::off()
+    });
+    let (parts_off, _) = write_full_with(b.path(), |c| {
+        let s = &mut c.resonite.standard;
+        (
+            s.avatar,
+            s.materials,
+            s.renderers,
+            s.bones,
+            s.body_nodes,
+            s.menu,
+        ) = (false, false, false, false, false, false);
+    });
+    for (name, pkg) in &off {
+        assert_eq!(pkg.record, parts_off[name].record, "{name}");
+        assert_eq!(pkg.assets, parts_off[name].assets, "{name}");
+        let tree = Tree::of(pkg);
+        assert!(
+            tree.types
+                .iter()
+                .all(|t| !t.str().contains("FrooxEngine.Dynamic")
+                    || t.str().contains("DynamicBlendShapeDriver")
+                    || t.str().contains("DynamicBone")),
+            "{name}: {:?}",
+            tree.types
+        );
+        assert!(!tree.paths().iter().any(|p| p.ends_with("/Systems")));
+    }
+}
+
+/// A variable switched off on its own is left out; a renamed one is written under its new name.
+#[test]
+fn single_variables_can_be_switched_off_and_renamed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full_with(dir.path(), |c| {
+        let s = &mut c.resonite.standard;
+        s.off.insert("Material.Cloth".into());
+        s.names
+            .insert("Material.Skin".into(), "Material.Fur".into());
+    });
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let mat_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.IAssetProvider";
+    let cloth = tree.slot("Test Avatar/Assets/Materials/Cloth");
+    assert!(components_of(&cloth, &tree.types, mat_var).is_empty());
+    let skin = tree.slot("Test Avatar/Assets/Materials/Skin");
+    let vars = components_of(&skin, &tree.types, mat_var);
+    assert_eq!(
+        vars[0].1.at("VariableName").data().str(),
+        "Avatar/Material.Fur"
+    );
+    // Body's Cloth slot has no variable to follow
+    let body = tree.slot("Test Avatar/Model/Body");
+    assert!(components_of(&body, &tree.types, "DynamicReferenceVariableDriver<").is_empty());
 }

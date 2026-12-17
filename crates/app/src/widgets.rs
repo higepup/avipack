@@ -236,6 +236,39 @@ pub fn close_button(ui: &mut Ui, label: &str) -> Response {
 
 // ---------------------------------------------------------------- checkbox
 
+/// A tab (role Tab): its text, the current one in inverse video, a frame while focused. The project's tabs and
+/// the tabs inside a part (doc/ui.md).
+pub fn tab(ui: &mut Ui, text: &str, current: bool) -> Response {
+    let p = theme::palette(ui);
+    let galley = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        egui::TextStyle::Body.resolve(ui.style()),
+        egui::Color32::PLACEHOLDER,
+    );
+    let size = vec2(galley.size().x + 20.0, galley.size().y + 6.0);
+    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
+    r.widget_info(|| egui::WidgetInfo::selected(egui::accesskit::Role::Tab, true, current, text));
+    let fg = if current {
+        ui.painter().rect_filled(rect, 0.0, p.accent);
+        p.on_accent
+    } else if r.hovered() {
+        p.text
+    } else {
+        p.muted
+    };
+    ui.painter()
+        .galley(rect.center() - galley.size() / 2.0, galley, fg);
+    if r.has_focus() {
+        ui.painter().rect_stroke(
+            rect,
+            0.0,
+            Stroke::new(1.0, p.accent),
+            egui::StrokeKind::Inside,
+        );
+    }
+    r
+}
+
 /// A square checkbox, filled inside when on. Returns the response; `changed()` when clicked.
 pub fn checkbox(ui: &mut Ui, on: &mut bool, text: impl AsRef<str>) -> Response {
     checkbox_enabled(ui, true, on, text)

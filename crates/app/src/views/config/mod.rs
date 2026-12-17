@@ -48,6 +48,7 @@ pub struct ConfigView {
     toggles: toggles::State,
     physbones: physbones::State,
     textures: textures::State,
+    resonite: resonite::State,
 }
 
 #[cfg(test)]
@@ -319,7 +320,7 @@ impl View for ConfigView {
                 SetupTab::Toggles => self.toggles.ui(ui, &c, &mut config),
                 SetupTab::PhysBones => self.physbones.ui(ui, &c, &mut config),
                 SetupTab::Textures => self.textures.ui(ui, &c, &mut config),
-                SetupTab::Resonite => resonite::ui(ui, &c, &mut config),
+                SetupTab::Resonite => self.resonite.ui(ui, &c, &mut config),
             });
             read = c.read_clicked.get();
         }

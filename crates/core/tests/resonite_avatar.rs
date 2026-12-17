@@ -69,7 +69,7 @@ impl Item {
         let path = format!("{parent}/{}", slot.at("Name").data().str());
         self.ids
             .insert(slot.at("ID").str().to_owned(), path.clone());
-        for k in ["Position", "Rotation", "Scale", "Active"] {
+        for k in ["Name", "Position", "Rotation", "Scale", "Active"] {
             self.ids
                 .insert(slot.at(k).at("ID").str().to_owned(), format!("{path}.{k}"));
         }
@@ -318,7 +318,8 @@ fn derived(model: &glb::Model) -> DerivedData {
 }
 
 /// The test humanoid's config as the default rules leave it: the `vrc.v_*` keys are the visemes and `Blink` the
-/// eyelid shape, on `Body` (the creator found the same keys by name).
+/// eyelid shape, on `Body` (the creator found the same keys by name). The avatar standard (task 087) is off: the
+/// creator writes none of it.
 fn config() -> AvatarConfig {
     let key = |key: &str, purpose: ShapeKeyPurpose| ShapeKeyConfig {
         bake: false,
@@ -346,11 +347,13 @@ fn config() -> AvatarConfig {
             eyelid: Eyelid::Blink,
         },
     ));
-    AvatarConfig {
+    let mut config = AvatarConfig {
         name: "Avipack Humanoid".into(),
         shape_keys,
         ..Default::default()
-    }
+    };
+    config.resonite.standard = avipack_core::config::AvatarStandard::off();
+    config
 }
 
 /// Writes the base package of `model` and reads it back; also returns the writer's warnings.
@@ -929,7 +932,21 @@ fn type_versions_match_the_creators() {
 fn every_reference_resolves() {
     let dir = tempfile::tempdir().unwrap();
     let model = humanoid();
-    let (ours, _) = write(&model, &derived(&model), dir.path());
+    // with the avatar standard (task 087): its variables and drivers refer to slots, members and list elements
+    let mut config = config();
+    config.resonite.standard = Default::default();
+    let (ours, _) = write_with(&model, &derived(&model), &config, dir.path());
+    let body_nodes = ours
+        .slots
+        .iter()
+        .flat_map(|(_, s)| s.at("Components").data().arr())
+        .filter(|c| {
+            c.at("Data")
+                .get("VariableName")
+                .is_some_and(|n| n.data().str().starts_with("Avatar/BodyNode."))
+        })
+        .count();
+    assert!(body_nodes >= 15, "{body_nodes} body nodes");
     fn refs(v: &Bson, out: &mut Vec<String>) {
         match v {
             Bson::String(s) if s.len() == 36 && s.ends_with("-0000-0000-0000-000000000000") => {

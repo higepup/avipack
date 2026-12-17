@@ -187,6 +187,12 @@ fn full_config() -> AvatarConfig {
             avatar_protection: false,
             eye_look: false,
             first_person: BTreeMap::from([("Glasses".into(), FirstPerson::Show)]),
+            standard: AvatarStandard {
+                bones: false,
+                off: BTreeSet::from(["Renderer.Glasses".into()]),
+                names: BTreeMap::from([("Material.Skin".into(), "Material.Body".into())]),
+                ..Default::default()
+            },
         },
         ..Default::default()
     }
