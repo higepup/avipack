@@ -631,7 +631,9 @@ impl<T> MenuEntry<T> {
 }
 
 /// A dropdown `[ name ▾ ]`: a field with a line under it that opens a boxed menu. Long lists get a search field
-/// at the top that filters them as you type.
+/// at the top that filters them as you type. Keyboard: Up / Down on the focused field opens the menu; in the open
+/// menu Up / Down (Home / End) move the marked row (it starts on the current value, skips disabled rows and
+/// headings, wraps around), Enter picks it, Escape closes the menu.
 pub struct Dropdown<'a> {
     salt: egui::IdSalt,
     shown: String,
@@ -766,8 +768,23 @@ impl<'a> Dropdown<'a> {
             None => response,
         };
         let mut changed = false;
+        // closed with Enter or Escape: the field takes the keyboard back (a mouse pick leaves it alone, so keys
+        // such as the Toggles tree's Delete keep working)
+        let mut by_key = false;
         let searchable = entries.len() > SEARCH_FROM;
         let filter_id = popup_id.with("filter");
+        let mark_id = popup_id.with("mark");
+        // Up / Down on the focused field opens the menu, like a click.
+        if !open
+            && enabled
+            && response.has_focus()
+            && ui.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)
+                    | i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
+            })
+        {
+            egui::Popup::open_id(ui.ctx(), popup_id);
+        }
         egui::Popup::menu(&response)
             .id(popup_id)
             .width(size.x)
@@ -809,6 +826,71 @@ impl<'a> Dropdown<'a> {
                     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
                     scored.into_iter().map(|(_, i)| i).collect()
                 };
+                // The marked row (an index into `entries`), moved by the keys; it starts on the current value,
+                // else the first row that can be picked.
+                let pickable: Vec<usize> = order
+                    .iter()
+                    .copied()
+                    .filter(|&i| matches!(&entries[i], MenuEntry::Item { disabled: None, .. }))
+                    .collect();
+                let stored: Option<usize> = ui.data(|d| d.get_temp(mark_id));
+                let mut mark = stored.filter(|m| pickable.contains(m)).or_else(|| {
+                    pickable
+                        .iter()
+                        .copied()
+                        .find(|&i| matches!(&entries[i], MenuEntry::Item { value, .. } if value == current))
+                        .or(pickable.first().copied())
+                });
+                let (down, up, home, end, enter, escape) = ui.input_mut(|i| {
+                    let mut k = |key| i.consume_key(egui::Modifiers::NONE, key);
+                    (
+                        k(egui::Key::ArrowDown),
+                        k(egui::Key::ArrowUp),
+                        !searchable && k(egui::Key::Home),
+                        !searchable && k(egui::Key::End),
+                        k(egui::Key::Enter),
+                        k(egui::Key::Escape),
+                    )
+                });
+                let mut moved = false;
+                if !pickable.is_empty() && (down || up || home || end) {
+                    let at = mark.and_then(|m| pickable.iter().position(|&x| x == m));
+                    let n = pickable.len();
+                    let next = if home {
+                        0
+                    } else if end {
+                        n - 1
+                    } else {
+                        match (at, down) {
+                            (Some(a), true) => (a + 1) % n,
+                            (Some(a), false) => (a + n - 1) % n,
+                            (None, true) => 0,
+                            (None, false) => n - 1,
+                        }
+                    };
+                    mark = Some(pickable[next]);
+                    moved = true;
+                }
+                ui.data_mut(|d| match mark {
+                    Some(m) => {
+                        d.insert_temp(mark_id, m);
+                    }
+                    None => {
+                        d.remove::<usize>(mark_id);
+                    }
+                });
+                if escape {
+                    by_key = true;
+                    ui.close();
+                }
+                if enter && let Some(MenuEntry::Item { value, .. }) = mark.map(|m| &entries[m]) {
+                    if value != current {
+                        *current = value.clone();
+                        changed = true;
+                    }
+                    by_key = true;
+                    ui.close();
+                }
                 egui::ScrollArea::vertical()
                     .max_height(m.row_height * 14.0)
                     .show(ui, |ui| {
@@ -825,14 +907,19 @@ impl<'a> Dropdown<'a> {
                                     disabled,
                                 } => {
                                     let sel = value == current;
-                                    let r = menu_row(
+                                    let marked = mark == Some(i);
+                                    let r = menu_row_marked(
                                         ui,
                                         &p,
                                         text,
                                         note.as_deref(),
                                         sel,
                                         disabled.as_deref(),
+                                        marked,
                                     );
+                                    if marked && moved {
+                                        r.scroll_to_me(None);
+                                    }
                                     if r.clicked() {
                                         if !sel {
                                             *current = value.clone();
@@ -846,7 +933,13 @@ impl<'a> Dropdown<'a> {
                     });
             });
         if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
-            ui.data_mut(|d| d.remove::<String>(filter_id));
+            ui.data_mut(|d| {
+                d.remove::<String>(filter_id);
+                d.remove::<usize>(mark_id);
+            });
+            if by_key && enabled {
+                response.request_focus();
+            }
         }
         changed
     }
@@ -867,6 +960,21 @@ pub fn menu_row(
     note: Option<&str>,
     selected: bool,
     disabled: Option<&str>,
+) -> Response {
+    menu_row_marked(ui, p, text, note, selected, disabled, false)
+}
+
+/// A [`menu_row`] that may be `marked`: the row the arrow keys are on in a [`Dropdown`], drawn like the keyboard
+/// focus (outlined) while the focus stays in the search field.
+#[allow(clippy::too_many_arguments)]
+fn menu_row_marked(
+    ui: &mut Ui,
+    p: &Palette,
+    text: &str,
+    note: Option<&str>,
+    selected: bool,
+    disabled: Option<&str>,
+    marked: bool,
 ) -> Response {
     let enabled = disabled.is_none();
     let font = font(ui);
@@ -893,7 +1001,7 @@ pub fn menu_row(
         });
     }
     if ui.is_rect_visible(rect) {
-        let hovered = enabled && (response.hovered() || response.has_focus());
+        let hovered = enabled && (response.hovered() || response.has_focus() || marked);
         let (fg, muted) = if selected {
             ui.painter().rect_filled(rect, 0.0, p.accent);
             (p.on_accent, p.on_accent.gamma_multiply(0.8))
@@ -927,7 +1035,7 @@ pub fn menu_row(
                 muted,
             );
         }
-        if response.has_focus() {
+        if response.has_focus() || marked {
             ui.painter()
                 .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
         }
