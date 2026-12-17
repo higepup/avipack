@@ -41,6 +41,9 @@ use crate::config::{AvatarConfig, MenuConfig, Platform, ToggleAction, Variant};
 use crate::derived::{DerivedData, Severity, Subject, Warning};
 use crate::targets::{CyclerField, ToggleRef, action_mesh};
 
+/// The context menu's slot under the root.
+pub const MENU_SLOT: &str = "Context menu";
+
 /// One thing a menu item drives.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target {
@@ -769,7 +772,7 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
 
     let tree = &mut built.builder.tree;
     let root = tree.root();
-    let menu = tree.add_slot(root, "Context menu");
+    let menu = tree.add_slot(root, MENU_SLOT);
     let top_color = menu_color(&style.menu.top.color, ROOT_COLOR);
     let source = menu_source(tree, menu, &style.label, top_color).id;
     submenu(tree, menu);

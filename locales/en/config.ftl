@@ -318,6 +318,45 @@ role-mask = Mask (unknown use)
 
 ## resonite
 config-resonite-hint = XiexeToon is a toon shader; PBS looks realistic.
+resonite-tab-avatar = Avatar
+resonite-tab-first-person = First person
+resonite-tab-materials = Materials
+resonite-tab-menu = Menu
+resonite-tab-standards = Avatar Standards
+standard-title = Resonite avatar standard
+standard-hint = The community's avatar standard: the avatar's parts get names other items and systems look for (Avatar/Material.Skin, Avatar/Bone.Hips, ...). Each name can be changed or switched off.
+standard-enabled = Follow the avatar standard
+standard-count = { $count ->
+    [one] 1 variable written
+   *[other] { $count } variables written
+}
+standard-variables = { $count ->
+    [one] 1 variable
+   *[other] { $count } variables
+}
+standard-context-on = Write these
+standard-show-list = Show the list
+standard-hide-list = Hide the list
+standard-column-variable = Variable
+standard-column-type = Type
+standard-column-target = Points at
+standard-avatar = Avatar
+standard-avatar-hint = The avatar's root slot, its name and a Systems slot where systems that follow the standard are put.
+standard-materials = Materials
+standard-materials-hint = One variable per material, on the material's own slot. The meshes' material slots follow these variables, so changing one changes every slot that uses it. A slot a toggle swaps is left to the toggle. While the slots follow the variables, the grey look of an away wearer can't replace them.
+standard-renderers = Meshes
+standard-renderers-hint = The renderer of each mesh.
+standard-bones = Bones
+standard-bones-hint = Every bone, by its name.
+standard-body-nodes = Body parts
+standard-body-nodes-hint = The humanoid bones by Resonite's body part names (Hips, Head, LeftHand, ...).
+standard-menu = Menu
+standard-menu-hint = The root of the avatar's context menu.
+standard-target-root = The avatar
+standard-target-name = The avatar's name
+standard-target-systems = Systems slot
+standard-target-no-material = No material
+standard-target-menu = Context menu
 config-shader-all = All materials
 config-shader-per-material = Per material
 config-resonite-menu = Context menu

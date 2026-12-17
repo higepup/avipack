@@ -126,6 +126,63 @@
   },
   "additionalProperties": false,
   "$defs": {
+    "AvatarStandard": {
+      "description": "What the package exposes as the Resonite avatar standard's dynamic variables (`Avatar/<name>` in an `Avatar`\nspace on the root; doc/resonite_avatar.md, avatar standard). Every part can be switched off; all off (or\n`enabled` off), the package is as without the standard.",
+      "type": "object",
+      "properties": {
+        "avatar": {
+          "description": "`Root`, `Name` and the `Systems` slot.",
+          "type": "boolean",
+          "default": true
+        },
+        "bodyNodes": {
+          "description": "`BodyNode.<node>` per humanoid bone.",
+          "type": "boolean",
+          "default": true
+        },
+        "bones": {
+          "description": "`Bone.<bone>` per bone.",
+          "type": "boolean",
+          "default": true
+        },
+        "enabled": {
+          "description": "The whole standard: off, no space and no variables.",
+          "type": "boolean",
+          "default": true
+        },
+        "materials": {
+          "description": "`Material.<name>` per material and the drivers on the renderers' material slots.",
+          "type": "boolean",
+          "default": true
+        },
+        "menu": {
+          "description": "`Menu`: the context menu's root.",
+          "type": "boolean",
+          "default": true
+        },
+        "names": {
+          "description": "Default name -> the name written instead (both without `Avatar/`).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "off": {
+          "description": "Single variables switched off, by their default name (without `Avatar/`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "renderers": {
+          "description": "`Renderer.<mesh>` per mesh.",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": false
+    },
     "ChainKind": {
       "description": "Kind of chain, picks the preset of guessed settings.",
       "type": "string",
@@ -847,6 +904,10 @@
           "description": "Shader for every material not listed in `materialShaders`.",
           "$ref": "#/$defs/ResoniteShader",
           "default": "xiexeToon"
+        },
+        "standard": {
+          "description": "The Resonite avatar standard's dynamic variables (doc/resonite_avatar.md, avatar standard); left out of the\nJSON while untouched.",
+          "$ref": "#/$defs/AvatarStandard"
         }
       },
       "additionalProperties": false

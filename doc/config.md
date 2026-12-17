@@ -105,6 +105,12 @@ Choices made where the docs left things open (change freely, the schema follows 
     image as a PNG of at most 256 px, `ICON_MAX_SIZE`), `check` (warnings `warn-menu-icon-unreadable` and
     `warn-menu-color-invalid`, `locales/en/menu.ftl`, given by the generation step for both platforms)
 - Resonite avatar setup (task 040, resonite_avatar.md): `resonite.avatarProtection` (default on: `SimpleAvatarProtection` on the root and every mesh, off: none), `resonite.eyeLook` (default on: the eye pivots and `EyeRotationDriver` when the eye bones map; off: neither, the eye bones stay where they are, blinking stays while there are blink keys, no Eye Manager without them), `resonite.firstPerson` (mesh -> `hide` / `show`; a mesh not listed follows the rule, listed in the head's first person override when weighted to the head bone or a bone below it; a copy not listed follows its source, `AvatarConfig::first_person`; `hide` lists a mesh, which only hides what is weighted to the head). The blink keys are the eyelid purposes (`blink`, `blinkLeft`, `blinkRight`). Fields left out (older files) take the defaults; no format change
+- Resonite avatar standard (task 087, resonite_avatar.md, avatar standard): `resonite.standard` with `enabled` (the
+  whole standard), one switch per context (`avatar`: `Root`, `Name`, `Systems`; `materials`; `renderers`; `bones`;
+  `bodyNodes`; `menu`), all on by default; `off` (variables switched off one by one, by their default name without
+  `Avatar/`) and `names` (default name -> the name written; cleaned by the standard's character rule when written).
+  Left out of the JSON while it is the default (`AvatarStandard::is_default`); older files get the defaults, so a
+  package written again gets the standard. `AvatarStandard::off()` is the package as before task 087
 - **additional models** (task 043, generation.md): `derived.json` keeps the merged model in `model` (what every
   part of the app reads), the main model alone in `mainModel` and per file `additionalModels` (path, mode, bone, the
   bone it was attached to, the scene read, what Blender read with the file's names, its warnings and the name mapping

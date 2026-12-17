@@ -1331,6 +1331,69 @@ pub struct ResoniteConfig {
     /// `RenderTransformOverride`). A mesh not listed follows the rule: hidden when it is weighted to the head bone
     /// or a bone below it; a copy not listed follows its source mesh.
     pub first_person: BTreeMap<String, FirstPerson>,
+    /// The Resonite avatar standard's dynamic variables (doc/resonite_avatar.md, avatar standard); left out of the
+    /// JSON while untouched.
+    #[serde(skip_serializing_if = "AvatarStandard::is_default")]
+    pub standard: AvatarStandard,
+}
+
+/// What the package exposes as the Resonite avatar standard's dynamic variables (`Avatar/<name>` in an `Avatar`
+/// space on the root; doc/resonite_avatar.md, avatar standard). Every part can be switched off; all off (or
+/// `enabled` off), the package is as without the standard.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct AvatarStandard {
+    /// The whole standard: off, no space and no variables.
+    pub enabled: bool,
+    /// `Root`, `Name` and the `Systems` slot.
+    pub avatar: bool,
+    /// `Material.<name>` per material and the drivers on the renderers' material slots.
+    pub materials: bool,
+    /// `Renderer.<mesh>` per mesh.
+    pub renderers: bool,
+    /// `Bone.<bone>` per bone.
+    pub bones: bool,
+    /// `BodyNode.<node>` per humanoid bone.
+    pub body_nodes: bool,
+    /// `Menu`: the context menu's root.
+    pub menu: bool,
+    /// Single variables switched off, by their default name (without `Avatar/`).
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub off: BTreeSet<String>,
+    /// Default name -> the name written instead (both without `Avatar/`).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub names: BTreeMap<String, String>,
+}
+
+impl AvatarStandard {
+    /// Whether it is the default (all on, nothing renamed).
+    pub fn is_default(&self) -> bool {
+        *self == AvatarStandard::default()
+    }
+
+    /// Everything off: the package as before the standard.
+    pub fn off() -> Self {
+        AvatarStandard {
+            enabled: false,
+            ..AvatarStandard::default()
+        }
+    }
+}
+
+impl Default for AvatarStandard {
+    fn default() -> Self {
+        AvatarStandard {
+            enabled: true,
+            avatar: true,
+            materials: true,
+            renderers: true,
+            bones: true,
+            body_nodes: true,
+            menu: true,
+            off: BTreeSet::new(),
+            names: BTreeMap::new(),
+        }
+    }
 }
 
 /// A mesh's first person setting ([`ResoniteConfig::first_person`]).
@@ -1366,6 +1429,7 @@ impl Default for ResoniteConfig {
             avatar_protection: true,
             eye_look: true,
             first_person: BTreeMap::new(),
+            standard: AvatarStandard::default(),
         }
     }
 }
