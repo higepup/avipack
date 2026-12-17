@@ -415,11 +415,6 @@ fn hidden_while_off(config: &AvatarConfig, mesh: &str, key: &str) -> bool {
             return false;
         }
         match t {
-            ToggleRef::ShapeKey {
-                mesh: m,
-                key: k,
-                toggle,
-            } => m == mesh && k == key && toggle.uv_discard && toggle.off_value > 0.0,
             ToggleRef::Toggle(t) => t.actions.iter().any(|a| {
                 matches!(a, ToggleAction::ShapeKey { mesh: m, key: k, off_value, uv_discard: true, .. }
                     if m == mesh && k == key && *off_value > 0.0)
@@ -437,13 +432,6 @@ pub(crate) fn discard_toggle(config: &AvatarConfig, mesh: &str, key: &str) -> Op
             return None;
         }
         match t {
-            ToggleRef::ShapeKey {
-                mesh: m,
-                key: k,
-                toggle,
-            } if m == mesh && k == key && toggle.uv_discard => {
-                Some((toggle.off_value, toggle.on_value))
-            }
             ToggleRef::Toggle(t) => t.actions.iter().find_map(|a| match a {
                 ToggleAction::ShapeKey {
                     mesh: m,

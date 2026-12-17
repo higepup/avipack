@@ -3,7 +3,8 @@
 //!
 //! Pure functions over [`DerivedData`]; nothing is read from disk and no tool runs. Everything guessed here is
 //! shown in the UI and can be changed there. The parts:
-//! - [`shape_keys`]: visemes and eyelid shapes on the face mesh, toggles from `_on` / `_off` / `_toggle` keys,
+//! - [`shape_keys`]: visemes and eyelid shapes on the face mesh, ordinary toggles for keys named
+//!   "… on" / "… off" / "… toggle",
 //!   everything else unassigned
 //! - [`physbones`]: the Unity project's PhysBones, else chains guessed from bone names, else none
 //! - [`avatar_setup`]: what the Avatar Descriptor gets that is not part of the config (eye bones, view
@@ -76,6 +77,7 @@ pub fn defaults(name: &str, derived: &DerivedData) -> Defaults {
     let rules = derived.model.as_ref().map(shape_keys);
     if let Some(rules) = &rules {
         config.shape_keys = rules.shape_keys.clone();
+        config.toggles = rules.toggles.clone();
         warnings.extend(rules.warnings.iter().cloned());
     }
     let (pb, w) = physbones(derived);

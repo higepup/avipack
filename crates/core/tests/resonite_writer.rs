@@ -834,7 +834,7 @@ fn num(v: &Bson) -> f64 {
 fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
     use avipack_core::config::{
         ColliderShape, PhysBoneChain, PhysBoneCollider, ResoniteShader, ShapeKeyConfig,
-        ShapeKeyPurpose, ShapeKeyToggle, Slider, Toggle, ToggleAction,
+        ShapeKeyPurpose, Slider, Toggle, ToggleAction,
     };
     use avipack_core::derived::{Material, Mesh, ModelData, ModelKind, RenderMethod, ShapeKey};
     use avipack_core::textures::repack::{Layout, MaterialTextures, OutputFile, Shader, Slot};
@@ -845,7 +845,7 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
             default_value: 0.0,
             mesh: "Body".into(),
             key: "Smile".into(),
-            purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle::default()),
+            purpose: ShapeKeyPurpose::Toggle,
         },
         ShapeKeyConfig {
             default_value: 0.0,
@@ -880,6 +880,15 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
             },
         ],
     }];
+    // Smile's toggle, as picking "Toggle" for the key makes it: in its Blender section
+    config
+        .toggles
+        .push(avipack_core::config::key_toggles::new_toggle(
+            "Body",
+            "Smile",
+            Some("Face"),
+            &config.toggles,
+        ));
     let chain = |root: &str, colliders: &[&str]| PhysBoneChain {
         root_bone: root.into(),
         ignored_bones: vec![],
@@ -1684,15 +1693,13 @@ fn the_menu_takes_its_look_from_the_config() {
     assert!(!warnings.contains(&writer::codes::MENU_ICON.to_owned()));
 }
 
-/// A shape key toggle moved to the top level stores `menu: "/"`: no Blender section, no empty submenu.
+/// A toggle moved to the top level may store `menu: "/"` (files from before shape key toggles were ordinary
+/// toggles): no submenu, no empty one.
 #[test]
 fn a_slash_menu_puts_a_shape_key_toggle_at_the_top() {
-    use avipack_core::config::ShapeKeyPurpose;
     let dir = tempfile::tempdir().unwrap();
     let (pkgs, _) = write_full_with(dir.path(), |c| {
-        let ShapeKeyPurpose::Toggle(t) = &mut c.shape_keys[0].purpose else {
-            panic!("Smile is a toggle")
-        };
+        let t = c.toggles.iter_mut().find(|t| t.label == "Smile").unwrap();
         t.menu = "/".into();
     });
     let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
@@ -1720,7 +1727,7 @@ fn a_cycler_steps_its_fields_through_the_options() {
     };
     let (pkgs, warnings) = write_full_with(dir.path(), |c| {
         c.shape_keys[0].default_value = 0.25;
-        c.toggles = vec![Toggle {
+        c.toggles[0] = Toggle {
             label: "Glove".into(),
             menu: String::new(),
             default_on: false,
@@ -1751,7 +1758,7 @@ fn a_cycler_steps_its_fields_through_the_options() {
             unity: true,
             resonite: true,
             actions: Vec::new(),
-        }];
+        };
     });
     assert!(warnings.iter().any(|w| w == "warn-resonite-driven-twice"));
     let pkg = &pkgs["Test Avatar.resonitepackage"];

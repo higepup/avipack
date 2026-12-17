@@ -183,31 +183,36 @@ fn vrchat_base_naming() {
     assert_eq!(purpose(&d, "Body", "Blink"), &eyelid(Eyelid::Blink));
     assert_eq!(purpose(&d, "Body", "Smile"), &ShapeKeyPurpose::Unassigned);
 
-    let ShapeKeyPurpose::Toggle(off) = purpose(&d, "Body", "Shirt_off") else {
-        panic!("Shirt_off is not a toggle");
-    };
-    assert_eq!(
-        (off.off_value, off.on_value, off.default_on),
-        (1.0, 0.0, true)
-    );
-    assert!(off.label.is_empty() && off.menu.is_empty());
-    for k in ["Hat_On", "Glasses_toggle"] {
-        let ShapeKeyPurpose::Toggle(on) = purpose(&d, "Body", k) else {
-            panic!("{k} is not a toggle");
+    // toggles: ordinary toggles with one shape key action, the values from the name
+    let toggle = |key: &str| {
+        assert_eq!(purpose(&d, "Body", key), &ShapeKeyPurpose::Toggle, "{key}");
+        let t = d
+            .config
+            .toggles
+            .iter()
+            .find(|t| t.only_moves_key("Body", key))
+            .unwrap_or_else(|| panic!("no toggle for {key}"));
+        let crate::config::ToggleAction::ShapeKey {
+            off_value,
+            on_value,
+            ..
+        } = &t.actions[0]
+        else {
+            unreachable!()
         };
-        assert_eq!(
-            (on.off_value, on.on_value, on.default_on),
-            (0.0, 1.0, false)
-        );
-    }
+        (t.label.clone(), *off_value, *on_value, t.default_on)
+    };
+    assert_eq!(toggle("Shirt_off"), ("Shirt".into(), 1.0, 0.0, true));
+    assert_eq!(toggle("Hat_On"), ("Hat".into(), 0.0, 1.0, false));
+    assert_eq!(
+        toggle("Glasses_toggle"),
+        ("Glasses".into(), 0.0, 1.0, false)
+    );
     // Separators are never listed.
     assert!(!d.config.shape_keys.iter().any(|k| k.key.starts_with("---")));
     // Visemes only come from the face mesh; a toggle key on another mesh is still a toggle.
     assert_eq!(purpose(&d, "Hat", "vrc.v_aa"), &ShapeKeyPurpose::Unassigned);
-    assert!(matches!(
-        purpose(&d, "Hat", "Hat_hide_on"),
-        ShapeKeyPurpose::Toggle(_)
-    ));
+    assert_eq!(purpose(&d, "Hat", "Hat_hide_on"), &ShapeKeyPurpose::Toggle);
 
     assert_eq!(d.setup.face_mesh.as_deref(), Some("Body"));
     assert!(!codes_of(&d).contains(&codes::VISEMES_PARTIAL));
@@ -641,8 +646,8 @@ fn face_tracking_names() {
         &ShapeKeyPurpose::Unassigned
     );
     assert_eq!(purpose(&d, "Face", "Smile"), &ShapeKeyPurpose::Unassigned);
-    assert!(matches!(
+    assert_eq!(
         purpose(&d, "Face", "TongueOut_on"),
-        ShapeKeyPurpose::Toggle(_)
-    ));
+        &ShapeKeyPurpose::Toggle
+    );
 }

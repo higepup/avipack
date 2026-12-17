@@ -13,24 +13,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::config::{
-    AvatarConfig, CyclerAction, Platform, ShapeKeyPurpose, ShapeKeyToggle, Slider, Targets, Toggle,
-    ToggleAction, Variant,
+    AvatarConfig, CyclerAction, Platform, ShapeKeyPurpose, Slider, Targets, Toggle, ToggleAction,
+    Variant,
 };
 use crate::derived::Warning;
 
 /// A toggle or slider of the config, wherever it is set.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ToggleRef<'a> {
-    /// A toggle with actions (`toggles`).
+    /// A toggle with actions (`toggles`), a toggle on one shape key included.
     Toggle(&'a Toggle),
     /// A cycler: a toggle with options (`toggles`, task 078).
     Cycler(&'a Toggle),
-    /// A toggle on one shape key (`shapeKeys`).
-    ShapeKey {
-        mesh: &'a str,
-        key: &'a str,
-        toggle: &'a ShapeKeyToggle,
-    },
     /// A slider on one shape key (`shapeKeys`).
     Slider {
         mesh: &'a str,
@@ -50,11 +44,11 @@ impl<'a> ToggleRef<'a> {
 }
 
 impl ToggleRef<'_> {
-    /// The id variants use for start states: the toggle's label, or `<mesh>/<key>` for one on a shape key.
+    /// The id variants use for start states: the toggle's label, or `<mesh>/<key>` for a slider.
     pub fn id(&self) -> String {
         match self {
             ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => t.label.clone(),
-            ToggleRef::ShapeKey { mesh, key, .. } | ToggleRef::Slider { mesh, key, .. } => {
+            ToggleRef::Slider { mesh, key, .. } => {
                 format!("{mesh}/{key}")
             }
         }
@@ -64,7 +58,6 @@ impl ToggleRef<'_> {
     pub fn wants(&self, platform: Platform) -> bool {
         let (unity, resonite) = match self {
             ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => (t.unity, t.resonite),
-            ToggleRef::ShapeKey { toggle, .. } => (toggle.unity, toggle.resonite),
             ToggleRef::Slider { slider, .. } => (slider.unity, slider.resonite),
         };
         match platform {
@@ -78,7 +71,6 @@ impl ToggleRef<'_> {
     pub fn default_on(&self) -> Option<bool> {
         match self {
             ToggleRef::Toggle(t) => Some(t.default_on),
-            ToggleRef::ShapeKey { toggle, .. } => Some(toggle.default_on),
             ToggleRef::Slider { .. } | ToggleRef::Cycler(_) => None,
         }
     }
@@ -106,22 +98,16 @@ pub struct Baked {
 
 impl AvatarConfig {
     /// Every toggle, cycler and slider: `toggles` first (a toggle with options is a cycler), then the shape keys'
-    /// toggles and sliders, in config order.
+    /// sliders, in config order.
     pub fn all_toggles(&self) -> Vec<ToggleRef<'_>> {
         let mut out: Vec<ToggleRef<'_>> = self.toggles.iter().map(ToggleRef::of).collect();
         for s in &self.shape_keys {
-            match &s.purpose {
-                ShapeKeyPurpose::Toggle(toggle) => out.push(ToggleRef::ShapeKey {
-                    mesh: &s.mesh,
-                    key: &s.key,
-                    toggle,
-                }),
-                ShapeKeyPurpose::Slider(slider) => out.push(ToggleRef::Slider {
+            if let ShapeKeyPurpose::Slider(slider) = &s.purpose {
+                out.push(ToggleRef::Slider {
                     mesh: &s.mesh,
                     key: &s.key,
                     slider,
-                }),
-                _ => {}
+                });
             }
         }
         out
@@ -244,7 +230,7 @@ impl AvatarConfig {
                         }
                     }
                 }
-                ToggleRef::ShapeKey { mesh, key, .. } | ToggleRef::Slider { mesh, key, .. } => {
+                ToggleRef::Slider { mesh, key, .. } => {
                     for m in self.acted_on(mesh, variant) {
                         driven_keys.insert((m, (*key).to_owned()));
                     }
@@ -301,16 +287,6 @@ impl AvatarConfig {
                                 }
                             }
                         }
-                    }
-                }
-                ToggleRef::ShapeKey { mesh, key, toggle } => {
-                    let value = if toggle.default_on {
-                        toggle.on_value
-                    } else {
-                        toggle.off_value
-                    };
-                    for m in self.acted_on(mesh, variant) {
-                        set_key(&mut baked, m, key, value, toggle.uv_discard);
                     }
                 }
                 ToggleRef::Slider { mesh, key, slider } => {

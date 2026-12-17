@@ -15,10 +15,8 @@ use crate::theme::{self, Palette};
 pub enum Icon {
     /// A submenu (and the top menu): a folder.
     Folder,
-    /// A toggle with actions: a switch.
+    /// A toggle (one on a single shape key too): a switch.
     Toggle,
-    /// A toggle on one shape key: a diamond (Blender's shape key mark).
-    ShapeKey,
     /// A slider: a bar with its knob.
     Slider,
     /// A cycler (task 078): a ring with an arrow head.
@@ -89,16 +87,6 @@ pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Co
     match icon {
         Icon::Folder => folder(c),
         Icon::Toggle => switch(c),
-        Icon::ShapeKey => {
-            let pts = vec![
-                c + vec2(0.0, -5.5),
-                c + vec2(5.0, 0.0),
-                c + vec2(0.0, 5.5),
-                c + vec2(-5.0, 0.0),
-            ];
-            painter.add(Shape::closed_line(pts, s));
-            painter.circle_filled(c, 1.5, color);
-        }
         Icon::Slider => {
             painter.line_segment([c + vec2(-6.0, 0.0), c + vec2(6.0, 0.0)], s);
             painter.rect_filled(

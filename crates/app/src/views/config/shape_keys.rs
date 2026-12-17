@@ -2,12 +2,17 @@
 //! (with the viseme / eyelid, used by both platforms), the platforms it is made for, the value it loads at (task
 //! 075, both platforms), then a column per platform
 //! with what only that platform uses (doc/ui.md, design: VRChat saved, hide faces; Resonite slider step and face
-//! tracking expression). Below the table the label, menu and values of the toggle or slider picked in it.
+//! tracking expression). Below the table the label, menu and values of the slider picked in it.
+//!
+//! Picking "Toggle" makes an ordinary toggle in `toggles` with one shape key action (`config::key_toggles`), named
+//! after the key, its values from the key's name ("…_off": on 0, off 1, starts on). It is edited on the Toggles page
+//! like every other toggle; here its row edits the platforms, saved and hide faces of that toggle, and the box
+//! below the table names it. Picking another purpose deletes the toggles that only moved this key.
 
 use std::collections::{HashMap, HashSet};
 
 use avipack_core::config::{
-    AvatarConfig, Eyelid, FaceExpression, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Slider,
+    AvatarConfig, Eyelid, FaceExpression, ShapeKeyConfig, ShapeKeyPurpose, Slider, ToggleAction,
     Viseme,
 };
 use eframe::egui::{self, RichText, Sense};
@@ -45,7 +50,7 @@ fn kind(p: &ShapeKeyPurpose) -> Kind {
         ShapeKeyPurpose::Ignored => Kind::Ignored,
         ShapeKeyPurpose::Viseme { .. } => Kind::Viseme,
         ShapeKeyPurpose::Eyelid { .. } => Kind::Eyelid,
-        ShapeKeyPurpose::Toggle(_) => Kind::Toggle,
+        ShapeKeyPurpose::Toggle => Kind::Toggle,
         ShapeKeyPurpose::Slider(_) => Kind::Slider,
         ShapeKeyPurpose::Expression { .. } => Kind::Expression,
     }
@@ -91,24 +96,13 @@ fn purpose_of(kind: Kind, key: &str, config: &AvatarConfig) -> ShapeKeyPurpose {
                 .unwrap_or(Eyelid::Blink);
             ShapeKeyPurpose::Eyelid { eyelid }
         }
-        Kind::Toggle => ShapeKeyPurpose::Toggle(ShapeKeyToggle::default()),
+        Kind::Toggle => ShapeKeyPurpose::Toggle,
         Kind::Slider => ShapeKeyPurpose::Slider(Slider::default()),
         Kind::Expression => ShapeKeyPurpose::Expression {
             expression: avipack_core::rules::expression_match(key)
                 .unwrap_or(FaceExpression::ALL[0]),
         },
     }
-}
-
-/// The key name without a toggle suffix (`Jacket_off` -> `Jacket`): the label a toggle gets when none is typed.
-pub(super) fn auto_label(key: &str) -> &str {
-    let lower = key.to_lowercase();
-    for suffix in ["_off", "_on", "_toggle"] {
-        if lower.ends_with(suffix) && key.len() > suffix.len() {
-            return &key[..key.len() - suffix.len()];
-        }
-    }
-    key
 }
 
 /// View-local state: the filter, the open groups, the key whose settings are shown under the table.
@@ -257,6 +251,7 @@ impl State {
                                     &taken,
                                     &mesh.name,
                                     &key.name,
+                                    section,
                                     key.moves_vertices,
                                 );
                                 ui.end_row();
@@ -296,6 +291,7 @@ impl State {
         taken: &[(ShapeKeyPurpose, String, String)],
         mesh: &str,
         key: &str,
+        section: Option<&str>,
         moves_vertices: bool,
     ) {
         let at = index.get(&(mesh.to_owned(), key.to_owned())).copied();
@@ -399,13 +395,29 @@ impl State {
                 self.selected = Some((mesh.to_owned(), key.to_owned()));
             }
         }
+        // The toggle that does nothing but move this key: its platforms, saved and hide faces are edited in this
+        // row (the rest on the Toggles page).
+        let own_toggle = (purpose == ShapeKeyPurpose::Toggle && before == ShapeKeyPurpose::Toggle)
+            .then(|| {
+                config
+                    .toggles
+                    .iter()
+                    .position(|t| t.only_moves_key(mesh, key))
+            })
+            .flatten();
 
         // Made for. Visemes and eyelids are used by both platforms (Resonite has no lower lids); face tracking
         // only by Resonite. Neither can be switched per platform.
         ui.push_id((mesh, key, "made-for"), |ui| match &mut purpose {
-            ShapeKeyPurpose::Toggle(t) => {
-                made_for(ui, c, &mut t.unity, &mut t.resonite, true, [None, None]);
-            }
+            ShapeKeyPurpose::Toggle => match own_toggle {
+                Some(i) => {
+                    let t = &mut config.toggles[i];
+                    made_for(ui, c, &mut t.unity, &mut t.resonite, true, [None, None]);
+                }
+                None => {
+                    ui.label("");
+                }
+            },
             ShapeKeyPurpose::Slider(s) => {
                 made_for(ui, c, &mut s.unity, &mut s.resonite, true, [None, None]);
             }
@@ -442,7 +454,7 @@ impl State {
         let mut value = old_value;
         let own = matches!(
             purpose,
-            ShapeKeyPurpose::Toggle(_) | ShapeKeyPurpose::Slider(_)
+            ShapeKeyPurpose::Toggle | ShapeKeyPurpose::Slider(_)
         );
         ui.push_id((mesh, key, "value"), |ui| {
             ui.add_enabled_ui(!own, |ui| {
@@ -458,11 +470,18 @@ impl State {
         if c.unity() {
             ui.push_id((mesh, key, "unity"), |ui| {
                 ui.horizontal(|ui| match &mut purpose {
-                    ShapeKeyPurpose::Toggle(t) => {
-                        widgets::checkbox(ui, &mut t.saved, c.tr("config-saved"))
-                            .on_hover_text(c.tr("config-saved-hint"));
-                        widgets::checkbox(ui, &mut t.uv_discard, c.tr("config-uv-discard"));
-                        widgets::tip(ui, c.tr("config-uv-discard-hint"));
+                    ShapeKeyPurpose::Toggle => {
+                        if let Some(i) = own_toggle {
+                            let t = &mut config.toggles[i];
+                            widgets::checkbox(ui, &mut t.saved, c.tr("config-saved"))
+                                .on_hover_text(c.tr("config-saved-hint"));
+                            if let [ToggleAction::ShapeKey { uv_discard, .. }] =
+                                t.actions.as_mut_slice()
+                            {
+                                widgets::checkbox(ui, uv_discard, c.tr("config-uv-discard"));
+                                widgets::tip(ui, c.tr("config-uv-discard-hint"));
+                            }
+                        }
                     }
                     ShapeKeyPurpose::Slider(s) => {
                         widgets::checkbox(ui, &mut s.saved, c.tr("config-saved"))
@@ -501,6 +520,10 @@ impl State {
             });
         }
 
+        let made_toggle = purpose == ShapeKeyPurpose::Toggle && before != ShapeKeyPurpose::Toggle;
+        if before == ShapeKeyPurpose::Toggle && purpose != ShapeKeyPurpose::Toggle {
+            config.remove_key_toggles(mesh, key);
+        }
         if purpose != before || value != old_value {
             match at {
                 Some(i) => {
@@ -518,9 +541,14 @@ impl State {
                 }
             }
         }
+        // an ordinary toggle on the key, like any other (unless a toggle moves the key already)
+        if made_toggle {
+            config.make_key_toggle(mesh, key, section);
+        }
     }
 
-    /// The label, menu and values of the toggle or slider picked in the table.
+    /// The toggle or slider picked in the table: its label, menu and values. A toggle key shows the toggle that
+    /// only moves it (an ordinary toggle, also on the Toggles page), else which toggles move it.
     fn details(
         &mut self,
         ui: &mut egui::Ui,
@@ -540,9 +568,12 @@ impl State {
             .and_then(|m| m.shape_keys.iter().find(|k| k.name == key))
             .and_then(|k| k.section.clone());
         let menu_hint = section.unwrap_or_else(|| c.tr("config-menu-top"));
+        if config.shape_keys[i].purpose == ShapeKeyPurpose::Toggle {
+            self.toggle_details(ui, c, config, &mesh, &key);
+            return;
+        }
         let purpose = &mut config.shape_keys[i].purpose;
         let (what, unity, resonite) = match purpose {
-            ShapeKeyPurpose::Toggle(t) => ("purpose-toggle", t.unity, t.resonite),
             ShapeKeyPurpose::Slider(s) => ("purpose-slider", s.unity, s.resonite),
             _ => return,
         };
@@ -562,44 +593,8 @@ impl State {
             .show(ui, |ui| {
                 egui::Grid::new("key-details")
                     .spacing(c.metrics.grid_spacing)
-                    .show(ui, |ui| match purpose {
-                        ShapeKeyPurpose::Toggle(t) => {
-                            let l = c.label(ui, "config-label");
-                            widgets::text_field(
-                                ui,
-                                &mut t.label,
-                                auto_label(&key),
-                                c.metrics.field_width,
-                                false,
-                            )
-                            .labelled_by(l.id);
-                            ui.end_row();
-                            let l = c.label(ui, "config-menu");
-                            widgets::text_field(
-                                ui,
-                                &mut t.menu,
-                                &menu_hint,
-                                c.metrics.field_width,
-                                false,
-                            )
-                            .labelled_by(l.id);
-                            ui.end_row();
-                            c.label(ui, "config-starts");
-                            seg_choice(
-                                ui,
-                                c,
-                                &mut t.default_on,
-                                &[(false, "config-off"), (true, "config-on")],
-                            );
-                            ui.end_row();
-                            c.label(ui, "config-off-on-values");
-                            ui.horizontal(|ui| {
-                                widgets::unit_slider(ui, &mut t.off_value, c.tr("config-off"));
-                                widgets::unit_slider(ui, &mut t.on_value, c.tr("config-on"));
-                            });
-                            ui.end_row();
-                        }
-                        ShapeKeyPurpose::Slider(s) => {
+                    .show(ui, |ui| {
+                        if let ShapeKeyPurpose::Slider(s) = purpose {
                             let l = c.label(ui, "config-label");
                             widgets::text_field(
                                 ui,
@@ -624,21 +619,117 @@ impl State {
                             widgets::unit_slider(ui, &mut s.default_value, "");
                             ui.end_row();
                         }
-                        _ => {}
                     });
             });
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn toggle_labels_drop_the_suffix() {
-        assert_eq!(auto_label("Jacket_off"), "Jacket");
-        assert_eq!(auto_label("Socks_Toggle"), "Socks");
-        assert_eq!(auto_label("_on"), "_on");
-        assert_eq!(auto_label("Smile"), "Smile");
+    /// The details of a key with the toggle purpose. The toggle that only moves the key: its label, menu, start
+    /// state and values, the same toggle the Toggles page shows. Without one, the toggles that move the key.
+    fn toggle_details(
+        &mut self,
+        ui: &mut egui::Ui,
+        c: &Ctx,
+        config: &mut AvatarConfig,
+        mesh: &str,
+        key: &str,
+    ) {
+        let moving = config.toggles_moving_key(mesh, key);
+        let labels: Vec<String> = config.toggles.iter().map(|t| t.label.clone()).collect();
+        let Some(i) = moving
+            .iter()
+            .copied()
+            .find(|i| config.toggles[*i].only_moves_key(mesh, key))
+        else {
+            let names: Vec<String> = moving.iter().map(|i| labels[*i].clone()).collect();
+            let text = match names.is_empty() {
+                true => c.tr("config-key-toggle-none"),
+                false => c.tr_args(
+                    "config-key-toggle-moved-by",
+                    &[("toggles", names.join(", "))],
+                ),
+            };
+            c.gap(ui);
+            Section::new(key.to_owned())
+                .note(RichText::new(c.tr("purpose-toggle").to_lowercase()).color(c.palette.muted))
+                .show(ui, |ui| {
+                    c.muted(ui, text);
+                });
+            return;
+        };
+        let t = &mut config.toggles[i];
+        let out = left_out(c, t.unity, t.resonite);
+        let mut note = format!("{} · {key}", c.tr("purpose-toggle").to_lowercase());
+        if !out.is_empty() {
+            note = format!(
+                "{note} · {}",
+                c.tr_args("config-left-out", &[("platforms", out)])
+            );
+        }
+        c.gap(ui);
+        Section::new(t.label.clone())
+            .tip(c.tr("config-key-toggle-hint"))
+            .note(RichText::new(note).color(c.palette.muted))
+            .show(ui, |ui| {
+                egui::Grid::new("key-details")
+                    .spacing(c.metrics.grid_spacing)
+                    .show(ui, |ui| {
+                        let l = c.label(ui, "config-label");
+                        ui.vertical(|ui| {
+                            widgets::text_field(ui, &mut t.label, "", c.metrics.field_width, false)
+                                .labelled_by(l.id);
+                            let others = labels
+                                .iter()
+                                .enumerate()
+                                .any(|(j, l)| j != i && *l == t.label);
+                            if t.label.trim().is_empty() || others {
+                                super::error_line(ui, c, "config-toggle-label-taken");
+                            }
+                        });
+                        ui.end_row();
+                        let l = c.label(ui, "config-menu");
+                        widgets::text_field(
+                            ui,
+                            &mut t.menu,
+                            &c.tr("config-menu-top"),
+                            c.metrics.field_width,
+                            false,
+                        )
+                        .labelled_by(l.id);
+                        ui.end_row();
+                        c.label(ui, "config-starts");
+                        seg_choice(
+                            ui,
+                            c,
+                            &mut t.default_on,
+                            &[(false, "config-off"), (true, "config-on")],
+                        );
+                        ui.end_row();
+                        if let [
+                            ToggleAction::ShapeKey {
+                                off_value,
+                                on_value,
+                                ..
+                            },
+                        ] = t.actions.as_mut_slice()
+                        {
+                            c.label(ui, "config-off-on-values");
+                            ui.horizontal(|ui| {
+                                widgets::unit_slider(ui, off_value, c.tr("config-off"));
+                                widgets::unit_slider(ui, on_value, c.tr("config-on"));
+                            });
+                            ui.end_row();
+                        }
+                    });
+            });
+        // A renamed toggle keeps its start states in the variants (they refer to it by label), as on the Toggles
+        // page.
+        let (old, new) = (&labels[i], config.toggles[i].label.clone());
+        if *old != new && !labels.contains(&new) {
+            for v in &mut config.variants {
+                if let Some(on) = v.toggle_defaults.remove(old) {
+                    v.toggle_defaults.insert(new.clone(), on);
+                }
+            }
+        }
     }
 }

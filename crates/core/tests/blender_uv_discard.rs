@@ -7,10 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
-use avipack_core::config::{
-    AvatarConfig, Decimation, MeshClone, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Toggle,
-    ToggleAction,
-};
+use avipack_core::config::{AvatarConfig, Decimation, MeshClone, Toggle, ToggleAction};
 use avipack_core::derived::{ModelData, Severity, Warning};
 use avipack_core::model::export::{self, Outcome, Request, Target};
 use avipack_core::model::uv_discard::{self, TileCount};
@@ -89,46 +86,50 @@ fn fingerprint(path: &Path) -> (String, SystemTime, Vec<PathBuf>) {
     (hash, mtime, files)
 }
 
-fn toggle(mesh: &str, key: &str, discard: bool) -> ShapeKeyConfig {
-    ShapeKeyConfig {
-        default_value: 0.0,
-        mesh: mesh.into(),
-        key: key.into(),
-        purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
+/// A toggle on one shape key; `discard`: UV tile discard. The key's own values, off 0 and on 1.
+fn toggle(mesh: &str, key: &str, discard: bool) -> Toggle {
+    Toggle {
+        label: format!("{mesh}/{key}"),
+        default_on: false,
+        actions: vec![ToggleAction::ShapeKey {
+            mesh: mesh.into(),
+            key: key.into(),
+            off_value: 0.0,
+            on_value: 1.0,
             uv_discard: discard,
-            ..ShapeKeyToggle::default()
-        }),
+        }],
+        ..avipack_core::config::key_toggles::new_toggle(mesh, key, None, &[])
     }
 }
 
 fn config() -> AvatarConfig {
     AvatarConfig {
         name: "Discard".into(),
-        shape_keys: vec![
+        toggles: vec![
             toggle("Grid", "Sleeve_off", true),
             toggle("Grid", "Glove_off", true),
             toggle("Grid", "Still_off", true),
             toggle("Grid", "Hat_toggle", false),
             toggle("Shoes", "Shoes_off", true),
+            Toggle {
+                label: "Belt".into(),
+                menu: String::new(),
+                default_on: false,
+                exclusive_group: String::new(),
+                options: Vec::new(),
+                start_option: 0,
+                saved: true,
+                unity: true,
+                resonite: true,
+                actions: vec![ToggleAction::ShapeKey {
+                    mesh: "Grid".into(),
+                    key: "Belt".into(),
+                    off_value: 0.0,
+                    on_value: 1.0,
+                    uv_discard: true,
+                }],
+            },
         ],
-        toggles: vec![Toggle {
-            label: "Belt".into(),
-            menu: String::new(),
-            default_on: false,
-            exclusive_group: String::new(),
-            options: Vec::new(),
-            start_option: 0,
-            saved: true,
-            unity: true,
-            resonite: true,
-            actions: vec![ToggleAction::ShapeKey {
-                mesh: "Grid".into(),
-                key: "Belt".into(),
-                off_value: 0.0,
-                on_value: 1.0,
-                uv_discard: true,
-            }],
-        }],
         // A decimated copy: the tiles are assigned on its final (decimated) faces.
         clones: vec![MeshClone {
             name: "Grid Low".into(),

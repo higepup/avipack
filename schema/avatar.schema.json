@@ -108,7 +108,7 @@
       }
     },
     "toggles": {
-      "description": "Toggles with several targets or targets other than a single shape key (mesh on/off, material swap).",
+      "description": "Every toggle and cycler: mesh on/off, shape keys, material swaps. A toggle on a single shape key is one of\nthese too (the key's purpose is then [`ShapeKeyPurpose::Toggle`]).",
       "type": "array",
       "default": [],
       "items": {
@@ -972,59 +972,12 @@
           ]
         },
         {
-          "description": "A toggle that moves only this key.",
+          "description": "Moved by a toggle: an ordinary toggle in `toggles` with a shape key action on this key (picking \"Toggle\"\nmakes one, [`AvatarConfig::make_key_toggle`]). The toggle has the settings; this only says what the key is\nfor.",
           "type": "object",
           "properties": {
-            "defaultOn": {
-              "description": "Toggle state the avatar starts in.",
-              "type": "boolean",
-              "default": false
-            },
-            "label": {
-              "description": "Menu label; empty = the key name without its `_on`/`_off`/`_toggle` suffix.",
-              "type": "string",
-              "default": ""
-            },
-            "menu": {
-              "description": "Menu group (submenu); empty = the key's Blender section, if any.",
-              "type": "string",
-              "default": ""
-            },
-            "offValue": {
-              "description": "Key value when the toggle is off.",
-              "type": "number",
-              "format": "float",
-              "default": 0.0
-            },
-            "onValue": {
-              "description": "Key value when the toggle is on.",
-              "type": "number",
-              "format": "float",
-              "default": 1.0
-            },
-            "resonite": {
-              "description": "Built for Resonite; left out there, its start state is kept.",
-              "type": "boolean",
-              "default": true
-            },
-            "saved": {
-              "description": "Keep the state across worlds and avatar changes (VRChat saved parameter).",
-              "type": "boolean",
-              "default": true
-            },
             "type": {
               "type": "string",
               "const": "toggle"
-            },
-            "unity": {
-              "description": "Built for Unity; left out there, its start state is kept (doc/config.md, excluding toggles).",
-              "type": "boolean",
-              "default": true
-            },
-            "uvDiscard": {
-              "description": "Also hide the faces this key moves with Poiyomi UV tile discard while the key is applied (Unity only).",
-              "type": "boolean",
-              "default": false
             }
           },
           "additionalProperties": false,

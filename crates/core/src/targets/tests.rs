@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 use crate::config::{
-    MeshClone, PlatformFlags, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Slider, Targets,
-    Toggle, ToggleAction, Variant,
+    MeshClone, PlatformFlags, ShapeKeyConfig, ShapeKeyPurpose, Slider, Targets, Toggle,
+    ToggleAction, Variant,
 };
 use crate::derived::Severity;
 
@@ -72,22 +72,25 @@ fn config() -> AvatarConfig {
         }],
     );
     glasses.unity = false;
+    // a toggle on one shape key
+    let mut jacket = crate::config::key_toggles::new_toggle("Body", "Jacket_off", None, &[]);
+    jacket.resonite = false;
+    jacket.actions = vec![ToggleAction::ShapeKey {
+        mesh: "Body".into(),
+        key: "Jacket_off".into(),
+        off_value: 1.0,
+        on_value: 0.0,
+        uv_discard: true,
+    }];
     AvatarConfig {
         name: "A".into(),
-        toggles: vec![hat, glasses],
+        toggles: vec![hat, glasses, jacket],
         shape_keys: vec![
             ShapeKeyConfig {
                 default_value: 0.0,
                 mesh: "Body".into(),
                 key: "Jacket_off".into(),
-                purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
-                    off_value: 1.0,
-                    on_value: 0.0,
-                    default_on: true,
-                    uv_discard: true,
-                    resonite: false,
-                    ..Default::default()
-                }),
+                purpose: ShapeKeyPurpose::Toggle,
             },
             ShapeKeyConfig {
                 default_value: 0.0,
@@ -160,10 +163,10 @@ fn toggles_are_built_per_platform() {
     let c = config();
     assert_eq!(
         ids(&c.all_toggles()),
-        ["Hat", "Glasses", "Body/Jacket_off", "Body/Chest"]
+        ["Hat", "Glasses", "Jacket", "Body/Chest"]
     );
     // Hat and Glasses are left out of Unity, the slider too; the jacket is left out of Resonite.
-    assert_eq!(ids(&c.built_toggles(Platform::Unity)), ["Body/Jacket_off"]);
+    assert_eq!(ids(&c.built_toggles(Platform::Unity)), ["Jacket"]);
     assert_eq!(
         ids(&c.built_toggles(Platform::Resonite)),
         ["Hat", "Glasses", "Body/Chest"]
@@ -173,10 +176,7 @@ fn toggles_are_built_per_platform() {
     let mut own = c.clone();
     own.own_toggles.resonite = true;
     assert!(own.built_toggles(Platform::Resonite).is_empty());
-    assert_eq!(
-        ids(&own.built_toggles(Platform::Unity)),
-        ["Body/Jacket_off"]
-    );
+    assert_eq!(ids(&own.built_toggles(Platform::Unity)), ["Jacket"]);
     assert!(!own.builds_toggles(Platform::Resonite));
 
     // A platform that is not a target builds nothing and bakes nothing.
@@ -236,12 +236,13 @@ fn a_mesh_something_else_shows_is_not_removed() {
 #[test]
 fn uv_discard_of_a_left_out_key_is_baked_for_unity() {
     let mut c = config();
-    let ShapeKeyPurpose::Toggle(t) = &mut c.shape_keys[0].purpose else {
-        panic!()
-    };
+    let t = &mut c.toggles[2];
     // Left out of Unity, and starts applied (value 1): its faces stay discarded.
     t.unity = false;
-    t.on_value = 1.0;
+    let ToggleAction::ShapeKey { on_value, .. } = &mut t.actions[0] else {
+        panic!()
+    };
+    *on_value = 1.0;
     let unity = c.baked(Platform::Unity, None);
     assert_eq!(
         unity.discarded,

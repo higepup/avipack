@@ -26,8 +26,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use avipack_core::config::{
     AvatarConfig, ColliderShape, Decimation, MeshClone, PhysBoneChain, PhysBoneCollider,
-    PhysBoneSettings, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Slider, TextureOutput,
-    Toggle, ToggleAction, Variant, Viseme,
+    PhysBoneSettings, ShapeKeyConfig, ShapeKeyPurpose, Slider, TextureOutput, Toggle, ToggleAction,
+    Variant, Viseme,
 };
 use avipack_core::derived::{DerivedData, TextureRole};
 use avipack_core::model::{self, export};
@@ -440,16 +440,7 @@ fn prefab_config(config: &mut AvatarConfig, with_quest: bool) {
     };
     config.shape_keys = vec![
         key("vrc.v_aa", ShapeKeyPurpose::Viseme { viseme: Viseme::Aa }),
-        // hidden by UV tile discard while the toggle is off (key at 1): tile (0, 1) discarded at rest
-        key(
-            "Blink",
-            ShapeKeyPurpose::Toggle(ShapeKeyToggle {
-                off_value: 1.0,
-                on_value: 0.0,
-                uv_discard: true,
-                ..Default::default()
-            }),
-        ),
+        key("Blink", ShapeKeyPurpose::Toggle),
         key(
             "Smile",
             ShapeKeyPurpose::Slider(Slider {
@@ -488,6 +479,19 @@ fn prefab_config(config: &mut AvatarConfig, with_quest: bool) {
             vec![ToggleAction::Mesh {
                 mesh: "Tail".into(),
                 on: false,
+            }],
+        ),
+        // hidden by UV tile discard while the toggle is off (key at 1): tile (0, 1) discarded at rest
+        toggle(
+            "Blink",
+            "",
+            "",
+            vec![ToggleAction::ShapeKey {
+                mesh: "Body".into(),
+                key: "Blink".into(),
+                off_value: 1.0,
+                on_value: 0.0,
+                uv_discard: true,
             }],
         ),
     ];

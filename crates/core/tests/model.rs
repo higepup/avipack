@@ -38,14 +38,7 @@ fn full_config() -> AvatarConfig {
                 default_value: 0.0,
                 mesh: "Body".into(),
                 key: "Jacket_off".into(),
-                purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
-                    off_value: 1.0,
-                    on_value: 0.0,
-                    default_on: true,
-                    uv_discard: true,
-                    unity: false,
-                    ..Default::default()
-                }),
+                purpose: ShapeKeyPurpose::Toggle,
             },
             ShapeKeyConfig {
                 default_value: 0.0,
@@ -65,35 +58,56 @@ fn full_config() -> AvatarConfig {
                 purpose: ShapeKeyPurpose::Ignored,
             },
         ],
-        toggles: vec![Toggle {
-            label: "Hat".into(),
-            menu: "Outfit".into(),
-            default_on: false,
-            exclusive_group: "head".into(),
-            options: Vec::new(),
-            start_option: 0,
-            saved: true,
-            unity: true,
-            resonite: false,
-            actions: vec![
-                ToggleAction::Mesh {
-                    mesh: "Hat".into(),
-                    on: true,
-                },
-                ToggleAction::ShapeKey {
-                    mesh: "Hair".into(),
-                    key: "Hat_squash".into(),
-                    off_value: 0.0,
-                    on_value: 1.0,
-                    uv_discard: false,
-                },
-                ToggleAction::Material {
+        toggles: vec![
+            Toggle {
+                label: "Hat".into(),
+                menu: "Outfit".into(),
+                default_on: false,
+                exclusive_group: "head".into(),
+                options: Vec::new(),
+                start_option: 0,
+                saved: true,
+                unity: true,
+                resonite: false,
+                actions: vec![
+                    ToggleAction::Mesh {
+                        mesh: "Hat".into(),
+                        on: true,
+                    },
+                    ToggleAction::ShapeKey {
+                        mesh: "Hair".into(),
+                        key: "Hat_squash".into(),
+                        off_value: 0.0,
+                        on_value: 1.0,
+                        uv_discard: false,
+                    },
+                    ToggleAction::Material {
+                        mesh: "Body".into(),
+                        slot: 1,
+                        material: "Skin_Alt".into(),
+                    },
+                ],
+            },
+            // a toggle on one shape key
+            Toggle {
+                label: "Jacket".into(),
+                menu: String::new(),
+                default_on: true,
+                exclusive_group: String::new(),
+                options: Vec::new(),
+                start_option: 0,
+                saved: true,
+                unity: false,
+                resonite: true,
+                actions: vec![ToggleAction::ShapeKey {
                     mesh: "Body".into(),
-                    slot: 1,
-                    material: "Skin_Alt".into(),
-                },
-            ],
-        }],
+                    key: "Jacket_off".into(),
+                    off_value: 1.0,
+                    on_value: 0.0,
+                    uv_discard: true,
+                }],
+            },
+        ],
         decimation: BTreeMap::from([("Hair".into(), Decimation { ratio: 0.8 })]),
         clones: vec![MeshClone {
             name: "Body_low".into(),

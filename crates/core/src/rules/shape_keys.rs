@@ -4,14 +4,14 @@
 //!   viseme and eyelid matches (the first on a tie). The Avatar Descriptor reads them from a single renderer.
 //!   Several keys for one viseme or eyelid: the best-matching name wins (`vrc.v_aa` before `v_aa` before `aa`
 //!   before a name that only contains `v_aa`), then the first; the others stay unassigned (info).
-//! - toggles: keys ending in `_on`, `_off` or `_toggle`, one toggle per key, on any mesh
+//! - toggles: keys whose last word is "on", "off" or "toggle" (`config::key_toggles`), one ordinary toggle per
+//!   key in `toggles`, on any mesh, in the key's Blender section, its values from the name
 //! - separator keys are never listed; every other key is listed as unassigned
 
 use std::collections::BTreeMap;
 
-use crate::config::{
-    Eyelid, FaceExpression, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Viseme,
-};
+use crate::config::key_toggles;
+use crate::config::{Eyelid, FaceExpression, ShapeKeyConfig, ShapeKeyPurpose, Toggle, Viseme};
 use crate::derived::{ModelData, Severity, Subject, Warning};
 
 use super::{codes, warning};
@@ -21,6 +21,8 @@ use super::{codes, warning};
 pub struct ShapeKeyRules {
     /// One entry per shape key of every mesh (separators left out), in mesh and key order.
     pub shape_keys: Vec<ShapeKeyConfig>,
+    /// One toggle per key with the toggle purpose (`config::key_toggles::new_toggle`), in key order.
+    pub toggles: Vec<Toggle>,
     /// The mesh the visemes and eyelids are taken from; none when no key matched.
     pub face_mesh: Option<String>,
     /// Info about missing or duplicate visemes.
@@ -115,29 +117,6 @@ pub fn eyelid_match(name: &str) -> Option<(Eyelid, u8)> {
         _ => return None,
     };
     Some((eyelid, rank))
-}
-
-/// A toggle for a key ending in `_on`, `_off` or `_toggle` (case-insensitive, with a name before it).
-/// `_on` / `_toggle`: off 0, on 1, starts off. `_off`: off 1, on 0, starts on. Either way the avatar starts
-/// with the key at 0, as modelled.
-fn toggle_for(name: &str) -> Option<ShapeKeyToggle> {
-    let lower = name.to_lowercase();
-    let inverted = if ["_on", "_toggle"]
-        .iter()
-        .any(|s| lower.len() > s.len() && lower.ends_with(s))
-    {
-        false
-    } else if lower.len() > 4 && lower.ends_with("_off") {
-        true
-    } else {
-        return None;
-    };
-    Some(ShapeKeyToggle {
-        off_value: if inverted { 1.0 } else { 0.0 },
-        on_value: if inverted { 0.0 } else { 1.0 },
-        default_on: inverted,
-        ..ShapeKeyToggle::default()
-    })
 }
 
 /// Face tracking shape key names (ARKit and Unified Expressions, squashed: lower case, without `_ . -` and spaces)
@@ -326,6 +305,7 @@ pub fn shape_keys(model: &ModelData) -> ShapeKeyRules {
     }
 
     let mut out = Vec::new();
+    let mut toggles: Vec<Toggle> = Vec::new();
     for (mi, mesh) in model.meshes.iter().enumerate() {
         for (ki, key) in mesh.shape_keys.iter().enumerate() {
             if key.separator {
@@ -342,10 +322,19 @@ pub fn shape_keys(model: &ModelData) -> ShapeKeyRules {
                     viseme: Viseme::ALL[i],
                 },
                 Some((Slot::Eyelid(i), _)) => ShapeKeyPurpose::Eyelid { eyelid: EYELIDS[i] },
-                None => match (toggle_for(&key.name), expression_match(&key.name)) {
-                    (Some(t), _) => ShapeKeyPurpose::Toggle(t),
-                    (None, Some(expression)) => ShapeKeyPurpose::Expression { expression },
-                    (None, None) => ShapeKeyPurpose::Unassigned,
+                None if key_toggles::is_toggle_name(&key.name) => {
+                    let t = key_toggles::new_toggle(
+                        &mesh.name,
+                        &key.name,
+                        key.section.as_deref(),
+                        &toggles,
+                    );
+                    toggles.push(t);
+                    ShapeKeyPurpose::Toggle
+                }
+                None => match expression_match(&key.name) {
+                    Some(expression) => ShapeKeyPurpose::Expression { expression },
+                    None => ShapeKeyPurpose::Unassigned,
                 },
             };
             out.push(ShapeKeyConfig {
@@ -391,6 +380,7 @@ pub fn shape_keys(model: &ModelData) -> ShapeKeyRules {
 
     ShapeKeyRules {
         shape_keys: out,
+        toggles,
         face_mesh,
         warnings,
     }

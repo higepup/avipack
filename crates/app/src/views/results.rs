@@ -104,27 +104,21 @@ pub struct Details {
     pub dependencies: Vec<Dependency>,
 }
 
-/// The label a menu shows for a toggle: its own, else the key name without `_off` / `_on` / `_toggle`.
+/// The label a menu shows for a toggle: its own, else (a slider without one) the key name.
 fn label(t: &ToggleRef<'_>) -> String {
-    let (label, key) = match t {
-        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => return t.label.clone(),
-        ToggleRef::ShapeKey { key, toggle, .. } => (&toggle.label, *key),
-        ToggleRef::Slider { key, slider, .. } => (&slider.label, *key),
-    };
-    if label.trim().is_empty() {
-        avipack_core::unity::prefab::toggle_label(key).to_owned()
-    } else {
-        label.clone()
+    match t {
+        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => t.label.clone(),
+        ToggleRef::Slider { key, slider, .. } if slider.label.trim().is_empty() => {
+            (*key).to_owned()
+        }
+        ToggleRef::Slider { slider, .. } => slider.label.clone(),
     }
 }
 
-/// The menu a toggle sits in: its own, else (on a shape key) the key's Blender section.
+/// The menu a toggle sits in: its own, else (a slider) the key's Blender section.
 fn menu(t: &ToggleRef<'_>, derived: &DerivedData) -> String {
     let (menu, mesh, key) = match t {
         ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => (&t.menu, "", ""),
-        ToggleRef::ShapeKey {
-            mesh, key, toggle, ..
-        } => (&toggle.menu, *mesh, *key),
         ToggleRef::Slider {
             mesh, key, slider, ..
         } => (&slider.menu, *mesh, *key),
