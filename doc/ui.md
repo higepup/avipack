@@ -196,7 +196,10 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   dropdowns with a boxed menu (a search field above 12 entries: fuzzy since task 084, the letters typed in that order
   but not necessarily side by side, words typed apart in any order, case ignored, best matches first, no group
   headings while searching; the Shape keys filter matches the same way; group headings, notes such as which key already has a
-  viseme, greyed entries with the reason on hover), the slider (drag, or click to type; it keeps its size while typed
+  viseme, greyed entries with the reason on hover; keyboard, added 2026-12-16: Up / Down on the focused field opens
+  the menu, in the open menu Up / Down move an outlined marked row that starts on the current value, skips greyed rows
+  and headings and wraps around, Home / End without a search field, Enter picks, Escape closes, and after Enter or
+  Escape the field keeps the focus; a mouse pick leaves it, so keys such as the Toggles tree's Delete go on working), the slider (drag, or click to type; it keeps its size while typed
   in), sections with the title in their top line, ⓘ tips, tags, badges, chips. The bundled font (Hack) has no ✓, ✕,
   ＋ or ⓘ: the app writes `√` and `+`, and draws ✕ and ⓘ. A light variant of the colours exists for a light OS theme
 - **start screen**: a "New avatar" card (a project named "New avatar", renamed from the project menu) and one card

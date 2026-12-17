@@ -622,6 +622,71 @@ fn seg_rows(values: Vec<u8>, disabled: Vec<usize>) -> Harness<'static, SegRows> 
     )
 }
 
+/// A dropdown drawn alone over `n` items `Item 0`, `Item 1`, …, item 2 disabled, with a heading before item 3.
+fn dropdown(n: usize, value: usize) -> Harness<'static, usize> {
+    // the field has no label of its own here (in the app a label next to it names it)
+    Harness::builder()
+        .with_size([400.0, 500.0])
+        .with_accessibility_check(false)
+        .build_ui_state(
+            move |ui, value: &mut usize| {
+                // the app's font (it has the ▾), from the next frame on
+                if ui.ctx().cumulative_pass_nr() == 0 {
+                    crate::theme::Theme::default().apply(ui.ctx());
+                    return;
+                }
+                let mut entries = Vec::new();
+                for i in 0..n {
+                    if i == 3 {
+                        entries.push(crate::widgets::MenuEntry::Group("Group".into()));
+                    }
+                    let e = crate::widgets::MenuEntry::item(i, format!("Item {i}"));
+                    entries.push(e.disabled((i == 2).then(|| "not here".into())));
+                }
+                let shown = format!("Item {value}");
+                crate::widgets::Dropdown::new("dd", shown).show(ui, value, &entries);
+            },
+            value,
+        )
+}
+
+fn press<S>(h: &mut Harness<'_, S>, key: egui::Key) {
+    h.key_press(key);
+    h.run_steps(2);
+}
+
+/// The arrow keys move the marked row of an open dropdown (past disabled rows and headings, around the ends),
+/// Enter picks it, Escape closes; Up / Down on the focused field opens it. Long lists (with a search field) too.
+#[test]
+fn dropdowns_work_with_the_arrow_keys() {
+    for n in [5, 20] {
+        let mut h = dropdown(n, 1);
+        h.run_steps(2);
+        h.get(by().role(Role::ComboBox)).click();
+        h.run_steps(2);
+        // from Item 1, past the disabled Item 2
+        press(&mut h, egui::Key::ArrowDown);
+        press(&mut h, egui::Key::Enter);
+        assert_eq!(*h.state(), 3, "{n} items");
+        assert!(h.query(by().label("Item 0")).is_none(), "closed");
+        // the field keeps the focus: Down opens, Up from Item 3 wraps past 0 to the last
+        press(&mut h, egui::Key::ArrowDown);
+        assert!(h.query(by().label("Item 0")).is_some(), "open again");
+        // Item 1, Item 0 (Item 2 is greyed), then the last
+        for _ in 0..3 {
+            press(&mut h, egui::Key::ArrowUp);
+        }
+        press(&mut h, egui::Key::Enter);
+        assert_eq!(*h.state(), n - 1, "{n} items");
+        // Escape closes without picking
+        press(&mut h, egui::Key::ArrowDown);
+        press(&mut h, egui::Key::ArrowDown);
+        press(&mut h, egui::Key::Escape);
+        assert!(h.query(by().label("Item 0")).is_none(), "closed by Escape");
+        assert_eq!(*h.state(), n - 1);
+    }
+}
+
 /// The centre of the `n`-th part labelled `label` (a part of `[ a │ b ]`).
 fn part_at<S>(h: &Harness<'_, S>, label: &str, n: usize) -> egui::Pos2 {
     h.get_all(by().label(label).role(Role::RadioButton))
