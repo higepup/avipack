@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use yaml_rust2::Yaml;
 
 use super::*;
-use crate::config::{ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Toggle};
+use crate::config::Toggle;
 use crate::derived::{Material, Mesh, ModelKind, ShapeKey};
 use crate::textures::repack::{Layout, MaterialTextures, OutputFile};
 use crate::unity::project::yaml::UnityFile;
@@ -517,12 +517,19 @@ fn unique_file_names() {
     assert_eq!(stems[3], "Material");
 }
 
-fn key_toggle(mesh: &str, key: &str, t: ShapeKeyToggle) -> ShapeKeyConfig {
-    ShapeKeyConfig {
-        default_value: 0.0,
-        mesh: mesh.into(),
-        key: key.into(),
-        purpose: ShapeKeyPurpose::Toggle(t),
+/// A toggle on one shape key with UV tile discard, `off_value` while off (on: the other end).
+fn key_toggle(mesh: &str, key: &str, off_value: f32) -> Toggle {
+    Toggle {
+        label: format!("{mesh}/{key}"),
+        default_on: false,
+        actions: vec![ToggleAction::ShapeKey {
+            mesh: mesh.into(),
+            key: key.into(),
+            off_value,
+            on_value: if off_value > 0.0 { 0.0 } else { 1.0 },
+            uv_discard: true,
+        }],
+        ..crate::config::key_toggles::new_toggle(mesh, key, None, &[])
     }
 }
 
@@ -544,27 +551,17 @@ fn tile_discard_settings() {
             material("Cloth", false, RenderMethod::Unknown),
         ],
     );
-    let discard = |off_value: f32| ShapeKeyToggle {
-        off_value,
-        on_value: if off_value > 0.0 { 0.0 } else { 1.0 },
-        uv_discard: true,
-        ..Default::default()
-    };
     let config = AvatarConfig {
-        shape_keys: vec![
-            key_toggle("Body", "Sock_off", discard(1.0)), // hidden while off: tile 1 at rest
-            key_toggle("Body", "Shoe_hide", discard(0.0)), // tile 2, shown at rest
-            key_toggle(
-                "Body",
-                "Belt",
-                ShapeKeyToggle {
-                    unity: false, // left out of Unity, starts on at 1: stays hidden
-                    default_on: true,
-                    ..discard(0.0)
-                },
-            ),
-            key_toggle("Coat", "Sleeve", discard(0.0)),
-            key_toggle("Pants", "Leg", discard(0.0)),
+        toggles: vec![
+            key_toggle("Body", "Sock_off", 1.0), // hidden while off: tile 1 at rest
+            key_toggle("Body", "Shoe_hide", 0.0), // tile 2, shown at rest
+            Toggle {
+                unity: false, // left out of Unity, starts on at 1: stays hidden
+                default_on: true,
+                ..key_toggle("Body", "Belt", 0.0)
+            },
+            key_toggle("Coat", "Sleeve", 0.0),
+            key_toggle("Pants", "Leg", 0.0),
         ],
         ..Default::default()
     };

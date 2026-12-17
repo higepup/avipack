@@ -242,19 +242,6 @@ pub fn stable_id(key: &str) -> i64 {
     if h == 0 { 1 } else { h }
 }
 
-/// The key name without a toggle suffix (`Jacket_off` -> `Jacket`): a shape key toggle's label when none is set.
-pub fn toggle_label(key: &str) -> &str {
-    for suffix in ["_off", "_on", "_toggle"] {
-        if key.len() > suffix.len()
-            && key.is_char_boundary(key.len() - suffix.len())
-            && key[key.len() - suffix.len()..].eq_ignore_ascii_case(suffix)
-        {
-            return &key[..key.len() - suffix.len()];
-        }
-    }
-    key
-}
-
 // ---------------------------------------------------------------- objects
 
 /// An object of the FBX, by its Blender name.
@@ -568,9 +555,6 @@ impl<'a> Cx<'a> {
             };
         for t in &built {
             match t {
-                ToggleRef::ShapeKey { mesh, key, toggle } => {
-                    set(&mut weights, mesh, key, toggle.off_value)
-                }
                 ToggleRef::Slider { mesh, key, .. } => set(&mut weights, mesh, key, 0.0),
                 // at rest the start option's values (its toggle starts on)
                 ToggleRef::Cycler(t) => {
@@ -915,30 +899,6 @@ impl<'a> Cx<'a> {
                     (!toggle.exclusive_group.is_empty()).then(|| toggle.exclusive_group.clone()),
                 )
             }
-            ToggleRef::ShapeKey { mesh, key, toggle } => {
-                shape_key(
-                    &mut actions,
-                    mesh,
-                    key,
-                    toggle.off_value,
-                    toggle.on_value,
-                    toggle.uv_discard,
-                );
-                let label = if toggle.label.is_empty() {
-                    toggle_label(key).to_owned()
-                } else {
-                    toggle.label.clone()
-                };
-                (
-                    label,
-                    self.menu(&toggle.menu, mesh, key),
-                    toggle.saved,
-                    false,
-                    toggle.default_on,
-                    0.0,
-                    None,
-                )
-            }
             ToggleRef::Slider { mesh, key, slider } => {
                 shape_key(&mut actions, mesh, key, 0.0, 1.0, false);
                 let label = if slider.label.is_empty() {
@@ -1205,7 +1165,7 @@ impl<'a> Cx<'a> {
         out
     }
 
-    /// A shape key toggle's menu: the one set, else the key's Blender section. `/` (moved to the top level in
+    /// A slider's menu: the one set, else the key's Blender section. `/` (moved to the top level in
     /// the editor) is set, so no section; its empty parts are dropped by `menu::split_path`.
     fn menu(&self, menu: &str, mesh: &str, key: &str) -> String {
         if !menu.is_empty() {

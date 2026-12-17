@@ -416,10 +416,8 @@ fn config_editors_save_avatar_json() {
         purpose(&cfg, "vrc.v_aa"),
         Some(ShapeKeyPurpose::Viseme { viseme: Viseme::Aa })
     );
-    assert!(matches!(
-        purpose(&cfg, "Jacket_off"),
-        Some(ShapeKeyPurpose::Toggle(_))
-    ));
+    assert_eq!(purpose(&cfg, "Jacket_off"), Some(ShapeKeyPurpose::Toggle));
+    assert!(jacket_toggle(&cfg).is_some_and(|t| t.label == "Jacket"));
     assert_eq!(cfg.physbones.chains.len(), 1);
     assert_eq!(cfg.physbones.chains[0].root_bone, "Hair_Root");
     snapshot(&mut h, "config-1-base");
@@ -484,12 +482,13 @@ fn config_editors_save_avatar_json() {
     click(&mut h, "Add toggle");
     click(&mut h, "Add action");
     type_into(&mut h, "Exclusive group", "Outfits");
+    // after the guessed toggle on the shape key Jacket_off
     let cfg = saved_config(&h);
-    assert_eq!(cfg.toggles.len(), 1);
-    assert_eq!(cfg.toggles[0].label, "Toggle");
-    assert_eq!(cfg.toggles[0].exclusive_group, "Outfits");
+    assert_eq!(cfg.toggles.len(), 2);
+    assert_eq!(cfg.toggles[1].label, "Toggle");
+    assert_eq!(cfg.toggles[1].exclusive_group, "Outfits");
     assert_eq!(
-        cfg.toggles[0].actions,
+        cfg.toggles[1].actions,
         [ToggleAction::Mesh {
             mesh: "Body".into(),
             on: true
@@ -499,7 +498,7 @@ fn config_editors_save_avatar_json() {
     pick(&mut h, "Choose…", "Smile");
     snapshot(&mut h, "config-4-toggles");
     assert!(matches!(
-        &saved_config(&h).toggles[0].actions[0],
+        &saved_config(&h).toggles[1].actions[0],
         ToggleAction::ShapeKey { mesh, key, .. } if mesh == "Body" && key == "Smile"
     ));
 
@@ -586,7 +585,9 @@ fn config_editors_save_avatar_json() {
     project_menu(&mut h, "Reset avatar setup…");
     click(&mut h, "Yes, start over");
     let cfg = saved_config(&h);
-    assert!(cfg.toggles.is_empty() && cfg.variants.is_empty() && cfg.clones.is_empty());
+    let guessed: Vec<&str> = cfg.toggles.iter().map(|t| t.label.as_str()).collect();
+    assert_eq!(guessed, ["Jacket"], "only the guessed toggle on Jacket_off");
+    assert!(cfg.variants.is_empty() && cfg.clones.is_empty());
 
     // A new start reads the saved config back.
     drop(h);
@@ -1671,14 +1672,8 @@ fn an_excluded_toggle_keeps_its_start_state() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = derived_project(dir.path(), &[]);
     read_inputs(&mut h);
-    let jacket = |cfg: &AvatarConfig| {
-        cfg.shape_keys
-            .iter()
-            .find(|k| k.key == "Jacket_off")
-            .map(|k| k.purpose.clone())
-    };
-    let Some(ShapeKeyPurpose::Toggle(before)) = jacket(&saved_config(&h)) else {
-        panic!("Jacket_off is not a toggle");
+    let Some(before) = jacket_toggle(&saved_config(&h)) else {
+        panic!("Jacket_off has no toggle");
     };
     assert!(before.default_on && before.unity && before.resonite);
 
@@ -1690,15 +1685,15 @@ fn an_excluded_toggle_keeps_its_start_state() {
     h.run_steps(2);
     snapshot(&mut h, "toggle-left-out");
     let cfg = saved_config(&h);
-    let Some(ShapeKeyPurpose::Toggle(after)) = jacket(&cfg) else {
+    let Some(after) = jacket_toggle(&cfg) else {
         panic!()
     };
     assert!(!after.unity && after.resonite && after.default_on);
     let built = |cfg: &AvatarConfig, p| -> Vec<String> {
         cfg.built_toggles(p).iter().map(|t| t.id()).collect()
     };
-    assert!(!built(&cfg, Platform::Unity).contains(&"Body/Jacket_off".to_owned()));
-    assert!(built(&cfg, Platform::Resonite).contains(&"Body/Jacket_off".to_owned()));
+    assert!(!built(&cfg, Platform::Unity).contains(&"Jacket".to_owned()));
+    assert!(built(&cfg, Platform::Resonite).contains(&"Jacket".to_owned()));
     // It starts on, i.e. at its on value 0: the key stays as modelled in Unity.
     let unity = cfg.baked(Platform::Unity, None);
     assert_eq!(
@@ -1716,7 +1711,8 @@ fn an_excluded_toggle_keeps_its_start_state() {
     click(&mut h, "Add action");
     checkbox_nth(&mut h, "Resonite", 1);
     let cfg = saved_config(&h);
-    assert!(cfg.toggles[0].unity && !cfg.toggles[0].resonite && !cfg.toggles[0].default_on);
+    let new = cfg.toggles.last().unwrap();
+    assert!(new.unity && !new.resonite && !new.default_on);
     assert!(!built(&cfg, Platform::Resonite).contains(&"Toggle".to_owned()));
     assert!(cfg.removed_for(Platform::Resonite, None).contains("Body"));
     assert!(cfg.removed_for(Platform::Unity, None).is_empty());
@@ -1999,10 +1995,10 @@ fn list_rows_show_whole_names_and_can_be_reordered() {
     click(&mut h, "Add toggle");
     click(&mut h, "Add toggle");
     let toggles = saved_config(&h).toggles;
-    assert_eq!(toggles.len(), 2);
+    assert_eq!(toggles.len(), 3); // the guessed Jacket first
     click(&mut h, "Move up"); // the new one is picked
     let cfg = saved_config(&h);
-    assert_eq!(cfg.list_order.toggles, [1, 0]);
+    assert_eq!(cfg.list_order.toggles, [0, 2, 1]);
     assert_eq!(cfg.toggles, toggles);
     assert!(row_shows_whole_name(&h, "Toggle 2") < row_shows_whole_name(&h, "Toggle"));
     snapshot(&mut h, "list-3-toggles");
@@ -3069,10 +3065,12 @@ fn a_new_toggle_is_named_after_its_action() {
     let mut h = derived_project(dir.path(), &[]);
     read_inputs(&mut h);
     setup(&mut h, "Toggles");
+    // the sample's guessed toggle on the shape key Jacket_off left out
     let labels = |h: &Harness<'_, AvipackApp>| -> Vec<String> {
         saved_config(h)
             .toggles
             .iter()
+            .filter(|t| !t.only_moves_key("Body", "Jacket_off"))
             .map(|t| t.label.clone())
             .collect()
     };
@@ -3771,16 +3769,9 @@ fn toggles_menu_is_a_tree() {
             .collect()
     };
     let key_menu = |h: &Harness<'_, AvipackApp>| -> String {
-        saved_config(h)
-            .shape_keys
-            .iter()
-            .find_map(|k| match &k.purpose {
-                avipack_core::config::ShapeKeyPurpose::Toggle(t) if k.key == "Jacket_off" => {
-                    Some(t.menu.clone())
-                }
-                _ => None,
-            })
-            .expect("Jacket_off is a toggle")
+        jacket_toggle(&saved_config(h))
+            .expect("Jacket_off has a toggle")
+            .menu
     };
 
     // The top menu is picked first: its name (the avatar's name until set), icon and colour.
@@ -3854,9 +3845,9 @@ fn toggles_menu_is_a_tree() {
     h.run_steps(2);
     assert_eq!(submenus(&h), ["Clothes", "Clothes/Winter"]);
 
-    // The shape key toggle moved from its section into another submenu.
+    // The shape key toggle (made in its Blender section) moved into another submenu.
     tree_row(&mut h, "Jacket");
-    assert_eq!(key_menu(&h), "");
+    assert_eq!(key_menu(&h), "Outfit");
     pick(&mut h, "Outfit", "Clothes");
     assert_eq!(key_menu(&h), "Clothes");
 
@@ -3882,6 +3873,14 @@ fn jacket_purpose(h: &Harness<'_, AvipackApp>) -> ShapeKeyPurpose {
         .find(|k| k.key == "Jacket_off")
         .map(|k| k.purpose.clone())
         .expect("Jacket_off is in the setup")
+}
+
+/// The toggle that only moves the shape key `Jacket_off` (the default rules make one), if any.
+fn jacket_toggle(cfg: &AvatarConfig) -> Option<avipack_core::config::Toggle> {
+    cfg.toggles
+        .iter()
+        .find(|t| t.only_moves_key("Body", "Jacket_off"))
+        .cloned()
 }
 
 /// The screen rectangle of the node labelled `label` with `role`.
@@ -3910,20 +3909,20 @@ fn a_guessed_toggle_is_edited_and_deleted() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = derived_project(dir.path(), &[]);
     read_inputs(&mut h);
-    let ShapeKeyPurpose::Toggle(t) = jacket_purpose(&h) else {
-        panic!("Jacket_off is not a guessed toggle");
+    let Some(t) = jacket_toggle(&saved_config(&h)) else {
+        panic!("Jacket_off has no guessed toggle");
     };
     assert!(t.default_on && t.unity && t.resonite && t.saved);
     setup(&mut h, "Toggles");
     tree_row(&mut h, "Jacket");
 
     // Its settings, not only label and menu: start state, made for, VRChat's saved.
-    type_into(&mut h, "Label", "Coat");
+    retype(&mut h, "Label", "Coat");
     choose(&mut h, "Off", 0);
     checkbox_nth(&mut h, "Resonite", 1);
-    checkbox_nth(&mut h, "Saved", 0);
-    let ShapeKeyPurpose::Toggle(t) = jacket_purpose(&h) else {
-        panic!("Jacket_off is no toggle any more");
+    checkbox_nth(&mut h, "Saved between worlds", 0);
+    let Some(t) = jacket_toggle(&saved_config(&h)) else {
+        panic!("Jacket_off has no toggle any more");
     };
     assert_eq!(t.label, "Coat");
     assert!(!t.default_on && t.unity && !t.resonite && !t.saved);
@@ -3932,7 +3931,7 @@ fn a_guessed_toggle_is_edited_and_deleted() {
     // The red Delete sits on the title row right after the ⓘ.
     let tip = rect_of(
         &h,
-        &h.state().state.i18n.tr("config-menu-key-hint"),
+        &h.state().state.i18n.tr("config-toggles-hint"),
         Role::Label,
     );
     let delete = rect_of(&h, "Delete", Role::Button);
@@ -3948,7 +3947,7 @@ fn a_guessed_toggle_is_edited_and_deleted() {
     assert!(h.query_by_label("Delete Coat?").is_some());
     click(&mut h, "Cancel");
     assert!(h.query_by_label("Delete Coat?").is_none());
-    assert!(matches!(jacket_purpose(&h), ShapeKeyPurpose::Toggle(_)));
+    assert_eq!(jacket_purpose(&h), ShapeKeyPurpose::Toggle);
     click_delete(&mut h);
     click(&mut h, "Delete toggle");
     assert_eq!(jacket_purpose(&h), ShapeKeyPurpose::Ignored);
@@ -3961,6 +3960,44 @@ fn a_guessed_toggle_is_edited_and_deleted() {
     assert!(h.query_by_label("Jacket").is_none());
 }
 
+/// A shape key's Toggle (picked in Shape keys or guessed) is an ordinary toggle: the Toggles page lists it like any
+/// other, its values come from the key's name ("…_off": off 1, on 0, starts on), and picking another purpose
+/// deletes it.
+#[test]
+fn a_shape_key_toggle_is_an_ordinary_toggle() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    setup(&mut h, "Shape keys");
+    click(&mut h, "Body · Outfit (1)");
+
+    // another purpose: the guessed toggle is gone, the key is not a toggle
+    pick(&mut h, "Toggle", "Not used");
+    assert!(jacket_toggle(&saved_config(&h)).is_none());
+    assert_eq!(jacket_purpose(&h), ShapeKeyPurpose::Ignored);
+
+    // Toggle again: a toggle in `toggles`, named after the key, in its section, the values from "off"
+    pick(&mut h, "Not used", "Toggle");
+    let cfg = saved_config(&h);
+    assert_eq!(jacket_purpose(&h), ShapeKeyPurpose::Toggle);
+    let t = jacket_toggle(&cfg).expect("Jacket_off has a toggle");
+    assert_eq!((t.label.as_str(), t.menu.as_str()), ("Jacket", "Outfit"));
+    assert!(t.default_on && !t.is_cycler());
+    assert!(matches!(
+        t.actions.as_slice(),
+        [ToggleAction::ShapeKey { off_value, on_value, .. }] if *off_value == 1.0 && *on_value == 0.0
+    ));
+    assert_eq!(cfg.toggles.len(), 1);
+    // its settings under the table are the toggle's
+    retype(&mut h, "Label", "Coat");
+    assert_eq!(jacket_toggle(&saved_config(&h)).unwrap().label, "Coat");
+
+    // the Toggles page has it as a toggle, with its action
+    setup(&mut h, "Toggles");
+    tree_row(&mut h, "Coat");
+    assert!(h.query_by_label("Add action").is_some());
+}
+
 /// Task 058: keys in the menu tree. Delete asks and deletes the picked toggle (Enter answers), deletes a picked
 /// submenu at once; F2 puts the keyboard in the name field; Escape picks the top menu.
 #[test]
@@ -3969,10 +4006,12 @@ fn toggles_tree_keys() {
     let mut h = derived_project(dir.path(), &[]);
     read_inputs(&mut h);
     setup(&mut h, "Toggles");
+    // the sample's guessed toggle on the shape key Jacket_off left out
     let labels = |h: &Harness<'_, AvipackApp>| -> Vec<String> {
         saved_config(h)
             .toggles
             .iter()
+            .filter(|t| !t.only_moves_key("Body", "Jacket_off"))
             .map(|t| t.label.clone())
             .collect()
     };
@@ -4341,11 +4380,12 @@ fn an_off_mesh_hides_its_setup_and_keeps_it() {
         resonite: true,
         actions,
     };
-    cfg.toggles = vec![
+    // after the guessed Jacket toggle on Body's Jacket_off
+    cfg.toggles.extend([
         toggle("Body only", vec![show("Body")]),
         toggle("Hair only", vec![show("Hair")]),
         toggle("Both", vec![show("Body"), show("Hair")]),
-    ];
+    ]);
     cfg.textures.assignments.insert(
         "Skin".into(),
         TextureAssignment {

@@ -13,9 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use avipack_core::config::{
-    AvatarConfig, ListOrder, ShapeKeyPurpose, Submenu, Toggle, ToggleAction,
-};
+use avipack_core::config::{AvatarConfig, ListOrder, ShapeKeyPurpose, Submenu, Toggle};
 use avipack_core::derived::ModelData;
 use serde::{Deserialize, Serialize};
 
@@ -44,8 +42,8 @@ impl Sections {
     }
 }
 
-/// An entry of the menu: a toggle (position in `toggles`) or a shape key toggle / slider (position in
-/// `shapeKeys`).
+/// An entry of the menu: a toggle (position in `toggles`; one on a shape key too) or a shape key slider (position
+/// in `shapeKeys`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Item {
     Toggle(usize),
@@ -108,18 +106,13 @@ pub(super) fn is_within(path: &str, level: &str) -> bool {
     below(path, level).is_some()
 }
 
-/// The menu entries: every toggle, then every shape key toggle and slider.
+/// The menu entries: every toggle (those on one shape key included), then every shape key slider.
 pub(super) fn items(config: &AvatarConfig) -> Vec<Item> {
     let keys = config
         .shape_keys
         .iter()
         .enumerate()
-        .filter(|(_, k)| {
-            matches!(
-                k.purpose,
-                ShapeKeyPurpose::Toggle(_) | ShapeKeyPurpose::Slider(_)
-            )
-        })
+        .filter(|(_, k)| matches!(k.purpose, ShapeKeyPurpose::Slider(_)))
         .map(|(i, _)| Item::Key(i));
     (0..config.toggles.len())
         .map(Item::Toggle)
@@ -139,11 +132,10 @@ pub(super) fn item_path(config: &AvatarConfig, sections: &Sections, item: Item) 
             let Some(k) = config.shape_keys.get(i) else {
                 return String::new();
             };
-            let menu = match &k.purpose {
-                ShapeKeyPurpose::Toggle(t) => &t.menu,
-                ShapeKeyPurpose::Slider(s) => &s.menu,
-                _ => return String::new(),
+            let ShapeKeyPurpose::Slider(s) = &k.purpose else {
+                return String::new();
             };
+            let menu = &s.menu;
             if menu.trim().is_empty() {
                 sections.get(&k.mesh, &k.key)
             } else {
@@ -153,8 +145,8 @@ pub(super) fn item_path(config: &AvatarConfig, sections: &Sections, item: Item) 
     }
 }
 
-/// Puts an entry on the level `path`. A shape key in its own section stores an empty `menu`; one at the top while
-/// it has a section stores `/`.
+/// Puts an entry on the level `path`. A slider in its key's own section stores an empty `menu`; one at the top
+/// while it has a section stores `/`.
 pub(super) fn set_item_path(
     config: &mut AvatarConfig,
     sections: &Sections,
@@ -180,10 +172,8 @@ pub(super) fn set_item_path(
             } else {
                 path
             };
-            match &mut k.purpose {
-                ShapeKeyPurpose::Toggle(t) => t.menu = stored,
-                ShapeKeyPurpose::Slider(s) => s.menu = stored,
-                _ => {}
+            if let ShapeKeyPurpose::Slider(s) = &mut k.purpose {
+                s.menu = stored;
             }
         }
     }
@@ -454,46 +444,15 @@ impl Clip {
 pub(super) fn can_copy(config: &AvatarConfig, item: Item) -> bool {
     match item {
         Item::Toggle(i) => i < config.toggles.len(),
-        Item::Key(i) => config
-            .shape_keys
-            .get(i)
-            .is_some_and(|k| matches!(k.purpose, ShapeKeyPurpose::Toggle(_))),
+        Item::Key(_) => false,
     }
 }
 
-/// An entry as a toggle with its menu path `menu` (a shape key toggle becomes a toggle with one shape key action).
+/// An entry as a toggle with its menu path `menu` (none for a slider).
 fn as_toggle(config: &AvatarConfig, item: Item, menu: String) -> Option<Toggle> {
     match item {
         Item::Toggle(i) => config.toggles.get(i).map(|t| Toggle { menu, ..t.clone() }),
-        Item::Key(i) => {
-            let k = config.shape_keys.get(i)?;
-            let ShapeKeyPurpose::Toggle(t) = &k.purpose else {
-                return None;
-            };
-            let label = if t.label.trim().is_empty() {
-                super::shape_keys::auto_label(&k.key).to_owned()
-            } else {
-                t.label.clone()
-            };
-            Some(Toggle {
-                label,
-                menu,
-                default_on: t.default_on,
-                exclusive_group: String::new(),
-                options: Vec::new(),
-                start_option: 0,
-                saved: t.saved,
-                unity: t.unity,
-                resonite: t.resonite,
-                actions: vec![ToggleAction::ShapeKey {
-                    mesh: k.mesh.clone(),
-                    key: k.key.clone(),
-                    off_value: t.off_value,
-                    on_value: t.on_value,
-                    uv_discard: t.uv_discard,
-                }],
-            })
-        }
+        Item::Key(_) => None,
     }
 }
 
@@ -507,7 +466,7 @@ pub(super) fn copy_item(config: &AvatarConfig, item: Item) -> Option<Clip> {
     })
 }
 
-/// Copies submenu `path` with what is in it (toggles in the user's list order, then shape key toggles).
+/// Copies submenu `path` with the toggles in it, in the user's list order (sliders can't be copied).
 pub(super) fn copy_level(config: &AvatarConfig, sections: &Sections, path: &str) -> Option<Clip> {
     if path.is_empty() {
         return None;
@@ -530,11 +489,6 @@ pub(super) fn copy_level(config: &AvatarConfig, sections: &Sections, path: &str)
     let toggles = order
         .into_iter()
         .map(Item::Toggle)
-        .chain(
-            items(config)
-                .into_iter()
-                .filter(|i| matches!(i, Item::Key(_))),
-        )
         .filter_map(|item| {
             let rel = below(&item_path(config, sections, item), path)?.to_owned();
             as_toggle(config, item, rel)
@@ -803,7 +757,7 @@ pub(super) fn drop_level_at(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use avipack_core::config::{ShapeKeyConfig, ShapeKeyToggle, Slider, Toggle};
+    use avipack_core::config::{ShapeKeyConfig, Slider, Toggle};
 
     fn toggle(label: &str, menu: &str) -> Toggle {
         Toggle {
@@ -820,15 +774,24 @@ mod tests {
         }
     }
 
-    fn key_toggle(key: &str, menu: &str) -> ShapeKeyConfig {
+    /// A slider on a key of Body.
+    fn key_slider(key: &str, menu: &str) -> ShapeKeyConfig {
         ShapeKeyConfig {
             default_value: 0.0,
             mesh: "Body".into(),
             key: key.into(),
-            purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
+            purpose: ShapeKeyPurpose::Slider(Slider {
                 menu: menu.into(),
                 ..Default::default()
             }),
+        }
+    }
+
+    /// The stored menu of the slider on Jacket_off.
+    fn jacket_menu(c: &AvatarConfig) -> &str {
+        match &c.shape_keys[0].purpose {
+            ShapeKeyPurpose::Slider(s) => &s.menu,
+            _ => panic!("Jacket_off is a slider"),
         }
     }
 
@@ -847,7 +810,7 @@ mod tests {
                 toggle("Shirt", "Clothes"),
             ],
             shape_keys: vec![
-                key_toggle("Jacket_off", ""),
+                key_slider("Jacket_off", ""),
                 ShapeKeyConfig {
                     default_value: 0.0,
                     mesh: "Body".into(),
@@ -908,12 +871,10 @@ mod tests {
             ["", "Clothes/Winter", "Clothes", "Outfit", "Face"]
         );
         set_item_path(&mut c, &sections(), Item::Key(0), "");
-        assert!(matches!(&c.shape_keys[0].purpose, ShapeKeyPurpose::Toggle(t) if t.menu == "/"));
+        assert_eq!(jacket_menu(&c), "/");
         assert_eq!(item_path(&c, &sections(), Item::Key(0)), "");
         set_item_path(&mut c, &sections(), Item::Key(0), "Outfit");
-        assert!(
-            matches!(&c.shape_keys[0].purpose, ShapeKeyPurpose::Toggle(t) if t.menu.is_empty())
-        );
+        assert_eq!(jacket_menu(&c), "");
     }
 
     #[test]
@@ -940,9 +901,7 @@ mod tests {
         assert_eq!(c.menu.submenus[0].path, "Outfits/Winter");
         // A section's level: the keys in it get the new path stored.
         assert!(!move_level(&mut c, &sections(), "Outfit", "Jackets"));
-        assert!(
-            matches!(&c.shape_keys[0].purpose, ShapeKeyPurpose::Toggle(t) if t.menu == "Jackets")
-        );
+        assert_eq!(jacket_menu(&c), "Jackets");
         // Onto an existing name: merged, the look kept.
         submenu_mut(&mut c, "Face").icon = "face.png".into();
         assert!(move_level(&mut c, &sections(), "Outfits/Winter", "Face"));
@@ -982,7 +941,7 @@ mod tests {
         // A section's key moved to the top keeps it there with "/".
         delete_level(&mut c, &sections(), "Outfit");
         assert_eq!(paths(&c), ["", "Winter", "", "", "Face"]);
-        assert!(matches!(&c.shape_keys[0].purpose, ShapeKeyPurpose::Toggle(t) if t.menu == "/"));
+        assert_eq!(jacket_menu(&c), "/");
     }
 
     #[test]
@@ -1055,17 +1014,11 @@ mod tests {
     }
 
     #[test]
-    fn a_shape_key_toggle_copies_as_a_toggle_and_a_slider_not_at_all() {
+    fn a_slider_is_not_copied() {
         let c = config();
-        assert!(can_copy(&c, Item::Key(0)));
-        assert!(!can_copy(&c, Item::Key(1)));
-        let clip = copy_item(&c, Item::Key(0)).unwrap();
-        let t = &clip.toggles[0];
-        assert_eq!(t.label, "Jacket");
-        assert!(matches!(
-            &t.actions[..],
-            [ToggleAction::ShapeKey { key, .. }] if key == "Jacket_off"
-        ));
+        assert!(can_copy(&c, Item::Toggle(0)));
+        assert!(!can_copy(&c, Item::Key(0)));
+        assert!(copy_item(&c, Item::Key(0)).is_none());
     }
 
     #[test]
@@ -1132,7 +1085,7 @@ mod tests {
             &Drop::Into(String::new()),
         );
         assert_eq!(c.toggles[0].menu, "");
-        // A shape key toggle only changes level.
+        // A slider only changes level.
         drop_item(
             &mut c,
             &sections(),

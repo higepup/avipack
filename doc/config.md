@@ -17,7 +17,8 @@ Choices made where the docs left things open (change freely, the schema follows 
 - JSON keys are camelCase, also the fields of tagged enum variants (`onValue`, `offValue`, `uvDiscard`); enums with data are tagged with `"type"`
 - every config field has a default, so a hand-edited `avatar.json` may leave fields out; unknown config fields are an error (typos are not ignored). `derived.json` ignores unknown fields and unknown enum values (`renderMethod` -> `unknown`)
 - meshes, materials, shape keys and bones are referenced by name; maps keyed by name use JSON objects (sorted)
-- shape key purposes (`shapeKeys`): unassigned, ignored, viseme, eyelid, toggle, slider, expression. Visemes and eyelids are used by both platforms (Unity: the Avatar Descriptor; Resonite: lip sync and blinking, task 039); `expression` (`{"type": "expression", "expression": "JawOpen"}`, Resonite's `AvatarExpression` names, `config::FaceExpression`) is Resonite only: face tracking drives the key, Unity leaves it alone. A toggle or slider on a single key is set right on the key (what the default rules produce); toggles with several targets, mesh on/off or material swaps are in `toggles`, each with `actions`. Toggles with the same `exclusiveGroup` exclude each other. Deleting a shape key toggle or slider in the Toggles part sets its key to `ignored` (task 058): the default rules run only on the first read and on "Reset avatar setup…", so a re-derive never brings a deleted guess back
+- shape key purposes (`shapeKeys`): unassigned, ignored, viseme, eyelid, toggle, slider, expression. Visemes and eyelids are used by both platforms (Unity: the Avatar Descriptor; Resonite: lip sync and blinking, task 039); `expression` (`{"type": "expression", "expression": "JawOpen"}`, Resonite's `AvatarExpression` names, `config::FaceExpression`) is Resonite only: face tracking drives the key, Unity leaves it alone. A slider on a single key is set right on the key. Every toggle is in `toggles`, each with `actions` (mesh on/off, shape keys, material swaps), a toggle on a single shape key too (decided 2026-12-16, so a key's toggle is the same type as any other, edited on the Toggles page like the rest): the purpose `toggle` (`{"type": "toggle"}`, no settings) only says the key is moved by a toggle. Picking Toggle for a key makes a toggle with one shape key action (`config::key_toggles::new_toggle`, `AvatarConfig::make_key_toggle`): labelled after the key (numbered when taken), in the key's Blender section (its `menu` set to it; empty without one), its values from the key's name (default rules, toggles); none is made when a toggle moves the key already. Picking another purpose deletes the toggles that only moved that key (`remove_key_toggles`); toggles that do more keep their action. Toggles with the same `exclusiveGroup` exclude each other. Deleting a slider in the Toggles part, or a toggle that only moved a key with the toggle purpose that no other toggle moves, sets its key to `ignored` (task 058): the default rules run only on the first read and on "Reset avatar setup…", so a re-derive never brings a deleted guess back
+- files from before 2026-12-16 set a toggle right on the key (`{"type": "toggle", "label", "menu", "offValue", "onValue", "defaultOn", "uvDiscard", "saved", "unity", "resonite"}`). Reading one (`AvatarConfig::from_json_with_sections`, `key_toggles::migrate`) turns each into a toggle at the end of `toggles`: an empty label becomes the key name without its on/off word, a taken one is numbered; an empty menu becomes the key's Blender section (the app passes the derived sections when it opens a project; `from_json` alone has none and puts it on the top level); the variants' `toggleDefaults` under `<mesh>/<key>` move to the new label. No format version change: the old shape is recognised by its fields, and the next save writes the new one
 - **cyclers** (task 078): an entry of `toggles` with `options` is a cycler: one menu entry stepping through the
   options (doc/mapping.md, cyclers). Each option has a `name` and `actions` (`mesh` with `shown`, `shapeKey` with
   `value`, `material` with `slot` and `material`: what the option sets, not an on / off pair); `startOption` is
@@ -27,22 +28,23 @@ Choices made where the docs left things open (change freely, the schema follows 
   `cyclers` list (the plan's first idea): as a toggle it is in the menu tree, list order, copy / paste, undo,
   renames and variants' label handling with no new plumbing; the writers tell the two apart through
   `targets::ToggleRef::Cycler` (`ToggleRef::of`)
-- **menu** (task 057): a toggle, shape key toggle or slider says where it goes with its `menu` path (`a/b` nests,
+- **menu** (task 057): a toggle or slider says where it goes with its `menu` path (`a/b` nests,
   names trimmed, empty names dropped); `menu.top` holds the top menu's name (default: the avatar's name), icon
   (an image file, read only) and colour (`#rrggbb`, `config::parse_rgb`); `menu.submenus` the submenus made in the
-  editor or given a look, by path. A shape key toggle or slider with an empty `menu` goes in its Blender section;
+  editor or given a look, by path. A slider with an empty `menu` goes in its key's Blender section (a toggle on one
+  key gets its section stored in `menu` when it is made);
   `/` (a path with no names) puts it on the top level although it has a section. The editor keeps the paths in
   step: renaming or deleting a submenu rewrites the paths inside it (doc/ui.md, built (task 057))
 - a toggle's `label` is its id (unique among toggles). Nothing in the file marks a label as the default one: the
   editor recognises "Toggle" / "Toggle 2" ... and replaces it with the picked mesh or shape key name (doc/ui.md,
   toggle label from its action)
 - the slider's Resonite step (`resoniteStep`, default 0.1) is stored per slider
-- `uvDiscard` on a shape key toggle / action: also hide the moved faces with Poiyomi UV tile discard (Unity only); the tiles are not stored, see generation.md (UV discard layer)
+- `uvDiscard` on a toggle's shape key action: also hide the moved faces with Poiyomi UV tile discard (Unity only); the tiles are not stored, see generation.md (UV discard layer)
 - decimation is a share of triangles kept (`ratio`, 0-1, 0 excluded); clones are extra meshes with their own optional decimation, off in the base avatar; `derived.json` keeps the triangle counts before / after of the last export (`decimation`)
 - **targets** (`targets`): the project is built for Unity (VRChat), Resonite, or both (default); at least one stays on. A target that is off generates nothing, its editors and result views are hidden, its warnings are not shown, and inputs or steps only it needs are skipped (Resonite only: no Unity project input, no Poiyomi materials, no `.unitypackage`; Unity only: no Resonite shader choice, no `.resonitepackage`). A variant can only be built for targets that are on
 - **excluding toggles**: every toggle and slider has the platforms it is built for (Unity, Resonite, both, neither; default both), and each platform has one switch that leaves out all toggles and sliders, for users who set them up themselves. An excluded toggle keeps its start state, baked in: a part that starts hidden stays hidden (removed in that platform's output, like a variant removal), a shape key stays at its start value; the object or shape key itself stays, so the user can wire it up. Unity: no VRCFury component for it; Resonite: no menu item, state or drivers. Variant start states only apply to toggles built for that platform
 - targets and toggle exclusion as built (task 034; code `avipack_core::targets`, the one place the writers 019 / 023, the UI and the warnings list ask):
-    - JSON: `targets: {unity, resonite}` (a field left out is on; both off is refused when read, `config::NO_TARGET`), `ownToggles: {unity, resonite}` (default off) and `unity` / `resonite` (default on) on every toggle, shape key toggle and slider
+    - JSON: `targets: {unity, resonite}` (a field left out is on; both off is refused when read, `config::NO_TARGET`), `ownToggles: {unity, resonite}` (default off) and `unity` / `resonite` (default on) on every toggle and slider
     - a toggle is built for a platform when that platform is a target, its `ownToggles` is off and the toggle's own switch is on (`AvatarConfig::builds`, `built_toggles`); a variant when the platform is a target and the variant wants it (`builds_variant`, `variants_for`); `starts_on` gives a toggle's start state per platform and variant
     - baked start state of a toggle left out of a platform (`AvatarConfig::baked`, with the base avatar's start state): a mesh it hides at start is removed from that platform's output, unless another left-out toggle shows it at start or a built toggle turns it on / off (`removed_for` adds the variant's own removals); shape keys keep their start value (a slider its start value), a key a built toggle drives is not baked, and for a key set by several left-out toggles the first in config order (`toggles`, then `shapeKeys`) wins, and a key no toggle sets keeps its own `defaultValue` when above 0 (task 075); a material swap that is on at start stays; on Unity a UV-discard key whose baked value is above 0 stays discarded (its tile stays in the layer, so the user can still animate it). In a variant an action on a removed mesh does nothing and one on a mesh replaced by a clone acts on the clone
     - "Reset avatar setup…" (was "Start over") keeps `targets` and `ownToggles`: they are choices, not guesses
@@ -86,7 +88,7 @@ Choices made where the docs left things open (change freely, the schema follows 
 - Resonite shader: one for all materials plus per-material overrides
 - Resonite context menu: `resonite.menuPageSize`, the most buttons one menu shows, its back button included (default 8, at least 3; doc/mapping.md, toggles)
 - **menu** (`menu`, task 056; both writers in doc/mapping.md, menus): toggles and sliders say where they go with
-  their own `menu` path (`appearance/accessories` nests: every `/` is a submenu level; a shape key toggle or slider
+  their own `menu` path (`appearance/accessories` nests: every `/` is a submenu level; a slider
   without one uses its key's Blender section; `/` puts it at the top level, no section, on both writers). `menu` holds what a path alone can't say:
   - `top` (`MenuLook`): `label` (the top menu's name; empty = the avatar's name, `Avatar` without one), `icon` (an
     image file, the user's, only read: PNG, JPG, TGA, TIFF, EXR or PSD; empty = none), `color` (`#rrggbb`, also
@@ -115,7 +117,7 @@ Choices made where the docs left things open (change freely, the schema follows 
   `config/excluded.rs`): turning a mesh off hides what only belongs to it and **keeps every setting made for it**:
   nothing in `avatar.json` is deleted or rewritten, and turning the mesh on again shows it all as configured. What
   belongs only to meshes that are Off (`AvatarConfig::mesh_excluded`: the mesh, or a copy whose source is Off):
-    - its shape keys (`toggle_excluded` for a shape key toggle or slider on it)
+    - its shape keys (`toggle_excluded` for a slider on it; a toggle on one of its keys like the next point)
     - a toggle whose actions all act on such meshes or their copies (`toggle_excluded`; a toggle without actions
       belongs to no mesh and stays shown). A toggle that also acts on a mesh that is on stays, with its actions on
       the Off mesh kept (they do nothing in the output, as an action on a removed mesh in a variant)
@@ -184,10 +186,14 @@ derived data, nothing is stored besides the config; warnings in `locales/en/rule
   expression and stay unassigned (the eyes are the Eye Manager's). Plain names (`Smile`, `Angry`) are not face
   tracking keys. ARKit `eyeBlinkLeft/Right` and Unified Expressions `EyeClosedLeft/Right` are eyelid aliases
   (`blink_left` / `blink_right`). Starting values (rules `shape_keys::expression_match`), tune by testing
-- **toggles**: only shape keys whose name ends in `_off`, `_on` or `_toggle` (case-insensitive, with a name
-  before it), one toggle per shape key, on any mesh. `_on` and `_toggle`: off 0, on 1, starts off; `_off`: off 1,
-  on 0, starts on, so the avatar always starts with the key at 0 as modelled. Label and menu are left empty
-  (the key name without the suffix, and the key's section)
+- **toggles** (`config::key_toggles`): a key's name is split into words at anything that is not a letter or digit
+  and before a capital that follows a small letter or digit (`ShirtOff` -> `Shirt`, `Off`). Only keys whose last
+  word is "on", "off" or "toggle" (any case, with a word before it: `Jacket_off`, `Hat On`, `SocksToggle`) get a
+  toggle, one ordinary toggle in `toggles` per key, on any mesh (the purpose `toggle`). Its values come from the
+  last "on" or "off" word of the name, also when the user picks Toggle for any other key (`Off_Jacket`): "off":
+  off 1, on 0, starts on; else off 0, on 1, starts off, so the avatar always starts with the key at 0 as modelled.
+  Label: the name without its last on/off/toggle word and the separator before it (numbered when taken); menu:
+  the key's Blender section
 - **sections** (Blender `-----` separator keys): only used to group the menu, never create toggles on their
   own; separator keys are not listed in the config
 - **default value** (task 075): every key can have a `defaultValue` (0 to 1, default 0, left out of the JSON when

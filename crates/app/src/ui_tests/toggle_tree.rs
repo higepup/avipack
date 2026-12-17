@@ -5,11 +5,13 @@ use avipack_core::config::ListOrder;
 
 use super::*;
 
-/// The toggles as `(label, menu)` in the order the tree lists them.
+/// The toggles as `(label, menu)` in the order the tree lists them, but the sample's guessed toggle on the shape key
+/// `Jacket_off`.
 fn toggles(h: &Harness<'_, AvipackApp>) -> Vec<(String, String)> {
     let c = saved_config(h);
     ListOrder::resolve(&c.list_order.toggles, c.toggles.len())
         .into_iter()
+        .filter(|i| !c.toggles[*i].only_moves_key("Body", "Jacket_off"))
         .map(|i| (c.toggles[i].label.clone(), c.toggles[i].menu.clone()))
         .collect()
 }
@@ -184,7 +186,7 @@ fn tree_shortcuts_paste_duplicate_undo_redo() {
     assert_eq!(toggles(&h), three);
     // A change made elsewhere starts it again.
     let mut c = saved_config(&h);
-    c.toggles[0].label = "Elsewhere".into();
+    c.toggles[1].label = "Elsewhere".into(); // after the guessed Jacket
     h.state_mut().state.set_config(c);
     h.run_steps(2);
     keys(&mut h, CMD, egui::Key::Z);
@@ -432,7 +434,7 @@ fn menu_colour_formats() {
     snapshot(&mut h, "070-colour-formats");
 }
 
-/// Task 078: "Add cycler" makes a cycler with two options; options and their actions are added, the start option
+/// Task 078: "Add cycler" makes a cycler that starts with an empty "Off" option, and two more; options and their actions are added, the start option
 /// is picked, and Delete deletes it after asking.
 #[test]
 fn a_cycler_is_added_edited_and_deleted() {
@@ -449,10 +451,11 @@ fn a_cycler_is_added_edited_and_deleted() {
     let c = saved_config(&h);
     assert_eq!(c.toggles.len(), before + 1);
     assert_eq!(c.toggles.last().unwrap().label, "Cycler");
-    assert_eq!(names(&h), ["Option 1", "Option 2"]);
-    assert!(texts(&h).iter().any(|(_, t)| t == "2 options"));
+    assert_eq!(names(&h), ["Off", "Option 1", "Option 2"]);
+    assert_eq!(c.toggles.last().unwrap().start_option, 0);
+    assert!(texts(&h).iter().any(|(_, t)| t == "3 options"));
     click(&mut h, "Add option");
-    assert_eq!(names(&h), ["Option 1", "Option 2", "Option"]);
+    assert_eq!(names(&h), ["Off", "Option 1", "Option 2", "Option"]);
     // an action on the second option: a shape key, at 1
     h.get_all(
         by().label("Add action")
@@ -470,15 +473,16 @@ fn a_cycler_is_added_edited_and_deleted() {
         [CyclerAction::ShapeKey { value, .. }] if *value == 1.0
     ));
     // starts with the second option
-    pick(&mut h, "Option 1", "Option 2");
+    pick(&mut h, "Off", "Option 1");
     assert_eq!(saved_config(&h).toggles.last().unwrap().start_option, 1);
     // moving the second option up keeps it the start option
-    click_nth(&mut h, Role::Button, "Move up", 1);
-    assert_eq!(names(&h), ["Option 2", "Option 1", "Option"]);
+    // (the tree's own Move up comes first: the sample's guessed Jacket is a toggle too)
+    click_nth(&mut h, Role::Button, "Move up", 2);
+    assert_eq!(names(&h), ["Option 1", "Off", "Option 2", "Option"]);
     assert_eq!(saved_config(&h).toggles.last().unwrap().start_option, 0);
     // removing an option
-    click_nth(&mut h, Role::Button, "Remove option", 2);
-    assert_eq!(names(&h), ["Option 2", "Option 1"]);
+    click_nth(&mut h, Role::Button, "Remove option", 3);
+    assert_eq!(names(&h), ["Option 1", "Off", "Option 2"]);
     snapshot(&mut h, "078-cycler");
     // Delete asks first
     tree_row(&mut h, "Cycler");

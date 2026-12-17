@@ -33,9 +33,7 @@ impl AvatarConfig {
                 let mut actions = t.options.iter().flat_map(|o| &o.actions).peekable();
                 actions.peek().is_some() && actions.all(|a| self.mesh_excluded(a.mesh()))
             }
-            ToggleRef::ShapeKey { mesh, .. } | ToggleRef::Slider { mesh, .. } => {
-                self.mesh_excluded(mesh)
-            }
+            ToggleRef::Slider { mesh, .. } => self.mesh_excluded(mesh),
         }
     }
 
@@ -170,7 +168,7 @@ mod tests {
 
     use super::*;
     use crate::config::{
-        ChainKind, ChainOrigin, MeshClone, ShapeKeyConfig, ShapeKeyPurpose, ShapeKeyToggle, Toggle,
+        ChainKind, ChainOrigin, MeshClone, ShapeKeyConfig, ShapeKeyPurpose, Toggle,
     };
     use crate::derived::{AdditionalModel, Armature, AttachMode, Bone, Mesh, ModelKind, Severity};
 
@@ -259,17 +257,10 @@ mod tests {
         assert!(c.toggle_excluded(ToggleRef::Toggle(&only)));
         assert!(!c.toggle_excluded(ToggleRef::Toggle(&mixed)));
         assert!(!c.toggle_excluded(ToggleRef::Toggle(&empty)));
-        let key = ShapeKeyToggle::default();
-        assert!(c.toggle_excluded(ToggleRef::ShapeKey {
-            mesh: "Jacket",
-            key: "Zip_off",
-            toggle: &key,
-        }));
-        assert!(!c.toggle_excluded(ToggleRef::ShapeKey {
-            mesh: "Body",
-            key: "Zip_off",
-            toggle: &key,
-        }));
+        let on_jacket = crate::config::key_toggles::new_toggle("Jacket", "Zip_off", None, &[]);
+        let on_body = crate::config::key_toggles::new_toggle("Body", "Zip_off", None, &[]);
+        assert!(c.toggle_excluded(ToggleRef::Toggle(&on_jacket)));
+        assert!(!c.toggle_excluded(ToggleRef::Toggle(&on_body)));
     }
 
     #[test]

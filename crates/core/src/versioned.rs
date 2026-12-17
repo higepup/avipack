@@ -55,7 +55,14 @@ impl From<serde_json::Error> for FormatError {
 
 /// Parse `json` as `T` after checking its `formatVersion` against `supported`.
 pub(crate) fn from_json<T: DeserializeOwned>(json: &str, supported: u32) -> Result<T, FormatError> {
-    let value: serde_json::Value = serde_json::from_str(json)?;
+    from_value(serde_json::from_str(json)?, supported)
+}
+
+/// [`from_json`] on JSON already parsed.
+pub(crate) fn from_value<T: DeserializeOwned>(
+    value: serde_json::Value,
+    supported: u32,
+) -> Result<T, FormatError> {
     let found = value
         .get("formatVersion")
         .and_then(serde_json::Value::as_u64)

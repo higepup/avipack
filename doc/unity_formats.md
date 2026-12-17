@@ -111,7 +111,8 @@ Code: `avipack_core::unity::prefab` (`prefabs`, `add_to_package`; component YAML
   the root's `m_Name` is the file name
 - ids: the FBX's objects by the generation 1 rule; stand-ins by the stand-in rule; the PrefabInstances, the added
   components and VRCFury's `rid`s by a hash of what they are (`stable_id`: `component\0<file>\0<key>` with keys
-  such as `descriptor`, `physbone\0<root bone>`, `collider\0<name>`, `toggle\0<label>`, `key\0<mesh>/<key>`), so
+  such as `descriptor`, `physbone\0<root bone>`, `collider\0<name>`, `toggle\0<label>`, `key\0<mesh>/<key>` for a slider; a toggle on one shape key is a `toggle\0<label>` since
+  2026-12-16, so a project from before gets new ids for those once), so
   every export writes the same ids and a reimport keeps references to them
 - renderer slots are **not** the Blender slots: Unity orders a mesh's submeshes by the first face that uses each
   material, and makes none for a material no face uses (checked in 2022.3.22 with generated FBX files, both with and
@@ -145,8 +146,8 @@ Code: `avipack_core::unity::prefab` (`prefabs`, `add_to_package`; component YAML
   the rest are normal GameObject / Transform documents linked by `m_Children` / `m_Father`, their components in the
   GameObject's `m_Component` and not in `m_AddedComponents`. Without toggles there is no object
 - VRCFury: one component per toggle / slider built for Unity, menu path `<menu>/<label>` (with a top menu look,
-  `<top>/<menu>/<label>`, and menu features for icons, colours and order: mapping.md, menus; a shape key toggle's menu
-  is its Blender section, its label the key without `_on` / `_off` / `_toggle`); actions `ObjectToggleAction`
+  `<top>/<menu>/<label>`, and menu features for icons, colours and order: mapping.md, menus; a slider's menu without
+  one is its key's Blender section, its label without one the key name); actions `ObjectToggleAction`
   (mode 0 turn on / 1 turn off), `BlendShapeAction` on the one renderer, `MaterialAction` (`mat` is a GUID wrapper:
   `version: 1`, `objRef`, the rest empty), and for UV tile discard a `MaterialPropertyAction` (`version: 2`, Float,
   `renderer2` the mesh's GameObject) setting `_UDIMDiscardRow<r>_<c>` to 1 or 0 when the toggle's on and off values

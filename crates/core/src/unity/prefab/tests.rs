@@ -8,8 +8,7 @@ use yaml_rust2::Yaml;
 
 use super::*;
 use crate::config::{
-    Decimation, Eyelid, PhysBoneChain, PhysBoneCollider, ShapeKeyConfig, ShapeKeyToggle, Slider,
-    Toggle, Viseme,
+    Decimation, Eyelid, PhysBoneChain, PhysBoneCollider, ShapeKeyConfig, Slider, Toggle, Viseme,
 };
 use crate::derived::{Armature, Bone, Material, ModelKind, RenderMethod, ShapeKey};
 use crate::model::export::{ExportedArmature, ExportedMesh};
@@ -175,12 +174,7 @@ fn config() -> AvatarConfig {
             default_value: 0.0,
             mesh: "Body".into(),
             key: "Sock_off".into(),
-            purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
-                off_value: 1.0,
-                on_value: 0.0,
-                default_on: true,
-                ..Default::default()
-            }),
+            purpose: ShapeKeyPurpose::Toggle,
         },
     ]);
     AvatarConfig {
@@ -231,6 +225,8 @@ fn config() -> AvatarConfig {
                     on: false,
                 }],
             },
+            // a toggle on one shape key, as picking "Toggle" for the key makes it: "Sock", off 1, on 0, starts on
+            crate::config::key_toggles::new_toggle("Body", "Sock_off", None, &[]),
         ],
         decimation: BTreeMap::new(),
         clones: vec![crate::config::MeshClone {
@@ -1041,9 +1037,15 @@ fn a_quest_variant_sets_the_mobile_materials() {
     v.name = "Quest".into();
     v.quest = true;
     // the Sock toggle hides faces with UV tile discard (Poiyomi only)
-    for s in &mut c.shape_keys {
-        if let ShapeKeyPurpose::Toggle(t) = &mut s.purpose {
-            t.uv_discard = true;
+    for t in &mut c.toggles {
+        if let [
+            ToggleAction::ShapeKey {
+                key, uv_discard, ..
+            },
+        ] = t.actions.as_mut_slice()
+            && key == "Sock_off"
+        {
+            *uv_discard = true;
         }
     }
     let quest = quest_guids();
@@ -1204,15 +1206,10 @@ fn the_reference_variant_follows_the_stand_in_rule() {
 }
 
 #[test]
-fn ids_and_labels() {
+fn ids() {
     assert_eq!(stable_id("x"), stable_id("x"));
     assert!(stable_id("x") > 0);
     assert_ne!(stable_id("x"), stable_id("y"));
-    assert_eq!(toggle_label("Jacket_off"), "Jacket");
-    assert_eq!(toggle_label("Hat_On"), "Hat");
-    assert_eq!(toggle_label("Glasses_toggle"), "Glasses");
-    assert_eq!(toggle_label("_on"), "_on");
-    assert_eq!(toggle_label("Smile"), "Smile");
 }
 
 #[test]
@@ -1650,7 +1647,7 @@ fn a_toggle_on_a_mesh_that_is_off_is_left_out_without_a_warning() {
     let names = toggle_names(&vrcfury_features(&m.prefabs.base.yaml));
     assert!(names.contains("Clothes/Hat"));
     assert!(!names.iter().any(|n| n.contains("No glasses")), "{names:?}");
-    assert_eq!(c.toggles.len(), 2);
+    assert_eq!(c.toggles.len(), 3);
 }
 
 /// A cycler (task 078): a submenu with one VRCFury toggle per option, one exclusive tag, the start option on and

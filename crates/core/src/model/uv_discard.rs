@@ -1,6 +1,6 @@
 //! The `UVDiscard` UV layer for Poiyomi UV tile discard (doc/generation.md, UV discard layer).
 //!
-//! A shape key toggle with `uvDiscard` (on the key's [`ShapeKeyToggle`] or on a toggle's shape key action) hides
+//! A toggle's shape key action with `uvDiscard` hides
 //! the faces that key moves with Poiyomi's UV tile discard: every such key gets its own UDIM tile in an extra UV
 //! layer, and the Poiyomi material (task 018) discards that tile while the toggle is on.
 //!
@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::export::meshes_to_export;
-use crate::config::{AvatarConfig, ShapeKeyPurpose, ToggleAction};
+use crate::config::{AvatarConfig, ToggleAction};
 use crate::derived::{ModelData, Severity, Subject, Warning};
 use crate::tools::Script;
 
@@ -112,13 +112,6 @@ fn wanted(config: &AvatarConfig) -> Vec<(String, String)> {
             out.push((mesh.to_owned(), key.to_owned()));
         }
     };
-    for s in &config.shape_keys {
-        if let ShapeKeyPurpose::Toggle(t) = &s.purpose
-            && t.uv_discard
-        {
-            add(&s.mesh, &s.key);
-        }
-    }
     // a cycler has no UV tile discard
     for t in config.toggles.iter().filter(|t| !t.is_cycler()) {
         for a in &t.actions {
@@ -346,7 +339,7 @@ pub fn warnings(plans: &[MeshPlan], stats: &[MeshStats]) -> Vec<Warning> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{MeshClone, ShapeKeyConfig, ShapeKeyToggle, Toggle};
+    use crate::config::{MeshClone, Toggle};
     use crate::derived::{Mesh, ModelKind, ShapeKey};
 
     fn key(name: &str, moves: bool) -> ShapeKey {
@@ -382,15 +375,12 @@ mod tests {
         }
     }
 
-    fn toggle(mesh: &str, key: &str, discard: bool) -> ShapeKeyConfig {
-        ShapeKeyConfig {
-            default_value: 0.0,
-            mesh: mesh.into(),
-            key: key.into(),
-            purpose: ShapeKeyPurpose::Toggle(ShapeKeyToggle {
-                uv_discard: discard,
-                ..ShapeKeyToggle::default()
-            }),
+    /// A toggle on one shape key.
+    fn toggle(mesh: &str, key: &str, discard: bool) -> Toggle {
+        Toggle {
+            label: format!("{mesh}/{key}"),
+            actions: vec![action(mesh, key, discard)],
+            ..crate::config::key_toggles::new_toggle(mesh, key, None, &[])
         }
     }
 
@@ -419,27 +409,27 @@ mod tests {
             mesh("Shoes", vec![key("s", true)], &["UVMap", "UVDiscard", "x"]),
         ]);
         let config = AvatarConfig {
-            shape_keys: vec![
+            toggles: vec![
                 toggle("Body", "b", true),
                 toggle("Body", "c", false),
                 toggle("Shoes", "s", true),
+                Toggle {
+                    label: "Outfit".into(),
+                    menu: String::new(),
+                    default_on: false,
+                    exclusive_group: String::new(),
+                    options: Vec::new(),
+                    start_option: 0,
+                    saved: true,
+                    unity: true,
+                    resonite: true,
+                    actions: vec![
+                        action("Body", "a", true),
+                        action("Body", "b", true),
+                        action("Body", "c", false),
+                    ],
+                },
             ],
-            toggles: vec![Toggle {
-                label: "Outfit".into(),
-                menu: String::new(),
-                default_on: false,
-                exclusive_group: String::new(),
-                options: Vec::new(),
-                start_option: 0,
-                saved: true,
-                unity: true,
-                resonite: true,
-                actions: vec![
-                    action("Body", "a", true),
-                    action("Body", "b", true),
-                    action("Body", "c", false),
-                ],
-            }],
             clones: vec![MeshClone {
                 name: "Body Low".into(),
                 source: "Body".into(),
@@ -477,15 +467,15 @@ mod tests {
             mesh("Body", keys, &["a", "b", "c", "d"]),
             mesh("Gone", vec![key("g", true)], &[]),
         ]);
-        let mut shape_keys: Vec<ShapeKeyConfig> = (0..17)
+        let mut toggles: Vec<Toggle> = (0..17)
             .map(|i| toggle("Body", &format!("k{i}"), true))
             .collect();
-        shape_keys.push(toggle("Body", "still", true));
-        shape_keys.push(toggle("Body", "missing", true));
-        shape_keys.push(toggle("Body", "---- Sep ----", true));
-        shape_keys.push(toggle("Gone", "g", true));
+        toggles.push(toggle("Body", "still", true));
+        toggles.push(toggle("Body", "missing", true));
+        toggles.push(toggle("Body", "---- Sep ----", true));
+        toggles.push(toggle("Gone", "g", true));
         let config = AvatarConfig {
-            shape_keys,
+            toggles,
             excluded_meshes: vec!["Gone".into()],
             ..AvatarConfig::default()
         };
@@ -514,7 +504,7 @@ mod tests {
     fn a_mesh_without_uvs_is_reported() {
         let d = derived(vec![mesh("Body", vec![key("a", true)], &[])]);
         let config = AvatarConfig {
-            shape_keys: vec![toggle("Body", "a", true)],
+            toggles: vec![toggle("Body", "a", true)],
             ..AvatarConfig::default()
         };
         let (plans, w) = plan(&d, &config);
@@ -527,7 +517,7 @@ mod tests {
     fn nothing_to_discard_gives_no_layer() {
         let d = derived(vec![mesh("Body", vec![key("a", true)], &["UVMap"])]);
         let config = AvatarConfig {
-            shape_keys: vec![toggle("Body", "a", false)],
+            toggles: vec![toggle("Body", "a", false)],
             ..AvatarConfig::default()
         };
         assert_eq!(plan(&d, &config), (vec![], vec![]));

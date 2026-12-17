@@ -768,9 +768,25 @@ impl AppState {
             let derived = project
                 .read_derived()?
                 .and_then(|v| DerivedData::from_json(&v.to_string()).ok());
-            let config = project
-                .read_avatar()?
-                .map(|v| AvatarConfig::from_json(&v.to_string()).map_err(|e| e.to_string()));
+            // toggles an older file set right on a shape key go in the key's Blender section, as before
+            let section = |mesh: &str, key: &str| {
+                derived
+                    .as_ref()?
+                    .model
+                    .as_ref()?
+                    .meshes
+                    .iter()
+                    .find(|m| m.name == mesh)?
+                    .shape_keys
+                    .iter()
+                    .find(|k| k.name == key)?
+                    .section
+                    .clone()
+            };
+            let config = project.read_avatar()?.map(|v| {
+                AvatarConfig::from_json_with_sections(&v.to_string(), &section)
+                    .map_err(|e| e.to_string())
+            });
             Ok((project, records, derived, config))
         });
         match opened {

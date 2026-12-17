@@ -88,8 +88,9 @@ In Resonite a toggle is a menu item that flips a bool, and drivers that follow t
 Built (task 023, `avipack_core::resonite::toggles`), following the reference package:
 - slots `Context menu` (`ContextMenuItemSource` labelled with the top menu's name (menus below), `ContextMenuSubmenu` on itself,
   `RootContextMenuItem`) and `Toggle logic` under the package root. A toggle's `menu` (`a/b` nests) is a submenu:
-  a child slot with `ContextMenuItemSource` + `ContextMenuSubmenu`; a shape key toggle / slider without a menu uses
-  the key's Blender section. Label: the toggle's, else the key name without `_off` / `_on` / `_toggle`
+  a child slot with `ContextMenuItemSource` + `ContextMenuSubmenu`; a slider without a menu uses the key's Blender
+  section. Label: the toggle's, else (a slider without one) the key name. A toggle on a single shape key is an
+  ordinary toggle (config.md, shape key purposes)
 - state `ValueField<bool>` on the item slot (no dynamic variables yet), `ButtonToggle` on it
 - one target per action: a driver in `Toggle logic` and a `ValueCopy<bool>` from the state to the driver's `State`
   (the reference's way; `ValueMultiDriver` is not used). Mesh: `BooleanValueDriver<bool>` on the slot's `Active`

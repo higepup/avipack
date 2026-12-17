@@ -230,7 +230,12 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   flag (the copies stay)
 - **shape keys**: one table grouped by mesh and section, columns VRChat / Resonite only for targets that are on;
   clicking a key's name shows its label, menu, start and values under the table (a key that becomes a toggle or a
-  slider is picked automatically). The label hint is the key's name without `_off` / `_on` / `_toggle`
+  slider is picked automatically). Picking Toggle makes an ordinary toggle (2026-12-16; doc/config.md, shape key
+  purposes), the same one the Toggles page lists and edits: its row here edits the toggle's Made for, Saved and
+  Hide faces, the box under the table its label (must be unique), menu (free text), start and off / on values,
+  with a tip that it is also on the Toggles page. A key moved only by toggles that do more (or by none) shows which
+  ones in that box instead. Picking another purpose deletes the toggle that only moved the key. A slider's label
+  hint is the key's name
 - **toggles**: the "set up toggles myself" switches stay above the list (not in the mockups); the list is the
   menu as a tree since task 057 (see "built (task 057)" below)
 - **lists** (list / detail split: variants, toggles, PhysBone chains and colliders; 2026-12-01): a row's name is
@@ -255,8 +260,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   once the user typed anything into the label) it is never rewritten. A name another toggle has is numbered
   (`Hair 2`). The new action that "Add action" fills with the first mesh is not a pick. The default label is the
   current language's `config-toggle-default-label`, so a default label from another language counts as typed.
-  Sliders and single-key toggles in Shape keys have no default label (an empty label shows the key's name as hint),
-  so this only applies to the Toggles part (`views/config/toggles.rs`, `is_default_label`, `label_from_target`)
+  Sliders in Shape keys have no default label (an empty label shows the key's name as hint), and a toggle made
+  there is named after its key at once, so this only applies to toggles added in the Toggles part (`views/config/toggles.rs`, `is_default_label`, `label_from_target`)
 - **PhysBones**: the guess Detect goes back to is the default rules' chain on the same root bone (so a chain taken
   from the Unity project goes back to its Unity values), else the type the bone name suggests with its preset;
   Detect also puts the chain's origin back. Colliders are edited in the same list (name, bone, shape, size,
@@ -660,10 +665,10 @@ sendable (doc/storage.md, project file).
 - **the list is the menu** (`views/config/toggles.rs`, the tree logic in `views/config/menu_tree.rs` with unit
   tests): the top menu first (its name, "top menu"), its entries, then each submenu indented under its parent with
   a `▸` / `▾` to close / open it (the top is always open) and its own entries. Entries are the toggles (in the
-  user's list order), then the shape key toggles and sliders of Shape keys ("shape key" / "slider"); toggles come
-  before the submenus of the same level. The submenus are `menu.submenus` plus every path a toggle, shape key toggle
-  or slider names, with their parents (`menu_tree::levels`, parents first); a shape key with no menu of its own is
-  in its Blender section's submenu, as the writers place it
+  user's list order; since 2026-12-16 a toggle on one shape key is one of them), then the sliders of Shape keys
+  ("slider"); toggles come before the submenus of the same level. The submenus are `menu.submenus` plus every path
+  a toggle or slider names, with their parents (`menu_tree::levels`, parents first); a slider with no menu of its
+  own is in its key's Blender section's submenu, as the writers place it
 - **pick a level**: the top, a submenu, or an entry (an entry's level is its own). "Add toggle" and "New submenu"
   under the tree add on the picked level (hover says which); a new submenu is named "Submenu" ("Submenu 2" when
   taken), stored in `menu.submenus` and picked, ready to rename. `[ ▴ ] [ ▾ ]` move the picked toggle among the
@@ -677,16 +682,15 @@ sendable (doc/storage.md, project file).
   Enter, when the field loses the keyboard, or by `[ Rename ]`, never per key typed: renaming per keystroke would
   merge with every submenu whose name the typing passes through ("Ha" on the way to "Hair"). A `/` in the name makes
   nested submenus (typing a path is still possible here). Renaming or moving (In) rewrites the path start of every
-  toggle, shape key toggle, slider and submenu inside it (`menu_tree::move_level`); onto a name that is there
+  toggle, slider and submenu inside it (`menu_tree::move_level`); onto a name that is there
   already the two merge, and the field says so in the warning colour before it is applied ("Outfit is here already:
   renaming merges the two submenus."); the merged entry keeps the first look and takes the other's icon / colour
   where it has none. Delete moves its entries and submenus up into its parent (`menu_tree::delete_level`, no
   question: nothing is lost, and a submenu named like one in the parent merges with it)
 - **toggle**: as before, but Menu is a dropdown of the levels ("Example (top)", "Outfits / Winter", with a search
-  field) instead of free text; the shape key editor keeps its free-text Menu field. A shape key toggle or slider
-  picked in the tree shows its label and Menu dropdown (since task 058 all its settings). Putting a shape key
-  that is in a Blender section on the top stores the menu `/` (doc/config.md, toggles), on its own section an empty
-  menu
+  field) instead of free text; the shape key editor keeps its free-text Menu field. A slider picked in the tree
+  shows its label and Menu dropdown (since task 058 all its settings). Putting a slider whose key is in a Blender
+  section on the top stores the menu `/` (doc/config.md, toggles), on its own section an empty menu
 - no undo: the app has no undo; every edit is saved at once as in the other editors (`AppState::set_config`).
   Since task 069 the Toggles part has its own undo (built (task 069))
 - plural forms: `Ctx::tr_count` passes `$count` as a number, so `[one]` matches ("1 action", "1 entry"; with the
@@ -694,6 +698,9 @@ sendable (doc/storage.md, project file).
 - no mockup was made: the tree follows the list / detail layout of the other parts
 
 ### built (task 058): guessed toggles editable and deletable, the delete button, keys in the tree
+Superseded 2026-12-16 for toggles: a guessed toggle on one shape key is an ordinary toggle in `toggles` (see
+"shape key toggles are ordinary toggles" below); what follows still holds for sliders, and deleting such a toggle
+still sets its key to `ignored`.
 - **guessed toggles**: the shape key toggles and sliders the default rules guess (`_on` / `_off` / `_toggle` keys)
   are stored on their key, not in `toggles`, so the tree showed only their label and menu and had no Delete. Picked in
   the tree they now show every setting Shape keys has: label, Menu, Made for, Starts and Off / on value (toggle) or
@@ -720,8 +727,9 @@ sendable (doc/storage.md, project file).
 
 ### built (task 078): cyclers
 - **add**: `+ Add cycler` next to `+ Add toggle` under the tree, and in the right-click menu (a cycler icon with a
-  plus). A new cycler is named "Cycler" (numbered when taken) with two options "Option 1" and "Option 2", on the
-  picked level like a new toggle
+  plus). A new cycler is named "Cycler" (numbered when taken) with three options: "Off", which
+  sets nothing and is the start option (a new cycler turns nothing on by itself; it can be renamed or removed like
+  any option), "Option 1" and "Option 2". It is on the picked level like a new toggle
 - **tree row**: a cycler icon (three quarters of a ring with an arrow head) and the note "n options"; it moves,
   copies, pastes, duplicates, deletes and undoes like a toggle (it is one in the config)
 - **detail**: the box (tip: what a cycler is for, the glove example, VRChat's submenu) with Label, Menu, "Starts
@@ -747,9 +755,20 @@ sendable (doc/storage.md, project file).
   name (`Submenu (1)`) instead of the note "1 entry" / "0 entries". For screen readers the row's label stays the name,
   its value is `(n)`
 - **icons** (`widgets::Icon`, drawn as lines by `widgets::paint_icon`: the bundled Hack font has no such glyphs): a
-  folder for the top menu and every submenu, a switch for a toggle, a diamond with a dot for a shape key toggle
-  (Blender's shape key mark), a bar with its knob for a slider. Drawn in the row's text colour (on the accent when
+  folder for the top menu and every submenu, a switch for a toggle (one on a shape key too since 2026-12-16; the
+  diamond it had before is gone), a bar with its knob for a slider. Drawn in the row's text colour (on the accent when
   picked)
+
+### built (2026-12-16): shape key toggles are ordinary toggles
+- before, picking Toggle for a shape key (and the default rules' guess) stored the toggle on the key, a second kind
+  of toggle with its own tree icon, editor and copy rules. Now it is a toggle in `toggles` with one shape key action
+  (doc/config.md, shape key purposes): the Toggles page lists, edits, copies, moves and deletes it like any other
+  (switch icon, "n actions", actions can be added). Shape keys still shows it on the key's row (Made for, Saved,
+  Hide faces) and in the box under the table; both edit that same toggle
+- its values come from the key's name: the last "on" / "off" word, at any separator or camelCase (`Jacket_off`,
+  `ShirtOff`, `Hat On`); "off": off 1, on 0, starts on
+- an older `avatar.json` is converted when the project opens (labels and Blender sections kept, variants' start
+  states follow)
 
 ### built (task 069): the toggles tree edited like a file tree
 - **right-click** a row: it is picked, and a menu (`widgets::command_row`: icon, text, the key on the right) has
@@ -761,12 +780,11 @@ sendable (doc/storage.md, project file).
 - **copy** (`menu_tree::Clip`): a toggle, or a submenu with everything in it (its look, the submenus inside, the
   toggles in the user's order). It is kept in the Toggles part and also put on the system clipboard as JSON marked
   `avipack-menu`, so a paste in another window or project works and Ctrl+V reaches the app even when the clipboard
-  held no text before. Pasted text that is no such JSON pastes what was copied here. A shape key toggle is copied as
-  a **toggle with one shape key action** (decided 2026-12-06: a key has one purpose, so a second toggle on it can
-  only be a `toggles` entry); a **slider can't be copied** (a slider is the key's purpose; there is no slider action)
+  held no text before. Pasted text that is no such JSON pastes what was copied here. A toggle on one shape key is
+  copied like any toggle (it is one since 2026-12-16); a **slider can't be copied** (a slider is the key's purpose; there is no slider action)
   and is left out of a copied submenu
 - **paste** goes into the picked submenu or the top menu (last there), or right after the picked toggle in the
-  user's list order (after a picked shape key toggle / slider: last among its level's toggles, which come first).
+  user's list order (after a picked slider: last among its level's toggles, which come first).
   **Duplicate** puts the copy right after the original: a toggle in the list order, a submenu after the original
   (and what is in it) in `menu.submenus`. Copies get free names: a number the name ends in is dropped first, so a
   copy of "Hat 2" is "Hat 3", not "Hat 2 2" (`menu_tree::copy_name`); a pasted submenu likewise. The copy is picked.
@@ -775,7 +793,7 @@ sendable (doc/storage.md, project file).
   lower half after it; on a submenu's row the upper third drops before it (in its parent), the rest into it (last);
   on the top menu's row into the top. An accent line shows before / after, an accent outline into; the dragged
   row is greyed and its name follows the pointer. A toggle dropped next to a toggle takes that place in the list
-  order; shape key toggles and sliders follow the shape keys' order, so for them only the level changes. A submenu
+  order; sliders follow the shape keys' order, so for them only the level changes. A submenu
   dropped next to a submenu takes that place among its siblings (the siblings then get `menu.submenus` entries, so
   their order can be stored); it never goes into itself or a submenu inside it, and a level that has its name
   already gets it numbered (dragging never merges, unlike renaming). Let go elsewhere: nothing changes

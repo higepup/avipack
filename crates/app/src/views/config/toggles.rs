@@ -25,7 +25,7 @@ use super::list_edit::{self, History};
 use super::menu_tree::{self, Clip, Drop, Item, Pasted, Place, Sections, Target};
 use super::{
     Ctx, Side, choice_dropdown, error_line, left_out, made_for, move_buttons, name_dropdown,
-    seg_choice, shape_keys, split, unique_name,
+    seg_choice, split, unique_name,
 };
 use crate::widgets::{self, DropMark, Dropdown, Icon, MenuEntry, Section, TreeRowState};
 
@@ -127,7 +127,7 @@ enum Act {
     Pick(Pick),
     Open(String, bool),
     AddToggle,
-    /// A new cycler (task 078): a toggle with two options.
+    /// A new cycler (task 078): a toggle with an empty "Off" option and two more.
     AddCycler,
     AddSubmenu,
     /// Ask before deleting a toggle, shape key toggle or slider (their settings are lost; there is no undo).
@@ -466,9 +466,6 @@ impl State {
             Item::Key(i) => {
                 let k = &config.shape_keys[i];
                 let name = match &k.purpose {
-                    ShapeKeyPurpose::Toggle(t) => {
-                        label_or(&t.label, shape_keys::auto_label(&k.key))
-                    }
                     ShapeKeyPurpose::Slider(s) => label_or(&s.label, &k.key),
                     _ => k.key.clone(),
                 };
@@ -644,14 +641,17 @@ impl State {
                     config.toggles.iter().any(|t| t.label == n)
                 });
                 let option = c.tr("config-cycler-option-default");
+                // it starts with an option that sets nothing, so a new cycler turns nothing on by itself
+                let names = std::iter::once(c.tr("config-cycler-option-off"))
+                    .chain((1..=2).map(|n| format!("{option} {n}")));
                 config.toggles.push(Toggle {
                     label,
                     menu: level.to_owned(),
                     default_on: false,
                     exclusive_group: String::new(),
-                    options: (1..=2)
-                        .map(|n| CyclerOption {
-                            name: format!("{option} {n}"),
+                    options: names
+                        .map(|name| CyclerOption {
+                            name,
                             actions: Vec::new(),
                         })
                         .collect(),
@@ -677,8 +677,7 @@ impl State {
             Act::AskDelete(item) => self.confirm = Some((item, false)),
             Act::DeleteToggle(i) => {
                 if i < config.toggles.len() {
-                    config.toggles.remove(i);
-                    ListOrder::removed(&mut config.list_order.toggles, i);
+                    delete_toggle(config, i);
                 }
                 self.pick_level(level);
             }
@@ -882,17 +881,11 @@ impl TreeCtx<'_, '_> {
                 }
                 Item::Key(i) => {
                     let k = &self.config.shape_keys[i];
-                    let (icon, label, what) = match &k.purpose {
-                        ShapeKeyPurpose::Toggle(t) => (
-                            Icon::ShapeKey,
-                            label_or(&t.label, shape_keys::auto_label(&k.key)),
-                            "config-menu-key-toggle",
-                        ),
-                        ShapeKeyPurpose::Slider(s) => {
-                            (Icon::Slider, label_or(&s.label, &k.key), "purpose-slider")
-                        }
-                        _ => continue,
+                    let ShapeKeyPurpose::Slider(s) = &k.purpose else {
+                        continue;
                     };
+                    let (icon, label, what) =
+                        (Icon::Slider, label_or(&s.label, &k.key), "purpose-slider");
                     (("key", i), icon, label, c.tr(what).to_lowercase())
                 }
             };
@@ -1333,14 +1326,38 @@ const ICON_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg"];
 const DEFAULT_SWATCH: [u8; 3] = [0x80, 0x80, 0x80];
 
 /// Puts the keyboard in `r` when F2 asked for it.
+/// Deletes toggle `i`. A toggle on one shape key (often one the default rules guessed) sets its key to Ignored
+/// when no other toggle moves it, so the key no longer says "Toggle" and a "Reset avatar setup…" is needed to bring
+/// the guess back (doc/config.md).
+fn delete_toggle(config: &mut AvatarConfig, i: usize) {
+    let key = match config.toggles[i].actions.as_slice() {
+        [ToggleAction::ShapeKey { mesh, key, .. }]
+            if config.toggles[i].only_moves_key(mesh, key) =>
+        {
+            Some((mesh.clone(), key.clone()))
+        }
+        _ => None,
+    };
+    config.remove_toggle(i);
+    if let Some((mesh, key)) = key
+        && config.toggles_moving_key(&mesh, &key).is_empty()
+        && config
+            .shape_keys
+            .iter()
+            .any(|k| k.mesh == mesh && k.key == key && k.purpose == ShapeKeyPurpose::Toggle)
+    {
+        config.set_purpose(&mesh, &key, ShapeKeyPurpose::Ignored);
+    }
+}
+
 fn take_focus(r: &egui::Response, focus: &mut bool) {
     if std::mem::take(focus) {
         r.request_focus();
     }
 }
 
-/// A shape key toggle or slider picked in the tree (often one the default rules guessed): all its settings, as in
-/// Shape keys, and a delete button. Returns true when it is to be deleted.
+/// A shape key slider picked in the tree: all its settings, as in Shape keys, and a delete button. Returns true
+/// when it is to be deleted.
 fn key_ui(
     ui: &mut egui::Ui,
     c: &Ctx,
@@ -1352,13 +1369,6 @@ fn key_ui(
     let k = &mut config.shape_keys[i];
     let key = k.key.clone();
     let (label, hint, what, unity, resonite) = match &mut k.purpose {
-        ShapeKeyPurpose::Toggle(t) => (
-            t.label.clone(),
-            shape_keys::auto_label(&key).to_owned(),
-            "config-menu-key-toggle",
-            t.unity,
-            t.resonite,
-        ),
         ShapeKeyPurpose::Slider(s) => (
             s.label.clone(),
             key.clone(),
@@ -1384,11 +1394,10 @@ fn key_ui(
             egui::Grid::new("key-entry")
                 .spacing(c.metrics.grid_spacing)
                 .show(ui, |ui| {
-                    let (label, unity, resonite) = match &mut k.purpose {
-                        ShapeKeyPurpose::Toggle(t) => (&mut t.label, &mut t.unity, &mut t.resonite),
-                        ShapeKeyPurpose::Slider(s) => (&mut s.label, &mut s.unity, &mut s.resonite),
-                        _ => return,
+                    let ShapeKeyPurpose::Slider(s) = &mut k.purpose else {
+                        return;
                     };
+                    let (label, unity, resonite) = (&mut s.label, &mut s.unity, &mut s.resonite);
                     let l = c.label(ui, "config-label");
                     let r = widgets::text_field(ui, label, &hint, c.metrics.field_width, false)
                         .labelled_by(l.id);
@@ -1400,57 +1409,24 @@ fn key_ui(
                     c.label(ui, "config-built-for");
                     made_for(ui, c, unity, resonite, true, [None, None]);
                     ui.end_row();
-                    match &mut k.purpose {
-                        ShapeKeyPurpose::Toggle(t) => {
-                            c.label(ui, "config-starts");
-                            seg_choice(
-                                ui,
-                                c,
-                                &mut t.default_on,
-                                &[(false, "config-off"), (true, "config-on")],
-                            );
+                    if let ShapeKeyPurpose::Slider(s) = &mut k.purpose {
+                        c.label(ui, "config-default-value");
+                        widgets::unit_slider(ui, &mut s.default_value, "");
+                        ui.end_row();
+                        if c.unity() {
+                            c.label(ui, "platform-unity");
+                            widgets::checkbox(ui, &mut s.saved, c.tr("config-saved"))
+                                .on_hover_text(c.tr("config-saved-hint"));
                             ui.end_row();
-                            c.label(ui, "config-off-on-values");
-                            ui.horizontal(|ui| {
-                                widgets::unit_slider(ui, &mut t.off_value, c.tr("config-off"));
-                                widgets::unit_slider(ui, &mut t.on_value, c.tr("config-on"));
-                            });
-                            ui.end_row();
-                            if c.unity() {
-                                c.label(ui, "platform-unity");
-                                ui.horizontal(|ui| {
-                                    widgets::checkbox(ui, &mut t.saved, c.tr("config-saved"))
-                                        .on_hover_text(c.tr("config-saved-hint"));
-                                    widgets::checkbox(
-                                        ui,
-                                        &mut t.uv_discard,
-                                        c.tr("config-uv-discard"),
-                                    );
-                                    widgets::tip(ui, c.tr("config-uv-discard-hint"));
-                                });
-                                ui.end_row();
-                            }
                         }
-                        ShapeKeyPurpose::Slider(s) => {
-                            c.label(ui, "config-default-value");
-                            widgets::unit_slider(ui, &mut s.default_value, "");
+                        if c.resonite() {
+                            c.label(ui, "platform-resonite");
+                            widgets::Slider::new(&mut s.resonite_step, 0.01..=1.0)
+                                .label(c.tr("config-resonite-step"))
+                                .show(ui)
+                                .on_hover_text(c.tr("config-resonite-step-hint"));
                             ui.end_row();
-                            if c.unity() {
-                                c.label(ui, "platform-unity");
-                                widgets::checkbox(ui, &mut s.saved, c.tr("config-saved"))
-                                    .on_hover_text(c.tr("config-saved-hint"));
-                                ui.end_row();
-                            }
-                            if c.resonite() {
-                                c.label(ui, "platform-resonite");
-                                widgets::Slider::new(&mut s.resonite_step, 0.01..=1.0)
-                                    .label(c.tr("config-resonite-step"))
-                                    .show(ui)
-                                    .on_hover_text(c.tr("config-resonite-step-hint"));
-                                ui.end_row();
-                            }
                         }
-                        _ => {}
                     }
                 });
         })

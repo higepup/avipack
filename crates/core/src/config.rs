@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::versioned::{self, FormatError};
 
 mod excluded;
+pub mod key_toggles;
 mod names;
 pub use names::NameKind;
 
@@ -37,7 +38,8 @@ pub struct AvatarConfig {
     pub excluded_meshes: Vec<String>,
     /// What each shape key is used for. Keys not listed are unassigned.
     pub shape_keys: Vec<ShapeKeyConfig>,
-    /// Toggles with several targets or targets other than a single shape key (mesh on/off, material swap).
+    /// Every toggle and cycler: mesh on/off, shape keys, material swaps. A toggle on a single shape key is one of
+    /// these too (the key's purpose is then [`ShapeKeyPurpose::Toggle`]).
     pub toggles: Vec<Toggle>,
     /// Decimation of exported meshes: mesh name -> settings. Meshes not listed are not decimated.
     pub decimation: BTreeMap<String, Decimation>,
@@ -82,9 +84,22 @@ impl Default for AvatarConfig {
 }
 
 impl AvatarConfig {
-    /// Read `avatar.json`, refusing files from a newer app.
+    /// Read `avatar.json`, refusing files from a newer app. Toggles an older file set right on a shape key go in
+    /// the top menu when they had no menu of their own; [`Self::from_json_with_sections`] puts them in the key's
+    /// Blender section as before.
     pub fn from_json(json: &str) -> Result<Self, FormatError> {
-        let mut config: Self = versioned::from_json(json, FORMAT_VERSION)?;
+        Self::from_json_with_sections(json, &|_, _| None)
+    }
+
+    /// Read `avatar.json` like [`Self::from_json`]; `section` gives a shape key's Blender section (mesh, key), for
+    /// the toggles an older file set right on a key ([`key_toggles`]).
+    pub fn from_json_with_sections(
+        json: &str,
+        section: &dyn Fn(&str, &str) -> Option<String>,
+    ) -> Result<Self, FormatError> {
+        let mut value: serde_json::Value = serde_json::from_str(json)?;
+        key_toggles::migrate(&mut value, section);
+        let mut config: Self = versioned::from_value(value, FORMAT_VERSION)?;
         // height maps are not used for now (doc/generation.md, height maps)
         for a in config.textures.assignments.values_mut() {
             a.maps.remove(&crate::derived::TextureRole::Height);
@@ -485,8 +500,10 @@ pub enum ShapeKeyPurpose {
         /// Which eyelid shape.
         eyelid: Eyelid,
     },
-    /// A toggle that moves only this key.
-    Toggle(ShapeKeyToggle),
+    /// Moved by a toggle: an ordinary toggle in `toggles` with a shape key action on this key (picking "Toggle"
+    /// makes one, [`AvatarConfig::make_key_toggle`]). The toggle has the settings; this only says what the key is
+    /// for.
+    Toggle,
     /// A slider (VRChat radial, Resonite cycling value) that moves only this key.
     Slider(Slider),
     /// Driven by Resonite's face tracking (`AvatarExpressionDriver`); Resonite only, Unity leaves the key alone.
@@ -690,46 +707,6 @@ pub enum Eyelid {
     LowerLidLeft,
     /// Right lower lid up (looking down).
     LowerLidRight,
-}
-
-/// A toggle on a single shape key.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
-pub struct ShapeKeyToggle {
-    /// Menu label; empty = the key name without its `_on`/`_off`/`_toggle` suffix.
-    pub label: String,
-    /// Menu group (submenu); empty = the key's Blender section, if any.
-    pub menu: String,
-    /// Key value when the toggle is off.
-    pub off_value: f32,
-    /// Key value when the toggle is on.
-    pub on_value: f32,
-    /// Toggle state the avatar starts in.
-    pub default_on: bool,
-    /// Also hide the faces this key moves with Poiyomi UV tile discard while the key is applied (Unity only).
-    pub uv_discard: bool,
-    /// Keep the state across worlds and avatar changes (VRChat saved parameter).
-    pub saved: bool,
-    /// Built for Unity; left out there, its start state is kept (doc/config.md, excluding toggles).
-    pub unity: bool,
-    /// Built for Resonite; left out there, its start state is kept.
-    pub resonite: bool,
-}
-
-impl Default for ShapeKeyToggle {
-    fn default() -> Self {
-        Self {
-            label: String::new(),
-            menu: String::new(),
-            off_value: 0.0,
-            on_value: 1.0,
-            default_on: false,
-            uv_discard: false,
-            saved: true,
-            unity: true,
-            resonite: true,
-        }
-    }
 }
 
 /// A slider over a 0-1 value.

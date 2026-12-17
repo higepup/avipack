@@ -268,22 +268,6 @@ pub fn resolve(
                     start: start_on.unwrap_or(false),
                 }
             }
-            ToggleRef::ShapeKey { mesh, key, toggle } => {
-                for m in config.acted_on(mesh, variant) {
-                    if meshes.has_mesh(&m) {
-                        key_target(
-                            &mut targets,
-                            &mut warnings,
-                            m,
-                            key,
-                            Some((toggle.off_value, toggle.on_value)),
-                        );
-                    }
-                }
-                ItemKind::Toggle {
-                    start: start_on.unwrap_or(false),
-                }
-            }
             ToggleRef::Cycler(t) => {
                 for f in config.cycler_fields(t, variant) {
                     match f {
@@ -406,24 +390,15 @@ pub fn resolve(
     (items, warnings)
 }
 
-/// The label a menu item shows: the toggle's label, else (on a shape key) the key name without its
-/// `_off` / `_on` / `_toggle` suffix.
+/// The label a menu item shows: the toggle's label, else (a slider without one) the key name.
 fn toggle_label(t: &ToggleRef<'_>) -> String {
-    let (label, key) = match t {
-        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => return t.label.clone(),
-        ToggleRef::ShapeKey { key, toggle, .. } => (&toggle.label, *key),
-        ToggleRef::Slider { key, slider, .. } => (&slider.label, *key),
-    };
-    if !label.trim().is_empty() {
-        return label.clone();
-    }
-    let lower = key.to_lowercase();
-    for suffix in ["_off", "_on", "_toggle"] {
-        if lower.ends_with(suffix) && key.len() > suffix.len() {
-            return key[..key.len() - suffix.len()].to_owned();
+    match t {
+        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => t.label.clone(),
+        ToggleRef::Slider { key, slider, .. } if slider.label.trim().is_empty() => {
+            (*key).to_owned()
         }
+        ToggleRef::Slider { slider, .. } => slider.label.clone(),
     }
-    key.to_owned()
 }
 
 /// The meshes of a package as derived (for the UI): the exported meshes and clones minus what the variant (and
