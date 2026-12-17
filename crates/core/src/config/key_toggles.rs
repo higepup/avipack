@@ -87,6 +87,13 @@ pub fn values_for(key: &str) -> (f32, f32, bool) {
     }
 }
 
+/// The opposite of a shape key value, for the state that doesn't set it (decided 2026-12-17): 0 for a key raised
+/// above 0, 1 for a key at 0. A toggle's off value follows its on value this way in the editor, and a cycler option
+/// that doesn't set a key the others set takes it (`targets::CyclerField`).
+pub fn opposite_value(v: f32) -> f32 {
+    if v > 0.0 { 0.0 } else { 1.0 }
+}
+
 /// `base`, or `base 2`, `base 3`, … when taken.
 pub fn unique_label(base: &str, taken: impl Fn(&str) -> bool) -> String {
     if !taken(base) {

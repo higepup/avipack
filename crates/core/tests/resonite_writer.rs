@@ -1710,7 +1710,7 @@ fn a_slash_menu_puts_a_shape_key_toggle_at_the_top() {
 }
 
 /// A cycler (task 078): the option index with its button, the label following the option, and one multiplexer per
-/// field with the value of each option, unset keys at their default value. Smile's own toggle comes after the
+/// field with the value of each option, unset keys and meshes at the opposite of what the other options set (doc/mapping.md, cyclers). Smile's own toggle comes after the
 /// cycler and is left out (driven twice).
 #[test]
 fn a_cycler_steps_its_fields_through_the_options() {
@@ -1828,7 +1828,8 @@ fn a_cycler_steps_its_fields_through_the_options() {
         .iter()
         .map(|v| num(v.data()))
         .collect();
-    assert_eq!(values, [1.0, 0.5, 0.25]);
+    // over_claw doesn't set Smile, which the others raise: the opposite, 0
+    assert_eq!(values, [1.0, 0.5, 0.0]);
     let hat = tree.slot("Test Avatar/Model/Hat");
     let active = first("ValueMultiplexer<bool>");
     assert_eq!(

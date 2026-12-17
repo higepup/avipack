@@ -294,28 +294,36 @@ impl AvatarConfig {
                         set_key(&mut baked, m, key, slider.default_value, false);
                     }
                 }
-                // the start option's own actions; what it doesn't set stays at its default
+                // the start option as the cycler shows it: its own actions, and the opposite of what the other
+                // options set for what it doesn't set ([`Self::cycler_fields`])
                 ToggleRef::Cycler(t) => {
-                    for a in t.options.get(t.start()).iter().flat_map(|o| &o.actions) {
-                        for m in self.acted_on(a.mesh(), variant) {
-                            match a {
-                                CyclerAction::Mesh { shown: true, .. } => {
-                                    shown.insert(m);
+                    let start = t.start();
+                    for f in self.cycler_fields(t, variant) {
+                        match f {
+                            CyclerField::Mesh { mesh, shown: s } => match s.get(start) {
+                                Some(Some(true)) => {
+                                    shown.insert(mesh);
                                 }
-                                CyclerAction::Mesh { shown: false, .. } => {
-                                    hidden.insert(m);
+                                Some(Some(false)) => {
+                                    hidden.insert(mesh);
                                 }
-                                CyclerAction::ShapeKey { key, value, .. } => {
-                                    set_key(&mut baked, m, key, *value, false);
+                                _ => {}
+                            },
+                            CyclerField::Key { mesh, key, values } => {
+                                if let Some(v) = values.get(start) {
+                                    set_key(&mut baked, mesh, &key, *v, false);
                                 }
-                                CyclerAction::Material { slot, material, .. } => {
-                                    let k = (m, *slot);
-                                    if !driven_slots.contains(&k) {
-                                        baked
-                                            .materials
-                                            .entry(k)
-                                            .or_insert_with(|| material.clone());
-                                    }
+                            }
+                            CyclerField::Material {
+                                mesh,
+                                slot,
+                                materials,
+                            } => {
+                                let k = (mesh, slot);
+                                if let Some(Some(material)) = materials.get(start)
+                                    && !driven_slots.contains(&k)
+                                {
+                                    baked.materials.entry(k).or_insert_with(|| material.clone());
                                 }
                             }
                         }
@@ -356,12 +364,14 @@ impl AvatarConfig {
 /// [`AvatarConfig::acted_on`]).
 #[derive(Debug, Clone, PartialEq)]
 pub enum CyclerField {
-    /// Whether the mesh is shown; `None`: the option doesn't set it, the mesh keeps its start state.
+    /// Whether the mesh is shown. An option that doesn't set it has the opposite of what the others set; `None`
+    /// when they don't agree (the mesh keeps its start state).
     Mesh {
         mesh: String,
         shown: Vec<Option<bool>>,
     },
-    /// The key's value; an option that doesn't set it has the key's default value (task 075).
+    /// The key's value. An option that doesn't set it has the opposite of what the others set (0 where they raise
+    /// it above 0, 1 where they set 0); when they don't agree, the key's default value (task 075).
     Key {
         mesh: String,
         key: String,
@@ -381,6 +391,8 @@ impl AvatarConfig {
     pub fn cycler_fields(&self, t: &Toggle, variant: Option<&Variant>) -> Vec<CyclerField> {
         let n = t.options.len();
         let mut fields: Vec<CyclerField> = Vec::new();
+        // per field, which options set it (needed for shape keys, whose values have no "unset")
+        let mut key_set: Vec<Vec<bool>> = Vec::new();
         for (i, o) in t.options.iter().enumerate() {
             for a in &o.actions {
                 for m in self.acted_on(a.mesh(), variant) {
@@ -415,6 +427,7 @@ impl AvatarConfig {
                                     materials: vec![None; n],
                                 },
                             });
+                            key_set.push(vec![false; n]);
                             fields.len() - 1
                         }
                     };
@@ -433,7 +446,37 @@ impl AvatarConfig {
                         }
                         _ => {}
                     }
+                    key_set[at][i] = true;
                 }
+            }
+        }
+        // what an option doesn't set is the opposite of what the others set (decided 2026-12-17)
+        for (at, f) in fields.iter_mut().enumerate() {
+            match f {
+                CyclerField::Mesh { shown, .. } => {
+                    let set: BTreeSet<bool> = shown.iter().flatten().copied().collect();
+                    if let [only] = set.into_iter().collect::<Vec<_>>()[..] {
+                        for s in shown.iter_mut().filter(|s| s.is_none()) {
+                            *s = Some(!only);
+                        }
+                    }
+                }
+                CyclerField::Key { values, .. } => {
+                    let is_set = |i: usize| key_set[at][i];
+                    let mut raised = (0..n).filter(|&i| is_set(i)).map(|i| values[i] > 0.0);
+                    let Some(first) = raised.next() else {
+                        continue;
+                    };
+                    if raised.all(|r| r == first) {
+                        let opposite = if first { 0.0 } else { 1.0 };
+                        for (i, v) in values.iter_mut().enumerate() {
+                            if !is_set(i) {
+                                *v = opposite;
+                            }
+                        }
+                    }
+                }
+                CyclerField::Material { .. } => {}
             }
         }
         fields

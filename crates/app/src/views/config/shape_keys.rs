@@ -714,8 +714,13 @@ impl State {
                         {
                             c.label(ui, "config-off-on-values");
                             ui.horizontal(|ui| {
-                                widgets::unit_slider(ui, off_value, c.tr("config-off"));
-                                widgets::unit_slider(ui, on_value, c.tr("config-on"));
+                                widgets::off_on_sliders(
+                                    ui,
+                                    off_value,
+                                    on_value,
+                                    c.tr("config-off"),
+                                    c.tr("config-on"),
+                                );
                             });
                             ui.end_row();
                         }

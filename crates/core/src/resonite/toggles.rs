@@ -1035,7 +1035,7 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                                 continue;
                             };
                             let active = tree.fields(m.slot).active.clone();
-                            // an option that doesn't set it: the mesh's start state
+                            // left unset (the options don't agree, `CyclerField`): the mesh's start state
                             let own = tree.active(m.slot);
                             let values: Vec<bool> =
                                 shown.iter().map(|s| s.unwrap_or(own)).collect();

@@ -435,15 +435,16 @@ fn a_cycler_drives_each_field_once_with_a_value_per_option() {
     assert_eq!(
         fields,
         [
-            // over_claw doesn't set Claw: its default value
+            // over_claw doesn't set Claw, which the others raise: the opposite, 0
             CyclerField::Key {
                 mesh: "Body".into(),
                 key: "Claw".into(),
-                values: vec![1.0, 0.2, 0.5],
+                values: vec![1.0, 0.2, 0.0],
             },
+            // only claw_off hides Claws: the others show it
             CyclerField::Mesh {
                 mesh: "Claws".into(),
-                shown: vec![None, Some(false), None],
+                shown: vec![Some(true), Some(false), Some(true)],
             },
             CyclerField::Material {
                 mesh: "Body".into(),
@@ -469,6 +470,70 @@ fn a_cycler_drives_each_field_once_with_a_value_per_option() {
     ));
 }
 
+/// What an option doesn't set is the opposite of what the others set (decided 2026-12-17): shown meshes are hidden,
+/// a key the others set to 0 is at 1. When the others don't agree, the mesh keeps its start state and the key its
+/// default value.
+#[test]
+fn a_cycler_option_takes_the_opposite_of_what_the_others_set() {
+    use crate::config::{CyclerAction, CyclerOption};
+    let shows = |name: &str, mesh: &str| CyclerOption {
+        name: name.into(),
+        actions: vec![CyclerAction::Mesh {
+            mesh: mesh.into(),
+            shown: true,
+        }],
+    };
+    let mut c = cycler(0);
+    let hair = &mut c.toggles[0];
+    hair.options = vec![shows("cap", "Cap"), shows("long", "Long")];
+    hair.options[1].actions.push(CyclerAction::ShapeKey {
+        mesh: "Body".into(),
+        key: "Claw".into(),
+        value: 0.0,
+    });
+    let fields = c.cycler_fields(&c.toggles[0], None);
+    assert_eq!(
+        fields,
+        [
+            CyclerField::Mesh {
+                mesh: "Cap".into(),
+                shown: vec![Some(true), Some(false)],
+            },
+            CyclerField::Mesh {
+                mesh: "Long".into(),
+                shown: vec![Some(false), Some(true)],
+            },
+            CyclerField::Key {
+                mesh: "Body".into(),
+                key: "Claw".into(),
+                values: vec![1.0, 0.0],
+            },
+        ]
+    );
+    // the options disagree: an option that sets neither keeps the start state / default value
+    let hair = &mut c.toggles[0];
+    hair.options[0].actions.push(CyclerAction::Mesh {
+        mesh: "Long".into(),
+        shown: false,
+    });
+    hair.options[0].actions.push(CyclerAction::ShapeKey {
+        mesh: "Body".into(),
+        key: "Claw".into(),
+        value: 1.0,
+    });
+    hair.options.push(shows("none", "Hat"));
+    let fields = c.cycler_fields(&c.toggles[0], None);
+    assert!(fields.contains(&CyclerField::Mesh {
+        mesh: "Long".into(),
+        shown: vec![Some(false), Some(true), None],
+    }));
+    assert!(fields.contains(&CyclerField::Key {
+        mesh: "Body".into(),
+        key: "Claw".into(),
+        values: vec![1.0, 0.0, 0.5],
+    }));
+}
+
 #[test]
 fn a_left_out_cycler_bakes_its_start_option() {
     let mut c = cycler(1);
@@ -480,11 +545,11 @@ fn a_left_out_cycler_bakes_its_start_option() {
     // built for Unity: nothing baked there
     let baked = c.baked(Platform::Unity, None);
     assert!(baked.shape_keys.is_empty() && baked.removed.is_empty());
-    // starting with over_claw: the swap, and Claw at its default value
+    // starting with over_claw: the swap, and Claw at the opposite of what the others set
     let mut c = cycler(2);
     c.toggles[0].resonite = false;
     let baked = c.baked(Platform::Resonite, None);
-    assert_eq!(baked.shape_keys[&("Body".into(), "Claw".into())], 0.5);
+    assert_eq!(baked.shape_keys[&("Body".into(), "Claw".into())], 0.0);
     assert_eq!(baked.materials[&("Body".into(), 0)], "Glove");
     // a start option past the end is the first
     let mut c = cycler(7);
