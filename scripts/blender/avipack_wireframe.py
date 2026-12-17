@@ -9,7 +9,9 @@ its surface (version 2, task 051): vertex and triangle counts (u32 each), per ve
 Blender axes. Version 3 (task 062) then gives each material its meshes: part count (u32), per part the object's
 name (u32 byte length, UTF-8), where its edges and its surface triangles end (u32 each, after the thinning), so the
 meshes page can show one mesh alone. The surface has one vertex per face corner used (so UV seams stay apart); a material with more than
-MAX_TRIANGLES triangles keeps that many, evenly spread. A mesh without a UV map gets UV 0, 0.
+MAX_TRIANGLES triangles is simplified to about that many with a temporary Decimate modifier (collapse) on its objects,
+so it has no holes; only what is still over then keeps an even spread. Version 4 is version 3 with these simplified
+surfaces (older files had holes and are read again). A mesh without a UV map gets UV 0, 0.
 
 The geometry is each object's evaluated mesh with its modifiers except armatures (a mirrored half shows whole), with
 every armature in its rest position (so bone-parented objects are in place too), in the reference (basis) shape
@@ -22,7 +24,7 @@ import struct
 import bpy
 
 MAGIC = b"AVWF"
-VERSION = 3
+VERSION = 4
 MAX_EDGES = 30000
 MAX_TRIANGLES = 60000
 
@@ -134,6 +136,46 @@ def _join_surfaces(items, np):
     return (p, u, t), ends
 
 
+def _simplify_surfaces(objects, parts, depsgraph, scale_matrix, np):
+    """Replaces the surface of each material over MAX_TRIANGLES with a simplified one: its objects get a
+    temporary Decimate modifier (collapse, at the ratio the material needs; an object with several such materials
+    takes the smallest) and are evaluated again; only those materials' surfaces are taken from it, the edges and
+    the other materials stay as they were. Returns the modifiers added, for the caller to remove."""
+    over = {name for name, items in parts.items() if sum(len(sf[2]) for _, _, _, sf in items) > MAX_TRIANGLES}
+    if not over:
+        return []
+    ratio = {}
+    for name in over:
+        total = sum(len(sf[2]) for _, _, _, sf in parts[name])
+        # a little under the cap: the collapse doesn't hit its ratio exactly
+        r = MAX_TRIANGLES * 0.95 / total
+        for obj, _, _, _ in parts[name]:
+            ratio[obj] = min(ratio.get(obj, 1.0), r)
+    added = []
+    for o in objects:
+        if o.name not in ratio:
+            continue
+        try:
+            m = o.modifiers.new("avipack_preview_decimate", "DECIMATE")
+        except (RuntimeError, AttributeError):  # e.g. linked from a library: keeps the even spread
+            continue
+        m.decimate_type = "COLLAPSE"
+        m.ratio = ratio[o.name]
+        added.append((o, m))
+    depsgraph.update()
+    for o, _ in added:
+        per_slot = _material_edges(o, depsgraph, scale_matrix, np)
+        for slot, (_, _, surface) in per_slot.items():
+            mat = o.material_slots[slot].material
+            if mat is None or mat.name not in over:
+                continue
+            items = parts[mat.name]
+            for i, (obj, pos, edges, _) in enumerate(items):
+                if obj == o.name:
+                    items[i] = (obj, pos, edges, surface)
+    return added
+
+
 def collect(objects, scale_matrix):
     """{material name: (positions, edges)} over `objects`, in material order of first use."""
     import numpy as np
@@ -152,6 +194,7 @@ def collect(objects, scale_matrix):
     for o in keyed:
         o.show_only_shape_key = True
         o.active_shape_key_index = 0
+    decimates = []
     try:
         depsgraph = bpy.context.evaluated_depsgraph_get()
         depsgraph.update()
@@ -163,7 +206,10 @@ def collect(objects, scale_matrix):
                 if mat is None:
                     continue
                 parts.setdefault(mat.name, []).append((o.name, pos, edges, surface))
+        decimates = _simplify_surfaces(objects, parts, depsgraph, scale_matrix, np)
     finally:
+        for o, m in decimates:
+            o.modifiers.remove(m)
         for m in armature_mods:
             m.show_viewport = True
         for a, position in poses:

@@ -34,11 +34,13 @@ pub const MODULE: crate::tools::Script<'static> = crate::tools::Script {
 /// The file's first bytes.
 pub const MAGIC: &[u8; 4] = b"AVWF";
 /// The format version after the magic. Versions 1 (edges only) and 2 (no meshes) are still read, without what they
-/// lack.
-pub const VERSION: u32 = 3;
+/// lack. Version 4 has the layout of 3; its surfaces over [`MAX_TRIANGLES`] are simplified instead of thinned (no
+/// holes), so a version 3 file is not current and the derive writes it again.
+pub const VERSION: u32 = 4;
 /// The most edges a material keeps (the derive script thins it to this many, evenly spread).
 pub const MAX_EDGES: usize = 30_000;
-/// The most triangles of a material's surface (task 051; the derive script keeps an even spread of that many).
+/// The most triangles of a material's surface (task 051; the derive script simplifies a material over it with
+/// Blender's Decimate, collapse, and keeps an even spread only of what is still over).
 pub const MAX_TRIANGLES: usize = 60_000;
 /// The most edges of the faint whole-model context.
 pub const CONTEXT_EDGES: usize = 20_000;
