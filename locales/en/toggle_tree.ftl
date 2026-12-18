@@ -18,3 +18,6 @@ config-pb-cmd-copy = Copy settings
 config-pb-cmd-paste = Paste settings
 config-pb-cmd-copied-collider = The copied settings are a collider's: they paste onto a collider.
 config-pb-cmd-copied-chain = The copied settings are a chain's: they paste onto a chain.
+# "Add toggle" in a mesh's or shape key's right-click menu (task 095).
+config-cmd-add-toggle = Add toggle
+config-cmd-add-toggle-exists = { $name } has a toggle already: { $toggle }.

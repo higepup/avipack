@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use avipack_core::config::{
-    AvatarConfig, Decimation, ListOrder, MeshClone, Platform, Toggle, ToggleAction, Variant,
+    AvatarConfig, Decimation, ListOrder, MeshClone, Platform, ToggleAction, Variant,
 };
 use eframe::egui::{self, RichText};
 
@@ -27,6 +27,7 @@ use super::{
     Ctx, Side, can_move, error_line, list_row, made_for, move_buttons, seg_choice, split,
     stale_list, unique_name,
 };
+use super::{list_edit, quick_toggle};
 use crate::views::wire_view;
 use crate::widgets::{self, Section, Slider};
 
@@ -111,22 +112,9 @@ pub fn set_starts_hidden(
         if !hidden {
             return;
         }
-        let label = unique_name(mesh, |n| config.toggles.iter().any(|t| t.label == n));
-        config.toggles.push(Toggle {
-            label,
-            menu: String::new(),
-            default_on: true,
-            exclusive_group: String::new(),
-            saved: true,
-            unity: true,
-            resonite: true,
-            actions: vec![ToggleAction::Mesh {
-                mesh: mesh.to_owned(),
-                on: true,
-            }],
-            options: Vec::new(),
-            start_option: 0,
-        });
+        config
+            .toggles
+            .push(super::quick_toggle::new_mesh_toggle(config, mesh));
         toggles.push((config.toggles.len() - 1, true));
     }
     for (i, on) in toggles {
@@ -432,12 +420,21 @@ type DrawPreview<'a> = Box<dyn FnMut(&mut egui::Ui, &AvatarConfig, &str) + 'a>;
 struct MeshTable<'a> {
     shown: Option<&'a str>,
     clicked: Option<String>,
+    /// "Add toggle" picked in a name's right-click menu (task 095): the mesh.
+    add_toggle: Option<String>,
     preview: Option<DrawPreview<'a>>,
 }
 
 impl MeshTable<'_> {
-    /// A mesh's name: a click shows it in the preview; the shown one is in inverse video.
-    fn name(&mut self, ui: &mut egui::Ui, c: &Ctx, mesh: &str) -> egui::Response {
+    /// A mesh's name: a click shows it in the preview; the shown one is in inverse video. A right-click (or
+    /// Shift+F10) opens its menu: "Add toggle" (task 095).
+    fn name(
+        &mut self,
+        ui: &mut egui::Ui,
+        c: &Ctx,
+        config: &AvatarConfig,
+        mesh: &str,
+    ) -> egui::Response {
         let text = if self.shown == Some(mesh) {
             RichText::new(mesh)
                 .color(c.palette.on_accent)
@@ -449,7 +446,22 @@ impl MeshTable<'_> {
         if r.clicked() {
             self.clicked = Some(mesh.to_owned());
         }
+        let target = quick_toggle::Target::Mesh(mesh.to_owned());
+        let mut add = false;
+        list_edit::row_menu(ui, &r, false, |menu| {
+            add = quick_toggle::menu_row(menu, c, config, &target);
+        });
+        if add {
+            self.add_toggle = Some(mesh.to_owned());
+        }
         r
+    }
+
+    /// Makes the toggle "Add toggle" was picked for this frame.
+    fn add_toggle(&mut self, config: &mut AvatarConfig) {
+        if let Some(mesh) = self.add_toggle.take() {
+            quick_toggle::add(config, &quick_toggle::Target::Mesh(mesh));
+        }
     }
 
     /// The preview under the table, when the page is too narrow for the column.
@@ -581,6 +593,7 @@ impl State {
         let mut table = MeshTable {
             shown,
             clicked: None,
+            add_toggle: None,
             preview: bases.as_ref().map(|bases| {
                 let preview = &mut self.preview;
                 let draw = move |ui: &mut egui::Ui, config: &AvatarConfig, shown: &str| {
@@ -632,6 +645,7 @@ impl State {
             },
         });
         let clicked = table.clicked.take();
+        table.add_toggle(config);
         drop(table);
         if let Some(m) = clicked {
             self.picked = Some(m);
@@ -706,7 +720,7 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
                     for mesh in &model.meshes {
                         let state = base_state(config, &mesh.name);
                         ui.horizontal(|ui| {
-                            let r = table.name(ui, c, &mesh.name);
+                            let r = table.name(ui, c, config, &mesh.name);
                             if mesh.hidden {
                                 r.on_hover_text(c.tr("config-mesh-hidden-hint"));
                             }
@@ -974,7 +988,7 @@ fn variant_ui(
                             }
                             let tris = kept(mesh.triangles, base.ratio());
                             let state = variant_state(config, index, &mesh.name);
-                            table.name(ui, c, &mesh.name);
+                            table.name(ui, c, config, &mesh.name);
                             num(ui, c, tris, true);
                             let name = &mesh.name;
                             match switches(ui, c, state, &VARIANT_ON, &VARIANT_DECIMATED) {
