@@ -915,6 +915,28 @@ still sets its key to `ignored`.
   history: one step per field typed in or pointer drag, started again by a change made elsewhere, not saved)
 - no drag and drop of chains (the move buttons and Alt+↑ / Alt+↓ stay)
 
+### built (task 095): "Add toggle" in a mesh's or shape key's right-click menu
+- **where**: a right-click on a mesh's name in the meshes table of Meshes & variants (the Base and a variant), or on
+  a key's name in Shape keys, opens a menu like the toggles tree's (`list_edit::row_menu`, so also the menu key /
+  Shift+F10 while the name has the focus). Its one row: "Add toggle" (the toggle-with-a-plus icon). No other mesh
+  or key row had a right-click menu; the menu is there for more rows later
+- **what it makes** (`views/config/quick_toggle.rs`): a toggle that is already set up, in the top menu (`menu`
+  empty, also for a key that has a Blender section: picking the purpose Toggle still uses the section), saved,
+  built for both platforms
+    - a mesh: one action showing the mesh while on; labelled after the mesh as a "Show / hide mesh" pick names a
+      toggle (task 047), numbered when taken (`Hair 2`). It starts as the mesh does now: on while shown at start,
+      off while other toggles hide it; a variant that starts the mesh otherwise gets that as its own start state.
+      Hidden (task 082) makes the same toggle for a mesh no toggle acts on (`quick_toggle::new_mesh_toggle`)
+    - a shape key: one action moving the key, as picking the purpose Toggle makes it (`key_toggles::new_toggle`):
+      labelled after the key without its last on / off / toggle word (`Jacket_off` -> `Jacket`), its values from
+      the name (`Jacket_off`: 1 while off, 0 while on). It starts in the state whose value is nearer the key's
+      default value (task 075), so the avatar loads as now. The key gets the purpose Toggle; whatever it had
+      (slider, viseme, ...) is replaced, as picking Toggle in its dropdown does
+- **not twice**: while a toggle exists that does nothing but switch that mesh (one mesh action, not a cycler) or move
+  that key, the row is greyed and says which toggle on hover. A toggle that does more (an outfit hiding several
+  meshes) doesn't count: a toggle of the mesh's own is still added
+- the toggle is an ordinary one: the Toggles page edits, moves and deletes it like any other
+
 ### built (task 070): the menu colour's formats
 - the colour row of the top menu and of a submenu: swatch (picker), the text field, ✕, a `[ HEX | RGB | HSV ]`
   switch, ⓘ. The field shows the stored colour in the chosen format and reads what is typed in it; the placeholder

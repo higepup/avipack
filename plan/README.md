@@ -102,6 +102,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 092 | [avatar standard and custom spaces: check the variables in Resonite](092-standard-live-check.md) | testing | 088, 089, 029, 094 |
 | 093 | [avatar standard: fixed names, a slot per box](093-standard-fixed-names-placement.md) | resonite | 088, 089 |
 | 094 | [avatar standard: set variables up in the Target column, place custom slots in a preview](094-standard-target-setup.md) | resonite | 093 |
+| 095 | [meshes and shape keys: "Add toggle" in the right-click menu](095-add-toggle-from-menu.md) | ui | 058, 069, 077, 082 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

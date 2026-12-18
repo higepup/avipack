@@ -19,6 +19,7 @@ use eframe::egui::{self, RichText, Sense};
 
 use super::labels::{EYELIDS, VISEMES};
 use super::{Ctx, left_out, made_for, seg_choice, stale_list};
+use super::{list_edit, quick_toggle};
 use crate::widgets::{self, Dropdown, MenuEntry, Section};
 
 /// The purpose without its settings, for the dropdown.
@@ -306,7 +307,13 @@ impl State {
             .map(|(_, _, k)| k.clone());
         let selected = self.selected.as_ref() == Some(&(mesh.to_owned(), key.to_owned()));
 
-        // Key name: click to show its settings under the table.
+        // Key name: click to show its settings under the table; right-click (or Shift+F10) for its menu: "Add
+        // toggle" (task 095).
+        let mut add_toggle = false;
+        let target = quick_toggle::Target::ShapeKey {
+            mesh: mesh.to_owned(),
+            key: key.to_owned(),
+        };
         ui.horizontal(|ui| {
             let mut text = RichText::new(key);
             if twice.is_some() {
@@ -321,6 +328,9 @@ impl State {
             if r.clicked() {
                 self.selected = Some((mesh.to_owned(), key.to_owned()));
             }
+            list_edit::row_menu(ui, &r, false, |menu| {
+                add_toggle = quick_toggle::menu_row(menu, c, config, &target);
+            });
             if let Some(other) = &twice {
                 widgets::tip(
                     ui,
@@ -566,6 +576,16 @@ impl State {
         // an ordinary toggle on the key, like any other (unless a toggle moves the key already)
         if made_toggle {
             config.make_key_toggle(mesh, key, section);
+        }
+        if add_toggle && quick_toggle::add(config, &target).is_some() && at.is_none() {
+            // the key's entry may be new
+            if let Some(i) = config
+                .shape_keys
+                .iter()
+                .position(|k| k.mesh == mesh && k.key == key)
+            {
+                index.insert((mesh.to_owned(), key.to_owned()), i);
+            }
         }
     }
 
