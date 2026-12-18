@@ -428,6 +428,19 @@ button's `Color` (`Built::menu_color`). Without the avatar setup (no humanoid) t
   `standard.rs` (statuses, names, type colours), `tests/resonite_writer.rs`
   (`switched_and_value_variables_are_written`, `unset_values_write_nothing`), `tests/resonite_avatar.rs`
   (`the_standard_points_at_the_avatar_setup`; `every_reference_resolves` with every variable on)
+- **proposals set up** (task 094): the proposals that need only a slot or a colour are written once set, like the
+  standard's value variables, in their own context `Proposals` (its switch and "Add to" as the others):
+  `Booper` and `MenuToggles` (`Slot`; a slot of the avatar, or a new slot: an empty slot under a `SlotRef` at its
+  position and rotation, named as typed (cleaned) or after the variable; the variable on it, as a custom space's
+  new slot) and `Color.Primary` / `.Secondary` / `.Tertiary` (`DynamicValueVariable<colorX>` on the root, sRGB, alpha
+  1). Unset they need a value ("not written"); a slot that is not in the package or a colour that is not
+  `#rrggbb` is not written, with the reason. Still **not supported**, with the reason on the page (`Proposal::never`):
+  `IsBooped` (the booper's button, a component the app doesn't make), the fonts (assets the app doesn't read), the
+  user expansion (`User.UserId`, `User.Username`: components that fill them on equip), the material name list (a
+  list the app doesn't make), the renderer spatial variables (per-area overrides). Tests:
+  `standard.rs` (`proposals_with_a_slot_or_a_colour_are_written_once_set`), `tests/resonite_writer.rs`
+  (`proposals_with_a_slot_or_a_colour_are_written`, `unset_values_write_nothing`); `every_reference_resolves` sets
+  them too
 - **not checked in Resonite yet** (Resonite was not installed where task 088 ran): task 092
 
 ## custom spaces (task 089, built)

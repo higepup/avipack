@@ -1,9 +1,7 @@
 //! Custom spaces on the Avatar Standards page (task 089; doc/ui.md, custom spaces; doc/resonite_avatar.md, custom
 //! spaces beside the standard): the user's own dynamic variable spaces and their variables, after the proposals.
 
-use avipack_core::config::{
-    AvatarConfig, CustomSpace, CustomValue, CustomVariable, SlotRef, parse_rgb,
-};
+use avipack_core::config::{AvatarConfig, CustomSpace, CustomValue, CustomVariable, SlotRef};
 use avipack_core::resonite::custom::{self, Problem};
 use avipack_core::resonite::standard::{self, Found};
 use eframe::egui::{self, RichText};
@@ -11,6 +9,13 @@ use eframe::egui::{self, RichText};
 use super::Ctx;
 use super::resonite::type_color;
 use crate::widgets::{self, Dropdown, MenuEntry, Section, Slider};
+
+/// A variable's row asks for this after drawing.
+#[derive(Default)]
+struct RowOut {
+    remove: bool,
+    place: bool,
+}
 
 /// What a variable can hold: the choice in the "Type" dropdown, shown by its Resonite type in the type's colour.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -177,8 +182,14 @@ fn hidden_label(ui: &mut egui::Ui, name: &str) -> egui::Id {
     r.id
 }
 
-/// The custom spaces: add, rename and remove spaces and their variables.
-pub(super) fn section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, found: &Found) {
+/// The custom spaces: add, rename and remove spaces and their variables. Returns the `(space, variable)` whose new
+/// slot's "Place in preview" was clicked (task 094).
+pub(super) fn section(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    config: &mut AvatarConfig,
+    found: &Found,
+) -> Option<(usize, usize)> {
     let checks = custom::check(&config.resonite.custom_spaces, found);
     let spaces = &mut config.resonite.custom_spaces;
     let mut add = false;
@@ -199,9 +210,11 @@ pub(super) fn section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, fou
         });
     }
     let mut remove = None;
+    let mut place = None;
     for (i, (space, check)) in spaces.iter_mut().zip(&checks).enumerate() {
         c.gap(ui);
         ui.push_id(("custom-space", i), |ui| {
+            let mut placed = None;
             let title = c.tr_args("custom-space-title", &[("name", check.name.clone())]);
             let r = Section::new(title)
                 .delete(c.tr("custom-space-remove"))
@@ -209,25 +222,30 @@ pub(super) fn section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, fou
                     RichText::new(c.tr_count("standard-variables", space.variables.len()))
                         .color(c.palette.muted),
                 )
-                .show(ui, |ui| space_body(ui, c, space, check, found));
+                .show(ui, |ui| placed = space_body(ui, c, space, check, found));
             if r.delete_clicked {
                 remove = Some(i);
+            }
+            if let Some(v) = placed {
+                place = Some((i, v));
             }
         });
     }
     if let Some(i) = remove {
         spaces.remove(i);
+        return None;
     }
+    place
 }
 
-/// A space's name, its problem and its variables.
+/// A space's name, its problem and its variables; the variable whose "Place in preview" was clicked.
 fn space_body(
     ui: &mut egui::Ui,
     c: &Ctx,
     space: &mut CustomSpace,
     check: &custom::SpaceCheck,
     found: &Found,
-) {
+) -> Option<usize> {
     ui.horizontal(|ui| {
         c.label(ui, "custom-space-name");
         let l = hidden_label(ui, &c.tr("custom-space-name"));
@@ -244,6 +262,7 @@ fn space_body(
         }
     });
     let mut remove = None;
+    let mut place = None;
     if !space.variables.is_empty() {
         egui::Grid::new("custom-variables")
             .spacing(c.metrics.grid_spacing)
@@ -266,8 +285,12 @@ fn space_body(
                 ui.end_row();
                 for (i, (v, vc)) in space.variables.iter_mut().zip(&check.variables).enumerate() {
                     ui.push_id(("custom-variable", i), |ui| {
-                        if variable_row(ui, c, &check.name, v, vc, found) {
+                        let out = variable_row(ui, c, &check.name, v, vc, found);
+                        if out.remove {
                             remove = Some(i);
+                        }
+                        if out.place {
+                            place = Some(i);
                         }
                     });
                     ui.end_row();
@@ -276,6 +299,7 @@ fn space_body(
     }
     if let Some(i) = remove {
         space.variables.remove(i);
+        place = None;
     }
     if widgets::button(ui, c.tr("custom-variable-add")).clicked() {
         let name = unique("Variable", |n| space.variables.iter().any(|v| v.name == n));
@@ -286,9 +310,11 @@ fn space_body(
             },
         });
     }
+    place
 }
 
-/// One variable's cells (each a cell of its own: status mark, name, type, value and Remove); whether Remove was clicked.
+/// One variable's cells (each a cell of its own: status mark, name, type, value and Remove); whether Remove or
+/// "Place in preview" was clicked.
 fn variable_row(
     ui: &mut egui::Ui,
     c: &Ctx,
@@ -296,7 +322,7 @@ fn variable_row(
     v: &mut CustomVariable,
     vc: &custom::VariableCheck,
     found: &Found,
-) -> bool {
+) -> RowOut {
     // its status as a mark, the reason on hover (task 093: no status column)
     let (text, color, label, hover) = match vc.problem {
         None => {
@@ -344,12 +370,18 @@ fn variable_row(
         v.value = fresh(h, found);
     }
     // the value or what it points at
-    ui.vertical(|ui| value_editor(ui, c, &mut v.value, found));
-    widgets::button(ui, c.tr("custom-variable-remove")).clicked()
+    let place = ui
+        .vertical(|ui| value_editor(ui, c, &mut v.value, found))
+        .inner;
+    RowOut {
+        remove: widgets::button(ui, c.tr("custom-variable-remove")).clicked(),
+        place,
+    }
 }
 
-/// The field for what a variable holds.
-fn value_editor(ui: &mut egui::Ui, c: &Ctx, value: &mut CustomValue, found: &Found) {
+/// The field for what a variable holds; whether a new slot's "Place in preview" was clicked.
+fn value_editor(ui: &mut egui::Ui, c: &Ctx, value: &mut CustomValue, found: &Found) -> bool {
+    let mut place = false;
     let slot_picker = |ui: &mut egui::Ui, id: &str, r: &mut SlotRef| {
         let shown = slot_text(c, r);
         Dropdown::new(id, shown)
@@ -379,35 +411,8 @@ fn value_editor(ui: &mut egui::Ui, c: &Ctx, value: &mut CustomValue, found: &Fou
                 c.muted(ui, c.tr("custom-new-slot-under"));
                 slot_picker(ui, "parent", parent);
             });
-            ui.horizontal(|ui| {
-                for (i, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
-                    // centimetres in the field, metres in the config
-                    let mut cm = position[i] * 100.0;
-                    let r = ui.push_id(("position", i), |ui| {
-                        Slider::new(&mut cm, -50.0..=50.0)
-                            .clamp(-1000.0..=1000.0)
-                            .label(c.tr_args("custom-position", &[("axis", axis.to_owned())]))
-                            .decimals(1)
-                            .width(110.0)
-                            .show(ui)
-                    });
-                    if r.inner.changed() {
-                        position[i] = cm / 100.0;
-                    }
-                }
-            });
-            ui.horizontal(|ui| {
-                for (i, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
-                    ui.push_id(("rotation", i), |ui| {
-                        Slider::new(&mut rotation[i], -180.0..=180.0)
-                            .clamp(-360.0..=360.0)
-                            .label(c.tr_args("custom-rotation", &[("axis", axis.to_owned())]))
-                            .decimals(0)
-                            .width(110.0)
-                            .show(ui)
-                    });
-                }
-            });
+            super::slot_preview::position_fields(ui, c, position, rotation);
+            place = widgets::button(ui, c.tr("slot-place-open")).clicked();
         }
         CustomValue::Bool { value } => {
             widgets::checkbox(ui, value, c.tr("custom-value-on"));
@@ -437,15 +442,7 @@ fn value_editor(ui: &mut egui::Ui, c: &Ctx, value: &mut CustomValue, found: &Fou
             widgets::text_field(ui, value, "", 200.0, false).labelled_by(l);
         }
         CustomValue::Color { value } => {
-            let l = hidden_label(ui, &c.tr("custom-value"));
-            widgets::text_field(
-                ui,
-                value,
-                &c.tr("color-placeholder-hex"),
-                120.0,
-                parse_rgb(value).is_none(),
-            )
-            .labelled_by(l);
+            super::colour::hex_field(ui, c, value, &c.tr("custom-value"));
         }
         CustomValue::Renderer { mesh } => names(ui, "mesh", mesh, found.meshes.clone()),
         CustomValue::Material { material } => {
@@ -453,4 +450,5 @@ fn value_editor(ui: &mut egui::Ui, c: &Ctx, value: &mut CustomValue, found: &Fou
             names(ui, "material", material, list);
         }
     }
+    place
 }

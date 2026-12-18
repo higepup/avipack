@@ -21,6 +21,9 @@ mod physbone_preview;
 mod physbones;
 mod resonite;
 mod shape_keys;
+mod slot_preview;
+#[cfg(test)]
+pub(crate) use slot_preview::Handle;
 pub(super) mod texture_menu;
 mod texture_sizes;
 pub(super) mod textures;
@@ -64,6 +67,11 @@ impl ConfigView {
         self.variants.preview_kept_triangles()
     }
 
+    /// The new slot placement's handles as last drawn (task 094), when its window is open.
+    pub fn placement_handles(&self) -> Vec<(slot_preview::Handle, egui::Pos2)> {
+        self.resonite.placement_handles()
+    }
+
     /// The PhysBones preview's lines: bones, highlighted, colliders (task 081).
     pub fn physbone_preview_edges(&self) -> [usize; 3] {
         self.physbones.preview_edges()
@@ -88,7 +96,8 @@ pub(super) struct Ctx<'a> {
     pub revision: u64,
     /// The project's display name.
     pub project_name: String,
-    /// The previews' wireframes (task 049, task 062, task 081); only read for the Textures, Meshes & variants and PhysBones parts, none
+    /// The previews' wireframes (task 049, task 062, task 081); only read for the Textures, Meshes & variants,
+    /// PhysBones and Avatar Standards (task 094: a new slot's placement) parts, none
     /// while the cache has none. Without the meshes that are Off (doc/ui.md, previews leave Off meshes out).
     pub wireframe: Option<Arc<ModelWireframe>>,
     /// The same with every mesh, Off ones included: the mesh preview shows a picked Off mesh on its own.
@@ -268,7 +277,10 @@ impl View for ConfigView {
         // The previews' wireframes, read only where they are shown; the meshes that are Off left out.
         let (wireframe, all_meshes) = if matches!(
             state.setup_tab,
-            SetupTab::Textures | SetupTab::Variants | SetupTab::PhysBones
+            SetupTab::Textures
+                | SetupTab::Variants
+                | SetupTab::PhysBones
+                | SetupTab::Resonite(crate::state::ResonitePage::Standards)
         ) {
             (state.shown_wireframe(), state.model_wireframe())
         } else {

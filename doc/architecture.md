@@ -114,7 +114,10 @@ The UI is split so the layout and the look can be redone later without touching 
   what the lists edited like a file tree share (Toggles, PhysBones; task 077): the edit keys (`read_keys`), the undo
   `History` of a part and a row's right-click menu (`row_menu`, also the menu key / Shift+F10); each part keeps its
   own commands. `colour` reads and
-  writes the menu colour as HEX, RGB or HSV (task 070). `material_preview` is the Textures part's 3D wireframe
+  writes the menu colour as HEX, RGB or HSV (task 070), and has the `#rrggbb` field with a colour picker
+  (`hex_field`, task 094). `slot_preview` is the placement window of a new slot (task 094): the whole avatar in
+  `wire_view` with the slot's move / rotate handles as a `wire_view::Overlay` (it gets the pointer before the view
+  turns, and draws over the model). `material_preview` is the Textures part's 3D wireframe
   view (task 049): the data and the camera math are `avipack_core::model::wireframe`, read through
   `AppState::model_wireframe` (once per revision, only while Textures is shown) into `Ctx::wireframe`; the view
   builds one egui mesh of thin quads and keeps it while nothing changes. `views/wire_view.rs` is the view shared with
@@ -133,6 +136,17 @@ The UI is split so the layout and the look can be redone later without touching 
 - `ui_tests.rs`: the whole window driven through `egui_kittest` (clicks, typing, dropped files). The test
   deriver (`StubDeriver`) returns a small sample model (`derive::sample_derived`) for the config editors. With
   `AVIPACK_UI_SNAPSHOTS=<folder>` it also writes PNG renders of each step (needs a wgpu adapter).
+
+## the gizmo (task 094)
+Decided: the move / rotate handles of a new slot are drawn by the app on the preview's painter
+(`views/config/slot_preview.rs`), not taken from a gizmo crate such as `transform-gizmo-egui`. The previews have
+their own orthographic camera (`model::wireframe::View`) and no GPU callback; a crate would need its view and
+projection matrices built from it, brings its own look (filled 3D arrows and planes) and handles the app doesn't
+need (scale, planes, screen space), and its rotation works on a quaternion, while the user edits Euler angles. Drawn
+by the app the handles match the TUI look (thin lines, square tips, the palette's colours), each ring changes exactly
+one Euler angle (a gimbal: Y about the parent's Y, X about the Y-turned X, Z about the slot's Z), and the pick and
+drag math is a few functions with unit tests. `wire_view::Overlay` is the hook: `input` gets the view's response
+first and holds the drag while a handle has it, `paint` draws after the model.
 
 ## checks
 `cargo build`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --all --check`.

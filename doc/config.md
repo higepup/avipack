@@ -121,6 +121,11 @@ Choices made where the docs left things open (change freely, the schema follows 
     `menu.top.color` (shared with the toggles tree's menu). `off`, `on` and `names` are keyed by `Entry::id`: the
     default name, `Menu#colorX` / `Menu#Sprite` for the menu's colour and icon. Every new field is left out of the
     JSON while empty / default; older files load unchanged
+  - task 094 (resonite_avatar.md, the standard page: proposals set up): the context `proposals` (on by default);
+    `slots` (`Booper` / `MenuToggles` -> a `SlotTarget`, tagged by `type`: `slot` (`slot`: a `SlotRef`) or `newSlot`
+    (`name`, empty: the variable's; `parent` a `SlotRef`; `position` metres; `rotation` Euler degrees, as a custom
+    space's new slot)) and `colors` (`Color.Primary` / `.Secondary` / `.Tertiary` -> `#rrggbb`). Unset (not in the
+    map, or an empty colour) is not written; both are left out of the JSON while empty
 - Resonite custom spaces (task 089, resonite_avatar.md, custom spaces): `resonite.customSpaces`, a list of
   `CustomSpace` (`name`, `variables`), none by default and left out of the JSON while empty. A `CustomVariable` has
   a `name` and a `value` (`CustomValue`, tagged by `type`): `slot` (`slot`: a `SlotRef`), `newSlot` (`parent`,

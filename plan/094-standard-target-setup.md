@@ -1,5 +1,5 @@
 # 094 avatar standard: set variables up in the Target column, place custom slots in a preview
-status: todo
+status: done
 depends: 093
 
 ## goal

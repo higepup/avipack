@@ -183,6 +183,13 @@
           "type": "boolean",
           "default": true
         },
+        "colors": {
+          "description": "Colour variables of the proposals (`Color.Primary`, `Color.Secondary`, `Color.Tertiary`) -> `#rrggbb`;\nunset or empty = not written.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "enabled": {
           "description": "The whole standard: off, no space and no variables.",
           "type": "boolean",
@@ -221,6 +228,11 @@
             "$ref": "#/$defs/Placement"
           }
         },
+        "proposals": {
+          "description": "The proposals that can be written once set (task 094): `Booper`, `MenuToggles`, `Color.*`.",
+          "type": "boolean",
+          "default": true
+        },
         "proxies": {
           "description": "`Proxy.<node>` per proxy of the avatar setup.",
           "type": "boolean",
@@ -230,6 +242,13 @@
           "description": "`Renderer.<mesh>` per mesh, `Renderer.<mesh>.Enabled`, `Renderers` and `Visible`.",
           "type": "boolean",
           "default": true
+        },
+        "slots": {
+          "description": "Slot variables of the proposals (`Booper`, `MenuToggles`) -> the slot they point at; unset = not written.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/SlotTarget"
+          }
         },
         "user": {
           "description": "Filled when the avatar is worn: `User`, `HasUser`, `Voice`, `EyeData`, `MouthData` (each off until switched\non, `on`).",
@@ -1563,6 +1582,79 @@
           "required": [
             "type",
             "bone"
+          ]
+        }
+      ]
+    },
+    "SlotTarget": {
+      "description": "A slot a standard variable points at (task 094: `Booper`, `MenuToggles`): a slot of the avatar, or a new slot.",
+      "oneOf": [
+        {
+          "description": "A slot of the avatar.",
+          "type": "object",
+          "properties": {
+            "slot": {
+              "$ref": "#/$defs/SlotRef"
+            },
+            "type": {
+              "type": "string",
+              "const": "slot"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slot"
+          ]
+        },
+        {
+          "description": "A new empty slot under `parent`, at a position (metres) and rotation (degrees, Euler X Y Z) in the parent's\nspace; named `name` (empty: the variable's name).",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "default": ""
+            },
+            "parent": {
+              "$ref": "#/$defs/SlotRef"
+            },
+            "position": {
+              "type": "array",
+              "default": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "items": {
+                "type": "number",
+                "format": "float"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "rotation": {
+              "type": "array",
+              "default": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "items": {
+                "type": "number",
+                "format": "float"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "type": {
+              "type": "string",
+              "const": "newSlot"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "parent"
           ]
         }
       ]

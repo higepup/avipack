@@ -82,6 +82,15 @@ pub struct Scene<'a> {
     pub hint: &'a str,
 }
 
+/// Something drawn over a view that can take the pointer (task 094: the move / rotate handles of a new slot).
+pub trait Overlay {
+    /// Called before the view turns, with the view's response; returns whether it holds the pointer now (a drag
+    /// on a handle), so the drag doesn't turn the view.
+    fn input(&mut self, ui: &egui::Ui, r: &egui::Response, view: &View, rect: Rect) -> bool;
+    /// Draws it over the model.
+    fn paint(&mut self, painter: &egui::Painter, view: &View, rect: Rect);
+}
+
 /// The view's state: the subject's camera and the mesh built for it.
 #[derive(Default)]
 pub struct WireView {
@@ -129,6 +138,21 @@ impl WireView {
         scene: &Scene<'_>,
         describe: impl FnOnce(&View) -> String,
     ) -> egui::Response {
+        self.show_with(ui, p, m, size, scene, describe, None)
+    }
+
+    /// [`Self::show`] with an [`Overlay`] over the model, which gets the pointer first.
+    #[allow(clippy::too_many_arguments)]
+    pub fn show_with(
+        &mut self,
+        ui: &mut egui::Ui,
+        p: &Palette,
+        m: &Metrics,
+        size: Vec2,
+        scene: &Scene<'_>,
+        describe: impl FnOnce(&View) -> String,
+        mut overlay: Option<&mut dyn Overlay>,
+    ) -> egui::Response {
         if self.view.as_ref().is_none_or(|(s, _)| s != scene.subject) {
             self.view = Some((scene.subject.to_owned(), View::framed(scene.frame)));
         }
@@ -136,7 +160,10 @@ impl WireView {
         let label = scene.label.to_owned();
         response.widget_info(|| WidgetInfo::labeled(egui::accesskit::Role::Canvas, true, &label));
         let view = &mut self.view.as_mut().expect("set above").1;
-        interact(ui, &response, view, rect, scene.frame);
+        let held = overlay
+            .as_deref_mut()
+            .is_some_and(|o| o.input(ui, &response, view, rect));
+        interact(ui, &response, view, rect, scene.frame, held);
         let value = describe(view);
         let hint = scene.hint.to_owned();
         ui.ctx().accesskit_node_builder(response.id, |b| {
@@ -175,6 +202,10 @@ impl WireView {
         painter.add(Shape::Mesh(cached.mesh.clone()));
         for surface in &cached.surfaces {
             painter.add(Shape::Mesh(surface.clone()));
+        }
+        if let Some(o) = overlay {
+            let view = self.view.as_ref().expect("set above").1;
+            o.paint(&painter, &view, rect);
         }
         if response.has_focus() {
             ui.painter().rect_stroke(
@@ -457,12 +488,22 @@ pub fn textures_note<'a>(
     }
 }
 
-/// Turns, moves and zooms `view` from the pointer and the keyboard.
-fn interact(ui: &egui::Ui, r: &egui::Response, view: &mut View, rect: Rect, bounds: Bounds) {
+/// Turns, moves and zooms `view` from the pointer and the keyboard; `held`: an overlay has the drag.
+fn interact(
+    ui: &egui::Ui,
+    r: &egui::Response,
+    view: &mut View,
+    rect: Rect,
+    bounds: Bounds,
+    held: bool,
+) {
     let size = [rect.width(), rect.height()];
     let shift = ui.input(|i| i.modifiers.shift);
     let delta = r.drag_delta();
-    if r.dragged_by(PointerButton::Middle) || (r.dragged_by(PointerButton::Primary) && shift) {
+    if held {
+        // an overlay's handle has the drag: the view stays
+    } else if r.dragged_by(PointerButton::Middle) || (r.dragged_by(PointerButton::Primary) && shift)
+    {
         view.pan_by(delta.x, delta.y, size);
     } else if r.dragged_by(PointerButton::Primary) {
         view.orbit(delta.x, delta.y);

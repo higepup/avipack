@@ -99,7 +99,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 089 | [custom variable spaces: the user's own spaces and variables](089-custom-variable-spaces.md) | resonite | 087, 091 |
 | 090 | [extensions page: read the variables a system uses](090-extensions-read-system.md) | resonite | 089 |
 | 091 | [Resonite's pages as setup list entries, no tab row](091-resonite-pages-in-setup-list.md) | ui | 087 |
-| 092 | [avatar standard and custom spaces: check the variables in Resonite](092-standard-live-check.md) | testing | 088, 089, 029 |
+| 092 | [avatar standard and custom spaces: check the variables in Resonite](092-standard-live-check.md) | testing | 088, 089, 029, 094 |
 | 093 | [avatar standard: fixed names, a slot per box](093-standard-fixed-names-placement.md) | resonite | 088, 089 |
 | 094 | [avatar standard: set variables up in the Target column, place custom slots in a preview](094-standard-target-setup.md) | resonite | 093 |
 

@@ -1439,6 +1439,30 @@ pub enum Placement {
     NewSlot { name: String },
 }
 
+/// A slot a standard variable points at (task 094: `Booper`, `MenuToggles`): a slot of the avatar, or a new slot.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum SlotTarget {
+    /// A slot of the avatar.
+    Slot { slot: SlotRef },
+    /// A new empty slot under `parent`, at a position (metres) and rotation (degrees, Euler X Y Z) in the parent's
+    /// space; named `name` (empty: the variable's name).
+    NewSlot {
+        #[serde(default)]
+        name: String,
+        parent: SlotRef,
+        #[serde(default)]
+        position: [f32; 3],
+        #[serde(default)]
+        rotation: [f32; 3],
+    },
+}
+
 /// What the package exposes as the Resonite avatar standard's dynamic variables (`Avatar/<name>` in an `Avatar`
 /// space on the root; doc/resonite_avatar.md, avatar standard). Every part can be switched off; all off (or
 /// `enabled` off), the package is as without the standard.
@@ -1472,6 +1496,8 @@ pub struct AvatarStandard {
     pub voice: bool,
     /// `Menu`: the context menu's root and its colour.
     pub menu: bool,
+    /// The proposals that can be written once set (task 094): `Booper`, `MenuToggles`, `Color.*`.
+    pub proposals: bool,
     /// Single variables switched off, by their default name (without `Avatar/`).
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub off: BTreeSet<String>,
@@ -1500,6 +1526,13 @@ pub struct AvatarStandard {
     /// Shape key names written as `Blendshape.<key>` (a `DynamicField<float>` on the key's weight, per mesh with it).
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub blendshape_keys: BTreeSet<String>,
+    /// Slot variables of the proposals (`Booper`, `MenuToggles`) -> the slot they point at; unset = not written.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub slots: BTreeMap<String, SlotTarget>,
+    /// Colour variables of the proposals (`Color.Primary`, `Color.Secondary`, `Color.Tertiary`) -> `#rrggbb`;
+    /// unset or empty = not written.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub colors: BTreeMap<String, String>,
 }
 
 impl AvatarStandard {
@@ -1533,6 +1566,7 @@ impl Default for AvatarStandard {
             colliders: true,
             voice: true,
             menu: true,
+            proposals: true,
             off: BTreeSet::new(),
             on: BTreeSet::new(),
             names: BTreeMap::new(),
@@ -1541,6 +1575,8 @@ impl Default for AvatarStandard {
             base_variant: String::new(),
             away_materials: BTreeMap::new(),
             blendshape_keys: BTreeSet::new(),
+            slots: BTreeMap::new(),
+            colors: BTreeMap::new(),
         }
     }
 }
