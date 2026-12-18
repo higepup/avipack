@@ -113,7 +113,8 @@ The UI is split so the layout and the look can be redone later without touching 
   paste / duplicate and moving a dropped row (task 069); the Toggles part keeps its own undo history. `list_edit` is
   what the lists edited like a file tree share (Toggles, PhysBones; task 077): the edit keys (`read_keys`), the undo
   `History` of a part and a row's right-click menu (`row_menu`, also the menu key / Shift+F10); each part keeps its
-  own commands. `colour` reads and
+  own commands. `quick_toggle` is "Add toggle" in a mesh's or shape key's right-click menu (task 095): the
+  toggle it makes and the menu row, used by `variants` and `shape_keys`. `colour` reads and
   writes the menu colour as HEX, RGB or HSV (task 070). `material_preview` is the Textures part's 3D wireframe
   view (task 049): the data and the camera math are `avipack_core::model::wireframe`, read through
   `AppState::model_wireframe` (once per revision, only while Textures is shown) into `Ctx::wireframe`; the view
