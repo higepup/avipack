@@ -320,7 +320,7 @@ impl View for ConfigView {
                 SetupTab::Toggles => self.toggles.ui(ui, &c, &mut config),
                 SetupTab::PhysBones => self.physbones.ui(ui, &c, &mut config),
                 SetupTab::Textures => self.textures.ui(ui, &c, &mut config),
-                SetupTab::Resonite => self.resonite.ui(ui, &c, &mut config),
+                SetupTab::Resonite(page) => self.resonite.ui(ui, &c, &mut config, page),
             });
             read = c.read_clicked.get();
         }

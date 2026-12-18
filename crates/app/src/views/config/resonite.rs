@@ -1,7 +1,8 @@
-//! Resonite settings, in tabs (doc/ui.md, Resonite): the avatar setup (doc/resonite_avatar.md, task 040: what the
-//! app found for it, avatar protection, eye look and the blink keys), which meshes are hidden in first person, the
-//! material shader for all materials and per material (doc/mapping.md, materials), the context menu's page size
-//! (doc/mapping.md, toggles), and the avatar standard's variables (task 087).
+//! Resonite settings, one page per entry under Resonite in the setup list (doc/ui.md, Resonite's pages in the
+//! setup list): the avatar setup (doc/resonite_avatar.md, task 040: what the app found for it, avatar protection,
+//! eye look and the blink keys), which meshes are hidden in first person, the material shader for all materials and
+//! per material (doc/mapping.md, materials), the context menu's page size (doc/mapping.md, toggles), and the avatar
+//! standard's variables (task 087).
 
 use std::collections::BTreeSet;
 
@@ -15,6 +16,7 @@ use eframe::egui::{self, RichText};
 
 use super::labels::{EYELIDS, SHADERS};
 use super::{Ctx, seg_choice, stale_list};
+use crate::state::ResonitePage as Page;
 use crate::widgets::{self, Dropdown, MenuEntry, Section};
 
 /// The first person choices: `None` follows the rule.
@@ -24,61 +26,21 @@ const FIRST_PERSON: [(Option<FirstPerson>, &str); 3] = [
     (Some(FirstPerson::Show), "first-person-show"),
 ];
 
-/// The tabs of the Resonite part (doc/ui.md, Resonite).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Tab {
-    #[default]
-    Avatar,
-    FirstPerson,
-    Materials,
-    Menu,
-    Standards,
-}
-
-impl Tab {
-    pub const ALL: [Tab; 5] = [
-        Tab::Avatar,
-        Tab::FirstPerson,
-        Tab::Materials,
-        Tab::Menu,
-        Tab::Standards,
-    ];
-
-    fn key(self) -> &'static str {
-        match self {
-            Tab::Avatar => "resonite-tab-avatar",
-            Tab::FirstPerson => "resonite-tab-first-person",
-            Tab::Materials => "resonite-tab-materials",
-            Tab::Menu => "resonite-tab-menu",
-            Tab::Standards => "resonite-tab-standards",
-        }
-    }
-}
-
-/// The open tab and which long lists of the standard are open.
+/// Which long lists of the standard are open.
 #[derive(Default)]
 pub struct State {
-    tab: Tab,
     open: BTreeSet<Context>,
 }
 
 impl State {
-    pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            for t in Tab::ALL {
-                if widgets::tab(ui, &c.tr(t.key()), self.tab == t).clicked() {
-                    self.tab = t;
-                }
-            }
-        });
-        c.gap(ui);
-        match self.tab {
-            Tab::Avatar => avatar_section(ui, c, config),
-            Tab::FirstPerson => first_person_section(ui, c, config),
-            Tab::Materials => materials_tab(ui, c, config),
-            Tab::Menu => menu_tab(ui, c, config),
-            Tab::Standards => standards_tab(ui, c, config, &mut self.open),
+    /// The Resonite page picked in the setup list.
+    pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, page: Page) {
+        match page {
+            Page::Avatar => avatar_section(ui, c, config),
+            Page::FirstPerson => first_person_section(ui, c, config),
+            Page::Materials => materials_tab(ui, c, config),
+            Page::Menu => menu_tab(ui, c, config),
+            Page::Standards => standards_tab(ui, c, config, &mut self.open),
         }
     }
 }

@@ -301,13 +301,8 @@ pub fn close_button(ui: &mut Ui, label: &str) -> Response {
 
 // ---------------------------------------------------------------- checkbox
 
-/// A tab (role Tab): its text, the current one in inverse video, a frame while focused. The project's tabs and
-/// the tabs inside a part (doc/ui.md).
-pub fn tab(ui: &mut Ui, text: &str, current: bool) -> Response {
-    tab_icon(ui, text, None, current)
-}
-
-/// [`tab`] with an icon before the text.
+/// A tab (role Tab): an icon and its text, the current one in inverse video, a frame while focused. The project's
+/// tabs (doc/ui.md).
 pub fn tab_icon(ui: &mut Ui, text: &str, icon: Option<Icon>, current: bool) -> Response {
     let p = theme::palette(ui);
     let galley = ui.painter().layout_no_wrap(
