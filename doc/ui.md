@@ -213,10 +213,11 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - **inputs**: one box each for model and textures (type mark or thumbnail, what was read: `√ read · 4 meshes, 92
   bones`, `√ 5 texture sets`), the Unity project on one line; "Read files" / "Read files again" at the bottom right,
   with the "inputs changed" note next to it
-- **setup list**: Avatar (Meshes & variants, Shape keys, Toggles, PhysBones, Textures) and Platforms (Resonite);
-  badges count warnings (not notes) by where they are fixed (`views/setup_nav.rs`, `fix_tab`: assignment and repack
-  warnings under Textures, viseme / UV discard ones under Shape keys, PhysBone rules under PhysBones, decimation and
-  copy export warnings under Meshes & variants); the Avatar setup tab's badge is their sum
+- **setup list**: Avatar (Meshes & variants, Shape keys, Toggles, PhysBones, Textures) and Platforms (Resonite, with
+  its pages indented under it, task 091); badges count warnings (not notes, the last build's included) by where they
+  are fixed (`views/setup_nav.rs`, `fix_tab`: assignment and repack warnings under Textures, viseme / UV discard ones
+  under Shape keys, PhysBone rules under PhysBones, decimation and copy export warnings under Meshes & variants, the
+  Resonite writer's as in task 091); the Avatar setup tab's badge is their sum
 - **meshes & variants** (`views/config/variants.rs`): mapping functions with unit tests (`base_mode`,
   `set_base_mode`, `variant_mode`, `set_variant_mode`, `remove_unused_copies`). A variant's Decimated makes a copy
   `<mesh>_<variant>` (decimated 0.5, off in the Base), removes the mesh in that variant and the copy in every other
@@ -441,7 +442,8 @@ sendable (doc/storage.md, project file).
 - **Bake** (task 086): a "Bake" checkbox next to each key's value, with a tip (built into the mesh at that value,
   left out of the avatar). Greyed out while the key is used (a purpose, or a toggle / cycler moves it), with a hover
   saying why; it then shows off, but a Bake set before stays in the config
-- **Platforms > Resonite** (`views/config/resonite.rs`; since task 087 in tabs, see below), before the shader parts:
+- **Platforms > Resonite** (`views/config/resonite.rs`; since task 087 on pages of their own, see below), before the
+  shader parts:
     - Avatar: what was found for the setup (humanoid bones, eye bones, visemes "n of 15", face tracking keys; "not
       found" for the humanoid in the warning colour with the reason on hover), "Avatar protection" and "Eyes look
       around" (both on by default)
@@ -457,22 +459,27 @@ sendable (doc/storage.md, project file).
   (`resonite::avatar::missing`). A Quest variant's Resonite column says "Not made for Resonite" and that a Quest
   variant is made for VRChat only
 
-### design (task 091, 2026-12-18; not built): Resonite's pages in the setup list
-- decided with the user: the row of tabs at the top of Platforms > Resonite goes. Resonite's pages become entries of
-  the setup list, indented under Resonite: Avatar, First person, Materials, Menu, Avatar Standards (the same pages and
-  order as the tabs below). Resonite itself is a heading that opens its first page; the selected page is the setup
-  list's selection, kept like the other entries
-- badges: Resonite warnings count on the page where they are fixed (`fix_tab`), Resonite's heading shows their sum
+### built (task 091): Resonite's pages in the setup list
+- decided with the user (2026-12-18): the row of tabs at the top of Platforms > Resonite is gone. Resonite's pages
+  are entries of the setup list, indented under Resonite: Avatar, First person, Materials, Menu, Avatar Standards
+  (`SetupTab::Resonite(ResonitePage)`, `state.rs`). Resonite itself is a heading (never shown selected) that opens
+  its first page; the selected page is the setup list's selection (`state.setup_tab`), kept while the app runs like
+  the other entries
+- badges: a warning counts on the entry where it is fixed (`fix_tab`), Resonite's heading shows the sum of its
+  pages' badges. Badges count what the last build said too (as the messages drawer shows it), so the writers'
+  warnings have badges: the Resonite writer's count where their setup is made, a toggle's (material swap, driven
+  twice, key missing, menu icons) under Toggles, a chain's or collider's under PhysBones, an unreadable texture under
+  Textures, and "no humanoid" on Resonite's Avatar page
 - icons: the app's existing ones, no new icons (the user, 2026-12-18): Resonite keeps `Avatar`; Avatar `Bone` (rig,
   IK, proxies, eye look), First person `Mesh` (which meshes the wearer sees), Materials `Image`, Menu `Folder` (the
   toggles tree's menu mark), Avatar Standards `Setup`
-- Resonite off: no Resonite heading and no Resonite pages in the list (as now)
+- Resonite off: no Resonite heading and no Resonite pages in the list; an open Resonite page falls back to the first
+  entry (Meshes & variants)
 
-### built (task 087): Resonite in tabs, Avatar Standards
-- **tabs**: Platforms > Resonite has a row of tabs at the top (`widgets::tab`, the project tabs' look: inverse video
-  for the current one, role Tab): **Avatar** (what was found, protection, eye look, the blink keys), **First person**,
-  **Materials** (the shader for all and per material), **Menu** (buttons per menu), **Avatar Standards**. The open
-  tab is kept while the app runs (view state), Avatar first
+### built (task 087): Resonite's pages, Avatar Standards
+- **pages** (a row of tabs until task 091, now setup list entries, above): **Avatar** (what was found, protection,
+  eye look, the blink keys), **First person**, **Materials** (the shader for all and per material), **Menu** (buttons
+  per menu), **Avatar Standards**
 - **Avatar Standards**: a box "Resonite avatar standard" with an ⓘ (what the standard is), "Follow the avatar
   standard" (the master switch) and "n variables written". Then a box per context in the standard's order (Avatar,
   Materials, Meshes, Bones, Body parts, Menu; a context with nothing is not shown) with an ⓘ on what it is for and

@@ -1,5 +1,5 @@
 # 091 Resonite's pages as setup list entries, no tab row
-status: todo
+status: done
 depends: 087
 
 ## goal

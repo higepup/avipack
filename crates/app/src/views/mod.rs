@@ -16,7 +16,7 @@ mod messages;
 mod project_tabs;
 mod results;
 mod settings;
-mod setup_nav;
+pub(crate) mod setup_nav;
 mod start;
 mod top_bar;
 mod update_dialog;

@@ -318,11 +318,6 @@ role-mask = Mask (unknown use)
 
 ## resonite
 config-resonite-hint = XiexeToon is a toon shader; PBS looks realistic.
-resonite-tab-avatar = Avatar
-resonite-tab-first-person = First person
-resonite-tab-materials = Materials
-resonite-tab-menu = Menu
-resonite-tab-standards = Avatar Standards
 standard-title = Resonite avatar standard
 standard-hint = The community's avatar standard: the avatar's parts get names other items and systems look for (Avatar/Material.Skin, Avatar/Bone.Hips, ...). Each name can be changed or switched off.
 standard-enabled = Follow the avatar standard

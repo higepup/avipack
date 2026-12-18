@@ -367,18 +367,48 @@ pub enum SetupTab {
     Toggles,
     PhysBones,
     Textures,
-    /// Under "Platforms"; only while the project is built for Resonite.
-    Resonite,
+    /// One of Resonite's pages, listed indented under the "Resonite" heading under "Platforms"; only while the
+    /// project is built for Resonite (doc/ui.md, Resonite's pages in the setup list).
+    Resonite(ResonitePage),
+}
+
+/// The pages of Platforms > Resonite, in the setup list's order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ResonitePage {
+    /// What was found for the avatar setup, protection, eye look, the blink keys.
+    #[default]
+    Avatar,
+    FirstPerson,
+    /// The shader for all and per material.
+    Materials,
+    Menu,
+    /// The avatar standard's variables (task 087).
+    Standards,
+}
+
+impl ResonitePage {
+    pub const ALL: [ResonitePage; 5] = [
+        ResonitePage::Avatar,
+        ResonitePage::FirstPerson,
+        ResonitePage::Materials,
+        ResonitePage::Menu,
+        ResonitePage::Standards,
+    ];
 }
 
 impl SetupTab {
-    pub const ALL: [SetupTab; 6] = [
+    /// Every entry of the list, in its order: the avatar's parts, then Resonite's pages.
+    pub const ALL: [SetupTab; 10] = [
         SetupTab::Variants,
         SetupTab::ShapeKeys,
         SetupTab::Toggles,
         SetupTab::PhysBones,
         SetupTab::Textures,
-        SetupTab::Resonite,
+        SetupTab::Resonite(ResonitePage::Avatar),
+        SetupTab::Resonite(ResonitePage::FirstPerson),
+        SetupTab::Resonite(ResonitePage::Materials),
+        SetupTab::Resonite(ResonitePage::Menu),
+        SetupTab::Resonite(ResonitePage::Standards),
     ];
 
     pub fn key(self) -> &'static str {
@@ -388,13 +418,17 @@ impl SetupTab {
             SetupTab::Toggles => "setup-toggles",
             SetupTab::PhysBones => "setup-physbones",
             SetupTab::Textures => "setup-textures",
-            SetupTab::Resonite => "setup-resonite",
+            SetupTab::Resonite(ResonitePage::Avatar) => "setup-resonite-avatar",
+            SetupTab::Resonite(ResonitePage::FirstPerson) => "setup-resonite-first-person",
+            SetupTab::Resonite(ResonitePage::Materials) => "setup-resonite-materials",
+            SetupTab::Resonite(ResonitePage::Menu) => "setup-resonite-menu",
+            SetupTab::Resonite(ResonitePage::Standards) => "setup-resonite-standards",
         }
     }
 
-    /// Whether the entry is listed: Resonite only for Resonite.
+    /// Whether the entry is listed: Resonite's pages only for Resonite.
     pub fn shown(self, targets: Targets) -> bool {
-        self != SetupTab::Resonite || targets.has(Platform::Resonite)
+        !matches!(self, SetupTab::Resonite(_)) || targets.has(Platform::Resonite)
     }
 }
 
