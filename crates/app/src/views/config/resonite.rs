@@ -135,6 +135,7 @@ fn materials_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
 fn menu_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
     let r = &mut config.resonite;
     Section::new(c.tr("config-resonite-menu"))
+        .icon(crate::widgets::Icon::Folder)
         .tip(c.tr("config-menu-page-size-hint"))
         .show(ui, |ui| {
             let mut size = r.page_size() as f32;
@@ -347,6 +348,7 @@ fn avatar_section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         });
     let r = &mut config.resonite;
     Section::new(c.tr("config-resonite-avatar"))
+        .icon(crate::widgets::Icon::Avatar)
         .tip(c.tr("config-resonite-avatar-hint"))
         .show(ui, |ui| {
             egui::Grid::new("avatar-found")
@@ -417,6 +419,7 @@ fn blink_section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         .unwrap_or_default();
     let label = |(m, k): &(String, String)| format!("{m} / {k}");
     Section::new(c.tr("config-blink-keys"))
+        .icon(crate::widgets::Icon::ShapeKey)
         .tip(c.tr("config-blink-keys-hint"))
         .show(ui, |ui| {
             egui::Grid::new("blink-keys")

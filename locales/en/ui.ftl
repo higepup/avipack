@@ -299,7 +299,11 @@ validation-slot-empty = No map fills this slot.
 
 ## validation: what the build comes out as
 results-meshes = Meshes
-results-meshes-hint = Each mesh as read from the model, and as the last build exported it: modifiers applied, decimated, copies made. Crossed-out meshes are off.
+results-meshes-hint = Each mesh as read from the model, and as the last build exported it: modifiers applied, decimated, copies made. Meshes that are Off are not in the avatar; they are folded away under the table.
+results-meshes-off = { $count ->
+    [one] 1 mesh that is Off
+   *[other] { $count } meshes that are Off
+}
 results-mesh = Mesh
 results-original = In the model
 results-exported = Exported

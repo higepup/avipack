@@ -792,6 +792,58 @@ fn painting_skips_a_row_where_the_choice_is_disabled() {
     assert_eq!(h.state().values, [2, 2, 0, 2]);
 }
 
+/// A column of checkboxes labelled "Bake", the one in `disabled` rows greyed out, then one labelled "Other".
+fn checkbox_rows(values: Vec<bool>, disabled: Vec<usize>) -> Harness<'static, (Vec<bool>, bool)> {
+    Harness::builder().with_size([400.0, 300.0]).build_ui_state(
+        move |ui, (rows, other): &mut (Vec<bool>, bool)| {
+            for (i, on) in rows.iter_mut().enumerate() {
+                crate::widgets::checkbox_enabled(ui, !disabled.contains(&i), on, "Bake");
+            }
+            crate::widgets::checkbox(ui, other, "Other");
+        },
+        (values, false),
+    )
+}
+
+fn checkbox_at<S>(h: &Harness<'_, S>, label: &str, n: usize) -> egui::Pos2 {
+    h.get_all(by().label(label).role(Role::CheckBox))
+        .nth(n)
+        .unwrap_or_else(|| panic!("no checkbox {n} labelled {label}"))
+        .rect()
+        .center()
+}
+
+/// Checkboxes paint like the joined choices: the first box pressed flips, and every box with the same label the
+/// pointer passes over takes its new value; a greyed-out one and one with another label are left alone. A plain
+/// click (pointer or screen reader) flips one box once.
+#[test]
+fn dragging_over_checkboxes_sets_every_box_passed() {
+    let mut h = checkbox_rows(vec![false, true, false, false, false], vec![3]);
+    h.run_steps(2);
+    let from = checkbox_at(&h, "Bake", 0);
+    let to = checkbox_at(&h, "Other", 0);
+    let through = [checkbox_at(&h, "Bake", 4), to];
+    paint(&mut h, from, &through);
+    assert_eq!(h.state().0, [true, true, true, false, true]);
+    assert!(!h.state().1, "another label is not painted");
+    assert!(!crate::widgets::painting(&h.ctx));
+    // up from the last, which turns off: off everywhere but the greyed one
+    let from = checkbox_at(&h, "Bake", 4);
+    let to = checkbox_at(&h, "Bake", 0);
+    paint(&mut h, from, &[to]);
+    assert_eq!(h.state().0, [false, false, false, false, false]);
+    // a press and release on one box flips it once
+    let at = checkbox_at(&h, "Bake", 2);
+    paint(&mut h, at, &[]);
+    assert_eq!(h.state().0, [false, false, true, false, false]);
+    h.get_all(by().label("Bake").role(Role::CheckBox))
+        .nth(1)
+        .unwrap()
+        .click_accesskit();
+    h.run_steps(2);
+    assert_eq!(h.state().0, [false, true, true, false, false]);
+}
+
 #[test]
 fn painting_the_meshes_table_saves_once_when_let_go() {
     let dir = tempfile::tempdir().unwrap();
@@ -4429,6 +4481,35 @@ fn model_collections_are_picked_on_the_inputs_tab() {
 
 /// Task 072: a mesh turned Off in Meshes & variants hides what only belongs to it in the other parts, and keeps
 /// every setting made for it; turning it on again shows them unchanged.
+/// Validation's meshes table lists only the meshes in the avatar; those that are Off are folded away under it
+/// ("1 mesh that is Off"), shown when it is opened.
+#[test]
+fn validation_folds_away_the_off_meshes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    setup(&mut h, "Meshes & variants");
+    // Hair off
+    choose(&mut h, "Off", 1);
+    tab(&mut h, "Validation");
+    let fold = "1 mesh that is Off";
+    let open_fold = |h: &mut Harness<'_, AvipackApp>| {
+        h.get(by().label(fold).role(Role::Button)).click();
+        h.run_steps(2);
+    };
+    assert!(h.query(by().label(fold).role(Role::Button)).is_some());
+    let rows = |h: &Harness<'_, AvipackApp>| h.query_all_by_label("Hair").count();
+    snapshot(&mut h, "validation-off-closed");
+    // Hair may be named further down (the Resonite package), not in the meshes table
+    let closed = rows(&h);
+    assert!(h.query_all_by_label("Body").next().is_some());
+    open_fold(&mut h);
+    snapshot(&mut h, "validation-off-meshes");
+    assert_eq!(rows(&h), closed + 1, "shown once opened");
+    open_fold(&mut h);
+    assert_eq!(rows(&h), closed, "folded again");
+}
+
 #[test]
 fn an_off_mesh_hides_its_setup_and_keeps_it() {
     let dir = tempfile::tempdir().unwrap();

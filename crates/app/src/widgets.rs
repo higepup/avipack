@@ -1,7 +1,7 @@
 //! The controls of the TUI look (doc/ui.md, design), drawn by hand on top of egui:
 //! - [`button`] `[ text ]`, [`primary`] (filled), [`ghost`] (plain text), [`link`] (accent, `+ Add …`),
 //!   [`close_button`] (`✕`)
-//! - [`checkbox`]: a square box, filled inside when on
+//! - [`checkbox`]: a square box, filled inside when on; drag down a column of them to paint the new value
 //! - [`seg`] / [`seg_toggles`]: a row of joined choices `[ a │ b ]`, the current one in inverse video ([`seg`]: drag
 //!   down a column to paint it, [`painting`]); the toggles version switches each part on its own (the VRChat |
 //!   Resonite switch)
@@ -18,7 +18,9 @@
 //! the plain text as label (no brackets or glyphs). Colours and sizes come from the theme ([`crate::theme`]).
 
 mod tree;
-pub use tree::{DropMark, Icon, TreeRowState, command_row, paint_drop, tree_row};
+pub use tree::{
+    DropMark, ICON_WIDTH, Icon, TreeRowState, command_row, paint_drop, paint_icon, tree_row,
+};
 
 use std::ops::RangeInclusive;
 
@@ -72,16 +74,17 @@ enum ButtonKind {
 }
 
 fn button_impl(ui: &mut Ui, text: &str, kind: ButtonKind, enabled: bool) -> Response {
-    button_labelled(ui, text, kind, enabled, text)
+    button_labelled(ui, text, kind, enabled, text, None)
 }
 
-/// A button showing `text` that screen readers read as `label`.
+/// A button showing `text` that screen readers read as `label`, with `icon` before the text (inside the brackets).
 fn button_labelled(
     ui: &mut Ui,
     text: &str,
     kind: ButtonKind,
     enabled: bool,
     label: &str,
+    icon: Option<Icon>,
 ) -> Response {
     let p = theme::palette(ui);
     let height = row_height(ui);
@@ -103,7 +106,12 @@ fn button_labelled(
     } else {
         2.0
     };
-    let size = vec2(measure.size().x + 2.0 * pad, height);
+    let icon_w = if icon.is_some() {
+        tree::ICON_WIDTH
+    } else {
+        0.0
+    };
+    let size = vec2(measure.size().x + 2.0 * pad + icon_w, height);
     // Drag too, so pressing a part starts a paint (see `seg`) instead of scrolling the list it is in.
     let sense = if enabled {
         Sense::click_and_drag()
@@ -151,11 +159,40 @@ fn button_labelled(
             }
             ButtonKind::Danger => (p.error, p.error),
         };
-        let galley = ui
-            .painter()
-            .layout_job(job(ui, &[(pre, bracket), (text, main), (post, bracket)]));
-        let pos = pos2(rect.left() + pad, rect.center().y - galley.size().y / 2.0);
-        ui.painter().galley(pos, galley, main);
+        match icon {
+            None => {
+                let galley = ui
+                    .painter()
+                    .layout_job(job(ui, &[(pre, bracket), (text, main), (post, bracket)]));
+                let pos = pos2(rect.left() + pad, rect.center().y - galley.size().y / 2.0);
+                ui.painter().galley(pos, galley, main);
+            }
+            Some(icon) => {
+                let first = ui.painter().layout_job(job(ui, &[(pre, bracket)]));
+                let pos = pos2(rect.left() + pad, rect.center().y - first.size().y / 2.0);
+                let after = pos.x + first.size().x;
+                ui.painter().galley(pos, first, main);
+                // what the icon is drawn on (the plus of an "add" icon is set into it)
+                let bg = match kind {
+                    ButtonKind::Primary if enabled => p.accent,
+                    ButtonKind::Primary => p.field,
+                    ButtonKind::Danger if hovered => p.error,
+                    _ => p.bg,
+                };
+                tree::paint_icon(
+                    ui.painter(),
+                    pos2(after + (tree::ICON_WIDTH - 4.0) / 2.0, rect.center().y),
+                    icon,
+                    main,
+                    bg,
+                );
+                let rest = ui
+                    .painter()
+                    .layout_job(job(ui, &[(text, main), (post, bracket)]));
+                let pos = pos2(after + icon_w, rect.center().y - rest.size().y / 2.0);
+                ui.painter().galley(pos, rest, main);
+            }
+        }
         if response.has_focus() {
             ui.painter()
                 .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
@@ -167,6 +204,34 @@ fn button_labelled(
 /// `[ text ]`.
 pub fn button(ui: &mut Ui, text: impl AsRef<str>) -> Response {
     button_impl(ui, text.as_ref(), ButtonKind::Bracketed, ui.is_enabled())
+}
+
+/// `[ icon text ]`.
+pub fn button_icon(ui: &mut Ui, icon: Icon, text: impl AsRef<str>) -> Response {
+    let text = text.as_ref();
+    let enabled = ui.is_enabled();
+    button_labelled(ui, text, ButtonKind::Bracketed, enabled, text, Some(icon))
+}
+
+/// [`primary`] with an icon before the text.
+pub fn primary_icon(ui: &mut Ui, enabled: bool, icon: Icon, text: impl AsRef<str>) -> Response {
+    let text = text.as_ref();
+    let enabled = enabled && ui.is_enabled();
+    button_labelled(ui, text, ButtonKind::Primary, enabled, text, Some(icon))
+}
+
+/// [`ghost`] with an icon before the text.
+pub fn ghost_icon(ui: &mut Ui, icon: Icon, text: impl AsRef<str>) -> Response {
+    let text = text.as_ref();
+    let enabled = ui.is_enabled();
+    button_labelled(ui, text, ButtonKind::Ghost, enabled, text, Some(icon))
+}
+
+/// [`danger`] with an icon before the text.
+pub fn danger_icon(ui: &mut Ui, icon: Icon, text: impl AsRef<str>) -> Response {
+    let text = text.as_ref();
+    let enabled = ui.is_enabled();
+    button_labelled(ui, text, ButtonKind::Danger, enabled, text, Some(icon))
 }
 
 /// `[ text ]`, greyed out and not clickable when `enabled` is false.
@@ -239,13 +304,19 @@ pub fn close_button(ui: &mut Ui, label: &str) -> Response {
 /// A tab (role Tab): its text, the current one in inverse video, a frame while focused. The project's tabs and
 /// the tabs inside a part (doc/ui.md).
 pub fn tab(ui: &mut Ui, text: &str, current: bool) -> Response {
+    tab_icon(ui, text, None, current)
+}
+
+/// [`tab`] with an icon before the text.
+pub fn tab_icon(ui: &mut Ui, text: &str, icon: Option<Icon>, current: bool) -> Response {
     let p = theme::palette(ui);
     let galley = ui.painter().layout_no_wrap(
         text.to_owned(),
         egui::TextStyle::Body.resolve(ui.style()),
         egui::Color32::PLACEHOLDER,
     );
-    let size = vec2(galley.size().x + 20.0, galley.size().y + 6.0);
+    let icon_w = if icon.is_some() { ICON_WIDTH } else { 0.0 };
+    let size = vec2(galley.size().x + 20.0 + icon_w, galley.size().y + 6.0);
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
     r.widget_info(|| egui::WidgetInfo::selected(egui::accesskit::Role::Tab, true, current, text));
     let fg = if current {
@@ -256,8 +327,22 @@ pub fn tab(ui: &mut Ui, text: &str, current: bool) -> Response {
     } else {
         p.muted
     };
-    ui.painter()
-        .galley(rect.center() - galley.size() / 2.0, galley, fg);
+    let left = rect.left() + 10.0;
+    if let Some(icon) = icon {
+        let bg = if current { p.accent } else { p.bg };
+        paint_icon(
+            ui.painter(),
+            egui::pos2(left + (icon_w - 4.0) / 2.0, rect.center().y),
+            icon,
+            fg,
+            bg,
+        );
+    }
+    ui.painter().galley(
+        egui::pos2(left + icon_w, rect.center().y - galley.size().y / 2.0),
+        galley,
+        fg,
+    );
     if r.has_focus() {
         ui.painter().rect_stroke(
             rect,
@@ -297,14 +382,41 @@ pub fn checkbox_enabled(
     let height = galley
         .as_ref()
         .map_or(m.row_height, |g| g.size().y.max(m.row_height));
+    // Drag too: pressing a box and dragging up or down paints its new value over the boxes with the same label in
+    // the same column (doc/ui.md, drag to paint), like the joined choices of [`seg`].
     let sense = if enabled {
-        Sense::click()
+        Sense::click_and_drag()
     } else {
         Sense::hover()
     };
     let (rect, mut response) = ui.allocate_exact_size(vec2(width, height), sense);
-    if response.clicked() {
+    // A pointer press flips the box at once (and starts a paint); the click its release makes is then not a second
+    // flip. A click without a press (keyboard, screen reader) flips it.
+    let flipped = response.id.with("flipped-on-press");
+    let mut pressed = None;
+    if enabled && response.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_pressed())
+    {
         *on = !*on;
+        response.mark_changed();
+        pressed = Some(usize::from(*on));
+        ui.ctx().data_mut(|d| d.insert_temp(flipped, true));
+    } else if response.clicked() {
+        if ui
+            .ctx()
+            .data_mut(|d| d.remove_temp::<bool>(flipped))
+            .is_none()
+        {
+            *on = !*on;
+            response.mark_changed();
+        }
+    } else if !ui.input(|i| i.pointer.primary_down()) {
+        ui.ctx().data_mut(|d| d.remove::<bool>(flipped));
+    }
+    let kind = egui::Id::unique(("checkbox-paint", text));
+    if let Some(v) = paint_target(ui, rect, kind, pressed, |_| enabled)
+        && *on != (v == 1)
+    {
+        *on = v == 1;
         response.mark_changed();
     }
     let value = *on;
@@ -454,8 +566,13 @@ pub fn seg<T: PartialEq + Clone>(ui: &mut Ui, current: &mut T, items: &[SegItem<
         }
         ui.min_rect()
     });
-    if let Some(index) = paint_target(ui, row, items, pressed)
-        && *current != items[index].value
+    let texts = egui::Id::unique((
+        "seg-paint-texts",
+        items.iter().map(|i| &i.text).collect::<Vec<_>>(),
+    ));
+    if let Some(index) = paint_target(ui, row, texts, pressed, |i| {
+        items.get(i).is_some_and(|i| i.disabled.is_none())
+    }) && *current != items[index].value
     {
         *current = items[index].value.clone();
         changed = true;
@@ -490,18 +607,16 @@ pub fn painting(ctx: &egui::Context) -> bool {
 }
 
 /// The part this row is painted to, if any: starts a paint when a part of it was `pressed`, ends it when the
-/// button is up.
-fn paint_target<T>(
+/// button is up. `texts` names the kind of row (rows of the same kind in the same column take part), `usable`
+/// whether a part can be set in this row. Also used by [`checkbox`] (the part is the value painted, 0 or 1).
+fn paint_target(
     ui: &Ui,
     row: Rect,
-    items: &[SegItem<T>],
+    texts: egui::Id,
     pressed: Option<usize>,
+    usable: impl Fn(usize) -> bool,
 ) -> Option<usize> {
     let ctx = ui.ctx();
-    let texts = egui::Id::unique((
-        "seg-paint-texts",
-        items.iter().map(|i| &i.text).collect::<Vec<_>>(),
-    ));
     let pass = ctx.cumulative_pass_nr();
     if let Some(index) = pressed {
         let y = ctx
@@ -543,8 +658,7 @@ fn paint_target<T>(
     let lo = paint.from.min(paint.to).max(clip.top());
     let hi = paint.from.max(paint.to).min(clip.bottom());
     let hit = lo <= hi && row.top() <= hi && lo <= row.bottom();
-    let item = items.get(paint.index)?;
-    (hit && item.disabled.is_none()).then_some(paint.index)
+    (hit && usable(paint.index)).then_some(paint.index)
 }
 
 /// One part of [`seg_toggles`]: a flag of its own.
@@ -1548,9 +1662,29 @@ pub fn list_row_layout(
 /// video with `▸`. Full width. The text is always shown whole (wrapped if it has to be); the note gets the space
 /// left and is elided, with the full note on hover and for screen readers.
 pub fn list_item(ui: &mut Ui, text: &str, note: &str, current: bool) -> Response {
+    list_item_icon(ui, None, text, note, current)
+}
+
+/// [`list_item`] with an icon before the text (after the `▸` of the current row).
+pub fn list_item_icon(
+    ui: &mut Ui,
+    icon: Option<Icon>,
+    text: &str,
+    note: &str,
+    current: bool,
+) -> Response {
     let p = theme::palette(ui);
     let width = ui.available_width();
-    let layout = list_row_layout(ui.ctx(), ui.style(), width, text, note, current);
+    let icon_w = if icon.is_some() {
+        tree::ICON_WIDTH
+    } else {
+        0.0
+    };
+    let mut layout = list_row_layout(ui.ctx(), ui.style(), width - icon_w, text, note, current);
+    layout.main_pos.x += icon_w;
+    if let Some((_, pos)) = &mut layout.note {
+        pos.x += icon_w;
+    }
     let (rect, response) = ui.allocate_exact_size(vec2(width, layout.height), Sense::click());
     response.widget_info(|| WidgetInfo::selected(Role::Button, true, current, text));
     if !note.is_empty() {
@@ -1577,6 +1711,20 @@ pub fn list_item(ui: &mut Ui, text: &str, note: &str, current: bool) -> Response
                 fg,
             );
         }
+        if let Some(icon) = icon {
+            let first_row = layout.main.rows.first().map_or(0.0, |r| r.rect().height());
+            let bg = if current { p.accent } else { p.bg };
+            tree::paint_icon(
+                ui.painter(),
+                pos2(
+                    main_pos.x - icon_w + (tree::ICON_WIDTH - 4.0) / 2.0,
+                    main_pos.y + first_row / 2.0,
+                ),
+                icon,
+                fg,
+                bg,
+            );
+        }
         ui.painter().galley(main_pos, layout.main.clone(), fg);
         if let Some((g, pos)) = &layout.note {
             ui.painter().galley(rect.min + *pos, g.clone(), muted);
@@ -1597,7 +1745,7 @@ pub fn list_item(ui: &mut Ui, text: &str, note: &str, current: bool) -> Response
 /// can add e.g. the keyboard shortcut).
 pub fn icon_button(ui: &mut Ui, enabled: bool, glyph: &str, label: &str, hover: &str) -> Response {
     let enabled = enabled && ui.is_enabled();
-    button_labelled(ui, glyph, ButtonKind::Bracketed, enabled, label).on_hover_text(hover)
+    button_labelled(ui, glyph, ButtonKind::Bracketed, enabled, label, None).on_hover_text(hover)
 }
 
 /// Text in the disabled colour, struck through (something not part of the current choice).
@@ -1632,6 +1780,8 @@ pub struct Section {
     collapsible: Option<(bool, String)>,
     inline: bool,
     fill_width: bool,
+    /// Drawn before the title.
+    icon: Option<Icon>,
 }
 
 /// What [`Section::show`] returns.
@@ -1654,6 +1804,7 @@ impl Section {
             action: None,
             delete: None,
             collapsible: None,
+            icon: None,
             inline: false,
             fill_width: true,
         }
@@ -1668,6 +1819,7 @@ impl Section {
             action: None,
             delete: None,
             collapsible: None,
+            icon: None,
             inline: false,
             fill_width: true,
         }
@@ -1680,6 +1832,12 @@ impl Section {
     }
 
     /// An ⓘ after the title.
+    /// An icon before the title.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
     pub fn tip(mut self, text: impl Into<String>) -> Self {
         self.tip = Some(text.into());
         self
@@ -1726,6 +1884,12 @@ impl Section {
             Some((open, label)) => chevron(ui, *open, label).clicked(),
             None => false,
         };
+        if let Some(icon) = self.icon {
+            let p = theme::palette(ui);
+            let (rect, _) = ui
+                .allocate_exact_size(vec2(tree::ICON_WIDTH - 4.0, row_height(ui)), Sense::hover());
+            tree::paint_icon(ui.painter(), rect.center(), icon, p.text, p.bg);
+        }
         if let Some(t) = &self.title {
             ui.label(t.clone().strong());
         }

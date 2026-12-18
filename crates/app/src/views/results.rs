@@ -474,25 +474,31 @@ pub fn meshes_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details)
     let tr = |k: &str| state.i18n.tr(k);
     let m = theme::metrics(ui.ctx());
     let built = d.meshes.iter().any(|r| r.exported.is_some());
+    // Meshes that are Off aren't in the avatar: folded away under the table (closed at first, not saved).
+    let off = d.meshes.iter().filter(|r| r.off).count();
+    let open_id = egui::Id::unique("results-meshes-off-open");
+    let open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
     Section::new(tr("results-meshes"))
+        .icon(crate::widgets::Icon::Mesh)
         .tip(tr("results-meshes-hint"))
         .show(ui, |ui| {
-            egui::Grid::new("results-meshes")
-                .spacing(m.grid_spacing)
-                .show(ui, |ui| {
-                    ui.label(RichText::new(tr("results-mesh")).color(p.muted));
-                    ui.label(RichText::new(tr("results-original")).color(p.muted));
-                    ui.label(RichText::new(tr("results-exported")).color(p.muted));
-                    ui.end_row();
-                    let counts = |v: u32, t: u32| {
-                        state.i18n.tr_args("results-counts", &{
-                            let mut a = FluentArgs::new();
-                            a.set("vertices", grouped(v));
-                            a.set("triangles", grouped(t));
-                            a
-                        })
-                    };
-                    for r in &d.meshes {
+            let counts = |v: u32, t: u32| {
+                state.i18n.tr_args("results-counts", &{
+                    let mut a = FluentArgs::new();
+                    a.set("vertices", grouped(v));
+                    a.set("triangles", grouped(t));
+                    a
+                })
+            };
+            let rows = |ui: &mut egui::Ui, id: &str, off: bool| {
+                egui::Grid::new(id).spacing(m.grid_spacing).show(ui, |ui| {
+                    if !off {
+                        ui.label(RichText::new(tr("results-mesh")).color(p.muted));
+                        ui.label(RichText::new(tr("results-original")).color(p.muted));
+                        ui.label(RichText::new(tr("results-exported")).color(p.muted));
+                        ui.end_row();
+                    }
+                    for r in d.meshes.iter().filter(|r| r.off == off) {
                         let name = match &r.copy_of {
                             Some(src) => format!(
                                 "{} · {}",
@@ -523,6 +529,29 @@ pub fn meshes_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details)
                         ui.end_row();
                     }
                 });
+            };
+            rows(ui, "results-meshes", false);
+            if off > 0 {
+                let label = state
+                    .i18n
+                    .tr_args("results-meshes-off", &args_n("count", off));
+                let r = ui
+                    .horizontal(|ui| {
+                        let c = widgets::chevron(ui, open, &label);
+                        let t = ui.add(
+                            egui::Label::new(RichText::new(&label).color(p.muted))
+                                .sense(egui::Sense::click()),
+                        );
+                        c.clicked() || t.clicked()
+                    })
+                    .inner;
+                if r {
+                    ui.data_mut(|d| d.insert_temp(open_id, !open));
+                }
+                if open {
+                    rows(ui, "results-meshes-off", true);
+                }
+            }
             if !built {
                 ui.label(RichText::new(tr("results-not-built-hint")).color(p.muted));
             }
@@ -534,6 +563,7 @@ pub fn unity_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details) 
     let tr = |k: &str| state.i18n.tr(k);
     let m = theme::metrics(ui.ctx());
     Section::new(tr("results-unity"))
+        .icon(crate::widgets::Icon::Package)
         .tip(tr("results-unity-hint"))
         .show(ui, |ui| {
             widgets::heading(ui, tr("results-hierarchy"));
@@ -610,6 +640,7 @@ pub fn resonite_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Detail
     let tr = |k: &str| state.i18n.tr(k);
     let m = theme::metrics(ui.ctx());
     Section::new(tr("results-resonite"))
+        .icon(crate::widgets::Icon::Package)
         .tip(tr("results-resonite-hint"))
         .show(ui, |ui| {
             widgets::heading(ui, tr("results-menu"));
@@ -687,6 +718,7 @@ pub fn dependencies_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &De
     let tr = |k: &str| state.i18n.tr(k);
     let m = theme::metrics(ui.ctx());
     Section::new(tr("results-dependencies"))
+        .icon(crate::widgets::Icon::Package)
         .tip(tr("results-dependencies-hint"))
         .show(ui, |ui| {
             egui::Grid::new("results-dependencies")

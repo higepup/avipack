@@ -127,7 +127,14 @@ impl View for Dialogs {
                         }
                         ui.add_space(m.section_gap);
                         ui.horizontal(|ui| {
-                            if widgets::primary(ui, true, tr("dialog-delete-ok")).clicked() {
+                            if widgets::primary_icon(
+                                ui,
+                                true,
+                                widgets::Icon::Delete,
+                                tr("dialog-delete-ok"),
+                            )
+                            .clicked()
+                            {
                                 answer = Some(Answer::Delete);
                             }
                             if widgets::button(ui, tr("dialog-cancel")).clicked() {

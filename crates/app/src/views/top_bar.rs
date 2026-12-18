@@ -41,7 +41,9 @@ impl View for TopBar {
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let open = state.open_windows.contains(&ViewId::Settings);
-            if widgets::ghost(ui, state.i18n.tr("settings-open")).clicked() {
+            if widgets::ghost_icon(ui, widgets::Icon::Gear, state.i18n.tr("settings-open"))
+                .clicked()
+            {
                 if open {
                     state.open_windows.remove(&ViewId::Settings);
                 } else {

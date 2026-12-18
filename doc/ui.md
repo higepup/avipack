@@ -367,7 +367,9 @@ sendable (doc/storage.md, project file).
   last build is kept for the session only (`OpenProject::last_build`, not in a project file)
 - **Validation** (`views/results.rs`, below the variant boxes, worked out once per revision and config):
     - Meshes: every mesh and copy with vertices and triangles in the model and as the last build exported them
-      ("not built yet" before one); meshes that are off struck through
+      ("not built yet" before one). Meshes that are Off are not listed in the table (decided 2026-12-17: they are
+      not in the avatar): a fold-out under it, "▸ n meshes that are Off", closed at first (not saved), lists them
+      struck through and marked off
     - VRChat · Unity package: the Base prefab's hierarchy (root with the descriptor, the `Toggles` object with
       the number of VRCFury toggles, the armature with its bone count, the bones that carry a PhysBone or collider, every mesh and copy
       with its materials and the toggles that switch it), and the toggles with their menu path and start state
@@ -782,6 +784,16 @@ still sets its key to `ignored`.
   folder for the top menu and every submenu, a switch for a toggle (one on a shape key too since 2026-12-16; the
   diamond it had before is gone), a bar with its knob for a slider. Drawn in the row's text colour (on the accent when
   picked)
+- **icons across the app** (decided 2026-12-17, "use more icons"): the same line-drawn set, in the text colour
+  of what they are on. Project tabs: a file (Inputs), three sliders (Avatar setup), a tick (Validation), a box
+  (Build). The setup list: a wire cube (Meshes & variants), a diamond with a dot (Shape keys, Blender's shape key
+  mark), a switch (Toggles), a bone (PhysBones), a picture (Textures), a head and shoulders (Resonite; the list is
+  18 px wider for them). Buttons carry one inside their brackets (`widgets::button_icon`, `primary_icon`,
+  `ghost_icon`, `danger_icon`): read / read again two arrows in a circle, picking a model or file a file, texture
+  files a picture, a folder (choose / open) a folder, Build packages a box, Settings a gear, delete a bin. Section
+  titles have one where the box is about one kind of thing (`Section::icon`): meshes, textures, packages, the
+  variant / avatar boxes, menus (folder), actions (switch), cycler options, PhysBone chains, a shape key's details.
+  Small things (`+ Add …` links, `✕`, `[ ▴ ]`) keep their glyphs
 
 ### built (2026-12-16): shape key toggles are ordinary toggles
 - before, picking Toggle for a shape key (and the default rules' guess) stored the toggle on the key, a second kind
@@ -873,6 +885,11 @@ still sets its key to `ignored`.
   not written) and saves `avatar.json` when it is let go. No undo (the app has none)
 - the flag switches (`seg_toggles`, VRChat | Resonite) don't paint: each part flips on its own, there is no one value
   to paint. Their parts sense drags too, so a press on them no longer scrolls the list
+- **checkboxes paint too** (added 2026-12-17, asked for with Bake): pressing a checkbox flips it at once (its
+  release is no second flip; a keyboard or screen reader click flips it as before), and dragging up or down sets
+  every checkbox with the same label in the same column the pointer passes over to that new value (Bake, Saved,
+  Hide faces...). Greyed-out boxes are skipped. Done in `widgets::checkbox` with the joined choices' paint
+  (`paint_target`), so `painting` and the one save per drag apply too
 
 ### built (task 072): meshes that are Off hide their setup
 - a mesh set to Off in Meshes & variants (the Base) hides what only belongs to it in the other parts; its settings

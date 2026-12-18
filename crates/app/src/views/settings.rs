@@ -176,7 +176,12 @@ fn tool_path(ui: &mut egui::Ui, state: &mut AppState, tool: Tool) {
                 ui.weak(state.i18n.tr("settings-tool-auto"));
             }
         }
-        if widgets::button(ui, state.i18n.tr("settings-tool-browse")).clicked()
+        if widgets::button_icon(
+            ui,
+            widgets::Icon::File,
+            state.i18n.tr("settings-tool-browse"),
+        )
+        .clicked()
             && let Some(p) = file_dialog(state).pick_file()
         {
             changed = Some(Some(p));

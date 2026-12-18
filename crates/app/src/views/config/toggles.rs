@@ -490,7 +490,11 @@ impl State {
                 ui.label(text);
                 ui.add_space(c.metrics.section_gap);
                 ui.horizontal(|ui| {
-                    let yes = widgets::danger(ui, c.tr("config-toggle-delete-ok"));
+                    let yes = widgets::danger_icon(
+                        ui,
+                        widgets::Icon::Delete,
+                        c.tr("config-toggle-delete-ok"),
+                    );
                     if !focused {
                         yes.request_focus();
                     }
@@ -1091,6 +1095,7 @@ fn top_ui(
     let hint = avatar_name(c, config);
     let top = &mut config.menu.top;
     Section::new(c.tr("config-menu-top-title"))
+        .icon(crate::widgets::Icon::Folder)
         .tip(c.tr("config-menu-top-hint"))
         .show(ui, |ui| {
             egui::Grid::new("top-menu")
@@ -1133,6 +1138,7 @@ fn level_ui(
         .map(|s| (s.icon.clone(), s.color.clone()))
         .unwrap_or_default();
     let delete = Section::new(menu_tree::name(path).to_owned())
+        .icon(crate::widgets::Icon::Folder)
         .tip(c.tr_args("config-menu-submenu-hint", &[("parent", parent_text)]))
         .delete(c.tr("config-delete"))
         .show(ui, |ui| {
@@ -1232,7 +1238,7 @@ fn look_rows(
             false,
         )
         .labelled_by(l.id);
-        if widgets::button(ui, c.tr("config-texture-browse")).clicked() {
+        if widgets::button_icon(ui, widgets::Icon::Image, c.tr("config-texture-browse")).clicked() {
             let mut dialog =
                 rfd::FileDialog::new().add_filter(c.tr("filter-images"), ICON_EXTENSIONS);
             if let Some(dir) = Path::new(icon.as_str()).parent()
@@ -1532,6 +1538,7 @@ fn toggle_ui(
     platform_columns(ui, c, toggle);
     c.gap(ui);
     Section::new(c.tr("config-actions"))
+        .icon(crate::widgets::Icon::Toggle)
         .tip(c.tr("config-actions-hint"))
         .show(ui, |ui| {
             actions_ui(ui, c, toggle, labels, meshes, materials)
@@ -1651,6 +1658,7 @@ fn cycler_ui(
     platform_columns(ui, c, toggle);
     c.gap(ui);
     Section::new(c.tr("config-cycler-options-title"))
+        .icon(crate::widgets::Icon::Cycler)
         .tip(c.tr("config-cycler-options-hint"))
         .show(ui, |ui| options_ui(ui, c, toggle, meshes, materials));
     delete

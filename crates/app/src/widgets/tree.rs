@@ -31,6 +31,29 @@ pub enum Icon {
     AddToggle,
     /// Add cycler: a cycler with a plus.
     AddCycler,
+    // Across the app (added 2026-12-17: "use more icons"): tabs, the setup list, buttons.
+    /// A file (a sheet with a folded corner): Inputs, picking files.
+    File,
+    /// Three sliders: Avatar setup.
+    Setup,
+    /// A tick: Validation.
+    Check,
+    /// A box with its lid: Build, the packages.
+    Package,
+    /// A wire cube: meshes.
+    Mesh,
+    /// A diamond with a dot (Blender's shape key mark): shape keys.
+    ShapeKey,
+    /// A bone: PhysBones.
+    Bone,
+    /// A picture (a frame with a hill and a sun): textures.
+    Image,
+    /// A head and shoulders: the avatar setup of a platform (Resonite).
+    Avatar,
+    /// Two arrows in a circle: read again.
+    Refresh,
+    /// A gear: settings.
+    Gear,
 }
 
 /// Width an icon takes in a row, with the space after it.
@@ -153,6 +176,149 @@ pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Co
                 bg,
             );
             plus(c + vec2(4.0, 3.5));
+        }
+        Icon::File => {
+            let pts = vec![
+                c + vec2(-4.5, -6.0),
+                c + vec2(1.5, -6.0),
+                c + vec2(4.5, -3.0),
+                c + vec2(4.5, 6.0),
+                c + vec2(-4.5, 6.0),
+            ];
+            painter.add(Shape::closed_line(pts, s));
+            painter.add(Shape::line(
+                vec![
+                    c + vec2(1.5, -6.0),
+                    c + vec2(1.5, -3.0),
+                    c + vec2(4.5, -3.0),
+                ],
+                s,
+            ));
+            painter.line_segment([c + vec2(-2.5, 0.0), c + vec2(2.5, 0.0)], s);
+            painter.line_segment([c + vec2(-2.5, 2.8), c + vec2(2.5, 2.8)], s);
+        }
+        Icon::Setup => {
+            for (y, knob) in [(-4.0, 2.5), (0.0, -2.5), (4.0, 0.5)] {
+                painter.line_segment([c + vec2(-6.0, y), c + vec2(6.0, y)], s);
+                painter.circle_filled(c + vec2(knob, y), 1.9, color);
+            }
+        }
+        Icon::Check => {
+            painter.add(Shape::line(
+                vec![
+                    c + vec2(-5.5, 0.5),
+                    c + vec2(-1.8, 4.2),
+                    c + vec2(5.5, -4.5),
+                ],
+                Stroke::new(1.6, color),
+            ));
+        }
+        Icon::Package => {
+            let top = [
+                c + vec2(-6.0, -2.5),
+                c + vec2(0.0, -5.5),
+                c + vec2(6.0, -2.5),
+                c + vec2(0.0, 0.5),
+            ];
+            painter.add(Shape::closed_line(top.to_vec(), s));
+            painter.add(Shape::line(
+                vec![
+                    top[0],
+                    c + vec2(-6.0, 3.5),
+                    c + vec2(0.0, 6.5),
+                    c + vec2(6.0, 3.5),
+                    top[2],
+                ],
+                s,
+            ));
+            painter.line_segment([top[3], c + vec2(0.0, 6.5)], s);
+        }
+        Icon::Mesh => {
+            let front = Rect::from_min_size(c + vec2(-6.0, -3.0), vec2(8.5, 8.5));
+            let back = front.translate(vec2(3.5, -3.0));
+            sheet(front);
+            sheet(back);
+            for (a, b) in [
+                (front.left_top(), back.left_top()),
+                (front.right_top(), back.right_top()),
+                (front.right_bottom(), back.right_bottom()),
+            ] {
+                painter.line_segment([a, b], s);
+            }
+        }
+        Icon::ShapeKey => {
+            let pts = vec![
+                c + vec2(0.0, -6.0),
+                c + vec2(6.0, 0.0),
+                c + vec2(0.0, 6.0),
+                c + vec2(-6.0, 0.0),
+            ];
+            painter.add(Shape::closed_line(pts, s));
+            painter.circle_filled(c, 1.8, color);
+        }
+        Icon::Bone => {
+            let (a, b) = (c + vec2(-3.5, 3.5), c + vec2(3.5, -3.5));
+            painter.line_segment([a, b], Stroke::new(2.0, color));
+            for end in [a, b] {
+                let side = if end.x < c.x { -1.0 } else { 1.0 };
+                painter.circle_stroke(end + vec2(side * 1.6, 0.0), 1.6, s);
+                painter.circle_stroke(end + vec2(0.0, -side * 1.6), 1.6, s);
+            }
+        }
+        Icon::Image => {
+            sheet(Rect::from_center_size(c, vec2(12.0, 10.0)));
+            painter.add(Shape::line(
+                vec![
+                    c + vec2(-6.0, 4.0),
+                    c + vec2(-2.0, -0.5),
+                    c + vec2(1.0, 2.5),
+                    c + vec2(3.0, 0.5),
+                    c + vec2(6.0, 3.5),
+                ],
+                s,
+            ));
+            painter.circle_filled(c + vec2(2.5, -2.5), 1.3, color);
+        }
+        Icon::Avatar => {
+            painter.circle_stroke(c + vec2(0.0, -2.8), 2.8, s);
+            let pts: Vec<Pos2> = (0..=12)
+                .map(|i| {
+                    let a = std::f32::consts::PI * i as f32 / 12.0;
+                    c + vec2(-a.cos() * 5.5, 6.0 - a.sin() * 4.5)
+                })
+                .collect();
+            painter.add(Shape::line(pts, s));
+        }
+        Icon::Refresh => {
+            let r = 5.0;
+            for half in [0.0, std::f32::consts::PI] {
+                let pts: Vec<Pos2> = (0..=10)
+                    .map(|i| {
+                        let a = half + 0.35 + 2.4 * i as f32 / 10.0;
+                        c + vec2(a.cos() * r, a.sin() * r)
+                    })
+                    .collect();
+                let end = *pts.last().unwrap();
+                painter.add(Shape::line(pts, s));
+                // the arrow head points on round the circle
+                let a = half + 0.35 + 2.4;
+                let along = vec2(-a.sin(), a.cos());
+                let out = vec2(a.cos(), a.sin());
+                painter.add(Shape::convex_polygon(
+                    vec![end + along * 2.6, end + out * 2.4, end - out * 2.4],
+                    color,
+                    Stroke::NONE,
+                ));
+            }
+        }
+        Icon::Gear => {
+            painter.circle_stroke(c, 3.6, s);
+            painter.circle_filled(c, 1.3, color);
+            for i in 0..8 {
+                let a = std::f32::consts::FRAC_PI_4 * i as f32;
+                let d = vec2(a.cos(), a.sin());
+                painter.line_segment([c + d * 3.6, c + d * 6.0], Stroke::new(1.8, color));
+            }
         }
     }
 }

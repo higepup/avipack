@@ -611,6 +611,7 @@ impl State {
         };
         c.gap(ui);
         Section::new(key.clone())
+            .icon(crate::widgets::Icon::ShapeKey)
             .note(RichText::new(note).color(c.palette.muted))
             .show(ui, |ui| {
                 egui::Grid::new("key-details")
@@ -672,6 +673,7 @@ impl State {
             };
             c.gap(ui);
             Section::new(key.to_owned())
+                .icon(crate::widgets::Icon::ShapeKey)
                 .note(RichText::new(c.tr("purpose-toggle").to_lowercase()).color(c.palette.muted))
                 .show(ui, |ui| {
                     c.muted(ui, text);

@@ -32,6 +32,18 @@ pub fn fix_tab(code: &str) -> Option<SetupTab> {
     }
 }
 
+/// The icon of a part of the setup.
+pub fn icon(tab: SetupTab) -> widgets::Icon {
+    match tab {
+        SetupTab::Variants => widgets::Icon::Mesh,
+        SetupTab::ShapeKeys => widgets::Icon::ShapeKey,
+        SetupTab::Toggles => widgets::Icon::Toggle,
+        SetupTab::PhysBones => widgets::Icon::Bone,
+        SetupTab::Textures => widgets::Icon::Image,
+        SetupTab::Resonite => widgets::Icon::Avatar,
+    }
+}
+
 /// Warnings (not notes) of the open project that can be fixed in `tab` (all setup tabs when `None`).
 pub fn badge_count(state: &AppState, tab: Option<SetupTab>) -> usize {
     let Some(open) = &state.project else {
@@ -88,7 +100,13 @@ impl View for SetupNav {
                         if count > 0 {
                             ui.set_max_width(ui.available_width() - 30.0);
                         }
-                        widgets::list_item(ui, &state.i18n.tr(tab.key()), "", current)
+                        widgets::list_item_icon(
+                            ui,
+                            Some(icon(tab)),
+                            &state.i18n.tr(tab.key()),
+                            "",
+                            current,
+                        )
                     })
                     .inner;
                 if r.clicked() {

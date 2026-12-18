@@ -467,6 +467,7 @@ impl State {
             chain.root_bone.clone()
         };
         let delete = Section::new(title)
+            .icon(crate::widgets::Icon::Bone)
             .note(RichText::new(c.tr(labels::origin(chain.origin))).color(c.palette.muted))
             .action(c.tr("config-delete"))
             .show(ui, |ui| {

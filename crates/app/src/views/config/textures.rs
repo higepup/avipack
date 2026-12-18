@@ -317,6 +317,7 @@ impl State {
         preview_under: bool,
     ) {
         Section::new(c.tr("config-materials"))
+            .icon(crate::widgets::Icon::Image)
             .tip(c.tr("config-textures-hint"))
             .show(ui, |ui| {
                 if lists.materials.is_empty() {
@@ -624,7 +625,9 @@ fn maps_ui(
                     .width(200.0)
                     .search_hint(c.tr("config-search"))
                     .show(ui, path, &entries);
-                if widgets::button(ui, c.tr("config-texture-browse")).clicked() {
+                if widgets::button_icon(ui, widgets::Icon::Image, c.tr("config-texture-browse"))
+                    .clicked()
+                {
                     let mut dialog = rfd::FileDialog::new()
                         .add_filter(c.tr("filter-textures"), TEXTURE_EXTENSIONS);
                     if let Some(dir) = Path::new(path.as_str()).parent()
