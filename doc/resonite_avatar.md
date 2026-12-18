@@ -297,3 +297,69 @@ tools find them on any avatar that follows it. The package gets the parts the ap
 - switched off (`AvatarStandard::off`, or every context off) the package is the same as before task 087
   (`the_avatar_standard_switched_off_leaves_the_package_as_before`). The creator comparisons in
   `tests/resonite_avatar.rs` run with it off; `every_reference_resolves` runs with it on
+
+## custom spaces beside the standard (design, 2026-12-18; not built)
+Worn systems can need parts the standard doesn't name (attachment points, settings). Decided:
+- **a separate space**: such variables live in their own `DynamicVariableSpace` on the avatar root, beside `Avatar`,
+  not as unprefixed or tagged names inside `Avatar/`. Rule: `Avatar/...` is always the standard, a custom space's
+  names are always its own. It cannot collide with the standard however that grows, one switch leaves the whole
+  space out, and a name the standard later adopts moves into `Avatar/`. Accepted cost: a system reads from two
+  spaces. The app has no default custom space: a project starts with none, and the user adds one by name (custom
+  spaces below)
+- **systems are worn, not built in**: a system is parented under the avatar as a whole, like a bracelet, so the
+  avatar's spaces reach it. It does not move its own parts into the avatar's hierarchy: parts follow the avatar
+  through `VirtualParent.OverrideParent` driven from a slot variable. How a system adds its menu without moving it
+  into the avatar is still open
+- **toggles and draw calls** (the user's rule): every extra mesh is a draw call, so a part that can be on together
+  with others is hidden with a blendshape on a shared mesh; a separate mesh switched off only pays when it is never
+  on together with the others
+
+## the standard page and custom spaces (design, 2026-12-18; tasks 088-089, not built)
+Decided with the user: the Avatar Standards tab shows **every** variable the standard names, not only the ones the
+package writes. A variable is either set up already or shows the field that sets it up. The variable list is the
+wiki's of 2026-12-18 (oldid 124267); the main sections (user-assigned, armature, other) are the standard, the rest
+are proposals.
+- **set up already, no input** (the app knows them; each can still be switched off or renamed as in task 087):
+  `Root`, `Name`, `Systems`, `Menu`, `Material.<n>`, `Renderer.<mesh>`, `Bone.<n>`, `BodyNode.<n>`, and the ones the
+  avatar setup (tasks 038/039) already has the target for: `Proxy.<node>` (the proxies), `Anchor.<point>.<side>`
+  (the tool anchors), `SimplifiedColliderEnabled` / `RigCollidersEnabled` (`VRIKAvatar`), `VisemeAnalyzer`,
+  `VisemeAnalyzer.Silence`, `Volume` (the Head Proxy's `VolumeMeter`), `VisemeAnalyzer.Strength` (1)
+- **switched on or off, nothing to fill** (need components Resonite fills on equip, or change the avatar's
+  behaviour): `User` (`AvatarUserReferenceAssigner`), `HasUser` (`ReferenceEqualityDriver` on `User`), `Voice`
+  (`AvatarVoiceSourceAssigner`), `EyeData`, `MouthData` (their assigners), `IsAway` (from the away indicator),
+  `Renderer.<mesh>.Enabled`, `Visible` with the `Renderers` slot (moves the meshes; toggles must follow)
+- **need a value from the user** (unset: the row shows the field, the variable is not written): `Base` and
+  `Base.Variant` (text), `Material.<n>.Away` (a material dropdown), `Blendshape.<n>` (pick the shape keys; not
+  visemes), the menu colour and icon (from the Menu tab)
+- **proposals**, a closed box at the end, off by default: Booper (`Booper` slot target, `IsBooped`), `Color.*`,
+  `Font*`, `MenuToggles`. `BodyNode.<n>.Bone`, `BodyNode.<n>.Hidden`, `VisemeAnalyzer.VoiceOverride` and the
+  Avatar2 / spatial / user-expansion / name-list proposals are listed as "not written" with the reason
+- **custom spaces** (a section of its own on the page, task 089): the user adds a space (a name, e.g.
+  `AvatarExt`; none by default, a new project has no custom space; one `DynamicVariableSpace` on the root each), then variables under it: a name and what it holds.
+  What a variable can hold (decided 2026-12-18, the user asked to think it through):
+  - **a slot** (most of what systems need): a dropdown of the avatar's slots (root, bones, meshes, the proxies,
+    `Systems`, the menu), or **a new slot** under one of them with a position and rotation (an attachment point
+    such as `Attach.Wrist`: systems follow it through `VirtualParent`). A `DynamicReferenceVariable<Slot>` on the
+    target slot (the standard's own pattern; it also works for a new slot)
+  - **a value** a system reads: on/off, number, whole number, text, colour (`DynamicValueVariable<T>` on the root)
+  - **a renderer or a material** (a mesh / material dropdown): cheap, the writer has both already
+  - not offered: references a component fills on equip (user, voice: the standard's own), assets the app does not
+    ingest (sounds, sprites other than the menu's)
+- **type colours** (the user, 2026-12-18): the Type column and a custom variable's type use Resonite's own colours
+  for the types, the ones its ProtoFlux wires show, so a Resonite user reads them at a glance. Colour is never the
+  only sign: the type is always written out. Source: the wiki's `Module:ProtoFlux Type Color` (read 2026-12-18),
+  which draws the wiki's node pictures and is translated from Resonite's `FrooxEngine.ProtoFlux.DatatypeColorHelper`.
+  The rule (RGB 0-1, of the base type, generic arguments dropped):
+  - fixed: `bool` 0.3 grey, `String` (0.639, 0.082, 0.082), `char` (0.639, 0.435, 0.082), `color` yellow (1, 1, 0),
+    `colorX` orange (1, 0.5, 0), `Slot` (0.75, 1, 0.5), `User` (1, 0.5, 1), `decimal` blue (0, 0, 1)
+  - numbers: black lerped to a base by `0.75 + 0.25 * rank / max rank`: signed ints green (0, 1, 0), `sbyte` 0 ..
+    `long` 3; unsigned ints (0, 1, 0.5), `byte` 0 .. `ulong` 3; `float` 0 / `double` 1 of 1 on cyan (0, 1, 1), so
+    `float` is (0, 0.75, 0.75), `int` (0, 0.917, 0). Vectors and matrices (`float3`, `float4x4`) take their element's
+    colour; `floatQ` / `doubleQ` the same lerp on (0, 0.5, 1)
+  - any other type (`IAssetProvider`, `SkinnedMeshRenderer`, `IWorldAudioDataSource`, ...): the CRC-32 (ISO-HDLC)
+    of the base type name, `h` its low byte / 255, `s` lerp(0.25, 0.75, byte 2 / 255), `v` lerp(0.25, 1, byte 3 /
+    255), HSV to RGB
+  - the wiki brightens them by 1.5 at 60 % alpha on its dark node; the app uses the base colour as text on its dark
+    theme, checked for contrast (a too dark one, `bool`, gets the muted text colour's lightness)
+- **no Extensions page** (decided 2026-12-18): the app does not read systems to list the variables they use; the
+  user adds a system's variables to a custom space by hand (task 090 dropped)

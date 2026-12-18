@@ -95,6 +95,10 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 085 | [the project file: keep it in your own folder, open one sent](085-project-file.md) | rules | 002, 024 |
 | 086 | [shape keys: bake a key into the mesh at its value](086-shape-key-bake.md) | blender | 006, 075 |
 | 087 | [resonite avatar standard: dynamic variables, material drivers, a tab of its own](087-resonite-avatar-standard.md) | resonite | 023, 038, 040 |
+| 088 | [avatar standard page: every variable, set up or a field to set it up](088-standard-page-all-variables.md) | resonite | 087, 091 |
+| 089 | [custom variable spaces: the user's own spaces and variables](089-custom-variable-spaces.md) | resonite | 087, 091 |
+| 090 | [extensions page: read the variables a system uses](090-extensions-read-system.md) | resonite | 089 |
+| 091 | [Resonite's pages as setup list entries, no tab row](091-resonite-pages-in-setup-list.md) | ui | 087, 091 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

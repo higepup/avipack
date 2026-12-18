@@ -457,6 +457,17 @@ sendable (doc/storage.md, project file).
   (`resonite::avatar::missing`). A Quest variant's Resonite column says "Not made for Resonite" and that a Quest
   variant is made for VRChat only
 
+### design (task 091, 2026-12-18; not built): Resonite's pages in the setup list
+- decided with the user: the row of tabs at the top of Platforms > Resonite goes. Resonite's pages become entries of
+  the setup list, indented under Resonite: Avatar, First person, Materials, Menu, Avatar Standards (the same pages and
+  order as the tabs below). Resonite itself is a heading that opens its first page; the selected page is the setup
+  list's selection, kept like the other entries
+- badges: Resonite warnings count on the page where they are fixed (`fix_tab`), Resonite's heading shows their sum
+- icons: the app's existing ones, no new icons (the user, 2026-12-18): Resonite keeps `Avatar`; Avatar `Bone` (rig,
+  IK, proxies, eye look), First person `Mesh` (which meshes the wearer sees), Materials `Image`, Menu `Folder` (the
+  toggles tree's menu mark), Avatar Standards `Setup`
+- Resonite off: no Resonite heading and no Resonite pages in the list (as now)
+
 ### built (task 087): Resonite in tabs, Avatar Standards
 - **tabs**: Platforms > Resonite has a row of tabs at the top (`widgets::tab`, the project tabs' look: inverse video
   for the current one, role Tab): **Avatar** (what was found, protection, eye look, the blink keys), **First person**,
