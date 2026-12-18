@@ -5305,6 +5305,94 @@ fn toggle_rows_show_what_they_change() {
     snapshot(&mut h, "toggle-kinds");
 }
 
+/// Task 098: a click on a sortable column's header sorts the table by it ascending, the next descending, the next
+/// puts the rows back in the model's order.
+#[test]
+fn a_header_click_cycles_the_table_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    setup(&mut h, "Meshes & variants");
+    h.run_steps(2);
+    let model: Vec<String> = h
+        .state()
+        .state
+        .project
+        .as_ref()
+        .unwrap()
+        .derived
+        .as_ref()
+        .unwrap()
+        .model
+        .as_ref()
+        .unwrap()
+        .meshes
+        .iter()
+        .map(|m| m.name.clone())
+        .collect();
+    assert!(model.len() >= 2, "{model:?}");
+    // the mesh names top to bottom in the Base's table
+    let order = |h: &Harness<'_, AvipackApp>| {
+        let mut rows: Vec<(f64, String)> = model
+            .iter()
+            .map(|m| {
+                let y = h
+                    .get_all(by().label(m).role(Role::Label))
+                    .next()
+                    .unwrap_or_else(|| panic!("no {m}"))
+                    .accesskit_node()
+                    .bounding_box()
+                    .unwrap()
+                    .y0;
+                (y, m.clone())
+            })
+            .collect();
+        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+        rows.into_iter().map(|(_, m)| m).collect::<Vec<_>>()
+    };
+    let header = |h: &mut Harness<'_, AvipackApp>, name: &str| {
+        h.get_all(by().role(Role::ColumnHeader).label(name))
+            .next()
+            .unwrap_or_else(|| panic!("no header {name}"))
+            .click_accesskit();
+        h.run_steps(2);
+    };
+    assert_eq!(order(&h), model);
+    let mut asc = model.clone();
+    asc.sort_by_key(|m| m.to_lowercase());
+    let desc: Vec<String> = asc.iter().rev().cloned().collect();
+    header(&mut h, "Mesh");
+    assert_eq!(order(&h), asc);
+    header(&mut h, "Mesh");
+    assert_eq!(order(&h), desc);
+    header(&mut h, "Mesh");
+    assert_eq!(order(&h), model);
+    // by triangles, fewest first
+    let mut by_tris: Vec<(u32, String)> = h
+        .state()
+        .state
+        .project
+        .as_ref()
+        .unwrap()
+        .derived
+        .as_ref()
+        .unwrap()
+        .model
+        .as_ref()
+        .unwrap()
+        .meshes
+        .iter()
+        .map(|m| (m.triangles, m.name.clone()))
+        .collect();
+    by_tris.sort_by_key(|(t, _)| *t);
+    header(&mut h, "Triangles");
+    assert_eq!(
+        order(&h),
+        by_tris.into_iter().map(|(_, m)| m).collect::<Vec<_>>()
+    );
+    snapshot(&mut h, "table-sorted");
+}
+
 /// Task 083: a mesh row is On / Off, then Full / Decimated and Visible / Hidden. Off greys the other two out and
 /// keeps them; Hidden and Decimated go together.
 #[test]

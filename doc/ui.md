@@ -960,6 +960,23 @@ still sets its key to `ignored`.
 - the kinds' names ("Shows or hides meshes", ...) are in the row's accessibility description after the note, and on
   hover over the icons (`widgets::tree_row`'s `kinds`)
 
+### built (task 098): tables sorted by a click on a column's header
+- a left click on a sortable column's header sorts the table by it ascending, the next click descending, the next
+  puts the rows back in their own order (the model's). A click on another column's header starts it at ascending.
+  The sorted column's name is in the text colour with an accent `▴` / `▾` triangle in the gap after it (drawn,
+  not text, so the column never changes width); the others look as before (muted). Reported as column headers
+  with their sort direction. Per table, kept while the app runs, not saved (`views/config/sort.rs`)
+- text is compared without case and with numbers by value (`Hair 2` before `Hair 10`); equal values keep their own
+  order
+- which columns: only those the table doesn't edit, so rows don't move while the user drags a slider or paints
+  switches (doc/ui.md, tables: drag to paint)
+    - Meshes & variants, the Base's and a variant's meshes: Mesh, Triangles
+    - Shape keys: Shape key, within each mesh / section group (the groups stay in model order)
+    - Textures, sizes per texture: Texture, Used by, Source size, Memory (VRChat). A size or format picked moves its
+      row once when the table is sorted by memory
+- not (yet): the lists edited like a file tree (Toggles, PhysBones), which have their own order the user moves rows
+  in; the results and validation tables
+
 ### built (task 070): the menu colour's formats
 - the colour row of the top menu and of a submenu: swatch (picker), the text field, ✕, a `[ HEX | RGB | HSV ]`
   switch, ⓘ. The field shows the stored colour in the chosen format and reads what is typed in it; the placeholder

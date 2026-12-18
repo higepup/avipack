@@ -105,6 +105,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 095 | [meshes and shape keys: "Add toggle" in the right-click menu](095-add-toggle-from-menu.md) | ui | 058, 069, 077, 082 |
 | 096 | [meshes: a toggle icon that opens the mesh's toggle](096-mesh-toggle-icon.md) | ui | 057, 095 |
 | 097 | [toggles tree: icons for what a toggle changes](097-toggle-kind-icons.md) | ui | 068, 078 |
+| 098 | [tables: sort by a click on a column's header](098-sortable-tables.md) | ui | 025, 080 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

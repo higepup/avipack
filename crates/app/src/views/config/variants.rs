@@ -27,7 +27,7 @@ use super::{
     Ctx, Side, can_move, error_line, list_row, made_for, move_buttons, seg_choice, split,
     stale_list, unique_name,
 };
-use super::{list_edit, quick_toggle};
+use super::{list_edit, quick_toggle, sort};
 use crate::views::wire_view;
 use crate::widgets::{self, Section, Slider};
 
@@ -768,8 +768,17 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
             egui::Grid::new("base-meshes")
                 .spacing(c.metrics.grid_spacing)
                 .show(ui, |ui| {
-                    header(ui, c, "config-in-avatar");
-                    for mesh in &model.meshes {
+                    header(ui, c, "base-meshes", "config-in-avatar");
+                    let mut meshes: Vec<_> = model.meshes.iter().collect();
+                    sort::apply(
+                        sort::get(ui.ctx(), "base-meshes"),
+                        &mut meshes,
+                        |m, col| match col {
+                            0 => sort::Key::Text(m.name.clone()),
+                            _ => sort::Key::Num(m.triangles as f64),
+                        },
+                    );
+                    for mesh in meshes {
                         let state = base_state(config, &mesh.name);
                         ui.horizontal(|ui| {
                             let r = table.name(ui, c, config, &mesh.name);
@@ -834,9 +843,10 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
 }
 
 /// The header row of a meshes table.
-fn header(ui: &mut egui::Ui, c: &Ctx, mode_key: &str) {
-    c.label(ui, "config-mesh");
-    c.label(ui, "config-triangles");
+/// The mesh's name and its triangles are sorted by a click on their header (task 098; `table` is the grid's id).
+fn header(ui: &mut egui::Ui, c: &Ctx, table: &str, mode_key: &str) {
+    sort::header(ui, c, table, 0, "config-mesh");
+    sort::header(ui, c, table, 1, "config-triangles");
     c.label(ui, mode_key);
     c.label(ui, "config-mesh-detail");
     ui.label("");
@@ -1032,8 +1042,20 @@ fn variant_ui(
                 egui::Grid::new("variant-meshes")
                     .spacing(c.metrics.grid_spacing)
                     .show(ui, |ui| {
-                        header(ui, c, "config-in-variant");
-                        for mesh in &model.meshes {
+                        header(ui, c, "variant-meshes", "config-in-variant");
+                        let mut meshes: Vec<_> = model.meshes.iter().collect();
+                        sort::apply(
+                            sort::get(ui.ctx(), "variant-meshes"),
+                            &mut meshes,
+                            |m, col| match col {
+                                0 => sort::Key::Text(m.name.clone()),
+                                _ => sort::Key::Num(kept(
+                                    m.triangles,
+                                    base_state(config, &m.name).ratio(),
+                                ) as f64),
+                            },
+                        );
+                        for mesh in meshes {
                             let base = base_state(config, &mesh.name);
                             if !base.on {
                                 continue;

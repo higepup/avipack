@@ -19,7 +19,7 @@ use eframe::egui::{self, RichText, Sense};
 
 use super::labels::{EYELIDS, VISEMES};
 use super::{Ctx, left_out, made_for, seg_choice, stale_list};
-use super::{list_edit, quick_toggle};
+use super::{list_edit, quick_toggle, sort};
 use crate::widgets::{self, Dropdown, MenuEntry, Section};
 
 /// The purpose without its settings, for the dropdown.
@@ -167,7 +167,9 @@ impl State {
             egui::Grid::new("shape-keys")
                 .spacing(c.metrics.grid_spacing)
                 .show(ui, |ui| {
-                    c.label(ui, "config-shape-key");
+                    // the key's name is sorted by a click (task 098), within each group
+                    sort::header(ui, c, "shape-keys", 0, "config-shape-key");
+                    let key_sort = sort::get(ui.ctx(), "shape-keys");
                     c.label(ui, "config-purpose");
                     c.label(ui, "config-built-for");
                     ui.horizontal(|ui| {
@@ -194,7 +196,10 @@ impl State {
                                 _ => groups.push((s, vec![key])),
                             }
                         }
-                        for (section, keys) in groups {
+                        for (section, mut keys) in groups {
+                            sort::apply(key_sort, &mut keys, |k, _| {
+                                sort::Key::Text(k.name.clone())
+                            });
                             any = true;
                             let id = (mesh.name.clone(), section.map(str::to_owned));
                             // Groups start closed (opening hundreds of rows at once is slow); a filter opens them.
