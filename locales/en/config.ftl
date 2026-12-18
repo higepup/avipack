@@ -45,6 +45,8 @@ config-mesh-from-hint = From the additional model { $model }{ $renamed ->
    *[other] , where it is called { $renamed }.
 }
 config-mesh-hidden-hint = Hidden in the model. It is still exported, so it can be turned on with a toggle.
+config-mesh-toggle-open = Edit the toggle { $toggle } on the Toggles page
+config-mesh-toggles-open = { $count } toggles show or hide this mesh: { $toggles }. Pick one to edit it on the Toggles page
 config-ratio-hint = Share of triangles kept (1 = unchanged).
 config-meshes-stale = Meshes set up but no longer in the model
 config-stale-open = Show them

@@ -491,6 +491,30 @@ pub fn command_row(
     }
 }
 
+/// An icon on its own that is clicked, as a link is (a mesh's toggle, task 096): muted, the accent colour while
+/// hovered or focused, a frame while focused. Reported as a button labelled `label`.
+pub fn icon_link(ui: &mut Ui, icon: Icon, label: &str) -> Response {
+    let p = theme::palette(ui);
+    let (rect, response) = ui.allocate_exact_size(vec2(ICON_WIDTH, row_height(ui)), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), label));
+    if ui.is_rect_visible(rect) {
+        let hot = response.hovered() || response.has_focus();
+        let fg = if !ui.is_enabled() {
+            p.disabled
+        } else if hot {
+            p.accent
+        } else {
+            p.muted
+        };
+        paint_icon(ui.painter(), rect.center(), icon, fg, p.bg);
+        if response.has_focus() {
+            ui.painter()
+                .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
+        }
+    }
+    response
+}
+
 /// Where a dragged row would land, drawn over the tree: a line between rows, or an outline round the submenu it
 /// goes into.
 #[derive(Clone, Copy, Debug, PartialEq)]

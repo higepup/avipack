@@ -107,6 +107,8 @@ pub(super) struct Ctx<'a> {
     pub read: crate::views::ReadFiles,
     /// Set by such a button: the view starts reading the inputs after drawing.
     pub read_clicked: std::cell::Cell<bool>,
+    /// Set by a mesh's toggle icon (task 096): after drawing, the Toggles page opens with this toggle picked.
+    pub open_toggle: std::cell::Cell<Option<usize>>,
 }
 
 impl Ctx<'_> {
@@ -310,6 +312,7 @@ impl View for ConfigView {
         let mut config = original.clone();
         let tab = state.setup_tab;
         let read;
+        let open_toggle;
         {
             let c = Ctx {
                 i18n: &state.i18n,
@@ -326,6 +329,7 @@ impl View for ConfigView {
                 all_meshes,
                 read: crate::views::ReadFiles::of(state),
                 read_clicked: Default::default(),
+                open_toggle: Default::default(),
             };
             let busy = state.job.is_some();
             ui.add_enabled_ui(!busy, |ui| match tab {
@@ -337,6 +341,7 @@ impl View for ConfigView {
                 SetupTab::Resonite(page) => self.resonite.ui(ui, &c, &mut config, page),
             });
             read = c.read_clicked.get();
+            open_toggle = c.open_toggle.get();
         }
         // The Base's "Made for" is the project's targets: switched through the state (it saves and marks inputs).
         let wanted = config.targets;
@@ -350,6 +355,12 @@ impl View for ConfigView {
         for platform in Platform::ALL {
             if wanted.has(platform) != original.targets.has(platform) {
                 state.set_target(platform, wanted.has(platform));
+            }
+        }
+        if let Some(i) = open_toggle {
+            state.setup_tab = SetupTab::Toggles;
+            if let Some(config) = state.project.as_ref().and_then(|o| o.config.as_ref()) {
+                self.toggles.reveal(config, i);
             }
         }
         if read {
@@ -415,6 +426,7 @@ pub(super) fn input_texture_menu(
         all_meshes: None,
         read: Default::default(),
         read_clicked: Default::default(),
+        open_toggle: Default::default(),
     };
     if !texture_menu::active(ui, target) {
         texture_menu::decorate(ui, &c, target);

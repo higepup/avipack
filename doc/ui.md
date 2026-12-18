@@ -937,6 +937,20 @@ still sets its key to `ignored`.
   meshes) doesn't count: a toggle of the mesh's own is still added
 - the toggle is an ordinary one: the Toggles page edits, moves and deletes it like any other
 
+### built (task 096): a mesh's toggle icon
+- **where**: in the meshes table of Meshes & variants (the Base and a variant), after a mesh's name (and its "from"
+  note), when toggles show or hide the mesh: a toggle with a mesh action on it, or a cycler with an option that
+  sets it (`quick_toggle::toggles_of_mesh`). Toggles the Toggles page hides (every mesh they act on is Off, task
+  072) don't count. A mesh no toggle acts on has no icon
+- **the icon** (`widgets::icon_link`): the switch icon (the cycler icon for a cycler), muted, the accent colour on
+  hover or focus, reachable with Tab and Enter. The hover names the toggle: "Edit the toggle Outfit on the Toggles
+  page"; with several it names them all
+- **a click**: opens the Toggles page with that toggle picked, the submenus it is in opened, scrolled into view
+  (`toggles::State::reveal`). With several toggles, the click opens a menu of them first (as a right-click menu
+  looks, `list_edit::click_menu`); picking one goes there
+- the page change goes through `Ctx::open_toggle`, which the config view reads after drawing, as "Read files again"
+  does through `read_clicked`
+
 ### built (task 070): the menu colour's formats
 - the colour row of the top menu and of a submenu: swatch (picker), the text field, ✕, a `[ HEX | RGB | HSV ]`
   switch, ⓘ. The field shows the stored colour in the chosen format and reads what is typed in it; the placeholder

@@ -425,9 +425,60 @@ struct MeshTable<'a> {
     preview: Option<DrawPreview<'a>>,
 }
 
+/// The toggle icon after a mesh's name (task 096), when toggles show or hide the mesh
+/// ([`quick_toggle::toggles_of_mesh`]): a click opens the Toggles page with the toggle picked. With several, the
+/// click opens a menu of them first. The hover names them.
+fn toggle_link(ui: &mut egui::Ui, c: &Ctx, config: &AvatarConfig, mesh: &str) {
+    let toggles = quick_toggle::toggles_of_mesh(config, mesh);
+    let icon = |i: usize| {
+        if config.toggles[i].is_cycler() {
+            widgets::Icon::Cycler
+        } else {
+            widgets::Icon::Toggle
+        }
+    };
+    match toggles.as_slice() {
+        [] => {}
+        [i] => {
+            let hint = c.tr_args(
+                "config-mesh-toggle-open",
+                &[("toggle", config.toggles[*i].label.clone())],
+            );
+            if widgets::icon_link(ui, icon(*i), &hint)
+                .on_hover_text(&hint)
+                .clicked()
+            {
+                c.open_toggle.set(Some(*i));
+            }
+        }
+        many => {
+            let names: Vec<&str> = many
+                .iter()
+                .map(|&i| config.toggles[i].label.as_str())
+                .collect();
+            let hint = c.tr_args(
+                "config-mesh-toggles-open",
+                &[
+                    ("toggles", names.join(", ")),
+                    ("count", many.len().to_string()),
+                ],
+            );
+            let r = widgets::icon_link(ui, widgets::Icon::Toggle, &hint).on_hover_text(&hint);
+            list_edit::click_menu(&r, |menu| {
+                for &i in many {
+                    if menu.command(icon(i), &config.toggles[i].label, "", None) {
+                        c.open_toggle.set(Some(i));
+                    }
+                }
+            });
+        }
+    }
+}
+
 impl MeshTable<'_> {
     /// A mesh's name: a click shows it in the preview; the shown one is in inverse video. A right-click (or
-    /// Shift+F10) opens its menu: "Add toggle" (task 095).
+    /// Shift+F10) opens its menu: "Add toggle" (task 095). After it, when toggles show or hide the mesh, a toggle
+    /// icon that opens the Toggles page with the toggle picked ([`toggle_link`], task 096).
     fn name(
         &mut self,
         ui: &mut egui::Ui,
@@ -454,6 +505,7 @@ impl MeshTable<'_> {
         if add {
             self.add_toggle = Some(mesh.to_owned());
         }
+        toggle_link(ui, c, config, mesh);
         r
     }
 
@@ -988,7 +1040,9 @@ fn variant_ui(
                             }
                             let tris = kept(mesh.triangles, base.ratio());
                             let state = variant_state(config, index, &mesh.name);
-                            table.name(ui, c, config, &mesh.name);
+                            ui.horizontal(|ui| {
+                                table.name(ui, c, config, &mesh.name);
+                            });
                             num(ui, c, tris, true);
                             let name = &mesh.name;
                             match switches(ui, c, state, &VARIANT_ON, &VARIANT_DECIMATED) {

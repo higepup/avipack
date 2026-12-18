@@ -4,9 +4,11 @@
 //! platforms, starting as the mesh or key does now. Not made twice: a toggle that does nothing but that already
 //! greys the row out.
 
-use avipack_core::config::{AvatarConfig, ShapeKeyPurpose, Toggle, ToggleAction, key_toggles};
+use avipack_core::config::{
+    AvatarConfig, CyclerAction, ShapeKeyPurpose, Toggle, ToggleAction, key_toggles,
+};
 
-use super::{Ctx, list_edit, unique_name, variants};
+use super::{Ctx, list_edit, menu_tree, unique_name, variants};
 use crate::widgets::Icon;
 
 /// What "Add toggle" makes a toggle for.
@@ -32,6 +34,29 @@ fn mesh_toggle(config: &AvatarConfig, mesh: &str) -> Option<usize> {
         !t.is_cycler()
             && matches!(t.actions.as_slice(), [ToggleAction::Mesh { mesh: m, .. }] if m == mesh)
     })
+}
+
+/// The toggles that show or hide `mesh` (a mesh action on it, or a cycler with an option that does), in the
+/// config's order: what the toggle icon after a mesh's name opens (task 096). Not those the Toggles page hides
+/// because every mesh they act on is Off (task 072).
+pub(super) fn toggles_of_mesh(config: &AvatarConfig, mesh: &str) -> Vec<usize> {
+    config
+        .toggles
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| {
+            t.actions
+                .iter()
+                .any(|a| matches!(a, ToggleAction::Mesh { mesh: m, .. } if m == mesh))
+                || t.options.iter().any(|o| {
+                    o.actions
+                        .iter()
+                        .any(|a| matches!(a, CyclerAction::Mesh { mesh: m, .. } if m == mesh))
+                })
+        })
+        .map(|(i, _)| i)
+        .filter(|&i| !menu_tree::item_off(config, menu_tree::Item::Toggle(i)))
+        .collect()
 }
 
 /// The toggle that does nothing but what "Add toggle" would make for `target`, if there is one.
@@ -212,6 +237,27 @@ mod tests {
         assert_eq!(c.variants[0].toggle_defaults.get("Hat"), Some(&true));
         assert!(variants::starts_hidden(&c, "Hat", None));
         assert!(!variants::starts_hidden(&c, "Hat", Some(0)));
+    }
+
+    #[test]
+    fn the_toggles_of_a_mesh_are_those_showing_or_hiding_it_cyclers_too() {
+        use avipack_core::config::CyclerOption;
+        let mut c = AvatarConfig::default();
+        c.toggles.push(new_mesh_toggle(&c, "Hat"));
+        c.toggles.push(new_mesh_toggle(&c, "Coat"));
+        let mut cycler = new_mesh_toggle(&c, "Looks");
+        cycler.actions.clear();
+        cycler.options = vec![CyclerOption {
+            name: "Hatless".into(),
+            actions: vec![CyclerAction::Mesh {
+                mesh: "Hat".into(),
+                shown: false,
+            }],
+        }];
+        c.toggles.push(cycler);
+        assert_eq!(toggles_of_mesh(&c, "Hat"), vec![0, 2]);
+        assert_eq!(toggles_of_mesh(&c, "Coat"), vec![1]);
+        assert!(toggles_of_mesh(&c, "Body").is_empty());
     }
 
     #[test]

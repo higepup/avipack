@@ -114,7 +114,8 @@ The UI is split so the layout and the look can be redone later without touching 
   what the lists edited like a file tree share (Toggles, PhysBones; task 077): the edit keys (`read_keys`), the undo
   `History` of a part and a row's right-click menu (`row_menu`, also the menu key / Shift+F10); each part keeps its
   own commands. `quick_toggle` is "Add toggle" in a mesh's or shape key's right-click menu (task 095): the
-  toggle it makes and the menu row, used by `variants` and `shape_keys`. `colour` reads and
+  toggle it makes and the menu row, used by `variants` and `shape_keys`; also the toggles a mesh's toggle icon
+  opens (task 096, `toggles_of_mesh`; the page change goes through `Ctx::open_toggle`). `colour` reads and
   writes the menu colour as HEX, RGB or HSV (task 070), and has the `#rrggbb` field with a colour picker
   (`hex_field`, task 094). `slot_preview` is the placement window of a new slot (task 094): the whole avatar in
   `wire_view` with the slot's move / rotate handles as a `wire_view::Overlay` (it gets the pointer before the view

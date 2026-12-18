@@ -120,6 +120,8 @@ pub struct State {
     drop_hint: Option<Drop>,
     /// The colour field's format (not saved: HEX again on the next start).
     colour_format: Format,
+    /// The picked row is scrolled into view when next drawn (opened from a mesh's toggle icon, task 096).
+    reveal: bool,
 }
 
 /// A change to the tree, made after drawing.
@@ -153,6 +155,19 @@ enum Act {
 }
 
 impl State {
+    /// Picks toggle `i`, opens the submenus it is in and scrolls it into view when the page is next drawn: a
+    /// mesh's toggle icon in Meshes & variants (task 096).
+    pub fn reveal(&mut self, config: &AvatarConfig, i: usize) {
+        let Some(t) = config.toggles.get(i) else {
+            return;
+        };
+        let path = menu_tree::norm(&t.menu);
+        self.closed.retain(|c| !menu_tree::is_within(&path, c));
+        self.picked = Pick::Item(Item::Toggle(i));
+        self.confirm = None;
+        self.reveal = true;
+    }
+
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         // A text field that had the keyboard before this frame keeps its keys (Escape there only leaves the field).
         let typing = std::mem::take(&mut self.typing) || ui.ctx().egui_wants_keyboard_input();
@@ -246,6 +261,7 @@ impl State {
                     closed: &self.closed,
                     dragged: self.drag.as_ref(),
                     can_paste: self.clip.is_some(),
+                    reveal: std::mem::take(&mut self.reveal),
                     rows: Default::default(),
                 };
                 ctx.tree(ui, &top_name, &mut acts);
@@ -794,6 +810,8 @@ struct TreeCtx<'a, 'c> {
     can_paste: bool,
     /// Every row drawn, for finding where a dragged row is dropped.
     rows: std::cell::RefCell<Vec<(egui::Rect, Pick)>>,
+    /// Scroll the picked row into view ([`State::reveal`]).
+    reveal: bool,
 }
 
 impl TreeCtx<'_, '_> {
@@ -917,6 +935,9 @@ impl TreeCtx<'_, '_> {
     /// A row's click (pick), right-click (pick and the menu) and drag; notes where it is for dropping.
     fn row_events(&self, ui: &egui::Ui, r: &egui::Response, pick: Pick, acts: &mut Vec<Act>) {
         self.rows.borrow_mut().push((r.rect, pick.clone()));
+        if self.reveal && self.picked == &pick {
+            r.scroll_to_me(Some(egui::Align::Center));
+        }
         if r.drag_started() && pick != Pick::Top {
             acts.push(Act::Drag(pick.clone()));
         }
