@@ -1,5 +1,5 @@
 # 089 custom variable spaces: the user's own spaces and variables
-status: todo
+status: done
 depends: 087, 091
 
 ## goal
@@ -19,7 +19,8 @@ and variables under them, so worn systems find the avatar's attachment points an
 - a new project has no custom space and writes none (unit test)
 - a space with a slot, a new slot, a value, a renderer and a material variable is written and resolves (unit tests)
 - the section adds, edits and removes spaces and variables (UI test)
-- a worn system finds a custom slot variable in Resonite (doc/testing/resonite.md)
+- a worn system finds a custom slot variable in Resonite (doc/testing/resonite.md): moved to
+  [092](092-standard-live-check.md) (Resonite was not installed where 089 ran)
 - `cargo test`, `cargo clippy --all-targets`, `cargo fmt` clean
 
 ## spec

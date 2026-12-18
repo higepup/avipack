@@ -533,7 +533,7 @@ impl Found {
     }
 
     /// What a built package has (before [`add`]).
-    fn of_built(built: &Built, config: &AvatarConfig, derived: &DerivedData) -> Found {
+    pub(super) fn of_built(built: &Built, config: &AvatarConfig, derived: &DerivedData) -> Found {
         let tree = &built.builder.tree;
         let menu = tree
             .children(tree.root())

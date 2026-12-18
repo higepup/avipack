@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use avipack_core::config::{
-    AvatarConfig, Eyelid, FaceExpression, FirstPerson, ShapeKeyConfig, ShapeKeyPurpose, Toggle,
-    ToggleAction, Variant, Viseme,
+    AvatarConfig, CustomSpace, CustomValue, CustomVariable, Eyelid, FaceExpression, FirstPerson,
+    ShapeKeyConfig, ShapeKeyPurpose, SlotRef, Toggle, ToggleAction, Variant, Viseme,
 };
 use avipack_core::derived::{Armature, Bone, DerivedData, Mesh, ModelData, ModelKind};
 use avipack_core::resonite::avatar::math::{Pose, Q, rotate};
@@ -1001,7 +1001,134 @@ fn config_with_every_variable() -> AvatarConfig {
     s.base = "Base".into();
     s.base_variant = "Variant".into();
     s.blendshape_keys.insert("Blink".into());
+    config.resonite.custom_spaces = custom_spaces(&humanoid());
     config
+}
+
+/// A custom space with one variable of every kind (task 089), on the humanoid's parts.
+fn custom_spaces(model: &glb::Model) -> Vec<CustomSpace> {
+    let mesh = model.meshes.iter().find(|m| m.name == "Body").unwrap();
+    let material = mesh.materials.iter().flatten().next().unwrap().clone();
+    let hips = model.nodes[model.joints()[0]].name.clone();
+    let var = |name: &str, value: CustomValue| CustomVariable {
+        name: name.into(),
+        value,
+    };
+    vec![CustomSpace {
+        name: "AvatarExt".into(),
+        variables: vec![
+            var(
+                "Root",
+                CustomValue::Slot {
+                    slot: SlotRef::Root,
+                },
+            ),
+            var(
+                "Head",
+                CustomValue::Slot {
+                    slot: SlotRef::Proxy {
+                        node: "Head".into(),
+                    },
+                },
+            ),
+            var(
+                "Tools",
+                CustomValue::Slot {
+                    slot: SlotRef::Systems,
+                },
+            ),
+            var(
+                "Attach.Hip",
+                CustomValue::NewSlot {
+                    parent: SlotRef::Bone { bone: hips },
+                    position: [0.0, 0.1, 0.0],
+                    rotation: [0.0, 90.0, 0.0],
+                },
+            ),
+            var("Glow", CustomValue::Bool { value: true }),
+            var("Size", CustomValue::Float { value: 1.5 }),
+            var("Count", CustomValue::Int { value: 3 }),
+            var(
+                "Label",
+                CustomValue::Text {
+                    value: "Hello".into(),
+                },
+            ),
+            var(
+                "Tint",
+                CustomValue::Color {
+                    value: "#ff8000".into(),
+                },
+            ),
+            var(
+                "Body",
+                CustomValue::Renderer {
+                    mesh: "Body".into(),
+                },
+            ),
+            var("Skin", CustomValue::Material { material }),
+        ],
+    }]
+}
+
+/// Task 089: a custom space is a `DynamicVariableSpace` of its own on the root, each variable on what it names.
+#[test]
+fn custom_spaces_are_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = humanoid();
+    let mut config = config();
+    config.resonite.custom_spaces = custom_spaces(&model);
+    let (item, _) = write_with(&model, &derived(&model), &config, dir.path());
+    let root = &item.slots[0].1;
+    let spaces: Vec<&str> = item
+        .components(root)
+        .into_iter()
+        .filter(|(t, _)| t == "DynamicVariableSpace")
+        .map(|(_, c)| c.at("SpaceName").data().str())
+        .collect();
+    assert_eq!(spaces, ["AvatarExt"], "the standard is off");
+    let one = |name: &str| {
+        let v = variables(&item, &format!("AvatarExt/{name}"));
+        assert_eq!(v.len(), 1, "{name}");
+        v.into_iter().next().unwrap()
+    };
+    let target = |name: &str| item.target(one(name).2.at("Reference"));
+    assert_eq!(one("Root").0, item.slots[0].0);
+    assert_eq!(target("Head"), "Head Proxy");
+    assert_eq!(target("Tools"), "Systems");
+    // the new slot: under the bone, at its pose, its variable on it
+    let (path, _, v) = one("Attach.Hip");
+    assert!(path.ends_with("/Attach.Hip"), "{path}");
+    assert_eq!(item.target(v.at("Reference")), "Attach.Hip");
+    let s = item.slot("Attach.Hip");
+    assert!(close(&floats(s.at("Position")), &[0.0, 0.1, 0.0], 1e-6));
+    let h = std::f32::consts::FRAC_1_SQRT_2;
+    assert!(close(&floats(s.at("Rotation")), &[0.0, h, 0.0, h], 1e-5));
+    // values on the root
+    let value = |name: &str, ty: &str| {
+        let (path, t, v) = one(name);
+        assert_eq!(path, item.slots[0].0, "{name}");
+        assert_eq!(
+            t,
+            format!("[FrooxEngine]FrooxEngine.DynamicValueVariable<{ty}>")
+        );
+        v.at("Value").data().clone()
+    };
+    assert_eq!(value("Glow", "bool"), Bson::Bool(true));
+    assert_eq!(num(&value("Size", "float")), 1.5);
+    assert_eq!(int(&value("Count", "int")), 3);
+    assert_eq!(value("Label", "string").str(), "Hello");
+    let tint: Vec<f32> = value("Tint", "colorX").arr()[..3]
+        .iter()
+        .map(|x| num(x) as f32)
+        .collect();
+    assert!(
+        close(&tint[..3], &[1.0, 128.0 / 255.0, 0.0], 1e-6),
+        "{tint:?}"
+    );
+    assert!(target("Body").ends_with("#SkinnedMeshRenderer"));
+    let (skin_path, _, _) = one("Skin");
+    assert!(skin_path.contains("/Assets/Materials/"), "{skin_path}");
 }
 
 /// The variable components named `name`: the slot path, the short type and the data.

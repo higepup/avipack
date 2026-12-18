@@ -119,6 +119,13 @@ Choices made where the docs left things open (change freely, the schema follows 
     `menu.top.color` (shared with the toggles tree's menu). `off`, `on` and `names` are keyed by `Entry::id`: the
     default name, `Menu#colorX` / `Menu#Sprite` for the menu's colour and icon. Every new field is left out of the
     JSON while empty / default; older files load unchanged
+- Resonite custom spaces (task 089, resonite_avatar.md, custom spaces): `resonite.customSpaces`, a list of
+  `CustomSpace` (`name`, `variables`), none by default and left out of the JSON while empty. A `CustomVariable` has
+  a `name` and a `value` (`CustomValue`, tagged by `type`): `slot` (`slot`: a `SlotRef`), `newSlot` (`parent`,
+  `position` metres, `rotation` Euler degrees), `bool`, `float`, `int`, `text`, `color` (`value`, `#rrggbb`),
+  `renderer` (`mesh`), `material` (`material`). `SlotRef` is tagged by `type`: `root`, `systems`, `menu`, `proxy`
+  (`node`, a `BodyNode` name), `mesh` (`mesh`), `bone` (`bone`). Names are kept as typed and cleaned by the
+  standard's rule when written
 - **additional models** (task 043, generation.md): `derived.json` keeps the merged model in `model` (what every
   part of the app reads), the main model alone in `mainModel` and per file `additionalModels` (path, mode, bone, the
   bone it was attached to, the scene read, what Blender read with the file's names, its warnings and the name mapping

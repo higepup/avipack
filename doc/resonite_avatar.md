@@ -299,7 +299,7 @@ tools find them on any avatar that follows it. The package gets the parts the ap
   (`the_avatar_standard_switched_off_leaves_the_package_as_before`). The creator comparisons in
   `tests/resonite_avatar.rs` run with it off; `every_reference_resolves` runs with it on
 
-## custom spaces beside the standard (design, 2026-12-18; not built)
+## custom spaces beside the standard (design, 2026-12-18; built in task 089)
 Worn systems can need parts the standard doesn't name (attachment points, settings). Decided:
 - **a separate space**: such variables live in their own `DynamicVariableSpace` on the avatar root, beside `Avatar`,
   not as unprefixed or tagged names inside `Avatar/`. Rule: `Avatar/...` is always the standard, a custom space's
@@ -315,7 +315,7 @@ Worn systems can need parts the standard doesn't name (attachment points, settin
   with others is hidden with a blendshape on a shared mesh; a separate mesh switched off only pays when it is never
   on together with the others
 
-## the standard page and custom spaces (design, 2026-12-18; the page built in task 088, custom spaces 089 not built)
+## the standard page and custom spaces (design, 2026-12-18; the page built in task 088, custom spaces in 089)
 Decided with the user: the Avatar Standards tab shows **every** variable the standard names, not only the ones the
 package writes. A variable is either set up already or shows the field that sets it up. The variable list is the
 wiki's of 2026-12-18 (oldid 124267); the main sections (user-assigned, armature, other) are the standard, the rest
@@ -426,3 +426,26 @@ button's `Color` (`Built::menu_color`). Without the avatar setup (no humanoid) t
   (`switched_and_value_variables_are_written`, `unset_values_write_nothing`), `tests/resonite_avatar.rs`
   (`the_standard_points_at_the_avatar_setup`; `every_reference_resolves` with every variable on)
 - **not checked in Resonite yet** (Resonite was not installed where task 088 ran): task 092
+
+## custom spaces (task 089, built)
+Code `resonite::custom` (writer and checks), config `resonite.customSpaces` (doc/config.md), UI doc/ui.md. Written
+after the standard (`build_avatar`), whether the standard is on or not:
+- per space a `DynamicVariableSpace` on the root (`SpaceName` the cleaned name, `OnlyDirectBinding` false), in the
+  config's order, after the standard's space. Variables are `<space>/<name>`, `OverrideOnLink` false
+- **a slot**: `DynamicReferenceVariable<Slot>` on the slot it names (`SlotRef`: the root, the `Systems` slot (made
+  when the standard didn't make it), the context menu, a proxy of the avatar setup by `BodyNode` name, a mesh, a
+  bone). **A new slot**: an empty slot under one of those, named after the variable (cleaned), at its position
+  (metres) and rotation (Euler degrees X Y Z, applied Z, then X, then Y: Unity's order, `custom::euler`; that
+  Resonite's inspector shows the same angles is **to check**) in the parent's space, its `Slot` variable on it
+- **a value**: `DynamicValueVariable<T>` on the root, `T` `bool`, `float`, `int`, `string` or `colorX` (the colour
+  as `#rrggbb`, sRGB, alpha 1)
+- **a renderer**: `DynamicReferenceVariable<SkinnedMeshRenderer>` on the mesh slot; **a material**:
+  `DynamicReferenceVariable<IAssetProvider<Material>>` on the material's slot under `Assets/Materials`
+- `custom::check` gives each space and variable its cleaned name and what keeps it out (`Problem`): no name, a
+  duplicate (a second space of the same cleaned name, or a second variable of the same name and type in the space:
+  the first is written), a space named `Avatar` (the standard's), what it points at not in the package (a mesh that
+  is Off, a bone, no menu, no avatar setup for a proxy), a colour that is not `#rrggbb`. The page shows it per row;
+  the writer leaves those out
+- none by default: a new project writes no custom space (`no_custom_space_by_default`); `custom_spaces_are_written`
+  (`tests/resonite_avatar.rs`) checks every kind on the humanoid, and `every_reference_resolves` runs with a space
+  of every kind. A worn system finding them is checked in Resonite in task 092

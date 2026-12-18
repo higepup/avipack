@@ -60,7 +60,7 @@ checks it:
 | `DynamicReferenceVariableDriver<IAssetProvider<Material>>` | `VariableName`, `Target` (drive: a renderer's `Materials` element), `DefaultTarget` (a reference) |
 | `DynamicField<string>` | `VariableName`, `TargetField` (the root slot's `Name` member), `OverrideOnLink` |
 | `DynamicReferenceVariable<T>` (task 088: `User`, `IWorldAudioDataSource`, `IEyeDataSourceComponent`, `IMouthTrackingSourceComponent`, `VisemeAnalyzer`, `IField<float>`) | as above |
-| `DynamicValueVariable<T>` (task 088: `string`, `bool`, `float`) | `VariableName`, `Value` (`T`), `OverrideOnLink` |
+| `DynamicValueVariable<T>` (task 088: `string`, `bool`, `float`; task 089 also `int`, `colorX`) | `VariableName`, `Value` (`T`), `OverrideOnLink` |
 | `DynamicField<T>` (task 088: `bool`, `float`, `colorX`) | `VariableName`, `TargetField` (a field of `T`), `OverrideOnLink` |
 | `DynamicValueVariableDriver<float>` (task 088) | `VariableName`, `Target` (drive), `DefaultValue` |
 | `ReferenceEqualityDriver<User>` (task 088) | `TargetReference` (a reference member), `Reference`, `Target` (drive: bool), `Invert` |

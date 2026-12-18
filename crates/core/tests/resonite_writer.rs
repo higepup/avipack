@@ -2277,3 +2277,18 @@ fn unset_values_write_nothing() {
     }
     assert!(!names.iter().any(|x| x.starts_with("Avatar/Blendshape.")));
 }
+
+/// Task 089: a new project has no custom space, and the package has only the standard's space.
+#[test]
+fn no_custom_space_by_default() {
+    assert!(AvatarConfig::default().resonite.custom_spaces.is_empty());
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full(dir.path());
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let root = tree.slot("Test Avatar");
+    let spaces: Vec<&str> = components_of(&root, &tree.types, "DynamicVariableSpace")
+        .iter()
+        .map(|(_, c)| c.at("SpaceName").data().str())
+        .collect();
+    assert_eq!(spaces, ["Avatar"]);
+}

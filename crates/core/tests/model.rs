@@ -193,6 +193,27 @@ fn full_config() -> AvatarConfig {
                 names: BTreeMap::from([("Material.Skin".into(), "Material.Body".into())]),
                 ..Default::default()
             },
+            custom_spaces: vec![avipack_core::config::CustomSpace {
+                name: "AvatarExt".into(),
+                variables: vec![
+                    avipack_core::config::CustomVariable {
+                        name: "Attach.Wrist".into(),
+                        value: avipack_core::config::CustomValue::NewSlot {
+                            parent: avipack_core::config::SlotRef::Bone {
+                                bone: "Hips".into(),
+                            },
+                            position: [0.0, 0.1, 0.0],
+                            rotation: [0.0, 90.0, 0.0],
+                        },
+                    },
+                    avipack_core::config::CustomVariable {
+                        name: "Tint".into(),
+                        value: avipack_core::config::CustomValue::Color {
+                            value: "#ff8000".into(),
+                        },
+                    },
+                ],
+            }],
         },
         ..Default::default()
     }

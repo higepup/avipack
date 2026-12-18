@@ -1335,6 +1335,93 @@ pub struct ResoniteConfig {
     /// JSON while untouched.
     #[serde(skip_serializing_if = "AvatarStandard::is_default")]
     pub standard: AvatarStandard,
+    /// The user's own dynamic variable spaces beside the standard's (task 089; doc/resonite_avatar.md, custom spaces
+    /// beside the standard): one `DynamicVariableSpace` each on the root. None by default; left out of the JSON
+    /// while empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub custom_spaces: Vec<CustomSpace>,
+}
+
+/// One custom dynamic variable space and its variables.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct CustomSpace {
+    /// The space's name (`SpaceName`), cleaned by the standard's rule when written.
+    pub name: String,
+    /// Its variables, in the order written.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub variables: Vec<CustomVariable>,
+}
+
+/// A variable of a [`CustomSpace`]: `<space>/<name>`, holding [`CustomValue`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CustomVariable {
+    /// The name without the space, cleaned by the standard's rule when written.
+    pub name: String,
+    /// What it holds.
+    pub value: CustomValue,
+}
+
+/// What a custom variable holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum CustomValue {
+    /// A slot of the avatar (`DynamicReferenceVariable<Slot>` on it).
+    Slot { slot: SlotRef },
+    /// A new empty slot under `parent`, named after the variable, at a position (metres) and rotation (degrees,
+    /// Euler X Y Z) in the parent's space: an attachment point.
+    NewSlot {
+        parent: SlotRef,
+        #[serde(default)]
+        position: [f32; 3],
+        #[serde(default)]
+        rotation: [f32; 3],
+    },
+    /// On / off (`DynamicValueVariable<bool>` on the root).
+    Bool { value: bool },
+    /// A number (`float`).
+    Float { value: f32 },
+    /// A whole number (`int`).
+    Int { value: i32 },
+    /// Text (`string`).
+    Text { value: String },
+    /// A colour as `#rrggbb` (`colorX`, sRGB).
+    Color { value: String },
+    /// A mesh's renderer (`SkinnedMeshRenderer`).
+    Renderer { mesh: String },
+    /// A material (`IAssetProvider<Material>`).
+    Material { material: String },
+}
+
+/// A slot of the avatar a custom variable points at.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum SlotRef {
+    /// The avatar's root slot.
+    Root,
+    /// The standard's `Systems` slot (made when missing).
+    Systems,
+    /// The context menu's root.
+    Menu,
+    /// A proxy of the avatar setup, by its `BodyNode` name (`Head`, `LeftHand`, ...).
+    Proxy { node: String },
+    /// A mesh slot.
+    Mesh { mesh: String },
+    /// A bone slot.
+    Bone { bone: String },
 }
 
 /// What the package exposes as the Resonite avatar standard's dynamic variables (`Avatar/<name>` in an `Avatar`
@@ -1470,6 +1557,7 @@ impl Default for ResoniteConfig {
             eye_look: true,
             first_person: BTreeMap::new(),
             standard: AvatarStandard::default(),
+            custom_spaces: Vec::new(),
         }
     }
 }

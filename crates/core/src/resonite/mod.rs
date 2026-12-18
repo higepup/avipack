@@ -24,6 +24,7 @@
 pub mod avatar;
 pub mod bones;
 pub mod bson;
+pub mod custom;
 pub mod glb;
 pub mod materials;
 pub mod meshx;
@@ -622,6 +623,7 @@ pub fn build_avatar(
         })
         .collect();
     standard::add(&mut built, config, sources.derived, &swapped);
+    custom::add(&mut built, config, sources.derived);
     built
 }
 

@@ -1,6 +1,6 @@
-# 092 avatar standard: check the variables in Resonite
+# 092 avatar standard and custom spaces: check the variables in Resonite
 status: todo
-depends: 088, 029
+depends: 088, 089, 029
 
 ## goal
 The avatar standard's variables (tasks 087, 088) work in Resonite: every component loads with the members the app
@@ -13,7 +13,9 @@ writes, the variables hold what they name, and toggles still work with the meshe
   worn, `Avatar/User`, `HasUser`, `Voice`, `EyeData`, `MouthData` are filled; `Volume` moves with the voice; the
   lip sync follows `VisemeAnalyzer.Strength`; `Visible` hides the meshes and every toggle still works; the material
   drivers and the away look (doc/resonite_avatar.md, avatar standard)
-- out: `IsAway` (needs ProtoFlux), custom spaces (089)
+- in: custom spaces (089): a system worn on the avatar finds a custom slot variable (a new slot under a bone) and a
+  value variable; the new slot's rotation shows the angles typed (Euler order, doc/resonite_avatar.md, custom spaces)
+- out: `IsAway` (needs ProtoFlux)
 
 ## done when
 - the results are in doc/testing/resonite.md and the **to check** marks of the standard are answered in the docs
