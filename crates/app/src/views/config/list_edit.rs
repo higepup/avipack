@@ -193,6 +193,24 @@ impl Menu<'_> {
     }
 }
 
+/// A menu that a click on `button` opens under it (and a second click closes), drawn by `rows`, as a row's
+/// right-click menu is: a mesh's toggles when it has several (task 096).
+pub(super) fn click_menu(button: &egui::Response, rows: impl FnOnce(&mut Menu<'_>)) {
+    Popup::menu(button).show(|ui| {
+        ui.set_min_width(220.0);
+        ui.spacing_mut().item_spacing.y = 1.0;
+        let mut menu = Menu {
+            ui,
+            focus_first: false,
+            picked: false,
+        };
+        rows(&mut menu);
+        if menu.picked {
+            menu.ui.close();
+        }
+    });
+}
+
 /// Gives a list row its right-click menu: opened by a right-click on it, or by the menu key / Shift+F10 while it
 /// has the focus (or is `current` and nothing has the focus); then it sits under the row, its first row has the
 /// focus, and the focus goes back to the row when it closes. A click on the row closes it. `rows` draws the

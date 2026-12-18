@@ -344,6 +344,7 @@ mod tests {
                     all_meshes: Some(wire.clone()),
                     read: Default::default(),
                     read_clicked: Default::default(),
+                    open_toggle: Default::default(),
                 };
                 let size = under_table_size(ui, &c);
                 preview.ui(ui, &c, "B", &BaseColors::new(), size);

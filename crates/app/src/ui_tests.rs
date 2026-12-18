@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use avipack_core::config::{
     AvatarConfig, ChainOrigin, Decimation, Eyelid, FaceExpression, FirstPerson, Platform,
-    ResoniteShader, ShapeKeyPurpose, Targets, TextureAssignment, TextureFormat, ToggleAction,
-    Viseme,
+    ResoniteShader, ShapeKeyPurpose, Targets, TextureAssignment, TextureFormat, Toggle,
+    ToggleAction, Viseme,
 };
 use avipack_core::derived::TextureRole;
 use avipack_core::storage::{Folders, Storage};
@@ -5181,6 +5181,63 @@ fn add_toggle_from_a_mesh_or_shape_key_menu() {
     assert_eq!(smile.purpose, ShapeKeyPurpose::Toggle);
     add(&mut h, "Smile");
     assert!(item(&h));
+}
+
+/// Task 096: a mesh some toggles show or hide has a toggle icon after its name; a click opens the Toggles page with
+/// the toggle picked (with several, a menu of them first). A mesh no toggle acts on has none.
+#[test]
+fn a_mesh_toggle_icon_opens_its_toggle() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let mut cfg = saved_config(&h);
+    cfg.toggles.clear();
+    let toggle = |label: &str, menu: &str, meshes: &[&str]| Toggle {
+        label: label.into(),
+        menu: menu.into(),
+        default_on: true,
+        exclusive_group: String::new(),
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions: meshes
+            .iter()
+            .map(|m| ToggleAction::Mesh {
+                mesh: (*m).into(),
+                on: true,
+            })
+            .collect(),
+        options: Vec::new(),
+        start_option: 0,
+    };
+    cfg.toggles
+        .push(toggle("Outfit", "Clothes/Tops", &["Body", "Hair"]));
+    cfg.toggles.push(toggle("Hair only", "", &["Hair"]));
+    h.state_mut().state.set_config(cfg);
+    setup(&mut h, "Meshes & variants");
+    h.run_steps(2);
+    let one = "Edit the toggle Outfit on the Toggles page";
+    let two = "2 toggles show or hide this mesh: Outfit, Hair only. Pick one to edit it on the Toggles page";
+    assert!(h.query_by_label(one).is_some());
+    assert!(h.query_by_label(two).is_some());
+
+    // one toggle: straight to it, its submenu open
+    h.get(by().label(one).role(Role::Button)).click_accesskit();
+    h.run_steps(3);
+    assert_eq!(h.state().state.setup_tab, SetupTab::Toggles);
+    assert!(row_picked(&h, "Outfit"));
+
+    // several: a menu of them, then the one picked
+    setup(&mut h, "Meshes & variants");
+    h.run_steps(2);
+    h.get(by().label(two).role(Role::Button)).click_accesskit();
+    h.run_steps(2);
+    h.get(by().label("Hair only").role(Role::MenuItem))
+        .click_accesskit();
+    h.run_steps(3);
+    assert_eq!(h.state().state.setup_tab, SetupTab::Toggles);
+    assert!(row_picked(&h, "Hair only"));
+    assert!(!row_picked(&h, "Outfit"));
 }
 
 /// Task 083: a mesh row is On / Off, then Full / Decimated and Visible / Hidden. Off greys the other two out and
