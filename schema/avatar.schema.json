@@ -198,13 +198,6 @@
           "type": "boolean",
           "default": true
         },
-        "names": {
-          "description": "Default name -> the name written instead (both without `Avatar/`).",
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        },
         "off": {
           "description": "Single variables switched off, by their default name (without `Avatar/`).",
           "type": "array",
@@ -220,6 +213,13 @@
             "type": "string"
           },
           "uniqueItems": true
+        },
+        "placement": {
+          "description": "Context (`user`, `bones`, `bodyNodes`, ... as the switches above are named) -> the slot its variables are\nadded to; a context not listed puts each variable on the part it points at.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Placement"
+          }
         },
         "proxies": {
           "description": "`Proxy.<node>` per proxy of the avatar setup.",
@@ -1141,6 +1141,47 @@
         }
       },
       "additionalProperties": false
+    },
+    "Placement": {
+      "description": "Where a context's standard variables are added ([`AvatarStandard::placement`]; task 093).",
+      "oneOf": [
+        {
+          "description": "On a slot of the avatar.",
+          "type": "object",
+          "properties": {
+            "slot": {
+              "$ref": "#/$defs/SlotRef"
+            },
+            "type": {
+              "type": "string",
+              "const": "slot"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slot"
+          ]
+        },
+        {
+          "description": "On a new slot under the root with this name; contexts that name the same slot share it.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "newSlot"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "name"
+          ]
+        }
+      ]
     },
     "PlatformFlags": {
       "description": "One yes / no per platform.",

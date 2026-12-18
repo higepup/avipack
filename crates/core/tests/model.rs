@@ -190,7 +190,12 @@ fn full_config() -> AvatarConfig {
             standard: AvatarStandard {
                 bones: false,
                 off: BTreeSet::from(["Renderer.Glasses".into()]),
-                names: BTreeMap::from([("Material.Skin".into(), "Material.Body".into())]),
+                placement: BTreeMap::from([(
+                    "bones".into(),
+                    avipack_core::config::Placement::NewSlot {
+                        name: "Variables".into(),
+                    },
+                )]),
                 ..Default::default()
             },
             custom_spaces: vec![avipack_core::config::CustomSpace {

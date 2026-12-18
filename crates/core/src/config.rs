@@ -1424,6 +1424,21 @@ pub enum SlotRef {
     Bone { bone: String },
 }
 
+/// Where a context's standard variables are added ([`AvatarStandard::placement`]; task 093).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum Placement {
+    /// On a slot of the avatar.
+    Slot { slot: SlotRef },
+    /// On a new slot under the root with this name; contexts that name the same slot share it.
+    NewSlot { name: String },
+}
+
 /// What the package exposes as the Resonite avatar standard's dynamic variables (`Avatar/<name>` in an `Avatar`
 /// space on the root; doc/resonite_avatar.md, avatar standard). Every part can be switched off; all off (or
 /// `enabled` off), the package is as without the standard.
@@ -1464,9 +1479,15 @@ pub struct AvatarStandard {
     /// their default name.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub on: BTreeSet<String>,
-    /// Default name -> the name written instead (both without `Avatar/`).
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    /// Renames from task 087, ignored since task 093: the standard's names are fixed, that is its point. Read so
+    /// older projects still open, never written.
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub names: BTreeMap<String, String>,
+    /// Context (`user`, `bones`, `bodyNodes`, ... as the switches above are named) -> the slot its variables are
+    /// added to; a context not listed puts each variable on the part it points at.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub placement: BTreeMap<String, Placement>,
     /// `Base`: the avatar base's name; empty = not written.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub base: String,
@@ -1482,7 +1503,7 @@ pub struct AvatarStandard {
 }
 
 impl AvatarStandard {
-    /// Whether it is the default (all on, nothing renamed).
+    /// Whether it is the default (all on, every variable on its part).
     pub fn is_default(&self) -> bool {
         *self == AvatarStandard::default()
     }
@@ -1515,6 +1536,7 @@ impl Default for AvatarStandard {
             off: BTreeSet::new(),
             on: BTreeSet::new(),
             names: BTreeMap::new(),
+            placement: BTreeMap::new(),
             base: String::new(),
             base_variant: String::new(),
             away_materials: BTreeMap::new(),

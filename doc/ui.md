@@ -482,12 +482,13 @@ sendable (doc/storage.md, project file).
   **Avatar** (Avatar, Materials, Meshes, Shape keys, Voice, Menu); a box per context as before ("Write these", read
   out as "Write these: <context>"; more than 12 rows start closed). A context with nothing is not shown, except Shape
   keys (its picker)
-- the table: `☑ | Avatar/[name] | Type | Status | Points at`. The checkbox only on switched rows (on by default or
+- the table: `☑ | Avatar/<name> | Type | Status | Target` (task 093: the name is fixed text, "Points at" is now
+  "Target"). The checkbox only on switched rows (on by default or
   off until switched on); a value row or a never-written row has none and is read out by its variable. Status:
   "Written" (green), "Off" (muted), "Needs a value" (warning), "Not written" (muted) with an ⓘ saying why. Points
   at: what the variable holds, or the field that sets it: Base / Base.Variant a text field, `Material.<n>.Away` a
   dropdown of the package's materials (None), `Menu` colorX the top menu's colour as `#rrggbb` (the same value as the
-  toggles tree's menu), `Blendshape.<key>` a Remove button. A never-written row shows its name muted, no field
+  toggles tree's menu), `Blendshape.<key>` "The key's weight, on every mesh that has it" and a Remove button. A never-written row shows its name muted, no field
 - Shape keys: a dropdown "Add a shape key" (searchable) of the free keys (no toggle, slider, cycler or face purpose
   moves them, so no visemes); each picked key is a row
 - the Type column: each type in Resonite's type colour (resonite_avatar.md, type colours), always written out
@@ -500,10 +501,10 @@ sendable (doc/storage.md, project file).
   `AvatarExt2`, ...)
 - a box per space, "Space <name>" with a red **Remove the space** and "n variables": the name field ("Space name";
   a problem in warning colour after it: no name, taken, `Avatar` is the standard's), then a table
-  `Variable | Holds | Value / points at | Type | Status`: `<space>/` and the name field (what the character rule
-  writes, muted, when it differs), a dropdown of what it holds (a slot, a new slot, on / off, a number, a whole
-  number, text, a colour, a mesh's renderer, a material; changing it starts the value afresh), the field for it, the
-  type in its type colour, "Written" or why not, and **Remove**. Then **Add a variable** (`Variable`,
+  `Variable | Type | Value / points at | Status`: `<space>/` and the name field (what the character rule writes,
+  muted, when it differs), a dropdown of its Resonite type, each shown in its type colour (task 093: `Slot`,
+  `Slot (new)`, `bool`, `float`, `int`, `string`, `colorX`, `SkinnedMeshRenderer`, `IAssetProvider<Material>`;
+  changing it starts the value afresh), the field for it, "Written" or why not, and **Remove**. Then **Add a variable** (`Variable`,
   `Variable2`, ...; a slot, the root)
 - the fields: a slot is a searchable dropdown of the avatar's slots (the root, Systems, the context menu, then the
   proxies, meshes and bones under headings; proxies only with the avatar setup); a new slot is "Under" that dropdown,
@@ -975,3 +976,17 @@ still sets its key to `ignored`.
   default (`▸ Meshes set up but no longer in the model 4`, the title and count in the warning colour); open, each
   name has its remove button. Open or closed is kept for the session per list (egui memory), not saved
 
+
+### built (task 093): fixed names, a slot per box
+- decided with the user (2026-12-18): the standard's variable names can't be edited, that is the point of the
+  standard; the name is plain text. Instead each context box has "Add to [ ... ]" under "Write these": **Each on its
+  part** (default: a bone's variable on the bone, a material's on its slot), **A new slot** (a name field follows,
+  `Variables` at first; made under the root, boxes naming the same slot share it) or any slot of the avatar (the
+  custom spaces' slot list: root, Systems, the context menu, proxies, meshes, bones). Read out as "Add to:
+  <context>". The variables still point at their parts; the material drivers stay on the meshes
+- the last column is "Target"
+- no Status column (the user): the first column says it. A switched row has its checkbox (hover: Written / Off); a
+  row that needs a value has a warning `!` (hover: fill in its field under Target); a row that can't be written has
+  a muted `–` read out as "Not supported" (hover: why); a value row that is written a green `√`. The proposals'
+  table drops the column too (every proposal is not written). Custom space variables the same: `√`, or `!` with the
+  problem on hover, in the first column

@@ -2115,9 +2115,10 @@ fn the_avatar_standard_switched_off_leaves_the_package_as_before() {
     }
 }
 
-/// A variable switched off on its own is left out; a renamed one is written under its new name.
+/// A variable switched off on its own is left out; an old project's rename is ignored (task 093: the standard's
+/// names are fixed).
 #[test]
-fn single_variables_can_be_switched_off_and_renamed() {
+fn single_variables_can_be_switched_off_and_keep_their_names() {
     let dir = tempfile::tempdir().unwrap();
     let (pkgs, _) = write_full_with(dir.path(), |c| {
         let s = &mut c.resonite.standard;
@@ -2133,11 +2134,91 @@ fn single_variables_can_be_switched_off_and_renamed() {
     let vars = components_of(&skin, &tree.types, mat_var);
     assert_eq!(
         vars[0].1.at("VariableName").data().str(),
-        "Avatar/Material.Fur"
+        "Avatar/Material.Skin"
     );
     // Body's Cloth slot has no variable to follow
     let body = tree.slot("Test Avatar/Model/Body");
     assert!(components_of(&body, &tree.types, "DynamicReferenceVariableDriver<").is_empty());
+}
+
+/// Task 093: a box's variables go on the slot picked for it: two boxes naming the same new slot share one slot
+/// under the root, a box can use a slot of the avatar, and the variables still point at their parts. The
+/// material drivers stay on the meshes.
+#[test]
+fn a_box_puts_its_variables_on_the_slot_picked() {
+    use avipack_core::config::{Placement, SlotRef};
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full_with(dir.path(), |c| {
+        let p = &mut c.resonite.standard.placement;
+        let new = || Placement::NewSlot {
+            name: "Variables".into(),
+        };
+        p.insert("bones".into(), new());
+        p.insert("renderers".into(), new());
+        p.insert(
+            "materials".into(),
+            Placement::Slot {
+                slot: SlotRef::Root,
+            },
+        );
+    });
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let paths = tree.paths();
+    assert_eq!(
+        paths
+            .iter()
+            .filter(|p| p.as_str() == "Test Avatar/Variables")
+            .count(),
+        1,
+        "one shared slot"
+    );
+    let names = |slot: &Bson, ty: &str| -> Vec<(String, String)> {
+        components_of(slot, &tree.types, ty)
+            .iter()
+            .map(|(_, c)| {
+                (
+                    c.at("VariableName").data().str().to_owned(),
+                    c.at("Reference").data().str().to_owned(),
+                )
+            })
+            .collect()
+    };
+    let slot_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.Slot>";
+    let vars = tree.slot("Test Avatar/Variables");
+    let hips = tree.slot("Test Avatar/Model/Armature/Hips");
+    let on_vars = names(&vars, slot_var);
+    assert!(
+        on_vars.contains(&("Avatar/Bone.Hips".to_owned(), id(&hips).to_owned())),
+        "{on_vars:?}"
+    );
+    // the bone's own variable is gone from it
+    let on_hips: Vec<String> = names(&hips, slot_var).into_iter().map(|(n, _)| n).collect();
+    assert!(
+        !on_hips.contains(&"Avatar/Bone.Hips".to_owned()),
+        "{on_hips:?}"
+    );
+    let body = tree.slot("Test Avatar/Model/Body");
+    let smr = component(&body, &tree.types, "SkinnedMeshRenderer");
+    let renderer_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.SkinnedMeshRenderer>";
+    assert!(
+        names(&vars, renderer_var)
+            .contains(&("Avatar/Renderer.Body".to_owned(), id(smr).to_owned()))
+    );
+    assert!(names(&body, renderer_var).is_empty());
+    // materials on the root; the drivers still on the mesh
+    let mat_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.IAssetProvider";
+    let root = tree.slot("Test Avatar");
+    let on_root: Vec<String> = names(&root, mat_var).into_iter().map(|(n, _)| n).collect();
+    assert!(
+        on_root.contains(&"Avatar/Material.Skin".to_owned()),
+        "{on_root:?}"
+    );
+    let skin = tree.slot("Test Avatar/Assets/Materials/Skin");
+    assert!(components_of(&skin, &tree.types, mat_var).is_empty());
+    assert_eq!(
+        components_of(&body, &tree.types, "DynamicReferenceVariableDriver<").len(),
+        1
+    );
 }
 
 /// Task 088: the switched variables and the ones with a value. `Renderers` / `Visible` move every mesh under one

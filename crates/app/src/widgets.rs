@@ -742,6 +742,8 @@ pub enum MenuEntry<T> {
         note: Option<String>,
         /// Why the item can't be picked (greyed, the reason on hover).
         disabled: Option<String>,
+        /// The text's colour (e.g. a Resonite type's), the text colour when `None`.
+        color: Option<Color32>,
     },
     /// A small heading over the next items.
     Group(String),
@@ -754,7 +756,16 @@ impl<T> MenuEntry<T> {
             text: text.into(),
             note: None,
             disabled: None,
+            color: None,
         }
+    }
+
+    /// Draws the item's text in `c`.
+    pub fn colored(mut self, c: Color32) -> Self {
+        if let Self::Item { color, .. } = &mut self {
+            *color = Some(c);
+        }
+        self
     }
 
     pub fn note(mut self, n: Option<String>) -> Self {
@@ -783,6 +794,7 @@ pub struct Dropdown<'a> {
     warn: bool,
     hover: Option<&'a str>,
     search_hint: Option<String>,
+    color: Option<Color32>,
 }
 
 /// Lists longer than this get a search field.
@@ -797,7 +809,14 @@ impl<'a> Dropdown<'a> {
             warn: false,
             hover: None,
             search_hint: None,
+            color: None,
         }
+    }
+
+    /// Draws the shown value in `c` (e.g. a Resonite type's colour).
+    pub fn color(mut self, c: Color32) -> Self {
+        self.color = Some(c);
+        self
     }
 
     pub fn width(mut self, w: f32) -> Self {
@@ -866,7 +885,7 @@ impl<'a> Dropdown<'a> {
             } else if self.warn {
                 p.warning
             } else {
-                p.text
+                self.color.unwrap_or(p.text)
             };
             let line = if open || hovered {
                 p.accent
@@ -1047,6 +1066,7 @@ impl<'a> Dropdown<'a> {
                                     text,
                                     note,
                                     disabled,
+                                    color,
                                 } => {
                                     let sel = value == current;
                                     let marked = mark == Some(i);
@@ -1058,6 +1078,7 @@ impl<'a> Dropdown<'a> {
                                         sel,
                                         disabled.as_deref(),
                                         marked,
+                                        *color,
                                     );
                                     if marked && moved {
                                         r.scroll_to_me(None);
@@ -1103,7 +1124,7 @@ pub fn menu_row(
     selected: bool,
     disabled: Option<&str>,
 ) -> Response {
-    menu_row_marked(ui, p, text, note, selected, disabled, false)
+    menu_row_marked(ui, p, text, note, selected, disabled, false, None)
 }
 
 /// A [`menu_row`] that may be `marked`: the row the arrow keys are on in a [`Dropdown`], drawn like the keyboard
@@ -1117,6 +1138,7 @@ fn menu_row_marked(
     selected: bool,
     disabled: Option<&str>,
     marked: bool,
+    color: Option<Color32>,
 ) -> Response {
     let enabled = disabled.is_none();
     let font = font(ui);
@@ -1149,11 +1171,11 @@ fn menu_row_marked(
             (p.on_accent, p.on_accent.gamma_multiply(0.8))
         } else if hovered {
             ui.painter().rect_filled(rect, 0.0, p.field);
-            (p.text, p.muted)
+            (color.unwrap_or(p.text), p.muted)
         } else if !enabled {
             (p.disabled, p.disabled)
         } else {
-            (p.text, p.muted)
+            (color.unwrap_or(p.text), p.muted)
         };
         let y = rect.center().y;
         if selected {

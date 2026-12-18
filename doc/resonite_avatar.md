@@ -290,7 +290,10 @@ tools find them on any avatar that follows it. The package gets the parts the ap
 - **Menu**: `Menu` (`Slot`) on the `Context menu` slot, when the package has one
 - **names**: the standard's rule for bone names for every name: letters, digits, space, `-`, `.`, `_` stay, any
   other character becomes `_`. Two parts that clean to the same name get `_2`, `_3`, ... (they would share one
-  variable). The user can rename every variable and switch each off, per context or alone
+  variable). The names are fixed (task 093: the point of the standard); the user switches each off, per context or
+  alone, and picks per context the slot its variables are added to: each on its part (default), a new slot under
+  the root (by name, shared by boxes naming it) or a slot of the avatar. A variable component works anywhere inside
+  the space, so where it sits changes nothing for the systems reading it
 - **not written by task 087** (need Resonite to fill them on equip, user input, or are proposals): `User`,
   `HasUser`, `Voice`, `EyeData`, `MouthData`, `IsAway`, `Base`, `Visible`, `Renderer.<mesh>.Enabled`,
   `Blendshape.<name>`, `Proxy.*`, `Anchor.*`, `VisemeAnalyzer.*`, colours, fonts, the booper. Task 088 writes most
@@ -320,7 +323,7 @@ Decided with the user: the Avatar Standards tab shows **every** variable the sta
 package writes. A variable is either set up already or shows the field that sets it up. The variable list is the
 wiki's of 2026-12-18 (oldid 124267); the main sections (user-assigned, armature, other) are the standard, the rest
 are proposals.
-- **set up already, no input** (the app knows them; each can still be switched off or renamed as in task 087):
+- **set up already, no input** (the app knows them; each can still be switched off as in task 087):
   `Root`, `Name`, `Systems`, `Menu`, `Material.<n>`, `Renderer.<mesh>`, `Bone.<n>`, `BodyNode.<n>`, and the ones the
   avatar setup (tasks 038/039) already has the target for: `Proxy.<node>` (the proxies), `Anchor.<point>.<side>`
   (the tool anchors), `SimplifiedColliderEnabled` / `RigCollidersEnabled` (`VRIKAvatar`), `VisemeAnalyzer`,

@@ -28,7 +28,9 @@ use super::Built;
 use super::avatar::members;
 use super::bson::Value;
 use super::record::{ComponentIds, M, SlotId, Tree};
-use crate::config::{AvatarConfig, AvatarStandard, CyclerAction, ShapeKeyPurpose, ToggleAction};
+use crate::config::{
+    AvatarConfig, AvatarStandard, CyclerAction, Placement, ShapeKeyPurpose, ToggleAction,
+};
 use crate::derived::DerivedData;
 use crate::unity::meta::map_humanoid;
 
@@ -151,6 +153,29 @@ impl Context {
             Context::Voice => &mut s.voice,
             Context::Menu => &mut s.menu,
         }
+    }
+
+    /// The context's key in [`AvatarStandard::placement`]: its switch's name in the project file.
+    pub fn id(self) -> &'static str {
+        match self {
+            Context::User => "user",
+            Context::Bones => "bones",
+            Context::BodyNodes => "bodyNodes",
+            Context::Proxies => "proxies",
+            Context::Anchors => "anchors",
+            Context::Colliders => "colliders",
+            Context::Avatar => "avatar",
+            Context::Materials => "materials",
+            Context::Renderers => "renderers",
+            Context::Blendshapes => "blendshapes",
+            Context::Voice => "voice",
+            Context::Menu => "menu",
+        }
+    }
+
+    /// Where the context's variables are added; `None`: each on the part it points at.
+    pub fn placement(self, s: &AvatarStandard) -> Option<&Placement> {
+        s.placement.get(self.id())
     }
 
     /// Whether its variables point at the avatar setup's parts (none without it).
@@ -910,11 +935,8 @@ pub fn entries(s: &AvatarStandard, found: &Found) -> Vec<Entry> {
                 n += 1;
             }
             let id = format!("{default_name}{suffix}");
-            let name = s
-                .names
-                .get(&id)
-                .filter(|n| !n.trim().is_empty())
-                .map_or_else(|| default_name.clone(), |n| clean(n));
+            // the standard's names are fixed (task 093): that is its point
+            let name = default_name.clone();
             let context_on = s.enabled && r.context.on(s);
             let status = match r.switch {
                 Switch::Never => Status::NotWritten(r.problem.unwrap_or(Reason::NoAvatarSetup)),
@@ -1010,6 +1032,33 @@ pub fn add(
         return;
     }
     let parts = built.avatar.clone();
+    // the slot each context's variables go on (task 093); a context not listed: each on its part
+    let mut place: BTreeMap<Context, SlotId> = BTreeMap::new();
+    let mut new_slots: BTreeMap<String, SlotId> = BTreeMap::new();
+    for ctx in Context::ALL {
+        let slot = match ctx.placement(s) {
+            None => None,
+            Some(Placement::Slot { slot }) => super::custom::slot_of(built, slot),
+            Some(Placement::NewSlot { name }) => {
+                let name = name.trim();
+                if name.is_empty() {
+                    None
+                } else if let Some(id) = new_slots.get(name) {
+                    Some(*id)
+                } else {
+                    let tree = &mut built.builder.tree;
+                    let root = tree.root();
+                    let id = tree.add_slot(root, name);
+                    new_slots.insert(name.to_owned(), id);
+                    Some(id)
+                }
+            }
+        };
+        if let Some(slot) = slot {
+            place.insert(ctx, slot);
+        }
+    }
+    let at = |e: &Entry, own: SlotId| place.get(&e.context).copied().unwrap_or(own);
     let tree = &mut built.builder.tree;
     let root = tree.root();
     {
@@ -1041,26 +1090,30 @@ pub fn add(
     for e in &list {
         let slot_ref = |tree: &mut Tree, slot: SlotId| {
             let id = tree.fields(slot).id.clone();
-            reference_variable(tree, slot, e, Some(&id));
+            reference_variable(tree, at(e, slot), e, Some(&id));
         };
         match &e.key {
             Key::Root => slot_ref(tree, root),
             Key::Name => {
                 let name = tree.fields(root).name.clone();
-                field(tree, root, e, &name);
+                field(tree, at(e, root), e, &name);
             }
             Key::Systems => {
-                let s = tree.add_slot(root, SYSTEMS_SLOT);
+                let s = tree
+                    .children(root)
+                    .into_iter()
+                    .find(|c| tree.name(*c) == SYSTEMS_SLOT)
+                    .unwrap_or_else(|| tree.add_slot(root, SYSTEMS_SLOT));
                 slot_ref(tree, s);
             }
             Key::Base => {
-                value_variable(tree, root, e, Value::str(s.base.trim()));
+                value_variable(tree, at(e, root), e, Value::str(s.base.trim()));
             }
             Key::BaseVariant => {
-                value_variable(tree, root, e, Value::str(s.base_variant.trim()));
+                value_variable(tree, at(e, root), e, Value::str(s.base_variant.trim()));
             }
             Key::User => {
-                let v = reference_variable(tree, root, e, None);
+                let v = reference_variable(tree, at(e, root), e, None);
                 let r = v.member("Reference").expect("Reference").to_owned();
                 assigner(tree, root, "CommonAvatar.AvatarUserReferenceAssigner", &r);
                 user_ref = Some(r);
@@ -1081,7 +1134,7 @@ pub fn add(
                         r
                     }
                 };
-                let v = value_variable(tree, root, e, Value::from(false));
+                let v = value_variable(tree, at(e, root), e, Value::from(false));
                 let mut c = tree.component(
                     root,
                     "ReferenceEqualityDriver<[FrooxEngine]FrooxEngine.User>",
@@ -1098,7 +1151,7 @@ pub fn add(
                     Key::EyeData => "CommonAvatar.AvatarEyeDataSourceAssigner",
                     _ => "CommonAvatar.AvatarMouthDataSourceAssigner",
                 };
-                let v = reference_variable(tree, root, e, None);
+                let v = reference_variable(tree, at(e, root), e, None);
                 let r = v.member("Reference").expect("Reference").to_owned();
                 assigner(tree, root, ty, &r);
             }
@@ -1107,7 +1160,7 @@ pub fn add(
                 else {
                     continue;
                 };
-                reference_variable(tree, *slot, e, Some(id));
+                reference_variable(tree, at(e, *slot), e, Some(id));
             }
             Key::MaterialAway(m) => {
                 let away = s.away_materials.get(m).cloned();
@@ -1117,7 +1170,7 @@ pub fn add(
                 ) else {
                     continue;
                 };
-                reference_variable(tree, *slot, e, Some(id));
+                reference_variable(tree, at(e, *slot), e, Some(id));
             }
             Key::Renderers => {
                 if let Some(r) = renderers {
@@ -1127,21 +1180,21 @@ pub fn add(
             Key::Visible => {
                 if let Some(r) = renderers {
                     let active = tree.fields(r).active.clone();
-                    field(tree, r, e, &active);
+                    field(tree, at(e, r), e, &active);
                 }
             }
             Key::Renderer(mesh) => {
                 let Some(m) = built.meshes.iter().find(|x| &x.name == mesh) else {
                     continue;
                 };
-                reference_variable(tree, m.slot, e, Some(&m.renderer.id));
+                reference_variable(tree, at(e, m.slot), e, Some(&m.renderer.id));
             }
             Key::RendererEnabled(mesh) => {
                 let Some(m) = built.meshes.iter().find(|x| &x.name == mesh) else {
                     continue;
                 };
                 if let Some(enabled) = m.renderer.member("Enabled") {
-                    field(tree, m.slot, e, enabled);
+                    field(tree, at(e, m.slot), e, enabled);
                 }
             }
             Key::Blendshape(key) => {
@@ -1153,7 +1206,7 @@ pub fn add(
                         continue;
                     };
                     if let Some(w) = m.renderer.elements("BlendShapeWeights").get(i) {
-                        field(tree, m.slot, e, w);
+                        field(tree, at(e, m.slot), e, w);
                     }
                 }
             }
@@ -1186,27 +1239,27 @@ pub fn add(
             }
             Key::SimplifiedCollider => {
                 if let Some(p) = &parts {
-                    field(tree, root, e, &p.simplified_collider);
+                    field(tree, at(e, root), e, &p.simplified_collider);
                 }
             }
             Key::RigColliders => {
                 if let Some(id) = parts.as_ref().and_then(|p| p.rig_collider.as_ref()) {
-                    field(tree, root, e, id);
+                    field(tree, at(e, root), e, id);
                 }
             }
             Key::VisemeAnalyzer => {
                 if let Some(p) = &parts {
-                    reference_variable(tree, p.head_proxy, e, Some(&p.analyzer.id));
+                    reference_variable(tree, at(e, p.head_proxy), e, Some(&p.analyzer.id));
                 }
             }
             Key::Silence => {
                 if let Some(p) = &parts {
-                    reference_variable(tree, p.head_proxy, e, p.analyzer.member("Silence"));
+                    reference_variable(tree, at(e, p.head_proxy), e, p.analyzer.member("Silence"));
                 }
             }
             Key::Strength => {
                 let Some(p) = &parts else { continue };
-                value_variable(tree, p.head_proxy, e, Value::float(1.0));
+                value_variable(tree, at(e, p.head_proxy), e, Value::float(1.0));
                 for target in &p.viseme_strengths {
                     let mut c = tree.component(p.head_proxy, "DynamicValueVariableDriver<float>");
                     c.value("VariableName", e.variable())
@@ -1225,7 +1278,7 @@ pub fn add(
                     .reference("Source", Some(&p.audio_output))
                     .value("Volume", Value::float(0.0));
                 let meter = c.finish();
-                reference_variable(tree, p.head_proxy, e, meter.member("Volume"));
+                reference_variable(tree, at(e, p.head_proxy), e, meter.member("Volume"));
             }
             Key::Menu => {
                 if let Some(s) = tree
@@ -1238,7 +1291,7 @@ pub fn add(
             }
             Key::MenuColor => {
                 if let Some(id) = &built.menu_color {
-                    field(tree, root, e, id);
+                    field(tree, at(e, root), e, id);
                 }
             }
             Key::IsAway
@@ -1454,7 +1507,7 @@ mod tests {
     }
 
     #[test]
-    fn switches_and_names_apply() {
+    fn switches_apply_and_names_stay_the_standards() {
         let mut s = AvatarStandard {
             bones: false,
             ..AvatarStandard::default()
@@ -1473,7 +1526,8 @@ mod tests {
         assert!(get("User").on);
         assert!(get("Visible").on);
         assert!(!get("Renderers").on);
-        assert_eq!(get("Material.Skin").name, "Material.Fur_1");
+        // an old project's rename is ignored: the standard's names are fixed (task 093)
+        assert_eq!(get("Material.Skin").name, "Material.Skin");
         s.enabled = false;
         assert!(entries(&s, &found()).iter().all(|e| !e.on));
     }
