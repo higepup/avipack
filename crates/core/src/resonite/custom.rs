@@ -143,7 +143,7 @@ pub fn check(spaces: &[CustomSpace], found: &Found) -> Vec<SpaceCheck> {
 }
 
 /// The slot `r` names in a built package (the `Systems` slot made when the standard didn't make it).
-fn slot_of(built: &mut Built, r: &SlotRef) -> Option<SlotId> {
+pub(super) fn slot_of(built: &mut Built, r: &SlotRef) -> Option<SlotId> {
     let tree = &mut built.builder.tree;
     let root = tree.root();
     let child = |tree: &Tree, name: &str| {

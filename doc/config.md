@@ -108,7 +108,9 @@ Choices made where the docs left things open (change freely, the schema follows 
 - Resonite avatar standard (task 087, resonite_avatar.md, avatar standard): `resonite.standard` with `enabled` (the
   whole standard), one switch per context (`avatar`: `Root`, `Name`, `Systems`; `materials`; `renderers`; `bones`;
   `bodyNodes`; `menu`), all on by default; `off` (variables switched off one by one, by their default name without
-  `Avatar/`) and `names` (default name -> the name written; cleaned by the standard's character rule when written).
+  `Avatar/`) and `names` (default name -> the name written; since task 093 read and ignored, never written: the
+  standard's names are fixed). Task 093: `placement` (context id as the switches are named -> `{"type":"slot",
+  "slot":<SlotRef>}` or `{"type":"newSlot","name":...}`; a context not listed puts each variable on its part).
   Left out of the JSON while it is the default (`AvatarStandard::is_default`); older files get the defaults, so a
   package written again gets the standard. `AvatarStandard::off()` is the package as before task 087
   - task 088 (resonite_avatar.md, the standard page): more contexts, all on by default: `user` (`User`, `HasUser`,

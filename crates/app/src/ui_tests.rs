@@ -578,8 +578,9 @@ fn config_editors_save_avatar_json() {
     snapshot(&mut h, "config-7-resonite");
 
     // Avatar Standards (tasks 087, 088): every variable of the standard, by section and context, with its status;
-    // switch the meshes' off, Root off on its own, rename Skin's material variable, switch User on, give the base
-    // a name, open the proposals, then the whole standard off.
+    // switch the meshes' off, Root off on its own (User has no switch here: without the avatar setup it is not
+    // supported, a mark says so), give the base a name, put the worn variables on
+    // a new slot (task 093: names are fixed, a slot per box), open the proposals, then the whole standard off.
     setup(&mut h, "Avatar Standards");
     snapshot(&mut h, "config-8-avatar-standards");
     for v in [
@@ -623,11 +624,9 @@ fn config_editors_save_avatar_json() {
         "Armature",
         "IAssetProvider<Material>",
         "IWorldAudioDataSource",
-        "Written",
-        "Off",
+        // no status column (task 093): a mark in the first column, read out by its status
         "Needs a value",
-        "Not written",
-        "Resonite has no component that gives the away state to a variable",
+        "Not supported",
     ] {
         assert!(h.query_all(by().label(t)).next().is_some(), "{t} shown");
     }
@@ -643,15 +642,25 @@ fn config_editors_save_avatar_json() {
     assert!(h.query_by_label("Avatar/Font.Display").is_some());
     checkbox_nth(&mut h, "Write these: Meshes", 0);
     click_nth(&mut h, Role::CheckBox, "Root", 0);
-    click_nth(&mut h, Role::CheckBox, "User", 0);
-    type_into(&mut h, "Material.Skin", "Material.Fur");
+    // the standard's names can't be edited
+    assert!(
+        h.query_all(by().label("Material.Skin").role(Role::TextInput))
+            .next()
+            .is_none()
+    );
     type_into(&mut h, "Base value", "Base A");
+    pick_nth(&mut h, "Each on its part", 0, "A new slot");
     let s = saved_config(&h).resonite.standard;
     assert!(s.enabled && s.avatar && s.materials && !s.renderers);
     assert!(s.off.contains("Root"));
-    assert!(s.on.contains("User"));
-    assert_eq!(s.names["Material.Skin"], "Material.Fur");
+    assert!(s.names.is_empty());
     assert_eq!(s.base, "Base A");
+    assert_eq!(
+        s.placement["user"],
+        avipack_core::config::Placement::NewSlot {
+            name: "Variables".into()
+        }
+    );
 
     // Custom spaces (task 089): none at first; add a space and rename it, add two variables, make the first a
     // whole number, remove it, then remove the space.
@@ -677,15 +686,19 @@ fn config_editors_save_avatar_json() {
         ["Variable", "Variable2"]
     );
     assert!(
-        h.query_all(by().label("Slot")).count() >= 2,
-        "the type column"
+        h.query_all(by().role(Role::ComboBox).value("Slot")).count() >= 2,
+        "the type dropdowns, by Resonite type"
     );
-    pick(&mut h, "A slot", "A whole number");
+    pick(&mut h, "Slot", "int");
     assert_eq!(
         spaces(&h)[0].variables[0].value,
         avipack_core::config::CustomValue::Int { value: 0 }
     );
-    assert!(h.query_by_label("int").is_some());
+    assert!(
+        h.query_all(by().role(Role::ComboBox).value("int"))
+            .next()
+            .is_some()
+    );
     click_nth(&mut h, Role::Button, "Remove", 0);
     assert_eq!(spaces(&h)[0].variables.len(), 1);
     assert_eq!(spaces(&h)[0].variables[0].name, "Variable2");

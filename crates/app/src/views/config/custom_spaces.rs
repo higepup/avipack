@@ -12,7 +12,7 @@ use super::Ctx;
 use super::resonite::type_color;
 use crate::widgets::{self, Dropdown, MenuEntry, Section, Slider};
 
-/// What a variable can hold, with its Fluent key: the choice in the "Holds" dropdown.
+/// What a variable can hold: the choice in the "Type" dropdown, shown by its Resonite type in the type's colour.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Holds {
     Slot,
@@ -26,17 +26,26 @@ enum Holds {
     Material,
 }
 
-const HOLDS: [(Holds, &str); 9] = [
-    (Holds::Slot, "custom-holds-slot"),
-    (Holds::NewSlot, "custom-holds-new-slot"),
-    (Holds::Bool, "custom-holds-bool"),
-    (Holds::Float, "custom-holds-float"),
-    (Holds::Int, "custom-holds-int"),
-    (Holds::Text, "custom-holds-text"),
-    (Holds::Color, "custom-holds-color"),
-    (Holds::Renderer, "custom-holds-renderer"),
-    (Holds::Material, "custom-holds-material"),
+const HOLDS: [Holds; 9] = [
+    Holds::Slot,
+    Holds::NewSlot,
+    Holds::Bool,
+    Holds::Float,
+    Holds::Int,
+    Holds::Text,
+    Holds::Color,
+    Holds::Renderer,
+    Holds::Material,
 ];
+
+/// How a choice reads: its Resonite type (`Slot`, `bool`, `IAssetProvider<Material>`, ...); a new slot is a `Slot`
+/// too, marked as new.
+fn holds_text(c: &Ctx, h: Holds, found: &Found) -> String {
+    match h {
+        Holds::NewSlot => c.tr("custom-holds-new-slot"),
+        _ => custom::type_name(&fresh(h, found)).to_owned(),
+    }
+}
 
 fn holds(v: &CustomValue) -> Holds {
     match v {
@@ -110,7 +119,7 @@ fn unique(base: &str, taken: impl Fn(&str) -> bool) -> String {
 }
 
 /// How a slot reference reads.
-fn slot_text(c: &Ctx, r: &SlotRef) -> String {
+pub(super) fn slot_text(c: &Ctx, r: &SlotRef) -> String {
     match r {
         SlotRef::Root => c.tr("custom-slot-root"),
         SlotRef::Systems => c.tr("custom-slot-systems"),
@@ -122,7 +131,7 @@ fn slot_text(c: &Ctx, r: &SlotRef) -> String {
 }
 
 /// The avatar's slots to pick from: root, Systems, the menu, the proxies, the meshes, the bones.
-fn slot_entries(c: &Ctx, found: &Found) -> Vec<MenuEntry<SlotRef>> {
+pub(super) fn slot_entries(c: &Ctx, found: &Found) -> Vec<MenuEntry<SlotRef>> {
     let mut e = vec![
         MenuEntry::item(SlotRef::Root, c.tr("custom-slot-root")),
         MenuEntry::item(SlotRef::Systems, c.tr("custom-slot-systems")),
@@ -240,13 +249,19 @@ fn space_body(
             .spacing(c.metrics.grid_spacing)
             .show(ui, |ui| {
                 for key in [
+                    "",
                     "standard-column-variable",
-                    "custom-column-holds",
-                    "custom-column-value",
                     "standard-column-type",
-                    "standard-column-status",
+                    "custom-column-value",
                 ] {
-                    c.muted(ui, c.tr(key));
+                    c.muted(
+                        ui,
+                        if key.is_empty() {
+                            String::new()
+                        } else {
+                            c.tr(key)
+                        },
+                    );
                 }
                 ui.end_row();
                 for (i, (v, vc)) in space.variables.iter_mut().zip(&check.variables).enumerate() {
@@ -273,7 +288,7 @@ fn space_body(
     }
 }
 
-/// One variable's cells (each a cell of its own: name, holds, value, type, status); whether Remove was clicked.
+/// One variable's cells (each a cell of its own: status mark, name, type, value and Remove); whether Remove was clicked.
 fn variable_row(
     ui: &mut egui::Ui,
     c: &Ctx,
@@ -282,6 +297,23 @@ fn variable_row(
     vc: &custom::VariableCheck,
     found: &Found,
 ) -> bool {
+    // its status as a mark, the reason on hover (task 093: no status column)
+    let (text, color, label, hover) = match vc.problem {
+        None => {
+            let w = c.tr("standard-status-written");
+            ("√", c.palette.success, w.clone(), w)
+        }
+        Some(p) => (
+            "!",
+            c.palette.warning,
+            c.tr(problem_key(p)),
+            c.tr(problem_key(p)),
+        ),
+    };
+    let r = ui
+        .add(egui::Label::new(RichText::new(text).color(color)).sense(egui::Sense::hover()))
+        .on_hover_text(hover);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &label));
     // the name
     ui.horizontal(|ui| {
         ui.label(RichText::new(format!("{space}/")).color(c.palette.muted));
@@ -295,17 +327,17 @@ fn variable_row(
     });
     // what it holds
     let mut h = holds(&v.value);
+    let ty = custom::type_name(&v.value);
     let entries: Vec<MenuEntry<Holds>> = HOLDS
         .iter()
-        .map(|(h, k)| MenuEntry::item(*h, c.tr(k)))
+        .map(|x| {
+            let t = custom::type_name(&fresh(*x, found));
+            MenuEntry::item(*x, holds_text(c, *x, found)).colored(type_color(c, t))
+        })
         .collect();
-    let shown = HOLDS
-        .iter()
-        .find(|(x, _)| *x == h)
-        .map(|(_, k)| c.tr(k))
-        .unwrap_or_default();
-    if Dropdown::new("holds", shown)
-        .width(150.0)
+    if Dropdown::new("holds", holds_text(c, h, found))
+        .width(200.0)
+        .color(type_color(c, ty))
         .show(ui, &mut h, &entries)
         && h != holds(&v.value)
     {
@@ -313,18 +345,7 @@ fn variable_row(
     }
     // the value or what it points at
     ui.vertical(|ui| value_editor(ui, c, &mut v.value, found));
-    let ty = custom::type_name(&v.value);
-    ui.label(RichText::new(ty).color(type_color(c, ty)));
-    ui.horizontal(|ui| {
-        match vc.problem {
-            None => {
-                ui.label(RichText::new(c.tr("standard-status-written")).color(c.palette.success))
-            }
-            Some(p) => ui.label(RichText::new(c.tr(problem_key(p))).color(c.palette.warning)),
-        };
-        widgets::button(ui, c.tr("custom-variable-remove")).clicked()
-    })
-    .inner
+    widgets::button(ui, c.tr("custom-variable-remove")).clicked()
 }
 
 /// The field for what a variable holds.

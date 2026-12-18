@@ -7,8 +7,8 @@
 use std::collections::BTreeSet;
 
 use avipack_core::config::{
-    AvatarConfig, AvatarStandard, Eyelid, FirstPerson, ResoniteConfig, ResoniteShader,
-    ShapeKeyConfig, ShapeKeyPurpose, Viseme,
+    AvatarConfig, AvatarStandard, Eyelid, FirstPerson, Placement, ResoniteConfig, ResoniteShader,
+    ShapeKeyConfig, ShapeKeyPurpose, SlotRef, Viseme,
 };
 use avipack_core::resonite::avatar::{self, Missing};
 use avipack_core::resonite::standard::{
@@ -332,6 +332,9 @@ fn standards_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, state: &
                             });
                         });
                         let group_on = s.enabled && ctx.on(s);
+                        ui.add_enabled_ui(group_on, |ui| {
+                            placement_picker(ui, c, s, ctx, title, &found);
+                        });
                         if ctx == Context::Blendshapes {
                             ui.add_enabled_ui(group_on, |ui| {
                                 blendshape_picker(ui, c, s, &free_keys);
@@ -377,6 +380,93 @@ fn standards_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, state: &
     super::custom_spaces::section(ui, c, config, &found);
 }
 
+/// The choice of where a context's variables are added (task 093).
+#[derive(Clone, PartialEq)]
+enum Place {
+    /// Each on the part it points at.
+    Own,
+    /// A new slot under the root, by name.
+    New,
+    Slot(SlotRef),
+}
+
+/// "Add to [ ... ]": where the context's variables are added: each on its part, a new slot under the root (with
+/// its name), or a slot of the avatar.
+fn placement_picker(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    s: &mut AvatarStandard,
+    ctx: Context,
+    title: &str,
+    found: &standard::Found,
+) {
+    let mut current = match ctx.placement(s) {
+        None => Place::Own,
+        Some(Placement::NewSlot { .. }) => Place::New,
+        Some(Placement::Slot { slot }) => Place::Slot(slot.clone()),
+    };
+    let shown = match &current {
+        Place::Own => c.tr("standard-place-own"),
+        Place::New => c.tr("standard-place-new"),
+        Place::Slot(r) => super::custom_spaces::slot_text(c, r),
+    };
+    let mut entries = vec![
+        MenuEntry::item(Place::Own, c.tr("standard-place-own")),
+        MenuEntry::item(Place::New, c.tr("standard-place-new")),
+    ];
+    entries.extend(
+        super::custom_spaces::slot_entries(c, found)
+            .into_iter()
+            .map(|e| match e {
+                MenuEntry::Group(g) => MenuEntry::Group(g),
+                MenuEntry::Item { value, text, .. } => MenuEntry::item(Place::Slot(value), text),
+            }),
+    );
+    let label = format!("{}: {}", c.tr("standard-place"), c.tr(title));
+    ui.horizontal(|ui| {
+        let l = ui.label(c.tr("standard-place"));
+        l.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &label));
+        let changed = Dropdown::new(("place", ctx), shown)
+            .width(220.0)
+            .search_hint(c.tr("config-search"))
+            .show(ui, &mut current, &entries);
+        if changed {
+            match &current {
+                Place::Own => {
+                    s.placement.remove(ctx.id());
+                }
+                Place::New => {
+                    s.placement.insert(
+                        ctx.id().to_owned(),
+                        Placement::NewSlot {
+                            name: c.tr("standard-place-new-name"),
+                        },
+                    );
+                }
+                Place::Slot(r) => {
+                    s.placement
+                        .insert(ctx.id().to_owned(), Placement::Slot { slot: r.clone() });
+                }
+            }
+        }
+        if let Some(Placement::NewSlot { name }) = s.placement.get_mut(ctx.id()) {
+            let r = ui
+                .push_id(("place-name", ctx), |ui| {
+                    widgets::text_field(
+                        ui,
+                        name,
+                        &c.tr("standard-place-new-name"),
+                        160.0,
+                        name.trim().is_empty(),
+                    )
+                })
+                .inner;
+            r.labelled_by(l.id);
+        }
+        widgets::tip(ui, c.tr("standard-place-hint"));
+    });
+}
+
 /// The shape keys to add as `Blendshape.<key>`: the free ones (no toggle, slider, cycler or face driver moves
 /// them), not yet picked.
 fn blendshape_picker(ui: &mut egui::Ui, c: &Ctx, s: &mut AvatarStandard, free: &[String]) {
@@ -415,13 +505,11 @@ fn proposals_box(ui: &mut egui::Ui, c: &Ctx, open: &mut bool) {
                 .show(ui, |ui| {
                     c.muted(ui, c.tr("standard-column-variable"));
                     c.muted(ui, c.tr("standard-column-type"));
-                    c.muted(ui, c.tr("standard-column-status"));
                     c.muted(ui, c.tr("standard-column-proposal"));
                     ui.end_row();
                     for p in standard::PROPOSALS {
                         ui.label(RichText::new(format!("{}/{}", standard::SPACE, p.name)));
                         ui.label(RichText::new(p.type_name).color(type_color(c, p.type_name)));
-                        c.muted(ui, c.tr("standard-status-proposal"));
                         ui.label(p.group);
                         ui.end_row();
                     }
@@ -432,7 +520,7 @@ fn proposals_box(ui: &mut egui::Ui, c: &Ctx, open: &mut bool) {
     }
 }
 
-/// One row per entry: its switch, the variable name (empty: the standard's), its type, its status and what it
+/// One row per entry: its switch (or a mark for its status), the variable's (fixed) name, its type and what it
 /// points at or the field that sets its value.
 fn entry_grid(
     ui: &mut egui::Ui,
@@ -448,7 +536,6 @@ fn entry_grid(
             c.muted(ui, "");
             c.muted(ui, c.tr("standard-column-variable"));
             c.muted(ui, c.tr("standard-column-type"));
-            c.muted(ui, c.tr("standard-column-status"));
             c.muted(ui, c.tr("standard-column-target"));
             ui.end_row();
             for e in list {
@@ -466,9 +553,42 @@ fn entry_row(
     materials: &[String],
 ) {
     let s = &mut config.resonite.standard;
-    // the switch: written unless off / off unless on
-    let switch = match e.switch {
-        Switch::On | Switch::Off => {
+    // the switch: written unless off / off unless on; a row that can't be switched (needs a value, not supported,
+    // a value row) has a mark instead, its status on hover (task 093: no status column)
+    let mark =
+        |ui: &mut egui::Ui, text: &str, color: egui::Color32, label: String, hover: String| {
+            let r = ui
+                .add(egui::Label::new(RichText::new(text).color(color)).sense(egui::Sense::hover()))
+                .on_hover_text(hover);
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &label));
+        };
+    match (e.switch, e.status) {
+        (_, Status::NeedsValue) => mark(
+            ui,
+            "!",
+            c.palette.warning,
+            c.tr("standard-status-needs-value"),
+            c.tr("standard-status-needs-value-hint"),
+        ),
+        (_, Status::NotWritten(r)) => mark(
+            ui,
+            "–",
+            c.palette.muted,
+            c.tr("standard-status-not-written"),
+            format!(
+                "{}: {}",
+                c.tr("standard-status-not-written"),
+                c.tr(reason_key(r))
+            ),
+        ),
+        (Switch::Value | Switch::Never, _) => mark(
+            ui,
+            "√",
+            c.palette.success,
+            c.tr("standard-status-written"),
+            c.tr("standard-status-written"),
+        ),
+        (Switch::On | Switch::Off, _) => {
             let default_on = e.switch == Switch::On;
             let mut on = if default_on {
                 !s.off.contains(&e.id)
@@ -482,6 +602,11 @@ fn entry_row(
             r.widget_info(|| {
                 egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, true, on, &e.id)
             });
+            let r = r.on_hover_text(c.tr(if on {
+                "standard-status-written"
+            } else {
+                "standard-status-off"
+            }));
             if r.changed() {
                 let set = if default_on { &mut s.off } else { &mut s.on };
                 if on == default_on {
@@ -490,62 +615,19 @@ fn entry_row(
                     set.insert(e.id.clone());
                 }
             }
-            Some(r.id)
         }
-        Switch::Value | Switch::Never => {
-            // nothing to switch; read out by the variable, so its fields are too
-            let r = c.muted(ui, "");
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &e.id));
-            Some(r.id)
-        }
-    };
-    // the name
+    }
+    // the name: the standard's, fixed (that is its point; task 093)
     ui.horizontal(|ui| {
         ui.label(RichText::new(format!("{}/", standard::SPACE)).color(c.palette.muted));
         if e.switch == Switch::Never {
-            c.muted(ui, e.default_name.clone());
-            return;
-        }
-        let mut name = s.names.get(&e.id).cloned().unwrap_or_default();
-        let mut r = ui
-            .push_id(("name", &e.id), |ui| {
-                widgets::text_field(ui, &mut name, &e.default_name, 220.0, false)
-            })
-            .inner;
-        if let Some(id) = switch {
-            r = r.labelled_by(id);
-        }
-        if r.changed() {
-            if name.trim().is_empty() || name == e.default_name {
-                s.names.remove(&e.id);
-            } else {
-                s.names.insert(e.id.clone(), name);
-            }
-        }
-        if e.name != e.default_name && !s.names.contains_key(&e.id) {
-            // a name the standard's rules changed (characters it doesn't allow)
             c.muted(ui, e.name.clone());
+        } else {
+            ui.label(e.name.clone());
         }
     });
     let ty = e.kind.type_name();
     ui.label(RichText::new(ty).color(type_color(c, ty)));
-    // the status; why one is not written behind an ⓘ
-    let (text, color, why) = match e.status {
-        Status::Written => (c.tr("standard-status-written"), c.palette.success, None),
-        Status::Off => (c.tr("standard-status-off"), c.palette.muted, None),
-        Status::NeedsValue => (c.tr("standard-status-needs-value"), c.palette.warning, None),
-        Status::NotWritten(r) => (
-            c.tr("standard-status-not-written"),
-            c.palette.muted,
-            Some(c.tr(reason_key(r))),
-        ),
-    };
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(text).color(color));
-        if let Some(why) = why {
-            widgets::tip(ui, why);
-        }
-    });
     // what it points at, or the field that sets its value (read out as "<variable> value")
     let value_label = |ui: &mut egui::Ui| {
         let r = ui.label("");
@@ -606,9 +688,12 @@ fn entry_row(
             }
         }
         Key::Blendshape(k) => {
-            if widgets::button(ui, c.tr("standard-blendshape-remove")).clicked() {
-                config.resonite.standard.blendshape_keys.remove(k);
-            }
+            ui.horizontal(|ui| {
+                ui.label(c.tr("standard-target-blendshape"));
+                if widgets::button(ui, c.tr("standard-blendshape-remove")).clicked() {
+                    config.resonite.standard.blendshape_keys.remove(k);
+                }
+            });
         }
         Key::MenuColor => {
             // the top menu's colour, the same field as in the toggles tree's menu
