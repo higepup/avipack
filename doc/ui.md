@@ -492,7 +492,24 @@ sendable (doc/storage.md, project file).
   moves them, so no visemes); each picked key is a row
 - the Type column: each type in Resonite's type colour (resonite_avatar.md, type colours), always written out
 - **Proposals**: a closed box at the end (`▸`), "n variables"; open, a table `Variable | Type | Status | Proposal`,
-  every row "Not written, a proposal". Custom spaces (task 089) will follow it
+  every row "Not written, a proposal". Custom spaces (task 089) follow it
+
+### built (task 089): custom spaces
+- after the proposals, a box **Custom spaces** with an ⓘ (what a space is for), "n spaces", "No custom space. Add
+  one when a system you wear needs it." while there is none, and **Add a space** (named `AvatarExt`, then
+  `AvatarExt2`, ...)
+- a box per space, "Space <name>" with a red **Remove the space** and "n variables": the name field ("Space name";
+  a problem in warning colour after it: no name, taken, `Avatar` is the standard's), then a table
+  `Variable | Holds | Value / points at | Type | Status`: `<space>/` and the name field (what the character rule
+  writes, muted, when it differs), a dropdown of what it holds (a slot, a new slot, on / off, a number, a whole
+  number, text, a colour, a mesh's renderer, a material; changing it starts the value afresh), the field for it, the
+  type in its type colour, "Written" or why not, and **Remove**. Then **Add a variable** (`Variable`,
+  `Variable2`, ...; a slot, the root)
+- the fields: a slot is a searchable dropdown of the avatar's slots (the root, Systems, the context menu, then the
+  proxies, meshes and bones under headings; proxies only with the avatar setup); a new slot is "Under" that dropdown,
+  then three sliders `X cm` / `Y cm` / `Z cm` (drag ±50 cm, typed up to 10 m) and three `X °` / `Y °` / `Z °`;
+  a number and a whole number a slider labelled Value; text and colour a text field (`#rrggbb`, warning colour while
+  it is none); a renderer and a material a dropdown of the package's meshes / materials
 
 ### built (task 087): Resonite's pages, Avatar Standards
 - **pages** (a row of tabs until task 091, now setup list entries, above): **Avatar** (what was found, protection,

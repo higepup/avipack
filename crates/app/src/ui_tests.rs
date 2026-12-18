@@ -652,6 +652,46 @@ fn config_editors_save_avatar_json() {
     assert!(s.on.contains("User"));
     assert_eq!(s.names["Material.Skin"], "Material.Fur");
     assert_eq!(s.base, "Base A");
+
+    // Custom spaces (task 089): none at first; add a space and rename it, add two variables, make the first a
+    // whole number, remove it, then remove the space.
+    let spaces = |h: &Harness<'_, AvipackApp>| saved_config(h).resonite.custom_spaces;
+    assert!(spaces(&h).is_empty());
+    assert!(
+        h.query_by_label("No custom space. Add one when a system you wear needs it.")
+            .is_some()
+    );
+    click(&mut h, "Add a space");
+    assert_eq!(spaces(&h)[0].name, "AvatarExt");
+    type_into(&mut h, "Space name", "Main");
+    assert!(
+        spaces(&h)[0].name.contains("Main"),
+        "{:?}",
+        spaces(&h)[0].name
+    );
+    click(&mut h, "Add a variable");
+    click(&mut h, "Add a variable");
+    let vars = &spaces(&h)[0].variables;
+    assert_eq!(
+        vars.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(),
+        ["Variable", "Variable2"]
+    );
+    assert!(
+        h.query_all(by().label("Slot")).count() >= 2,
+        "the type column"
+    );
+    pick(&mut h, "A slot", "A whole number");
+    assert_eq!(
+        spaces(&h)[0].variables[0].value,
+        avipack_core::config::CustomValue::Int { value: 0 }
+    );
+    assert!(h.query_by_label("int").is_some());
+    click_nth(&mut h, Role::Button, "Remove", 0);
+    assert_eq!(spaces(&h)[0].variables.len(), 1);
+    assert_eq!(spaces(&h)[0].variables[0].name, "Variable2");
+    click(&mut h, "Remove the space");
+    assert!(spaces(&h).is_empty());
+
     click(&mut h, "Follow the avatar standard");
     assert!(!saved_config(&h).resonite.standard.enabled);
 

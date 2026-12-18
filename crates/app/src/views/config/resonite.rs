@@ -372,7 +372,9 @@ fn standards_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, state: &
     }
     c.gap(ui);
     proposals_box(ui, c, &mut state.proposals_open);
-    // Custom spaces (task 089) come after the proposals, a section of their own.
+    // the user's own spaces (task 089), a section of their own
+    c.gap(ui);
+    super::custom_spaces::section(ui, c, config, &found);
 }
 
 /// The shape keys to add as `Blendshape.<key>`: the free ones (no toggle, slider, cycler or face driver moves
