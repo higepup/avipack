@@ -48,6 +48,8 @@ pub enum Icon {
     Bone,
     /// A picture (a frame with a hill and a sun): textures.
     Image,
+    /// A ball with a shine: a material (a toggle that swaps one, task 097).
+    Material,
     /// A head and shoulders: the avatar setup of a platform (Resonite).
     Avatar,
     /// Two arrows in a circle: read again.
@@ -265,6 +267,19 @@ pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Co
                 painter.circle_stroke(end + vec2(0.0, -side * 1.6), 1.6, s);
             }
         }
+        Icon::Material => {
+            painter.circle_stroke(c, 5.5, s);
+            painter.circle_filled(c + vec2(-2.0, -2.0), 1.4, color);
+            painter.add(Shape::line(
+                (0..=6)
+                    .map(|i| {
+                        let a = std::f32::consts::PI * (0.1 + 0.4 * i as f32 / 6.0);
+                        c + vec2(a.cos() * 3.2, a.sin() * 3.2)
+                    })
+                    .collect(),
+                s,
+            ));
+        }
         Icon::Image => {
             sheet(Rect::from_center_size(c, vec2(12.0, 10.0)));
             painter.add(Shape::line(
@@ -340,24 +355,34 @@ pub struct TreeRowState {
     pub dragged: bool,
 }
 
+/// Width a kind icon of a [`tree_row`] takes at its right end.
+const KIND_WIDTH: f32 = 16.0;
+
 /// A row of a tree: icon, the text with the count `(n)` after it, a muted note on the right (elided, full on
-/// hover). Senses clicks and drags. Reported as a button labelled `text` (its value is `(n)`, its description the
-/// note).
+/// hover), then at the right end the `kinds` icons (what a toggle changes, task 097: muted, in a column of their
+/// own). Senses clicks and drags. Reported as a button labelled `text` (its value is `(n)`, its description the
+/// note and the kinds' names).
 pub fn tree_row(
     ui: &mut Ui,
     icon: Icon,
     text: &str,
     count: Option<usize>,
     note: &str,
+    kinds: &[(Icon, String)],
     state: TreeRowState,
 ) -> Response {
     let p = theme::palette(ui);
     let width = ui.available_width();
     let shown = tree_row_text(text, count);
+    let kinds_w = if kinds.is_empty() {
+        0.0
+    } else {
+        KIND_WIDTH * kinds.len() as f32 + 4.0
+    };
     let layout = list_row_layout(
         ui.ctx(),
         ui.style(),
-        width - ICON_WIDTH,
+        width - ICON_WIDTH - kinds_w,
         &shown,
         note,
         false,
@@ -366,9 +391,19 @@ pub fn tree_row(
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click_and_drag());
     response.widget_info(|| WidgetInfo::selected(Role::Button, true, state.current, text));
     let count_text = count.map(|n| format!("({n})"));
+    let kind_names = kinds
+        .iter()
+        .map(|(_, n)| n.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let description = [note, kind_names.as_str()]
+        .into_iter()
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
     ui.ctx().accesskit_node_builder(response.id, |b| {
-        if !note.is_empty() {
-            b.set_description(note.to_owned());
+        if !description.is_empty() {
+            b.set_description(description.clone());
         }
         if let Some(c) = &count_text {
             b.set_value(c.clone());
@@ -376,13 +411,32 @@ pub fn tree_row(
     });
     if ui.is_rect_visible(rect) {
         paint_row(ui, &p, rect, &layout, icon, state, response.hovered());
+        let muted = if state.current {
+            p.on_accent.gamma_multiply(0.75)
+        } else {
+            p.muted
+        };
+        let bg = if state.current { p.accent } else { p.bg };
+        let y = rect.top()
+            + layout.main_pos.y
+            + layout.main.rows.first().map_or(0.0, |r| r.rect().height()) / 2.0;
+        for (i, (kind, _)) in kinds.iter().enumerate() {
+            let x = rect.right() - 4.0 - KIND_WIDTH * (kinds.len() - i) as f32 + KIND_WIDTH / 2.0;
+            paint_icon(ui.painter(), pos2(x, y), *kind, muted, bg);
+        }
         if response.has_focus() {
             ui.painter()
                 .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
         }
     }
+    let hover_kinds = ui
+        .ctx()
+        .pointer_hover_pos()
+        .is_some_and(|pos| pos.x > rect.right() - kinds_w && rect.contains(pos));
     if layout.note_cut {
-        response.on_hover_text(format!("{shown} · {note}"))
+        response.on_hover_text(format!("{shown} · {description}"))
+    } else if hover_kinds && !kind_names.is_empty() {
+        response.on_hover_text(kind_names)
     } else {
         response
     }

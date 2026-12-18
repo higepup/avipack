@@ -951,6 +951,15 @@ still sets its key to `ignored`.
 - the page change goes through `Ctx::open_toggle`, which the config view reads after drawing, as "Read files again"
   does through `read_clicked`
 
+### built (task 097): what a toggle changes, as icons in the toggles tree
+- a toggle's row (a cycler's too, and a shape key slider's) keeps its icon on the left (switch, ring, slider) and
+  gets muted icons at its right end, after the note, for what it changes: a wire cube for meshes shown or hidden,
+  the shape key diamond for keys moved, a ball with a shine (`Icon::Material`) for materials swapped. Each kind
+  once, in that order, so they form a column down the tree; a cycler's come from its options' actions
+  (`toggles::kind_icons`). Submenus have none
+- the kinds' names ("Shows or hides meshes", ...) are in the row's accessibility description after the note, and on
+  hover over the icons (`widgets::tree_row`'s `kinds`)
+
 ### built (task 070): the menu colour's formats
 - the colour row of the top menu and of a submenu: swatch (picker), the text field, ✕, a `[ HEX | RGB | HSV ]`
   switch, ⓘ. The field shows the stored colour in the chosen format and reads what is typed in it; the placeholder

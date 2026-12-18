@@ -5240,6 +5240,71 @@ fn a_mesh_toggle_icon_opens_its_toggle() {
     assert!(!row_picked(&h, "Outfit"));
 }
 
+/// Task 097: a toggle's row in the toggles tree shows what it changes (meshes, shape keys, materials) as icons at
+/// its right end, each kind once, also reported in its description.
+#[test]
+fn toggle_rows_show_what_they_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let mut cfg = saved_config(&h);
+    cfg.toggles.clear();
+    let toggle = |label: &str, actions: Vec<ToggleAction>| Toggle {
+        label: label.into(),
+        menu: String::new(),
+        default_on: true,
+        exclusive_group: String::new(),
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions,
+        options: Vec::new(),
+        start_option: 0,
+    };
+    let mesh = |m: &str| ToggleAction::Mesh {
+        mesh: m.into(),
+        on: true,
+    };
+    cfg.toggles
+        .push(toggle("Two meshes", vec![mesh("Hair"), mesh("Body")]));
+    cfg.toggles.push(toggle(
+        "Mixed",
+        vec![
+            ToggleAction::Material {
+                mesh: "Body".into(),
+                slot: 0,
+                material: "Skin".into(),
+            },
+            ToggleAction::ShapeKey {
+                mesh: "Body".into(),
+                key: "Smile".into(),
+                off_value: 0.0,
+                on_value: 1.0,
+                uv_discard: false,
+            },
+            mesh("Hair"),
+        ],
+    ));
+    h.state_mut().state.set_config(cfg);
+    setup(&mut h, "Toggles");
+    h.run_steps(2);
+    let description = |h: &Harness<'_, AvipackApp>, label: &str| {
+        h.get(by().label(label).role(Role::Button))
+            .accesskit_node()
+            .description()
+            .unwrap_or_default()
+    };
+    assert_eq!(
+        description(&h, "Two meshes"),
+        "2 actions · Shows or hides meshes"
+    );
+    assert_eq!(
+        description(&h, "Mixed"),
+        "3 actions · Shows or hides meshes, Moves shape keys, Swaps materials"
+    );
+    snapshot(&mut h, "toggle-kinds");
+}
+
 /// Task 083: a mesh row is On / Off, then Full / Decimated and Visible / Hidden. Off greys the other two out and
 /// keeps them; Hidden and Decimated go together.
 #[test]

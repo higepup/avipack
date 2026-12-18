@@ -21,3 +21,7 @@ config-pb-cmd-copied-chain = The copied settings are a chain's: they paste onto 
 # "Add toggle" in a mesh's or shape key's right-click menu (task 095).
 config-cmd-add-toggle = Add toggle
 config-cmd-add-toggle-exists = { $name } has a toggle already: { $toggle }.
+# What a toggle changes, the icons after its row in the tree (task 097).
+config-toggle-kind-mesh = Shows or hides meshes
+config-toggle-kind-shape-key = Moves shape keys
+config-toggle-kind-material = Swaps materials
