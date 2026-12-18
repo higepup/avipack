@@ -476,6 +476,24 @@ sendable (doc/storage.md, project file).
 - Resonite off: no Resonite heading and no Resonite pages in the list; an open Resonite page falls back to the first
   entry (Meshes & variants)
 
+### built (task 088): Avatar Standards lists every variable
+- the box "Resonite avatar standard" (master switch, "n variables written") stays first. Then a heading per section
+  with an ⓘ: **Filled when worn** (The wearer), **Armature** (Bones, Body parts, Proxies, Tool anchors, Colliders),
+  **Avatar** (Avatar, Materials, Meshes, Shape keys, Voice, Menu); a box per context as before ("Write these", read
+  out as "Write these: <context>"; more than 12 rows start closed). A context with nothing is not shown, except Shape
+  keys (its picker)
+- the table: `☑ | Avatar/[name] | Type | Status | Points at`. The checkbox only on switched rows (on by default or
+  off until switched on); a value row or a never-written row has none and is read out by its variable. Status:
+  "Written" (green), "Off" (muted), "Needs a value" (warning), "Not written" (muted) with an ⓘ saying why. Points
+  at: what the variable holds, or the field that sets it: Base / Base.Variant a text field, `Material.<n>.Away` a
+  dropdown of the package's materials (None), `Menu` colorX the top menu's colour as `#rrggbb` (the same value as the
+  toggles tree's menu), `Blendshape.<key>` a Remove button. A never-written row shows its name muted, no field
+- Shape keys: a dropdown "Add a shape key" (searchable) of the free keys (no toggle, slider, cycler or face purpose
+  moves them, so no visemes); each picked key is a row
+- the Type column: each type in Resonite's type colour (resonite_avatar.md, type colours), always written out
+- **Proposals**: a closed box at the end (`▸`), "n variables"; open, a table `Variable | Type | Status | Proposal`,
+  every row "Not written, a proposal". Custom spaces (task 089) will follow it
+
 ### built (task 087): Resonite's pages, Avatar Standards
 - **pages** (a row of tabs until task 091, now setup list entries, above): **Avatar** (what was found, protection,
   eye look, the blink keys), **First person**, **Materials** (the shader for all and per material), **Menu** (buttons

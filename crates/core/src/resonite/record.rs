@@ -95,7 +95,7 @@ fn full_type(name: &str) -> String {
 }
 
 /// A slot of the tree.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SlotId(usize);
 
 /// IDs of a slot's own members.

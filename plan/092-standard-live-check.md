@@ -1,0 +1,26 @@
+# 092 avatar standard: check the variables in Resonite
+status: todo
+depends: 088, 029
+
+## goal
+The avatar standard's variables (tasks 087, 088) work in Resonite: every component loads with the members the app
+writes, the variables hold what they name, and toggles still work with the meshes under `Renderers`.
+
+## scope
+- in: the **to check** rows of doc/resonite_package.md (types outside the reference) read with
+  `avipack-probe-types.ts`; fix the writer where Resonite's members differ
+- in: a package with every variable on (`config_with_every_variable` in `tests/resonite_avatar.rs` as the model):
+  worn, `Avatar/User`, `HasUser`, `Voice`, `EyeData`, `MouthData` are filled; `Volume` moves with the voice; the
+  lip sync follows `VisemeAnalyzer.Strength`; `Visible` hides the meshes and every toggle still works; the material
+  drivers and the away look (doc/resonite_avatar.md, avatar standard)
+- out: `IsAway` (needs ProtoFlux), custom spaces (089)
+
+## done when
+- the results are in doc/testing/resonite.md and the **to check** marks of the standard are answered in the docs
+- what Resonite does differently is fixed in the writer, with its test
+- `cargo test`, `cargo clippy --all-targets`, `cargo fmt` clean
+
+## spec
+- doc/resonite_avatar.md: avatar standard; the standard page
+- doc/resonite_package.md: types outside the reference
+- doc/testing/resonite.md

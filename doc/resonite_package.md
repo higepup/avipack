@@ -59,8 +59,17 @@ checks it:
 | `DynamicReferenceVariable<T>` (`Slot`, `SkinnedMeshRenderer`, `IAssetProvider<Material>`) | `VariableName` (string), `Reference` (a reference to `T`), `OverrideOnLink` (bool) |
 | `DynamicReferenceVariableDriver<IAssetProvider<Material>>` | `VariableName`, `Target` (drive: a renderer's `Materials` element), `DefaultTarget` (a reference) |
 | `DynamicField<string>` | `VariableName`, `TargetField` (the root slot's `Name` member), `OverrideOnLink` |
+| `DynamicReferenceVariable<T>` (task 088: `User`, `IWorldAudioDataSource`, `IEyeDataSourceComponent`, `IMouthTrackingSourceComponent`, `VisemeAnalyzer`, `IField<float>`) | as above |
+| `DynamicValueVariable<T>` (task 088: `string`, `bool`, `float`) | `VariableName`, `Value` (`T`), `OverrideOnLink` |
+| `DynamicField<T>` (task 088: `bool`, `float`, `colorX`) | `VariableName`, `TargetField` (a field of `T`), `OverrideOnLink` |
+| `DynamicValueVariableDriver<float>` (task 088) | `VariableName`, `Target` (drive), `DefaultValue` |
+| `ReferenceEqualityDriver<User>` (task 088) | `TargetReference` (a reference member), `Reference`, `Target` (drive: bool), `Invert` |
+| `ReferenceField<User>` (task 088; like `ValueField<T>`, not on the wiki) | `Reference` |
+| `VolumeMeter` (task 088) | `Smoothing`, `Power` (float), `Method` (`VolumeMeterMethod`, written `Volume`), `Source` (`IAudioSource`), `Volume` (float, output) |
+| `CommonAvatar.AvatarMouthDataSourceAssigner` (task 088) | `TargetReference` |
 
-The task 087 rows come from the Resonite wiki's component pages (2026-12-17), not from ResoniteLink: **to check** with
+The task 087 and 088 rows come from the Resonite wiki's component pages (2026-12-17 and 2026-12-18), not from
+ResoniteLink: **to check** with
 `avipack-probe-types.ts` in Resonite. Type names are written like the reference's generics: engine types in full
 (`DynamicReferenceVariable<[FrooxEngine]FrooxEngine.IAssetProvider<[FrooxEngine]FrooxEngine.Material>>`), primitives
 bare (`DynamicField<string>`).

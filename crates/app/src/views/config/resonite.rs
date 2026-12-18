@@ -11,7 +11,9 @@ use avipack_core::config::{
     ShapeKeyConfig, ShapeKeyPurpose, Viseme,
 };
 use avipack_core::resonite::avatar::{self, Missing};
-use avipack_core::resonite::standard::{self, Context, Entry, Key};
+use avipack_core::resonite::standard::{
+    self, Context, Entry, Key, Reason, Section as StdSection, Status, Switch,
+};
 use eframe::egui::{self, RichText};
 
 use super::labels::{EYELIDS, SHADERS};
@@ -26,10 +28,11 @@ const FIRST_PERSON: [(Option<FirstPerson>, &str); 3] = [
     (Some(FirstPerson::Show), "first-person-show"),
 ];
 
-/// Which long lists of the standard are open.
+/// Which long lists of the standard are open, and whether its proposals are.
 #[derive(Default)]
 pub struct State {
     open: BTreeSet<Context>,
+    proposals_open: bool,
 }
 
 impl State {
@@ -40,7 +43,7 @@ impl State {
             Page::FirstPerson => first_person_section(ui, c, config),
             Page::Materials => materials_tab(ui, c, config),
             Page::Menu => menu_tab(ui, c, config),
-            Page::Standards => standards_tab(ui, c, config, &mut self.open),
+            Page::Standards => standards_tab(ui, c, config, self),
         }
     }
 }
@@ -115,19 +118,52 @@ fn menu_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         });
 }
 
+/// The section's title and ⓘ keys.
+fn section_keys(s: StdSection) -> (&'static str, &'static str) {
+    match s {
+        StdSection::Equip => ("standard-section-equip", "standard-section-equip-hint"),
+        StdSection::Armature => (
+            "standard-section-armature",
+            "standard-section-armature-hint",
+        ),
+        StdSection::Avatar => ("standard-section-avatar", "standard-section-avatar-hint"),
+    }
+}
+
 /// The context's title and ⓘ keys.
 fn context_keys(ctx: Context) -> (&'static str, &'static str) {
     match ctx {
+        Context::User => ("standard-user", "standard-user-hint"),
+        Context::Bones => ("standard-bones", "standard-bones-hint"),
+        Context::BodyNodes => ("standard-body-nodes", "standard-body-nodes-hint"),
+        Context::Proxies => ("standard-proxies", "standard-proxies-hint"),
+        Context::Anchors => ("standard-anchors", "standard-anchors-hint"),
+        Context::Colliders => ("standard-colliders", "standard-colliders-hint"),
         Context::Avatar => ("standard-avatar", "standard-avatar-hint"),
         Context::Materials => ("standard-materials", "standard-materials-hint"),
         Context::Renderers => ("standard-renderers", "standard-renderers-hint"),
-        Context::Bones => ("standard-bones", "standard-bones-hint"),
-        Context::BodyNodes => ("standard-body-nodes", "standard-body-nodes-hint"),
+        Context::Blendshapes => ("standard-blendshapes", "standard-blendshapes-hint"),
+        Context::Voice => ("standard-voice", "standard-voice-hint"),
         Context::Menu => ("standard-menu", "standard-menu-hint"),
     }
 }
 
-/// What an entry points at, for the overview.
+/// The Fluent key of why a variable is not written.
+fn reason_key(r: Reason) -> &'static str {
+    match r {
+        Reason::NoAvatarSetup => "standard-reason-no-avatar-setup",
+        Reason::NoAwayState => "standard-reason-no-away-state",
+        Reason::NoFakeBones => "standard-reason-no-fake-bones",
+        Reason::NoHiding => "standard-reason-no-hiding",
+        Reason::VoiceOverride => "standard-reason-voice-override",
+        Reason::MenuIcons => "standard-reason-menu-icons",
+        Reason::KeyMoved => "standard-reason-key-moved",
+        Reason::KeyMissing => "standard-reason-key-missing",
+        Reason::MaterialMissing => "standard-reason-material-missing",
+    }
+}
+
+/// What an entry points at, for the overview (value entries show their field instead).
 fn target_text(c: &Ctx, key: &Key) -> String {
     match key {
         Key::Root => c.tr("standard-target-root"),
@@ -136,136 +172,462 @@ fn target_text(c: &Ctx, key: &Key) -> String {
         Key::Material(m) => m
             .clone()
             .unwrap_or_else(|| c.tr("standard-target-no-material")),
-        Key::Renderer(m) | Key::Bone(m) => m.clone(),
+        Key::Renderer(m) | Key::RendererEnabled(m) | Key::Bone(m) => m.clone(),
         Key::BodyNode { bone, .. } => bone.clone(),
         Key::Menu => c.tr("standard-target-menu"),
+        Key::User | Key::HasUser => c.tr("standard-target-user"),
+        Key::Voice => c.tr("standard-target-voice"),
+        Key::EyeData => c.tr("standard-target-eye-data"),
+        Key::MouthData => c.tr("standard-target-mouth-data"),
+        Key::Renderers | Key::Visible => c.tr("standard-target-renderers"),
+        Key::Proxy(node) => c.tr_args("standard-target-proxy", &[("node", node.clone())]),
+        Key::Anchor { point, side } => c.tr_args(
+            "standard-target-anchor",
+            &[("point", point.clone()), ("side", side.clone())],
+        ),
+        Key::SimplifiedCollider => c.tr("standard-target-simplified-collider"),
+        Key::RigColliders => c.tr("standard-target-rig-colliders"),
+        Key::VisemeAnalyzer | Key::Silence => c.tr("standard-target-viseme-analyzer"),
+        Key::Strength => c.tr("standard-target-strength"),
+        Key::Volume => c.tr("standard-target-volume"),
+        Key::Base
+        | Key::BaseVariant
+        | Key::IsAway
+        | Key::MaterialAway(_)
+        | Key::Blendshape(_)
+        | Key::BodyNodeBone
+        | Key::BodyNodeHidden
+        | Key::VoiceOverride
+        | Key::MenuColor
+        | Key::MenuIcon => String::new(),
     }
+}
+
+/// Resonite's colour for a type as text on the theme: one too dark to read is lifted to the muted text's lightness
+/// (doc/resonite_avatar.md, type colours).
+pub fn type_color(c: &Ctx, type_name: &str) -> egui::Color32 {
+    let [r, g, b] = standard::type_color(type_name);
+    let muted = c.palette.muted;
+    let min = lightness(
+        f32::from(muted.r()) / 255.0,
+        f32::from(muted.g()) / 255.0,
+        f32::from(muted.b()) / 255.0,
+    );
+    let [r, g, b] = lift(r, g, b, min);
+    egui::Color32::from_rgb(
+        (r * 255.0).round() as u8,
+        (g * 255.0).round() as u8,
+        (b * 255.0).round() as u8,
+    )
+}
+
+/// HSL lightness.
+fn lightness(r: f32, g: f32, b: f32) -> f32 {
+    (r.max(g).max(b) + r.min(g).min(b)) / 2.0
+}
+
+/// The colour with at least lightness `min`, its hue and saturation kept (HSL).
+fn lift(r: f32, g: f32, b: f32, min: f32) -> [f32; 3] {
+    let l = lightness(r, g, b);
+    if l >= min {
+        return [r, g, b];
+    }
+    let (max, lo) = (r.max(g).max(b), r.min(g).min(b));
+    let d = max - lo;
+    let s = if d == 0.0 {
+        0.0
+    } else {
+        d / (1.0 - (2.0 * l - 1.0).abs())
+    };
+    let h = if d == 0.0 {
+        0.0
+    } else if max == r {
+        ((g - b) / d).rem_euclid(6.0)
+    } else if max == g {
+        (b - r) / d + 2.0
+    } else {
+        (r - g) / d + 4.0
+    };
+    let c = (1.0 - (2.0 * min - 1.0).abs()) * s;
+    let x = c * (1.0 - (h.rem_euclid(2.0) - 1.0).abs());
+    let m = min - c / 2.0;
+    let (r1, g1, b1) = match h as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    [r1 + m, g1 + m, b1 + m]
 }
 
 /// Lists of more entries than this start closed.
 const LONG_LIST: usize = 12;
 
-/// The avatar standard: what the package exposes, by context, each context and entry switchable, every name
-/// editable (doc/resonite_avatar.md, avatar standard).
-fn standards_tab(
-    ui: &mut egui::Ui,
-    c: &Ctx,
-    config: &mut AvatarConfig,
-    open: &mut BTreeSet<Context>,
-) {
+/// The avatar standard: every variable it names, by section and context, each with its status: written, switched
+/// off, needing a value (with the field that sets it) or not written and why; the proposals in a closed box at the
+/// end (doc/resonite_avatar.md, the standard page).
+fn standards_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, state: &mut State) {
     let found = c
         .derived
         .map(|d| standard::Found::of(config, d))
         .unwrap_or_default();
-    let s = &mut config.resonite.standard;
-    let entries = standard::entries(s, &found);
-    Section::new(c.tr("standard-title"))
-        .tip(c.tr("standard-hint"))
-        .show(ui, |ui| {
-            widgets::checkbox(ui, &mut s.enabled, c.tr("standard-enabled"));
-            let count = entries.iter().filter(|e| e.on).count();
-            c.muted(ui, c.tr_count("standard-count", count));
-        });
-    for ctx in Context::ALL {
-        let list: Vec<&Entry> = entries.iter().filter(|e| e.context == ctx).collect();
-        if list.is_empty() {
-            continue;
-        }
+    let free_keys: Vec<String> = found
+        .shape_keys
+        .iter()
+        .filter(|(_, free)| **free)
+        .map(|(k, _)| k.clone())
+        .collect();
+    let mut materials: Vec<String> = found.materials.iter().flatten().cloned().collect();
+    materials.sort();
+    let entries = standard::entries(&config.resonite.standard, &found);
+    {
+        let s = &mut config.resonite.standard;
+        Section::new(c.tr("standard-title"))
+            .tip(c.tr("standard-hint"))
+            .show(ui, |ui| {
+                widgets::checkbox(ui, &mut s.enabled, c.tr("standard-enabled"));
+                let count = entries.iter().filter(|e| e.on).count();
+                c.muted(ui, c.tr_count("standard-count", count));
+            });
+    }
+    for section in StdSection::ALL {
         c.gap(ui);
-        let (title, hint) = context_keys(ctx);
-        let long = list.len() > LONG_LIST;
-        let count = c.tr_count("standard-variables", list.len());
-        ui.push_id(("standard", ctx), |ui| {
-            Section::new(c.tr(title))
-                .tip(c.tr(hint))
-                .note(RichText::new(count.clone()).color(c.palette.muted))
-                .show(ui, |ui| {
-                    ui.add_enabled_ui(s.enabled, |ui| {
-                        widgets::checkbox(ui, ctx.switch(s), c.tr("standard-context-on"));
-                    });
-                    let group_on = s.enabled && ctx.on(s);
-                    if !long {
-                        ui.add_enabled_ui(group_on, |ui| entry_grid(ui, c, s, ctx, &list));
-                        return;
-                    }
-                    // a long list (bones) starts closed
-                    let is_open = open.contains(&ctx);
-                    let label = c.tr(if is_open {
-                        "standard-hide-list"
-                    } else {
-                        "standard-show-list"
-                    });
-                    if widgets::button(ui, label).clicked() {
-                        if is_open {
-                            open.remove(&ctx);
-                        } else {
-                            open.insert(ctx);
+        let (title, hint) = section_keys(section);
+        ui.horizontal(|ui| {
+            ui.heading(c.tr(title));
+            widgets::tip(ui, c.tr(hint));
+        });
+        for ctx in Context::ALL.into_iter().filter(|x| x.section() == section) {
+            let list: Vec<&Entry> = entries.iter().filter(|e| e.context == ctx).collect();
+            if list.is_empty() && ctx != Context::Blendshapes {
+                continue;
+            }
+            c.gap(ui);
+            let (title, hint) = context_keys(ctx);
+            let long = list.len() > LONG_LIST;
+            let count = c.tr_count("standard-variables", list.len());
+            ui.push_id(("standard", ctx), |ui| {
+                Section::new(c.tr(title))
+                    .tip(c.tr(hint))
+                    .note(RichText::new(count.clone()).color(c.palette.muted))
+                    .show(ui, |ui| {
+                        let s = &mut config.resonite.standard;
+                        ui.add_enabled_ui(s.enabled, |ui| {
+                            let on = ctx.switch(s);
+                            let r = widgets::checkbox(ui, on, c.tr("standard-context-on"));
+                            // read out with the context's name ("Write these: Meshes")
+                            let (now, label) = (
+                                *on,
+                                format!("{}: {}", c.tr("standard-context-on"), c.tr(title)),
+                            );
+                            r.widget_info(|| {
+                                egui::WidgetInfo::selected(
+                                    egui::accesskit::Role::CheckBox,
+                                    true,
+                                    now,
+                                    &label,
+                                )
+                            });
+                        });
+                        let group_on = s.enabled && ctx.on(s);
+                        if ctx == Context::Blendshapes {
+                            ui.add_enabled_ui(group_on, |ui| {
+                                blendshape_picker(ui, c, s, &free_keys);
+                            });
                         }
-                    }
-                    if is_open {
-                        ui.add_enabled_ui(group_on, |ui| entry_grid(ui, c, s, ctx, &list));
+                        if list.is_empty() {
+                            return;
+                        }
+                        let show = |ui: &mut egui::Ui, config: &mut AvatarConfig| {
+                            ui.add_enabled_ui(group_on, |ui| {
+                                entry_grid(ui, c, config, ctx, &list, &materials);
+                            });
+                        };
+                        if !long {
+                            show(ui, config);
+                            return;
+                        }
+                        // a long list (bones) starts closed
+                        let is_open = state.open.contains(&ctx);
+                        let label = c.tr(if is_open {
+                            "standard-hide-list"
+                        } else {
+                            "standard-show-list"
+                        });
+                        if widgets::button(ui, label).clicked() {
+                            if is_open {
+                                state.open.remove(&ctx);
+                            } else {
+                                state.open.insert(ctx);
+                            }
+                        }
+                        if is_open {
+                            show(ui, config);
+                        }
+                    });
+            });
+        }
+    }
+    c.gap(ui);
+    proposals_box(ui, c, &mut state.proposals_open);
+    // Custom spaces (task 089) come after the proposals, a section of their own.
+}
+
+/// The shape keys to add as `Blendshape.<key>`: the free ones (no toggle, slider, cycler or face driver moves
+/// them), not yet picked.
+fn blendshape_picker(ui: &mut egui::Ui, c: &Ctx, s: &mut AvatarStandard, free: &[String]) {
+    let mut entries = vec![MenuEntry::item(None, c.tr("standard-blendshape-add"))];
+    entries.extend(
+        free.iter()
+            .filter(|k| !s.blendshape_keys.contains(*k))
+            .map(|k| MenuEntry::item(Some(k.clone()), k.clone())),
+    );
+    let mut picked: Option<String> = None;
+    ui.horizontal(|ui| {
+        if Dropdown::new("standard-blendshape-add", c.tr("standard-blendshape-add"))
+            .width(240.0)
+            .search_hint(c.tr("config-search"))
+            .show(ui, &mut picked, &entries)
+            && let Some(k) = picked.take()
+        {
+            s.blendshape_keys.insert(k);
+        }
+        widgets::tip(ui, c.tr("standard-blendshape-add-hint"));
+    });
+}
+
+/// The proposals: shown, never written; closed until opened.
+fn proposals_box(ui: &mut egui::Ui, c: &Ctx, open: &mut bool) {
+    let r = Section::new(c.tr("standard-proposals"))
+        .tip(c.tr("standard-proposals-hint"))
+        .collapsible(*open, c.tr("standard-proposals"))
+        .note(
+            RichText::new(c.tr_count("standard-variables", standard::PROPOSALS.len()))
+                .color(c.palette.muted),
+        )
+        .show(ui, |ui| {
+            egui::Grid::new("standard-proposals")
+                .spacing(c.metrics.grid_spacing)
+                .show(ui, |ui| {
+                    c.muted(ui, c.tr("standard-column-variable"));
+                    c.muted(ui, c.tr("standard-column-type"));
+                    c.muted(ui, c.tr("standard-column-status"));
+                    c.muted(ui, c.tr("standard-column-proposal"));
+                    ui.end_row();
+                    for p in standard::PROPOSALS {
+                        ui.label(RichText::new(format!("{}/{}", standard::SPACE, p.name)));
+                        ui.label(RichText::new(p.type_name).color(type_color(c, p.type_name)));
+                        c.muted(ui, c.tr("standard-status-proposal"));
+                        ui.label(p.group);
+                        ui.end_row();
                     }
                 });
         });
+    if r.toggled {
+        *open = !*open;
     }
 }
 
-/// One row per entry: on, the variable name (empty: the standard's), its type and what it points at.
-fn entry_grid(ui: &mut egui::Ui, c: &Ctx, s: &mut AvatarStandard, ctx: Context, list: &[&Entry]) {
+/// One row per entry: its switch, the variable name (empty: the standard's), its type, its status and what it
+/// points at or the field that sets its value.
+fn entry_grid(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    config: &mut AvatarConfig,
+    ctx: Context,
+    list: &[&Entry],
+    materials: &[String],
+) {
     egui::Grid::new(("standard-grid", ctx))
         .spacing(c.metrics.grid_spacing)
         .show(ui, |ui| {
             c.muted(ui, "");
             c.muted(ui, c.tr("standard-column-variable"));
             c.muted(ui, c.tr("standard-column-type"));
+            c.muted(ui, c.tr("standard-column-status"));
             c.muted(ui, c.tr("standard-column-target"));
             ui.end_row();
             for e in list {
-                let switch = ui.push_id(&e.default_name, |ui| {
-                    let mut on = !s.off.contains(&e.default_name);
-                    let r = widgets::checkbox(ui, &mut on, "");
-                    // read out (and found by tests) by the variable it switches
-                    r.widget_info(|| {
-                        egui::WidgetInfo::selected(
-                            egui::accesskit::Role::CheckBox,
-                            true,
-                            on,
-                            &e.default_name,
-                        )
-                    });
-                    if r.changed() {
-                        if on {
-                            s.off.remove(&e.default_name);
-                        } else {
-                            s.off.insert(e.default_name.clone());
-                        }
-                    }
-                    r.id
-                });
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{}/", standard::SPACE)).color(c.palette.muted));
-                    let mut name = s.names.get(&e.default_name).cloned().unwrap_or_default();
-                    let r = ui.push_id(("name", &e.default_name), |ui| {
-                        widgets::text_field(ui, &mut name, &e.default_name, 220.0, false)
-                            .labelled_by(switch.inner)
-                    });
-                    if r.inner.changed() {
-                        if name.trim().is_empty() || name == e.default_name {
-                            s.names.remove(&e.default_name);
-                        } else {
-                            s.names.insert(e.default_name.clone(), name);
-                        }
-                    }
-                    if e.name != e.default_name && !s.names.contains_key(&e.default_name) {
-                        // a name the standard's rules changed (characters it doesn't allow)
-                        c.muted(ui, e.name.clone());
-                    }
-                });
-                ui.label(RichText::new(e.kind.type_name()).color(c.palette.muted));
-                ui.label(target_text(c, &e.key));
+                entry_row(ui, c, config, e, materials);
                 ui.end_row();
             }
         });
+}
+
+fn entry_row(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    config: &mut AvatarConfig,
+    e: &Entry,
+    materials: &[String],
+) {
+    let s = &mut config.resonite.standard;
+    // the switch: written unless off / off unless on
+    let switch = match e.switch {
+        Switch::On | Switch::Off => {
+            let default_on = e.switch == Switch::On;
+            let mut on = if default_on {
+                !s.off.contains(&e.id)
+            } else {
+                s.on.contains(&e.id)
+            };
+            let r = ui
+                .push_id(("switch", &e.id), |ui| widgets::checkbox(ui, &mut on, ""))
+                .inner;
+            // read out (and found by tests) by the variable it switches
+            r.widget_info(|| {
+                egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, true, on, &e.id)
+            });
+            if r.changed() {
+                let set = if default_on { &mut s.off } else { &mut s.on };
+                if on == default_on {
+                    set.remove(&e.id);
+                } else {
+                    set.insert(e.id.clone());
+                }
+            }
+            Some(r.id)
+        }
+        Switch::Value | Switch::Never => {
+            // nothing to switch; read out by the variable, so its fields are too
+            let r = c.muted(ui, "");
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &e.id));
+            Some(r.id)
+        }
+    };
+    // the name
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(format!("{}/", standard::SPACE)).color(c.palette.muted));
+        if e.switch == Switch::Never {
+            c.muted(ui, e.default_name.clone());
+            return;
+        }
+        let mut name = s.names.get(&e.id).cloned().unwrap_or_default();
+        let mut r = ui
+            .push_id(("name", &e.id), |ui| {
+                widgets::text_field(ui, &mut name, &e.default_name, 220.0, false)
+            })
+            .inner;
+        if let Some(id) = switch {
+            r = r.labelled_by(id);
+        }
+        if r.changed() {
+            if name.trim().is_empty() || name == e.default_name {
+                s.names.remove(&e.id);
+            } else {
+                s.names.insert(e.id.clone(), name);
+            }
+        }
+        if e.name != e.default_name && !s.names.contains_key(&e.id) {
+            // a name the standard's rules changed (characters it doesn't allow)
+            c.muted(ui, e.name.clone());
+        }
+    });
+    let ty = e.kind.type_name();
+    ui.label(RichText::new(ty).color(type_color(c, ty)));
+    // the status; why one is not written behind an ⓘ
+    let (text, color, why) = match e.status {
+        Status::Written => (c.tr("standard-status-written"), c.palette.success, None),
+        Status::Off => (c.tr("standard-status-off"), c.palette.muted, None),
+        Status::NeedsValue => (c.tr("standard-status-needs-value"), c.palette.warning, None),
+        Status::NotWritten(r) => (
+            c.tr("standard-status-not-written"),
+            c.palette.muted,
+            Some(c.tr(reason_key(r))),
+        ),
+    };
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(text).color(color));
+        if let Some(why) = why {
+            widgets::tip(ui, why);
+        }
+    });
+    // what it points at, or the field that sets its value (read out as "<variable> value")
+    let value_label = |ui: &mut egui::Ui| {
+        let r = ui.label("");
+        r.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::accesskit::Role::Label,
+                true,
+                format!("{} value", e.id),
+            )
+        });
+        r.id
+    };
+    match &e.key {
+        Key::Base => {
+            let s = &mut config.resonite.standard;
+            ui.horizontal(|ui| {
+                let l = value_label(ui);
+                widgets::text_field(ui, &mut s.base, &c.tr("standard-base-hint"), 200.0, false)
+                    .labelled_by(l);
+            });
+        }
+        Key::BaseVariant => {
+            let s = &mut config.resonite.standard;
+            ui.horizontal(|ui| {
+                let l = value_label(ui);
+                widgets::text_field(
+                    ui,
+                    &mut s.base_variant,
+                    &c.tr("standard-base-variant-hint"),
+                    200.0,
+                    false,
+                )
+                .labelled_by(l);
+            });
+        }
+        Key::MaterialAway(m) => {
+            let s = &mut config.resonite.standard;
+            let mut current = s.away_materials.get(m).cloned();
+            let mut entries = vec![MenuEntry::item(None, c.tr("standard-away-none"))];
+            entries.extend(
+                materials
+                    .iter()
+                    .filter(|x| *x != m)
+                    .map(|x| MenuEntry::item(Some(x.clone()), x.clone())),
+            );
+            let shown = current
+                .clone()
+                .unwrap_or_else(|| c.tr("standard-away-none"));
+            if Dropdown::new(("away", m), shown)
+                .width(200.0)
+                .search_hint(c.tr("config-search"))
+                .show(ui, &mut current, &entries)
+            {
+                match current {
+                    Some(a) => s.away_materials.insert(m.clone(), a),
+                    None => s.away_materials.remove(m),
+                };
+            }
+        }
+        Key::Blendshape(k) => {
+            if widgets::button(ui, c.tr("standard-blendshape-remove")).clicked() {
+                config.resonite.standard.blendshape_keys.remove(k);
+            }
+        }
+        Key::MenuColor => {
+            // the top menu's colour, the same field as in the toggles tree's menu
+            let top = &mut config.menu.top;
+            let invalid = !top.color.trim().is_empty() && top.rgb().is_none();
+            ui.horizontal(|ui| {
+                let l = value_label(ui);
+                widgets::text_field(
+                    ui,
+                    &mut top.color,
+                    &c.tr("color-placeholder-hex"),
+                    120.0,
+                    invalid,
+                )
+                .labelled_by(l);
+            });
+        }
+        key => {
+            ui.label(target_text(c, key));
+        }
+    }
 }
 
 /// What the app found for the avatar setup, avatar protection, eye look and the blink keys.

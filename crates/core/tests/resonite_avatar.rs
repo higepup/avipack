@@ -932,9 +932,9 @@ fn type_versions_match_the_creators() {
 fn every_reference_resolves() {
     let dir = tempfile::tempdir().unwrap();
     let model = humanoid();
-    // with the avatar standard (task 087): its variables and drivers refer to slots, members and list elements
-    let mut config = config();
-    config.resonite.standard = Default::default();
+    // with the avatar standard (tasks 087, 088), every variable on: its variables and drivers refer to slots,
+    // members and list elements
+    let config = config_with_every_variable();
     let (ours, _) = write_with(&model, &derived(&model), &config, dir.path());
     let body_nodes = ours
         .slots
@@ -978,6 +978,188 @@ fn every_reference_resolves() {
         .filter(|id| !ours.ids.contains_key(*id))
         .collect();
     assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// [`config`] with the avatar standard on and every variable switched on or given a value (task 088).
+fn config_with_every_variable() -> AvatarConfig {
+    let mut config = config();
+    let s = &mut config.resonite.standard;
+    *s = Default::default();
+    s.on.extend(
+        [
+            "User",
+            "HasUser",
+            "Voice",
+            "EyeData",
+            "MouthData",
+            "Renderers",
+            "Visible",
+            "Renderer.Body.Enabled",
+        ]
+        .map(String::from),
+    );
+    s.base = "Base".into();
+    s.base_variant = "Variant".into();
+    s.blendshape_keys.insert("Blink".into());
+    config
+}
+
+/// The variable components named `name`: the slot path, the short type and the data.
+fn variables<'a>(item: &'a Item, name: &str) -> Vec<(&'a str, String, &'a Bson)> {
+    let mut out = Vec::new();
+    for (path, slot) in &item.slots {
+        for c in slot.at("Components").data().arr() {
+            let data = c.at("Data");
+            if data
+                .get("VariableName")
+                .is_some_and(|n| n.data().str() == name)
+            {
+                let ty = item.types[int(c.at("Type")) as usize].clone();
+                out.push((path.as_str(), ty, data));
+            }
+        }
+    }
+    out
+}
+
+/// Task 088: the standard's variables that point at the avatar setup's parts (proxies, tool anchors, colliders,
+/// the voice) and the ones Resonite fills on equip, with their assigners.
+#[test]
+fn the_standard_points_at_the_avatar_setup() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = humanoid();
+    let (item, _) = write_with(
+        &model,
+        &derived(&model),
+        &config_with_every_variable(),
+        dir.path(),
+    );
+    let one = |name: &str| {
+        let v = variables(&item, name);
+        assert_eq!(
+            v.len(),
+            1,
+            "{name}: {:?}",
+            v.iter().map(|x| &x.1).collect::<Vec<_>>()
+        );
+        v.into_iter().next().unwrap()
+    };
+    let target = |name: &str, member: &str| item.target(one(name).2.at(member));
+    assert_eq!(target("Avatar/Proxy.Head", "Reference"), "Head Proxy");
+    assert_eq!(
+        target("Avatar/Proxy.LeftLowerArm", "Reference"),
+        "Left Elbow Proxy"
+    );
+    assert_eq!(
+        target("Avatar/Proxy.RightLowerLeg", "Reference"),
+        "Right Knee Proxy"
+    );
+    for side in ["Left", "Right"] {
+        for (point, slot) in [
+            ("Tool", "Tool Anchor"),
+            ("GrabArea", "GrabArea Anchor"),
+            ("Toolshelf", "Toolshelf Anchor"),
+        ] {
+            let (path, _, v) = one(&format!("Avatar/Anchor.{point}.{side}"));
+            assert_eq!(item.target(v.at("Reference")), slot);
+            // on the anchor itself, one per hand
+            assert!(path.ends_with(&format!("/{slot}")), "{path}");
+            let _ = side;
+        }
+    }
+    assert!(
+        target("Avatar/SimplifiedColliderEnabled", "TargetField")
+            .ends_with("#CapsuleCollider.Enabled")
+    );
+    assert!(
+        target("Avatar/RigCollidersEnabled", "TargetField").ends_with("#SphereCollider.Enabled")
+    );
+    assert_eq!(
+        target("Avatar/VisemeAnalyzer", "Reference"),
+        "Head Proxy#VisemeAnalyzer"
+    );
+    assert_eq!(
+        target("Avatar/VisemeAnalyzer.Silence", "Reference"),
+        "Head Proxy#VisemeAnalyzer.Silence"
+    );
+    assert_eq!(
+        target("Avatar/Volume", "Reference"),
+        "Head Proxy#VolumeMeter.Volume"
+    );
+    let head = item.slot("Head Proxy");
+    let meter = item.component(head, "VolumeMeter");
+    assert_eq!(item.target(meter.at("Source")), "Head Proxy#AudioOutput");
+    // the strength: a value of 1 and a driver per viseme driver
+    let strength = variables(&item, "Avatar/VisemeAnalyzer.Strength");
+    let types: Vec<&str> = strength
+        .iter()
+        .map(|(_, t, _)| short(t).leak() as &str)
+        .collect();
+    assert_eq!(
+        types,
+        [
+            "DynamicValueVariable<float>",
+            "DynamicValueVariableDriver<float>"
+        ],
+        "the value and Body's viseme driver's"
+    );
+    assert_eq!(num(strength[0].2.at("Value").data()), 1.0);
+    assert!(
+        item.target(strength[1].2.at("Target"))
+            .ends_with("#DirectVisemeDriver.StrengthMultiplier")
+    );
+
+    // filled on equip: a variable each, an assigner pointing at it
+    let root_path = item.slots[0].0.clone();
+    let root = &item.slots[0].1;
+    let user = one("Avatar/User");
+    assert_eq!(user.0, root_path);
+    let user_ref = id(user.2.at("Reference"));
+    let comps: Vec<(String, &Bson)> = root
+        .at("Components")
+        .data()
+        .arr()
+        .iter()
+        .map(|c| (item.types[int(c.at("Type")) as usize].clone(), c.at("Data")))
+        .collect();
+    let assigned = |ty: &str| -> Vec<String> {
+        comps
+            .iter()
+            .filter(|(t, _)| t.ends_with(&format!(".{ty}")))
+            .flat_map(|(_, c)| {
+                let mut out = Vec::new();
+                collect_refs(c, &mut out);
+                out
+            })
+            .collect()
+    };
+    assert!(assigned("AvatarUserReferenceAssigner").contains(&user_ref.to_owned()));
+    for (name, ty) in [
+        ("Avatar/Voice", "AvatarVoiceSourceAssigner"),
+        ("Avatar/EyeData", "AvatarEyeDataSourceAssigner"),
+        ("Avatar/MouthData", "AvatarMouthDataSourceAssigner"),
+    ] {
+        let r = id(one(name).2.at("Reference")).to_owned();
+        assert!(assigned(ty).contains(&r), "{name}");
+    }
+    // HasUser: driven by whether User is null
+    let has_user = one("Avatar/HasUser").2;
+    let eq = comps
+        .iter()
+        .find(|(t, _)| t.contains("ReferenceEqualityDriver<"))
+        .map(|(_, c)| *c)
+        .expect("ReferenceEqualityDriver");
+    assert_eq!(eq.at("TargetReference").data().str(), user_ref);
+    assert_eq!(eq.at("Target").data().str(), id(has_user.at("Value")));
+    assert_eq!(eq.at("Invert").data(), &Bson::Bool(true));
+    // Blink is moved by the eyes: no Blendshape variable
+    assert!(variables(&item, "Avatar/Blendshape.Blink").is_empty());
+    // not written: IsAway
+    assert!(variables(&item, "Avatar/IsAway").is_empty());
+}
+
+fn id(v: &Bson) -> &str {
+    v.at("ID").str()
 }
 
 /// A rig without toes: VRIK's rest poses and drives keep one entry per reference (FinalIK indexes them by the

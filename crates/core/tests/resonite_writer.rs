@@ -2080,12 +2080,23 @@ fn the_avatar_standard_switched_off_leaves_the_package_as_before() {
         let s = &mut c.resonite.standard;
         (
             s.avatar,
+            s.user,
             s.materials,
             s.renderers,
+            s.blendshapes,
             s.bones,
             s.body_nodes,
+            s.proxies,
+            s.anchors,
+            s.colliders,
+            s.voice,
             s.menu,
-        ) = (false, false, false, false, false, false);
+        ) = (
+            false, false, false, false, false, false, false, false, false, false, false, false,
+        );
+        // switched on and given values, but their contexts are off
+        s.on.extend(["Visible", "Renderers", "Renderer.Body.Enabled"].map(String::from));
+        s.base = "Base".into();
     });
     for (name, pkg) in &off {
         assert_eq!(pkg.record, parts_off[name].record, "{name}");
@@ -2127,4 +2138,142 @@ fn single_variables_can_be_switched_off_and_renamed() {
     // Body's Cloth slot has no variable to follow
     let body = tree.slot("Test Avatar/Model/Body");
     assert!(components_of(&body, &tree.types, "DynamicReferenceVariableDriver<").is_empty());
+}
+
+/// Task 088: the switched variables and the ones with a value. `Renderers` / `Visible` move every mesh under one
+/// slot (the toggles keep their targets: they refer to the slots, not their place), `Renderer.<mesh>.Enabled` ties
+/// the renderer's `Enabled`, `Base` / `Base.Variant` hold the text, `Material.<n>.Away` names the away material,
+/// `Blendshape.<key>` ties a free key's weight and `Menu` (colorX) the top menu's colour.
+#[test]
+fn switched_and_value_variables_are_written() {
+    use avipack_core::config::ShapeKeyPurpose;
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full_with(dir.path(), |c| {
+        // Sparse becomes a free key (no slider moves it)
+        for k in &mut c.shape_keys {
+            if k.key == "Sparse" {
+                k.purpose = ShapeKeyPurpose::Unassigned;
+            }
+        }
+        c.menu.top.color = "#336699".into();
+        let s = &mut c.resonite.standard;
+        s.on.extend(["Visible", "Renderers", "Renderer.Body.Enabled"].map(String::from));
+        s.base = "Base A".into();
+        s.base_variant = " Variant B ".into();
+        s.away_materials.insert("Skin".into(), "Cloth".into());
+        s.blendshape_keys
+            .extend(["Sparse", "Smile"].map(String::from));
+    });
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let named = |slot: &Bson, ty: &str, name: &str| -> Bson {
+        components_of(slot, &tree.types, ty)
+            .into_iter()
+            .map(|(_, c)| c.clone())
+            .find(|c| c.at("VariableName").data().str() == name)
+            .unwrap_or_else(|| panic!("no {ty} {name}"))
+    };
+    // every mesh under Model/Renderers; the slot's Active is Visible
+    let renderers = tree.slot("Test Avatar/Model/Renderers");
+    let paths = tree.paths();
+    for m in ["Body", "Hat"] {
+        assert!(
+            paths.contains(&format!("Test Avatar/Model/Renderers/{m}")),
+            "{m}"
+        );
+        assert!(!paths.contains(&format!("Test Avatar/Model/{m}")), "{m}");
+    }
+    let r = named(
+        &renderers,
+        "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.Slot>",
+        "Avatar/Renderers",
+    );
+    assert_eq!(r.at("Reference").data().str(), id(&renderers));
+    let v = named(&renderers, "DynamicField<bool>", "Avatar/Visible");
+    assert_eq!(v.at("TargetField").data().str(), id(renderers.at("Active")));
+    // the hat toggle still drives the hat slot's Active
+    let hat = tree.slot("Test Avatar/Model/Renderers/Hat");
+    let hat_active = id(hat.at("Active")).to_owned();
+    let mut driven = Vec::new();
+    for p in &paths {
+        for c in tree.slot(p).at("Components").data().arr() {
+            if let Some(t) = c.at("Data").get("TargetField") {
+                driven.push(t.data().str().to_owned());
+            }
+        }
+    }
+    assert!(driven.contains(&hat_active), "the hat toggle lost its slot");
+    // Renderer.Body.Enabled
+    let body = tree.slot("Test Avatar/Model/Renderers/Body");
+    let smr = component(&body, &tree.types, "SkinnedMeshRenderer");
+    let e = named(&body, "DynamicField<bool>", "Avatar/Renderer.Body.Enabled");
+    assert_eq!(e.at("TargetField").data().str(), id(smr.at("Enabled")));
+    // Base and Base.Variant on the root, trimmed
+    let root = tree.slot("Test Avatar");
+    let base = named(&root, "DynamicValueVariable<string>", "Avatar/Base");
+    assert_eq!(base.at("Value").data().str(), "Base A");
+    let variant = named(&root, "DynamicValueVariable<string>", "Avatar/Base.Variant");
+    assert_eq!(variant.at("Value").data().str(), "Variant B");
+    // Skin's away material is Cloth
+    let skin = tree.slot("Test Avatar/Assets/Materials/Skin");
+    let cloth = tree.slot("Test Avatar/Assets/Materials/Cloth");
+    let mat_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.IAssetProvider";
+    let cloth_material = named(&cloth, mat_var, "Avatar/Material.Cloth");
+    let away = named(&skin, mat_var, "Avatar/Material.Skin.Away");
+    assert_eq!(
+        away.at("Reference").data().str(),
+        cloth_material.at("Reference").data().str()
+    );
+    // Sparse's weight is tied; Smile (a toggle moves it) is not
+    let weights = smr.at("BlendShapeWeights").data().arr();
+    let fields: Vec<Bson> = components_of(&body, &tree.types, "DynamicField<float>")
+        .into_iter()
+        .map(|(_, c)| c.clone())
+        .collect();
+    assert_eq!(fields.len(), 1);
+    assert_eq!(
+        fields[0].at("VariableName").data().str(),
+        "Avatar/Blendshape.Sparse"
+    );
+    assert!(
+        weights
+            .iter()
+            .any(|w| id(w) == fields[0].at("TargetField").data().str())
+    );
+    // the menu's colour
+    let menu = tree.slot("Test Avatar/Context menu");
+    let source = component(&menu, &tree.types, "ContextMenuItemSource");
+    let color = named(&root, "DynamicField<colorX>", "Avatar/Menu");
+    assert_eq!(color.at("TargetField").data().str(), id(source.at("Color")));
+}
+
+/// Unset values and the switched variables left off write nothing of theirs (task 088).
+#[test]
+fn unset_values_write_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full(dir.path());
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let paths = tree.paths();
+    assert!(paths.contains(&"Test Avatar/Model/Body".to_owned()));
+    assert!(!paths.iter().any(|p| p.ends_with("/Renderers")));
+    let mut names = Vec::new();
+    for p in &paths {
+        for c in tree.slot(p).at("Components").data().arr() {
+            if let Some(n) = c.at("Data").get("VariableName") {
+                names.push(n.data().str().to_owned());
+            }
+        }
+    }
+    for n in [
+        "Avatar/Base",
+        "Avatar/Base.Variant",
+        "Avatar/Visible",
+        "Avatar/Renderers",
+        "Avatar/Renderer.Body.Enabled",
+        "Avatar/Material.Skin.Away",
+        "Avatar/User",
+        "Avatar/IsAway",
+    ] {
+        assert!(!names.iter().any(|x| x == n), "{n} written");
+    }
+    assert!(!names.iter().any(|x| x.starts_with("Avatar/Blendshape.")));
 }

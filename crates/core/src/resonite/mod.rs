@@ -375,6 +375,31 @@ pub struct Built {
     pub warnings: Vec<Warning>,
     /// The menu items (toggles and sliders) [`build_avatar`] added.
     pub menu_items: usize,
+    /// The top menu button's `ContextMenuItemSource.Color` member, when the package has a menu (the standard's
+    /// `Avatar/Menu` colour).
+    pub menu_color: Option<String>,
+    /// The avatar setup's parts the standard points at; none without the avatar setup.
+    pub avatar: Option<AvatarParts>,
+}
+
+/// The avatar setup's parts the avatar standard names (doc/resonite_avatar.md, the standard page).
+#[derive(Debug, Clone, Default)]
+pub struct AvatarParts {
+    /// The proxies by their `BodyNode` name (`Head`, `LeftHand`, ...), in the order written.
+    pub proxies: Vec<(String, SlotId)>,
+    /// The tool anchors: point (`Tool`, `GrabArea`, `Toolshelf`), side (`Left` / `Right`), slot.
+    pub anchors: Vec<(String, String, SlotId)>,
+    /// The simplified collider's `Enabled` (driven by `VRIKAvatar`).
+    pub simplified_collider: String,
+    /// The first body collider's `Enabled` (`VRIKAvatar` drives them all alike).
+    pub rig_collider: Option<String>,
+    /// The Head Proxy's slot.
+    pub head_proxy: SlotId,
+    /// The Head Proxy's `AudioOutput` and `VisemeAnalyzer`.
+    pub audio_output: String,
+    pub analyzer: ComponentIds,
+    /// Every `DirectVisemeDriver`'s `StrengthMultiplier`.
+    pub viseme_strengths: Vec<String>,
 }
 
 /// Builds one package: every mesh of `model` that the variant keeps (doc/config.md, variants), the bones, the
@@ -521,6 +546,8 @@ pub fn build(
         material_slots,
         warnings: Vec::new(),
         menu_items: 0,
+        menu_color: None,
+        avatar: None,
     }
 }
 

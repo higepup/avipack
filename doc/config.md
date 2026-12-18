@@ -111,6 +111,14 @@ Choices made where the docs left things open (change freely, the schema follows 
   `Avatar/`) and `names` (default name -> the name written; cleaned by the standard's character rule when written).
   Left out of the JSON while it is the default (`AvatarStandard::is_default`); older files get the defaults, so a
   package written again gets the standard. `AvatarStandard::off()` is the package as before task 087
+  - task 088 (resonite_avatar.md, the standard page): more contexts, all on by default: `user` (`User`, `HasUser`,
+    `Voice`, `EyeData`, `MouthData`), `blendshapes`, `proxies`, `anchors`, `colliders`, `voice` (`VisemeAnalyzer*`,
+    `Volume`); `on` (variables that are off until switched on: the user ones, `Renderers`, `Visible`,
+    `Renderer.<mesh>.Enabled`, by default name); values `base`, `baseVariant` (text, empty: not written),
+    `awayMaterials` (material -> the away material), `blendshapeKeys` (shape key names). The menu colour is
+    `menu.top.color` (shared with the toggles tree's menu). `off`, `on` and `names` are keyed by `Entry::id`: the
+    default name, `Menu#colorX` / `Menu#Sprite` for the menu's colour and icon. Every new field is left out of the
+    JSON while empty / default; older files load unchanged
 - **additional models** (task 043, generation.md): `derived.json` keeps the merged model in `model` (what every
   part of the app reads), the main model alone in `mainModel` and per file `additionalModels` (path, mode, bone, the
   bone it was attached to, the scene read, what Blender read with the file's names, its warnings and the name mapping

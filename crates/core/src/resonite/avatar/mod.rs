@@ -460,6 +460,8 @@ struct Writer<'a> {
     voice: face::Voice,
     /// The user's choices.
     settings: Settings,
+    /// The parts the avatar standard points at (`Built::avatar`).
+    parts: super::AvatarParts,
 }
 
 fn reference(id: &str) -> M {
@@ -494,6 +496,7 @@ impl<'a> Writer<'a> {
             face,
             voice: face::Voice::new(analyzer),
             settings,
+            parts: super::AvatarParts::default(),
         }
     }
 
@@ -800,6 +803,11 @@ impl<'a> Writer<'a> {
             }
         }
         self.voice(head_proxy_slot);
+        self.parts.head_proxy = head_proxy_slot;
+        self.parts.proxies = proxies
+            .iter()
+            .map(|p| (p.node.to_owned(), p.slot))
+            .collect();
         self.comp(
             tag_haptics,
             "TagHapticPointMapper",
@@ -854,6 +862,8 @@ impl<'a> Writer<'a> {
             reference(simplified.member("Enabled").unwrap()),
         );
         let rig_colliders = self.rig_colliders();
+        self.parts.simplified_collider = simplified.member("Enabled").unwrap().to_owned();
+        self.parts.rig_collider = rig_colliders.first().cloned();
         m.set(
             "_rigCollidersEnabledStates",
             refs(rig_colliders.iter().map(String::as_str)),
@@ -862,6 +872,7 @@ impl<'a> Writer<'a> {
             .component_with_id(root, "FinalIK.VRIKAvatar", vrik_avatar_id.clone())
             .members(m)
             .finish_at(vrik_avatar_index);
+        self.built.avatar = Some(std::mem::take(&mut self.parts));
     }
 
     /// The body colliders' `Enabled` IDs in the creator's order: head, torso, arms (upper, lower, hand), legs.
@@ -1359,6 +1370,9 @@ impl<'a> Writer<'a> {
             let mut m = members::avatar_tool_anchor();
             m.val("AnchorPoint", point);
             self.comp(s, "CommonAvatar.AvatarToolAnchor", m);
+            self.parts
+                .anchors
+                .push((point.to_owned(), side_name(side).to_owned(), s));
         }
         let collider = self.child_at(hand, "Collider", at([0.0; 3], IDENTITY));
         let len = frame.length;
