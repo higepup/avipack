@@ -133,9 +133,13 @@ fn read_again_button(ui: &mut egui::Ui, state: &AppState, paths: &[PathBuf]) -> 
     if !state.can_read_again(paths) {
         return false;
     }
-    widgets::button(ui, state.i18n.tr("inputs-read-again"))
-        .on_hover_text(state.i18n.tr("inputs-read-again-hint"))
-        .clicked()
+    widgets::button_icon(
+        ui,
+        widgets::Icon::Refresh,
+        state.i18n.tr("inputs-read-again"),
+    )
+    .on_hover_text(state.i18n.tr("inputs-read-again-hint"))
+    .clicked()
 }
 
 /// The right-click menu of an input's row (task 060): "Read again", greyed out until the input was read. True when
@@ -364,6 +368,7 @@ impl View for InputSection {
                 ui.add_enabled_ui(!busy, |ui| {
                     // Model
                     Section::new(tr("inputs-model"))
+                        .icon(crate::widgets::Icon::Mesh)
                         .tag(tr("inputs-required"), true)
                         .tip(tr("inputs-drop-hint"))
                         .show(ui, |ui| {
@@ -401,7 +406,12 @@ impl View for InputSection {
                                     if read_again_button(ui, state, &paths) {
                                         action = Some(Action::ReadAgain(paths.clone()));
                                     }
-                                    if widgets::button(ui, tr("inputs-change-model")).clicked()
+                                    if widgets::button_icon(
+                                        ui,
+                                        widgets::Icon::File,
+                                        tr("inputs-change-model"),
+                                    )
+                                    .clicked()
                                         && let Some(p) = pick_model(state)
                                     {
                                         action = Some(Action::Add(Role::Model, vec![p]));
@@ -419,7 +429,12 @@ impl View for InputSection {
                                     ui.label(
                                         RichText::new(tr("inputs-model-missing")).color(p.error),
                                     );
-                                    if widgets::button(ui, tr("inputs-pick-model")).clicked()
+                                    if widgets::button_icon(
+                                        ui,
+                                        widgets::Icon::File,
+                                        tr("inputs-pick-model"),
+                                    )
+                                    .clicked()
                                         && let Some(p) = pick_model(state)
                                     {
                                         action = Some(Action::Add(Role::Model, vec![p]));
@@ -446,6 +461,7 @@ impl View for InputSection {
 
                     // Additional models (task 043)
                     Section::new(tr("inputs-additional"))
+                        .icon(crate::widgets::Icon::Mesh)
                         .tag(tr("inputs-optional"), false)
                         .tip(tr("inputs-additional-hint"))
                         .show(ui, |ui| {
@@ -482,7 +498,12 @@ impl View for InputSection {
                                 );
                                 ui.add_space(gap);
                             }
-                            if widgets::button(ui, tr("inputs-pick-additional")).clicked()
+                            if widgets::button_icon(
+                                ui,
+                                widgets::Icon::File,
+                                tr("inputs-pick-additional"),
+                            )
+                            .clicked()
                                 && let Some(files) = file_dialog(state)
                                     .add_filter(tr("filter-models"), MODEL_EXTENSIONS)
                                     .pick_files()
@@ -494,6 +515,7 @@ impl View for InputSection {
 
                     // Textures
                     Section::new(tr("inputs-textures"))
+                        .icon(crate::widgets::Icon::Image)
                         .tag(tr("inputs-optional"), false)
                         .tip(tr("inputs-textures-hint"))
                         .show(ui, |ui| {
@@ -599,14 +621,24 @@ impl View for InputSection {
                                 }
                             }
                             ui.horizontal(|ui| {
-                                if widgets::button(ui, tr("inputs-pick-texture-files")).clicked()
+                                if widgets::button_icon(
+                                    ui,
+                                    widgets::Icon::Image,
+                                    tr("inputs-pick-texture-files"),
+                                )
+                                .clicked()
                                     && let Some(files) = file_dialog(state)
                                         .add_filter(tr("filter-textures"), TEXTURE_EXTENSIONS)
                                         .pick_files()
                                 {
                                     action = Some(Action::Add(Role::Texture, files));
                                 }
-                                if widgets::button(ui, tr("inputs-pick-texture-folder")).clicked()
+                                if widgets::button_icon(
+                                    ui,
+                                    widgets::Icon::Folder,
+                                    tr("inputs-pick-texture-folder"),
+                                )
+                                .clicked()
                                     && let Some(dir) = file_dialog(state).pick_folder()
                                 {
                                     action = Some(Action::Add(Role::Texture, vec![dir]));
@@ -618,9 +650,13 @@ impl View for InputSection {
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            if widgets::button(ui, tr("inputs-read-textures-again"))
-                                                .on_hover_text(tr("inputs-read-again-hint"))
-                                                .clicked()
+                                            if widgets::button_icon(
+                                                ui,
+                                                widgets::Icon::Refresh,
+                                                tr("inputs-read-textures-again"),
+                                            )
+                                            .on_hover_text(tr("inputs-read-again-hint"))
+                                            .clicked()
                                             {
                                                 action = Some(Action::ReadAgain(
                                                     inputs.textures.clone(),
@@ -636,6 +672,7 @@ impl View for InputSection {
                     if open.targets().has(Platform::Unity) {
                         ui.add_space(gap);
                         Section::new(tr("inputs-unity"))
+                            .icon(crate::widgets::Icon::Folder)
                             .tag(tr("inputs-optional"), false)
                             .tip(tr("inputs-unity-hint"))
                             .inline()
@@ -656,7 +693,8 @@ impl View for InputSection {
                                 } else {
                                     "inputs-pick-unity"
                                 };
-                                if widgets::button(ui, tr(pick)).clicked()
+                                if widgets::button_icon(ui, widgets::Icon::Folder, tr(pick))
+                                    .clicked()
                                     && let Some(dir) = file_dialog(state).pick_folder()
                                 {
                                     action = Some(Action::Add(Role::UnityProject, vec![dir]));
@@ -689,7 +727,12 @@ impl View for InputSection {
                         } else {
                             tr("derive-run")
                         };
-                        let r = widgets::primary(ui, state.can_derive(), label);
+                        let r = widgets::primary_icon(
+                            ui,
+                            state.can_derive(),
+                            widgets::Icon::Refresh,
+                            label,
+                        );
                         let r = if inputs.is_ready() {
                             r
                         } else {
@@ -858,7 +901,7 @@ fn additional_row(
         if read_again_button(ui, state, &paths) {
             action = Some(Action::ReadAgain(paths.clone()));
         }
-        if widgets::button(ui, tr("inputs-change-additional")).clicked()
+        if widgets::button_icon(ui, widgets::Icon::File, tr("inputs-change-additional")).clicked()
             && let Some(new) = pick_model(state)
         {
             action = Some(Action::Change(add.path.clone(), new));

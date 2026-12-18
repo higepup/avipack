@@ -656,6 +656,7 @@ impl State {
 
 fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut MeshTable<'_>) {
     Section::new(c.tr("variant-base"))
+        .icon(crate::widgets::Icon::Avatar)
         .tip(c.tr("variant-base-hint"))
         .show(ui, |ui| {
             egui::Grid::new("base")
@@ -694,6 +695,7 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
         return;
     };
     Section::new(c.tr("config-meshes-heading"))
+        .icon(crate::widgets::Icon::Mesh)
         .tip(c.tr("config-meshes-base-hint"))
         .show(ui, |ui| {
             let mut total = (0, 0);
@@ -883,6 +885,7 @@ fn variant_ui(
     let delete = {
         let variant = &mut config.variants[index];
         let r = Section::new(variant.name.clone())
+            .icon(crate::widgets::Icon::Avatar)
             .tip(c.tr("config-variants-hint"))
             .action(c.tr("config-delete"))
             .show(ui, |ui| {
@@ -956,6 +959,7 @@ fn variant_ui(
     c.gap(ui);
     if let Some(model) = c.model() {
         Section::new(c.tr("config-meshes-heading"))
+            .icon(crate::widgets::Icon::Mesh)
             .tip(c.tr("config-meshes-variant-hint"))
             .show(ui, |ui| {
                 let mut total = (0, 0);
@@ -1003,6 +1007,7 @@ fn variant_ui(
     c.gap(ui);
     let variant = &mut config.variants[index];
     Section::new(c.tr("config-variant-toggles"))
+        .icon(crate::widgets::Icon::Toggle)
         .tip(c.tr("config-variant-toggles-hint"))
         .show(ui, |ui| toggle_overrides(ui, c, variant, &toggles));
     delete

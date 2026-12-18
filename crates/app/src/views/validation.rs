@@ -225,122 +225,129 @@ fn variant_box(
 ) {
     let tr = |k: &str| state.i18n.tr(k);
     let title = variant.map_or_else(|| tr("variant-base"), |v| v.name.clone());
-    Section::new(title).show(ui, |ui| {
-        // Every mesh and copy; the ones not in this variant greyed and struck through.
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(tr("validation-meshes")).color(p.muted));
-            let meshes: Vec<String> = derived
-                .model
-                .as_ref()
-                .map(|m| {
-                    m.meshes
-                        .iter()
-                        .map(|m| m.name.clone())
-                        .filter(|m| base_state(config, m).on)
-                        .collect()
-                })
-                .unwrap_or_default();
-            for m in &meshes {
-                let kept = variant.is_none_or(|v| v.keeps(m));
-                ui.label(if kept {
-                    RichText::new(m)
-                } else {
-                    widgets::struck(m.clone(), p)
-                });
-            }
-            for k in &config.clones {
-                if !meshes.contains(&k.source) {
-                    continue;
+    Section::new(title)
+        .icon(crate::widgets::Icon::Avatar)
+        .show(ui, |ui| {
+            // Every mesh and copy; the ones not in this variant greyed and struck through.
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(tr("validation-meshes")).color(p.muted));
+                let meshes: Vec<String> = derived
+                    .model
+                    .as_ref()
+                    .map(|m| {
+                        m.meshes
+                            .iter()
+                            .map(|m| m.name.clone())
+                            .filter(|m| base_state(config, m).on)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for m in &meshes {
+                    let kept = variant.is_none_or(|v| v.keeps(m));
+                    ui.label(if kept {
+                        RichText::new(m)
+                    } else {
+                        widgets::struck(m.clone(), p)
+                    });
                 }
-                let shown = config.clone_shown(k, variant);
-                ui.label(if shown {
-                    RichText::new(&k.name)
-                } else {
-                    widgets::struck(k.name.clone(), p)
-                });
+                for k in &config.clones {
+                    if !meshes.contains(&k.source) {
+                        continue;
+                    }
+                    let shown = config.clone_shown(k, variant);
+                    ui.label(if shown {
+                        RichText::new(&k.name)
+                    } else {
+                        widgets::struck(k.name.clone(), p)
+                    });
+                }
+            });
+            let platforms: Vec<Platform> = config.targets.platforms().collect();
+            let column = |ui: &mut egui::Ui, platform: Platform| {
+                widgets::heading(ui, tr(platform_key(platform)));
+                let made = variant.is_none_or(|v| config.builds_variant(v, platform));
+                if !made {
+                    let mut args = FluentArgs::new();
+                    args.set("platform", tr(platform_key(platform)));
+                    ui.label(
+                        RichText::new(state.i18n.tr_args("validation-not-made", &args))
+                            .color(p.disabled),
+                    );
+                    // a Quest variant never gets a Resonite package, whatever its switch says
+                    if platform == Platform::Resonite
+                        && config.targets.has(Platform::Resonite)
+                        && variant.is_some_and(|v| v.quest)
+                    {
+                        ui.label(RichText::new(tr("config-variant-quest-resonite")).color(p.muted));
+                    }
+                    return;
+                }
+                let n = numbers(derived, config, platform, variant);
+                egui::Grid::new(("numbers", platform as u8))
+                    .spacing(theme::metrics(ui.ctx()).grid_spacing)
+                    .show(ui, |ui| {
+                        let row = |ui: &mut egui::Ui, key: &str, value: RichText| {
+                            ui.label(RichText::new(tr(key)).color(p.muted));
+                            ui.label(value);
+                            ui.end_row();
+                        };
+                        match platform {
+                            Platform::Unity => {
+                                let e = rank.expect("worked out when Unity is a target");
+                                rank_row(ui, state, p, e);
+                                let stat = |s: Stat| stat_value(e.get(s));
+                                row(ui, "validation-triangles", stat(Stat::Triangles).into());
+                                row(ui, "validation-materials", stat(Stat::MaterialSlots).into());
+                                // the textures' sizes and formats as set on the Textures page (task 080)
+                                row(
+                                    ui,
+                                    "validation-texture-memory",
+                                    stat(Stat::TextureMemory).into(),
+                                );
+                                row(
+                                    ui,
+                                    "validation-physbones",
+                                    stat(Stat::PhysBoneComponents).into(),
+                                );
+                                row(
+                                    ui,
+                                    "validation-toggles",
+                                    config.built_toggles(platform).len().to_string().into(),
+                                );
+                            }
+                            Platform::Resonite => {
+                                let file = avipack_core::resonite::plan(config)
+                                    .into_iter()
+                                    .find(|p| {
+                                        p.variant.map(|v| &v.name) == variant.map(|v| &v.name)
+                                    })
+                                    .map_or_else(
+                                        || format!("{name}.resonitepackage"),
+                                        |p| p.file_name,
+                                    );
+                                row(ui, "validation-package", file.into());
+                                row(ui, "validation-triangles", grouped(n.triangles).into());
+                                let items = avipack_core::resonite::toggles::menu_items(
+                                    config, derived, variant,
+                                );
+                                row(ui, "validation-menu-items", items.to_string().into());
+                                wearable_row(ui, state, p, config, derived, variant);
+                            }
+                        }
+                    });
+            };
+            ui.add_space(4.0);
+            if platforms.len() == 2 {
+                widgets::columns2(
+                    ui,
+                    true,
+                    |ui| column(ui, Platform::Unity),
+                    |ui| column(ui, Platform::Resonite),
+                );
+            } else {
+                ui.vertical(|ui| column(ui, platforms[0]));
             }
         });
-        let platforms: Vec<Platform> = config.targets.platforms().collect();
-        let column = |ui: &mut egui::Ui, platform: Platform| {
-            widgets::heading(ui, tr(platform_key(platform)));
-            let made = variant.is_none_or(|v| config.builds_variant(v, platform));
-            if !made {
-                let mut args = FluentArgs::new();
-                args.set("platform", tr(platform_key(platform)));
-                ui.label(
-                    RichText::new(state.i18n.tr_args("validation-not-made", &args))
-                        .color(p.disabled),
-                );
-                // a Quest variant never gets a Resonite package, whatever its switch says
-                if platform == Platform::Resonite
-                    && config.targets.has(Platform::Resonite)
-                    && variant.is_some_and(|v| v.quest)
-                {
-                    ui.label(RichText::new(tr("config-variant-quest-resonite")).color(p.muted));
-                }
-                return;
-            }
-            let n = numbers(derived, config, platform, variant);
-            egui::Grid::new(("numbers", platform as u8))
-                .spacing(theme::metrics(ui.ctx()).grid_spacing)
-                .show(ui, |ui| {
-                    let row = |ui: &mut egui::Ui, key: &str, value: RichText| {
-                        ui.label(RichText::new(tr(key)).color(p.muted));
-                        ui.label(value);
-                        ui.end_row();
-                    };
-                    match platform {
-                        Platform::Unity => {
-                            let e = rank.expect("worked out when Unity is a target");
-                            rank_row(ui, state, p, e);
-                            let stat = |s: Stat| stat_value(e.get(s));
-                            row(ui, "validation-triangles", stat(Stat::Triangles).into());
-                            row(ui, "validation-materials", stat(Stat::MaterialSlots).into());
-                            // the textures' sizes and formats as set on the Textures page (task 080)
-                            row(
-                                ui,
-                                "validation-texture-memory",
-                                stat(Stat::TextureMemory).into(),
-                            );
-                            row(
-                                ui,
-                                "validation-physbones",
-                                stat(Stat::PhysBoneComponents).into(),
-                            );
-                            row(
-                                ui,
-                                "validation-toggles",
-                                config.built_toggles(platform).len().to_string().into(),
-                            );
-                        }
-                        Platform::Resonite => {
-                            let file = avipack_core::resonite::plan(config)
-                                .into_iter()
-                                .find(|p| p.variant.map(|v| &v.name) == variant.map(|v| &v.name))
-                                .map_or_else(|| format!("{name}.resonitepackage"), |p| p.file_name);
-                            row(ui, "validation-package", file.into());
-                            row(ui, "validation-triangles", grouped(n.triangles).into());
-                            let items = avipack_core::resonite::toggles::menu_items(
-                                config, derived, variant,
-                            );
-                            row(ui, "validation-menu-items", items.to_string().into());
-                            wearable_row(ui, state, p, config, derived, variant);
-                        }
-                    }
-                });
-        };
-        ui.add_space(4.0);
-        if platforms.len() == 2 {
-            widgets::columns2(
-                ui,
-                true,
-                |ui| column(ui, Platform::Unity),
-                |ui| column(ui, Platform::Resonite),
-            );
-        } else {
-            ui.vertical(|ui| column(ui, platforms[0]));
-        }
-    });
 }
 
 /// Fluent key of what a Resonite package is missing.
@@ -457,6 +464,7 @@ fn textures_box(
         .unwrap_or_default();
     let assignments = avipack_core::textures::assign::assign(derived, &config.textures).assignments;
     Section::new(tr("validation-textures"))
+        .icon(crate::widgets::Icon::Image)
         .tip(tr("validation-textures-hint"))
         .show(ui, |ui| {
             egui::Grid::new("validation-textures")

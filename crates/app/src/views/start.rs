@@ -112,7 +112,15 @@ impl View for Start {
                 ui.add_space(gap);
             }
             // a project file kept elsewhere or sent by someone (doc/storage.md, project file)
-            if widgets::button_enabled(ui, state.job.is_none(), state.i18n.tr("project-open-file"))
+            if ui
+                .add_enabled_ui(state.job.is_none(), |ui| {
+                    widgets::button_icon(
+                        ui,
+                        widgets::Icon::File,
+                        state.i18n.tr("project-open-file"),
+                    )
+                })
+                .inner
                 .on_hover_text(state.i18n.tr("project-open-file-hint"))
                 .clicked()
             {

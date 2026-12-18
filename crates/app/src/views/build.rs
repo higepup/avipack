@@ -102,6 +102,7 @@ impl View for Build {
         {
             let tr = |k: &str| state.i18n.tr(k);
             Section::new(tr("build-output"))
+                .icon(crate::widgets::Icon::Folder)
                 .tip(tr("build-output-hint"))
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
@@ -110,7 +111,11 @@ impl View for Build {
                             Some(f) => ui.label(f.display().to_string()),
                             None => ui.label(RichText::new(tr("build-folder-none")).color(p.muted)),
                         };
-                        if widgets::button_enabled(ui, state.job.is_none(), tr("build-choose"))
+                        if ui
+                            .add_enabled_ui(state.job.is_none(), |ui| {
+                                widgets::button_icon(ui, widgets::Icon::Folder, tr("build-choose"))
+                            })
+                            .inner
                             .clicked()
                         {
                             let mut d = file_dialog(state);
@@ -120,7 +125,12 @@ impl View for Build {
                             picked = d.pick_folder();
                         }
                         if let Some(f) = folder.as_ref().filter(|f| f.is_dir())
-                            && widgets::button(ui, tr("build-open-folder")).clicked()
+                            && widgets::button_icon(
+                                ui,
+                                widgets::Icon::Folder,
+                                tr("build-open-folder"),
+                            )
+                            .clicked()
                         {
                             open_folder(f);
                         }
@@ -134,9 +144,11 @@ impl View for Build {
 
         let files = self.files(state, &config).to_vec();
         let tr = |k: &str| state.i18n.tr(k);
-        Section::new(tr("build-files")).show(ui, |ui| {
-            files_list(ui, state, &p, &files);
-        });
+        Section::new(tr("build-files"))
+            .icon(crate::widgets::Icon::Package)
+            .show(ui, |ui| {
+                files_list(ui, state, &p, &files);
+            });
         ui.add_space(gap);
 
         let open = state.project.as_ref().expect("checked above");
@@ -159,7 +171,12 @@ impl View for Build {
         let mut build = false;
         let mut read_clicked = false;
         ui.horizontal(|ui| {
-            let r = widgets::primary(ui, why_not.is_none(), tr("build-run"));
+            let r = widgets::primary_icon(
+                ui,
+                why_not.is_none(),
+                widgets::Icon::Package,
+                tr("build-run"),
+            );
             build = r.clicked();
             if let Some(k) = why_not {
                 ui.label(RichText::new(tr(k)).color(p.muted));
@@ -255,12 +272,16 @@ fn result(ui: &mut egui::Ui, state: &AppState, p: &Palette, r: &crate::generate:
     when.set("date", date);
     when.set("time", time);
     Section::new(state.i18n.tr_args("build-result", &when))
+        .icon(crate::widgets::Icon::Check)
         .note(RichText::new(state.i18n.tr_args("build-result-summary", &args)).color(p.success))
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(tr("build-folder")).color(p.muted));
                 ui.label(r.out_dir.display().to_string());
-                if r.out_dir.is_dir() && widgets::button(ui, tr("build-open-folder")).clicked() {
+                if r.out_dir.is_dir()
+                    && widgets::button_icon(ui, widgets::Icon::Folder, tr("build-open-folder"))
+                        .clicked()
+                {
                     open_folder(&r.out_dir);
                 }
             });

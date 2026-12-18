@@ -101,6 +101,7 @@ impl State {
             .filter(|(f, _)| c.unity() || *f != TextureFormat::HighQuality)
             .collect();
         Section::new(c.tr("config-texture-sizes"))
+            .icon(crate::widgets::Icon::Image)
             .tip(c.tr("config-texture-sizes-hint"))
             .show(ui, |ui| {
                 let out = &mut config.textures.output;
