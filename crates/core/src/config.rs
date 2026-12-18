@@ -1345,24 +1345,53 @@ pub struct ResoniteConfig {
 pub struct AvatarStandard {
     /// The whole standard: off, no space and no variables.
     pub enabled: bool,
-    /// `Root`, `Name` and the `Systems` slot.
+    /// `Root`, `Name`, `Systems`, `Base`, `Base.Variant`.
     pub avatar: bool,
-    /// `Material.<name>` per material and the drivers on the renderers' material slots.
+    /// Filled when the avatar is worn: `User`, `HasUser`, `Voice`, `EyeData`, `MouthData` (each off until switched
+    /// on, `on`).
+    pub user: bool,
+    /// `Material.<name>` per material and the drivers on the renderers' material slots, `Material.<name>.Away`.
     pub materials: bool,
-    /// `Renderer.<mesh>` per mesh.
+    /// `Renderer.<mesh>` per mesh, `Renderer.<mesh>.Enabled`, `Renderers` and `Visible`.
     pub renderers: bool,
+    /// `Blendshape.<key>` per key in `blendshapeKeys`.
+    pub blendshapes: bool,
     /// `Bone.<bone>` per bone.
     pub bones: bool,
     /// `BodyNode.<node>` per humanoid bone.
     pub body_nodes: bool,
-    /// `Menu`: the context menu's root.
+    /// `Proxy.<node>` per proxy of the avatar setup.
+    pub proxies: bool,
+    /// `Anchor.<point>.<side>` per tool anchor of the avatar setup.
+    pub anchors: bool,
+    /// `SimplifiedColliderEnabled`, `RigCollidersEnabled`.
+    pub colliders: bool,
+    /// `VisemeAnalyzer`, `VisemeAnalyzer.Silence`, `VisemeAnalyzer.Strength`, `Volume`.
+    pub voice: bool,
+    /// `Menu`: the context menu's root and its colour.
     pub menu: bool,
     /// Single variables switched off, by their default name (without `Avatar/`).
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub off: BTreeSet<String>,
+    /// Variables that are off until switched on (`User`, `Visible`, `Renderer.<mesh>.Enabled`, ...), switched on, by
+    /// their default name.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub on: BTreeSet<String>,
     /// Default name -> the name written instead (both without `Avatar/`).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub names: BTreeMap<String, String>,
+    /// `Base`: the avatar base's name; empty = not written.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub base: String,
+    /// `Base.Variant`: the base's variant; empty = not written.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub base_variant: String,
+    /// Material -> the material shown while the wearer is away (`Material.<name>.Away`); unset = not written.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub away_materials: BTreeMap<String, String>,
+    /// Shape key names written as `Blendshape.<key>` (a `DynamicField<float>` on the key's weight, per mesh with it).
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub blendshape_keys: BTreeSet<String>,
 }
 
 impl AvatarStandard {
@@ -1385,13 +1414,24 @@ impl Default for AvatarStandard {
         AvatarStandard {
             enabled: true,
             avatar: true,
+            user: true,
             materials: true,
             renderers: true,
+            blendshapes: true,
             bones: true,
             body_nodes: true,
+            proxies: true,
+            anchors: true,
+            colliders: true,
+            voice: true,
             menu: true,
             off: BTreeSet::new(),
+            on: BTreeSet::new(),
             names: BTreeMap::new(),
+            base: String::new(),
+            base_variant: String::new(),
+            away_materials: BTreeMap::new(),
+            blendshape_keys: BTreeSet::new(),
         }
     }
 }

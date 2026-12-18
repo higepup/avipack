@@ -1,25 +1,34 @@
-//! The Resonite avatar standard (task 087; doc/resonite_avatar.md, avatar standard): the avatar's parts as dynamic
-//! variables `Avatar/<name>` in an `Avatar` space on the root, so other systems find them by name.
+//! The Resonite avatar standard (tasks 087, 088; doc/resonite_avatar.md, avatar standard and the standard page):
+//! the avatar's parts as dynamic variables `Avatar/<name>` in an `Avatar` space on the root, so other systems find
+//! them by name.
 //!
 //! ```text
-//! <avatar>                      DynamicVariableSpace "Avatar"; Avatar/Root (Slot), Avatar/Name (DynamicField on
-//!                               the root's name)
-//!   Assets/Materials/<material> Avatar/Material.<material> (IAssetProvider<Material>)
-//!   Model/<mesh>                Avatar/Renderer.<mesh>; per material slot a DynamicReferenceVariableDriver on
-//!                               the renderer's Materials element (reads Avatar/Material.<material>)
+//! <avatar>                      DynamicVariableSpace "Avatar"; Avatar/Root, Avatar/Name, Base, Base.Variant; User,
+//!                               HasUser, Voice, EyeData, MouthData (switched on) with their assigners; the
+//!                               collider flags; the menu colour
+//!   Assets/Materials/<material> Avatar/Material.<material>, Material.<material>.Away
+//!   Model/<mesh>                Avatar/Renderer.<mesh>, Renderer.<mesh>.Enabled, Blendshape.<key>; per material
+//!                               slot a DynamicReferenceVariableDriver on the renderer's Materials element
+//!   Model/Renderers             (switched on) every mesh moved under it; Avatar/Renderers, Avatar/Visible
 //!   Model/<armature>/<bone>     Avatar/Bone.<bone>, Avatar/BodyNode.<node> (humanoid bones)
+//!   <proxy>, <hand>/<anchor>    Avatar/Proxy.<node>, Avatar/Anchor.<point>.<side>
+//!   Head Proxy                  VisemeAnalyzer, VisemeAnalyzer.Silence, VisemeAnalyzer.Strength (+ a driver per
+//!                               DirectVisemeDriver), Volume (a VolumeMeter on the voice)
 //!   Context menu                Avatar/Menu
 //!   Systems                     Avatar/Systems: where the standard's systems are installed
 //! ```
 //!
-//! [`entries`] is the one list of what is written, for the writer ([`add`]) and the Avatar Standards tab alike;
-//! [`Found::of`] makes its input from the config and the derived data (the UI), [`add`] from the built package.
+//! [`entries`] is the one list of the standard's variables with what happens to each, for the writer ([`add`])
+//! and the Avatar Standards page alike; [`Found::of`] makes its input from the config and the derived data (the
+//! UI), [`add`] from the built package.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::Built;
-use super::record::SlotId;
-use crate::config::{AvatarConfig, AvatarStandard, ToggleAction};
+use super::avatar::members;
+use super::bson::Value;
+use super::record::{ComponentIds, M, SlotId, Tree};
+use crate::config::{AvatarConfig, AvatarStandard, CyclerAction, ShapeKeyPurpose, ToggleAction};
 use crate::derived::DerivedData;
 use crate::unity::meta::map_humanoid;
 
@@ -29,35 +38,99 @@ pub const SPACE: &str = "Avatar";
 /// The slot the standard's systems are installed under.
 pub const SYSTEMS_SLOT: &str = "Systems";
 
+/// The slot every mesh moves under while `Renderers` or `Visible` is on.
+pub const RENDERERS_SLOT: &str = "Renderers";
+
+/// The avatar setup's proxies by `BodyNode` name, in the order the avatar setup writes them.
+pub const PROXY_NODES: [&str; 11] = [
+    "Head",
+    "Hips",
+    "Chest",
+    "LeftHand",
+    "RightHand",
+    "LeftLowerArm",
+    "RightLowerArm",
+    "LeftFoot",
+    "RightFoot",
+    "LeftLowerLeg",
+    "RightLowerLeg",
+];
+
+/// The avatar setup's tool anchors per hand, in the order written (`AvatarToolAnchor.AnchorPoint`).
+pub const ANCHOR_POINTS: [&str; 3] = ["Tool", "GrabArea", "Toolshelf"];
+
+/// The standard page's sections (the wiki's): what Resonite fills on equip, the armature, the rest of the avatar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Section {
+    Equip,
+    Armature,
+    Avatar,
+}
+
+impl Section {
+    pub const ALL: [Section; 3] = [Section::Equip, Section::Armature, Section::Avatar];
+}
+
 /// What an entry belongs to; each context has its own switch ([`AvatarStandard`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Context {
+    User,
+    Bones,
+    BodyNodes,
+    Proxies,
+    Anchors,
+    Colliders,
     Avatar,
     Materials,
     Renderers,
-    Bones,
-    BodyNodes,
+    Blendshapes,
+    Voice,
     Menu,
 }
 
 impl Context {
-    pub const ALL: [Context; 6] = [
+    /// In page order: by section, then as the page lists them.
+    pub const ALL: [Context; 12] = [
+        Context::User,
+        Context::Bones,
+        Context::BodyNodes,
+        Context::Proxies,
+        Context::Anchors,
+        Context::Colliders,
         Context::Avatar,
         Context::Materials,
         Context::Renderers,
-        Context::Bones,
-        Context::BodyNodes,
+        Context::Blendshapes,
+        Context::Voice,
         Context::Menu,
     ];
+
+    pub fn section(self) -> Section {
+        match self {
+            Context::User => Section::Equip,
+            Context::Bones
+            | Context::BodyNodes
+            | Context::Proxies
+            | Context::Anchors
+            | Context::Colliders => Section::Armature,
+            _ => Section::Avatar,
+        }
+    }
 
     /// Whether the context's switch is on (the master switch aside).
     pub fn on(self, s: &AvatarStandard) -> bool {
         match self {
+            Context::User => s.user,
+            Context::Bones => s.bones,
+            Context::BodyNodes => s.body_nodes,
+            Context::Proxies => s.proxies,
+            Context::Anchors => s.anchors,
+            Context::Colliders => s.colliders,
             Context::Avatar => s.avatar,
             Context::Materials => s.materials,
             Context::Renderers => s.renderers,
-            Context::Bones => s.bones,
-            Context::BodyNodes => s.body_nodes,
+            Context::Blendshapes => s.blendshapes,
+            Context::Voice => s.voice,
             Context::Menu => s.menu,
         }
     }
@@ -65,13 +138,31 @@ impl Context {
     /// The context's switch.
     pub fn switch(self, s: &mut AvatarStandard) -> &mut bool {
         match self {
+            Context::User => &mut s.user,
+            Context::Bones => &mut s.bones,
+            Context::BodyNodes => &mut s.body_nodes,
+            Context::Proxies => &mut s.proxies,
+            Context::Anchors => &mut s.anchors,
+            Context::Colliders => &mut s.colliders,
             Context::Avatar => &mut s.avatar,
             Context::Materials => &mut s.materials,
             Context::Renderers => &mut s.renderers,
-            Context::Bones => &mut s.bones,
-            Context::BodyNodes => &mut s.body_nodes,
+            Context::Blendshapes => &mut s.blendshapes,
+            Context::Voice => &mut s.voice,
             Context::Menu => &mut s.menu,
         }
+    }
+
+    /// Whether its variables point at the avatar setup's parts (none without it).
+    fn needs_setup(self) -> bool {
+        matches!(
+            self,
+            Context::User
+                | Context::Proxies
+                | Context::Anchors
+                | Context::Colliders
+                | Context::Voice
+        )
     }
 }
 
@@ -80,30 +171,69 @@ impl Context {
 pub enum Kind {
     Slot,
     Text,
+    Bool,
+    Float,
+    User,
+    Voice,
+    EyeData,
+    MouthData,
     Material,
     Renderer,
+    VisemeAnalyzer,
+    FloatField,
+    Color,
+    Sprite,
 }
 
 impl Kind {
-    /// The Resonite type as the standard names it (shown in the overview).
+    /// The Resonite type as the standard names it (shown on the page).
     pub fn type_name(self) -> &'static str {
         match self {
             Kind::Slot => "Slot",
             Kind::Text => "string",
+            Kind::Bool => "bool",
+            Kind::Float => "float",
+            Kind::User => "User",
+            Kind::Voice => "IWorldAudioDataSource",
+            Kind::EyeData => "IEyeDataSourceComponent",
+            Kind::MouthData => "IMouthTrackingSourceComponent",
             Kind::Material => "IAssetProvider<Material>",
             Kind::Renderer => "SkinnedMeshRenderer",
+            Kind::VisemeAnalyzer => "VisemeAnalyzer",
+            Kind::FloatField => "IField<float>",
+            Kind::Color => "colorX",
+            Kind::Sprite => "IAssetProvider<Sprite>",
         }
     }
 
-    /// The `DynamicReferenceVariable<T>` type of a reference kind (none for text).
-    fn variable_type(self) -> Option<String> {
-        let t = match self {
+    /// The engine type a reference variable of this kind holds (none for values).
+    fn engine_type(self) -> Option<&'static str> {
+        Some(match self {
             Kind::Slot => "[FrooxEngine]FrooxEngine.Slot",
+            Kind::User => "[FrooxEngine]FrooxEngine.User",
+            Kind::Voice => "[FrooxEngine]FrooxEngine.IWorldAudioDataSource",
+            Kind::EyeData => "[FrooxEngine]FrooxEngine.IEyeDataSourceComponent",
+            Kind::MouthData => "[FrooxEngine]FrooxEngine.IMouthTrackingSourceComponent",
             Kind::Material => MATERIAL,
             Kind::Renderer => "[FrooxEngine]FrooxEngine.SkinnedMeshRenderer",
-            Kind::Text => return None,
-        };
-        Some(format!("DynamicReferenceVariable<{t}>"))
+            Kind::VisemeAnalyzer => "[FrooxEngine]FrooxEngine.VisemeAnalyzer",
+            Kind::FloatField => "[FrooxEngine]FrooxEngine.IField<float>",
+            Kind::Sprite => {
+                "[FrooxEngine]FrooxEngine.IAssetProvider<[FrooxEngine]FrooxEngine.Sprite>"
+            }
+            Kind::Text | Kind::Bool | Kind::Float | Kind::Color => return None,
+        })
+    }
+
+    /// The type argument of a value variable or field of this kind.
+    fn value_type(self) -> &'static str {
+        match self {
+            Kind::Text => "string",
+            Kind::Bool => "bool",
+            Kind::Float => "float",
+            Kind::Color => "colorX",
+            _ => unreachable!("not a value kind"),
+        }
     }
 }
 
@@ -115,16 +245,97 @@ pub enum Key {
     Root,
     Name,
     Systems,
+    Base,
+    BaseVariant,
+    IsAway,
+    User,
+    HasUser,
+    Voice,
+    EyeData,
+    MouthData,
     /// A material by name; none for a submesh without one (the placeholder material).
     Material(Option<String>),
+    /// The material shown instead of this one while the wearer is away.
+    MaterialAway(String),
+    Renderers,
+    Visible,
     Renderer(String),
+    RendererEnabled(String),
+    /// A shape key by name (on every mesh that has it).
+    Blendshape(String),
     Bone(String),
     /// A humanoid bone: its `BodyNode` name and the bone.
     BodyNode {
         node: String,
         bone: String,
     },
+    BodyNodeBone,
+    BodyNodeHidden,
+    /// A proxy by its `BodyNode` name.
+    Proxy(String),
+    /// A tool anchor: point and side.
+    Anchor {
+        point: String,
+        side: String,
+    },
+    SimplifiedCollider,
+    RigColliders,
+    VisemeAnalyzer,
+    Silence,
+    Strength,
+    Volume,
+    VoiceOverride,
     Menu,
+    MenuColor,
+    MenuIcon,
+}
+
+/// How an entry is switched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Switch {
+    /// Written unless switched off ([`AvatarStandard::off`]).
+    On,
+    /// Written only when switched on ([`AvatarStandard::on`]): components Resonite fills on equip, or a change to
+    /// the avatar's behaviour.
+    Off,
+    /// Written when the user gives it a value.
+    Value,
+    /// Never written ([`Status::NotWritten`] says why).
+    Never,
+}
+
+/// Why a variable is not written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    /// The bones don't map to a humanoid: no avatar setup, nothing to point at.
+    NoAvatarSetup,
+    /// Resonite has no component that gives the away state to a field.
+    NoAwayState,
+    /// The app makes no stand-in bones.
+    NoFakeBones,
+    /// For a system that hides body parts.
+    NoHiding,
+    /// For a system that changes the voice.
+    VoiceOverride,
+    /// Menu icons are not built for Resonite yet.
+    MenuIcons,
+    /// A toggle, slider, cycler or the face moves the key already (one driver per value).
+    KeyMoved,
+    /// No mesh in the package has the key.
+    KeyMissing,
+    /// The away material is not in the package.
+    MaterialMissing,
+}
+
+/// What happens to an entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Written,
+    /// Switched off (itself, its context or the whole standard).
+    Off,
+    /// Needs a value from the user; not written until it has one.
+    NeedsValue,
+    NotWritten(Reason),
 }
 
 /// One variable of the standard.
@@ -133,12 +344,16 @@ pub struct Entry {
     pub context: Context,
     pub key: Key,
     pub kind: Kind,
-    /// The name the standard gives it, without `Avatar/` (what [`AvatarStandard::off`] and
-    /// [`AvatarStandard::names`] are keyed by).
+    /// The name the standard gives it, without `Avatar/`.
     pub default_name: String,
+    /// What [`AvatarStandard::off`], [`AvatarStandard::on`] and [`AvatarStandard::names`] are keyed by: the
+    /// default name, with `#<type>` for the menu's colour and icon (the standard gives them the menu's name).
+    pub id: String,
     /// The name written: the user's, else the default.
     pub name: String,
-    /// Whether it is written: the standard, its context and the entry itself are on.
+    pub switch: Switch,
+    pub status: Status,
+    /// Whether it is written ([`Status::Written`]).
     pub on: bool,
 }
 
@@ -148,6 +363,88 @@ impl Entry {
         format!("{SPACE}/{}", self.name)
     }
 }
+
+/// A proposal to the standard: shown, never written (doc/resonite_avatar.md, the standard page).
+pub struct Proposal {
+    pub name: &'static str,
+    pub type_name: &'static str,
+    /// The proposal it belongs to.
+    pub group: &'static str,
+}
+
+/// The standard's proposals (the wiki's of 2026-12-18), in its order.
+pub const PROPOSALS: &[Proposal] = &[
+    Proposal {
+        name: "Booper",
+        type_name: "Slot",
+        group: "Booper",
+    },
+    Proposal {
+        name: "IsBooped",
+        type_name: "bool",
+        group: "Booper",
+    },
+    Proposal {
+        name: "MenuToggles",
+        type_name: "Slot",
+        group: "MenuToggles",
+    },
+    Proposal {
+        name: "Override.Renderer.VariableName",
+        type_name: "string",
+        group: "Renderer spatial variables",
+    },
+    Proposal {
+        name: "User.UserId",
+        type_name: "string",
+        group: "User variable expansion",
+    },
+    Proposal {
+        name: "User.Username",
+        type_name: "string",
+        group: "User variable expansion",
+    },
+    Proposal {
+        name: "Material.Name.List",
+        type_name: "IValue<string>",
+        group: "Material name list",
+    },
+    Proposal {
+        name: "Color.Primary",
+        type_name: "colorX",
+        group: "Colors",
+    },
+    Proposal {
+        name: "Color.Secondary",
+        type_name: "colorX",
+        group: "Colors",
+    },
+    Proposal {
+        name: "Color.Tertiary",
+        type_name: "colorX",
+        group: "Colors",
+    },
+    Proposal {
+        name: "Font",
+        type_name: "IAssetProvider<Font>",
+        group: "Fonts",
+    },
+    Proposal {
+        name: "Font.Fallbacks",
+        type_name: "SyncAssetList<Font>",
+        group: "Fonts",
+    },
+    Proposal {
+        name: "Font.Display",
+        type_name: "IAssetProvider<Font>",
+        group: "Fonts",
+    },
+    Proposal {
+        name: "Font.Display.Fallbacks",
+        type_name: "SyncAssetList<Font>",
+        group: "Fonts",
+    },
+];
 
 /// What the avatar has for the standard.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -160,10 +457,16 @@ pub struct Found {
     pub body_nodes: Vec<(String, String)>,
     /// Whether the package has a context menu.
     pub menu: bool,
+    /// Whether the top menu has a colour of its own (`menu.top.color`).
+    pub menu_color: bool,
+    /// Whether the package gets the avatar setup (the bones map to a humanoid).
+    pub avatar_setup: bool,
+    /// Shape key name -> whether a mesh has it free (no toggle, slider, cycler or face driver moves it there).
+    pub shape_keys: BTreeMap<String, bool>,
 }
 
 impl Found {
-    /// What the base package of `config` gets, from the derived data (the Avatar Standards tab): the meshes that
+    /// What the base package of `config` gets, from the derived data (the Avatar Standards page): the meshes that
     /// are not Off and their copies, their materials and the ones toggles swap in, the bones, the humanoid map,
     /// a menu when there are menu items.
     pub fn of(config: &AvatarConfig, derived: &DerivedData) -> Found {
@@ -177,6 +480,13 @@ impl Found {
                 materials.push(m);
             }
         };
+        let moved = moved_keys(config);
+        let keys = |found: &mut Found, mesh: &str, names: &mut dyn Iterator<Item = &String>| {
+            for k in names {
+                let free = !is_moved(config, &moved, mesh, k);
+                *found.shape_keys.entry(k.clone()).or_default() |= free;
+            }
+        };
         for mesh in &model.meshes {
             if config.mesh_excluded(&mesh.name) {
                 continue;
@@ -186,6 +496,12 @@ impl Found {
                 .iter()
                 .cloned()
                 .for_each(&mut add_material);
+            let mut names = mesh
+                .shape_keys
+                .iter()
+                .filter(|k| !k.separator)
+                .map(|k| &k.name);
+            keys(&mut found, &mesh.name, &mut names);
         }
         for c in &config.clones {
             if !config.mesh_excluded(&c.name) && found.meshes.contains(&c.source) {
@@ -210,11 +526,14 @@ impl Found {
             }
         }
         found.menu = super::toggles::menu_items(config, derived, None) > 0;
+        found.menu_color = config.menu.top.rgb().is_some();
+        found.avatar_setup = !super::avatar::missing(config, None, derived)
+            .contains(&super::avatar::Missing::Humanoid);
         found
     }
 
     /// What a built package has (before [`add`]).
-    fn of_built(built: &Built, derived: &DerivedData) -> Found {
+    fn of_built(built: &Built, config: &AvatarConfig, derived: &DerivedData) -> Found {
         let tree = &built.builder.tree;
         let menu = tree
             .children(tree.root())
@@ -232,14 +551,71 @@ impl Found {
                     .collect()
             })
             .unwrap_or_default();
+        let moved = moved_keys(config);
+        let mut shape_keys: BTreeMap<String, bool> = BTreeMap::new();
+        for m in &built.meshes {
+            for k in &m.blendshapes {
+                *shape_keys.entry(k.clone()).or_default() |= !is_moved(config, &moved, &m.name, k);
+            }
+        }
         Found {
             materials: built.materials.keys().cloned().collect(),
             meshes: built.meshes.iter().map(|m| m.name.clone()).collect(),
             bones: built.bones.keys().cloned().collect(),
             body_nodes,
             menu,
+            menu_color: menu && built.menu_color.is_some() && config.menu.top.rgb().is_some(),
+            avatar_setup: built.avatar.is_some(),
+            shape_keys,
         }
     }
+}
+
+/// The `(mesh, key)` pairs something else moves: a toggle's or cycler's key, and a key with a purpose (viseme,
+/// eyelid, toggle, slider, face tracking). A `Blendshape.<key>` field leaves them alone (one driver per value).
+pub fn moved_keys(config: &AvatarConfig) -> BTreeSet<(String, String)> {
+    let mut out = BTreeSet::new();
+    for k in &config.shape_keys {
+        if !matches!(
+            k.purpose,
+            ShapeKeyPurpose::Unassigned | ShapeKeyPurpose::Ignored
+        ) {
+            out.insert((k.mesh.clone(), k.key.clone()));
+        }
+    }
+    for t in &config.toggles {
+        for a in &t.actions {
+            if let ToggleAction::ShapeKey { mesh, key, .. } = a {
+                out.insert((mesh.clone(), key.clone()));
+            }
+        }
+        for o in &t.options {
+            for a in &o.actions {
+                if let CyclerAction::ShapeKey { mesh, key, .. } = a {
+                    out.insert((mesh.clone(), key.clone()));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Whether `key` on `mesh` (or on the mesh a copy was made from) is moved by something else.
+fn is_moved(
+    config: &AvatarConfig,
+    moved: &BTreeSet<(String, String)>,
+    mesh: &str,
+    key: &str,
+) -> bool {
+    let source = config
+        .clones
+        .iter()
+        .find(|c| c.name == mesh)
+        .map(|c| c.source.as_str());
+    [Some(mesh), source]
+        .into_iter()
+        .flatten()
+        .any(|m| moved.contains(&(m.to_owned(), key.to_owned())))
 }
 
 /// A name as a dynamic variable takes it: letters, digits, spaces, `-`, `.` and `_` stay, anything else becomes
@@ -259,97 +635,381 @@ pub fn clean(name: &str) -> String {
     if s.is_empty() { "_".to_owned() } else { s }
 }
 
-/// Every variable of the standard for `found`, by context in [`Context::ALL`] order, with the user's switches
+/// One row before names are made unique and statuses decided.
+struct Raw {
+    context: Context,
+    key: Key,
+    kind: Kind,
+    name: String,
+    switch: Switch,
+    /// For [`Switch::Value`]: whether it has a value; for any switch: a reason it can't be written.
+    has_value: bool,
+    problem: Option<Reason>,
+}
+
+fn raw(context: Context, key: Key, kind: Kind, name: impl Into<String>, switch: Switch) -> Raw {
+    Raw {
+        context,
+        key,
+        kind,
+        name: name.into(),
+        switch,
+        has_value: true,
+        problem: None,
+    }
+}
+
+/// Every variable of the standard for `found`, in page order ([`Context::ALL`]), with the user's switches, values
 /// and names applied. Default names are made unique (`_2`, `_3`, ...) where two parts clean to the same name.
 pub fn entries(s: &AvatarStandard, found: &Found) -> Vec<Entry> {
-    let mut raw: Vec<(Context, Key, Kind, String)> = vec![
-        (Context::Avatar, Key::Root, Kind::Slot, "Root".into()),
-        (Context::Avatar, Key::Name, Kind::Text, "Name".into()),
-        (Context::Avatar, Key::Systems, Kind::Slot, "Systems".into()),
-    ];
-    for m in &found.materials {
-        let name = format!("Material.{}", clean(m.as_deref().unwrap_or("Default")));
-        raw.push((
-            Context::Materials,
-            Key::Material(m.clone()),
-            Kind::Material,
-            name,
-        ));
+    use Context as C;
+    use Kind as K;
+    let mut rows: Vec<Raw> = Vec::new();
+    // filled on equip
+    for (key, kind, name) in [
+        (Key::User, K::User, "User"),
+        (Key::HasUser, K::Bool, "HasUser"),
+        (Key::Voice, K::Voice, "Voice"),
+        (Key::EyeData, K::EyeData, "EyeData"),
+        (Key::MouthData, K::MouthData, "MouthData"),
+    ] {
+        rows.push(raw(C::User, key, kind, name, Switch::Off));
     }
-    for m in &found.meshes {
-        raw.push((
-            Context::Renderers,
-            Key::Renderer(m.clone()),
-            Kind::Renderer,
-            format!("Renderer.{}", clean(m)),
-        ));
-    }
+    // armature
     for b in &found.bones {
-        raw.push((
-            Context::Bones,
+        rows.push(raw(
+            C::Bones,
             Key::Bone(b.clone()),
-            Kind::Slot,
+            K::Slot,
             format!("Bone.{}", clean(b)),
+            Switch::On,
         ));
     }
     for (node, bone) in &found.body_nodes {
-        raw.push((
-            Context::BodyNodes,
+        rows.push(raw(
+            C::BodyNodes,
             Key::BodyNode {
                 node: node.clone(),
                 bone: bone.clone(),
             },
-            Kind::Slot,
+            K::Slot,
             format!("BodyNode.{node}"),
+            Switch::On,
         ));
     }
-    if found.menu {
-        raw.push((Context::Menu, Key::Menu, Kind::Slot, "Menu".into()));
+    let never = |rows: &mut Vec<Raw>, c, key, kind, name: &str, why| {
+        let mut r = raw(c, key, kind, name, Switch::Never);
+        r.problem = Some(why);
+        rows.push(r);
+    };
+    never(
+        &mut rows,
+        C::BodyNodes,
+        Key::BodyNodeBone,
+        K::Slot,
+        "BodyNode.<node>.Bone",
+        Reason::NoFakeBones,
+    );
+    never(
+        &mut rows,
+        C::BodyNodes,
+        Key::BodyNodeHidden,
+        K::Bool,
+        "BodyNode.<node>.Hidden",
+        Reason::NoHiding,
+    );
+    for node in PROXY_NODES {
+        rows.push(raw(
+            C::Proxies,
+            Key::Proxy(node.into()),
+            K::Slot,
+            format!("Proxy.{node}"),
+            Switch::On,
+        ));
     }
+    for side in ["Left", "Right"] {
+        for point in ANCHOR_POINTS {
+            rows.push(raw(
+                C::Anchors,
+                Key::Anchor {
+                    point: point.into(),
+                    side: side.into(),
+                },
+                K::Slot,
+                format!("Anchor.{point}.{side}"),
+                Switch::On,
+            ));
+        }
+    }
+    rows.push(raw(
+        C::Colliders,
+        Key::SimplifiedCollider,
+        K::Bool,
+        "SimplifiedColliderEnabled",
+        Switch::On,
+    ));
+    rows.push(raw(
+        C::Colliders,
+        Key::RigColliders,
+        K::Bool,
+        "RigCollidersEnabled",
+        Switch::On,
+    ));
+    // the avatar
+    rows.push(raw(C::Avatar, Key::Root, K::Slot, "Root", Switch::On));
+    rows.push(raw(C::Avatar, Key::Name, K::Text, "Name", Switch::On));
+    let value = |c, key, kind, name: String, has: bool, problem: Option<Reason>| {
+        let mut r = raw(c, key, kind, name, Switch::Value);
+        r.has_value = has;
+        r.problem = problem;
+        r
+    };
+    rows.push(value(
+        C::Avatar,
+        Key::Base,
+        K::Text,
+        "Base".into(),
+        !s.base.trim().is_empty(),
+        None,
+    ));
+    rows.push(value(
+        C::Avatar,
+        Key::BaseVariant,
+        K::Text,
+        "Base.Variant".into(),
+        !s.base_variant.trim().is_empty(),
+        None,
+    ));
+    rows.push(raw(C::Avatar, Key::Systems, K::Slot, "Systems", Switch::On));
+    never(
+        &mut rows,
+        C::Avatar,
+        Key::IsAway,
+        K::Bool,
+        "IsAway",
+        Reason::NoAwayState,
+    );
+    for m in &found.materials {
+        let base = clean(m.as_deref().unwrap_or("Default"));
+        rows.push(raw(
+            C::Materials,
+            Key::Material(m.clone()),
+            K::Material,
+            format!("Material.{base}"),
+            Switch::On,
+        ));
+    }
+    for m in found.materials.iter().flatten() {
+        let away = s.away_materials.get(m).filter(|a| !a.is_empty());
+        let missing = away.is_some_and(|a| !found.materials.contains(&Some(a.clone())));
+        rows.push(value(
+            C::Materials,
+            Key::MaterialAway(m.clone()),
+            K::Material,
+            format!("Material.{}.Away", clean(m)),
+            away.is_some(),
+            missing.then_some(Reason::MaterialMissing),
+        ));
+    }
+    rows.push(raw(
+        C::Renderers,
+        Key::Renderers,
+        K::Slot,
+        "Renderers",
+        Switch::Off,
+    ));
+    rows.push(raw(
+        C::Renderers,
+        Key::Visible,
+        K::Bool,
+        "Visible",
+        Switch::Off,
+    ));
+    for m in &found.meshes {
+        rows.push(raw(
+            C::Renderers,
+            Key::Renderer(m.clone()),
+            K::Renderer,
+            format!("Renderer.{}", clean(m)),
+            Switch::On,
+        ));
+    }
+    for m in &found.meshes {
+        rows.push(raw(
+            C::Renderers,
+            Key::RendererEnabled(m.clone()),
+            K::Bool,
+            format!("Renderer.{}.Enabled", clean(m)),
+            Switch::Off,
+        ));
+    }
+    for k in &s.blendshape_keys {
+        let problem = match found.shape_keys.get(k) {
+            None => Some(Reason::KeyMissing),
+            Some(false) => Some(Reason::KeyMoved),
+            Some(true) => None,
+        };
+        rows.push(value(
+            C::Blendshapes,
+            Key::Blendshape(k.clone()),
+            K::Float,
+            format!("Blendshape.{}", clean(k)),
+            true,
+            problem,
+        ));
+    }
+    for (key, kind, name) in [
+        (Key::VisemeAnalyzer, K::VisemeAnalyzer, "VisemeAnalyzer"),
+        (Key::Silence, K::FloatField, "VisemeAnalyzer.Silence"),
+        (Key::Strength, K::Float, "VisemeAnalyzer.Strength"),
+        (Key::Volume, K::FloatField, "Volume"),
+    ] {
+        rows.push(raw(C::Voice, key, kind, name, Switch::On));
+    }
+    never(
+        &mut rows,
+        C::Voice,
+        Key::VoiceOverride,
+        K::Voice,
+        "VisemeAnalyzer.VoiceOverride",
+        Reason::VoiceOverride,
+    );
+    if found.menu {
+        rows.push(raw(C::Menu, Key::Menu, K::Slot, "Menu", Switch::On));
+        rows.push(value(
+            C::Menu,
+            Key::MenuColor,
+            K::Color,
+            "Menu".into(),
+            found.menu_color,
+            None,
+        ));
+        never(
+            &mut rows,
+            C::Menu,
+            Key::MenuIcon,
+            K::Sprite,
+            "Menu",
+            Reason::MenuIcons,
+        );
+    }
+
     let mut taken = BTreeSet::new();
-    raw.into_iter()
-        .map(|(context, key, kind, base)| {
-            let mut default_name = base.clone();
+    rows.into_iter()
+        .map(|r| {
+            // the menu's colour and icon share the menu's name (a variable is its name and type)
+            let suffix = match r.key {
+                Key::MenuColor => "#colorX",
+                Key::MenuIcon => "#Sprite",
+                _ => "",
+            };
+            let mut default_name = r.name.clone();
             let mut n = 2;
-            while !taken.insert(default_name.clone()) {
-                default_name = format!("{base}_{n}");
+            while !taken.insert(format!("{default_name}{suffix}")) {
+                default_name = format!("{}_{n}", r.name);
                 n += 1;
             }
+            let id = format!("{default_name}{suffix}");
             let name = s
                 .names
-                .get(&default_name)
+                .get(&id)
                 .filter(|n| !n.trim().is_empty())
                 .map_or_else(|| default_name.clone(), |n| clean(n));
-            let on = s.enabled && context.on(s) && !s.off.contains(&default_name);
+            let context_on = s.enabled && r.context.on(s);
+            let status = match r.switch {
+                Switch::Never => Status::NotWritten(r.problem.unwrap_or(Reason::NoAvatarSetup)),
+                _ if r.context.needs_setup() && !found.avatar_setup => {
+                    Status::NotWritten(Reason::NoAvatarSetup)
+                }
+                Switch::Value if !r.has_value => Status::NeedsValue,
+                _ if r.problem.is_some() => Status::NotWritten(r.problem.unwrap()),
+                Switch::On | Switch::Value if !context_on || s.off.contains(&id) => Status::Off,
+                Switch::Off if !context_on || !s.on.contains(&id) => Status::Off,
+                _ => Status::Written,
+            };
             Entry {
-                context,
-                key,
-                kind,
+                context: r.context,
+                key: r.key,
+                kind: r.kind,
                 default_name,
+                id,
                 name,
-                on,
+                switch: r.switch,
+                on: status == Status::Written,
+                status,
             }
         })
         .collect()
 }
 
-/// Adds the standard's space, variables and material drivers to a built package (after the toggles and the avatar
-/// setup). `swapped` are the `(mesh, material slot)` a toggle or cycler drives already: they get no driver (one
-/// driver per value). Nothing when no entry is on.
+/// A `DynamicReferenceVariable<T>` named `e`'s variable holding `target`.
+fn reference_variable(
+    tree: &mut Tree,
+    slot: SlotId,
+    e: &Entry,
+    target: Option<&str>,
+) -> ComponentIds {
+    let ty = e.kind.engine_type().expect("a reference kind");
+    let mut c = tree.component(slot, &format!("DynamicReferenceVariable<{ty}>"));
+    c.value("VariableName", e.variable())
+        .reference("Reference", target)
+        .value("OverrideOnLink", false);
+    c.finish()
+}
+
+/// A `DynamicValueVariable<T>` named `e`'s variable with `value`.
+fn value_variable(tree: &mut Tree, slot: SlotId, e: &Entry, value: Value) -> ComponentIds {
+    let mut c = tree.component(
+        slot,
+        &format!("DynamicValueVariable<{}>", e.kind.value_type()),
+    );
+    c.value("VariableName", e.variable())
+        .value("Value", value)
+        .value("OverrideOnLink", false);
+    c.finish()
+}
+
+/// A `DynamicField<T>` that ties `e`'s variable to the field `target`.
+fn field(tree: &mut Tree, slot: SlotId, e: &Entry, target: &str) {
+    let mut c = tree.component(slot, &format!("DynamicField<{}>", e.kind.value_type()));
+    c.value("VariableName", e.variable())
+        .reference("TargetField", Some(target))
+        .value("OverrideOnLink", false);
+    c.finish();
+}
+
+/// An avatar assigner (`AvatarUserReferenceAssigner` and the data source assigners) that fills `target` when the
+/// avatar is worn.
+fn assigner(tree: &mut Tree, slot: SlotId, ty: &str, target: &str) {
+    let m = if ty == "CommonAvatar.AvatarUserReferenceAssigner" {
+        let mut m = members::avatar_user_reference_assigner();
+        m.set("References", M::List(vec![M::V(Value::str(target))]));
+        m
+    } else {
+        // `TargetReference` alone, like the voice and eye data assigners the creator writes
+        let mut m = members::avatar_voice_source_assigner();
+        m.set("TargetReference", M::V(Value::str(target)));
+        m
+    };
+    tree.component(slot, ty).members(m).finish();
+}
+
+/// Adds the standard's space, variables and their components to a built package (after the toggles and the avatar
+/// setup). `swapped` are the `(mesh, material slot)` a toggle or cycler drives already: they get no material
+/// driver (one driver per value). Nothing when no entry is on.
 pub fn add(
     built: &mut Built,
     config: &AvatarConfig,
     derived: &DerivedData,
     swapped: &BTreeSet<(String, usize)>,
 ) {
-    let found = Found::of_built(built, derived);
-    let list: Vec<Entry> = entries(&config.resonite.standard, &found)
-        .into_iter()
-        .filter(|e| e.on)
-        .collect();
+    let s = &config.resonite.standard;
+    let found = Found::of_built(built, config, derived);
+    let list: Vec<Entry> = entries(s, &found).into_iter().filter(|e| e.on).collect();
     if list.is_empty() {
         return;
     }
+    let parts = built.avatar.clone();
     let tree = &mut built.builder.tree;
     let root = tree.root();
     {
@@ -358,6 +1018,16 @@ pub fn add(
             .value("OnlyDirectBinding", false);
         c.finish();
     }
+    let written = |k: &Key| list.iter().find(|e| &e.key == k);
+    // the renderers' slot: every mesh under it, so `Visible` switches them all
+    let renderers =
+        (written(&Key::Renderers).is_some() || written(&Key::Visible).is_some()).then(|| {
+            let slot = tree.add_slot(built.model, RENDERERS_SLOT);
+            for m in &built.meshes {
+                tree.move_slot(m.slot, slot);
+            }
+            slot
+        });
     let material_vars: BTreeMap<Option<String>, String> = list
         .iter()
         .filter_map(|e| match &e.key {
@@ -365,60 +1035,218 @@ pub fn add(
             _ => None,
         })
         .collect();
+    let moved = moved_keys(config);
+    // the user reference `HasUser` compares with null: `User`'s own, else a field of its own
+    let mut user_ref: Option<String> = None;
     for e in &list {
-        let (slot, target): (SlotId, String) = match &e.key {
-            Key::Root => (root, tree.fields(root).id.clone()),
+        let slot_ref = |tree: &mut Tree, slot: SlotId| {
+            let id = tree.fields(slot).id.clone();
+            reference_variable(tree, slot, e, Some(&id));
+        };
+        match &e.key {
+            Key::Root => slot_ref(tree, root),
             Key::Name => {
                 let name = tree.fields(root).name.clone();
-                let mut c = tree.component(root, "DynamicField<string>");
-                c.value("VariableName", e.variable())
-                    .reference("TargetField", Some(&name))
-                    .value("OverrideOnLink", false);
-                c.finish();
-                continue;
+                field(tree, root, e, &name);
             }
             Key::Systems => {
                 let s = tree.add_slot(root, SYSTEMS_SLOT);
-                (s, tree.fields(s).id.clone())
+                slot_ref(tree, s);
+            }
+            Key::Base => {
+                value_variable(tree, root, e, Value::str(s.base.trim()));
+            }
+            Key::BaseVariant => {
+                value_variable(tree, root, e, Value::str(s.base_variant.trim()));
+            }
+            Key::User => {
+                let v = reference_variable(tree, root, e, None);
+                let r = v.member("Reference").expect("Reference").to_owned();
+                assigner(tree, root, "CommonAvatar.AvatarUserReferenceAssigner", &r);
+                user_ref = Some(r);
+            }
+            Key::HasUser => {
+                let user = match &user_ref {
+                    Some(r) => r.clone(),
+                    None => {
+                        let mut c =
+                            tree.component(root, "ReferenceField<[FrooxEngine]FrooxEngine.User>");
+                        c.reference("Reference", None);
+                        let r = c
+                            .finish()
+                            .member("Reference")
+                            .expect("Reference")
+                            .to_owned();
+                        assigner(tree, root, "CommonAvatar.AvatarUserReferenceAssigner", &r);
+                        r
+                    }
+                };
+                let v = value_variable(tree, root, e, Value::from(false));
+                let mut c = tree.component(
+                    root,
+                    "ReferenceEqualityDriver<[FrooxEngine]FrooxEngine.User>",
+                );
+                c.reference("TargetReference", Some(&user))
+                    .reference("Reference", None)
+                    .reference("Target", v.member("Value"))
+                    .value("Invert", true);
+                c.finish();
+            }
+            Key::Voice | Key::EyeData | Key::MouthData => {
+                let ty = match e.key {
+                    Key::Voice => "CommonAvatar.AvatarVoiceSourceAssigner",
+                    Key::EyeData => "CommonAvatar.AvatarEyeDataSourceAssigner",
+                    _ => "CommonAvatar.AvatarMouthDataSourceAssigner",
+                };
+                let v = reference_variable(tree, root, e, None);
+                let r = v.member("Reference").expect("Reference").to_owned();
+                assigner(tree, root, ty, &r);
             }
             Key::Material(m) => {
                 let (Some(slot), Some(id)) = (built.material_slots.get(m), built.materials.get(m))
                 else {
                     continue;
                 };
-                (*slot, id.clone())
+                reference_variable(tree, *slot, e, Some(id));
+            }
+            Key::MaterialAway(m) => {
+                let away = s.away_materials.get(m).cloned();
+                let (Some(slot), Some(id)) = (
+                    built.material_slots.get(&Some(m.clone())),
+                    away.and_then(|a| built.materials.get(&Some(a))),
+                ) else {
+                    continue;
+                };
+                reference_variable(tree, *slot, e, Some(id));
+            }
+            Key::Renderers => {
+                if let Some(r) = renderers {
+                    slot_ref(tree, r);
+                }
+            }
+            Key::Visible => {
+                if let Some(r) = renderers {
+                    let active = tree.fields(r).active.clone();
+                    field(tree, r, e, &active);
+                }
             }
             Key::Renderer(mesh) => {
                 let Some(m) = built.meshes.iter().find(|x| &x.name == mesh) else {
                     continue;
                 };
-                (m.slot, m.renderer.id.clone())
+                reference_variable(tree, m.slot, e, Some(&m.renderer.id));
             }
-            Key::Bone(bone) | Key::BodyNode { bone, .. } => {
-                let Some(s) = built.bones.get(bone) else {
+            Key::RendererEnabled(mesh) => {
+                let Some(m) = built.meshes.iter().find(|x| &x.name == mesh) else {
                     continue;
                 };
-                (*s, tree.fields(*s).id.clone())
+                if let Some(enabled) = m.renderer.member("Enabled") {
+                    field(tree, m.slot, e, enabled);
+                }
+            }
+            Key::Blendshape(key) => {
+                for m in &built.meshes {
+                    if is_moved(config, &moved, &m.name, key) {
+                        continue;
+                    }
+                    let Some(i) = m.blendshapes.iter().position(|k| k == key) else {
+                        continue;
+                    };
+                    if let Some(w) = m.renderer.elements("BlendShapeWeights").get(i) {
+                        field(tree, m.slot, e, w);
+                    }
+                }
+            }
+            Key::Bone(bone) | Key::BodyNode { bone, .. } => {
+                if let Some(s) = built.bones.get(bone) {
+                    slot_ref(tree, *s);
+                }
+            }
+            Key::Proxy(node) => {
+                let slot = parts
+                    .as_ref()
+                    .and_then(|p| p.proxies.iter().find(|(n, _)| n == node))
+                    .map(|(_, s)| *s);
+                if let Some(s) = slot {
+                    slot_ref(tree, s);
+                }
+            }
+            Key::Anchor { point, side } => {
+                let slot = parts
+                    .as_ref()
+                    .and_then(|p| {
+                        p.anchors
+                            .iter()
+                            .find(|(pt, sd, _)| pt == point && sd == side)
+                    })
+                    .map(|(_, _, s)| *s);
+                if let Some(s) = slot {
+                    slot_ref(tree, s);
+                }
+            }
+            Key::SimplifiedCollider => {
+                if let Some(p) = &parts {
+                    field(tree, root, e, &p.simplified_collider);
+                }
+            }
+            Key::RigColliders => {
+                if let Some(id) = parts.as_ref().and_then(|p| p.rig_collider.as_ref()) {
+                    field(tree, root, e, id);
+                }
+            }
+            Key::VisemeAnalyzer => {
+                if let Some(p) = &parts {
+                    reference_variable(tree, p.head_proxy, e, Some(&p.analyzer.id));
+                }
+            }
+            Key::Silence => {
+                if let Some(p) = &parts {
+                    reference_variable(tree, p.head_proxy, e, p.analyzer.member("Silence"));
+                }
+            }
+            Key::Strength => {
+                let Some(p) = &parts else { continue };
+                value_variable(tree, p.head_proxy, e, Value::float(1.0));
+                for target in &p.viseme_strengths {
+                    let mut c = tree.component(p.head_proxy, "DynamicValueVariableDriver<float>");
+                    c.value("VariableName", e.variable())
+                        .reference("Target", Some(target))
+                        .value("DefaultValue", Value::float(1.0));
+                    c.finish();
+                }
+            }
+            Key::Volume => {
+                let Some(p) = &parts else { continue };
+                // the voice's loudness, from the head proxy's audio output (members from the wiki: to check)
+                let mut c = tree.component(p.head_proxy, "VolumeMeter");
+                c.value("Smoothing", Value::float(0.0))
+                    .value("Power", Value::float(1.0))
+                    .value("Method", "Volume")
+                    .reference("Source", Some(&p.audio_output))
+                    .value("Volume", Value::float(0.0));
+                let meter = c.finish();
+                reference_variable(tree, p.head_proxy, e, meter.member("Volume"));
             }
             Key::Menu => {
-                let Some(s) = tree
+                if let Some(s) = tree
                     .children(root)
                     .into_iter()
                     .find(|s| tree.name(*s) == super::toggles::MENU_SLOT)
-                else {
-                    continue;
-                };
-                (s, tree.fields(s).id.clone())
+                {
+                    slot_ref(tree, s);
+                }
             }
-        };
-        let Some(ty) = e.kind.variable_type() else {
-            continue;
-        };
-        let mut c = tree.component(slot, &ty);
-        c.value("VariableName", e.variable())
-            .reference("Reference", Some(&target))
-            .value("OverrideOnLink", false);
-        c.finish();
+            Key::MenuColor => {
+                if let Some(id) = &built.menu_color {
+                    field(tree, root, e, id);
+                }
+            }
+            Key::IsAway
+            | Key::BodyNodeBone
+            | Key::BodyNodeHidden
+            | Key::VoiceOverride
+            | Key::MenuIcon => {}
+        }
     }
     // the renderers' material slots follow the material variables
     let driver = format!("DynamicReferenceVariableDriver<{MATERIAL}>");
@@ -442,6 +1270,97 @@ pub fn add(
     }
 }
 
+/// Resonite's colour for a type, the one its ProtoFlux wires show (RGB 0-1; doc/resonite_avatar.md, type
+/// colours). Generic arguments and namespaces are dropped: `IAssetProvider<Material>` is `IAssetProvider`.
+pub fn type_color(type_name: &str) -> [f32; 3] {
+    let base = type_name.split('<').next().unwrap_or(type_name).trim();
+    let base = base.rsplit('.').next().unwrap_or(base);
+    let lower = base.to_ascii_lowercase();
+    let lerp = |c: [f32; 3], rank: f32, max: f32| {
+        let t = 0.75 + 0.25 * rank / max;
+        c.map(|x| x * t)
+    };
+    let number = |n: &str| -> Option<[f32; 3]> {
+        let signed = ["sbyte", "short", "int", "long"];
+        let unsigned = ["byte", "ushort", "uint", "ulong"];
+        if let Some(r) = signed.iter().position(|x| *x == n) {
+            return Some(lerp([0.0, 1.0, 0.0], r as f32, 3.0));
+        }
+        if let Some(r) = unsigned.iter().position(|x| *x == n) {
+            return Some(lerp([0.0, 1.0, 0.5], r as f32, 3.0));
+        }
+        match n {
+            "float" => Some(lerp([0.0, 1.0, 1.0], 0.0, 1.0)),
+            "double" => Some(lerp([0.0, 1.0, 1.0], 1.0, 1.0)),
+            _ => None,
+        }
+    };
+    match lower.as_str() {
+        "bool" => return [0.3; 3],
+        "string" => return [0.639, 0.082, 0.082],
+        "char" => return [0.639, 0.435, 0.082],
+        "color" => return [1.0, 1.0, 0.0],
+        "colorx" => return [1.0, 0.5, 0.0],
+        "slot" => return [0.75, 1.0, 0.5],
+        "user" => return [1.0, 0.5, 1.0],
+        "decimal" => return [0.0, 0.0, 1.0],
+        "floatq" => return lerp([0.0, 0.5, 1.0], 0.0, 1.0),
+        "doubleq" => return lerp([0.0, 0.5, 1.0], 1.0, 1.0),
+        _ => {}
+    }
+    if let Some(c) = number(&lower) {
+        return c;
+    }
+    // vectors and matrices take their element's colour: float3, int2, double4x4, bool2 ...
+    let element = lower.trim_end_matches(|c: char| c.is_ascii_digit() || c == 'x');
+    if element != lower {
+        if element == "bool" {
+            return [0.3; 3];
+        }
+        if let Some(c) = number(element) {
+            return c;
+        }
+    }
+    let crc = crc32(base.as_bytes());
+    let [b0, _, b2, b3] = crc.to_le_bytes();
+    let h = f32::from(b0) / 255.0;
+    let sat = 0.25 + (0.75 - 0.25) * f32::from(b2) / 255.0;
+    let v = 0.25 + (1.0 - 0.25) * f32::from(b3) / 255.0;
+    hsv(h, sat, v)
+}
+
+/// CRC-32 (ISO-HDLC, the zip one).
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for b in bytes {
+        crc ^= u32::from(*b);
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+/// HSV (all 0-1) to RGB.
+fn hsv(h: f32, s: f32, v: f32) -> [f32; 3] {
+    let h6 = (h.fract() * 6.0).rem_euclid(6.0);
+    let i = h6.floor();
+    let f = h6 - i;
+    let (p, q, t) = (v * (1.0 - s), v * (1.0 - s * f), v * (1.0 - s * (1.0 - f)));
+    match i as u32 {
+        0 => [v, t, p],
+        1 => [q, v, p],
+        2 => [p, v, t],
+        3 => [p, q, v],
+        4 => [t, p, v],
+        _ => [v, p, q],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -453,16 +1372,45 @@ mod tests {
             bones: vec!["Hips".into(), "Hand&L".into()],
             body_nodes: vec![("Hips".into(), "Hips".into())],
             menu: false,
+            menu_color: false,
+            avatar_setup: true,
+            shape_keys: BTreeMap::from([("Smile".into(), true), ("Blink".into(), false)]),
         }
+    }
+
+    fn written(e: &[Entry]) -> Vec<&str> {
+        e.iter().filter(|e| e.on).map(|e| e.name.as_str()).collect()
     }
 
     #[test]
     fn names_follow_the_standard_and_stay_unique() {
         let e = entries(&AvatarStandard::default(), &found());
-        let names: Vec<&str> = e.iter().map(|e| e.name.as_str()).collect();
+        let names = written(&e);
         assert_eq!(
             names,
             [
+                "Bone.Hips",
+                "Bone.Hand_L",
+                "BodyNode.Hips",
+                "Proxy.Head",
+                "Proxy.Hips",
+                "Proxy.Chest",
+                "Proxy.LeftHand",
+                "Proxy.RightHand",
+                "Proxy.LeftLowerArm",
+                "Proxy.RightLowerArm",
+                "Proxy.LeftFoot",
+                "Proxy.RightFoot",
+                "Proxy.LeftLowerLeg",
+                "Proxy.RightLowerLeg",
+                "Anchor.Tool.Left",
+                "Anchor.GrabArea.Left",
+                "Anchor.Toolshelf.Left",
+                "Anchor.Tool.Right",
+                "Anchor.GrabArea.Right",
+                "Anchor.Toolshelf.Right",
+                "SimplifiedColliderEnabled",
+                "RigCollidersEnabled",
                 "Root",
                 "Name",
                 "Systems",
@@ -470,13 +1418,24 @@ mod tests {
                 "Material.Skin",
                 "Material.Skin_",
                 "Renderer.Body",
-                "Bone.Hips",
-                "Bone.Hand_L",
-                "BodyNode.Hips",
+                "VisemeAnalyzer",
+                "VisemeAnalyzer.Silence",
+                "VisemeAnalyzer.Strength",
+                "Volume",
             ]
         );
-        assert_eq!(e[4].variable(), "Avatar/Material.Skin");
-        assert!(e.iter().all(|e| e.on));
+        let get = |n: &str| e.iter().find(|e| e.id == n).unwrap();
+        assert_eq!(get("Material.Skin").variable(), "Avatar/Material.Skin");
+        // switched ones start off, value ones need a value, the rest say why not
+        assert_eq!(get("User").status, Status::Off);
+        assert_eq!(get("Visible").status, Status::Off);
+        assert_eq!(get("Renderer.Body.Enabled").status, Status::Off);
+        assert_eq!(get("Base").status, Status::NeedsValue);
+        assert_eq!(get("Material.Skin.Away").status, Status::NeedsValue);
+        assert_eq!(
+            get("IsAway").status,
+            Status::NotWritten(Reason::NoAwayState)
+        );
     }
 
     #[test]
@@ -486,8 +1445,12 @@ mod tests {
             ..Found::default()
         };
         let e = entries(&AvatarStandard::default(), &f);
-        assert_eq!(e[3].name, "Material.A_B");
-        assert_eq!(e[4].name, "Material.A_B_2");
+        let m: Vec<&str> = e
+            .iter()
+            .filter(|e| matches!(e.key, Key::Material(_)))
+            .map(|e| e.name.as_str())
+            .collect();
+        assert_eq!(m, ["Material.A_B", "Material.A_B_2"]);
     }
 
     #[test]
@@ -497,16 +1460,118 @@ mod tests {
             ..AvatarStandard::default()
         };
         s.off.insert("Root".into());
+        s.on.insert("User".into());
+        s.on.insert("Visible".into());
         s.names
             .insert("Material.Skin".into(), "Material.Fur/1".into());
         let e = entries(&s, &found());
-        let get = |n: &str| e.iter().find(|e| e.default_name == n).unwrap();
+        let get = |n: &str| e.iter().find(|e| e.id == n).unwrap();
         assert!(!get("Root").on);
         assert!(get("Name").on);
         assert!(!get("Bone.Hips").on);
         assert!(get("BodyNode.Hips").on);
+        assert!(get("User").on);
+        assert!(get("Visible").on);
+        assert!(!get("Renderers").on);
         assert_eq!(get("Material.Skin").name, "Material.Fur_1");
         s.enabled = false;
         assert!(entries(&s, &found()).iter().all(|e| !e.on));
+    }
+
+    #[test]
+    fn values_are_written_once_set() {
+        let mut s = AvatarStandard {
+            base: "Base A".into(),
+            ..AvatarStandard::default()
+        };
+        s.away_materials.insert("Skin".into(), "Skin!".into());
+        s.away_materials.insert("Skin!".into(), "Gone".into());
+        s.blendshape_keys
+            .extend(["Smile", "Blink", "Nope"].map(String::from));
+        let e = entries(&s, &found());
+        let get = |n: &str| e.iter().find(|e| e.id == n).unwrap();
+        assert!(get("Base").on);
+        assert_eq!(get("Base.Variant").status, Status::NeedsValue);
+        assert!(get("Material.Skin.Away").on);
+        assert_eq!(
+            get("Material.Skin_.Away").status,
+            Status::NotWritten(Reason::MaterialMissing)
+        );
+        assert!(get("Blendshape.Smile").on);
+        assert_eq!(
+            get("Blendshape.Blink").status,
+            Status::NotWritten(Reason::KeyMoved)
+        );
+        assert_eq!(
+            get("Blendshape.Nope").status,
+            Status::NotWritten(Reason::KeyMissing)
+        );
+    }
+
+    #[test]
+    fn the_avatar_setup_parts_need_the_avatar_setup() {
+        let f = Found {
+            avatar_setup: false,
+            ..found()
+        };
+        let mut s = AvatarStandard::default();
+        s.on.insert("User".into());
+        let e = entries(&s, &f);
+        for e in &e {
+            if e.context.needs_setup() && e.switch != Switch::Never {
+                assert_eq!(
+                    e.status,
+                    Status::NotWritten(Reason::NoAvatarSetup),
+                    "{}",
+                    e.id
+                );
+            }
+        }
+        assert!(e.iter().any(|e| e.id == "Root" && e.on));
+    }
+
+    #[test]
+    fn the_menu_has_a_colour_and_an_icon_under_its_name() {
+        let f = Found {
+            menu: true,
+            menu_color: true,
+            ..found()
+        };
+        let e = entries(&AvatarStandard::default(), &f);
+        let menu: Vec<(&str, &str, Status)> = e
+            .iter()
+            .filter(|e| e.context == Context::Menu)
+            .map(|e| (e.name.as_str(), e.id.as_str(), e.status))
+            .collect();
+        assert_eq!(
+            menu,
+            [
+                ("Menu", "Menu", Status::Written),
+                ("Menu", "Menu#colorX", Status::Written),
+                ("Menu", "Menu#Sprite", Status::NotWritten(Reason::MenuIcons)),
+            ]
+        );
+    }
+
+    #[test]
+    fn type_colours_follow_resonite() {
+        let close = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.002);
+        assert!(close(type_color("float"), [0.0, 0.75, 0.75]));
+        assert!(close(type_color("int"), [0.0, 0.917, 0.0]));
+        assert!(close(type_color("float3"), [0.0, 0.75, 0.75]));
+        assert!(close(type_color("float4x4"), [0.0, 0.75, 0.75]));
+        assert!(close(type_color("ulong"), [0.0, 1.0, 0.5]));
+        assert!(close(type_color("bool"), [0.3; 3]));
+        assert!(close(type_color("string"), [0.639, 0.082, 0.082]));
+        assert!(close(type_color("Slot"), [0.75, 1.0, 0.5]));
+        assert!(close(type_color("colorX"), [1.0, 0.5, 0.0]));
+        // others by the CRC-32 of the base name, generics dropped
+        assert_eq!(
+            type_color("IAssetProvider<Material>"),
+            type_color("IAssetProvider<Sprite>")
+        );
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+        let c = type_color("SkinnedMeshRenderer");
+        assert!(c.iter().all(|x| (0.0..=1.0).contains(x)));
     }
 }

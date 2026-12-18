@@ -212,6 +212,8 @@ impl Writer<'_> {
             .component_with_id(head_proxy, "VisemeAnalyzer", analyzer_id)
             .members(members::viseme_analyzer())
             .finish_at(2);
+        self.parts.audio_output = output.id.clone();
+        self.parts.analyzer = analyzer.clone();
         let mut m = members::avatar_voice_source_assigner();
         m.set(
             "TargetReference",
@@ -265,7 +267,10 @@ impl Writer<'_> {
             m.set(field, reference(id));
         }
         let slot = self.built.meshes[index].slot;
-        self.comp(slot, "DirectVisemeDriver", m);
+        let ids = self.comp(slot, "DirectVisemeDriver", m);
+        if let Some(id) = ids.member("StrengthMultiplier") {
+            self.parts.viseme_strengths.push(id.to_owned());
+        }
     }
 
     /// The `AvatarExpressionDriver` of mesh `index` (none when no key on it is driven by face tracking).

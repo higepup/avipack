@@ -130,8 +130,41 @@
       "description": "What the package exposes as the Resonite avatar standard's dynamic variables (`Avatar/<name>` in an `Avatar`\nspace on the root; doc/resonite_avatar.md, avatar standard). Every part can be switched off; all off (or\n`enabled` off), the package is as without the standard.",
       "type": "object",
       "properties": {
+        "anchors": {
+          "description": "`Anchor.<point>.<side>` per tool anchor of the avatar setup.",
+          "type": "boolean",
+          "default": true
+        },
         "avatar": {
-          "description": "`Root`, `Name` and the `Systems` slot.",
+          "description": "`Root`, `Name`, `Systems`, `Base`, `Base.Variant`.",
+          "type": "boolean",
+          "default": true
+        },
+        "awayMaterials": {
+          "description": "Material -> the material shown while the wearer is away (`Material.<name>.Away`); unset = not written.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "base": {
+          "description": "`Base`: the avatar base's name; empty = not written.",
+          "type": "string"
+        },
+        "baseVariant": {
+          "description": "`Base.Variant`: the base's variant; empty = not written.",
+          "type": "string"
+        },
+        "blendshapeKeys": {
+          "description": "Shape key names written as `Blendshape.<key>` (a `DynamicField<float>` on the key's weight, per mesh with it).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "blendshapes": {
+          "description": "`Blendshape.<key>` per key in `blendshapeKeys`.",
           "type": "boolean",
           "default": true
         },
@@ -145,18 +178,23 @@
           "type": "boolean",
           "default": true
         },
+        "colliders": {
+          "description": "`SimplifiedColliderEnabled`, `RigCollidersEnabled`.",
+          "type": "boolean",
+          "default": true
+        },
         "enabled": {
           "description": "The whole standard: off, no space and no variables.",
           "type": "boolean",
           "default": true
         },
         "materials": {
-          "description": "`Material.<name>` per material and the drivers on the renderers' material slots.",
+          "description": "`Material.<name>` per material and the drivers on the renderers' material slots, `Material.<name>.Away`.",
           "type": "boolean",
           "default": true
         },
         "menu": {
-          "description": "`Menu`: the context menu's root.",
+          "description": "`Menu`: the context menu's root and its colour.",
           "type": "boolean",
           "default": true
         },
@@ -175,8 +213,31 @@
           },
           "uniqueItems": true
         },
+        "on": {
+          "description": "Variables that are off until switched on (`User`, `Visible`, `Renderer.<mesh>.Enabled`, ...), switched on, by\ntheir default name.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "proxies": {
+          "description": "`Proxy.<node>` per proxy of the avatar setup.",
+          "type": "boolean",
+          "default": true
+        },
         "renderers": {
-          "description": "`Renderer.<mesh>` per mesh.",
+          "description": "`Renderer.<mesh>` per mesh, `Renderer.<mesh>.Enabled`, `Renderers` and `Visible`.",
+          "type": "boolean",
+          "default": true
+        },
+        "user": {
+          "description": "Filled when the avatar is worn: `User`, `HasUser`, `Voice`, `EyeData`, `MouthData` (each off until switched\non, `on`).",
+          "type": "boolean",
+          "default": true
+        },
+        "voice": {
+          "description": "`VisemeAnalyzer`, `VisemeAnalyzer.Silence`, `VisemeAnalyzer.Strength`, `Volume`.",
           "type": "boolean",
           "default": true
         }

@@ -774,7 +774,9 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
     let root = tree.root();
     let menu = tree.add_slot(root, MENU_SLOT);
     let top_color = menu_color(&style.menu.top.color, ROOT_COLOR);
-    let source = menu_source(tree, menu, &style.label, top_color).id;
+    let source = menu_source(tree, menu, &style.label, top_color);
+    let menu_color = source.member("Color").map(str::to_owned);
+    let source = source.id;
     submenu(tree, menu);
     {
         let mut c = tree.component(menu, "RootContextMenuItem");
@@ -1106,6 +1108,7 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
             }
         }
     }
+    built.menu_color = menu_color;
 }
 
 /// The label a cycler's menu item shows while `option` is the current one.

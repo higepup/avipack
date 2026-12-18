@@ -291,9 +291,10 @@ tools find them on any avatar that follows it. The package gets the parts the ap
 - **names**: the standard's rule for bone names for every name: letters, digits, space, `-`, `.`, `_` stay, any
   other character becomes `_`. Two parts that clean to the same name get `_2`, `_3`, ... (they would share one
   variable). The user can rename every variable and switch each off, per context or alone
-- **not written** (need Resonite to fill them on equip, user input, or are proposals): `User`, `HasUser`, `Voice`,
-  `EyeData`, `MouthData`, `IsAway`, `Base`, `Visible`, `Renderer.<mesh>.Enabled`, `Blendshape.<name>`, `Proxy.*`,
-  `Anchor.*`, `VisemeAnalyzer.*`, colours, fonts, the booper
+- **not written by task 087** (need Resonite to fill them on equip, user input, or are proposals): `User`,
+  `HasUser`, `Voice`, `EyeData`, `MouthData`, `IsAway`, `Base`, `Visible`, `Renderer.<mesh>.Enabled`,
+  `Blendshape.<name>`, `Proxy.*`, `Anchor.*`, `VisemeAnalyzer.*`, colours, fonts, the booper. Task 088 writes most
+  of them (the standard page, below)
 - switched off (`AvatarStandard::off`, or every context off) the package is the same as before task 087
   (`the_avatar_standard_switched_off_leaves_the_package_as_before`). The creator comparisons in
   `tests/resonite_avatar.rs` run with it off; `every_reference_resolves` runs with it on
@@ -314,7 +315,7 @@ Worn systems can need parts the standard doesn't name (attachment points, settin
   with others is hidden with a blendshape on a shared mesh; a separate mesh switched off only pays when it is never
   on together with the others
 
-## the standard page and custom spaces (design, 2026-12-18; tasks 088-089, not built)
+## the standard page and custom spaces (design, 2026-12-18; the page built in task 088, custom spaces 089 not built)
 Decided with the user: the Avatar Standards tab shows **every** variable the standard names, not only the ones the
 package writes. A variable is either set up already or shows the field that sets it up. The variable list is the
 wiki's of 2026-12-18 (oldid 124267); the main sections (user-assigned, armature, other) are the standard, the rest
@@ -361,5 +362,67 @@ are proposals.
     255), HSV to RGB
   - the wiki brightens them by 1.5 at 60 % alpha on its dark node; the app uses the base colour as text on its dark
     theme, checked for contrast (a too dark one, `bool`, gets the muted text colour's lightness)
+  - built (task 088): `resonite::standard::type_color` (bytes counted from the low one: `h` byte 0, `s` byte 2, `v`
+    byte 3; namespaces and generics dropped, the primitives in any case, vectors / matrices by their element);
+    the page lifts a colour whose HSL lightness is below the muted text's to that lightness, hue and saturation kept
+    (`views/config/resonite.rs`, `type_color`)
 - **no Extensions page** (decided 2026-12-18): the app does not read systems to list the variables they use; the
   user adds a system's variables to a custom space by hand (task 090 dropped)
+
+## the standard page (task 088, built)
+`resonite::standard::entries` lists every variable of the standard with a `Status` (written / off / needs a value /
+not written with a `Reason`), for the writer and the page alike. Sections and contexts (each context its own switch,
+doc/config.md): **filled when worn** (`User`), **armature** (`Bones`, `BodyNodes`, `Proxies`, `Anchors`,
+`Colliders`), **avatar** (`Avatar`, `Materials`, `Renderers`, `Blendshapes`, `Voice`, `Menu`); the proposals
+(`standard::PROPOSALS`, the wiki's Booper, MenuToggles, renderer spatial variables, user variable expansion, material
+name list, colours, fonts) are listed only. The avatar setup records what the variables point at
+(`Built::avatar`, `AvatarParts`: proxies by `BodyNode` name, tool anchors, the colliders' `Enabled`, the Head Proxy's
+`AudioOutput` / `VisemeAnalyzer`, each `DirectVisemeDriver`'s `StrengthMultiplier`), the toggles the top menu
+button's `Color` (`Built::menu_color`). Without the avatar setup (no humanoid) the contexts that point at it are
+"not written". What each writes (all in the `Avatar` space, `OverrideOnLink` false):
+- **known, on by default**: `Proxy.<node>` (`Slot`, on the proxy: `Head`, `Hips`, `Chest`, `LeftHand`, `RightHand`,
+  `LeftLowerArm` / `RightLowerArm` (the elbow proxies), `LeftFoot`, `RightFoot`, `LeftLowerLeg` / `RightLowerLeg`
+  (the knee proxies)), `Anchor.<point>.<side>` (`Slot`, on each `AvatarToolAnchor`: `Tool`, `GrabArea`,
+  `Toolshelf`; `Left` / `Right`), `SimplifiedColliderEnabled` and `RigCollidersEnabled` (`DynamicField<bool>` on the
+  root, on the simplified capsule's `Enabled` and the head collider's: `VRIKAvatar` drives every body collider
+  alike, so one stands for all; the fields are driven, so the variables read, writing them does nothing),
+  `VisemeAnalyzer` (`DynamicReferenceVariable<VisemeAnalyzer>` on the Head Proxy), `VisemeAnalyzer.Silence`
+  (`IField<float>`, the analyser's `Silence`), `VisemeAnalyzer.Strength` (`DynamicValueVariable<float>` 1 on the
+  Head Proxy and a `DynamicValueVariableDriver<float>` per `DirectVisemeDriver` on its `StrengthMultiplier`,
+  default 1), `Volume` (`IField<float>`: a `VolumeMeter` on the Head Proxy, `Source` the head's `AudioOutput`,
+  `Smoothing` 0, `Power` 1, `Method` `Volume`; the variable holds its `Volume` output). **To check** in Resonite:
+  the `VolumeMeter`'s members and `Method` value come from the wiki, and whether `AudioOutput` is an `IAudioSource`
+  it reads
+- **switched, off by default** (`AvatarStandard::on`): `User` (`DynamicReferenceVariable<User>` on the root and an
+  `AvatarUserReferenceAssigner` on the root whose `References` is the variable's `Reference`), `HasUser`
+  (`DynamicValueVariable<bool>` and a `ReferenceEqualityDriver<User>`: `TargetReference` the user reference,
+  `Reference` null, `Target` the variable's `Value`, `Invert` true; without `User` a `ReferenceField<User>` with its
+  own assigner holds the user), `Voice` / `EyeData` / `MouthData` (`IWorldAudioDataSource`,
+  `IEyeDataSourceComponent`, `IMouthTrackingSourceComponent` reference variables on the root, each with its
+  assigner's `TargetReference` on the variable's `Reference`), `Renderer.<mesh>.Enabled` (`DynamicField<bool>` on
+  the renderer's `Enabled`), `Renderers` and `Visible`: either moves every mesh slot under a new `Model/Renderers`
+  slot (identity transform; the bones and the toggles refer to the slots by ID, so skinning and toggles keep
+  working), `Renderers` a `Slot` variable on it, `Visible` a `DynamicField<bool>` on its `Active`. Assigners on the
+  root rather than a proxy, and the user / data source types' namespaces, are **to check** in Resonite
+- **values** (written once set): `Base`, `Base.Variant` (`DynamicValueVariable<string>` on the root, trimmed;
+  `Base.Variant(.<part>)` per part is not offered), `Material.<name>.Away` (`IAssetProvider<Material>` on the
+  material's slot holding the picked material; nothing uses it in the package: `SimpleAwayIndicator` still swaps to
+  its own away material, the variable is for systems), `Blendshape.<key>` (`DynamicField<float>` on the key's
+  `BlendShapeWeights` element of every mesh that has it free; a key a toggle, slider, cycler or a purpose (viseme,
+  eyelid, face tracking) moves is left alone, `standard::moved_keys`, "not written" when no mesh has it free;
+  `float`, the standard's `bool` form for 0/1 keys is not offered), `Menu` `colorX` (`DynamicField<colorX>` on the
+  top menu button's `ContextMenuItemSource.Color`, when `menu.top.color` is set)
+- **not written**, with the reason on the page: `IsAway` (no component the app knows gives the away state to a
+  field: `SimpleAwayIndicator` keeps it to itself and the wiki names no driver; it needs ProtoFlux, which the app
+  doesn't write; decided 2026-12-18 while building, instead of a variable that never changes),
+  `BodyNode.<node>.Bone` (the app makes no stand-in bones), `BodyNode.<node>.Hidden` (for a system that hides body
+  parts), `VisemeAnalyzer.VoiceOverride` (for a voice effect system), `Menu` `IAssetProvider<Sprite>` (Resonite menu
+  icons are not built yet)
+- the menu's colour and icon share the menu's variable name (a dynamic variable is its name and type), so their
+  config key is `Menu#colorX` / `Menu#Sprite` (`Entry::id`)
+- switched off (`AvatarStandard::off`) the package is as before task 087; every context off is the same, also with
+  switched variables on and values set (`the_avatar_standard_switched_off_leaves_the_package_as_before`). Tests:
+  `standard.rs` (statuses, names, type colours), `tests/resonite_writer.rs`
+  (`switched_and_value_variables_are_written`, `unset_values_write_nothing`), `tests/resonite_avatar.rs`
+  (`the_standard_points_at_the_avatar_setup`; `every_reference_resolves` with every variable on)
+- **not checked in Resonite yet** (Resonite was not installed where task 088 ran): task 092

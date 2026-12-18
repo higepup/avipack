@@ -1,5 +1,5 @@
 # 088 avatar standard page: every variable, set up or a field to set it up
-status: todo
+status: done
 depends: 087, 091
 
 ## goal
@@ -21,10 +21,17 @@ proposals sit in a closed box, off by default.
 ## done when
 - every variable of the standard shows a row with its status or field (UI test)
 - written packages carry the new variables; unset values write nothing; all off is as before (unit tests)
-- the new components are checked in Resonite (doc/testing/resonite.md); `Visible` with toggles still working
+- the new components are checked in Resonite (doc/testing/resonite.md); `Visible` with toggles still working:
+  moved to [092](092-standard-live-check.md) (Resonite was not installed where 088 ran)
 - `cargo test`, `cargo clippy --all-targets`, `cargo fmt` clean
 
 ## spec
 - doc/resonite_avatar.md: the standard page and custom spaces; avatar standard
 - doc/config.md: Resonite avatar standard
 - doc/ui.md: Resonite tabs
+
+## notes (2026-12-18)
+- built as doc/resonite_avatar.md, the standard page, describes. `IsAway` is listed as not written (no component
+  gives the away state to a field; it needs ProtoFlux), not as a switch
+- the component members that come from the wiki are marked **to check** in doc/resonite_package.md; the check in
+  Resonite is task 092

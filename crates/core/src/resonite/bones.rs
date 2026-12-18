@@ -386,6 +386,8 @@ mod tests {
             material_slots: BTreeMap::new(),
             warnings: Vec::new(),
             menu_items: 0,
+            menu_color: None,
+            avatar: None,
         };
         let mut config = AvatarConfig::default();
         config.physbones.colliders = vec![PhysBoneCollider {

@@ -577,28 +577,81 @@ fn config_editors_save_avatar_json() {
     assert_eq!(r.material_shaders["Cloth"], ResoniteShader::PbsSpecular);
     snapshot(&mut h, "config-7-resonite");
 
-    // Avatar Standards (task 087): the variables by context; switch the meshes' off, Root off on its own, rename
-    // Skin's material variable, then the whole standard off.
+    // Avatar Standards (tasks 087, 088): every variable of the standard, by section and context, with its status;
+    // switch the meshes' off, Root off on its own, rename Skin's material variable, switch User on, give the base
+    // a name, open the proposals, then the whole standard off.
     setup(&mut h, "Avatar Standards");
     snapshot(&mut h, "config-8-avatar-standards");
-    for v in ["Root", "Name", "Systems", "Material.Skin", "Renderer.Body"] {
+    for v in [
+        "Root",
+        "Name",
+        "Systems",
+        "Base",
+        "Base.Variant",
+        "Material.Skin",
+        "Material.Skin.Away",
+        "Renderer.Body",
+        "Renderer.Body.Enabled",
+        "Renderers",
+        "Visible",
+        "User",
+        "HasUser",
+        "Voice",
+        "EyeData",
+        "MouthData",
+        "Proxy.Head",
+        "Anchor.Tool.Left",
+        "SimplifiedColliderEnabled",
+        "RigCollidersEnabled",
+        "VisemeAnalyzer",
+        "VisemeAnalyzer.Silence",
+        "VisemeAnalyzer.Strength",
+        "Volume",
+        // never written: the name and why
+        "IsAway",
+        "BodyNode.<node>.Bone",
+        "BodyNode.<node>.Hidden",
+        "VisemeAnalyzer.VoiceOverride",
+    ] {
         assert!(
             h.query_all(by().label(v)).next().is_some(),
             "variable {v} listed"
         );
     }
+    for t in [
+        "Filled when worn",
+        "Armature",
+        "IAssetProvider<Material>",
+        "IWorldAudioDataSource",
+        "Written",
+        "Off",
+        "Needs a value",
+        "Not written",
+        "Resonite has no component that gives the away state to a variable",
+    ] {
+        assert!(h.query_all(by().label(t)).next().is_some(), "{t} shown");
+    }
     assert!(
-        h.query_all(by().label("IAssetProvider<Material>"))
+        h.query_all(by().role(Role::ComboBox).value("Add a shape key"))
             .next()
             .is_some()
     );
-    checkbox_nth(&mut h, "Write these", 2); // Avatar, Materials, Meshes
+    // the proposals are closed until opened
+    assert!(h.query_by_label("Avatar/Booper").is_none());
+    click_nth(&mut h, Role::Button, "Proposals", 0);
+    assert!(h.query_by_label("Avatar/Booper").is_some());
+    assert!(h.query_by_label("Avatar/Font.Display").is_some());
+    checkbox_nth(&mut h, "Write these: Meshes", 0);
     click_nth(&mut h, Role::CheckBox, "Root", 0);
+    click_nth(&mut h, Role::CheckBox, "User", 0);
     type_into(&mut h, "Material.Skin", "Material.Fur");
+    type_into(&mut h, "Base value", "Base A");
     let s = saved_config(&h).resonite.standard;
     assert!(s.enabled && s.avatar && s.materials && !s.renderers);
     assert!(s.off.contains("Root"));
+    assert!(s.on.contains("User"));
     assert_eq!(s.names["Material.Skin"], "Material.Fur");
+    assert_eq!(s.base, "Base A");
     click(&mut h, "Follow the avatar standard");
     assert!(!saved_config(&h).resonite.standard.enabled);
 
