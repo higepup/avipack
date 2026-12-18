@@ -5111,6 +5111,78 @@ fn hidden_meshes_start_their_toggle_off() {
     assert!(!cfg.variants[0].toggle_defaults["Body"]);
 }
 
+/// Task 095: "Add toggle" in a mesh's and a shape key's right-click menu makes a toggle already set up, named after
+/// it, in the top menu; once it exists the row is greyed.
+#[test]
+fn add_toggle_from_a_mesh_or_shape_key_menu() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    setup(&mut h, "Meshes & variants");
+    h.run_steps(2);
+    let toggles = saved_config(&h).toggles.len();
+    let add = |h: &mut Harness<'_, AvipackApp>, name: &str| {
+        h.get_all(by().label(name).role(Role::Label))
+            .next()
+            .unwrap_or_else(|| panic!("no {name}"))
+            .click_secondary();
+        h.run_steps(2);
+    };
+    let item = |h: &Harness<'_, AvipackApp>| {
+        h.get(by().label("Add toggle").role(Role::MenuItem))
+            .accesskit_node()
+            .is_disabled()
+    };
+
+    // a mesh: shows it while on, starts on as the mesh does now
+    add(&mut h, "Hair");
+    assert!(!item(&h));
+    h.get(by().label("Add toggle").role(Role::MenuItem))
+        .click_accesskit();
+    h.run_steps(2);
+    let cfg = saved_config(&h);
+    assert_eq!(cfg.toggles.len(), toggles + 1);
+    let t = cfg.toggles.last().unwrap();
+    assert_eq!(t.label, "Hair");
+    assert_eq!(t.menu, "");
+    assert!(t.default_on && t.saved && t.unity && t.resonite);
+    assert_eq!(
+        t.actions,
+        [ToggleAction::Mesh {
+            mesh: "Hair".into(),
+            on: true
+        }]
+    );
+    // made once: greyed, saying which toggle
+    add(&mut h, "Hair");
+    assert!(item(&h));
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+
+    // a shape key: moved between 0 and 1, the purpose Toggle
+    setup(&mut h, "Shape keys");
+    click(&mut h, "Body (3)");
+    add(&mut h, "Smile");
+    h.get(by().label("Add toggle").role(Role::MenuItem))
+        .click_accesskit();
+    h.run_steps(2);
+    let cfg = saved_config(&h);
+    assert_eq!(cfg.toggles.len(), toggles + 2);
+    let t = cfg.toggles.last().unwrap();
+    assert_eq!(t.label, "Smile");
+    assert_eq!(t.menu, "");
+    assert!(!t.default_on);
+    assert!(matches!(
+        t.actions.as_slice(),
+        [ToggleAction::ShapeKey { mesh, key, off_value, on_value, .. }]
+            if mesh == "Body" && key == "Smile" && *off_value == 0.0 && *on_value == 1.0
+    ));
+    let smile = cfg.shape_keys.iter().find(|k| k.key == "Smile").unwrap();
+    assert_eq!(smile.purpose, ShapeKeyPurpose::Toggle);
+    add(&mut h, "Smile");
+    assert!(item(&h));
+}
+
 /// Task 083: a mesh row is On / Off, then Full / Decimated and Visible / Hidden. Off greys the other two out and
 /// keeps them; Hidden and Decimated go together.
 #[test]

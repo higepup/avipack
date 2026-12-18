@@ -19,6 +19,7 @@ mod menu_tree;
 mod mesh_preview;
 mod physbone_preview;
 mod physbones;
+mod quick_toggle;
 mod resonite;
 mod shape_keys;
 mod slot_preview;
