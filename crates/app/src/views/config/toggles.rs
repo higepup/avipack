@@ -58,6 +58,28 @@ fn action_mesh(a: &ToggleAction) -> String {
     }
 }
 
+/// What a toggle changes, as icons with their names (task 097): meshes shown or hidden, shape keys moved,
+/// materials swapped; each kind once, in that order. A cycler's from its options' actions.
+pub(super) fn kind_icons(c: &Ctx, t: &Toggle) -> Vec<(Icon, String)> {
+    let mut kinds: Vec<ActionKind> = t.actions.iter().map(action_kind).collect();
+    for o in &t.options {
+        kinds.extend(o.actions.iter().map(|a| match a {
+            CyclerAction::Mesh { .. } => ActionKind::Mesh,
+            CyclerAction::ShapeKey { .. } => ActionKind::ShapeKey,
+            CyclerAction::Material { .. } => ActionKind::Material,
+        }));
+    }
+    ACTION_KINDS
+        .iter()
+        .filter(|(k, _)| kinds.contains(k))
+        .map(|(k, _)| match k {
+            ActionKind::Mesh => (Icon::Mesh, c.tr("config-toggle-kind-mesh")),
+            ActionKind::ShapeKey => (Icon::ShapeKey, c.tr("config-toggle-kind-shape-key")),
+            ActionKind::Material => (Icon::Material, c.tr("config-toggle-kind-material")),
+        })
+        .collect()
+}
+
 /// A new action of `kind`, keeping the mesh of the one it replaces.
 fn new_action(kind: ActionKind, mesh: String) -> ToggleAction {
     match kind {
@@ -879,6 +901,7 @@ impl TreeCtx<'_, '_> {
                         text,
                         Some(children + entries),
                         &note,
+                        &[],
                         self.row_state(&pick),
                     )
                 })
@@ -890,15 +913,16 @@ impl TreeCtx<'_, '_> {
     fn entries(&self, ui: &mut egui::Ui, path: &str, acts: &mut Vec<Act>) {
         let c = self.c;
         for &item in self.on_level.get(path).into_iter().flatten() {
-            let (salt, icon, text, note) = match item {
+            let (salt, icon, text, note, kinds) = match item {
                 Item::Toggle(i) => {
                     let t = &self.config.toggles[i];
+                    let kinds = kind_icons(c, t);
                     if t.is_cycler() {
                         let note = c.tr_count("config-cycler-options", t.options.len());
-                        (("toggle", i), Icon::Cycler, t.label.clone(), note)
+                        (("toggle", i), Icon::Cycler, t.label.clone(), note, kinds)
                     } else {
                         let note = c.tr_count("config-toggle-actions", t.actions.len());
-                        (("toggle", i), Icon::Toggle, t.label.clone(), note)
+                        (("toggle", i), Icon::Toggle, t.label.clone(), note, kinds)
                     }
                 }
                 Item::Key(i) => {
@@ -908,7 +932,8 @@ impl TreeCtx<'_, '_> {
                     };
                     let (icon, label, what) =
                         (Icon::Slider, label_or(&s.label, &k.key), "purpose-slider");
-                    (("key", i), icon, label, c.tr(what).to_lowercase())
+                    let kinds = vec![(Icon::ShapeKey, c.tr("config-toggle-kind-shape-key"))];
+                    (("key", i), icon, label, c.tr(what).to_lowercase(), kinds)
                 }
             };
             ui.horizontal(|ui| {
@@ -917,7 +942,15 @@ impl TreeCtx<'_, '_> {
                 let pick = Pick::Item(item);
                 let r = ui
                     .push_id(salt, |ui| {
-                        widgets::tree_row(ui, icon, &text, None, &note, self.row_state(&pick))
+                        widgets::tree_row(
+                            ui,
+                            icon,
+                            &text,
+                            None,
+                            &note,
+                            &kinds,
+                            self.row_state(&pick),
+                        )
                     })
                     .inner;
                 self.row_events(ui, &r, pick, acts);

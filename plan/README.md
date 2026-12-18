@@ -104,6 +104,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 094 | [avatar standard: set variables up in the Target column, place custom slots in a preview](094-standard-target-setup.md) | resonite | 093 |
 | 095 | [meshes and shape keys: "Add toggle" in the right-click menu](095-add-toggle-from-menu.md) | ui | 058, 069, 077, 082 |
 | 096 | [meshes: a toggle icon that opens the mesh's toggle](096-mesh-toggle-icon.md) | ui | 057, 095 |
+| 097 | [toggles tree: icons for what a toggle changes](097-toggle-kind-icons.md) | ui | 068, 078 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
