@@ -990,3 +990,37 @@ still sets its key to `ignored`.
   a muted `–` read out as "Not supported" (hover: why); a value row that is written a green `√`. The proposals'
   table drops the column too (every proposal is not written). Custom space variables the same: `√`, or `!` with the
   problem on hover, in the first column
+
+### built (task 094): variables set up in the Target column, a new slot placed in a preview
+- asked for by the user (2026-12-18): every variable that can be set up has its field where it is listed, under
+  Target
+- **colours** (`colorX`: the menu colour, `Color.Primary` / `.Secondary` / `.Tertiary`, a custom space's colour):
+  a `#rrggbb` text field and egui's colour button beside it (`colour::hex_field`), both editing the same text; the
+  field is in the warning colour while it holds no colour, empty is unset (the picker then starts white). Read out
+  as "<variable> value" and "<variable> value picker"
+- **slots** (`Booper`, `MenuToggles`): a dropdown "Not set" / "A new slot" / the avatar's slots (the custom spaces'
+  list). A new slot shows its Name (empty: the variable's name, shown as the hint), "Under" (the slot list), the
+  position sliders (`X cm` ..., ±50 cm dragged, 10 m typed) and rotation sliders (`X °` ...), and **Place in
+  preview**. A custom space's `Slot (new)` has the same fields and button
+- **Proposals**: the box (still closed at first) has "Write these" and "Add to" like the contexts, then the table
+  `mark | Variable | Type | Target` in the wiki's order: the writable ones as the other rows (`!` until set, `√`
+  once written), the rest a muted `–` read out as "Not supported", the reason on hover, and the proposal's name
+  under Target. A value row that is set while its context is off shows a muted `·` ("Off"; it showed `√` before)
+- **placement window** ("Place <name>", `views/config/slot_preview.rs`): a floating window (egui `Window`, one at
+  a time, closed by its `×` or **Done**) over the page. At the top `[ Move | Rotate ]`, the look switch
+  `[ Wireframe | Solid | Texture ]` and an ⓘ; then the whole avatar in the previews' view (`wire_view`, 520 x 440,
+  every material's edges in grey, or the faces; framed on the model and the slot), the new slot drawn at its
+  position and rotation: a thin grey line from its parent, its own axes short, and the handles. **Move**: an arrow
+  per axis of the parent (X red, Y green, Z blue; the palette's error, success and info colours) with a square tip;
+  a drag along it moves the slot along that axis only. **Rotate**: three rings, each about the axis its Euler angle
+  turns about (Y the parent's Y, X the Y-turned X, Z the slot's own Z; the angles apply Z, X, then Y), so a drag on
+  a ring changes that angle only; angles stay within -180..180. The dragged handle is in the accent colour. A drag
+  elsewhere turns the view as in every preview (Shift+drag moves it, scroll zooms). Under the view the "Under"
+  dropdown and the same position / rotation sliders: typing and dragging edit the same numbers. Screen readers get
+  "Placement of <name>" with the view's angles and the slot's position and rotation as its value
+- **frames** (decided): the numbers are Resonite's, in the parent's space; the preview maps them with the parent's
+  frame: a bone's own axes with X mirrored (the PhysBones preview's rule), the root's for the root, Systems, the
+  menu and a mesh (Resonite's X the avatar's right, Y up, Z forward). A proxy is drawn at its bone with the root's
+  axes: right for the head, hips and chest proxies, while the hand proxies are turned to the hand in the package, so
+  a slot under one is placed rightly but turned approximately (to check in task 092)
+- the Avatar Standards page now reads the preview's wireframe like the Textures page (only while it is shown)

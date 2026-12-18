@@ -1001,6 +1001,25 @@ fn config_with_every_variable() -> AvatarConfig {
     s.base = "Base".into();
     s.base_variant = "Variant".into();
     s.blendshape_keys.insert("Blink".into());
+    // the proposals that can be set (task 094)
+    s.slots.insert(
+        "Booper".into(),
+        avipack_core::config::SlotTarget::NewSlot {
+            name: String::new(),
+            parent: SlotRef::Proxy {
+                node: "Head".into(),
+            },
+            position: [0.0, 0.0, 0.1],
+            rotation: [0.0; 3],
+        },
+    );
+    s.slots.insert(
+        "MenuToggles".into(),
+        avipack_core::config::SlotTarget::Slot {
+            slot: SlotRef::Systems,
+        },
+    );
+    s.colors.insert("Color.Primary".into(), "#336699".into());
     config.resonite.custom_spaces = custom_spaces(&humanoid());
     config
 }

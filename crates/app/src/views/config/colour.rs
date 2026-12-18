@@ -40,6 +40,37 @@ impl Format {
     }
 }
 
+/// A colour as `#rrggbb` (task 094): the text field and a colour picker beside it, both editing `value`; the
+/// field is in the warning colour while it holds text that is no colour. `label` names both for screen readers
+/// (the picker as "<label> picker"). Empty text is no colour (unset); the picker starts it white.
+pub(super) fn hex_field(
+    ui: &mut eframe::egui::Ui,
+    c: &super::Ctx,
+    value: &mut String,
+    label: &str,
+) -> bool {
+    use eframe::egui;
+    let before = value.clone();
+    ui.horizontal(|ui| {
+        let invalid = !value.trim().is_empty() && avipack_core::config::parse_rgb(value).is_none();
+        let l = ui.label("");
+        let name = label.to_owned();
+        l.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &name));
+        crate::widgets::text_field(ui, value, &c.tr("color-placeholder-hex"), 110.0, invalid)
+            .labelled_by(l.id);
+        let mut rgb = avipack_core::config::parse_rgb(value).unwrap_or([255; 3]);
+        let r = egui::color_picker::color_edit_button_srgb(ui, &mut rgb);
+        let picker = format!("{label} picker");
+        r.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::ColorWell, true, &picker)
+        });
+        if r.changed() {
+            *value = to_hex(rgb);
+        }
+    });
+    *value != before
+}
+
 /// `#rrggbb`.
 pub(super) fn to_hex(rgb: [u8; 3]) -> String {
     format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2])

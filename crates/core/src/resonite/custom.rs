@@ -18,7 +18,7 @@ use super::Built;
 use super::bson::Value;
 use super::record::{SlotId, Tree};
 use super::standard::{self, Found};
-use crate::config::{AvatarConfig, CustomSpace, CustomValue, SlotRef, parse_rgb};
+use crate::config::{AvatarConfig, CustomSpace, CustomValue, SlotRef, SlotTarget, parse_rgb};
 
 /// Why a space or variable is not written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,7 +70,7 @@ pub fn type_name(v: &CustomValue) -> &'static str {
 }
 
 /// Whether `found` has the slot `r` names (`Systems` is made when missing).
-fn has_slot(found: &Found, r: &SlotRef) -> bool {
+pub(super) fn has_slot(found: &Found, r: &SlotRef) -> bool {
     match r {
         SlotRef::Root | SlotRef::Systems => true,
         SlotRef::Menu => found.menu,
@@ -171,6 +171,39 @@ pub(super) fn slot_of(built: &mut Built, r: &SlotRef) -> Option<SlotId> {
             .find(|m| &m.name == mesh)
             .map(|m| m.slot),
         SlotRef::Bone { bone } => built.bones.get(bone).copied(),
+    }
+}
+
+/// Whether `found` has what a [`SlotTarget`] needs: the slot, or a new slot's parent.
+pub(super) fn has_target(found: &Found, t: &SlotTarget) -> bool {
+    match t {
+        SlotTarget::Slot { slot } => has_slot(found, slot),
+        SlotTarget::NewSlot { parent, .. } => has_slot(found, parent),
+    }
+}
+
+/// The slot a [`SlotTarget`] names in a built package: the slot, or a new slot made under the parent at its
+/// position and rotation, named `name` (cleaned), else `default_name`.
+pub(super) fn target_slot(built: &mut Built, t: &SlotTarget, default_name: &str) -> Option<SlotId> {
+    match t {
+        SlotTarget::Slot { slot } => slot_of(built, slot),
+        SlotTarget::NewSlot {
+            name,
+            parent,
+            position,
+            rotation,
+        } => {
+            let p = slot_of(built, parent)?;
+            let name = if name.trim().is_empty() {
+                default_name.to_owned()
+            } else {
+                standard::clean(name)
+            };
+            let tree = &mut built.builder.tree;
+            let s = tree.add_slot(p, &name);
+            tree.set_transform(s, *position, euler(*rotation), [1.0; 3]);
+            Some(s)
+        }
     }
 }
 

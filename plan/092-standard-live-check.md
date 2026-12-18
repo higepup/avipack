@@ -1,6 +1,6 @@
 # 092 avatar standard and custom spaces: check the variables in Resonite
 status: todo
-depends: 088, 089, 029
+depends: 088, 089, 029, 094
 
 ## goal
 The avatar standard's variables (tasks 087, 088) work in Resonite: every component loads with the members the app
@@ -15,6 +15,10 @@ writes, the variables hold what they name, and toggles still work with the meshe
   drivers and the away look (doc/resonite_avatar.md, avatar standard)
 - in: custom spaces (089): a system worn on the avatar finds a custom slot variable (a new slot under a bone) and a
   value variable; the new slot's rotation shows the angles typed (Euler order, doc/resonite_avatar.md, custom spaces)
+- in: the proposals set up in task 094: `Booper` on a new slot (under a bone and under the head proxy) and
+  `MenuToggles` on a slot; `Color.*` hold the colour typed. A new slot placed in the preview (Avatar Standards,
+  Place in preview) sits where the preview showed it, turned as shown, in Resonite: under the root, a bone and a
+  hand proxy (the preview turns a proxy's slot approximately, doc/ui.md, task 094)
 - out: `IsAway` (needs ProtoFlux)
 
 ## done when

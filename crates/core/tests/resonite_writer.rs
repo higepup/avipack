@@ -2327,6 +2327,101 @@ fn switched_and_value_variables_are_written() {
     assert_eq!(color.at("TargetField").data().str(), id(source.at("Color")));
 }
 
+/// Task 094: the proposals that need only a slot or a colour are written once set: `Booper` on a new slot under a
+/// bone at its pose, `MenuToggles` on the menu, `Color.*` as `colorX` values on the root.
+#[test]
+fn proposals_with_a_slot_or_a_colour_are_written() {
+    use avipack_core::config::{SlotRef, SlotTarget};
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full_with(dir.path(), |c| {
+        let s = &mut c.resonite.standard;
+        s.slots.insert(
+            "Booper".into(),
+            SlotTarget::NewSlot {
+                name: "Nose Boop".into(),
+                parent: SlotRef::Bone {
+                    bone: "Spine".into(),
+                },
+                position: [0.0, 0.1, 0.05],
+                rotation: [0.0, 90.0, 0.0],
+            },
+        );
+        s.slots.insert(
+            "MenuToggles".into(),
+            SlotTarget::Slot {
+                slot: SlotRef::Menu,
+            },
+        );
+        s.colors.insert("Color.Primary".into(), "#ff8000".into());
+        s.colors.insert("Color.Tertiary".into(), "#000000".into());
+    });
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let paths = tree.paths();
+    let named = |slot: &Bson, ty: &str, name: &str| -> Bson {
+        components_of(slot, &tree.types, ty)
+            .into_iter()
+            .map(|(_, c)| c.clone())
+            .find(|c| c.at("VariableName").data().str() == name)
+            .unwrap_or_else(|| panic!("no {ty} {name}"))
+    };
+    let slot_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.Slot>";
+    // the booper: a new slot under the bone, at its position and rotation, its variable on it
+    let boop_path = paths
+        .iter()
+        .find(|p| p.ends_with("/Spine/Nose Boop"))
+        .expect("the booper's new slot under the bone");
+    let boop = tree.slot(boop_path);
+    let v = named(&boop, slot_var, "Avatar/Booper");
+    assert_eq!(v.at("Reference").data().str(), id(&boop));
+    let pos: Vec<f64> = f64s(boop.at("Position").data());
+    assert!(
+        pos.iter()
+            .zip([0.0, 0.1, 0.05])
+            .all(|(a, b)| (a - b).abs() < 1e-6),
+        "{pos:?}"
+    );
+    let rot: Vec<f64> = f64s(boop.at("Rotation").data());
+    let h = f64::from(H);
+    assert!(
+        rot.iter()
+            .zip([0.0, h, 0.0, h])
+            .all(|(a, b)| (a - b).abs() < 1e-5),
+        "{rot:?}"
+    );
+    // MenuToggles on the context menu
+    let menu = tree.slot("Test Avatar/Context menu");
+    let v = named(&menu, slot_var, "Avatar/MenuToggles");
+    assert_eq!(v.at("Reference").data().str(), id(&menu));
+    // the colours on the root; Secondary is unset
+    let root = tree.slot("Test Avatar");
+    let primary = named(
+        &root,
+        "DynamicValueVariable<colorX>",
+        "Avatar/Color.Primary",
+    );
+    let c: Vec<f64> = primary.at("Value").data().arr()[..4]
+        .iter()
+        .map(num)
+        .collect();
+    assert!(
+        (c[0] - 1.0).abs() < 1e-6
+            && (c[1] - 128.0 / 255.0).abs() < 1e-6
+            && c[2] == 0.0
+            && c[3] == 1.0,
+        "{c:?}"
+    );
+    named(
+        &root,
+        "DynamicValueVariable<colorX>",
+        "Avatar/Color.Tertiary",
+    );
+    let names: Vec<String> = components_of(&root, &tree.types, "DynamicValueVariable<colorX>")
+        .into_iter()
+        .map(|(_, c)| c.at("VariableName").data().str().to_owned())
+        .collect();
+    assert!(!names.contains(&"Avatar/Color.Secondary".to_owned()));
+}
+
 /// Unset values and the switched variables left off write nothing of theirs (task 088).
 #[test]
 fn unset_values_write_nothing() {
@@ -2353,6 +2448,12 @@ fn unset_values_write_nothing() {
         "Avatar/Material.Skin.Away",
         "Avatar/User",
         "Avatar/IsAway",
+        "Avatar/Booper",
+        "Avatar/IsBooped",
+        "Avatar/MenuToggles",
+        "Avatar/Color.Primary",
+        "Avatar/Color.Secondary",
+        "Avatar/Color.Tertiary",
     ] {
         assert!(!names.iter().any(|x| x == n), "{n} written");
     }

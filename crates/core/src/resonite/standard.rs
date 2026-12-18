@@ -29,7 +29,7 @@ use super::avatar::members;
 use super::bson::Value;
 use super::record::{ComponentIds, M, SlotId, Tree};
 use crate::config::{
-    AvatarConfig, AvatarStandard, CyclerAction, Placement, ShapeKeyPurpose, ToggleAction,
+    AvatarConfig, AvatarStandard, CyclerAction, Placement, ShapeKeyPurpose, ToggleAction, parse_rgb,
 };
 use crate::derived::DerivedData;
 use crate::unity::meta::map_humanoid;
@@ -67,9 +67,13 @@ pub enum Section {
     Equip,
     Armature,
     Avatar,
+    /// The proposals (task 094: the ones that can be set are written); drawn in a box of their own at the end, so
+    /// not in [`Section::ALL`].
+    Proposals,
 }
 
 impl Section {
+    /// The sections drawn as headings with a box per context.
     pub const ALL: [Section; 3] = [Section::Equip, Section::Armature, Section::Avatar];
 }
 
@@ -88,11 +92,13 @@ pub enum Context {
     Blendshapes,
     Voice,
     Menu,
+    /// The proposals that can be written once set (task 094).
+    Proposals,
 }
 
 impl Context {
     /// In page order: by section, then as the page lists them.
-    pub const ALL: [Context; 12] = [
+    pub const ALL: [Context; 13] = [
         Context::User,
         Context::Bones,
         Context::BodyNodes,
@@ -105,6 +111,7 @@ impl Context {
         Context::Blendshapes,
         Context::Voice,
         Context::Menu,
+        Context::Proposals,
     ];
 
     pub fn section(self) -> Section {
@@ -115,6 +122,7 @@ impl Context {
             | Context::Proxies
             | Context::Anchors
             | Context::Colliders => Section::Armature,
+            Context::Proposals => Section::Proposals,
             _ => Section::Avatar,
         }
     }
@@ -134,6 +142,7 @@ impl Context {
             Context::Blendshapes => s.blendshapes,
             Context::Voice => s.voice,
             Context::Menu => s.menu,
+            Context::Proposals => s.proposals,
         }
     }
 
@@ -152,6 +161,7 @@ impl Context {
             Context::Blendshapes => &mut s.blendshapes,
             Context::Voice => &mut s.voice,
             Context::Menu => &mut s.menu,
+            Context::Proposals => &mut s.proposals,
         }
     }
 
@@ -170,6 +180,7 @@ impl Context {
             Context::Blendshapes => "blendshapes",
             Context::Voice => "voice",
             Context::Menu => "menu",
+            Context::Proposals => "proposals",
         }
     }
 
@@ -313,6 +324,12 @@ pub enum Key {
     Menu,
     MenuColor,
     MenuIcon,
+    /// The proposal's booper: the slot a boop is felt at (task 094).
+    Booper,
+    /// The proposal's slot where systems add their menu toggles (task 094).
+    MenuToggles,
+    /// A colour of the proposal's `Color.<name>` (`Primary`, `Secondary`, `Tertiary`; task 094).
+    Color(String),
 }
 
 /// How an entry is switched.
@@ -350,6 +367,20 @@ pub enum Reason {
     KeyMissing,
     /// The away material is not in the package.
     MaterialMissing,
+    /// The slot it points at (or a new slot's parent) is not in the package (task 094).
+    SlotMissing,
+    /// The colour is not `#rrggbb` (task 094).
+    BadColor,
+    /// `IsBooped` needs the booper's button, a component the app doesn't make.
+    NoBoopButton,
+    /// Fonts are assets the app doesn't ingest.
+    NoFonts,
+    /// The user's id and name need components that fill them on equip, which the app doesn't write.
+    NoUserExpansion,
+    /// The material name list needs a list component the app doesn't make.
+    NoNameList,
+    /// Renderer spatial variables need per-area overrides the app doesn't make.
+    NoSpatial,
 }
 
 /// What happens to an entry.
@@ -389,12 +420,14 @@ impl Entry {
     }
 }
 
-/// A proposal to the standard: shown, never written (doc/resonite_avatar.md, the standard page).
+/// A proposal to the standard: shown; written once set when it needs only a slot or a colour (task 094), else never (doc/resonite_avatar.md, the standard page).
 pub struct Proposal {
     pub name: &'static str,
     pub type_name: &'static str,
     /// The proposal it belongs to.
     pub group: &'static str,
+    /// Why it is never written; none: written once set (an [`Entry`] of [`Context::Proposals`] with the same id).
+    pub never: Option<Reason>,
 }
 
 /// The standard's proposals (the wiki's of 2026-12-18), in its order.
@@ -403,73 +436,90 @@ pub const PROPOSALS: &[Proposal] = &[
         name: "Booper",
         type_name: "Slot",
         group: "Booper",
+        never: None,
     },
     Proposal {
         name: "IsBooped",
         type_name: "bool",
         group: "Booper",
+        never: Some(Reason::NoBoopButton),
     },
     Proposal {
         name: "MenuToggles",
         type_name: "Slot",
         group: "MenuToggles",
+        never: None,
     },
     Proposal {
         name: "Override.Renderer.VariableName",
         type_name: "string",
         group: "Renderer spatial variables",
+        never: Some(Reason::NoSpatial),
     },
     Proposal {
         name: "User.UserId",
         type_name: "string",
         group: "User variable expansion",
+        never: Some(Reason::NoUserExpansion),
     },
     Proposal {
         name: "User.Username",
         type_name: "string",
         group: "User variable expansion",
+        never: Some(Reason::NoUserExpansion),
     },
     Proposal {
         name: "Material.Name.List",
         type_name: "IValue<string>",
         group: "Material name list",
+        never: Some(Reason::NoNameList),
     },
     Proposal {
         name: "Color.Primary",
         type_name: "colorX",
         group: "Colors",
+        never: None,
     },
     Proposal {
         name: "Color.Secondary",
         type_name: "colorX",
         group: "Colors",
+        never: None,
     },
     Proposal {
         name: "Color.Tertiary",
         type_name: "colorX",
         group: "Colors",
+        never: None,
     },
     Proposal {
         name: "Font",
         type_name: "IAssetProvider<Font>",
         group: "Fonts",
+        never: Some(Reason::NoFonts),
     },
     Proposal {
         name: "Font.Fallbacks",
         type_name: "SyncAssetList<Font>",
         group: "Fonts",
+        never: Some(Reason::NoFonts),
     },
     Proposal {
         name: "Font.Display",
         type_name: "IAssetProvider<Font>",
         group: "Fonts",
+        never: Some(Reason::NoFonts),
     },
     Proposal {
         name: "Font.Display.Fallbacks",
         type_name: "SyncAssetList<Font>",
         group: "Fonts",
+        never: Some(Reason::NoFonts),
     },
 ];
+
+/// The proposal's colours, `Color.<name>`.
+pub const COLORS: [&str; 3] = ["Primary", "Secondary", "Tertiary"];
 
 /// What the avatar has for the standard.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -918,6 +968,31 @@ pub fn entries(s: &AvatarStandard, found: &Found) -> Vec<Entry> {
             Reason::MenuIcons,
         );
     }
+    // the proposals that need only a slot or a colour (task 094)
+    for (key, name) in [(Key::Booper, "Booper"), (Key::MenuToggles, "MenuToggles")] {
+        let target = s.slots.get(name);
+        let missing = target.is_some_and(|t| !super::custom::has_target(found, t));
+        rows.push(value(
+            C::Proposals,
+            key,
+            K::Slot,
+            name.into(),
+            target.is_some(),
+            missing.then_some(Reason::SlotMissing),
+        ));
+    }
+    for c in COLORS {
+        let name = format!("Color.{c}");
+        let v = s.colors.get(&name).map(|v| v.trim()).unwrap_or("");
+        rows.push(value(
+            C::Proposals,
+            Key::Color(c.to_owned()),
+            K::Color,
+            name,
+            !v.is_empty(),
+            (!v.is_empty() && parse_rgb(v).is_none()).then_some(Reason::BadColor),
+        ));
+    }
 
     let mut taken = BTreeSet::new();
     rows.into_iter()
@@ -1056,6 +1131,15 @@ pub fn add(
         };
         if let Some(slot) = slot {
             place.insert(ctx, slot);
+        }
+    }
+    // the proposals' slots (task 094): a slot of the avatar or a new one
+    let mut proposal_slots: BTreeMap<String, SlotId> = BTreeMap::new();
+    for e in &list {
+        if let (Key::Booper | Key::MenuToggles, Some(t)) = (&e.key, s.slots.get(&e.id))
+            && let Some(id) = super::custom::target_slot(built, t, &e.name)
+        {
+            proposal_slots.insert(e.id.clone(), id);
         }
     }
     let at = |e: &Entry, own: SlotId| place.get(&e.context).copied().unwrap_or(own);
@@ -1292,6 +1376,17 @@ pub fn add(
             Key::MenuColor => {
                 if let Some(id) = &built.menu_color {
                     field(tree, at(e, root), e, id);
+                }
+            }
+            Key::Booper | Key::MenuToggles => {
+                if let Some(slot) = proposal_slots.get(&e.id) {
+                    slot_ref(tree, *slot);
+                }
+            }
+            Key::Color(_) => {
+                if let Some(rgb) = s.colors.get(&e.id).and_then(|v| parse_rgb(v)) {
+                    let [r, g, b] = rgb.map(|c| f32::from(c) / 255.0);
+                    value_variable(tree, at(e, root), e, super::color([r, g, b, 1.0]));
                 }
             }
             Key::IsAway
@@ -1605,6 +1700,71 @@ mod tests {
                 ("Menu", "Menu#Sprite", Status::NotWritten(Reason::MenuIcons)),
             ]
         );
+    }
+
+    #[test]
+    fn proposals_with_a_slot_or_a_colour_are_written_once_set() {
+        use crate::config::{SlotRef, SlotTarget};
+        let mut s = AvatarStandard::default();
+        let e = entries(&s, &found());
+        let get = |e: &[Entry], n: &str| e.iter().find(|e| e.id == n).unwrap().status;
+        // unset: they need a value, nothing is written
+        for n in [
+            "Booper",
+            "MenuToggles",
+            "Color.Primary",
+            "Color.Secondary",
+            "Color.Tertiary",
+        ] {
+            assert_eq!(get(&e, n), Status::NeedsValue, "{n}");
+        }
+        s.slots.insert(
+            "Booper".into(),
+            SlotTarget::NewSlot {
+                name: String::new(),
+                parent: SlotRef::Bone {
+                    bone: "Hips".into(),
+                },
+                position: [0.0, 0.1, 0.0],
+                rotation: [0.0; 3],
+            },
+        );
+        s.slots.insert(
+            "MenuToggles".into(),
+            SlotTarget::Slot {
+                slot: SlotRef::Bone {
+                    bone: "Gone".into(),
+                },
+            },
+        );
+        s.colors.insert("Color.Primary".into(), "#ff8800".into());
+        s.colors.insert("Color.Secondary".into(), "orange".into());
+        s.colors.insert("Color.Tertiary".into(), " ".into());
+        let e = entries(&s, &found());
+        assert_eq!(get(&e, "Booper"), Status::Written);
+        assert_eq!(
+            get(&e, "MenuToggles"),
+            Status::NotWritten(Reason::SlotMissing)
+        );
+        assert_eq!(get(&e, "Color.Primary"), Status::Written);
+        assert_eq!(
+            get(&e, "Color.Secondary"),
+            Status::NotWritten(Reason::BadColor)
+        );
+        assert_eq!(get(&e, "Color.Tertiary"), Status::NeedsValue);
+        // their context's switch
+        s.proposals = false;
+        assert_eq!(get(&entries(&s, &found()), "Booper"), Status::Off);
+        // every proposal either has an entry or a reason it is never written
+        for p in PROPOSALS {
+            assert_eq!(
+                e.iter()
+                    .any(|x| x.id == p.name && x.context == Context::Proposals),
+                p.never.is_none(),
+                "{}",
+                p.name
+            );
+        }
     }
 
     #[test]

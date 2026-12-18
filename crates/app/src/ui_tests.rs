@@ -28,6 +28,7 @@ use crate::update::{Phase, StubUpdates};
 use crate::views::ViewId;
 
 mod project_file;
+mod standard_slots;
 mod toggle_tree;
 
 #[derive(Debug)]
@@ -636,9 +637,9 @@ fn config_editors_save_avatar_json() {
             .is_some()
     );
     // the proposals are closed until opened
-    assert!(h.query_by_label("Avatar/Booper").is_none());
+    assert!(h.query_by_label("Avatar/IsBooped").is_none());
     click_nth(&mut h, Role::Button, "Proposals", 0);
-    assert!(h.query_by_label("Avatar/Booper").is_some());
+    assert!(h.query_by_label("Avatar/IsBooped").is_some());
     assert!(h.query_by_label("Avatar/Font.Display").is_some());
     checkbox_nth(&mut h, "Write these: Meshes", 0);
     click_nth(&mut h, Role::CheckBox, "Root", 0);

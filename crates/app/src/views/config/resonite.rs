@@ -7,8 +7,8 @@
 use std::collections::BTreeSet;
 
 use avipack_core::config::{
-    AvatarConfig, AvatarStandard, Eyelid, FirstPerson, Placement, ResoniteConfig, ResoniteShader,
-    ShapeKeyConfig, ShapeKeyPurpose, SlotRef, Viseme,
+    AvatarConfig, AvatarStandard, CustomValue, Eyelid, FirstPerson, Placement, ResoniteConfig,
+    ResoniteShader, ShapeKeyConfig, ShapeKeyPurpose, SlotRef, SlotTarget, Viseme,
 };
 use avipack_core::resonite::avatar::{self, Missing};
 use avipack_core::resonite::standard::{
@@ -17,7 +17,8 @@ use avipack_core::resonite::standard::{
 use eframe::egui::{self, RichText};
 
 use super::labels::{EYELIDS, SHADERS};
-use super::{Ctx, seg_choice, stale_list};
+use super::slot_preview::{self, Edit, Placing, Target};
+use super::{Ctx, colour, seg_choice, stale_list};
 use crate::state::ResonitePage as Page;
 use crate::widgets::{self, Dropdown, MenuEntry, Section};
 
@@ -33,9 +34,20 @@ const FIRST_PERSON: [(Option<FirstPerson>, &str); 3] = [
 pub struct State {
     open: BTreeSet<Context>,
     proposals_open: bool,
+    /// The new slot being placed in the preview window (task 094), while the window is open.
+    placing: Option<Placing>,
 }
 
 impl State {
+    /// The placement window's handles as last drawn (none while it is closed).
+    #[cfg(test)]
+    pub fn placement_handles(&self) -> Vec<(slot_preview::Handle, egui::Pos2)> {
+        self.placing
+            .as_ref()
+            .map(|p| p.handles.clone())
+            .unwrap_or_default()
+    }
+
     /// The Resonite page picked in the setup list.
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, page: Page) {
         match page {
@@ -127,6 +139,7 @@ fn section_keys(s: StdSection) -> (&'static str, &'static str) {
             "standard-section-armature-hint",
         ),
         StdSection::Avatar => ("standard-section-avatar", "standard-section-avatar-hint"),
+        StdSection::Proposals => ("standard-proposals", "standard-proposals-hint"),
     }
 }
 
@@ -145,6 +158,7 @@ fn context_keys(ctx: Context) -> (&'static str, &'static str) {
         Context::Blendshapes => ("standard-blendshapes", "standard-blendshapes-hint"),
         Context::Voice => ("standard-voice", "standard-voice-hint"),
         Context::Menu => ("standard-menu", "standard-menu-hint"),
+        Context::Proposals => ("standard-proposals", "standard-proposals-hint"),
     }
 }
 
@@ -160,6 +174,13 @@ fn reason_key(r: Reason) -> &'static str {
         Reason::KeyMoved => "standard-reason-key-moved",
         Reason::KeyMissing => "standard-reason-key-missing",
         Reason::MaterialMissing => "standard-reason-material-missing",
+        Reason::SlotMissing => "standard-reason-slot-missing",
+        Reason::BadColor => "standard-reason-bad-color",
+        Reason::NoBoopButton => "standard-reason-no-boop-button",
+        Reason::NoFonts => "standard-reason-no-fonts",
+        Reason::NoUserExpansion => "standard-reason-no-user-expansion",
+        Reason::NoNameList => "standard-reason-no-name-list",
+        Reason::NoSpatial => "standard-reason-no-spatial",
     }
 }
 
@@ -199,7 +220,10 @@ fn target_text(c: &Ctx, key: &Key) -> String {
         | Key::BodyNodeHidden
         | Key::VoiceOverride
         | Key::MenuColor
-        | Key::MenuIcon => String::new(),
+        | Key::MenuIcon
+        | Key::Booper
+        | Key::MenuToggles
+        | Key::Color(_) => String::new(),
     }
 }
 
@@ -345,7 +369,7 @@ fn standards_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, state: &
                         }
                         let show = |ui: &mut egui::Ui, config: &mut AvatarConfig| {
                             ui.add_enabled_ui(group_on, |ui| {
-                                entry_grid(ui, c, config, ctx, &list, &materials);
+                                entry_grid(ui, c, config, ctx, &list, &materials, &found);
                             });
                         };
                         if !long {
@@ -374,10 +398,71 @@ fn standards_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, state: &
         }
     }
     c.gap(ui);
-    proposals_box(ui, c, &mut state.proposals_open);
+    let mut place = proposals_box(ui, c, config, &entries, &found, &mut state.proposals_open);
     // the user's own spaces (task 089), a section of their own
     c.gap(ui);
-    super::custom_spaces::section(ui, c, config, &found);
+    if let Some((space, variable)) = super::custom_spaces::section(ui, c, config, &found) {
+        place = Some(Target::Custom { space, variable });
+    }
+    // a new slot placed in the preview window (task 094)
+    if let Some(t) = place {
+        state.placing = Some(Placing::new(t));
+    }
+    if let Some(placing) = &mut state.placing {
+        let open = match edit_of(config, &placing.target) {
+            Some(edit) => placing.window(ui, c, edit, &found),
+            None => false,
+        };
+        if !open {
+            state.placing = None;
+        }
+    }
+}
+
+/// The new slot a placement window edits; none when it is gone (removed, or no longer a new slot).
+fn edit_of<'a>(config: &'a mut AvatarConfig, t: &Target) -> Option<Edit<'a>> {
+    match t {
+        Target::Standard(id) => match config.resonite.standard.slots.get_mut(id)? {
+            SlotTarget::NewSlot {
+                name,
+                parent,
+                position,
+                rotation,
+            } => Some(Edit {
+                name: if name.trim().is_empty() {
+                    id.clone()
+                } else {
+                    name.clone()
+                },
+                parent,
+                position,
+                rotation,
+            }),
+            SlotTarget::Slot { .. } => None,
+        },
+        Target::Custom { space, variable } => {
+            let v = config
+                .resonite
+                .custom_spaces
+                .get_mut(*space)?
+                .variables
+                .get_mut(*variable)?;
+            let name = v.name.clone();
+            match &mut v.value {
+                CustomValue::NewSlot {
+                    parent,
+                    position,
+                    rotation,
+                } => Some(Edit {
+                    name,
+                    parent,
+                    position,
+                    rotation,
+                }),
+                _ => None,
+            }
+        }
+    }
 }
 
 /// The choice of where a context's variables are added (task 093).
@@ -490,34 +575,89 @@ fn blendshape_picker(ui: &mut egui::Ui, c: &Ctx, s: &mut AvatarStandard, free: &
     });
 }
 
-/// The proposals: shown, never written; closed until opened.
-fn proposals_box(ui: &mut egui::Ui, c: &Ctx, open: &mut bool) {
-    let r = Section::new(c.tr("standard-proposals"))
+/// The proposals, closed until opened: the ones that need only a slot or a colour (`Booper`, `MenuToggles`,
+/// `Color.*`; task 094) with their field under Target, written once set; the others marked "Not supported" with
+/// the reason on hover. Returns a new slot to place in the preview, when its button was clicked.
+fn proposals_box(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    config: &mut AvatarConfig,
+    entries: &[Entry],
+    found: &standard::Found,
+    open: &mut bool,
+) -> Option<Target> {
+    let list: Vec<&Entry> = entries
+        .iter()
+        .filter(|e| e.context == Context::Proposals)
+        .collect();
+    let mut place = None;
+    let title = "standard-proposals";
+    let r = Section::new(c.tr(title))
         .tip(c.tr("standard-proposals-hint"))
-        .collapsible(*open, c.tr("standard-proposals"))
+        .collapsible(*open, c.tr(title))
         .note(
             RichText::new(c.tr_count("standard-variables", standard::PROPOSALS.len()))
                 .color(c.palette.muted),
         )
         .show(ui, |ui| {
-            egui::Grid::new("standard-proposals")
-                .spacing(c.metrics.grid_spacing)
-                .show(ui, |ui| {
-                    c.muted(ui, c.tr("standard-column-variable"));
-                    c.muted(ui, c.tr("standard-column-type"));
-                    c.muted(ui, c.tr("standard-column-proposal"));
-                    ui.end_row();
-                    for p in standard::PROPOSALS {
-                        ui.label(RichText::new(format!("{}/{}", standard::SPACE, p.name)));
-                        ui.label(RichText::new(p.type_name).color(type_color(c, p.type_name)));
-                        ui.label(p.group);
-                        ui.end_row();
-                    }
+            let s = &mut config.resonite.standard;
+            ui.add_enabled_ui(s.enabled, |ui| {
+                let on = Context::Proposals.switch(s);
+                let r = widgets::checkbox(ui, on, c.tr("standard-context-on"));
+                let (now, label) = (
+                    *on,
+                    format!("{}: {}", c.tr("standard-context-on"), c.tr(title)),
+                );
+                r.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, true, now, &label)
                 });
+            });
+            let group_on = s.enabled && s.proposals;
+            ui.add_enabled_ui(group_on, |ui| {
+                placement_picker(ui, c, s, Context::Proposals, title, found);
+            });
+            ui.add_enabled_ui(group_on, |ui| {
+                egui::Grid::new("standard-proposals")
+                    .spacing(c.metrics.grid_spacing)
+                    .show(ui, |ui| {
+                        c.muted(ui, "");
+                        c.muted(ui, c.tr("standard-column-variable"));
+                        c.muted(ui, c.tr("standard-column-type"));
+                        c.muted(ui, c.tr("standard-column-target"));
+                        ui.end_row();
+                        for p in standard::PROPOSALS {
+                            if let Some(e) = list.iter().find(|e| e.id == p.name) {
+                                ui.push_id(("proposal", p.name), |ui| {
+                                    entry_row(ui, c, config, e, &[], found, &mut place);
+                                });
+                            } else {
+                                not_supported(ui, c, p);
+                            }
+                            ui.end_row();
+                        }
+                    });
+            });
         });
     if r.toggled {
         *open = !*open;
     }
+    place
+}
+
+/// A proposal that is never written: a muted `–` read out as "Not supported" (why on hover), its name muted, its
+/// type, and the proposal it belongs to.
+fn not_supported(ui: &mut egui::Ui, c: &Ctx, p: &standard::Proposal) {
+    let reason = p.never.map(|r| c.tr(reason_key(r))).unwrap_or_default();
+    let label = c.tr("standard-status-not-written");
+    let r = ui
+        .add(
+            egui::Label::new(RichText::new("–").color(c.palette.muted)).sense(egui::Sense::hover()),
+        )
+        .on_hover_text(format!("{label}: {reason}"));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &label));
+    c.muted(ui, format!("{}/{}", standard::SPACE, p.name));
+    ui.label(RichText::new(p.type_name).color(type_color(c, p.type_name)));
+    c.muted(ui, p.group);
 }
 
 /// One row per entry: its switch (or a mark for its status), the variable's (fixed) name, its type and what it
@@ -529,7 +669,10 @@ fn entry_grid(
     ctx: Context,
     list: &[&Entry],
     materials: &[String],
+    found: &standard::Found,
 ) {
+    // only the proposals have a new slot to place, and they have a box of their own
+    let mut place = None;
     egui::Grid::new(("standard-grid", ctx))
         .spacing(c.metrics.grid_spacing)
         .show(ui, |ui| {
@@ -539,18 +682,21 @@ fn entry_grid(
             c.muted(ui, c.tr("standard-column-target"));
             ui.end_row();
             for e in list {
-                entry_row(ui, c, config, e, materials);
+                entry_row(ui, c, config, e, materials, found, &mut place);
                 ui.end_row();
             }
         });
 }
 
+/// One entry's cells; `place` gets the entry's new slot when its "Place in preview" is clicked.
 fn entry_row(
     ui: &mut egui::Ui,
     c: &Ctx,
     config: &mut AvatarConfig,
     e: &Entry,
     materials: &[String],
+    found: &standard::Found,
+    place: &mut Option<Target>,
 ) {
     let s = &mut config.resonite.standard;
     // the switch: written unless off / off unless on; a row that can't be switched (needs a value, not supported,
@@ -580,6 +726,13 @@ fn entry_row(
                 c.tr("standard-status-not-written"),
                 c.tr(reason_key(r))
             ),
+        ),
+        (Switch::Value, Status::Off) => mark(
+            ui,
+            "·",
+            c.palette.muted,
+            c.tr("standard-status-off"),
+            c.tr("standard-status-off"),
         ),
         (Switch::Value | Switch::Never, _) => mark(
             ui,
@@ -697,24 +850,136 @@ fn entry_row(
         }
         Key::MenuColor => {
             // the top menu's colour, the same field as in the toggles tree's menu
-            let top = &mut config.menu.top;
-            let invalid = !top.color.trim().is_empty() && top.rgb().is_none();
-            ui.horizontal(|ui| {
-                let l = value_label(ui);
-                widgets::text_field(
+            ui.push_id("menu-color", |ui| {
+                colour::hex_field(
                     ui,
-                    &mut top.color,
-                    &c.tr("color-placeholder-hex"),
-                    120.0,
-                    invalid,
-                )
-                .labelled_by(l);
+                    c,
+                    &mut config.menu.top.color,
+                    &format!("{} value", e.id),
+                );
             });
+        }
+        Key::Color(_) => {
+            let s = &mut config.resonite.standard;
+            let mut v = s.colors.get(&e.id).cloned().unwrap_or_default();
+            let changed = ui
+                .push_id(("color", &e.id), |ui| {
+                    colour::hex_field(ui, c, &mut v, &format!("{} value", e.id))
+                })
+                .inner;
+            if changed {
+                if v.trim().is_empty() {
+                    s.colors.remove(&e.id);
+                } else {
+                    s.colors.insert(e.id.clone(), v);
+                }
+            }
+        }
+        Key::Booper | Key::MenuToggles => {
+            let s = &mut config.resonite.standard;
+            let clicked = ui
+                .push_id(("slot", &e.id), |ui| {
+                    slot_target_field(ui, c, &mut s.slots, &e.id, found)
+                })
+                .inner;
+            if clicked {
+                *place = Some(Target::Standard(e.id.clone()));
+            }
         }
         key => {
             ui.label(target_text(c, key));
         }
     }
+}
+
+/// The choice in a slot field (task 094).
+#[derive(Clone, PartialEq)]
+enum Pick {
+    Unset,
+    New,
+    Slot(SlotRef),
+}
+
+/// A slot variable's field: "Not set", "A new slot" or a slot of the avatar; a new slot has its name, the slot it
+/// is under, its position and rotation and "Place in preview". Returns whether that button was clicked.
+fn slot_target_field(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    slots: &mut std::collections::BTreeMap<String, SlotTarget>,
+    id: &str,
+    found: &standard::Found,
+) -> bool {
+    let mut current = match slots.get(id) {
+        None => Pick::Unset,
+        Some(SlotTarget::NewSlot { .. }) => Pick::New,
+        Some(SlotTarget::Slot { slot }) => Pick::Slot(slot.clone()),
+    };
+    let shown = match &current {
+        Pick::Unset => c.tr("standard-slot-unset"),
+        Pick::New => c.tr("standard-place-new"),
+        Pick::Slot(r) => super::custom_spaces::slot_text(c, r),
+    };
+    let mut entries = vec![
+        MenuEntry::item(Pick::Unset, c.tr("standard-slot-unset")),
+        MenuEntry::item(Pick::New, c.tr("standard-place-new")),
+    ];
+    entries.extend(
+        super::custom_spaces::slot_entries(c, found)
+            .into_iter()
+            .map(|e| match e {
+                MenuEntry::Group(g) => MenuEntry::Group(g),
+                MenuEntry::Item { value, text, .. } => MenuEntry::item(Pick::Slot(value), text),
+            }),
+    );
+    let mut clicked = false;
+    ui.vertical(|ui| {
+        if Dropdown::new("slot-target", shown)
+            .width(220.0)
+            .search_hint(c.tr("config-search"))
+            .show(ui, &mut current, &entries)
+        {
+            match &current {
+                Pick::Unset => {
+                    slots.remove(id);
+                }
+                Pick::New => {
+                    slots.insert(
+                        id.to_owned(),
+                        SlotTarget::NewSlot {
+                            name: String::new(),
+                            parent: SlotRef::Root,
+                            position: [0.0; 3],
+                            rotation: [0.0; 3],
+                        },
+                    );
+                }
+                Pick::Slot(r) => {
+                    slots.insert(id.to_owned(), SlotTarget::Slot { slot: r.clone() });
+                }
+            }
+        }
+        if let Some(SlotTarget::NewSlot {
+            name,
+            parent,
+            position,
+            rotation,
+        }) = slots.get_mut(id)
+        {
+            ui.horizontal(|ui| {
+                let l = ui.label(c.tr("standard-slot-name"));
+                widgets::text_field(ui, name, id, 140.0, false).labelled_by(l.id);
+                c.muted(ui, c.tr("custom-new-slot-under"));
+                let shown = super::custom_spaces::slot_text(c, parent);
+                Dropdown::new("slot-parent", shown)
+                    .width(200.0)
+                    .search_hint(c.tr("config-search"))
+                    .show(ui, parent, &super::custom_spaces::slot_entries(c, found));
+            });
+            slot_preview::position_fields(ui, c, position, rotation);
+            clicked = widgets::button(ui, c.tr("slot-place-open")).clicked();
+        }
+    });
+    clicked
 }
 
 /// What the app found for the avatar setup, avatar protection, eye look and the blink keys.

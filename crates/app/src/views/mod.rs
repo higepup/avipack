@@ -7,6 +7,8 @@
 
 pub(crate) mod build;
 mod config;
+#[cfg(test)]
+pub(crate) use config::Handle;
 mod dialogs;
 mod input_section;
 mod job_question;
