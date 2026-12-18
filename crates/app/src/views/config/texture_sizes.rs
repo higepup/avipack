@@ -12,7 +12,7 @@ use avipack_core::textures::repack::{self, Plan};
 use avipack_core::textures::size::{self, UsedTexture};
 use eframe::egui::{self, RichText};
 
-use super::{Ctx, seg_choice};
+use super::{Ctx, seg_choice, sort};
 use crate::widgets::{self, Dropdown, MenuEntry, Section, SegItem};
 
 /// The sizes offered as joined buttons for all textures.
@@ -222,18 +222,27 @@ impl State {
         egui::Grid::new("texture-sizes")
             .spacing(c.metrics.grid_spacing)
             .show(ui, |ui| {
+                // sorted by a click on a header (task 098); not the size and format columns, which are edited here
+                const TABLE: &str = "texture-sizes";
                 ui.label("");
-                c.label(ui, "config-texture");
-                c.label(ui, "config-texture-used-by");
-                c.label(ui, "config-texture-source-size");
+                sort::header(ui, c, TABLE, 0, "config-texture");
+                sort::header(ui, c, TABLE, 1, "config-texture-used-by");
+                sort::header(ui, c, TABLE, 2, "config-texture-source-size");
                 c.label(ui, "config-texture-max-size");
                 c.label(ui, "config-texture-output-size");
                 c.label(ui, "config-texture-format");
                 if c.unity() {
-                    c.label(ui, "config-texture-memory")
+                    sort::header(ui, c, TABLE, 3, "config-texture-memory")
                         .on_hover_text(c.tr("config-texture-memory-hint"));
                 }
                 ui.end_row();
+                let mut rows = rows.to_vec();
+                sort::apply(sort::get(ui.ctx(), TABLE), &mut rows, |r, col| match col {
+                    0 => sort::Key::Text(r.file_name.clone()),
+                    1 => sort::Key::Text(r.materials.join(", ")),
+                    2 => sort::Key::Num(f64::from(r.source_size.0) * f64::from(r.source_size.1)),
+                    _ => sort::Key::Num(r.vram.map_or(-1.0, |v| v as f64)),
+                });
                 for r in rows {
                     let name = &r.file_name;
                     match r.sources.first() {

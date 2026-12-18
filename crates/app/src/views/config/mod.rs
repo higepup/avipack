@@ -23,6 +23,7 @@ mod quick_toggle;
 mod resonite;
 mod shape_keys;
 mod slot_preview;
+mod sort;
 #[cfg(test)]
 pub(crate) use slot_preview::Handle;
 pub(super) mod texture_menu;
