@@ -285,6 +285,7 @@ pub fn read_image(path: &Path, format: ImageFormat) -> Option<TextureImage> {
         bit_depth: source_depth.unwrap_or(px.bit_depth),
         color_space: color_space(format, role),
         has_content: px.has_content,
+        flat_color: (!px.has_content).then_some(px.first),
         alpha_used: px.alpha_used,
         values_above_one: px.values_above_one,
     })

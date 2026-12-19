@@ -1414,12 +1414,27 @@
           "$ref": "#/$defs/ColorSpace",
           "default": "srgb"
         },
+        "flatColor": {
+          "description": "The colour of a single-colour image (RGBA, 8 bits per channel); none for one with content, or read before\nit was recorded.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
         "format": {
           "description": "File format.",
           "$ref": "#/$defs/ImageFormat"
         },
         "hasContent": {
-          "description": "Not a single colour. Maps without content are not assigned anywhere.",
+          "description": "Not a single colour. A single-colour map is still assigned (as that colour, written as a small image), unless\nit changes nothing for its role ([`TextureImage::usable`]).",
           "type": "boolean"
         },
         "height": {

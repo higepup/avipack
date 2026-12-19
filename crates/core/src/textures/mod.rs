@@ -15,7 +15,7 @@
 pub mod assign;
 pub mod ingest;
 mod names;
-mod pixels;
+pub(crate) mod pixels;
 mod psd;
 pub mod repack;
 pub mod size;

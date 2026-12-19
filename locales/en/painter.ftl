@@ -2,7 +2,7 @@
 # file name; $spp (the full path) and, for channels, $label (the user label, may be empty) are there for the UI.
 
 warn-painter-map-missing = { $file }: the { $map } map of texture set { $set } was not exported, so it is not used.
-warn-painter-map-empty = { $file }: the { $map } map of texture set { $set } is a single colour, so it is not used.
+warn-painter-map-empty = { $file }: the { $map } map of texture set { $set } is a single colour. It is used as that colour (written as a small image), unless it changes nothing (a flat normal map, a black emission or a white occlusion map).
 warn-painter-channel-empty = { $file }: channel { $channel } of texture set { $set } exported as a single colour. If it should have content, check the channel in Substance 3D Painter.
 warn-painter-export-status = { $file }: Substance 3D Painter reported a problem while exporting ({ $status }): { $message }
 warn-painter-uv-tiles = { $file }: texture set { $set } uses UDIM tiles, which { $app } does not support yet, so it is skipped.

@@ -233,6 +233,7 @@ fn image(path: &str) -> TextureImage {
         bit_depth: 8,
         color_space: ColorSpace::Srgb,
         has_content: true,
+        flat_color: None,
         alpha_used: true,
         values_above_one: false,
     }
