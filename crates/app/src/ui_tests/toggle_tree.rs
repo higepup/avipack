@@ -564,7 +564,8 @@ fn several_toggles_are_picked_and_moved_together() {
     snapshot(&mut h, "101-picked-together");
 }
 
-/// Task 100: the list's edge is dragged (or moved with the arrow keys) to make it wider; the width is saved.
+/// Tasks 100, 105: the list's edge is dragged (or moved with the arrow keys) to make it wider; the width is saved
+/// for this project and this page, another page keeps its own, and saved to the settings file.
 #[test]
 fn the_side_list_is_resized() {
     let dir = tempfile::tempdir().unwrap();
@@ -587,14 +588,38 @@ fn the_side_list_is_resized() {
         (after.center().x - before.center().x - 100.0).abs() < 2.0,
         "{before:?} {after:?}"
     );
-    let saved = h.state().state.settings.side_list_width.unwrap();
+    let width = |h: &Harness<'_, AvipackApp>, page: &str| {
+        let st = &h.state().state;
+        let id = st
+            .project
+            .as_ref()
+            .unwrap()
+            .project
+            .id()
+            .as_str()
+            .to_owned();
+        st.settings.list_width(&id, page)
+    };
+    let saved = width(&h, "setup-toggles").unwrap();
     assert!((saved - 340.0).abs() < 2.0, "{saved}");
+    // another page has the usual width; back on Toggles the dragged one
+    assert_eq!(width(&h, "setup-physbones"), None);
+    setup(&mut h, "PhysBones");
+    h.run_steps(2);
+    assert!((list(&h).center().x - before.center().x).abs() < 2.0);
+    setup(&mut h, "Toggles");
+    h.run_steps(2);
+    assert!((list(&h).center().x - after.center().x).abs() < 2.0);
+    // in the settings file
+    let file = std::fs::read_to_string(dir.path().join("config").join("settings.json"))
+        .unwrap_or_default();
+    assert!(file.contains("sideListWidths"), "{file}");
     // the arrow keys while it has the focus
     h.get(by().label("Resize the list").role(Role::Splitter))
         .focus();
     h.run_steps(1);
     keys(&mut h, egui::Modifiers::NONE, egui::Key::ArrowLeft);
-    let saved = h.state().state.settings.side_list_width.unwrap();
+    let saved = width(&h, "setup-toggles").unwrap();
     assert!((saved - 324.0).abs() < 2.0, "{saved}");
 }
 

@@ -112,6 +112,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 102 | [toggles tree: the details in one column, icon first](102-toggle-details-column.md) | ui | 099, 100 |
 | 103 | [toggles: a preview of what the toggle changes](103-toggle-preview.md) | ui | 049, 062, 102 |
 | 104 | [textures: single-colour maps are used as their colour](104-flat-textures.md) | textures | 011, 012, 013, 080 |
+| 105 | [the side list's width per project and page](105-list-width-per-project.md) | ui | 100 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

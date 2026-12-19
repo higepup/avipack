@@ -326,7 +326,12 @@ impl View for ConfigView {
         let read;
         let open_toggle;
         let metrics = theme::metrics(ui.ctx());
-        let list_width = state.settings.side_list_width.unwrap_or(metrics.list_width);
+        // the list's width per project and page (task 105)
+        let project_id = open.project.id().as_str().to_owned();
+        let list_width = state
+            .settings
+            .list_width(&project_id, tab.key())
+            .unwrap_or(metrics.list_width);
         let new_width;
         {
             let c = Ctx {
@@ -375,7 +380,8 @@ impl View for ConfigView {
             }
         }
         if new_width != list_width {
-            state.settings.side_list_width = (new_width != metrics.list_width).then_some(new_width);
+            let width = (new_width != metrics.list_width).then_some(new_width);
+            state.settings.set_list_width(&project_id, tab.key(), width);
             self.width_unsaved = true;
         }
         if self.width_unsaved && !ui.input(|i| i.pointer.any_down()) {
