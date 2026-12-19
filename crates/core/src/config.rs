@@ -1323,17 +1323,112 @@ pub struct PhysBoneSettings {
     pub curves: PbCurves,
 }
 
-/// One point of a [`PbCurve`]: where along the chain (0 the root, 1 the end) and the multiplier there.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+/// One point of a [`PbCurve`]: where along the chain (0 the root, 1 the end), the multiplier there, and its tangents
+/// as Unity's curve editor has them (task 116). The tangent fields are left out of the file while they are the
+/// defaults (straight lines), so a curve from before task 116 reads and writes as it did.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CurveKey {
     pub time: f32,
     pub value: f32,
+    /// The slope coming in (from the left), used while the left side is [`TangentMode::Free`].
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub in_slope: f32,
+    /// The slope going out (to the right), used while the right side is [`TangentMode::Free`] and the key is
+    /// broken (not broken: both sides use `inSlope`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub out_slope: f32,
+    /// The left side's tangent.
+    #[serde(default, skip_serializing_if = "TangentMode::is_linear")]
+    pub left: TangentMode,
+    /// The right side's tangent.
+    #[serde(default, skip_serializing_if = "TangentMode::is_linear")]
+    pub right: TangentMode,
+    /// The two sides have their own tangents (Unity's Broken). Not broken, a smooth mode is shared by both sides
+    /// with one slope.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub broken: bool,
+}
+
+impl CurveKey {
+    /// A key with straight lines to its neighbours (the default).
+    pub fn new(time: f32, value: f32) -> Self {
+        CurveKey {
+            time,
+            value,
+            ..Default::default()
+        }
+    }
+
+    /// A key as Unity's curve editor adds one: Clamped Auto on both sides.
+    pub fn clamped_auto(time: f32, value: f32) -> Self {
+        CurveKey {
+            left: TangentMode::ClampedAuto,
+            right: TangentMode::ClampedAuto,
+            ..Self::new(time, value)
+        }
+    }
+}
+
+/// How one side of a [`CurveKey`] gets its slope (Unity's tangent modes, task 116).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum TangentMode {
+    /// A straight line to the neighbour on this side (an end key: the slope of its other side). The default, so a
+    /// curve from before task 116 stays straight lines.
+    #[default]
+    Linear,
+    /// Smooth, without overshooting its neighbours: flat at a highest or lowest point and at the ends (Unity's
+    /// default for a new key).
+    ClampedAuto,
+    /// Smooth: the slope from the key before to the key after; flat at the ends.
+    Auto,
+    /// The slope stored in the key (`inSlope` / `outSlope`).
+    Free,
+    /// A step: the segment holds the left key's value up to the next key.
+    Constant,
+}
+
+impl TangentMode {
+    fn is_linear(&self) -> bool {
+        *self == TangentMode::Linear
+    }
+
+    /// Clamped Auto, Auto or Free: the modes a key that is not broken shares between its sides.
+    pub fn smooth(self) -> bool {
+        matches!(
+            self,
+            TangentMode::ClampedAuto | TangentMode::Auto | TangentMode::Free
+        )
+    }
+
+    /// Unity's number for the mode (`AnimationUtility.TangentMode`).
+    pub fn unity(self) -> u32 {
+        match self {
+            TangentMode::Free => 0,
+            TangentMode::Auto => 1,
+            TangentMode::Linear => 2,
+            TangentMode::Constant => 3,
+            TangentMode::ClampedAuto => 4,
+        }
+    }
+
+    /// The mode of Unity's number, if it is one.
+    pub fn from_unity(n: u32) -> Option<Self> {
+        Some(match n {
+            0 => TangentMode::Free,
+            1 => TangentMode::Auto,
+            2 => TangentMode::Linear,
+            3 => TangentMode::Constant,
+            4 => TangentMode::ClampedAuto,
+            _ => return None,
+        })
+    }
 }
 
 /// A PhysBone field's curve along the chain (VRChat's AnimationCurve, task 113): the field's value is multiplied by
-/// the curve at each bone's place along the chain. Straight lines between the points. Switched off (`off`), it is
-/// kept but not used.
+/// the curve at each bone's place along the chain. Between two keys a cubic (Hermite) from their tangents, straight
+/// lines with the default tangents (task 116). Switched off (`off`), it is kept but not used.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PbCurve {
@@ -1350,19 +1445,89 @@ impl PbCurve {
         Self::of(&[(0.0, 1.0), (1.0, 1.0)])
     }
 
-    /// A curve through these points.
+    /// A curve through these points, straight lines between them.
     pub fn of(points: &[(f32, f32)]) -> Self {
         PbCurve {
             keys: points
                 .iter()
-                .map(|&(time, value)| CurveKey { time, value })
+                .map(|&(time, value)| CurveKey::new(time, value))
                 .collect(),
             off: false,
         }
     }
 
-    /// The multiplier at `t` (0 the root, 1 the end): straight lines between the points, the end points' values
-    /// beyond them.
+    /// The slope of the segment from key `a` to the next one (0 when they share a time).
+    fn secant(&self, a: usize) -> f32 {
+        let (p, q) = (self.keys[a], self.keys[a + 1]);
+        let dt = q.time - p.time;
+        if dt > 0.0 {
+            (q.value - p.value) / dt
+        } else {
+            0.0
+        }
+    }
+
+    /// The modes key `i`'s sides use: its own when broken; not broken, a smooth mode on either side is used on
+    /// both.
+    pub fn modes(&self, i: usize) -> (TangentMode, TangentMode) {
+        let k = self.keys[i];
+        if k.broken {
+            (k.left, k.right)
+        } else if k.left.smooth() {
+            (k.left, k.left)
+        } else if k.right.smooth() {
+            (k.right, k.right)
+        } else {
+            (k.left, k.right)
+        }
+    }
+
+    /// Key `i`'s slopes (in, out) as its modes give them; a Constant side is infinite (as Unity writes it).
+    pub fn slopes(&self, i: usize) -> (f32, f32) {
+        let n = self.keys.len();
+        let k = self.keys[i];
+        let (left, right) = self.modes(i);
+        let before = (i > 0).then(|| self.secant(i - 1));
+        let after = (i + 1 < n).then(|| self.secant(i));
+        let auto = |clamped: bool| {
+            let (Some(d0), Some(d1)) = (before, after) else {
+                return 0.0; // an end key is flat
+            };
+            if clamped && d0 * d1 <= 0.0 {
+                return 0.0; // a highest or lowest point
+            }
+            let (p, q) = (self.keys[i - 1], self.keys[i + 1]);
+            let dt = q.time - p.time;
+            let m = if dt > 0.0 {
+                (q.value - p.value) / dt
+            } else {
+                0.0
+            };
+            if clamped {
+                // no overshoot: at most 3 times the flatter neighbouring segment (Fritsch–Carlson)
+                let limit = 3.0 * d0.abs().min(d1.abs());
+                m.clamp(-limit, limit)
+            } else {
+                m
+            }
+        };
+        let side = |mode: TangentMode, own: Option<f32>, other: Option<f32>, free: f32| match mode {
+            TangentMode::Linear => own.or(other).unwrap_or(0.0),
+            TangentMode::Constant => f32::INFINITY,
+            TangentMode::Auto => auto(false),
+            TangentMode::ClampedAuto => auto(true),
+            TangentMode::Free => free,
+        };
+        let out_free = if k.broken { k.out_slope } else { k.in_slope };
+        (
+            side(left, before, after, k.in_slope),
+            side(right, after, before, out_free),
+        )
+    }
+
+    /// The multiplier at `t` (0 the root, 1 the end): between two keys a cubic from the left key's out-slope and
+    /// the right key's in-slope (a straight line when both sides are Linear, a step when either is Constant), the
+    /// end points' values beyond them.
     pub fn eval(&self, t: f32) -> f32 {
         let k = &self.keys;
         let (Some(first), Some(last)) = (k.first(), k.last()) else {
@@ -1374,13 +1539,26 @@ impl PbCurve {
         if t >= last.time {
             return last.value;
         }
-        for w in k.windows(2) {
-            let (a, b) = (w[0], w[1]);
-            if t <= b.time {
-                let span = b.time - a.time;
-                let f = if span > 0.0 { (t - a.time) / span } else { 0.0 };
+        for i in 0..k.len() - 1 {
+            let (a, b) = (k[i], k[i + 1]);
+            if t > b.time {
+                continue;
+            }
+            let span = b.time - a.time;
+            let f = if span > 0.0 { (t - a.time) / span } else { 0.0 };
+            let (right, left) = (self.modes(i).1, self.modes(i + 1).0);
+            if right == TangentMode::Linear && left == TangentMode::Linear {
                 return a.value + (b.value - a.value) * f;
             }
+            let (m0, m1) = (self.slopes(i).1, self.slopes(i + 1).0);
+            if !m0.is_finite() || !m1.is_finite() {
+                return if t < b.time { a.value } else { b.value };
+            }
+            let (f2, f3) = (f * f, f * f * f);
+            return a.value * (2.0 * f3 - 3.0 * f2 + 1.0)
+                + m0 * span * (f3 - 2.0 * f2 + f)
+                + b.value * (3.0 * f2 - 2.0 * f3)
+                + m1 * span * (f3 - f2);
         }
         last.value
     }
@@ -2218,5 +2396,102 @@ mod tests {
             c.baked(Platform::Resonite, None).shape_keys[&("Body".into(), "Smile".into())],
             0.5
         );
+    }
+
+    /// Each tangent mode's slopes (task 116): Linear the segments', Auto across the neighbours, Clamped Auto flat
+    /// at an extremum and limited, Free the stored ones (shared while not broken), Constant infinite.
+    #[test]
+    fn curve_slopes_per_tangent_mode() {
+        let mut c = PbCurve::of(&[(0.0, 0.0), (0.5, 1.0), (1.0, 0.5)]);
+        assert_eq!(c.slopes(0), (2.0, 2.0), "an end key takes its one segment");
+        assert_eq!(c.slopes(1), (2.0, -1.0));
+        assert_eq!(c.slopes(2), (-1.0, -1.0));
+        c.keys[1].left = TangentMode::Auto;
+        assert_eq!(c.slopes(1), (0.5, 0.5), "not broken: Auto on both sides");
+        c.keys[1].left = TangentMode::ClampedAuto;
+        assert_eq!(c.slopes(1), (0.0, 0.0), "a highest point is flat");
+        c.keys[0] = CurveKey::clamped_auto(0.0, 0.0);
+        assert_eq!(c.slopes(0), (0.0, 0.0), "an end key is flat");
+        // limited to 3 times the flatter segment
+        let mut steep = PbCurve::of(&[(0.0, 0.0), (0.5, 0.05), (0.6, 1.0)]);
+        steep.keys[1] = CurveKey::clamped_auto(0.5, 0.05);
+        let (m, _) = steep.slopes(1);
+        assert!((m - 0.3).abs() < 1e-5, "{m}");
+        c.keys[1] = CurveKey {
+            left: TangentMode::Free,
+            in_slope: 0.25,
+            out_slope: 9.0,
+            ..CurveKey::new(0.5, 1.0)
+        };
+        assert_eq!(c.slopes(1), (0.25, 0.25), "not broken: one slope");
+        c.keys[1].broken = true;
+        c.keys[1].right = TangentMode::Constant;
+        assert_eq!(c.slopes(1), (0.25, f32::INFINITY));
+        c.keys[1].right = TangentMode::Linear;
+        assert_eq!(c.slopes(1), (0.25, -1.0));
+        // old JSON (time and value only) still reads, and writes the same
+        let old: PbCurve = serde_json::from_str(r#"{"keys":[{"time":0.0,"value":1.0}]}"#).unwrap();
+        assert_eq!(old, PbCurve::of(&[(0.0, 1.0)]));
+        assert_eq!(
+            serde_json::to_string(&old).unwrap(),
+            r#"{"keys":[{"time":0.0,"value":1.0}]}"#
+        );
+    }
+
+    /// Between keys: straight lines (Linear), a cubic from the tangents, a step for Constant; Clamped Auto does not
+    /// overshoot.
+    #[test]
+    fn curve_eval_hermite_constant_and_clamped() {
+        let line = PbCurve::of(&[(0.0, 1.0), (0.5, 0.5), (1.0, 0.25)]);
+        assert_eq!(line.eval(0.75), 0.375);
+        assert_eq!(line.eval(-1.0), 1.0);
+        assert_eq!(line.eval(2.0), 0.25);
+        // flat ends: smoothstep
+        let mut ease = PbCurve::of(&[(0.0, 0.0), (1.0, 1.0)]);
+        ease.keys = vec![
+            CurveKey::clamped_auto(0.0, 0.0),
+            CurveKey::clamped_auto(1.0, 1.0),
+        ];
+        assert_eq!(ease.eval(0.5), 0.5);
+        assert!((ease.eval(0.25) - 0.15625).abs() < 1e-6);
+        // free slopes: 2 at the start, 0 at the end gives 2t - t^2
+        ease.keys[0] = CurveKey {
+            left: TangentMode::Free,
+            right: TangentMode::Free,
+            in_slope: 2.0,
+            out_slope: 2.0,
+            ..CurveKey::new(0.0, 0.0)
+        };
+        assert!((ease.eval(0.5) - 0.75).abs() < 1e-6);
+        // constant: holds the left key's value up to the next key
+        let mut step = PbCurve::of(&[(0.0, 0.2), (0.5, 0.8), (1.0, 0.4)]);
+        step.keys[0].right = TangentMode::Constant;
+        step.keys[0].broken = true;
+        assert_eq!(step.eval(0.499), 0.2);
+        assert_eq!(step.eval(0.5), 0.8);
+        assert!(
+            (step.eval(0.75) - 0.6).abs() < 1e-6,
+            "the next segment is a line"
+        );
+        step.keys[2].left = TangentMode::Constant;
+        step.keys[2].broken = true;
+        assert_eq!(step.eval(0.9), 0.8);
+        // clamped auto stays within each segment's two values
+        let mut c = PbCurve::of(&[(0.0, 0.0), (0.1, 0.9), (0.5, 1.0), (0.6, 0.0), (1.0, 0.1)]);
+        for k in &mut c.keys {
+            k.left = TangentMode::ClampedAuto;
+            k.right = TangentMode::ClampedAuto;
+        }
+        for w in c.keys.windows(2) {
+            let (lo, hi) = (w[0].value.min(w[1].value), w[0].value.max(w[1].value));
+            for s in 0..=50 {
+                let t = w[0].time + (w[1].time - w[0].time) * s as f32 / 50.0;
+                let v = c.eval(t);
+                assert!(
+                    v >= lo - 1e-5 && v <= hi + 1e-5,
+                    "{t}: {v} outside {lo}..{hi}"
+                );
+            }
+        }
     }
 }

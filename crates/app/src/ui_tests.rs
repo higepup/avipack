@@ -3973,7 +3973,7 @@ fn bones_default_system_override_and_presets() {
     assert_eq!(b.radius_modifier, 1.0, "no Radius curve: 1");
     checkbox_nth(&mut h, "Dynamic Bone override", 0);
     // a curve on Pull: flat at first, a preset changes it, off keeps it
-    use avipack_core::config::{PbCurve, PbCurveField};
+    use avipack_core::config::{PbCurve, PbCurveField, TangentMode};
     let pull =
         |h: &Harness<'_, AvipackApp>| chain(h).settings.curves.get(PbCurveField::Pull).cloned();
     checkbox_nth(&mut h, "Pull curve", 0);
@@ -3990,8 +3990,64 @@ fn bones_default_system_override_and_presets() {
     assert!(h.query_by_label("Pull curve along the chain").is_none());
     checkbox_nth(&mut h, "Pull curve", 0);
     assert!(!pull(&h).unwrap().off);
-    click(&mut h, "Remove curve");
-    assert_eq!(pull(&h), None);
+    assert!(
+        h.query_by_label("Remove curve").is_none(),
+        "the ∿ toggle switches a curve off (task 116)"
+    );
+    // Task 116: Unity's key menu. A right-click on empty space adds a key there (the middle, on the ramp)
+    let graph = |h: &mut Harness<'_, AvipackApp>| {
+        h.get(by().label("Pull curve along the chain"))
+            .click_secondary();
+        h.run_steps(2);
+    };
+    graph(&mut h);
+    h.get(by().label("Add key").role(Role::MenuItem))
+        .click_accesskit();
+    h.run_steps(2);
+    let keys = pull(&h).unwrap().keys;
+    assert_eq!(keys.len(), 3);
+    assert_eq!(
+        (keys[1].left, keys[1].right),
+        (TangentMode::ClampedAuto, TangentMode::ClampedAuto),
+        "a new key is Clamped Auto, as in Unity"
+    );
+    assert!((keys[1].time - 0.5).abs() < 0.02 && (keys[1].value - 0.5).abs() < 0.05);
+    // a right-click on the key: its menu; Both tangents > Constant
+    graph(&mut h);
+    assert!(h.query_by_label("Delete key").is_some());
+    assert!(h.query_by_label("Clamped Auto").is_some());
+    snapshot(&mut h, "bones-curve-key-menu");
+    h.get(by().label("Both tangents").role(Role::MenuItem))
+        .click_accesskit();
+    h.run_steps(2);
+    h.get(by().label("Constant").role(Role::MenuItemCheckBox))
+        .click_accesskit();
+    h.run_steps(2);
+    let k = pull(&h).unwrap().keys[1];
+    assert_eq!(
+        (k.left, k.right),
+        (TangentMode::Constant, TangentMode::Constant)
+    );
+    assert_eq!(pull(&h).unwrap().eval(0.75), 0.5, "a step");
+    // Free Smooth, then Delete key
+    graph(&mut h);
+    h.get(by().label("Free Smooth").role(Role::MenuItemCheckBox))
+        .click_accesskit();
+    h.run_steps(2);
+    let k = pull(&h).unwrap().keys[1];
+    assert_eq!(
+        (k.left, k.right, k.broken),
+        (TangentMode::Free, TangentMode::Free, false)
+    );
+    snapshot(&mut h, "bones-curve-handles");
+    graph(&mut h);
+    h.get(by().label("Delete key").role(Role::MenuItem))
+        .click_accesskit();
+    h.run_steps(2);
+    assert_eq!(
+        pull(&h).unwrap().keys,
+        PbCurve::of(&[(0.0, 1.0), (1.0, 0.0)]).keys
+    );
 
     // a changed value: Custom
     checkbox_nth(&mut h, "Posing", 0);

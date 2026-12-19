@@ -924,12 +924,32 @@ still sets its key to `ignored`.
   Immobile, Max angle X / Z, Rotation X / Y / Z, Radius, Stretch motion, Max stretch, Max squish) has a ∿ button
   after its value (`physbones::curve_toggle`, read out as "<field> curve"). On: the field has a curve, flat at first,
   and its editor opens on the next row: a graph from the root (left) to the end (right), 0 to 1 up; drag a point,
-  double-click to add one, right-click to remove one (one stays); presets Flat, Ramp up, Ramp down, Ease; "Remove
-  curve" deletes it. Off: the curve is kept but not used (`PbCurve::off`), on again brings it back. Rotation has
+  double-click to add one; presets Flat, Ramp up, Ramp down, Ease (task 116 added Unity's key menu, below, and
+  dropped "Remove curve": the ∿ switch turns a curve off and keeps it). Off: the curve is kept but not used
+  (`PbCurve::off`), on again brings it back. Rotation has
   one ∿ per axis on a row under its values. A greyed field (Stiffness in Simplified) greys its curve too
 - the Dynamic Bone box (override or the only system) ends in **Per bone**: each bone of the chain below the root,
   its radius modifier (from the PhysBone's Radius curve at the bone's place along the chain until changed) and
   Collide (read out as "<bone> collides"); a changed row is stored (`DynamicBoneSettings::bones`)
+
+### built (task 116): Unity's key and tangent controls in the curve editor
+- asked for 2026-12-19 ("more curve controls, just like Unity's"); `views/config/curve_editor.rs`
+- **pick and drag**: a click on a key picks it (drawn larger, in the accent colour); a click on empty space drops
+  the pick. Drag a key to move it (it stays between its neighbours). The picked key shows a tangent handle (a thin
+  line out to a small square) on each smooth side (Clamped Auto, Auto, Free; Unity shows them for the auto modes
+  too); dragging one makes that side Free: not broken, both sides take the slope, broken only that side
+- **right-click on a key** (it gets picked): Delete key (greyed while it is the only one: "A curve keeps at least one
+  key."), Edit key… (Time and Value fields under the graph for the picked key, until the pick is dropped), then
+  ticked as Unity ticks them: Clamped Auto, Auto, Free Smooth, Flat (Free Smooth at slope 0), Broken; then Left
+  tangent ▸ / Right tangent ▸ / Both tangents ▸, each with Free, Linear, Constant (picking one breaks the key, as in
+  Unity; a smooth side left as it was becomes Free with its slope). The submenus are `list_edit::Menu::submenu`,
+  the ticked rows `Menu::check` (read out as checkable menu items)
+- **right-click on empty space**: Add key there; double-click adds one too. A key added in the editor is Clamped
+  Auto on both sides (Unity's default); keys of older projects stay Linear (straight lines)
+- **presets**: Flat, Ramp up, Ramp down are straight lines; Ease is now a real smooth curve (Free, slope 2 out of
+  the root, 0 into the end: 2t − t²). The help tip under them says what the mouse does
+- not done: weighted tangents (Unity's weight handles), several keys picked at once, zooming the graph; values
+  stay 0 to 1 as before
 
 ### built (task 114): the Bones preview's weight paint by depth
 - **what**: with a chain picked, a **Depth** slider sits on its own row under the preview's switches (0 the root,

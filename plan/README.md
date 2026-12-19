@@ -123,6 +123,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 113 | [PhysBone curves and Resonite's per-bone settings](113-physbone-curves.md) | ui | 110 |
 | 114 | [Bones preview: the weight paint by depth](114-weight-paint-depth.md) | ui | 081, 113 |
 | 115 | [Bones preview: Resonite's chain simulated](115-resonite-swing-preview.md) | ui | 110, 113, 114 |
+| 116 | [PhysBone curves: Unity's key and tangent controls](116-unity-curve-controls.md) | ui | 113 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

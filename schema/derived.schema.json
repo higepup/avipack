@@ -463,9 +463,31 @@
       ]
     },
     "CurveKey": {
-      "description": "One point of a [`PbCurve`]: where along the chain (0 the root, 1 the end) and the multiplier there.",
+      "description": "One point of a [`PbCurve`]: where along the chain (0 the root, 1 the end), the multiplier there, and its tangents\nas Unity's curve editor has them (task 116). The tangent fields are left out of the file while they are the\ndefaults (straight lines), so a curve from before task 116 reads and writes as it did.",
       "type": "object",
       "properties": {
+        "broken": {
+          "description": "The two sides have their own tangents (Unity's Broken). Not broken, a smooth mode is shared by both sides\nwith one slope.",
+          "type": "boolean"
+        },
+        "inSlope": {
+          "description": "The slope coming in (from the left), used while the left side is [`TangentMode::Free`].",
+          "type": "number",
+          "format": "float"
+        },
+        "left": {
+          "description": "The left side's tangent.",
+          "$ref": "#/$defs/TangentMode"
+        },
+        "outSlope": {
+          "description": "The slope going out (to the right), used while the right side is [`TangentMode::Free`] and the key is\nbroken (not broken: both sides use `inSlope`).",
+          "type": "number",
+          "format": "float"
+        },
+        "right": {
+          "description": "The right side's tangent.",
+          "$ref": "#/$defs/TangentMode"
+        },
         "time": {
           "type": "number",
           "format": "float"
@@ -1121,7 +1143,7 @@
       ]
     },
     "PbCurve": {
-      "description": "A PhysBone field's curve along the chain (VRChat's AnimationCurve, task 113): the field's value is multiplied by\nthe curve at each bone's place along the chain. Straight lines between the points. Switched off (`off`), it is\nkept but not used.",
+      "description": "A PhysBone field's curve along the chain (VRChat's AnimationCurve, task 113): the field's value is multiplied by\nthe curve at each bone's place along the chain. Between two keys a cubic (Hermite) from their tangents, straight\nlines with the default tangents (task 116). Switched off (`off`), it is kept but not used.",
       "type": "object",
       "properties": {
         "keys": {
@@ -1978,6 +2000,36 @@
             "type",
             "path"
           ]
+        }
+      ]
+    },
+    "TangentMode": {
+      "description": "How one side of a [`CurveKey`] gets its slope (Unity's tangent modes, task 116).",
+      "oneOf": [
+        {
+          "description": "A straight line to the neighbour on this side (an end key: the slope of its other side). The default, so a\ncurve from before task 116 stays straight lines.",
+          "type": "string",
+          "const": "linear"
+        },
+        {
+          "description": "Smooth, without overshooting its neighbours: flat at a highest or lowest point and at the ends (Unity's\ndefault for a new key).",
+          "type": "string",
+          "const": "clampedAuto"
+        },
+        {
+          "description": "Smooth: the slope from the key before to the key after; flat at the ends.",
+          "type": "string",
+          "const": "auto"
+        },
+        {
+          "description": "The slope stored in the key (`inSlope` / `outSlope`).",
+          "type": "string",
+          "const": "free"
+        },
+        {
+          "description": "A step: the segment holds the left key's value up to the next key.",
+          "type": "string",
+          "const": "constant"
         }
       ]
     },

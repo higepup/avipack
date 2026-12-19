@@ -12,7 +12,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use avipack_core::config::{
-    AvatarConfig, ChainKind, ChainOrigin, ColliderShape, ColliderSphere, CurveKey, DynamicBoneBone,
+    AvatarConfig, ChainKind, ChainOrigin, ColliderShape, ColliderSphere, DynamicBoneBone,
     DynamicBoneSettings, ListOrder, PbCurve, PbCurveField, PbCurves, PbImmobile, PbIntegration,
     PbLimit, PbMultiChild, PhysBoneChain, PhysBoneCollider, PhysBoneSettings,
 };
@@ -20,6 +20,7 @@ use avipack_core::resonite::bones as bones_map;
 use avipack_core::rules;
 use eframe::egui::{self, RichText};
 
+use super::curve_editor::{curve_editor, curve_toggle};
 use super::labels::{self, CHAIN_KINDS};
 use super::list_edit::{self, History};
 use super::material_preview::under_table_size;
@@ -1105,197 +1106,8 @@ fn curve_editor_row(
         return;
     };
     ui.label("");
-    let mut removed = false;
-    ui.add_enabled_ui(enabled, |ui| removed = curve_editor(ui, c, curve, name));
+    ui.add_enabled_ui(enabled, |ui| curve_editor(ui, c, curve, name));
     ui.end_row();
-    if removed {
-        *slot = None;
-    }
-}
-
-/// The ∿ button: on, the field has a curve along the chain. Switching it off keeps the curve (not used); on again
-/// brings it back; the first time it is flat.
-fn curve_toggle(
-    ui: &mut egui::Ui,
-    c: &Ctx,
-    slot: &mut Option<PbCurve>,
-    name: &str,
-) -> egui::Response {
-    let on = slot.as_ref().is_some_and(|cv| !cv.off);
-    let h = c.metrics.row_height;
-    let (rect, r) = ui.allocate_exact_size(egui::vec2(h, h), egui::Sense::click());
-    let label = c.tr_args("config-curve-toggle", &[("field", name.to_owned())]);
-    r.widget_info(|| {
-        egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, ui.is_enabled(), on, &label)
-    });
-    if ui.is_rect_visible(rect) {
-        let p = ui.painter();
-        let colour = if !ui.is_enabled() {
-            c.palette.disabled
-        } else if on {
-            p.rect_filled(rect.shrink(1.0), 0.0, c.palette.accent);
-            c.palette.on_accent
-        } else if r.hovered() {
-            c.palette.accent
-        } else {
-            c.palette.text
-        };
-        // one wave across the box
-        let inner = rect.shrink(4.0);
-        let pts: Vec<egui::Pos2> = (0..=16)
-            .map(|i| {
-                let f = i as f32 / 16.0;
-                egui::pos2(
-                    inner.left() + f * inner.width(),
-                    inner.center().y - (f * std::f32::consts::TAU).sin() * inner.height() * 0.35,
-                )
-            })
-            .collect();
-        p.add(egui::Shape::line(pts, egui::Stroke::new(1.4, colour)));
-    }
-    let r = r.on_hover_text(c.tr("config-curve-toggle-hint"));
-    if r.clicked() {
-        match slot {
-            Some(cv) if on => cv.off = true,
-            Some(cv) => cv.off = false,
-            None => *slot = Some(PbCurve::flat()),
-        }
-    }
-    r
-}
-
-/// The curve presets: Flat, Ramp up, Ramp down, Ease.
-const CURVE_PRESETS: [(&str, &[(f32, f32)]); 4] = [
-    ("config-curve-flat", &[(0.0, 1.0), (1.0, 1.0)]),
-    ("config-curve-ramp-up", &[(0.0, 0.0), (1.0, 1.0)]),
-    ("config-curve-ramp-down", &[(0.0, 1.0), (1.0, 0.0)]),
-    (
-        "config-curve-ease",
-        &[(0.0, 0.0), (0.25, 0.55), (0.5, 0.8), (1.0, 1.0)],
-    ),
-];
-
-/// A curve along the chain (0 the root, left; 1 the end, right; 0 to 1 up): drag a point, double-click to add one,
-/// right-click one to remove it (one stays); presets and "Remove curve" beside it. Returns true when the curve is to
-/// be removed.
-fn curve_editor(ui: &mut egui::Ui, c: &Ctx, curve: &mut PbCurve, name: &str) -> bool {
-    let mut removed = false;
-    ui.vertical(|ui| {
-        let (rect, r) =
-            ui.allocate_exact_size(egui::vec2(220.0, 70.0), egui::Sense::click_and_drag());
-        let label = c.tr_args("config-curve-editor", &[("field", name.to_owned())]);
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, &label));
-        let inner = rect.shrink2(egui::vec2(8.0, 7.0));
-        let to_screen = |t: f32, v: f32| {
-            egui::pos2(
-                inner.left() + t * inner.width(),
-                inner.bottom() - v * inner.height(),
-            )
-        };
-        let from_screen = |p: egui::Pos2| {
-            (
-                ((p.x - inner.left()) / inner.width()).clamp(0.0, 1.0),
-                ((inner.bottom() - p.y) / inner.height()).clamp(0.0, 1.0),
-            )
-        };
-        let nearest = |keys: &[CurveKey], p: egui::Pos2| {
-            keys.iter()
-                .enumerate()
-                .map(|(i, k)| (i, to_screen(k.time, k.value).distance(p)))
-                .filter(|(_, d)| *d < 9.0)
-                .min_by(|a, b| a.1.total_cmp(&b.1))
-                .map(|(i, _)| i)
-        };
-        let drag_id = r.id.with("point");
-        if ui.is_enabled() {
-            let at = r.interact_pointer_pos();
-            if r.drag_started()
-                && let Some(p) = at
-                && let Some(i) = nearest(&curve.keys, p)
-            {
-                ui.ctx().data_mut(|d| d.insert_temp(drag_id, i));
-            }
-            if r.dragged()
-                && let (Some(p), Some(i)) = (at, ui.ctx().data(|d| d.get_temp::<usize>(drag_id)))
-                && i < curve.keys.len()
-            {
-                let (t, v) = from_screen(p);
-                // a point stays between its neighbours
-                let lo = if i > 0 { curve.keys[i - 1].time } else { 0.0 };
-                let hi = curve.keys.get(i + 1).map_or(1.0, |k| k.time);
-                curve.keys[i] = CurveKey {
-                    time: t.clamp(lo, hi),
-                    value: v,
-                };
-            }
-            if r.drag_stopped() {
-                ui.ctx().data_mut(|d| d.remove::<usize>(drag_id));
-            }
-            if r.double_clicked()
-                && let Some(p) = at
-                && nearest(&curve.keys, p).is_none()
-            {
-                let (time, value) = from_screen(p);
-                let at = curve.keys.partition_point(|k| k.time < time);
-                curve.keys.insert(at, CurveKey { time, value });
-            }
-            if r.secondary_clicked()
-                && curve.keys.len() > 1
-                && let Some(p) = at
-                && let Some(i) = nearest(&curve.keys, p)
-            {
-                curve.keys.remove(i);
-            }
-        }
-        if ui.is_rect_visible(rect) {
-            let p = ui.painter();
-            p.rect_filled(rect, 0.0, c.palette.field);
-            p.rect_stroke(
-                rect,
-                0.0,
-                egui::Stroke::new(1.0, c.palette.line),
-                egui::StrokeKind::Inside,
-            );
-            let axis = egui::Stroke::new(1.0, c.palette.line);
-            p.line_segment([to_screen(0.0, 0.0), to_screen(1.0, 0.0)], axis);
-            p.line_segment([to_screen(0.0, 0.0), to_screen(0.0, 1.0)], axis);
-            let colour = if ui.is_enabled() {
-                c.palette.accent
-            } else {
-                c.palette.disabled
-            };
-            let line: Vec<egui::Pos2> = (0..=48)
-                .map(|i| {
-                    let t = i as f32 / 48.0;
-                    to_screen(t, curve.eval(t).clamp(0.0, 1.0))
-                })
-                .collect();
-            p.add(egui::Shape::line(line, egui::Stroke::new(1.5, colour)));
-            for k in &curve.keys {
-                let at = to_screen(k.time, k.value.clamp(0.0, 1.0));
-                p.rect_filled(
-                    egui::Rect::from_center_size(at, egui::vec2(6.0, 6.0)),
-                    0.0,
-                    c.palette.text,
-                );
-            }
-        }
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            for (key, points) in CURVE_PRESETS {
-                if widgets::button(ui, c.tr(key)).clicked() {
-                    *curve = PbCurve::of(points);
-                }
-            }
-        });
-        ui.horizontal(|ui| {
-            if widgets::link(ui, true, c.tr("config-curve-remove")).clicked() {
-                removed = true;
-            }
-            widgets::tip(ui, c.tr("config-curve-help"));
-        });
-    });
-    removed
 }
 
 /// VRChat's PhysBone, as the component has it (task 110; curves left out), in its inspector's order so a value is

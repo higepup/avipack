@@ -207,11 +207,18 @@ in the upload's preprocessing (019), so the writer leaves it out.
 `immobile` + `immobileType`, `radius`, `maxStretch`, `maxSquish`, `stretchMotion`, limits, `grabMovement`), each with
 an `...Curve` (`AnimationCurve`: `serializedVersion: 2`, `m_Curve` keys with `serializedVersion: 3`, `time`,
 `value`, slopes, `tangentMode`, `weightedMode`, weights; `m_PreInfinity: 2`, `m_PostInfinity: 2`,
-`m_RotationOrder: 4`; no curve is `m_Curve: []`). The app's curves are straight lines between their points
-(task 113): each key gets `tangentMode: 0`, `weightedMode: 0`, both weights `0.33333334`, its `inSlope` the slope of
-the segment before it and its `outSlope` of the segment after it; the first key's `inSlope` is its `outSlope`, the
-last key's `outSlope` its `inSlope`, a single key has 0. A curve switched off, or none, is written empty. The
-reader takes each key's `time` and `value` and ignores the slopes; an empty `m_Curve` is no curve. `allowCollision`, `allowGrabbing`, `allowPosing`: 0 false,
+`m_RotationOrder: 4`; no curve is `m_Curve: []`). Each key is written with its tangents (task 116): `inSlope` /
+`outSlope` as its modes give them (`PbCurve::slopes`: Linear the neighbouring segment's slope, an end key its one
+segment's, a single key 0; Free the stored slope; Auto across the two neighbours; Clamped Auto the same but 0 at a
+highest or lowest point and at the ends, and at most 3 times the flatter neighbouring segment so it does not
+overshoot; Constant `Infinity`, as Unity writes a step), `tangentMode` = broken (bit 0) | left mode << 1 | right
+mode << 5 with Unity's numbers Free 0, Auto 1, Linear 2, Constant 3, Clamped Auto 4 (Clamped Auto both sides: 136,
+Unity's default; a key with a Linear or Constant side, or two different sides, is written broken as Unity's editor
+does: Linear both sides 69), `weightedMode: 0`, both weights `0.33333334` (weighted tangents are not supported). A
+curve switched off, or none, is written empty. The reader takes `time`, `value`, the slopes and `tangentMode`
+back (an infinite slope is Constant, an unknown mode Free with the slopes; a key with `tangentMode: 0` whose slope
+is its segment's, as files from before task 116 have them, is Linear on that side); an empty `m_Curve` is no
+curve. `allowCollision`, `allowGrabbing`, `allowPosing`: 0 false,
 1 true, 2 other (then `collisionFilter` / `grabFilter` / `poseFilter`: `allowSelf`, `allowOthers`,
 `contentTypes: -1`). `colliders`: list of collider component references.
 

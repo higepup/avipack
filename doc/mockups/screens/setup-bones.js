@@ -129,7 +129,7 @@ const curve = (pts) => {
     <path d="${d}" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
     ${P.map(([x, y]) => `<rect x="${x - 3}" y="${y - 3}" width="6" height="6" fill="#fff"/>`).join("")}
     <text x="10" y="${h - 1}" fill="#777" font-size="9">root</text><text x="${w - 26}" y="${h - 1}" fill="#777" font-size="9">end</text></svg>
-    <span style="display:flex;flex-direction:column;gap:4px">${seg([["Flat", false], ["Ramp up", false], ["Ramp down", true], ["Ease", false]])}<span class="muted">double-click: add point · right-click: remove</span><span class="x">Remove curve</span></span></span>`;
+    <span style="display:flex;flex-direction:column;gap:4px">${seg([["Flat", false], ["Ramp up", false], ["Ramp down", true], ["Ease", false]])}<span class="muted">click: pick a key · double-click: add one · right-click: the key's menu</span></span></span>`;
 };
 const pbCurves = `<div class="cols2">
     <div class="grid">
