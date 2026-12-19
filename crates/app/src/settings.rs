@@ -25,9 +25,11 @@ pub struct Settings {
     pub last_folder: Option<PathBuf>,
     /// Project opened again on start.
     pub last_project: Option<ProjectId>,
-    /// Width of the list on the left of the Variants, Toggles and PhysBones pages, once the user dragged its edge
-    /// (task 100); `None` = the theme's width.
-    pub side_list_width: Option<f32>,
+    /// Width of the list on the left of the Meshes & variants, Toggles and PhysBones pages once the user dragged its
+    /// edge (tasks 100, 105): per project id, per page (its `SetupTab::key`); a page not listed has the theme's width.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub side_list_widths:
+        std::collections::BTreeMap<String, std::collections::BTreeMap<String, f32>>,
     /// Output folder per project id, once the user picked one (else `Documents/<app>/<avatar>`).
     pub output_dirs: std::collections::BTreeMap<String, PathBuf>,
     /// Fields written by other parts of the app (or a newer version) are kept as they are.
@@ -47,7 +49,7 @@ impl Default for Settings {
             last_folder: None,
             last_project: None,
             output_dirs: Default::default(),
-            side_list_width: None,
+            side_list_widths: Default::default(),
             other: serde_json::Map::new(),
         }
     }
@@ -61,8 +63,38 @@ impl Settings {
             .read_settings()
             .ok()
             .flatten()
-            .and_then(|v| serde_json::from_value(v).ok())
+            .and_then(|v| serde_json::from_value::<Self>(v).ok())
+            .map(|mut s| {
+                // the one width for every project before task 105
+                s.other.remove("sideListWidth");
+                s
+            })
             .unwrap_or_default()
+    }
+
+    /// The dragged width of the list of page `page` in project `project` (task 105).
+    pub fn list_width(&self, project: &str, page: &str) -> Option<f32> {
+        self.side_list_widths.get(project)?.get(page).copied()
+    }
+
+    /// Sets it; `None` puts the theme's width back (the entry goes).
+    pub fn set_list_width(&mut self, project: &str, page: &str, width: Option<f32>) {
+        match width {
+            Some(w) => {
+                self.side_list_widths
+                    .entry(project.to_owned())
+                    .or_default()
+                    .insert(page.to_owned(), w);
+            }
+            None => {
+                if let Some(pages) = self.side_list_widths.get_mut(project) {
+                    pages.remove(page);
+                    if pages.is_empty() {
+                        self.side_list_widths.remove(project);
+                    }
+                }
+            }
+        }
     }
 
     pub fn save(&self, storage: &Storage) -> avipack_core::storage::Result<()> {

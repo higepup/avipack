@@ -984,8 +984,9 @@ still sets its key to `ignored`.
 - the list on the left of Meshes & variants, Toggles and PhysBones (`config::split`) has a handle on its right edge:
   dragged (resize cursor, an accent line while hovered or dragged) it makes the list wider or narrower, between
   180 points and 720 (at most 70% of the page); Left / Right move it by 16 while the handle has the focus; a
-  double-click puts the usual width back. One width for the three pages, saved in the settings
-  (`sideListWidth`) once the button is let go
+  double-click puts the usual width back. Saved in the settings once the button is let go, per project and per
+  page (task 105, `sideListWidths`: project id -> page key -> width), so each project's Toggles list keeps its own
+  width; a page never dragged has the usual width
 
 ### built (task 101): several toggles picked and moved together
 - in the toggles tree Ctrl+click (Cmd on macOS) adds an entry to the ones picked together or takes it away;
