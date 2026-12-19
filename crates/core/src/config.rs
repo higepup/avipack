@@ -1424,6 +1424,10 @@ pub enum SlotRef {
     Bone { bone: String },
 }
 
+/// The new slot under the root a context's standard variables go on when the project names no other place
+/// ([`AvatarStandard::placement`]).
+pub const DEFAULT_PLACEMENT_SLOT: &str = "Variables";
+
 /// Where a context's standard variables are added ([`AvatarStandard::placement`]; task 093).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
@@ -1433,6 +1437,8 @@ pub enum SlotRef {
     deny_unknown_fields
 )]
 pub enum Placement {
+    /// Each on the part it points at (a bone's on the bone).
+    Own,
     /// On a slot of the avatar.
     Slot { slot: SlotRef },
     /// On a new slot under the root with this name; contexts that name the same slot share it.
@@ -1511,7 +1517,7 @@ pub struct AvatarStandard {
     #[schemars(skip)]
     pub names: BTreeMap<String, String>,
     /// Context (`user`, `bones`, `bodyNodes`, ... as the switches above are named) -> the slot its variables are
-    /// added to; a context not listed puts each variable on the part it points at.
+    /// added to; a context not listed puts them on a new slot [`DEFAULT_PLACEMENT_SLOT`] under the root.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub placement: BTreeMap<String, Placement>,
     /// `Base`: the avatar base's name; empty = not written.

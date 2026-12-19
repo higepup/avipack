@@ -7,8 +7,9 @@
 use std::collections::BTreeSet;
 
 use avipack_core::config::{
-    AvatarConfig, AvatarStandard, CustomValue, Eyelid, FirstPerson, Placement, ResoniteConfig,
-    ResoniteShader, ShapeKeyConfig, ShapeKeyPurpose, SlotRef, SlotTarget, Viseme,
+    AvatarConfig, AvatarStandard, CustomValue, DEFAULT_PLACEMENT_SLOT, Eyelid, FirstPerson,
+    Placement, ResoniteConfig, ResoniteShader, ShapeKeyConfig, ShapeKeyPurpose, SlotRef,
+    SlotTarget, Viseme,
 };
 use avipack_core::resonite::avatar::{self, Missing};
 use avipack_core::resonite::standard::{
@@ -485,19 +486,21 @@ fn placement_picker(
     title: &str,
     found: &standard::Found,
 ) {
-    let mut current = match ctx.placement(s) {
-        None => Place::Own,
-        Some(Placement::NewSlot { .. }) => Place::New,
-        Some(Placement::Slot { slot }) => Place::Slot(slot.clone()),
+    let placement = ctx.placement(s);
+    let mut current = match &placement {
+        Placement::Own => Place::Own,
+        Placement::NewSlot { .. } => Place::New,
+        Placement::Slot { slot } => Place::Slot(slot.clone()),
     };
     let shown = match &current {
         Place::Own => c.tr("standard-place-own"),
         Place::New => c.tr("standard-place-new"),
         Place::Slot(r) => super::custom_spaces::slot_text(c, r),
     };
+    // a new slot first: it is the default
     let mut entries = vec![
-        MenuEntry::item(Place::Own, c.tr("standard-place-own")),
         MenuEntry::item(Place::New, c.tr("standard-place-new")),
+        MenuEntry::item(Place::Own, c.tr("standard-place-own")),
     ];
     entries.extend(
         super::custom_spaces::slot_entries(c, found)
@@ -518,15 +521,11 @@ fn placement_picker(
         if changed {
             match &current {
                 Place::Own => {
-                    s.placement.remove(ctx.id());
+                    s.placement.insert(ctx.id().to_owned(), Placement::Own);
                 }
+                // the default: left out of the project file
                 Place::New => {
-                    s.placement.insert(
-                        ctx.id().to_owned(),
-                        Placement::NewSlot {
-                            name: c.tr("standard-place-new-name"),
-                        },
-                    );
+                    s.placement.remove(ctx.id());
                 }
                 Place::Slot(r) => {
                     s.placement
@@ -534,18 +533,23 @@ fn placement_picker(
                 }
             }
         }
-        if let Some(Placement::NewSlot { name }) = s.placement.get_mut(ctx.id()) {
+        if let Placement::NewSlot { name } = ctx.placement(s) {
+            let mut name = name;
+            let empty = name.trim().is_empty();
             let r = ui
                 .push_id(("place-name", ctx), |ui| {
-                    widgets::text_field(
-                        ui,
-                        name,
-                        &c.tr("standard-place-new-name"),
-                        160.0,
-                        name.trim().is_empty(),
-                    )
+                    widgets::text_field(ui, &mut name, DEFAULT_PLACEMENT_SLOT, 160.0, empty)
                 })
                 .inner;
+            if r.changed() {
+                // the default name is the default: left out of the project file
+                if name == DEFAULT_PLACEMENT_SLOT {
+                    s.placement.remove(ctx.id());
+                } else {
+                    s.placement
+                        .insert(ctx.id().to_owned(), Placement::NewSlot { name });
+                }
+            }
             r.labelled_by(l.id);
         }
         widgets::tip(ui, c.tr("standard-place-hint"));

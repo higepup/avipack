@@ -980,11 +980,21 @@ fn every_reference_resolves() {
     assert!(missing.is_empty(), "{missing:?}");
 }
 
+/// Every context's standard variables on the parts they point at, as before a new slot was the default: the tests
+/// that look for a variable on its part.
+fn each_on_its_part(s: &mut avipack_core::config::AvatarStandard) {
+    for ctx in avipack_core::resonite::standard::Context::ALL {
+        s.placement
+            .insert(ctx.id().to_owned(), avipack_core::config::Placement::Own);
+    }
+}
+
 /// [`config`] with the avatar standard on and every variable switched on or given a value (task 088).
 fn config_with_every_variable() -> AvatarConfig {
     let mut config = config();
     let s = &mut config.resonite.standard;
     *s = Default::default();
+    each_on_its_part(s);
     s.on.extend(
         [
             "User",

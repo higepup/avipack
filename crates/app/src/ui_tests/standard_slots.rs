@@ -73,7 +73,7 @@ fn standard_variables_are_set_up_in_the_target_column() {
 
     // MenuToggles on a slot of the avatar, Booper on a new slot
     pick_nth(&mut h, "Not set", 1, "Systems slot");
-    pick_nth(&mut h, "Not set", 0, "A new slot");
+    pick_nth(&mut h, "Not set", 0, "New slot");
     let s = saved_config(&h).resonite.standard;
     assert_eq!(
         s.slots["MenuToggles"],

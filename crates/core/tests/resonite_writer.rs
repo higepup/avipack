@@ -356,6 +356,8 @@ fn round_trip_matches_the_source_mesh() {
             "Test Avatar/Model/Body",
             "Test Avatar/Model/Hat",
             "Test Avatar/Model/Body Light",
+            // the avatar standard's variables, on a new slot by default
+            "Test Avatar/Variables",
             "Test Avatar/Systems",
         ]
     );
@@ -1040,6 +1042,15 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
     (config, derived, repack)
 }
 
+/// Every context's standard variables on the parts they point at, as before a new slot was the default: the tests
+/// that look for a variable on its part.
+fn each_on_its_part(s: &mut avipack_core::config::AvatarStandard) {
+    for ctx in avipack_core::resonite::standard::Context::ALL {
+        s.placement
+            .insert(ctx.id().to_owned(), avipack_core::config::Placement::Own);
+    }
+}
+
 fn write_full(dir: &std::path::Path) -> (BTreeMap<String, resonite::Package>, Vec<String>) {
     write_full_with(dir, |_| {})
 }
@@ -1050,6 +1061,7 @@ fn write_full_with(
     change: impl FnOnce(&mut AvatarConfig),
 ) -> (BTreeMap<String, resonite::Package>, Vec<String>) {
     let (mut config, derived, repack) = full_sample(dir);
+    each_on_its_part(&mut config.resonite.standard);
     change(&mut config);
     let glb_path = dir.join("avatar.glb");
     std::fs::write(&glb_path, sample_glb()).unwrap();
@@ -2139,6 +2151,41 @@ fn single_variables_can_be_switched_off_and_keep_their_names() {
     // Body's Cloth slot has no variable to follow
     let body = tree.slot("Test Avatar/Model/Body");
     assert!(components_of(&body, &tree.types, "DynamicReferenceVariableDriver<").is_empty());
+}
+
+/// A box with no place set puts its variables on a new slot `Variables` under the root, one for every box; the
+/// variables still point at their parts.
+#[test]
+fn the_standard_variables_go_on_a_new_slot_by_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full_with(dir.path(), |c| c.resonite.standard.placement.clear());
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let paths = tree.paths();
+    assert_eq!(
+        paths
+            .iter()
+            .filter(|p| p.as_str() == "Test Avatar/Variables")
+            .count(),
+        1,
+        "{paths:?}"
+    );
+    let slot_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.Slot>";
+    let names = |slot: &Bson| -> Vec<String> {
+        components_of(slot, &tree.types, slot_var)
+            .iter()
+            .map(|(_, c)| c.at("VariableName").data().str().to_owned())
+            .collect()
+    };
+    let on_vars = names(&tree.slot("Test Avatar/Variables"));
+    assert!(
+        on_vars.contains(&"Avatar/Bone.Hips".to_owned()),
+        "{on_vars:?}"
+    );
+    let on_hips = names(&tree.slot("Test Avatar/Model/Armature/Hips"));
+    assert!(
+        !on_hips.contains(&"Avatar/Bone.Hips".to_owned()),
+        "{on_hips:?}"
+    );
 }
 
 /// Task 093: a box's variables go on the slot picked for it: two boxes naming the same new slot share one slot

@@ -1129,6 +1129,11 @@ still sets its key to `ignored`.
   `Variables` at first; made under the root, boxes naming the same slot share it) or any slot of the avatar (the
   custom spaces' slot list: root, Systems, the context menu, proxies, meshes, bones). Read out as "Add to:
   <context>". The variables still point at their parts; the material drivers stay on the meshes
+- (task 108, decided 2026-12-19) **New slot** is the default and first in the list (`Variables`, left out of the
+  project file while unchanged); **Each on its part** is written as `{"type":"own"}`. Renamed: "A new slot" ->
+  "New slot", "The avatar's root" -> "Avatar root" (also in the custom spaces' slot list). The Target column says
+  what a variable points at in a few words ("Blendshape (shared)", "Head proxy - viseme analyser", "Lip sync -
+  strength", "Wearer (when worn)")
 - the last column is "Target"
 - no Status column (the user): the first column says it. A switched row has its checkbox (hover: Written / Off); a
   row that needs a value has a warning `!` (hover: fill in its field under Target); a row that can't be written has
