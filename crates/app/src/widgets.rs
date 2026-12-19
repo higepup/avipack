@@ -19,8 +19,8 @@
 
 mod tree;
 pub use tree::{
-    DropMark, ICON_WIDTH, Icon, TreeRowState, command_row, icon_link, paint_drop, paint_icon,
-    tree_row,
+    Detail, DropMark, ICON_WIDTH, Icon, TreeRowState, command_row, icon_link, paint_drop,
+    paint_icon, tree_row,
 };
 
 use std::ops::RangeInclusive;

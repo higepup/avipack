@@ -25,6 +25,9 @@ pub struct Settings {
     pub last_folder: Option<PathBuf>,
     /// Project opened again on start.
     pub last_project: Option<ProjectId>,
+    /// Width of the list on the left of the Variants, Toggles and PhysBones pages, once the user dragged its edge
+    /// (task 100); `None` = the theme's width.
+    pub side_list_width: Option<f32>,
     /// Output folder per project id, once the user picked one (else `Documents/<app>/<avatar>`).
     pub output_dirs: std::collections::BTreeMap<String, PathBuf>,
     /// Fields written by other parts of the app (or a newer version) are kept as they are.
@@ -44,6 +47,7 @@ impl Default for Settings {
             last_folder: None,
             last_project: None,
             output_dirs: Default::default(),
+            side_list_width: None,
             other: serde_json::Map::new(),
         }
     }

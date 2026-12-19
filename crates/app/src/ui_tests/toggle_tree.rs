@@ -453,7 +453,6 @@ fn a_cycler_is_added_edited_and_deleted() {
     assert_eq!(c.toggles.last().unwrap().label, "Cycler");
     assert_eq!(names(&h), ["Off", "Option 1", "Option 2"]);
     assert_eq!(c.toggles.last().unwrap().start_option, 0);
-    assert!(texts(&h).iter().any(|(_, t)| t == "3 options"));
     click(&mut h, "Add option");
     assert_eq!(names(&h), ["Off", "Option 1", "Option 2", "Option"]);
     // an action on the second option: a shape key, at 1
@@ -489,4 +488,112 @@ fn a_cycler_is_added_edited_and_deleted() {
     keys(&mut h, egui::Modifiers::NONE, egui::Key::Delete);
     click(&mut h, "Delete toggle");
     assert_eq!(saved_config(&h).toggles.len(), before);
+}
+
+/// Whether the tree row `label` is one of the entries picked together (task 101).
+fn row_selected(h: &Harness<'_, AvipackApp>, label: &str) -> bool {
+    h.get(by().label(label).role(Role::Button))
+        .accesskit_node()
+        .is_selected()
+        .unwrap_or(false)
+}
+
+/// Task 101: Ctrl+click picks several entries, Shift+click a range; dragging one of them moves them all, in the
+/// tree's order, as one undo step; a plain click picks one again.
+#[test]
+fn several_toggles_are_picked_and_moved_together() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    for _ in 0..4 {
+        tree_row(&mut h, "Example");
+        click(&mut h, "Add toggle");
+    }
+    tree_row(&mut h, "Example");
+    click(&mut h, "New submenu");
+    let row = |h: &Harness<'_, AvipackApp>, label: &str| rect_of(h, label, Role::Button);
+    let click_with = |h: &mut Harness<'_, AvipackApp>, label: &str, m: egui::Modifiers| {
+        h.get(by().label(label).role(Role::Button))
+            .click_modifiers(m);
+        h.run_steps(2);
+    };
+
+    // Toggle, then Ctrl+click Toggle 3: both picked
+    tree_row(&mut h, "Toggle");
+    click_with(&mut h, "Toggle 3", CMD);
+    assert!(row_selected(&h, "Toggle") && row_selected(&h, "Toggle 3"));
+    assert!(!row_selected(&h, "Toggle 2"));
+    assert!(h.query_by_label_contains("2 picked").is_some());
+    // dragging Toggle 3 into Submenu takes Toggle with it, Toggle first
+    let r = row(&h, "Submenu");
+    let from = row(&h, "Toggle 3").center();
+    let to = r.center() + egui::vec2(0.0, r.height() * 0.3);
+    drag_row(&mut h, from, to);
+    assert_eq!(
+        toggles(&h),
+        pairs(&[
+            ("Toggle 2", ""),
+            ("Toggle 4", ""),
+            ("Toggle", "Submenu"),
+            ("Toggle 3", "Submenu"),
+        ])
+    );
+    // one undo step
+    keys(&mut h, CMD, egui::Key::Z);
+    assert_eq!(
+        toggles(&h),
+        pairs(&[
+            ("Toggle", ""),
+            ("Toggle 2", ""),
+            ("Toggle 3", ""),
+            ("Toggle 4", ""),
+        ])
+    );
+
+    // a plain click picks one again; Shift+click picks the rows from it
+    tree_row(&mut h, "Toggle 2");
+    assert!(!row_selected(&h, "Toggle 3"));
+    click_with(&mut h, "Toggle 4", egui::Modifiers::SHIFT);
+    for t in ["Toggle 2", "Toggle 3", "Toggle 4"] {
+        assert!(row_selected(&h, t), "{t}");
+    }
+    assert!(!row_selected(&h, "Toggle"));
+    // Ctrl+click takes one away again
+    click_with(&mut h, "Toggle 3", CMD);
+    assert!(!row_selected(&h, "Toggle 3"));
+    assert!(row_selected(&h, "Toggle 2") && row_selected(&h, "Toggle 4"));
+    snapshot(&mut h, "101-picked-together");
+}
+
+/// Task 100: the list's edge is dragged (or moved with the arrow keys) to make it wider; the width is saved.
+#[test]
+fn the_side_list_is_resized() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    let list = |h: &Harness<'_, AvipackApp>| rect_of(h, "Resize the list", Role::Splitter);
+    let before = list(&h);
+    let from = before.center();
+    h.hover_at(from);
+    h.run_steps(1);
+    h.drag_at(from);
+    h.run_steps(1);
+    for dx in [20.0, 60.0, 100.0] {
+        h.hover_at(from + egui::vec2(dx, 0.0));
+        h.run_steps(1);
+    }
+    h.drop_at(from + egui::vec2(100.0, 0.0));
+    h.run_steps(2);
+    let after = list(&h);
+    assert!(
+        (after.center().x - before.center().x - 100.0).abs() < 2.0,
+        "{before:?} {after:?}"
+    );
+    let saved = h.state().state.settings.side_list_width.unwrap();
+    assert!((saved - 340.0).abs() < 2.0, "{saved}");
+    // the arrow keys while it has the focus
+    h.get(by().label("Resize the list").role(Role::Splitter))
+        .focus();
+    h.run_steps(1);
+    keys(&mut h, egui::Modifiers::NONE, egui::Key::ArrowLeft);
+    let saved = h.state().state.settings.side_list_width.unwrap();
+    assert!((saved - 324.0).abs() < 2.0, "{saved}");
 }

@@ -951,6 +951,49 @@ still sets its key to `ignored`.
 - the page change goes through `Ctx::open_toggle`, which the config view reads after drawing, as "Read files again"
   does through `read_clicked`
 
+### built (tasks 097, 099): what a toggle changes, in grey after its name
+- a toggles tree row reads `toggle icon · name · details`: the toggle's icon (switch, ring for a cycler, slider),
+  its label, then on the right in grey what it changes, each as `name type-icon`: the mesh it shows or hides with
+  the mesh icon (wire cube), the shape key it moves with the shape key diamond, the material it puts in a slot with
+  the material icon (a ball with a shine, `Icon::Material`). One per action, the same one once; a cycler's from its
+  options' actions; a slider shows its key. An action not set up yet adds nothing. No "n actions" count any more
+- what doesn't fit is left out with `+n` after the last one shown (a lone one too long is cut with `…`); the whole
+  list on hover. Screen readers get them as the row's description: `Hair (mesh), Smile (shape key)`
+  (`toggles::details`, `widgets::Detail`)
+
+### built (task 100): the side list is resizable
+- the list on the left of Meshes & variants, Toggles and PhysBones (`config::split`) has a handle on its right edge:
+  dragged (resize cursor, an accent line while hovered or dragged) it makes the list wider or narrower, between
+  180 points and 720 (at most 70% of the page); Left / Right move it by 16 while the handle has the focus; a
+  double-click puts the usual width back. One width for the three pages, saved in the settings
+  (`sideListWidth`) once the button is let go
+
+### built (task 101): several toggles picked and moved together
+- in the toggles tree Ctrl+click (Cmd on macOS) adds an entry to the ones picked together or takes it away;
+  Shift+click picks the entries from the picked one to the clicked one, in the order the tree shows them. Picked
+  together they have a light background (the last one clicked is the picked one, in inverse video, its settings
+  on the right); under the tree "n picked · drag one to move them all". A plain click picks one again, as do
+  Escape and picking a submenu
+- dragging one of them moves them all: in the tree's order, the first where it is dropped, each next one after
+  the one before (into a submenu: all of them there). They can't be dropped onto one of themselves. One undo step.
+  The drag shows `Name +n` by the pointer
+- submenus aren't picked together; the other commands (copy, delete, ...) still act on the picked one only. Adding
+  or deleting entries, undo and redo end the selection
+
+### built (task 096): a mesh's toggle icon
+- **where**: in the meshes table of Meshes & variants (the Base and a variant), after a mesh's name (and its "from"
+  note), when toggles show or hide the mesh: a toggle with a mesh action on it, or a cycler with an option that
+  sets it (`quick_toggle::toggles_of_mesh`). Toggles the Toggles page hides (every mesh they act on is Off, task
+  072) don't count. A mesh no toggle acts on has no icon
+- **the icon** (`widgets::icon_link`): the switch icon (the cycler icon for a cycler), muted, the accent colour on
+  hover or focus, reachable with Tab and Enter. The hover names the toggle: "Edit the toggle Outfit on the Toggles
+  page"; with several it names them all
+- **a click**: opens the Toggles page with that toggle picked, the submenus it is in opened, scrolled into view
+  (`toggles::State::reveal`). With several toggles, the click opens a menu of them first (as a right-click menu
+  looks, `list_edit::click_menu`); picking one goes there
+- the page change goes through `Ctx::open_toggle`, which the config view reads after drawing, as "Read files again"
+  does through `read_clicked`
+
 ### built (task 097): what a toggle changes, as icons in the toggles tree
 - a toggle's row (a cycler's too, and a shape key slider's) keeps its icon on the left (switch, ring, slider) and
   gets muted icons at its right end, after the note, for what it changes: a wire cube for meshes shown or hidden,

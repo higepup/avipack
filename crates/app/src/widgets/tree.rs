@@ -353,36 +353,44 @@ pub struct TreeRowState {
     pub current: bool,
     /// The row being dragged: muted.
     pub dragged: bool,
+    /// One of several rows picked together (task 101): a light background.
+    pub selected: bool,
 }
 
-/// Width a kind icon of a [`tree_row`] takes at its right end.
-const KIND_WIDTH: f32 = 16.0;
+/// One detail of a [`tree_row`] (task 099): a name in grey with the icon of its type after it, e.g. the mesh a
+/// toggle shows and the mesh icon. `kind` names the type for screen readers ("mesh").
+#[derive(Clone, Debug, PartialEq)]
+pub struct Detail {
+    pub name: String,
+    pub icon: Icon,
+    pub kind: String,
+}
 
-/// A row of a tree: icon, the text with the count `(n)` after it, a muted note on the right (elided, full on
-/// hover), then at the right end the `kinds` icons (what a toggle changes, task 097: muted, in a column of their
-/// own). Senses clicks and drags. Reported as a button labelled `text` (its value is `(n)`, its description the
-/// note and the kinds' names).
+/// Width a detail's icon takes, with the space before it.
+const DETAIL_ICON: f32 = 19.0;
+/// Space between two details.
+const DETAIL_GAP: f32 = 8.0;
+
+/// A row of a tree: icon, the text with the count `(n)` after it, then on the right a muted note or the `details`
+/// (`name icon`, ..., in grey; those that don't fit are left out with a `+n` after the last one shown, a name cut
+/// with `…`; all of them on hover). Senses clicks and drags. Reported as a button labelled `text` (its value is
+/// `(n)`, its description the note or the details with their types).
 pub fn tree_row(
     ui: &mut Ui,
     icon: Icon,
     text: &str,
     count: Option<usize>,
     note: &str,
-    kinds: &[(Icon, String)],
+    details: &[Detail],
     state: TreeRowState,
 ) -> Response {
     let p = theme::palette(ui);
     let width = ui.available_width();
     let shown = tree_row_text(text, count);
-    let kinds_w = if kinds.is_empty() {
-        0.0
-    } else {
-        KIND_WIDTH * kinds.len() as f32 + 4.0
-    };
     let layout = list_row_layout(
         ui.ctx(),
         ui.style(),
-        width - ICON_WIDTH - kinds_w,
+        width - ICON_WIDTH,
         &shown,
         note,
         false,
@@ -391,12 +399,12 @@ pub fn tree_row(
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click_and_drag());
     response.widget_info(|| WidgetInfo::selected(Role::Button, true, state.current, text));
     let count_text = count.map(|n| format!("({n})"));
-    let kind_names = kinds
+    let detail_text = details
         .iter()
-        .map(|(_, n)| n.as_str())
+        .map(|d| format!("{} ({})", d.name, d.kind))
         .collect::<Vec<_>>()
         .join(", ");
-    let description = [note, kind_names.as_str()]
+    let description = [note, detail_text.as_str()]
         .into_iter()
         .filter(|t| !t.is_empty())
         .collect::<Vec<_>>()
@@ -408,38 +416,119 @@ pub fn tree_row(
         if let Some(c) = &count_text {
             b.set_value(c.clone());
         }
+        if state.selected {
+            b.set_selected(true);
+        }
     });
+    let mut details_cut = false;
     if ui.is_rect_visible(rect) {
+        if state.selected && !state.current {
+            ui.painter().rect_filled(rect, 0.0, p.field);
+        }
         paint_row(ui, &p, rect, &layout, icon, state, response.hovered());
-        let muted = if state.current {
-            p.on_accent.gamma_multiply(0.75)
-        } else {
-            p.muted
-        };
-        let bg = if state.current { p.accent } else { p.bg };
-        let y = rect.top()
-            + layout.main_pos.y
-            + layout.main.rows.first().map_or(0.0, |r| r.rect().height()) / 2.0;
-        for (i, (kind, _)) in kinds.iter().enumerate() {
-            let x = rect.right() - 4.0 - KIND_WIDTH * (kinds.len() - i) as f32 + KIND_WIDTH / 2.0;
-            paint_icon(ui.painter(), pos2(x, y), *kind, muted, bg);
+        if !details.is_empty() {
+            details_cut = paint_details(ui, &p, rect, &layout, details, state);
         }
         if response.has_focus() {
             ui.painter()
                 .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
         }
     }
-    let hover_kinds = ui
-        .ctx()
-        .pointer_hover_pos()
-        .is_some_and(|pos| pos.x > rect.right() - kinds_w && rect.contains(pos));
-    if layout.note_cut {
-        response.on_hover_text(format!("{shown} · {description}"))
-    } else if hover_kinds && !kind_names.is_empty() {
-        response.on_hover_text(kind_names)
+    if layout.note_cut || details_cut {
+        let all = details
+            .iter()
+            .map(|d| d.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let more = if details.is_empty() { note } else { &all };
+        response.on_hover_text(format!("{shown} · {more}"))
     } else {
         response
     }
+}
+
+/// Draws a row's details right-aligned after its text: as many as fit, `+n` for the rest. Returns whether some were
+/// left out or cut.
+fn paint_details(
+    ui: &Ui,
+    p: &Palette,
+    rect: Rect,
+    layout: &super::ListRowLayout,
+    details: &[Detail],
+    state: TreeRowState,
+) -> bool {
+    let (muted, bg) = if state.current {
+        (p.on_accent.gamma_multiply(0.75), p.accent)
+    } else if state.selected {
+        (p.muted, p.field)
+    } else {
+        (p.muted, p.bg)
+    };
+    let small = egui::TextStyle::Small.resolve(ui.style());
+    let galley = |t: String, max: f32| {
+        let mut job = egui::text::LayoutJob::simple(t, small.clone(), Color32::PLACEHOLDER, max);
+        job.wrap.max_rows = 1;
+        job.wrap.break_anywhere = true;
+        job.wrap.overflow_character = Some('…');
+        ui.painter().layout_job(job)
+    };
+    let single = layout.main.rows.len() <= 1;
+    let left = rect.left() + ICON_WIDTH + layout.main_pos.x + layout.main.size().x + super::ROW_GAP;
+    let right = rect.right() - super::ROW_PAD_RIGHT;
+    let room = if single { right - left } else { 0.0 };
+    let widths: Vec<f32> = details
+        .iter()
+        .map(|d| galley(d.name.clone(), f32::INFINITY).size().x + DETAIL_ICON)
+        .collect();
+    // how many fit, with room for "+n" when not all do
+    let mut shown = details.len();
+    let total =
+        |n: usize| widths[..n].iter().sum::<f32>() + DETAIL_GAP * n.saturating_sub(1) as f32;
+    let plus_w = |n: usize| {
+        if n == details.len() {
+            0.0
+        } else {
+            DETAIL_GAP
+                + galley(format!("+{}", details.len() - n), f32::INFINITY)
+                    .size()
+                    .x
+        }
+    };
+    while shown > 1 && total(shown) + plus_w(shown) > room {
+        shown -= 1;
+    }
+    let y = rect.top()
+        + layout.main_pos.y
+        + layout.main.rows.first().map_or(0.0, |r| r.rect().height()) / 2.0;
+    // the first one alone may still be too wide: its name is cut
+    let first_max = (room - plus_w(shown) - DETAIL_ICON).max(0.0);
+    if room <= DETAIL_ICON + 12.0 {
+        return true;
+    }
+    let mut x = right;
+    let mut cut = shown < details.len();
+    if shown < details.len() {
+        let g = galley(format!("+{}", details.len() - shown), f32::INFINITY);
+        x -= g.size().x;
+        ui.painter().galley(pos2(x, y - g.size().y / 2.0), g, muted);
+        x -= DETAIL_GAP;
+    }
+    for (i, d) in details[..shown].iter().enumerate().rev() {
+        let icon_at = pos2(x - DETAIL_ICON / 2.0 + 1.0, y);
+        paint_icon(ui.painter(), icon_at, d.icon, muted, bg);
+        x -= DETAIL_ICON;
+        let max = if i == 0 && shown == 1 {
+            first_max
+        } else {
+            f32::INFINITY
+        };
+        let g = galley(d.name.clone(), max);
+        cut |= g.elided;
+        x -= g.size().x;
+        ui.painter().galley(pos2(x, y - g.size().y / 2.0), g, muted);
+        x -= DETAIL_GAP;
+    }
+    cut
 }
 
 fn paint_row(

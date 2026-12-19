@@ -106,6 +106,9 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 096 | [meshes: a toggle icon that opens the mesh's toggle](096-mesh-toggle-icon.md) | ui | 057, 095 |
 | 097 | [toggles tree: icons for what a toggle changes](097-toggle-kind-icons.md) | ui | 068, 078 |
 | 098 | [tables: sort by a click on a column's header](098-sortable-tables.md) | ui | 025, 080 |
+| 099 | [toggles tree: what a toggle changes as grey details](099-toggle-row-details.md) | ui | 097 |
+| 100 | [the side list is resizable](100-resizable-side-list.md) | ui | 025, 037 |
+| 101 | [toggles tree: pick several entries, move them together](101-toggles-multi-select.md) | ui | 069 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
