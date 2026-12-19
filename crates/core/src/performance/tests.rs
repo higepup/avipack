@@ -273,6 +273,7 @@ fn texture_memory_counts_each_file_of_the_kept_materials_once() {
         bit_depth: 8,
         color_space: ColorSpace::Srgb,
         has_content: true,
+        flat_color: None,
         alpha_used: alpha,
         values_above_one: false,
     };
@@ -526,6 +527,7 @@ fn quest_texture_memory_is_the_android_import() {
         bit_depth: 8,
         color_space: ColorSpace::Srgb,
         has_content: true,
+        flat_color: None,
         alpha_used: false,
         values_above_one: false,
     };

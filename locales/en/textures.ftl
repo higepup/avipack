@@ -19,7 +19,7 @@ warn-texture-duplicate-role = { $file } is a second { $role ->
         [shadowRampMask] shadow ramp mask
        *[other] mask
     } map in texture set { $set }; only the first one is used.
-warn-texture-empty = { $file } is a single colour, so it is not assigned anywhere.
+warn-texture-empty = { $file } is a single colour. It is still assigned and used as that colour (written as a small image), unless it changes nothing: a flat normal map, a black emission map or a white occlusion map is left out.
 warn-texture-values-clipped = { $file } has values above 1; they are clipped to 1 in the output.
 
 # Texture repacking warnings (avipack_core::textures::repack::codes). $material is the material, $file a source

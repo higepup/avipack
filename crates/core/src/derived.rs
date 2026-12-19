@@ -467,14 +467,43 @@ pub struct TextureImage {
     /// Colour space.
     #[serde(default)]
     pub color_space: ColorSpace,
-    /// Not a single colour. Maps without content are not assigned anywhere.
+    /// Not a single colour. A single-colour map is still assigned (as that colour, written as a small image), unless
+    /// it changes nothing for its role ([`TextureImage::usable`]).
     pub has_content: bool,
+    /// The colour of a single-colour image (RGBA, 8 bits per channel); none for one with content, or read before
+    /// it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flat_color: Option<[u8; 4]>,
     /// Has an alpha channel with values below 1 (-> cutout material for a base colour map).
     #[serde(default)]
     pub alpha_used: bool,
     /// EXR/HDR values above 1 that will be clipped (mostly emission).
     #[serde(default)]
     pub values_above_one: bool,
+}
+
+impl TextureImage {
+    /// Whether the map is used for `role` (none: not known yet): any map with content, and a single-colour one
+    /// unless that colour changes nothing for the role: a flat normal map (128, 128, 255), a black emission map, a
+    /// white occlusion map. A single colour read before its colour was recorded counts as used.
+    pub fn usable(&self, role: Option<TextureRole>) -> bool {
+        if self.has_content {
+            return true;
+        }
+        let Some([r, g, b, _]) = self.flat_color else {
+            return true;
+        };
+        let near = |v: u8, to: u8| v.abs_diff(to) <= 3;
+        let neutral = match role {
+            Some(TextureRole::Normal | TextureRole::NormalDirectX) => {
+                near(r, 128) && near(g, 128) && b >= 250
+            }
+            Some(TextureRole::Emission) => r <= 1 && g <= 1 && b <= 1,
+            Some(TextureRole::Occlusion) => r >= 254 && g >= 254 && b >= 254,
+            _ => false,
+        };
+        !neutral
+    }
 }
 
 /// Where a texture set came from.

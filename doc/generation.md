@@ -282,7 +282,7 @@ Code: `avipack_core::generate` (`outputs`, `run`); the UI runs it as a job (`cra
         - role from the file-name suffix: the last 1-3 words (split at `_ - . space`), joined and lowercased, looked up in a table (`_BaseColor`, `_Base_Color`, `_Albedo`, `_D`, `_N`, `_Normal_DX`, `_MetallicSmoothness`, `_AO`, ...); trailing numbers and sizes (`1001`, `2k`) are skipped
         - files with a role are grouped into a texture set by the rest of the name, case-insensitively (the folder name when the file name is only a suffix, `Eyes/Normal.png`); a second map of a role already in the set, and files with no known role, stay loose files with a warning. Loose files are not sets: the Textures editor offers each one as "Single files" in a material's source dropdown and texture menus, and picking one adds it as a single map (doc/ui.md, built (task 042))
         - colour space: EXR always linear; base colour, emission and unknown files sRGB; everything else linear
-        - single-colour maps (alpha included) get an info warning and are not assigned; EXR values above 1 get a warning
+        - single-colour maps (alpha included) get an info warning (`warn-texture-empty`) and their colour is recorded (`TextureImage::flat_color`). They are still assigned and used as that colour (task 104), unless the colour changes nothing for the map's role (`TextureImage::usable`): a flat normal map (128, 128, 255), a black emission map and a white occlusion map are left out. Decided 2026-12-19: a single colour is a real value (a plain near-black suit's base colour, a full-on or full-off mask, Painter's constant metallic or smoothness); dropping it lost it on the avatar. Files read before the colour was recorded count as used until read again; EXR values above 1 get a warning
         - in folders, hidden files, `Thumbs.db`, `desktop.ini` and Unity `.meta` files are skipped silently; any other non-image file gets an info warning (a warning when given directly)
 - height maps are left out of the whole pipeline for now (decided 2026-12-12: the detail is nearly always in the
   normal map already, and a Painter export has a height map for every set, so it turned Poiyomi's parallax on for
@@ -342,7 +342,9 @@ Code: `avipack_core::textures::repack` (`plan`, `run`; pixel rules in `repack/pi
   channels are never converted. EXR values are clamped to 0-1; ingest already warns (`warn-texture-values-clipped`)
 - bit depth: the deepest source of the file, at most 16 (EXR / float -> 16), at least 8; 8-bit sources stay 8-bit
   and come out bit-exact. Constant channels (Poiyomi's B / A, a default smoothness) don't count
-- size: the largest source of the file, scaled down to the file's max size (task 080, doc/config.md, textures: the
+- size: the largest source of the file, scaled down to the file's max size; a file made only of single-colour maps
+  is written at 4 x 4 (`size::FLAT_SIZE`, task 104: the colour, at almost no memory; the size table shows the source
+  size read and 4 x 4 written) (task 080, doc/config.md, textures: the
   longer side at most that, aspect kept, never enlarged; `textures::size::fit`) for every target; a smaller source
   packed with it is scaled up to that size (bilinear, info `warn-repack-resized`, only when a source is really
   enlarged). Unity also imports the file at its max size (017)

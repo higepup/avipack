@@ -20,6 +20,11 @@ pub const SIZES: [u32; 10] = [32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 163
 const MIN_SIZE: u32 = SIZES[0];
 const MAX_SIZE: u32 = SIZES[SIZES.len() - 1];
 
+/// The size a texture made only of single-colour maps is written at, whatever its max size: a 4 x 4 image of that
+/// colour carries it (the shader reads the colour), at almost no memory (a 4 x 4 block is what GPU compression
+/// works on).
+pub const FLAT_SIZE: u32 = 4;
+
 /// A max size from the config as used: clamped to 32-16384 and rounded down to a power of two (Unity offers only
 /// those).
 pub fn round(size: u32) -> u32 {
@@ -112,7 +117,8 @@ pub fn used(derived: &DerivedData, config: &AvatarConfig, plan: &Plan) -> Vec<Us
         .filter_map(|f| {
             let (materials, mut platforms) = users.get(f.file_name.as_str()).cloned()?;
             platforms.sort_by_key(|p| *p != Platform::Unity);
-            let source_size = crate::performance::file_size(f, &images);
+            let source_size = crate::performance::source_size(f, &images);
+            let scaled_from = crate::performance::file_size(f, &images);
             let max = max_size(output, &f.file_name);
             let fmt = format(output, &f.file_name);
             Some(UsedTexture {
@@ -129,7 +135,7 @@ pub fn used(derived: &DerivedData, config: &AvatarConfig, plan: &Plan) -> Vec<Us
                 own_size: output.max_size_per_texture.contains_key(&f.file_name),
                 format: fmt,
                 own_format: output.format_per_texture.contains_key(&f.file_name),
-                output_size: fit(source_size.0, source_size.1, max),
+                output_size: fit(scaled_from.0, scaled_from.1, max),
             })
         })
         .collect()

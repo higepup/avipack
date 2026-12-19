@@ -615,3 +615,33 @@ fn warning_keys_are_translated() {
         );
     }
 }
+
+/// A texture made only of single-colour maps is still assigned and written, as a 4 x 4 image of its colour; a map
+/// with content next to it keeps its size.
+#[test]
+fn single_colour_maps_are_written_small() {
+    let dir = tempfile::tempdir().unwrap();
+    let flat = DynamicImage::ImageRgb8(ImageBuffer::from_pixel(256, 256, Rgb([5, 5, 5])));
+    let detailed = DynamicImage::ImageRgb8(ImageBuffer::from_fn(128, 128, |x, y| {
+        Rgb([(x % 256) as u8, (y % 256) as u8, 7])
+    }));
+    let files = vec![("Body_BaseColor.png", flat), ("Body_Normal.png", detailed)];
+    let d = setup(dir.path(), &files, &[("Body", false)]);
+    let c = config(true, true, ResoniteShader::PbsMetallic);
+    let r = repack(dir.path(), &d, &c);
+    for platform in [Platform::Unity, Platform::Resonite] {
+        let (f, img) = slot(&r, "Body", platform, Slot::BaseColor);
+        assert_eq!((f.width, f.height), (4, 4));
+        assert_eq!(img.to_rgb8().get_pixel(1, 1).0, [5, 5, 5]);
+        let (f, _) = slot(&r, "Body", platform, Slot::Normal);
+        assert_eq!((f.width, f.height), (128, 128));
+    }
+    // the sizes table says so: read at 256, written at 4
+    let used = crate::textures::size::used(&d, &c, &plan(&d, &c));
+    let base = used
+        .iter()
+        .find(|u| u.file_name == "Body_BaseColor.png")
+        .unwrap();
+    assert_eq!(base.source_size, (256, 256));
+    assert_eq!(base.output_size, (4, 4));
+}

@@ -516,17 +516,33 @@ fn quest_texture_memory(
         .sum()
 }
 
-/// The largest source's size of a file.
+/// The largest source's size of a file as read (a single-colour one too).
+pub(crate) fn source_size(file: &FileJob, images: &BTreeMap<&str, &TextureImage>) -> (u32, u32) {
+    let sources = file
+        .sources
+        .values()
+        .filter_map(|p| images.get(p.as_str()).copied());
+    sources.fold((0, 0), |(w, h), i| (w.max(i.width), h.max(i.height)))
+}
+
+/// What a file's size is scaled from: its largest source's, or [`crate::textures::size::FLAT_SIZE`] when every
+/// source is a single colour.
 pub(crate) fn file_size(file: &FileJob, images: &BTreeMap<&str, &TextureImage>) -> (u32, u32) {
     let sources: Vec<&TextureImage> = file
         .sources
         .values()
         .filter_map(|p| images.get(p.as_str()).copied())
         .collect();
-    (
+    let (w, h) = (
         sources.iter().map(|i| i.width).max().unwrap_or(0),
         sources.iter().map(|i| i.height).max().unwrap_or(0),
-    )
+    );
+    // only single colours: written small (`size::FLAT_SIZE`)
+    if !sources.is_empty() && sources.iter().all(|i| !i.has_content) {
+        let flat = crate::textures::size::FLAT_SIZE;
+        return (w.min(flat), h.min(flat));
+    }
+    (w, h)
 }
 
 /// Bytes of an ASTC texture (`block` x `block` pixels per 16 bytes) with every mip level, after Unity's

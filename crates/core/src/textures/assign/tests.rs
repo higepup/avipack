@@ -17,6 +17,7 @@ fn image(path: &str) -> TextureImage {
         bit_depth: 8,
         color_space: Default::default(),
         has_content: true,
+        flat_color: None,
         alpha_used: false,
         values_above_one: false,
     }
@@ -319,13 +320,31 @@ fn no_texture_inputs_is_only_info() {
     assert_eq!(r.warnings[0].severity, Severity::Info);
 }
 
+/// A single-colour map is assigned (it is used as that colour), unless it changes nothing for its role: a flat
+/// normal map is left out.
 #[test]
-fn empty_maps_are_not_assigned() {
+fn single_colour_maps_are_assigned_unless_neutral() {
+    let flat = |set: &mut TextureSet, i: usize, color: [u8; 4]| {
+        set.maps[i].image.has_content = false;
+        set.maps[i].image.flat_color = Some(color);
+    };
+    // a flat normal map: left out
     let mut set = file_set("Body");
-    set.maps[1].image.has_content = false;
+    assert_eq!(set.maps[1].role, Some(Normal));
+    flat(&mut set, 1, [128, 128, 255, 255]);
     let d = derived(vec![mesh("A", &["Body"])], vec![set]);
     let r = assign(&d, &TextureConfig::default());
     assert_eq!(of(&r, "Body").maps.keys().collect::<Vec<_>>(), [&BaseColor]);
+    // a near-black base colour and a bent normal: both kept
+    let mut set = file_set("Body");
+    flat(&mut set, 0, [5, 5, 5, 255]);
+    flat(&mut set, 1, [200, 128, 255, 255]);
+    let d = derived(vec![mesh("A", &["Body"])], vec![set]);
+    let r = assign(&d, &TextureConfig::default());
+    assert_eq!(
+        of(&r, "Body").maps.keys().collect::<Vec<_>>(),
+        [&BaseColor, &Normal]
+    );
 }
 
 fn with_unity(mut d: DerivedData, avatar: UnityAvatar) -> DerivedData {

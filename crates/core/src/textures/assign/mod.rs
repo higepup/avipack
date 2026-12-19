@@ -149,7 +149,8 @@ pub fn resolve_channel_roles(sets: &mut [TextureSet]) -> Vec<Warning> {
     for set in sets.iter_mut() {
         for i in 0..set.maps.len() {
             let map = &set.maps[i];
-            if map.role.is_some() || map.channel.is_empty() || !map.image.has_content {
+            // a single-colour channel gets a role too (it is used as that colour), but no warning when it has none
+            if map.role.is_some() || map.channel.is_empty() {
                 continue;
             }
             let channel = set.channels.iter().find(|c| c.name == map.channel);
@@ -180,6 +181,7 @@ pub fn resolve_channel_roles(sets: &mut [TextureSet]) -> Vec<Warning> {
                     ));
                 }
                 Some(role) => set.maps[i].role = Some(role),
+                None if !set.maps[i].image.has_content => {}
                 None => warnings.push(texture_warning(
                     Severity::Warning,
                     codes::CHANNEL_UNKNOWN,
@@ -195,7 +197,7 @@ pub fn resolve_channel_roles(sets: &mut [TextureSet]) -> Vec<Warning> {
 fn set_has_role(set: &TextureSet, role: TextureRole) -> bool {
     set.maps
         .iter()
-        .any(|m| m.role == Some(role) && m.image.has_content)
+        .any(|m| m.role == Some(role) && m.image.usable(m.role))
 }
 
 /// A channel role from a label or file stem (`Outline Mask`, `ShadowRamp`), if it names one in
@@ -517,7 +519,8 @@ fn file_stem(path: &str) -> String {
 struct Image<'a> {
     set: Option<usize>,
     path: &'a str,
-    has_content: bool,
+    /// Used for its role ([`TextureImage::usable`]).
+    usable: bool,
 }
 
 /// Matches every material of the model to textures. See the module documentation for the order.
@@ -532,13 +535,13 @@ pub fn assign(derived: &DerivedData, config: &TextureConfig) -> Assignment {
             s.maps.iter().map(move |m| Image {
                 set: Some(i),
                 path: &m.image.path,
-                has_content: m.image.has_content,
+                usable: m.image.usable(m.role),
             })
         })
         .chain(files.iter().map(|f| Image {
             set: None,
             path: &f.image.path,
-            has_content: f.image.has_content,
+            usable: f.image.usable(f.role),
         }))
         .collect();
 
@@ -565,7 +568,7 @@ pub fn assign(derived: &DerivedData, config: &TextureConfig) -> Assignment {
         let aliases = aliases(derived, material, unity.map(|u| u.name.as_str()));
         for (f, name) in files.iter().zip(&file_names) {
             let Some(role) = f.role else { continue };
-            if !f.image.has_content || a.maps.contains_key(&role) {
+            if !f.image.usable(Some(role)) || a.maps.contains_key(&role) {
                 continue;
             }
             let (score, how) = alias_score(&aliases, name);
@@ -659,7 +662,7 @@ pub fn assign(derived: &DerivedData, config: &TextureConfig) -> Assignment {
     }
 
     // materials without textures
-    let any_textures = images.iter().any(|i| i.has_content);
+    let any_textures = images.iter().any(|i| i.usable);
     for a in &mut auto {
         if a.maps.is_empty() && a.matched_by != MatchSource::User {
             a.texture_set = None;
@@ -767,7 +770,7 @@ fn best_material_for(derived: &DerivedData, materials: &[String], name: &str, sc
 fn set_maps(set: &TextureSet) -> BTreeMap<TextureRole, String> {
     let mut maps = BTreeMap::new();
     for m in &set.maps {
-        if let (Some(role), true) = (m.role, m.image.has_content) {
+        if let (Some(role), true) = (m.role, m.image.usable(m.role)) {
             maps.entry(role).or_insert_with(|| m.image.path.clone());
         }
     }
@@ -790,7 +793,7 @@ fn from_unity(
         let stem = file_stem(path);
         let Some(img) = images
             .iter()
-            .find(|i| i.has_content && file_stem(i.path) == stem)
+            .find(|i| i.usable && file_stem(i.path) == stem)
         else {
             continue;
         };
@@ -930,10 +933,10 @@ fn by_words(
         }
     }
     for f in &derived.texture_files {
-        if !f.image.has_content {
+        let role = f.role.unwrap_or(TextureRole::BaseColor);
+        if !f.image.usable(Some(role)) {
             continue;
         }
-        let role = f.role.unwrap_or(TextureRole::BaseColor);
         let maps = BTreeMap::from([(role, f.image.path.clone())]);
         if free(&maps) {
             let label = display_name(&f.image.path);
@@ -1014,7 +1017,8 @@ fn unused_warnings(
         })
         .collect();
     for set in &derived.texture_sets {
-        let content: Vec<&TextureMap> = set.maps.iter().filter(|m| m.image.has_content).collect();
+        let content: Vec<&TextureMap> =
+            set.maps.iter().filter(|m| m.image.usable(m.role)).collect();
         if content.is_empty() {
             continue;
         }

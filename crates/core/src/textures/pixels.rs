@@ -13,6 +13,8 @@ pub struct PixelInfo {
     pub alpha_used: bool,
     /// A float image with a colour value above 1.
     pub values_above_one: bool,
+    /// The first pixel, 8 bits per channel (RGBA): the colour of a single-colour image.
+    pub first: [u8; 4],
 }
 
 /// Analyse a decoded image.
@@ -44,8 +46,15 @@ pub fn analyse(image: &DynamicImage) -> PixelInfo {
             .any(|p| p[..3].iter().any(|v| *v > 1.0)),
         _ => false,
     };
+    let first = if image.width() > 0 && image.height() > 0 {
+        use image::GenericImageView;
+        image.get_pixel(0, 0).0
+    } else {
+        [0; 4]
+    };
     let color = image.color();
     PixelInfo {
+        first,
         bit_depth: (color.bytes_per_pixel() / color.channel_count() * 8),
         has_content,
         alpha_used,

@@ -225,8 +225,16 @@ pub(super) fn render(job: &FileJob, dir: &Path) -> Result<Rendered, Failure> {
             warnings,
         });
     };
-    let (w, h) =
+    let (mut w, mut h) =
         crate::textures::size::fit(largest.image.width(), largest.image.height(), job.max_size);
+    // only single colours: a small image of that colour (`size::FLAT_SIZE`)
+    if sources
+        .values()
+        .all(|s| !crate::textures::pixels::analyse(&s.image).has_content)
+    {
+        let flat = crate::textures::size::FLAT_SIZE;
+        (w, h) = (w.min(flat), h.min(flat));
+    }
     let depth = sources.values().map(|s| s.depth).max().unwrap_or(8);
     for (role, s) in &sources {
         // only a source that is scaled up (scaling down to the max size is what was asked for)
