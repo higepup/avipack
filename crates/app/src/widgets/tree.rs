@@ -36,8 +36,10 @@ pub enum Icon {
     File,
     /// Three sliders: Avatar setup.
     Setup,
-    /// A tick: Validation.
+    /// A tick: done, checked (the Build tab's results).
     Check,
+    /// A bar chart: Statistics.
+    Chart,
     /// A box with its lid: Build, the packages.
     Package,
     /// A wire cube: meshes.
@@ -203,6 +205,17 @@ pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Co
             for (y, knob) in [(-4.0, 2.5), (0.0, -2.5), (4.0, 0.5)] {
                 painter.line_segment([c + vec2(-6.0, y), c + vec2(6.0, y)], s);
                 painter.circle_filled(c + vec2(knob, y), 1.9, color);
+            }
+        }
+        Icon::Chart => {
+            // a base line and three bars of different heights
+            painter.line_segment([c + vec2(-6.0, 5.5), c + vec2(6.0, 5.5)], s);
+            for (x, top) in [(-3.5, 1.0), (0.0, -5.0), (3.5, -2.0)] {
+                painter.rect_filled(
+                    egui::Rect::from_min_max(c + vec2(x - 1.2, top), c + vec2(x + 1.2, 5.5)),
+                    0.0,
+                    color,
+                );
             }
         }
         Icon::Check => {

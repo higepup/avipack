@@ -57,7 +57,7 @@ project-file-open-failed = { $file } can't be opened as a project file: { $detai
 ## tabs and the setup list
 tab-inputs = Inputs
 tab-setup = Avatar setup
-tab-validation = Validation
+tab-statistics = Statistics
 tab-build = Build
 setup-group-avatar = Avatar
 setup-group-platforms = Platforms

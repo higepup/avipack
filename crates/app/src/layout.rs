@@ -78,8 +78,8 @@ impl Default for Layout {
                 (Region::Center, When::Tab(Setup), vec![ViewId::Config]),
                 (
                     Region::Center,
-                    When::Tab(Validation),
-                    vec![ViewId::Validation],
+                    When::Tab(Statistics),
+                    vec![ViewId::Statistics],
                 ),
                 (Region::Center, When::Tab(Build), vec![ViewId::Build]),
                 (Region::Window, When::Always, vec![ViewId::Settings]),

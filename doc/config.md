@@ -176,7 +176,7 @@ Choices made where the docs left things open (change freely, the schema follows 
       A chain on a bone of the main model always stays (any mesh may be weighted to it). Colliders always stay
   The outputs leave them out the same way: such a toggle is not built and bakes nothing (`builds`, `baked`: its
   meshes are not in the output, so the Unity writer no longer warns that it acts on nothing), the chains go through
-  `built_chains` (Unity prefab, Resonite package, performance rank, Validation), Poiyomi materials are made for
+  `built_chains` (Unity prefab, Resonite package, performance rank, Statistics), Poiyomi materials are made for
   `materials_in_use` only. Meshes that are Off were already left out of the export, the rank and the Resonite
   package. Warnings whose subject is such a mesh, one of its shape keys or such a material are not shown
   (`warning_excluded`, the messages drawer). Nothing removes the hidden entries: the editors hide them but still

@@ -3,7 +3,7 @@
 //! [`avipack_core::textures::size::used`]) with each one's source size, max size, the size it is written at, its
 //! format and its memory in VRChat. Rows are selected with their checkbox (or all at once) and the selection's size
 //! and format set together; a row's "For all" goes back to the value for all. The totals follow every edit, and so
-//! does everything else that reads the config (repacking, the performance estimate, Validation, the previews).
+//! does everything else that reads the config (repacking, the performance estimate, Statistics, the previews).
 
 use std::collections::BTreeSet;
 
@@ -48,7 +48,7 @@ pub struct State {
     plan: Option<(u64, AvatarConfig, Plan)>,
 }
 
-/// Memory as VRChat shows it: MB with two decimals, `≈` before it (an estimate, as on Validation).
+/// Memory as VRChat shows it: MB with two decimals, `≈` before it (an estimate, as on Statistics).
 pub fn megabytes(bytes: u64) -> String {
     format!("≈{:.2} MB", bytes as f64 / (1024.0 * 1024.0))
 }
