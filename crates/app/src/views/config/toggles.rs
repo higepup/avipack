@@ -58,8 +58,17 @@ fn action_mesh(a: &ToggleAction) -> String {
     }
 }
 
+/// A shape key as a tree row's detail names it: `mesh.key` (empty while no key is picked).
+pub(super) fn key_name(mesh: &str, key: &str) -> String {
+    if key.is_empty() {
+        String::new()
+    } else {
+        format!("{mesh}.{key}")
+    }
+}
+
 /// What a toggle changes, as the tree row's details (task 099): per action the mesh it shows or hides, the shape key
-/// it moves or the material it puts in a slot, each with its type's icon; the same one once. A cycler's from its
+/// (`mesh.key`) it moves or the material it puts in a slot, each with its type's icon; the same one once. A cycler's from its
 /// options' actions. Actions not set up yet (no mesh, key or material) have none.
 pub(super) fn details(c: &Ctx, t: &Toggle) -> Vec<Detail> {
     let mut out: Vec<Detail> = Vec::new();
@@ -83,14 +92,18 @@ pub(super) fn details(c: &Ctx, t: &Toggle) -> Vec<Detail> {
     for a in &t.actions {
         match a {
             ToggleAction::Mesh { mesh, .. } => add(mesh, ActionKind::Mesh),
-            ToggleAction::ShapeKey { key, .. } => add(key, ActionKind::ShapeKey),
+            ToggleAction::ShapeKey { mesh, key, .. } => {
+                add(&key_name(mesh, key), ActionKind::ShapeKey)
+            }
             ToggleAction::Material { material, .. } => add(material, ActionKind::Material),
         }
     }
     for a in t.options.iter().flat_map(|o| &o.actions) {
         match a {
             CyclerAction::Mesh { mesh, .. } => add(mesh, ActionKind::Mesh),
-            CyclerAction::ShapeKey { key, .. } => add(key, ActionKind::ShapeKey),
+            CyclerAction::ShapeKey { mesh, key, .. } => {
+                add(&key_name(mesh, key), ActionKind::ShapeKey)
+            }
             CyclerAction::Material { material, .. } => add(material, ActionKind::Material),
         }
     }
@@ -1063,7 +1076,7 @@ impl TreeCtx<'_, '_> {
                         continue;
                     };
                     let details = vec![Detail {
-                        name: k.key.clone(),
+                        name: key_name(&k.mesh, &k.key),
                         icon: Icon::ShapeKey,
                         kind: c.tr("config-detail-shape-key"),
                     }];

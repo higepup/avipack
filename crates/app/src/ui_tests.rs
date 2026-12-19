@@ -5297,7 +5297,7 @@ fn toggle_rows_show_what_they_change() {
     assert_eq!(description(&h, "Two meshes"), "Hair (mesh), Body (mesh)");
     assert_eq!(
         description(&h, "Mixed"),
-        "Skin (material), Smile (shape key), Hair (mesh)"
+        "Skin (material), Body.Smile (shape key), Hair (mesh)"
     );
     snapshot(&mut h, "toggle-kinds");
 }

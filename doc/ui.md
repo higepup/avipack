@@ -954,11 +954,11 @@ still sets its key to `ignored`.
 ### built (tasks 097, 099): what a toggle changes, in grey after its name
 - a toggles tree row reads `toggle icon · name · details`: the toggle's icon (switch, ring for a cycler, slider),
   its label, then on the right in grey what it changes, each as `name type-icon`: the mesh it shows or hides with
-  the mesh icon (wire cube), the shape key it moves with the shape key diamond, the material it puts in a slot with
+  the mesh icon (wire cube), the shape key it moves as `mesh.key` (`Body.Smile`) with the shape key diamond, the material it puts in a slot with
   the material icon (a ball with a shine, `Icon::Material`). One per action, the same one once; a cycler's from its
   options' actions; a slider shows its key. An action not set up yet adds nothing. No "n actions" count any more
 - what doesn't fit is left out with `+n` after the last one shown (a lone one too long is cut with `…`); the whole
-  list on hover. Screen readers get them as the row's description: `Hair (mesh), Smile (shape key)`
+  list on hover. Screen readers get them as the row's description: `Hair (mesh), Body.Smile (shape key)`
   (`toggles::details`, `widgets::Detail`)
 
 ### built (task 100): the side list is resizable
