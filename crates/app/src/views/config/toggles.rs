@@ -271,10 +271,15 @@ impl State {
         let labels: Vec<String> = config.toggles.iter().map(|t| t.label.clone()).collect();
         let sections = Sections::of(c.model());
         let levels = menu_tree::levels(config, &sections);
-        // Entries that only act on meshes that are Off are hidden, their settings kept (task 072).
+        // Entries that only act on meshes that are Off are hidden (task 072), and so are those that act on what is no
+        // longer in the model (archived, task 107); their settings are kept.
         let (all_items, hidden): (Vec<Item>, Vec<Item>) = menu_tree::items(config)
             .into_iter()
-            .partition(|i| !menu_tree::item_off(config, *i));
+            .partition(|i| !menu_tree::item_hidden(config, &sections, *i));
+        let archived = hidden
+            .iter()
+            .filter(|i| menu_tree::item_archived(config, &sections, **i))
+            .count();
         let shown_levels = menu_tree::shown_levels(config, &sections);
         // A pick that is gone (deleted, renamed elsewhere) falls back to the top.
         let valid = match &self.picked {
@@ -363,7 +368,8 @@ impl State {
                         c.tr_count("config-toggles-selected", self.selected.len()),
                     );
                 }
-                c.hidden_note(ui, hidden.len());
+                c.hidden_note(ui, hidden.len() - archived);
+                c.archived_note(ui, archived);
                 if let Some(drag) = &self.drag {
                     ctx.drop_ui(ui, &sections, drag, &mut self.drop_hint, &mut acts);
                 }

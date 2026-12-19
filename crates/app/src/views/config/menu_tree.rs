@@ -19,7 +19,15 @@ use serde::{Deserialize, Serialize};
 
 /// The Blender section of each shape key, by (mesh, key).
 #[derive(Default)]
-pub(super) struct Sections(HashMap<(String, String), String>);
+pub(super) struct Sections(HashMap<(String, String), String>, Option<InModel>);
+
+/// What the model has, for telling which entries act only on things no longer in it ([`item_archived`]).
+#[derive(Default)]
+pub(super) struct InModel {
+    meshes: HashSet<String>,
+    keys: HashSet<(String, String)>,
+    materials: HashSet<String>,
+}
 
 impl Sections {
     pub fn of(model: Option<&ModelData>) -> Self {
@@ -31,7 +39,20 @@ impl Sections {
                 }
             }
         }
-        Self(map)
+        let in_model = model.map(|m| InModel {
+            meshes: m.meshes.iter().map(|m| m.name.clone()).collect(),
+            keys: m
+                .meshes
+                .iter()
+                .flat_map(|m| {
+                    m.shape_keys
+                        .iter()
+                        .map(|k| (m.name.clone(), k.name.clone()))
+                })
+                .collect(),
+            materials: m.materials.iter().map(|m| m.name.clone()).collect(),
+        });
+        Self(map, in_model)
     }
 
     fn get(&self, mesh: &str, key: &str) -> String {
@@ -185,6 +206,68 @@ pub(super) fn levels(config: &AvatarConfig, sections: &Sections) -> Vec<String> 
     levels_of(config, sections, &items(config))
 }
 
+/// Whether the tree hides an entry: it only acts on meshes that are Off ([`item_off`]) or is archived
+/// ([`item_archived`]).
+pub(super) fn item_hidden(config: &AvatarConfig, sections: &Sections, item: Item) -> bool {
+    item_off(config, item) || item_archived(config, sections, item)
+}
+
+/// Whether an entry is archived (task 107): it acts on a mesh, shape key or material that is no longer in the
+/// model, and on nothing else that is (the rest only on meshes that are Off). The tree hides it, its settings kept;
+/// it is back once the model has what it acts on again. An action not set up yet (no name) is not missing, and
+/// before the model is read nothing is archived.
+pub(super) fn item_archived(config: &AvatarConfig, sections: &Sections, item: Item) -> bool {
+    use avipack_core::config::{CyclerAction, ToggleAction};
+    let Some(m) = &sections.1 else {
+        return false;
+    };
+    let mesh_gone = |mesh: &str| {
+        !mesh.is_empty()
+            && !m.meshes.contains(mesh)
+            && !config.clones.iter().any(|c| c.name == mesh)
+    };
+    let key_gone = |mesh: &str, key: &str| {
+        mesh_gone(mesh) || (!key.is_empty() && !m.keys.contains(&(mesh.to_owned(), key.to_owned())))
+    };
+    let material_gone = |mesh: &str, material: &str| {
+        mesh_gone(mesh) || (!material.is_empty() && !m.materials.contains(material))
+    };
+    // (missing, Off) per action: archived when one is missing and every other is missing or Off
+    let judge = |gone: bool, mesh: &str| (gone, gone || config.mesh_excluded(mesh));
+    let all =
+        |v: Vec<(bool, bool)>| v.iter().any(|(gone, _)| *gone) && v.iter().all(|(_, out)| *out);
+    match item {
+        Item::Toggle(i) => {
+            let Some(t) = config.toggles.get(i) else {
+                return false;
+            };
+            let mut v: Vec<(bool, bool)> = t
+                .actions
+                .iter()
+                .map(|a| match a {
+                    ToggleAction::Mesh { mesh, .. } => judge(mesh_gone(mesh), mesh),
+                    ToggleAction::ShapeKey { mesh, key, .. } => judge(key_gone(mesh, key), mesh),
+                    ToggleAction::Material { mesh, material, .. } => {
+                        judge(material_gone(mesh, material), mesh)
+                    }
+                })
+                .collect();
+            v.extend(t.options.iter().flat_map(|o| &o.actions).map(|a| match a {
+                CyclerAction::Mesh { mesh, .. } => judge(mesh_gone(mesh), mesh),
+                CyclerAction::ShapeKey { mesh, key, .. } => judge(key_gone(mesh, key), mesh),
+                CyclerAction::Material { mesh, material, .. } => {
+                    judge(material_gone(mesh, material), mesh)
+                }
+            }));
+            all(v)
+        }
+        Item::Key(i) => config
+            .shape_keys
+            .get(i)
+            .is_some_and(|k| key_gone(&k.mesh, &k.key)),
+    }
+}
+
 /// Whether an entry only acts on meshes that are Off in Meshes & variants: the tree hides it, its settings kept
 /// (task 072).
 pub(super) fn item_off(config: &AvatarConfig, item: Item) -> bool {
@@ -205,7 +288,7 @@ pub(super) fn item_off(config: &AvatarConfig, item: Item) -> bool {
 pub(super) fn shown_levels(config: &AvatarConfig, sections: &Sections) -> Vec<String> {
     let shown: Vec<Item> = items(config)
         .into_iter()
-        .filter(|i| !item_off(config, *i))
+        .filter(|i| !item_hidden(config, sections, *i))
         .collect();
     levels_of(config, sections, &shown)
 }
@@ -379,7 +462,8 @@ pub(super) fn shift_in_level(
     let level = item_path(config, sections, Item::Toggle(index));
     // hidden entries (task 072) are passed over: a move always changes what the tree shows
     let same = |i: usize| {
-        item_path(config, sections, Item::Toggle(i)) == level && !item_off(config, Item::Toggle(i))
+        item_path(config, sections, Item::Toggle(i)) == level
+            && !item_hidden(config, sections, Item::Toggle(i))
     };
     let to = if down {
         (at + 1..len).find(|&n| same(shown[n]))
@@ -797,10 +881,13 @@ mod tests {
     }
 
     fn sections() -> Sections {
-        Sections(HashMap::from([(
-            ("Body".to_owned(), "Jacket_off".to_owned()),
-            "Outfit".to_owned(),
-        )]))
+        Sections(
+            HashMap::from([(
+                ("Body".to_owned(), "Jacket_off".to_owned()),
+                "Outfit".to_owned(),
+            )]),
+            None,
+        )
     }
 
     fn config() -> AvatarConfig {

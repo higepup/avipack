@@ -114,6 +114,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 104 | [textures: single-colour maps are used as their colour](104-flat-textures.md) | textures | 011, 012, 013, 080 |
 | 105 | [the side list's width per project and page](105-list-width-per-project.md) | ui | 100 |
 | 106 | [toggles tree: each toggle's Starts on its row, the preview fills the panel](106-toggle-starts-in-tree.md) | ui | 059, 102, 103 |
+| 107 | [toggles: archive those on what the model no longer has](107-archive-missing-toggles.md) | ui | 072, 073 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
