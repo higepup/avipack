@@ -1053,6 +1053,18 @@ views) and "add toggles for the preview: colliders visibility, bone radius visib
   (`resonite::bones::bone_values`), where the simulation has the bone, the virtual tips included with
   SimulateTerminalBones (`Swing::bone_spheres`). Both follow the dance
 
+### built (task 120): motion-capture dances in the Bones preview
+Asked for 2026-12-20: real dance clips (motion capture), not only the procedural ones.
+- **dropdown**: the dance dropdown has two headings: "Simple" (Sway, Step, Twist, Wave, task 117) and "Motion
+  capture": Slow dance 1, Slow dance 2, Lambada, Salsa, Chicken dance, Bear dance, Idle sway, Waiting (names
+  translatable, `physbone-dance-<id>`). Play / Pause, Rest pose, the model moving by its weights and Resonite's
+  chain simulation work the same with a clip; a clip loops (its end runs into its start)
+- **clips**: 8 to 15 s each, from the CMU Graphics Lab Motion Capture Database (free for all uses, credited in
+  `assets/animations/NOTICE.md`), retargeted onto the avatar's humanoid bones, an A-pose avatar included; the
+  dancer's travel across the floor is taken out so the avatar stays in the view, the sway and turns stay.
+  Format and retargeting: generation.md, material preview, dance clips. 100STYLE was considered and left out (only
+  as archives of gigabytes)
+
 ### built (task 077): PhysBones, Del and a right-click menu
 - **Del** deletes the picked chain or collider, as its `Delete` button does (no question, as before; Ctrl+Z brings it
   back), and picks the entry shown after it in its list, else the one before it. Not while a text field has the

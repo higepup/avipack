@@ -241,6 +241,27 @@ without a telling name can be recognised. The geometry comes from the derive ste
   mirror's mirrored groups come along), carried through the thinning, the merge (an additional model's bones renamed
   to the main armature's, `AdditionalModel::bones`) and the faint context. A version 6 file is read again
   (`is_current`); until then the preview asks for it
+- **dance clips** (task 120, the Bones preview's motion-capture dances; `wireframe::clip`): files in
+  `assets/animations/<id>.avclip`, embedded with `include_bytes!` (sources and terms in
+  `assets/animations/NOTICE.md`, not the app's MIT license). Format (version 1): `AVCL`, version, fps (30), frame
+  count, then per humanoid bone (Hips, Spine, Chest, UpperChest, Neck, Head, shoulders to hands, upper legs to toes;
+  stored by its index in `clip::BONES`) its rest head relative to the hips and, for a chain's last bone, the
+  direction it points; then per frame the hips' shift (3 `i16`, 1/8192 hips height) and per bone a quaternion as the
+  three smallest parts in 15 bits each (6 bytes). About 4 KB a second. A rotation is the bone's **world** turn from
+  the source's rest pose, in the rest pose's Blender axes; the shift is in hips heights (the hips' height above the
+  feet's joints), centred sideways (the travel over 1.5 s taken out, round the loop, so the dancer stays in view)
+  and 0 for standing. **Retargeting** (`clip::pose`): each of the avatar's humanoid bones (`humanoid_bones`, as the
+  procedural dances) is first turned by the shortest turn from its rest direction to the source bone's (the
+  direction to the next humanoid bone both rigs have, e.g. upper arm to lower arm; a hand, head or toes by its own
+  Y axis against the clip's direction, else as its parent was made up), then by the clip's world turn, about its
+  head, the head carried by its parent; so an A-pose avatar plays a T-pose capture with its arms where the source's
+  were. A bone the clip or the rig lacks goes with its parent; the hips' shift is scaled by the avatar's hips
+  height. Not kept: the twist about a bone's own axis when the rest poses' bones are twisted differently, fingers,
+  foot contact (feet can slide or float a little on other proportions). **Made** by the dev tool
+  `cargo run -p avipack-core --example dance_clips -- <bvh dir>` (`clip::bvh`: BVH read as text, Y up, facing +Z,
+  turned into Blender axes; resampled to 30 fps; the 8 to 15 s loop in a part of the file whose end best matches
+  its start, the last 0.3 s faded into the frames before the start; turned to face forward on average). The BVH
+  files are not in the repo
 - **not the export's GLB**: decided against reusing it. The GLB only exists during a build (generation removes its
   cache files), is made only for Resonite, and comes after decimation; the preview is needed right after the first
   derive. An extra Blender run just for the preview would cost seconds on every derive; writing it during derive's

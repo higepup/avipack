@@ -49,6 +49,10 @@ MIT for the app (decided; MPL-2.0 was considered). Things to keep in mind:
 - the Python scripts that run inside Blender use Blender's `bpy` API; the Blender Foundation considers such scripts GPL. Keep them in their own folder under GPL-2.0-or-later, the rest of the app stays MIT. They are separate programs run by Blender, so the Rust app is not affected.
 - Painter scripts use Adobe's API; that's fine under MIT.
 - Poiyomi, VRCFury and the VRChat SDK are not shipped, only their GUIDs and property names are referenced.
+- the Bones preview's dance clips (`assets/animations/`, task 120) are embedded in the app but stay under their
+  sources' terms, not MIT: converted from the CMU Graphics Lab Motion Capture Database (free for any use, with the
+  credit line kept in `assets/animations/NOTICE.md`). Binaries carry that notice with the other license texts. Not
+  used as sources (licenses unclear or not free): Mixamo, AIST++, LAFAN1, Bandai Namco, Motorica, store assets
 
 ## later / low priority: Quest (Android) variants
 Assessment: medium effort, mostly reusing existing parts. Could be added as a variant type once the PC path works.

@@ -6,11 +6,15 @@
 //! world axes (Blender's: X the character's left, Y behind it, Z up), and the hips a shift. [`pose`] turns them into
 //! a transform per bone, parents first (a bone carries its children). [`skin`] moves points by their four weights,
 //! as the targets do (linear blend). A rig without humanoid bones still plays: nothing moves but the shift.
+//!
+//! Besides the procedural dances there are motion-capture clips (task 120, [`super::clip`]), played through the same
+//! [`pose`].
 
 use crate::derived::Armature;
 use crate::unity::meta::{HumanBone, HumanoidMap, Limb, Side, humanoid_bones};
 
 use super::Weights;
+use super::clip;
 
 /// A rigid transform: `r` (rows) then `t`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -100,10 +104,20 @@ pub enum Dance {
     Twist,
     /// The arms rising and falling in turn.
     Wave,
+    /// A motion-capture clip: its index in [`clip::ASSETS`].
+    Clip(usize),
 }
 
 impl Dance {
-    pub const ALL: [Dance; 4] = [Dance::Sway, Dance::Step, Dance::Twist, Dance::Wave];
+    pub const PROCEDURAL: [Dance; 4] = [Dance::Sway, Dance::Step, Dance::Twist, Dance::Wave];
+
+    /// Every dance: the procedural ones, then the clips.
+    pub fn all() -> Vec<Dance> {
+        Self::PROCEDURAL
+            .into_iter()
+            .chain((0..clip::ASSETS.len()).map(Dance::Clip))
+            .collect()
+    }
 
     /// One loop, seconds.
     pub fn period(self) -> f32 {
@@ -112,6 +126,7 @@ impl Dance {
             Dance::Step => 2.4,
             Dance::Twist => 3.0,
             Dance::Wave => 4.0,
+            Dance::Clip(i) => clip::clips().get(i).map_or(1.0, clip::Clip::duration),
         }
     }
 
@@ -122,6 +137,7 @@ impl Dance {
             Dance::Step => "physbone-dance-step",
             Dance::Twist => "physbone-dance-twist",
             Dance::Wave => "physbone-dance-wave",
+            Dance::Clip(i) => clip::ASSETS.get(i).map_or("physbone-dance-sway", |a| a.key),
         }
     }
 }
@@ -194,6 +210,7 @@ fn moves(dance: Dance, time: f32) -> Moves {
                 turns.push((limb(side, Limb::LowerArm), Y, -k * deg(15.0) * s * k));
             }
         }
+        Dance::Clip(_) => {}
     }
     Moves { turns, shift }
 }
@@ -205,6 +222,11 @@ pub fn humanoid(armature: &Armature) -> HumanoidMap {
 
 /// Per bone of `armature`, its transform at `time` in `dance` (rest pose to posed), parents first.
 pub fn pose(armature: &Armature, map: &HumanoidMap, dance: Dance, time: f32) -> Vec<Affine> {
+    if let Dance::Clip(i) = dance
+        && let Some(c) = clip::clips().get(i)
+    {
+        return clip::pose(armature, map, c, time);
+    }
     let m = moves(dance, time);
     let index = |name: &str| armature.bones.iter().position(|b| b.name == name);
     let mut local = vec![Affine::IDENTITY; armature.bones.len()];
@@ -359,7 +381,7 @@ mod tests {
         let a = rig();
         let map = humanoid(&a);
         assert!(map.get(HumanBone::Hips).is_some());
-        for dance in Dance::ALL {
+        for dance in Dance::all() {
             let t = dance.period() / 4.0;
             let p = pose(&a, &map, dance, t);
             let moved = a

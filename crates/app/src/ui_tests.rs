@@ -4088,6 +4088,62 @@ fn physbone_preview_weight_paint_dance_and_resonite_simulation() {
     snapshot(&mut h, "physbone-preview-resonite-dance");
 }
 
+/// Task 120: the dance dropdown also lists the motion-capture clips; a clip plays like the procedural dances (the
+/// model moves with the bones, Rest pose puts it back) and Resonite's chain is simulated on it.
+#[test]
+fn physbone_preview_plays_a_motion_capture_clip() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    h.set_size(egui::vec2(1920.0, 1040.0));
+    setup(&mut h, "Bones");
+    h.run_steps(2);
+    let first = |h: &Harness<'_, AvipackApp>| {
+        h.state()
+            .views
+            .config
+            .physbone_preview_first_point()
+            .unwrap()
+    };
+    let rest_point = first(&h);
+    pick(&mut h, "Sway", "Salsa");
+    assert!(h.query(by().role(Role::ComboBox).value("Salsa")).is_some());
+    click(&mut h, "Play");
+    let mut points = Vec::new();
+    for _ in 0..30 {
+        h.step();
+        points.push(first(&h));
+    }
+    assert!(points.iter().any(|p| *p != rest_point));
+    // it keeps moving, not one jump
+    assert!(points.windows(2).filter(|w| w[0] != w[1]).count() > 10);
+    snapshot(&mut h, "physbone-preview-clip");
+    click(&mut h, "Pause");
+    click(&mut h, "Rest pose");
+    h.run_steps(2);
+    assert_eq!(first(&h), rest_point);
+    // Resonite: the chain is simulated while the clip plays
+    choose(&mut h, "Resonite", 0);
+    let rest = h
+        .state()
+        .views
+        .config
+        .physbone_preview_simulated()
+        .expect("simulated");
+    click(&mut h, "Play");
+    for _ in 0..40 {
+        h.step();
+    }
+    let moved = h.state().views.config.physbone_preview_simulated().unwrap();
+    assert!(
+        moved
+            .iter()
+            .zip(&rest)
+            .any(|(a, b)| (0..3).any(|i| (a[i] - b[i]).abs() > 1e-3)),
+        "{moved:?}"
+    );
+}
+
 /// Task 110: the Bones page sets a chain up in the default system's terms (VRChat's PhysBone while VRChat is a
 /// target, else Resonite's Dynamic Bone); with both, a closed "Dynamic Bone override" opens with its checkbox and
 /// starts from the worked-out values. A changed value makes the type Custom; a type picked on a Custom chain asks

@@ -127,6 +127,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 117 | [Bones preview: dances, the whole model, bone dots](117-bones-preview-dances.md) | ui | 114, 115 |
 | 118 | [previews: the camera turns around what is focused, smoother zoom and pan](118-preview-camera.md) | ui | 049, 117 |
 | 119 | [Bones preview: collider gizmos, colliders in #00c7ff](119-collider-gizmos.md) | ui | 081, 117, 118 |
+| 120 | [Bones preview: motion-capture dance clips](120-dance-clips.md) | ui | 117 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

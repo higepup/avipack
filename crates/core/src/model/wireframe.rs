@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use crate::derived::DerivedData;
 use crate::storage::Inputs;
 
+pub mod clip;
 pub mod dance;
 pub mod decimated;
 pub mod rig;

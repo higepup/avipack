@@ -263,10 +263,19 @@ impl Preview {
 
     /// The dance to play and Play / Pause.
     fn dance_controls(&mut self, ui: &mut egui::Ui, c: &Ctx) {
-        let entries: Vec<MenuEntry<Dance>> = Dance::ALL
-            .iter()
-            .map(|d| MenuEntry::item(*d, c.tr(d.key())))
-            .collect();
+        // the procedural dances, then the motion-capture clips (task 120), each under a heading
+        let mut entries: Vec<MenuEntry<Dance>> = Vec::new();
+        for d in Dance::all() {
+            let first = match d {
+                Dance::Sway => Some("physbone-dance-group-simple"),
+                Dance::Clip(0) => Some("physbone-dance-group-captured"),
+                _ => None,
+            };
+            if let Some(key) = first {
+                entries.push(MenuEntry::Group(c.tr(key)));
+            }
+            entries.push(MenuEntry::item(d, c.tr(d.key())));
+        }
         let tip = c.tr("physbone-preview-dance-tip");
         let mut dance = self.dance;
         if Dropdown::new("dance", c.tr(dance.key()))
