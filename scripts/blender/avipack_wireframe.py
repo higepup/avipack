@@ -21,6 +21,11 @@ of its edges (the toggle preview shows the mesh it focuses on whole); a key's of
 Version 6 is version 5 with the key meshes' edges no longer thinned (version 5 kept 20 000), so older files are
 read again.
 
+Version 7 (task 114, the Bones preview's weight paint) gives each material, after its meshes, its points' bone
+weights: bone count (u32), the bone names (u32 byte length, UTF-8 each), then, when there are bones, per position four
+bone indices (u16 each, 65535 unused) and four weights (u8 each). Per vertex the four largest weights of vertex groups
+named after a bone of an armature in the scene, scaled to add up to 255 (as the targets keep four, normalised).
+
 The geometry is each object's evaluated mesh with its modifiers except armatures (a mirrored half shows whole), with
 every armature in its rest position (so bone-parented objects are in place too), in the reference (basis) shape
 (no shape key mixed in). A material with more than MAX_EDGES edges keeps that many, evenly spread. Nothing in the scene is
@@ -32,7 +37,8 @@ import struct
 import bpy
 
 MAGIC = b"AVWF"
-VERSION = 6
+VERSION = 7
+NO_BONE = 65535
 MAX_EDGES = 30000
 MAX_TRIANGLES = 60000
 
@@ -52,9 +58,40 @@ def _render_uvs(me, np):
     return uv.reshape(-1, 2)
 
 
-def _material_edges(o, depsgraph, scale_matrix, np):
-    """{slot index: (positions float32 n x 3, edges uint32 m x 2, surface)} of one object; the surface is
-    (positions n x 3, uvs n x 2, triangles uint32 m x 3)."""
+def _vertex_weights(me, group_names, bone_index, np):
+    """(bone indices uint16 n x 4, weights uint8 n x 4) of the mesh's vertices: the four largest weights of groups
+    named after a bone, scaled to add up to 255; or None without any."""
+    if not bone_index or not group_names:
+        return None
+    to_bone = [bone_index.get(name, -1) for name in group_names]
+    if all(b < 0 for b in to_bone):
+        return None
+    n = len(me.vertices)
+    bones = np.full((n, 4), NO_BONE, dtype=np.uint16)
+    weights = np.zeros((n, 4), dtype=np.uint8)
+    count = len(to_bone)
+    for v in me.vertices:
+        items = []
+        for g in v.groups:
+            if g.group < count and to_bone[g.group] >= 0 and g.weight > 0.0:
+                items.append((g.weight, to_bone[g.group]))
+        if not items:
+            continue
+        items.sort(reverse=True)
+        items = items[:4]
+        total = sum(w for w, _ in items)
+        if total <= 0.0:
+            continue
+        for k, (w, b) in enumerate(items):
+            bones[v.index, k] = b
+            weights[v.index, k] = int(round(w / total * 255.0))
+    return bones, weights
+
+
+def _material_edges(o, depsgraph, scale_matrix, np, bone_index=None):
+    """{slot index: (positions float32 n x 3, edges uint32 m x 2, surface, weights)} of one object; the surface is
+    (positions n x 3, uvs n x 2, triangles uint32 m x 3), the weights (bone indices n x 4, weights n x 4) of the
+    positions or None."""
     ev = o.evaluated_get(depsgraph)
     matrix = scale_matrix @ ev.matrix_world
     me = ev.to_mesh()
@@ -86,6 +123,7 @@ def _material_edges(o, depsgraph, scale_matrix, np):
         uv = _render_uvs(me, np)
         if uv is None:
             uv = np.zeros((nloop, 2), dtype=np.float32)
+        vw = _vertex_weights(me, [g.name for g in o.vertex_groups], bone_index, np)
     finally:
         ev.to_mesh_clear()
     # Each face's loops are its corners in order; an edge joins a corner and the next (the last wraps around).
@@ -110,7 +148,8 @@ def _material_edges(o, depsgraph, scale_matrix, np):
         tl = tri_loops[tri_slot == slot]
         corners, tinv = np.unique(tl.ravel(), return_inverse=True)
         surface = (co[lv[corners]], uv[corners], tinv.reshape(-1, 3).astype(np.uint32))
-        out[int(slot)] = (co[used], inverse.reshape(-1, 2).astype(np.uint32), surface)
+        weights = None if vw is None else (vw[0][used], vw[1][used])
+        out[int(slot)] = (co[used], inverse.reshape(-1, 2).astype(np.uint32), surface, weights)
     return out
 
 
@@ -149,16 +188,16 @@ def _simplify_surfaces(objects, parts, depsgraph, scale_matrix, np):
     temporary Decimate modifier (collapse, at the ratio the material needs; an object with several such materials
     takes the smallest) and are evaluated again; only those materials' surfaces are taken from it, the edges and
     the other materials stay as they were. Returns the modifiers added, for the caller to remove."""
-    over = {name for name, items in parts.items() if sum(len(sf[2]) for _, _, _, sf in items) > MAX_TRIANGLES}
+    over = {name for name, items in parts.items() if sum(len(it[3][2]) for it in items) > MAX_TRIANGLES}
     if not over:
         return []
     ratio = {}
     for name in over:
-        total = sum(len(sf[2]) for _, _, _, sf in parts[name])
+        total = sum(len(it[3][2]) for it in parts[name])
         # a little under the cap: the collapse doesn't hit its ratio exactly
         r = MAX_TRIANGLES * 0.95 / total
-        for obj, _, _, _ in parts[name]:
-            ratio[obj] = min(ratio.get(obj, 1.0), r)
+        for it in parts[name]:
+            ratio[it[0]] = min(ratio.get(it[0], 1.0), r)
     added = []
     for o in objects:
         if o.name not in ratio:
@@ -173,14 +212,14 @@ def _simplify_surfaces(objects, parts, depsgraph, scale_matrix, np):
     depsgraph.update()
     for o, _ in added:
         per_slot = _material_edges(o, depsgraph, scale_matrix, np)
-        for slot, (_, _, surface) in per_slot.items():
+        for slot, (_, _, surface, _) in per_slot.items():
             mat = o.material_slots[slot].material
             if mat is None or mat.name not in over:
                 continue
             items = parts[mat.name]
-            for i, (obj, pos, edges, _) in enumerate(items):
+            for i, (obj, pos, edges, _, weights) in enumerate(items):
                 if obj == o.name:
-                    items[i] = (obj, pos, edges, surface)
+                    items[i] = (obj, pos, edges, surface, weights)
     return added
 
 
@@ -224,9 +263,17 @@ def _key_meshes(objects, depsgraph, scale_matrix, np):
 
 
 def collect(objects, scale_matrix):
-    """({material name: (positions, edges, surface, meshes)} over `objects`, in material order of first use, the key
-    meshes ([`_key_meshes`]))."""
+    """({material name: (positions, edges, surface, meshes, weights)} over `objects`, in material order of first use,
+    the key meshes ([`_key_meshes`]), the bone names the weights point at)."""
     import numpy as np
+
+    bone_names = []
+    for a in bpy.context.scene.objects:
+        if a.type == "ARMATURE":
+            for b in a.data.bones:
+                if b.name not in bone_names:
+                    bone_names.append(b.name)
+    bone_index = {name: i for i, name in enumerate(bone_names[:NO_BONE])}
 
     # Rest pose: the armatures in their rest position (bone-parented objects too), armature modifiers off.
     armatures = {o.data for o in bpy.context.scene.objects if o.type == "ARMATURE"}
@@ -250,12 +297,12 @@ def collect(objects, scale_matrix):
         keys = _key_meshes(objects, depsgraph, scale_matrix, np)
         parts = {}
         for o in objects:
-            per_slot = _material_edges(o, depsgraph, scale_matrix, np)
-            for slot, (pos, edges, surface) in per_slot.items():
+            per_slot = _material_edges(o, depsgraph, scale_matrix, np, bone_index)
+            for slot, (pos, edges, surface, weights) in per_slot.items():
                 mat = o.material_slots[slot].material
                 if mat is None:
                     continue
-                parts.setdefault(mat.name, []).append((o.name, pos, edges, surface))
+                parts.setdefault(mat.name, []).append((o.name, pos, edges, surface, weights))
         decimates = _simplify_surfaces(objects, parts, depsgraph, scale_matrix, np)
     finally:
         for o, m in decimates:
@@ -270,22 +317,32 @@ def collect(objects, scale_matrix):
     out = {}
     for name, items in parts.items():
         positions, edges, offset, edge_ends = [], [], 0, []
-        surface, tri_ends = _join_surfaces([sf for _, _, _, sf in items], np)
-        for _, pos, e, _ in items:
+        surface, tri_ends = _join_surfaces([it[3] for it in items], np)
+        weighted = any(it[4] is not None for it in items)
+        wb, ww = [], []
+        for _, pos, e, _, weights in items:
             positions.append(pos)
             edges.append(e + offset)
             offset += len(pos)
             edge_ends.append((edge_ends[-1] if edge_ends else 0) + len(e))
+            if weighted:
+                if weights is None:
+                    weights = (np.full((len(pos), 4), NO_BONE, np.uint16), np.zeros((len(pos), 4), np.uint8))
+                wb.append(weights[0])
+                ww.append(weights[1])
         pos = np.concatenate(positions)
         e = np.concatenate(edges)
+        weights = (np.concatenate(wb), np.concatenate(ww)) if weighted else None
         pick, edge_ends = _thin(len(e), MAX_EDGES, edge_ends, np)
         if pick is not None:
             e = e[pick]
             used, inverse = np.unique(e.ravel(), return_inverse=True)
             pos, e = pos[used], inverse.reshape(-1, 2).astype(np.uint32)
-        meshes = [(obj, ee, te) for (obj, _, _, _), ee, te in zip(items, edge_ends, tri_ends)]
-        out[name] = (pos, e, surface, meshes)
-    return out, keys
+            if weights is not None:
+                weights = (weights[0][used], weights[1][used])
+        meshes = [(it[0], ee, te) for it, ee, te in zip(items, edge_ends, tri_ends)]
+        out[name] = (pos, e, surface, meshes, weights)
+    return out, keys, bone_names
 
 
 def _name(chunks, name):
@@ -294,11 +351,11 @@ def _name(chunks, name):
     chunks.append(raw)
 
 
-def encode(materials, keys=()):
+def encode(materials, keys=(), bones=()):
     import numpy as np
 
     chunks = [MAGIC, struct.pack("<II", VERSION, len(materials))]
-    for name, (pos, edges, (spos, suv, stri), meshes) in materials.items():
+    for name, (pos, edges, (spos, suv, stri), meshes, weights) in materials.items():
         raw = name.encode("utf-8")
         chunks.append(struct.pack("<I", len(raw)))
         chunks.append(raw)
@@ -315,6 +372,16 @@ def encode(materials, keys=()):
             chunks.append(struct.pack("<I", len(raw)))
             chunks.append(raw)
             chunks.append(struct.pack("<II", edge_end, tri_end))
+        if weights is None or not bones:
+            chunks.append(struct.pack("<I", 0))
+        else:
+            chunks.append(struct.pack("<I", len(bones)))
+            for b in bones:
+                _name(chunks, b)
+            wb = np.ascontiguousarray(weights[0], dtype="<u2").reshape(-1, 4)
+            ww = np.ascontiguousarray(weights[1], dtype="u1").reshape(-1, 4)
+            rows = np.concatenate([wb.view("u1").reshape(-1, 8), ww], axis=1)
+            chunks.append(np.ascontiguousarray(rows, dtype="u1").tobytes())
     chunks.append(struct.pack("<I", len(keys)))
     for obj, pos, edges, shapes in keys:
         _name(chunks, obj)
@@ -333,10 +400,10 @@ def encode(materials, keys=()):
 def write(path, objects, scale_matrix):
     """Writes the wireframes of `objects` to `path` (through a temp file). Returns the number of materials."""
     try:
-        materials, keys = collect(objects, scale_matrix)
+        materials, keys, bones = collect(objects, scale_matrix)
     except ImportError:  # no numpy: an empty preview, the derive goes on
-        materials, keys = {}, []
-    data = encode(materials, keys) if materials or keys else MAGIC + struct.pack("<III", VERSION, 0, 0)
+        materials, keys, bones = {}, [], []
+    data = encode(materials, keys, bones) if materials or keys else MAGIC + struct.pack("<III", VERSION, 0, 0)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "wb") as f:

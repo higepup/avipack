@@ -385,6 +385,20 @@ fn check_preview(kind: &str) {
     assert!(near(sb.min, b.min) && near(sb.max, b.max), "{kind}: {sb:?}");
     assert!(sf.uvs.iter().flatten().all(|v| v.is_finite()));
     assert!(wireframe::is_current(&file));
+    // the bone weights (task 114): Body is all Spine, Hidden all Hips, the Hat (bone-parented) has none
+    let cw = &cloth.weights;
+    assert_eq!(cw.points.len(), cloth.positions.len(), "{kind}");
+    let (spine, hips) = (cw.pick(|b| b == "Spine"), cw.pick(|b| b == "Hips"));
+    for (i, p) in cloth.positions.iter().enumerate() {
+        let w = if p[0].abs() < 0.2 { &hips } else { &spine };
+        assert!((cw.of(i, w) - 1.0).abs() < 1e-3, "{kind}: point {i} {p:?}");
+    }
+    let sw = &skin.weights;
+    let spine = sw.pick(|b| b == "Spine");
+    let unweighted = (0..skin.positions.len())
+        .filter(|&i| sw.of(i, &spine) == 0.0)
+        .count();
+    assert_eq!(unweighted, 8, "{kind}: the hat's corners");
     // the shape keys (task 103): Body's own vertices, `smile` moves vertex 0 up 0.1 m, `Shirt_off` vertex 1 by
     // -0.05 m in x, `flat` moves nothing
     let body = w

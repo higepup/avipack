@@ -931,6 +931,32 @@ still sets its key to `ignored`.
   its radius modifier (from the PhysBone's Radius curve at the bone's place along the chain until changed) and
   Collide (read out as "<bone> collides"); a changed row is stored (`DynamicBoneSettings::bones`)
 
+### built (task 114): the Bones preview's weight paint by depth
+- **what**: with a chain picked, a **Depth** slider sits on its own row under the preview's switches (0 the root,
+  then each level below it; it snaps to whole depths, arrow keys step it), with "<depth> · <bones at that depth>"
+  beside it. The faint model's lines take the weight paint of exactly those bones (not the ones above or below):
+  grey with no weight, up to #ffd700 at full weight, in 8 steps (an edge's weight is the mean of its two ends').
+  Asked for to see which part of the mesh each level of a chain moves. Shown on both platforms; a picked collider
+  or nothing picked has no slider
+- **data**: the weights come from the preview file (generation.md, bone weights); a file from before says "Read
+  files again to see the weight paint." beside the slider
+
+### built (task 115): Resonite's chain simulated in the Bones preview
+- **what**: on Resonite (the switch, or a Resonite-only project) the picked chain is simulated as Resonite's
+  `DynamicBoneChain` moves it (`wireframe::swing`): gravity and the local force bend it, the colliders push it out.
+  **Swing** (a checkbox beside the platform switch) sways the whole avatar 8 cm side to side every 1.6 s, so the
+  chain lags and swings by its Inertia, Inertia force, Damping, Elasticity and Stiffness. The model, the other bones
+  and the colliders move with the avatar; the chain's lines are drawn where the simulation has them (with
+  Simulate terminal bones, a virtual tip after each leaf). Off: the avatar stands, and the chain settles
+- **VRChat is not simulated** (decided 2026-12-19 by the user): the VRChat preview stays the rest pose
+- **how**: written from studying how Resonite's own build steps a chain (the user allowed it; our own code, nothing
+  copied): parents first; the root follows the avatar; Inertia carries the root's movement; the goal is the rest
+  offset held in the root's frame at the parent's new place; spring, damping (never past a stop), Inertia force
+  times the root's velocity, gravity; then the Stiffness distance, the colliders' spheres, the length from the
+  parent, and a speed cap of twice what the bone moved. Fixed steps of 1/60 s (Resonite steps once a frame), at most
+  6 a frame. Resonite's vectors turn into the preview's axes as `(x, y, z) -> (-x, -z, y)`. Not simulated: the
+  avatar turning, grabbing, and the players' own colliders (head, hands, body)
+
 ### built (task 077): PhysBones, Del and a right-click menu
 - **Del** deletes the picked chain or collider, as its `Delete` button does (no question, as before; Ctrl+Z brings it
   back), and picks the entry shown after it in its list, else the one before it. Not while a text field has the

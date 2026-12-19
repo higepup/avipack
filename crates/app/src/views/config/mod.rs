@@ -86,6 +86,16 @@ impl ConfigView {
     pub fn physbone_preview_edges(&self) -> [usize; 3] {
         self.physbones.preview_edges()
     }
+
+    /// The Bones preview's weight-painted lines per step (task 114).
+    pub fn physbone_preview_weights(&self) -> Vec<usize> {
+        self.physbones.preview_weights()
+    }
+
+    /// The Bones preview's simulated bone places (task 115), while a Resonite chain is simulated.
+    pub fn physbone_preview_simulated(&self) -> Option<Vec<[f32; 3]>> {
+        self.physbones.preview_simulated()
+    }
 }
 
 /// What the editors read: translations, look, derived data.

@@ -154,15 +154,18 @@ impl State {
         let subject = match self.picked {
             Picked::Chain(i) if i < pb.chains.len() => {
                 let ch = &pb.chains[i];
+                let bones = chain_bones(c, &ch.root_bone, &ch.ignored_bones);
                 Subject {
                     name: ch.root_bone.clone(),
                     key: format!("chain {i}"),
-                    bones: chain_bones(c, &ch.root_bone, &ch.ignored_bones),
+                    depths: depth_groups(c, &ch.root_bone, &bones),
+                    bones,
                     colliders: ch
                         .colliders
                         .iter()
                         .filter_map(|n| pb.colliders.iter().find(|k| &k.name == n))
                         .collect(),
+                    chain: Some(ch),
                 }
             }
             Picked::Collider(i) if i < pb.colliders.len() => {
@@ -172,6 +175,8 @@ impl State {
                     key: format!("collider {i}"),
                     bones: BTreeSet::from([k.bone.clone()]),
                     colliders: vec![k],
+                    chain: None,
+                    depths: Vec::new(),
                 }
             }
             _ => Subject {
@@ -179,6 +184,8 @@ impl State {
                 key: "all".into(),
                 bones: BTreeSet::new(),
                 colliders: Vec::new(),
+                chain: None,
+                depths: Vec::new(),
             },
         };
         self.preview.ui(ui, c, &subject, outer);
@@ -188,6 +195,16 @@ impl State {
     #[cfg(test)]
     pub fn preview_edges(&self) -> [usize; 3] {
         self.preview.edges()
+    }
+
+    #[cfg(test)]
+    pub fn preview_weights(&self) -> Vec<usize> {
+        self.preview.weighted_edges()
+    }
+
+    #[cfg(test)]
+    pub fn preview_simulated(&self) -> Option<Vec<[f32; 3]>> {
+        self.preview.simulated()
     }
 
     /// The lists and the picked chain or collider.
@@ -907,6 +924,33 @@ fn bone_path(ui: &mut egui::Ui, c: &Ctx, bone: &str) {
             });
         }
     });
+}
+
+/// The chain's bones (`inside`, from [`chain_bones`]) by depth below `root`: the root alone, its children, theirs...
+/// in the armature's order.
+fn depth_groups(c: &Ctx, root: &str, inside: &BTreeSet<String>) -> Vec<Vec<String>> {
+    let Some(arm) = c.model().and_then(|m| m.armature.as_ref()) else {
+        return Vec::new();
+    };
+    if !inside.contains(root) {
+        return Vec::new();
+    }
+    let mut out = vec![vec![root.to_owned()]];
+    loop {
+        let last = out.last().expect("one at least");
+        let next: Vec<String> = arm
+            .bones
+            .iter()
+            .filter(|b| {
+                inside.contains(&b.name) && b.parent.as_ref().is_some_and(|p| last.contains(p))
+            })
+            .map(|b| b.name.clone())
+            .collect();
+        if next.is_empty() || out.len() > 256 {
+            return out;
+        }
+        out.push(next);
+    }
 }
 
 /// The bones a chain moves and its root: the root and every bone below it, without the ignored ones and what is
