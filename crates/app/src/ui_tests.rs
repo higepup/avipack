@@ -719,8 +719,8 @@ fn config_editors_save_avatar_json() {
     click(&mut h, "Follow the avatar standard");
     assert!(!saved_config(&h).resonite.standard.enabled);
 
-    // Validation: a box per variant and the texture slots.
-    tab(&mut h, "Validation");
+    // Statistics: a box per variant and the texture slots.
+    tab(&mut h, "Statistics");
     snapshot(&mut h, "validation");
     assert!(h.query_by_label("Base").is_some());
     assert!(h.query_by_label("Variant").is_some());
@@ -1783,7 +1783,7 @@ fn shape_key_value_sets_the_default_value() {
 }
 
 /// The Resonite avatar settings (task 040): face tracking per shape key, protection, eye look, blink keys, first
-/// person, and Validation's wearable status.
+/// person, and Statistics's wearable status.
 #[test]
 fn resonite_avatar_settings() {
     let dir = tempfile::tempdir().unwrap();
@@ -1862,12 +1862,12 @@ fn resonite_avatar_settings() {
     choose(&mut h, "Auto", 0);
     assert!(!saved_config(&h).resonite.first_person.contains_key("Body"));
 
-    // Validation: the package can't be worn, and why; a Quest variant gets no Resonite package.
+    // Statistics: the package can't be worn, and why; a Quest variant gets no Resonite package.
     setup(&mut h, "Meshes & variants");
     click(&mut h, "Add variant");
     checkbox_nth(&mut h, "Quest", 0);
     assert!(saved_config(&h).variants[0].quest);
-    tab(&mut h, "Validation");
+    tab(&mut h, "Statistics");
     snapshot(&mut h, "resonite-3-validation");
     assert!(h.query_by_label("not wearable").is_some());
     assert!(
@@ -2340,7 +2340,7 @@ fn list_rows_show_whole_names_and_can_be_reordered() {
     assert!(row_shows_whole_name(&h, "Toggle 2") < row_shows_whole_name(&h, "Toggle"));
     snapshot(&mut h, "list-3-toggles");
 
-    // Variants: the Base stays first; the second variant up. Validation lists them in the same order.
+    // Variants: the Base stays first; the second variant up. Statistics lists them in the same order.
     setup(&mut h, "Meshes & variants");
     click(&mut h, "Add variant");
     click(&mut h, "Add variant");
@@ -2362,7 +2362,7 @@ fn list_rows_show_whole_names_and_can_be_reordered() {
     };
     // Its toggle start states follow the toggles' order.
     assert!(top(&h, "Toggle 2") < top(&h, "Toggle"));
-    tab(&mut h, "Validation");
+    tab(&mut h, "Statistics");
     assert!(top(&h, "Variant 2") < top(&h, "Variant"));
 
     // Everything generation reads is as without the moves: the same config but for the list order, which the
@@ -2627,8 +2627,8 @@ fn build_tab_writes_the_packages_and_asks_before_replacing() {
         .unwrap();
     assert!(after > before, "replaced after the yes");
 
-    // Validation shows what the build comes out as.
-    tab(&mut h, "Validation");
+    // Statistics shows what the build comes out as.
+    tab(&mut h, "Statistics");
     for l in ["Hierarchy", "Context menu", "Dependencies", "Meshes"] {
         assert!(h.query_all_by_label(l).count() >= 1, "{l}");
     }
@@ -2833,7 +2833,7 @@ fn live_full_run() {
     assert!(r.files.iter().all(|f| f.path.is_file() && f.size > 0));
     let planned = state.build_outputs();
     assert_eq!(r.files.len(), planned.len());
-    tab(&mut h, "Validation");
+    tab(&mut h, "Statistics");
     snapshot(&mut h, "live-validation");
     tab(&mut h, "Build");
     snapshot(&mut h, "live-build");
@@ -4072,8 +4072,8 @@ fn placement_preview_is_solid_or_textured() {
 fn read_files_buttons_sit_where_they_are_asked_for() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = derived_project(dir.path(), &[]);
-    // never read: Validation, Avatar setup and Build say so, with "Read files"
-    tab(&mut h, "Validation");
+    // never read: Statistics, Avatar setup and Build say so, with "Read files"
+    tab(&mut h, "Statistics");
     assert!(h.query_by_label_contains("Read the inputs first").is_some());
     assert!(h.query_by_label("Read files").is_some());
     tab(&mut h, "Avatar setup");
@@ -4818,7 +4818,7 @@ fn model_collections_are_picked_on_the_inputs_tab() {
 
 /// Task 072: a mesh turned Off in Meshes & variants hides what only belongs to it in the other parts, and keeps
 /// every setting made for it; turning it on again shows them unchanged.
-/// Validation's meshes table lists only the meshes in the avatar; those that are Off are folded away under it
+/// Statistics's meshes table lists only the meshes in the avatar; those that are Off are folded away under it
 /// ("1 mesh that is Off"), shown when it is opened.
 #[test]
 fn validation_folds_away_the_off_meshes() {
@@ -4828,7 +4828,7 @@ fn validation_folds_away_the_off_meshes() {
     setup(&mut h, "Meshes & variants");
     // Hair off
     choose(&mut h, "Off", 1);
-    tab(&mut h, "Validation");
+    tab(&mut h, "Statistics");
     let fold = "1 mesh that is Off";
     let open_fold = |h: &mut Harness<'_, AvipackApp>| {
         h.get(by().label(fold).role(Role::Button)).click();
@@ -5081,9 +5081,9 @@ fn node_text(n: &egui_kittest::Node<'_>) -> Option<String> {
     n.label().or_else(|| n.value())
 }
 
-/// Every texture memory Validation shows (one per variant box), as text.
+/// Every texture memory Statistics shows (one per variant box), as text.
 fn validation_memory(h: &mut Harness<'_, AvipackApp>) -> Vec<String> {
-    tab(h, "Validation");
+    tab(h, "Statistics");
     let mb: Vec<String> = h
         .query_all(by().predicate(|n| {
             n.label()
@@ -5092,7 +5092,7 @@ fn validation_memory(h: &mut Harness<'_, AvipackApp>) -> Vec<String> {
         }))
         .filter_map(|n| node_text(&n))
         .collect();
-    assert!(!mb.is_empty(), "Validation shows the texture memory");
+    assert!(!mb.is_empty(), "Statistics shows the texture memory");
     mb
 }
 
@@ -5141,7 +5141,7 @@ fn texture_sizes_edit_one_row_and_many() {
     }
     assert!(!out.format_per_texture.contains_key("Skin_BaseColor.png"));
     assert_eq!(out.max_size_per_texture["Skin_BaseColor.png"], 256);
-    // uncompressed takes more memory: the totals and Validation follow
+    // uncompressed takes more memory: the totals and Statistics follow
     let totals_many = label_with(&h, "in VRChat (PC)");
     let mb = |t: &str| -> f64 {
         t.split('≈')

@@ -336,7 +336,7 @@ pub enum ProjectTab {
     #[default]
     Inputs,
     Setup,
-    Validation,
+    Statistics,
     Build,
 }
 
@@ -344,7 +344,7 @@ impl ProjectTab {
     pub const ALL: [ProjectTab; 4] = [
         ProjectTab::Inputs,
         ProjectTab::Setup,
-        ProjectTab::Validation,
+        ProjectTab::Statistics,
         ProjectTab::Build,
     ];
 
@@ -352,7 +352,7 @@ impl ProjectTab {
         match self {
             ProjectTab::Inputs => "tab-inputs",
             ProjectTab::Setup => "tab-setup",
-            ProjectTab::Validation => "tab-validation",
+            ProjectTab::Statistics => "tab-statistics",
             ProjectTab::Build => "tab-build",
         }
     }

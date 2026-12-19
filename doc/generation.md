@@ -270,7 +270,7 @@ Code: `avipack_core::generate` (`outputs`, `run`); the UI runs it as a job (`cra
 - the result has every written file with its size, the warnings of the export, repacking and writers (each once),
   and the triangle counts: `decimation` and `exportedMeshes` (every exported mesh and copy, vertices and triangles
   after modifiers and decimation) are saved into `derived.json`, so the performance rank uses the exported counts
-  and Validation shows them against the model's
+  and Statistics shows them against the model's
 - test: `crates/core/tests/generate.rs` (the test humanoid with textures: every planned file and nothing else,
   the package contents, decimation, the cache cleaned, the inputs untouched, the refusal to replace, Unity only)
 

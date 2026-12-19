@@ -7,7 +7,7 @@ function frameTop(tab, targets) {
   return `<div class="topbar"><span class="brand">Avipack</span><span class="proj">Example</span>
       <span class="targets"><span class="hint">Make for</span><span class="pchip${targets === "resonite" ? "" : " on"}">VRChat</span><span class="pchip${targets === "vrchat" ? "" : " on"}">Resonite</span>${tip("Untick a platform you don't use: nothing is made for it, and its inputs, settings and messages are hidden.")}</span>
       <span class="spacer"></span><span class="btn ghost" data-k="settings">Settings</span></div>
-    <div class="tabs">${t("inputs", "Inputs")}${t("setup", "Avatar setup", 2)}${t("check", "Validation")}${t("build", "Build")}</div>`;
+    <div class="tabs">${t("inputs", "Inputs")}${t("setup", "Avatar setup", 2)}${t("check", "Statistics")}${t("build", "Build")}</div>`;
 }
 const drawer = () => `<div class="drawer"><div class="bar"><b>Messages</b><span><span class="dot" style="background:var(--err)"></span>0</span>
       <span><span class="dot" style="background:var(--warn)"></span>2</span><span><span class="dot" style="background:var(--info)"></span>3</span><span class="spacer"></span><span class="btn ghost">Show ▴</span></div></div>`;
@@ -30,6 +30,6 @@ function render() {
   const b = (k, n) => `<button data-k="${k}" class="${k === cur ? "on" : ""}">${n}</button>`;
   document.getElementById("controls").innerHTML =
     `<label>Screen</label>${b("start", "Start")}${b("inputs", "Inputs")}<label>Setup</label>` +
-    Object.entries(tabs).filter(([, v]) => !v.hidden).map(([k, v]) => b(k, v.name)).join("") + b("check", "Validation") + b("build", "Build") +
+    Object.entries(tabs).filter(([, v]) => !v.hidden).map(([k, v]) => b(k, v.name)).join("") + b("check", "Statistics") + b("build", "Build") +
     `<label>Windows</label>` + b("settings", "Settings") + b("dialogs", "Dialogs") + `<label>Controls</label>` + b("dropdowns", "Dropdowns");
 }

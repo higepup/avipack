@@ -13,13 +13,13 @@ use crate::state::AppState;
 use crate::theme::{self, Palette};
 use crate::widgets::{self, Section};
 
-/// The Validation tab (doc/ui.md, design: validation): one box per variant, the base first, with its meshes (the
+/// The Statistics tab (doc/ui.md, design: validation): one box per variant, the base first, with its meshes (the
 /// ones not in it greyed and struck through) and per platform what it comes out as; then per material where its
 /// textures come from and which texture slots of each platform's shader they fill (`textures::repack::plan`).
 /// VRChat gets the performance rank estimate (`avipack_core::performance`) and the stat that sets it. Numbers that
 /// need unfinished parts (Resonite menu items) say "not yet".
 #[derive(Default)]
-pub struct Validation {
+pub struct Statistics {
     /// The texture plan, for the revision and config it was made for.
     plan: Option<(u64, AvatarConfig, Plan)>,
     /// What the result boxes show, for the revision and config it was made for.
@@ -139,7 +139,7 @@ fn numbers(
     Numbers { triangles }
 }
 
-impl View for Validation {
+impl View for Statistics {
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
         let Some(open) = &state.project else {
             return;

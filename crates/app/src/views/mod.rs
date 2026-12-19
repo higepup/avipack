@@ -49,7 +49,7 @@ pub enum ViewId {
     Inputs,
     SetupNav,
     Config,
-    Validation,
+    Statistics,
     Build,
     Messages,
     JobStatus,
@@ -69,7 +69,7 @@ impl ViewId {
         ViewId::Inputs,
         ViewId::SetupNav,
         ViewId::Config,
-        ViewId::Validation,
+        ViewId::Statistics,
         ViewId::Build,
         ViewId::Messages,
         ViewId::JobStatus,
@@ -89,7 +89,7 @@ pub struct Views {
     inputs: input_section::InputSection,
     setup_nav: setup_nav::SetupNav,
     pub config: config::ConfigView,
-    validation: validation::Validation,
+    validation: validation::Statistics,
     build: build::Build,
     messages: messages::Messages,
     job_status: job_status::JobStatus,
@@ -109,7 +109,7 @@ impl Views {
             ViewId::Inputs => &mut self.inputs,
             ViewId::SetupNav => &mut self.setup_nav,
             ViewId::Config => &mut self.config,
-            ViewId::Validation => &mut self.validation,
+            ViewId::Statistics => &mut self.validation,
             ViewId::Build => &mut self.build,
             ViewId::Messages => &mut self.messages,
             ViewId::JobStatus => &mut self.job_status,
@@ -210,7 +210,7 @@ impl ReadFiles {
 }
 
 /// "Read the inputs first: …" with the button that reads them, for a page that shows nothing before the first read
-/// (Avatar setup, Validation, Build). Starts reading when it is clicked.
+/// (Avatar setup, Statistics, Build). Starts reading when it is clicked.
 pub(crate) fn not_read(ui: &mut egui::Ui, state: &mut AppState) {
     let read = ReadFiles::of(state);
     let p = crate::theme::palette(ui);

@@ -100,7 +100,7 @@ The UI is split so the layout and the look can be redone later without touching 
   subjects) by tests next to their use.
 - `views/`: `top_bar` (app name, project menu with the project file's entries, Make for chips, Settings), `project_tabs`, `start` (cards),
   `input_section`, `setup_nav` (setup list and badges), `config/` (the editors), `validation`, `build`,
-  `results` (the result boxes of Validation), `messages` (the drawer), `job_status`, `job_question`, `dialogs` (the project menu's), `update_dialog` (release notes, install), `settings`.
+  `results` (the result boxes of Statistics), `messages` (the drawer), `job_status`, `job_question`, `dialogs` (the project menu's), `update_dialog` (release notes, install), `settings`.
 - `views/config/`: the config editors, one module per part of the setup list (`variants` is Meshes & variants, with
   the functions that map it onto the data model). Each frame the view edits a copy of the
   `AvatarConfig` and hands it back through `AppState::set_config` when it changed (that saves `avatar.json`);

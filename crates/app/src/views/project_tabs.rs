@@ -10,12 +10,12 @@ fn icon(tab: ProjectTab) -> widgets::Icon {
     match tab {
         ProjectTab::Inputs => widgets::Icon::File,
         ProjectTab::Setup => widgets::Icon::Setup,
-        ProjectTab::Validation => widgets::Icon::Check,
+        ProjectTab::Statistics => widgets::Icon::Chart,
         ProjectTab::Build => widgets::Icon::Package,
     }
 }
 
-/// The open project's tabs: Inputs, Avatar setup, Validation, Build; the current one in inverse video. Avatar setup
+/// The open project's tabs: Inputs, Avatar setup, Statistics, Build; the current one in inverse video. Avatar setup
 /// carries a badge with the warnings that can be fixed there.
 #[derive(Default)]
 pub struct ProjectTabs;

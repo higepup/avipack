@@ -26,7 +26,7 @@ Resonite off: no Resonite entry in the setup list, no slider step, no face track
 it), no plane-collider note. Per toggle / slider a "Made for"
 VRChat | Resonite switch with one part per target (greyed out where the user sets up that platform's toggles) and a
 note where it is left out; variants offer only the targets that are on and mark start states of toggles not built
-for them. Validation and the result views (026) follow the same rule (`OpenProject::targets`)
+for them. Statistics and the result views (026) follow the same rule (`OpenProject::targets`)
 - show the config that the user can edit
 - the meshes picked for export, with a checkbox per mesh to exclude it
 - texture output: max size (default 2048) and format, per texture or for all (task 080, Texture size / format)
@@ -105,7 +105,7 @@ Mockups: [mockups/](mockups/README.md) (`doc/mockups/index.html`, TUI look only;
 on 2026-11-29: toggles' "set up toggles myself", the collider editor, Build, Settings and the Painter / reset dialogs). Built into the app in task 037; what was
 built and where it differs from the mockups is under "built" at the end of this section. Decided:
 - **layout**: no project column; projects on a start screen (cards) and in a project menu in the top bar. The open
-  project has four tabs: Inputs, Avatar setup, Validation, Build. No Next / Back buttons; only real actions (e.g. "Read
+  project has four tabs: Inputs, Avatar setup, Statistics, Build. No Next / Back buttons; only real actions (e.g. "Read
   files again"). Avatar setup lists its parts (Meshes, Shape keys, Toggles, Variants, PhysBones, Textures; Resonite
   under Platforms) down the left, so longer translated names fit
 - **platforms**: "Make for" with VRChat and Resonite chips in the top bar (clickable, off = outlined and struck
@@ -208,7 +208,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - **top bar**: app name, the project menu (Rename…, Reset avatar setup…, the project file's entries (task 085, below),
   Close project, Delete project…; Rename, Reset and Delete with a dialog), the "Make for" chips, Settings (a window). Renaming the project also renames the avatar
   (`config.name`: Unity folder, package names), so there is no separate avatar name field any more
-- **tabs**: Inputs, Avatar setup (badge), Validation, Build, current in inverse video. A project that has a setup
+- **tabs**: Inputs, Avatar setup (badge), Statistics (was Validation, renamed 2026-12-19 with a bar-chart icon,
+  `Icon::Chart`; task 112), Build, current in inverse video. A project that has a setup
   opens on Avatar setup, a new one on Inputs; the first read switches to Avatar setup
 - **inputs**: one box each for model and textures (type mark or thumbnail, what was read: `√ read · 4 meshes, 92
   bones`, `√ 5 texture sets`), the Unity project on one line; "Read files" / "Read files again" at the bottom right,
@@ -254,7 +255,7 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   edges; hover says the shortcut), and Alt+↑ / Alt+↓ do the same while no text field has the keyboard. Rows keep
   their keyboard focus when they move (ids follow the entry); plain ↑ / ↓ move the focus between rows as in egui.
   Buttons rather than drag and drop: they fit the TUI look and work from the keyboard and screen readers. Reordered:
-  toggles, variants (the Base stays first; Validation's variant boxes and a variant's toggle start states follow the
+  toggles, variants (the Base stays first; the Statistics tab's variant boxes and a variant's toggle start states follow the
   order), PhysBone chains and colliders (each its own order, one pair of buttons for the picked entry). Not
   reordered: shape keys and meshes (model order, grouped by mesh / section), texture materials (model order), mesh
   copies (made by the variants editor, not listed). The order is display only (doc/config.md, list order)
@@ -309,7 +310,7 @@ sendable (doc/storage.md, project file).
   "Set the format…" (the same entries, applied to every selected row at once, "For all" resets them) and "Clear the
   selection". The selection is the view's (by file name), not saved; rows that disappear leave it
 - under the table "3 textures · ≈0.67 MB in VRChat (PC)": the rows' memory, without Poiyomi's own textures (they
-  are in Validation's number). Validation's VRChat box shows the texture memory on its own row ("Texture memory"),
+  are in the Statistics tab's number). The Statistics tab's VRChat box shows the texture memory on its own row ("Texture memory"),
   so the effect of an edit is seen there too
 - the previews (material, whole avatar, Meshes & variants, Inputs placement) load a base colour no larger than its
   file's max size (Unity's file when both targets have one; at most 1024 as before), so a texture set to 256 px
@@ -366,7 +367,7 @@ sendable (doc/storage.md, project file).
   the minute, `build::local_date_time`; the Fluent string orders them), every file written with its size, the total,
   "Open folder", and how many warnings it gave. The build's warnings are listed first in the messages drawer. The
   last build is kept for the session only (`OpenProject::last_build`, not in a project file)
-- **Validation** (`views/results.rs`, below the variant boxes, worked out once per revision and config):
+- **Statistics** (`views/results.rs`, below the variant boxes, worked out once per revision and config):
     - Meshes: every mesh and copy with vertices and triangles in the model and as the last build exported them
       ("not built yet" before one). Meshes that are Off are not listed in the table (decided 2026-12-17: they are
       not in the avatar): a fold-out under it, "▸ n meshes that are Off", closed at first (not saved), lists them
@@ -699,7 +700,7 @@ sendable (doc/storage.md, project file).
   be read (a job running, no model). It starts the same derive as the Inputs tab's button
 - where: the material preview's placeholders "No preview yet…" and "No faces to fill yet…", the placement preview's
   "No preview yet…" and "<file> was not read yet…", the Build tab beside "The inputs changed: read the files again
-  first." / "Read the files first.", the line "Read the inputs first: …" of Avatar setup, Validation and Build
+  first." / "Read the files first.", the line "Read the inputs first: …" of Avatar setup, Statistics and Build
   (`views::not_read`), and the drawer's rows whose warning says to read the inputs again
   (`messages::READ_AGAIN`: a file open in Blender or Painter, Painter skipped, a mesh gone from the model), left
   of `copy`
@@ -840,7 +841,7 @@ still sets its key to `ignored`.
   diamond it had before is gone), a bar with its knob for a slider. Drawn in the row's text colour (on the accent when
   picked)
 - **icons across the app** (decided 2026-12-17, "use more icons"): the same line-drawn set, in the text colour
-  of what they are on. Project tabs: a file (Inputs), three sliders (Avatar setup), a tick (Validation), a box
+  of what they are on. Project tabs: a file (Inputs), three sliders (Avatar setup), a bar chart (Statistics), a box
   (Build). The setup list: a wire cube (Meshes & variants), a diamond with a dot (Shape keys, Blender's shape key
   mark), a switch (Toggles), a bone (PhysBones), a picture (Textures), a head and shoulders (Resonite; the list is
   18 px wider for them). Buttons carry one inside their brackets (`widgets::button_icon`, `primary_icon`,
@@ -1115,7 +1116,7 @@ still sets its key to `ignored`.
   hover say they only belong to meshes that are Off and that the settings are kept). The "no longer in the model"
   lists are unchanged: they check against the whole model, so hidden entries are never offered for removal
 - the messages drawer leaves out warnings about an Off mesh, its shape keys or a material only Off meshes use;
-  Validation counts only the chains and toggles that are built
+  Statistics counts only the chains and toggles that are built
 
 ### built (task 107): toggles on what the model lost are archived
 - a toggle, cycler or slider whose actions act on a mesh, shape key or material that is no longer in the model, and
