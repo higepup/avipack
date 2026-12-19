@@ -597,3 +597,47 @@ fn the_side_list_is_resized() {
     let saved = h.state().state.settings.side_list_width.unwrap();
     assert!((saved - 324.0).abs() < 2.0, "{saved}");
 }
+
+/// Task 102: the entries' details start in one column, whatever the length of the name before them and in every
+/// submenu; each is its type's icon, then the name.
+#[test]
+fn toggle_details_start_in_one_column() {
+    use avipack_core::config::{Toggle, ToggleAction};
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    let mut cfg = saved_config(&h);
+    let toggle = |label: &str, mesh: &str| Toggle {
+        label: label.into(),
+        menu: String::new(),
+        default_on: true,
+        exclusive_group: String::new(),
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions: vec![ToggleAction::Mesh {
+            mesh: mesh.into(),
+            on: true,
+        }],
+        options: Vec::new(),
+        start_option: 0,
+    };
+    cfg.toggles.push(toggle("A", "Hair"));
+    cfg.toggles.push(toggle("A much longer name", "Body"));
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    let x = |h: &Harness<'_, AvipackApp>, start: &str| {
+        texts(h)
+            .into_iter()
+            .find(|(_, t)| t.starts_with(start))
+            .unwrap_or_else(|| panic!("no text {start}"))
+            .0
+            .x
+    };
+    let hair = x(&h, "Hair");
+    assert!((hair - x(&h, "Body")).abs() < 0.5);
+    // the guessed key toggle in its submenu: the same column
+    assert!((hair - x(&h, "Body.Jacket")).abs() < 0.5);
+    // after the longest name
+    assert!(hair > rect_of(&h, "A much longer name", Role::Button).left() + 100.0);
+    snapshot(&mut h, "102-details-column");
+}

@@ -951,15 +951,19 @@ still sets its key to `ignored`.
 - the page change goes through `Ctx::open_toggle`, which the config view reads after drawing, as "Read files again"
   does through `read_clicked`
 
-### built (tasks 097, 099): what a toggle changes, in grey after its name
+### built (tasks 097, 099, 102): what a toggle changes, in grey after its name
 - a toggles tree row reads `toggle icon · name · details`: the toggle's icon (switch, ring for a cycler, slider),
-  its label, then on the right in grey what it changes, each as `name type-icon`: the mesh it shows or hides with
-  the mesh icon (wire cube), the shape key it moves as `mesh.key` (`Body.Smile`) with the shape key diamond, the material it puts in a slot with
-  the material icon (a ball with a shine, `Icon::Material`). One per action, the same one once; a cycler's from its
-  options' actions; a slider shows its key. An action not set up yet adds nothing. No "n actions" count any more
-- what doesn't fit is left out with `+n` after the last one shown (a lone one too long is cut with `…`); the whole
-  list on hover. Screen readers get them as the row's description: `Hair (mesh), Body.Smile (shape key)`
-  (`toggles::details`, `widgets::Detail`)
+  its label, then in grey what it changes, each as `type-icon name`: the mesh icon (wire cube) and the mesh it shows
+  or hides, the shape key diamond and the key it moves as `mesh.key` (`Body.Smile`), the material icon (a ball with
+  a shine, `Icon::Material`) and the material it puts in a slot. One per action, the same one once; a cycler's from
+  its options' actions; a slider shows its key. An action not set up yet adds nothing. No "n actions" count
+- (task 102) the details of every row start in one column, in every submenu: right after the longest entry name
+  with its indent (`toggles::detail_column`), so the icons line up and the names start together. The column goes
+  no further right than leaves the details 45% of the tree's width (`widgets::tree_detail_column`); a name that
+  would run into it is cut with `…`. Widening the side list (task 100) shows more
+- what doesn't fit after the column is left out with `+n` after the last one shown, the last one cut with `…`; the
+  whole name and list on hover. Screen readers get them as the row's description: `Hair (mesh), Body.Smile (shape
+  key)` (`toggles::details`, `widgets::Detail`)
 
 ### built (task 100): the side list is resizable
 - the list on the left of Meshes & variants, Toggles and PhysBones (`config::split`) has a handle on its right edge:
