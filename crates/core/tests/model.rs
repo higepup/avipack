@@ -200,6 +200,7 @@ fn full_config() -> AvatarConfig {
             },
             custom_spaces: vec![avipack_core::config::CustomSpace {
                 name: "AvatarExt".into(),
+                placement: Some(avipack_core::config::Placement::Own),
                 variables: vec![
                     avipack_core::config::CustomVariable {
                         name: "Attach.Wrist".into(),

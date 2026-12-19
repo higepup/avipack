@@ -500,7 +500,8 @@ sendable (doc/storage.md, project file).
   one when a system you wear needs it." while there is none, and **Add a space** (named `AvatarExt`, then
   `AvatarExt2`, ...)
 - a box per space, "Space <name>" with a red **Remove the space** and "n variables": the name field ("Space name";
-  a problem in warning colour after it: no name, taken, `Avatar` is the standard's), then a table
+  a problem in warning colour after it: no name, taken, `Avatar` is the standard's), then (task 109) "Add to
+  [ New slot ▾ ] Variables" as a standard box has, then a table
   `Variable | Type | Value / points at | Status`: `<space>/` and the name field (what the character rule writes,
   muted, when it differs), a dropdown of its Resonite type, each shown in its type colour (task 093: `Slot`,
   `Slot (new)`, `bool`, `float`, `int`, `string`, `colorX`, `SkinnedMeshRenderer`, `IAssetProvider<Material>`;
