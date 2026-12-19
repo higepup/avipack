@@ -611,3 +611,87 @@ fn key_meshes_round_trip_and_shape() {
     assert_eq!(all.edges.len(), 2);
     assert_eq!(moved.edges, vec![[1, 2]]);
 }
+
+/// Task 118: a view turning about another pivot shows the same picture, then turns about the pivot (its place on
+/// the screen stays).
+#[test]
+fn turning_keeps_the_pivot_in_place() {
+    let size = [300.0, 200.0];
+    let mut v = unit_view();
+    v.pan_by(40.0, -25.0, size);
+    v.zoom_at(1.7, [90.0, 60.0], size);
+    let pivot = [0.6, -0.3, 0.8];
+    let other = [-0.4, 0.9, -0.2];
+    let p = v.with_pivot(pivot);
+    for q in [pivot, other] {
+        let (a, b) = (v.project(q, size), p.project(q, size));
+        assert!(
+            (a.x - b.x).abs() < 1e-3 && (a.y - b.y).abs() < 1e-3,
+            "{a:?} {b:?}"
+        );
+    }
+    let before = p.project(pivot, size);
+    let mut turned = p;
+    turned.orbit(55.0, -30.0);
+    let after = turned.project(pivot, size);
+    assert!((before.x - after.x).abs() < 1e-3 && (before.y - after.y).abs() < 1e-3);
+    // another point did move
+    let o = turned.project(other, size);
+    assert!((o.x - p.project(other, size).x).abs() > 1.0);
+}
+
+/// Task 118: zooming about the pointer keeps what is under it under it, also against the limits.
+#[test]
+fn zooming_keeps_the_point_under_the_pointer() {
+    let size = [300.0, 200.0];
+    let mut v = unit_view();
+    v.orbit(20.0, 10.0);
+    v.pan_by(-15.0, 8.0, size);
+    let q = [0.5, 0.2, -0.4];
+    let at = {
+        let s = v.project(q, size);
+        [s.x, s.y]
+    };
+    for factor in [1.3, 0.6, 1e6, 1e-6] {
+        v.zoom_at(factor, at, size);
+        let s = v.project(q, size);
+        assert!(
+            (s.x - at[0]).abs() < 1e-2 && (s.y - at[1]).abs() < 1e-2,
+            "{factor}: {s:?} {at:?}"
+        );
+    }
+    assert_eq!(v.zoom, MIN_ZOOM);
+    assert!(v.scale(size) > 0.0);
+}
+
+/// Task 118: a glide starts where it was, eases out (more than half way at half time) and ends exactly at its target,
+/// turning the short way round.
+#[test]
+fn a_glide_reaches_its_target() {
+    let from = unit_view();
+    let mut to = View::framed(Bounds {
+        min: [2.0, 0.0, 0.0],
+        max: [3.0, 1.0, 1.0],
+    });
+    to.zoom = 4.0;
+    to.yaw = from.yaw - 0.3 + std::f32::consts::TAU;
+    let g = Glide {
+        from,
+        to,
+        start: 10.0,
+    };
+    assert_eq!(g.at(10.0), from);
+    assert!(!g.done(10.1));
+    let half = g.at(10.0 + GLIDE_SECONDS as f64 / 2.0);
+    let share = (half.center[0] - from.center[0]) / (to.center[0] - from.center[0]);
+    assert!(share > 0.5 && share < 1.0, "{share}");
+    assert!(half.zoom > from.zoom && half.zoom < to.zoom);
+    // the short way: between the two angles, not round the long way
+    assert!(
+        half.yaw < from.yaw && half.yaw > from.yaw - 0.3,
+        "{}",
+        half.yaw
+    );
+    assert!(g.done(10.0 + GLIDE_SECONDS as f64));
+    assert_eq!(g.at(11.0), to);
+}

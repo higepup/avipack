@@ -170,6 +170,7 @@ impl Preview {
             subject: if self.whole { WHOLE } else { material },
             content,
             frame,
+            focus: None,
             layers,
             surfaces: &surfaces,
             label: &label,

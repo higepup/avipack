@@ -553,7 +553,9 @@ impl Preview {
                 ^ c.off_key()
                 ^ self.paint.as_ref().map_or(0, |p| p.key)
                 ^ self.frames.wrapping_mul(0x9E37_79B9_7F4A_7C15),
+            // the picked bones or collider: a new depth moves the pivot to its bones
             frame,
+            focus: None,
             layers: &layers,
             surfaces: &[],
             label: &label,

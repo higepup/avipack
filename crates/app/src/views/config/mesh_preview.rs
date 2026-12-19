@@ -343,6 +343,7 @@ impl Preview {
             // the faint model changes when a mesh is turned Off or On
             content: picked.key ^ c.off_key(),
             frame,
+            focus: None,
             layers: &layers,
             surfaces: &surfaces,
             label: &label,

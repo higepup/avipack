@@ -1034,6 +1034,41 @@ const MARGIN: f32 = 0.9;
 /// The angles of a fresh view: a little from the character's right and from above.
 pub const DEFAULT_YAW: f32 = -0.45;
 pub const DEFAULT_PITCH: f32 = 0.25;
+/// The zoom's limits.
+pub const MIN_ZOOM: f32 = 0.2;
+pub const MAX_ZOOM: f32 = 50.0;
+/// How long a [`Glide`] takes (seconds).
+pub const GLIDE_SECONDS: f32 = 0.25;
+
+/// The view moving from one camera to another over [`GLIDE_SECONDS`], fast at first and slowing down (task 118:
+/// framing again, keyboard zoom, the pivot following a new focus).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Glide {
+    pub from: View,
+    pub to: View,
+    /// When it started (seconds, on the caller's clock).
+    pub start: f64,
+}
+
+impl Glide {
+    /// The share of the way done at `now`, 0 to 1.
+    fn progress(&self, now: f64) -> f32 {
+        (((now - self.start) / GLIDE_SECONDS as f64) as f32).clamp(0.0, 1.0)
+    }
+
+    /// The view at `now`: eased out (cubic), exactly `to` once done.
+    pub fn at(&self, now: f64) -> View {
+        let t = self.progress(now);
+        if t >= 1.0 {
+            return self.to;
+        }
+        View::lerp(&self.from, &self.to, 1.0 - (1.0 - t).powi(3))
+    }
+
+    pub fn done(&self, now: f64) -> bool {
+        self.progress(now) >= 1.0
+    }
+}
 
 /// An orthographic orbit camera around `center`. Yaw turns about the up axis (Z), pitch tilts the view from above
 /// (positive) or below; zoom 1 fits a sphere of `radius` in the view.
@@ -1078,7 +1113,7 @@ impl View {
 
     /// Zooms by a scroll of `steps` (positive = closer).
     pub fn zoom_by(&mut self, steps: f32) {
-        self.zoom = (self.zoom * (steps * 0.003).exp()).clamp(0.2, 50.0);
+        self.zoom = (self.zoom * (steps * 0.003).exp()).clamp(MIN_ZOOM, MAX_ZOOM);
     }
 
     /// Moves the view by a drag of `dx`, `dy` pixels in a view of `size`.
@@ -1086,6 +1121,53 @@ impl View {
         let s = self.scale(size);
         self.pan[0] += dx / s;
         self.pan[1] -= dy / s;
+    }
+
+    /// Zooms by `factor` (above 1 = closer) about the point `at` (pixels from the view's top left) in a view of
+    /// `size`: what is under `at` stays under it (task 118). The zoom keeps its limits.
+    pub fn zoom_at(&mut self, factor: f32, at: [f32; 2], size: [f32; 2]) {
+        let half = [size[0] / 2.0, size[1] / 2.0];
+        let s = self.scale(size);
+        // the point under `at` on the screen plane, from the pivot (world units)
+        let wx = (at[0] - half[0]) / s - self.pan[0];
+        let wy = (half[1] - at[1]) / s - self.pan[1];
+        self.zoom = (self.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+        let s = self.scale(size);
+        self.pan = [(at[0] - half[0]) / s - wx, (half[1] - at[1]) / s - wy];
+    }
+
+    /// The same picture turning about `pivot` instead (task 118): the pivot becomes the centre and the pan makes
+    /// up for it, so nothing moves on the screen.
+    pub fn with_pivot(&self, pivot: [f32; 3]) -> View {
+        let d = [0, 1, 2].map(|i| pivot[i] - self.center[i]);
+        let (sy, cy) = self.yaw.sin_cos();
+        let (sp, cp) = self.pitch.sin_cos();
+        let x1 = d[0] * cy - d[1] * sy;
+        let y1 = d[0] * sy + d[1] * cy;
+        let up = d[2] * cp + y1 * sp;
+        View {
+            center: pivot,
+            pan: [self.pan[0] + x1, self.pan[1] + up],
+            ..*self
+        }
+    }
+
+    /// Between `a` (`t` 0) and `b` (`t` 1): the zoom evenly in scale, the turn the short way round.
+    pub fn lerp(a: &View, b: &View, t: f32) -> View {
+        let mix = |x: f32, y: f32| x + (y - x) * t;
+        let tau = std::f32::consts::TAU;
+        let mut turn = (b.yaw - a.yaw).rem_euclid(tau);
+        if turn > std::f32::consts::PI {
+            turn -= tau;
+        }
+        View {
+            center: [0, 1, 2].map(|i| mix(a.center[i], b.center[i])),
+            radius: mix(a.radius, b.radius),
+            yaw: (a.yaw + turn * t) % tau,
+            pitch: mix(a.pitch, b.pitch),
+            zoom: (a.zoom.ln() + (b.zoom.ln() - a.zoom.ln()) * t).exp(),
+            pan: [mix(a.pan[0], b.pan[0]), mix(a.pan[1], b.pan[1])],
+        }
     }
 
     /// Pixels per world unit in a view of `size`.

@@ -4,9 +4,10 @@
 //! The edges come from the derive step ([`avipack_core::model::wireframe`]) as layers, each in its colour and moved
 //! by its offset. Drawn with egui's painter (no GPU callback): every edge is a thin quad of one mesh, its
 //! brightness falling off with depth. The projection is orthographic ([`View`]); drag turns it, Shift+drag or a
-//! middle drag moves it, scroll zooms, a double-click frames the subject again; with the keyboard focus the arrow
-//! keys turn, `+` / `-` zoom and Home frames again. The built mesh is kept while nothing changes, so a still view
-//! costs nothing.
+//! middle drag moves it, scroll (or a pinch, Ctrl+scroll) zooms toward the pointer, a double-click frames the focused
+//! part again; with the keyboard focus the arrow keys turn, `+` / `-` zoom and F or Home frame again. The view always
+//! turns about the centre of the scene's focus (task 118), and a new focus moves the pivot there in a short glide.
+//! The built mesh is kept while nothing changes, so a still view costs nothing.
 //!
 //! A scene can also have a [`SurfaceLayer`] (task 051): a material's faces filled, with its texture, drawn over the
 //! edges. egui has no depth buffer, so the triangles are sorted back to front (the painter's algorithm) and shaded by
@@ -19,7 +20,7 @@ use std::sync::Arc;
 
 use avipack_core::config::AvatarConfig;
 use avipack_core::derived::DerivedData;
-use avipack_core::model::wireframe::{Bounds, MaterialWire, Projector, Surface, View};
+use avipack_core::model::wireframe::{Bounds, Glide, MaterialWire, Projector, Surface, View};
 use eframe::egui::{
     self, Color32, Key, Mesh, PointerButton, Pos2, Rect, Sense, Shape, Vec2, WidgetInfo, pos2, vec2,
 };
@@ -36,6 +37,10 @@ const DEPTH_FADE: f32 = 0.6;
 pub const CONTEXT_ALPHA: f32 = 0.22;
 /// A key press turns the view like a drag of this many pixels.
 const KEY_STEP: f32 = 12.0;
+/// A point of scrolling zooms by this share (as a power of e).
+const ZOOM_PER_POINT: f32 = 0.003;
+/// A `+` / `-` press zooms by this (as a power of e).
+const KEY_ZOOM: f32 = 0.3;
 /// The smallest view, whatever the window leaves.
 pub const MIN_WIDTH: f32 = 200.0;
 pub const MIN_HEIGHT: f32 = 200.0;
@@ -72,7 +77,11 @@ const SURFACE_AMBIENT: f32 = 0.45;
 pub struct Scene<'a> {
     pub subject: &'a str,
     pub content: u64,
+    /// What a fresh view of the subject shows. Also the focus when there is no `focus`.
     pub frame: Bounds,
+    /// What the view turns about and frames again (task 118: the picked bones, the material, the mesh), when not
+    /// the whole `frame`. A new focus of the same subject moves the pivot there in a glide; zoom and angles stay.
+    pub focus: Option<Bounds>,
     pub layers: &'a [Layer<'a>],
     /// Faces drawn over the layers (task 051), all sorted together back to front (task 053: the whole avatar).
     pub surfaces: &'a [SurfaceLayer<'a>],
@@ -94,8 +103,46 @@ pub trait Overlay {
 /// The view's state: the subject's camera and the mesh built for it.
 #[derive(Default)]
 pub struct WireView {
-    view: Option<(String, View)>,
+    view: Option<Camera>,
     cache: Option<Cached>,
+}
+
+/// The camera of one subject: the view shown, the focus it turns about and a glide under way.
+struct Camera {
+    subject: String,
+    focus: Bounds,
+    view: View,
+    glide: Option<Glide>,
+}
+
+impl Camera {
+    /// Where the camera is going: the glide's end, else the view.
+    fn target(&self) -> View {
+        self.glide.map_or(self.view, |g| g.to)
+    }
+
+    /// Glides from the view shown to `to`.
+    fn glide_to(&mut self, to: View, now: f64) {
+        self.glide = Some(Glide {
+            from: self.view,
+            to,
+            start: now,
+        });
+    }
+
+    /// The view for the user's own drag or scroll: a glide under way stops where it is, turning about the focus
+    /// (nothing jumps).
+    fn take(&mut self) -> &mut View {
+        if self.glide.take().is_some() {
+            self.view = self.view.with_pivot(self.focus.center());
+        }
+        &mut self.view
+    }
+
+    /// Frames the focus again (default angles, zoom 1) in a glide.
+    fn frame_again(&mut self, now: f64) {
+        self.glide_to(View::framed(self.focus), now);
+    }
 }
 
 #[derive(PartialEq)]
@@ -119,7 +166,7 @@ impl WireView {
     /// The camera of the shown subject, if any.
     #[cfg(test)]
     pub fn view(&self) -> Option<(&str, &View)> {
-        self.view.as_ref().map(|(s, v)| (s.as_str(), v))
+        self.view.as_ref().map(|c| (c.subject.as_str(), &c.view))
     }
 
     /// The mesh drawn last (tests compare it across frames).
@@ -153,17 +200,47 @@ impl WireView {
         describe: impl FnOnce(&View) -> String,
         mut overlay: Option<&mut dyn Overlay>,
     ) -> egui::Response {
-        if self.view.as_ref().is_none_or(|(s, _)| s != scene.subject) {
-            self.view = Some((scene.subject.to_owned(), View::framed(scene.frame)));
+        let now = ui.input(|i| i.time);
+        let focus = scene.focus.unwrap_or(scene.frame);
+        match self.view.as_mut() {
+            Some(cam) if cam.subject == scene.subject => {
+                if cam.focus != focus {
+                    // the same subject, another focus: the pivot glides there, the rest of the view stays
+                    cam.focus = focus;
+                    let to = View {
+                        center: focus.center(),
+                        ..cam.target()
+                    };
+                    cam.glide_to(to, now);
+                }
+            }
+            _ => {
+                self.view = Some(Camera {
+                    subject: scene.subject.to_owned(),
+                    focus,
+                    view: View::framed(scene.frame).with_pivot(focus.center()),
+                    glide: None,
+                });
+            }
         }
         let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
         let label = scene.label.to_owned();
         response.widget_info(|| WidgetInfo::labeled(egui::accesskit::Role::Canvas, true, &label));
-        let view = &mut self.view.as_mut().expect("set above").1;
+        let cam = self.view.as_mut().expect("set above");
+        if let Some(g) = cam.glide {
+            cam.view = g.at(now);
+            if g.done(now) {
+                cam.glide = None;
+            }
+        }
         let held = overlay
             .as_deref_mut()
-            .is_some_and(|o| o.input(ui, &response, view, rect));
-        interact(ui, &response, view, rect, scene.frame, held);
+            .is_some_and(|o| o.input(ui, &response, &cam.view, rect));
+        interact(ui, &response, cam, rect, held, now);
+        if cam.glide.is_some() {
+            ui.ctx().request_repaint();
+        }
+        let view = &cam.view;
         let value = describe(view);
         let hint = scene.hint.to_owned();
         ui.ctx().accesskit_node_builder(response.id, |b| {
@@ -204,7 +281,7 @@ impl WireView {
             painter.add(Shape::Mesh(surface.clone()));
         }
         if let Some(o) = overlay {
-            let view = self.view.as_ref().expect("set above").1;
+            let view = self.view.as_ref().expect("set above").view;
             o.paint(&painter, &view, rect);
         }
         if response.has_focus() {
@@ -488,15 +565,9 @@ pub fn textures_note<'a>(
     }
 }
 
-/// Turns, moves and zooms `view` from the pointer and the keyboard; `held`: an overlay has the drag.
-fn interact(
-    ui: &egui::Ui,
-    r: &egui::Response,
-    view: &mut View,
-    rect: Rect,
-    bounds: Bounds,
-    held: bool,
-) {
+/// Turns, moves and zooms the camera from the pointer and the keyboard (task 118: always about the focus, zoom
+/// toward the pointer); `held`: an overlay has the drag.
+fn interact(ui: &egui::Ui, r: &egui::Response, cam: &mut Camera, rect: Rect, held: bool, now: f64) {
     let size = [rect.width(), rect.height()];
     let shift = ui.input(|i| i.modifiers.shift);
     let delta = r.drag_delta();
@@ -504,20 +575,25 @@ fn interact(
         // an overlay's handle has the drag: the view stays
     } else if r.dragged_by(PointerButton::Middle) || (r.dragged_by(PointerButton::Primary) && shift)
     {
-        view.pan_by(delta.x, delta.y, size);
-    } else if r.dragged_by(PointerButton::Primary) {
-        view.orbit(delta.x, delta.y);
+        if delta != Vec2::ZERO {
+            cam.take().pan_by(delta.x, delta.y, size);
+        }
+    } else if r.dragged_by(PointerButton::Primary) && delta != Vec2::ZERO {
+        cam.take().orbit(delta.x, delta.y);
     }
     if r.hovered() {
-        let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-        if scroll != 0.0 {
-            view.zoom_by(scroll);
+        // a wheel (eased by egui over a few frames), a pinch or Ctrl+scroll
+        let (scroll, pinch) = ui.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta()));
+        let factor = (scroll * ZOOM_PER_POINT).exp() * pinch;
+        if factor != 1.0 {
+            let at = r.hover_pos().unwrap_or(rect.center()) - rect.min;
+            cam.take().zoom_at(factor, [at.x, at.y], size);
             // The page under the preview does not scroll with it.
             ui.ctx().input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
         }
     }
     if r.double_clicked() {
-        *view = View::framed(bounds);
+        cam.frame_again(now);
     }
     if r.gained_focus() {
         // egui takes the lock below only from the focus's second frame: draw it now, before the next key.
@@ -535,21 +611,31 @@ fn interact(
                 },
             );
         });
-        ui.input(|i| {
+        let (dx, dy, zoom, frame) = ui.input(|i| {
             let k = |key| if i.key_pressed(key) { 1.0 } else { 0.0 };
-            let dx = k(Key::ArrowRight) - k(Key::ArrowLeft);
-            let dy = k(Key::ArrowDown) - k(Key::ArrowUp);
-            if dx != 0.0 || dy != 0.0 {
-                view.orbit(dx * KEY_STEP, dy * KEY_STEP);
-            }
-            let zoom = k(Key::Plus) + k(Key::Equals) - k(Key::Minus);
-            if zoom != 0.0 {
-                view.zoom_by(zoom * 100.0);
-            }
-            if i.key_pressed(Key::Home) {
-                *view = View::framed(bounds);
-            }
+            (
+                k(Key::ArrowRight) - k(Key::ArrowLeft),
+                k(Key::ArrowDown) - k(Key::ArrowUp),
+                k(Key::Plus) + k(Key::Equals) - k(Key::Minus),
+                i.key_pressed(Key::Home) || i.key_pressed(Key::F),
+            )
         });
+        if dx != 0.0 || dy != 0.0 {
+            cam.take().orbit(dx * KEY_STEP, dy * KEY_STEP);
+        }
+        if zoom != 0.0 {
+            // toward the middle of the view, in a glide
+            let mut to = cam.target();
+            to.zoom_at(
+                (zoom * KEY_ZOOM).exp(),
+                [size[0] / 2.0, size[1] / 2.0],
+                size,
+            );
+            cam.glide_to(to, now);
+        }
+        if frame {
+            cam.frame_again(now);
+        }
     }
 }
 

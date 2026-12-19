@@ -191,6 +191,8 @@ impl Placing {
             subject: &subject,
             content,
             frame: framed,
+            // the model: moving the slot (out of the model) does not move the pivot under the handle
+            focus: whole_bounds(model),
             layers: &layers,
             surfaces: &surfaces,
             label: &label,

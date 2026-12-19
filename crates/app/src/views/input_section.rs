@@ -1172,6 +1172,8 @@ fn placement_box(
                     let moved = wire_view::moved(picked_bounds, offset);
                     main_bounds.map_or(moved, |b| wire_view::union(b, moved))
                 },
+                // the model (else this one where it was read): changing the offset does not move the view
+                focus: Some(main_bounds.unwrap_or(picked_bounds)),
                 layers: &layers,
                 surfaces: &surfaces,
                 label: &label,

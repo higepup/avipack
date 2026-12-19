@@ -547,7 +547,8 @@ sendable (doc/storage.md, project file).
 - **view**: orthographic, auto-framed on the material's bounds (its bounding sphere fills 90 % of the view's smaller
   side, so it fits at any angle), starting a little from the character's right and from above. Drag turns it
   (about the up axis, tilt limited to straight above / below), Shift+drag or a middle drag moves it, scrolling over
-  it zooms (the page does not scroll meanwhile), a double-click frames it again. A picked material starts framed.
+  it zooms (the page does not scroll meanwhile), a double-click frames it again. A picked material starts framed
+  (task 118: turning about the focused part, zoom toward the pointer, F frames again, see "built (task 118)").
   Keyboard: the view is focusable (outlined while focused); the arrow keys turn it (they don't move the focus while
   it has it), `+` / `-` zoom, Home frames it again. Screen readers get "Preview of <material>", the ⓘ text as its
   description, and the angles and zoom as its value
@@ -992,6 +993,27 @@ still sets its key to `ignored`.
   weight paint colours it. The preview file keeps up to 250 000 edges a material (generation.md, size)
 - **bone dots**: a dot on every bone's head, where it is now: the picked chain's (or collider's bone) bigger in the
   accent colour, the others small and grey
+
+### built (task 118): preview camera
+Asked for 2026-12-19: "rotation should be focused around the currently focused parts, like bone, or model, material
+selection", and better camera controls. One camera for every 3D preview (`wire_view`, `wireframe::View`):
+- **pivot = the focus**: a scene has a `focus` (default: its `frame`) and the view always turns about the focus's
+  centre, also after moving or zooming. Bones: the picked chain's bones or collider; Textures: the material (whole
+  avatar: the model); Meshes & variants: the mesh (whole avatar: the model); Toggles: what the toggle changes; the
+  new slot's preview: the model (moving the slot out of it does not move the pivot under the handle); the placement
+  preview: the main model (else the additional one where it was read), so changing the offset does not move the
+  view. A fresh view is still framed on `frame`; turning about another point keeps the picture (`View::with_pivot`
+  moves the pan to make up for it)
+- **a new focus, same subject** (e.g. Depth picks other bones): the pivot glides to its centre in 0.25 s (eased out,
+  `wireframe::Glide`), so the new focus comes to where the pivot was on the screen; zoom and angles stay. A new
+  subject still gets a fresh view
+- **zoom toward the pointer**: the point under the pointer stays under it (`View::zoom_at`); the wheel is eased by
+  egui over a few frames; a pinch or Ctrl+scroll zooms too. `+` / `-` zoom toward the middle in a glide
+- **pan**: Shift+drag or a middle drag, exact under the pointer (as before)
+- **framing again**: a double-click, F (the Blender / Unity habit) or Home glide to the focus framed (default
+  angles, zoom 1)
+- a drag, scroll or arrow key during a glide stops it where it is (turning about the focus from there), so nothing
+  jumps. The hint texts name the controls
 
 ### built (task 077): PhysBones, Del and a right-click menu
 - **Del** deletes the picked chain or collider, as its `Delete` button does (no question, as before; Ctrl+Z brings it

@@ -239,6 +239,7 @@ impl Preview {
             subject: &subject,
             content: h.finish(),
             frame,
+            focus: None,
             layers: &layers,
             surfaces: &[],
             label: &label,

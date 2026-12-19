@@ -3171,6 +3171,141 @@ fn material_preview_shows_the_picked_material() {
     assert!(h.query_by_label("Preview of Hair").is_some());
 }
 
+/// A 3D preview drawn alone (task 118): a square's edges, framed on `frame`, turning about `focus`.
+struct CameraView {
+    view: crate::views::wire_view::WireView,
+    wire: avipack_core::model::wireframe::MaterialWire,
+    frame: avipack_core::model::wireframe::Bounds,
+    focus: avipack_core::model::wireframe::Bounds,
+}
+
+fn camera_view() -> Harness<'static, CameraView> {
+    use avipack_core::model::wireframe::{Bounds, MaterialWire};
+    let wire = MaterialWire {
+        name: "A".into(),
+        positions: vec![
+            [-1.0, 0.0, -1.0],
+            [1.0, 0.0, -1.0],
+            [1.0, 0.0, 1.0],
+            [-1.0, 0.0, 1.0],
+        ],
+        edges: vec![[0, 1], [1, 2], [2, 3], [3, 0]],
+        ..Default::default()
+    };
+    let frame = Bounds {
+        min: [-1.0; 3],
+        max: [1.0; 3],
+    };
+    Harness::builder().with_size([500.0, 400.0]).build_ui_state(
+        |ui, s: &mut CameraView| {
+            crate::theme::Theme::default().apply(ui.ctx());
+            let (p, m) = (crate::theme::palette(ui), crate::theme::metrics(ui.ctx()));
+            let layers = [crate::views::wire_view::Layer {
+                wire: &s.wire,
+                color: p.accent,
+                offset: [0.0; 3],
+            }];
+            let scene = crate::views::wire_view::Scene {
+                subject: "square",
+                content: 0,
+                frame: s.frame,
+                focus: Some(s.focus),
+                layers: &layers,
+                surfaces: &[],
+                label: "Preview of the square",
+                hint: "Drag to turn",
+            };
+            s.view
+                .show(ui, &p, &m, egui::vec2(400.0, 300.0), &scene, |v| {
+                    format!("{} {}", v.yaw, v.zoom)
+                });
+        },
+        CameraView {
+            view: Default::default(),
+            wire,
+            frame,
+            focus: frame,
+        },
+    )
+}
+
+/// Task 118: scrolling zooms toward the pointer (the point under it stays), a new focus moves the pivot there with
+/// the zoom kept, and F and a double-click frame the focus again.
+#[test]
+fn preview_camera_zooms_toward_the_pointer_and_frames_the_focus() {
+    use avipack_core::model::wireframe::{Bounds, View};
+    let mut h = camera_view();
+    h.run_steps(2);
+    let rect = h.get(by().label("Preview of the square")).rect();
+    let view = |h: &Harness<'_, CameraView>| *h.state().view.view().unwrap().1;
+    let on_screen = |v: &View, p: [f32; 3]| {
+        let q = v.project(p, [rect.width(), rect.height()]);
+        rect.min + egui::vec2(q.x, q.y)
+    };
+    // a corner of the square, off the middle
+    let corner = [1.0, 0.0, 1.0];
+    let at = on_screen(&view(&h), corner);
+    assert!((at - rect.center()).length() > 50.0, "{at:?} {rect:?}");
+    h.input_mut().events.push(egui::Event::PointerMoved(at));
+    h.input_mut().events.push(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, 200.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(12);
+    let zoomed = view(&h);
+    assert!(zoomed.zoom > 1.5, "{zoomed:?}");
+    let still = on_screen(&zoomed, corner);
+    assert!((still - at).length() < 0.5, "{still:?} {at:?}");
+
+    // another focus of the same subject: the pivot glides to its centre, the zoom and angles stay
+    let focus = Bounds {
+        min: [0.5, -0.5, 0.5],
+        max: [1.0, 0.5, 1.0],
+    };
+    h.state_mut().focus = focus;
+    h.run_steps(3);
+    let moved = view(&h);
+    assert_eq!(moved.center, focus.center());
+    assert_eq!(
+        (moved.zoom, moved.yaw, moved.pitch),
+        (zoomed.zoom, zoomed.yaw, zoomed.pitch)
+    );
+    // turning now keeps the focus where it is on the screen
+    let pivot = on_screen(&moved, focus.center());
+    h.get(by().label("Preview of the square")).focus();
+    h.run_steps(2);
+    h.key_press(egui::Key::ArrowRight);
+    h.run_steps(2);
+    let turned = view(&h);
+    assert_ne!(turned.yaw, moved.yaw);
+    assert!((on_screen(&turned, focus.center()) - pivot).length() < 0.5);
+
+    // F frames the focus again (after a short glide)
+    h.key_press(egui::Key::F);
+    h.run_steps(3);
+    assert_eq!(view(&h), View::framed(focus));
+
+    // a double-click too, after zooming away
+    h.key_press(egui::Key::Minus);
+    h.run_steps(3);
+    assert!(view(&h).zoom < 1.0);
+    let middle = rect.center();
+    let click = |pressed| egui::Event::PointerButton {
+        pos: middle,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    h.input_mut().events.push(egui::Event::PointerMoved(middle));
+    for pressed in [true, false, true, false] {
+        h.input_mut().events.push(click(pressed));
+    }
+    h.run_steps(3);
+    assert_eq!(view(&h), View::framed(focus));
+}
 #[test]
 fn every_loaded_texture_is_in_the_source_dropdown() {
     let dir = tempfile::tempdir().unwrap();
