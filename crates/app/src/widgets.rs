@@ -1264,7 +1264,28 @@ impl<'a> Slider<'a> {
         let p = theme::palette(ui);
         let m = theme::metrics(ui.ctx());
         let enabled = ui.is_enabled();
-        let size = vec2(self.width.unwrap_or(m.slider_width), m.row_height);
+        // A label never runs under the value: the bar grows to fit the label, a gap and the widest value it can
+        // show.
+        let text_w = |t: String| {
+            ui.painter()
+                .layout_no_wrap(t, font(ui), Color32::PLACEHOLDER)
+                .size()
+                .x
+        };
+        let mut width = self.width.unwrap_or(m.slider_width);
+        if !self.label.is_empty() {
+            let value_w = [
+                *self.drag.start(),
+                *self.drag.end(),
+                *self.clamp.start(),
+                *self.clamp.end(),
+            ]
+            .into_iter()
+            .map(|v| text_w(format!("{v:.*}", self.decimals)))
+            .fold(0.0, f32::max);
+            width = width.max(6.0 + text_w(self.label.clone()) + 12.0 + value_w + 6.0);
+        }
+        let size = vec2(width, m.row_height);
         let id = ui.next_auto_id();
         let sense = if enabled {
             Sense::click_and_drag()
