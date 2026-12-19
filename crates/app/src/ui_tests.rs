@@ -650,18 +650,15 @@ fn config_editors_save_avatar_json() {
             .is_none()
     );
     type_into(&mut h, "Base value", "Base A");
-    pick_nth(&mut h, "Each on its part", 0, "A new slot");
+    // a new slot "Variables" is the default, left out of the file; each on its part is written
+    assert!(saved_config(&h).resonite.standard.placement.is_empty());
+    pick_nth(&mut h, "New slot", 0, "Each on its part");
     let s = saved_config(&h).resonite.standard;
     assert!(s.enabled && s.avatar && s.materials && !s.renderers);
     assert!(s.off.contains("Root"));
     assert!(s.names.is_empty());
     assert_eq!(s.base, "Base A");
-    assert_eq!(
-        s.placement["user"],
-        avipack_core::config::Placement::NewSlot {
-            name: "Variables".into()
-        }
-    );
+    assert_eq!(s.placement["user"], avipack_core::config::Placement::Own);
 
     // Custom spaces (task 089): none at first; add a space and rename it, add two variables, make the first a
     // whole number, remove it, then remove the space.

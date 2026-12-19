@@ -291,8 +291,8 @@ tools find them on any avatar that follows it. The package gets the parts the ap
 - **names**: the standard's rule for bone names for every name: letters, digits, space, `-`, `.`, `_` stay, any
   other character becomes `_`. Two parts that clean to the same name get `_2`, `_3`, ... (they would share one
   variable). The names are fixed (task 093: the point of the standard); the user switches each off, per context or
-  alone, and picks per context the slot its variables are added to: each on its part (default), a new slot under
-  the root (by name, shared by boxes naming it) or a slot of the avatar. A variable component works anywhere inside
+  alone, and picks per context the slot its variables are added to: a new slot under the root (default since task
+  108, named `Variables` unless renamed; shared by boxes naming it), each on its part, or a slot of the avatar. A variable component works anywhere inside
   the space, so where it sits changes nothing for the systems reading it
 - **not written by task 087** (need Resonite to fill them on equip, user input, or are proposals): `User`,
   `HasUser`, `Voice`, `EyeData`, `MouthData`, `IsAway`, `Base`, `Visible`, `Renderer.<mesh>.Enabled`,

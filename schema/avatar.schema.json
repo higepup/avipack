@@ -222,7 +222,7 @@
           "uniqueItems": true
         },
         "placement": {
-          "description": "Context (`user`, `bones`, `bodyNodes`, ... as the switches above are named) -> the slot its variables are\nadded to; a context not listed puts each variable on the part it points at.",
+          "description": "Context (`user`, `bones`, `bodyNodes`, ... as the switches above are named) -> the slot its variables are\nadded to; a context not listed puts them on a new slot [`DEFAULT_PLACEMENT_SLOT`] under the root.",
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/Placement"
@@ -1164,6 +1164,20 @@
     "Placement": {
       "description": "Where a context's standard variables are added ([`AvatarStandard::placement`]; task 093).",
       "oneOf": [
+        {
+          "description": "Each on the part it points at (a bone's on the bone).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "own"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
         {
           "description": "On a slot of the avatar.",
           "type": "object",

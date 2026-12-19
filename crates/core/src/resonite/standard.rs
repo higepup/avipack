@@ -184,9 +184,15 @@ impl Context {
         }
     }
 
-    /// Where the context's variables are added; `None`: each on the part it points at.
-    pub fn placement(self, s: &AvatarStandard) -> Option<&Placement> {
-        s.placement.get(self.id())
+    /// Where the context's variables are added: the project's choice, else a new slot
+    /// [`DEFAULT_PLACEMENT_SLOT`](crate::config::DEFAULT_PLACEMENT_SLOT) under the root.
+    pub fn placement(self, s: &AvatarStandard) -> Placement {
+        s.placement
+            .get(self.id())
+            .cloned()
+            .unwrap_or_else(|| Placement::NewSlot {
+                name: crate::config::DEFAULT_PLACEMENT_SLOT.to_owned(),
+            })
     }
 
     /// Whether its variables point at the avatar setup's parts (none without it).
@@ -1107,14 +1113,18 @@ pub fn add(
         return;
     }
     let parts = built.avatar.clone();
-    // the slot each context's variables go on (task 093); a context not listed: each on its part
+    // the slot each context's variables go on (task 093); a context not listed: the new slot `Variables`
     let mut place: BTreeMap<Context, SlotId> = BTreeMap::new();
     let mut new_slots: BTreeMap<String, SlotId> = BTreeMap::new();
-    for ctx in Context::ALL {
+    // only for contexts with something written: no empty new slot
+    for ctx in Context::ALL
+        .into_iter()
+        .filter(|c| list.iter().any(|e| e.context == *c))
+    {
         let slot = match ctx.placement(s) {
-            None => None,
-            Some(Placement::Slot { slot }) => super::custom::slot_of(built, slot),
-            Some(Placement::NewSlot { name }) => {
+            Placement::Own => None,
+            Placement::Slot { slot } => super::custom::slot_of(built, &slot),
+            Placement::NewSlot { name } => {
                 let name = name.trim();
                 if name.is_empty() {
                     None
