@@ -604,7 +604,7 @@ fn the_side_list_is_resized() {
     assert!((saved - 340.0).abs() < 2.0, "{saved}");
     // another page has the usual width; back on Toggles the dragged one
     assert_eq!(width(&h, "setup-physbones"), None);
-    setup(&mut h, "PhysBones");
+    setup(&mut h, "Bones");
     h.run_steps(2);
     assert!((list(&h).center().x - before.center().x).abs() < 2.0);
     setup(&mut h, "Toggles");

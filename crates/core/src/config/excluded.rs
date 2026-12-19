@@ -345,11 +345,12 @@ mod tests {
         PhysBoneChain {
             root_bone: root.into(),
             ignored_bones: vec![],
-            kind: ChainKind::Other,
+            kind: ChainKind::Custom,
             origin: ChainOrigin::User,
-            settings: crate::rules::preset(ChainKind::Other),
+            settings: crate::rules::preset(ChainKind::Custom),
             colliders: vec![],
             resonite_per_child: false,
+            dynamic_bone: None,
         }
     }
 

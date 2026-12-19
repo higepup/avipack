@@ -43,6 +43,13 @@ One VRChat PhysBone (one chain root) becomes one `DynamicBoneChain` on the same 
 | Curves on Pull/Spring/Stiffness/Radius | none on the chain; per-bone `RadiusModifier` for Radius | other curves: the value at the chain start is used; warning in the UI |
 | Gravity Falloff, Immobile, limits (angle, hinge, polar), posing | none | dropped; warning in the UI |
 
+Task 110: the table gives `resonite::bones::mapped`, the values a chain gets in Resonite unless it has its own
+(`dynamicBone`, doc/config.md, default system and overrides); every other `DynamicBoneChain` field then has the
+component's default. A collider's spheres are `mapped_spheres` (below) unless it has its own (`resoniteSpheres`;
+a plane with spheres of its own is written, without the warning). The PhysBones preview draws the same spheres.
+VRChat's PhysBone fields the table doesn't name (gravity falloff, immobile, limits, squish, posing, ...) have no
+Resonite match and are written for VRChat only.
+
 Built (task 023, `avipack_core::resonite::bones`; starting values, to tune in Resonite):
 - the chain sits on the root bone; `Bones` are the bones below it, depth first (branches included), without the
   root, as in the reference (the root stays put, its children swing). A root with no bone below it (a single breast

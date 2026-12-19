@@ -504,7 +504,7 @@ fn config_editors_save_avatar_json() {
     ));
 
     // PhysBones: the guessed chain becomes the user's once edited; Detect puts the guess back.
-    setup(&mut h, "PhysBones");
+    setup(&mut h, "Bones");
     assert!(h.query_by_label("guessed from the bone name").is_some());
     // Where the root bone sits: the path down to it.
     assert!(h.query_by_label("Sits under").is_some());
@@ -2176,6 +2176,7 @@ fn physbones_project(dir: &Path) -> Harness<'static, AvipackApp> {
             settings: Default::default(),
             colliders: Vec::new(),
             resonite_per_child: false,
+            dynamic_bone: None,
         })
         .collect();
     cfg.physbones.colliders = ["Hips", "Upper leg"]
@@ -2185,6 +2186,7 @@ fn physbones_project(dir: &Path) -> Harness<'static, AvipackApp> {
             bone: "Hips".into(),
             shape: avipack_core::config::ColliderShape::Sphere { radius: 0.05 },
             offset: [0.0; 3],
+            resonite_spheres: None,
         })
         .collect();
     h.state_mut().state.set_config(cfg);
@@ -2227,7 +2229,7 @@ fn row_shows_whole_name(h: &Harness<'_, AvipackApp>, label: &str) -> f64 {
 fn a_chain_can_split_per_child_for_resonite() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = physbones_project(dir.path());
-    setup(&mut h, "PhysBones");
+    setup(&mut h, "Bones");
     click(&mut h, "Hair_Head");
     assert_eq!(checkboxes(&h, "One chain per child"), 1);
     checkbox_nth(&mut h, "One chain per child", 0);
@@ -2259,7 +2261,7 @@ fn a_chain_can_split_per_child_for_resonite() {
 fn list_rows_show_whole_names_and_can_be_reordered() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = physbones_project(dir.path());
-    setup(&mut h, "PhysBones");
+    setup(&mut h, "Bones");
     snapshot(&mut h, "list-1-physbones");
     let before = saved_config(&h);
     for (bone, _) in &CHAIN_BONES[1..] {
@@ -2420,7 +2422,7 @@ fn physbones_delete_key_and_row_menu() {
     cfg.physbones.chains[3].colliders = vec!["Hips".into()];
     h.state_mut().state.set_config(cfg);
     h.run_steps(2);
-    setup(&mut h, "PhysBones");
+    setup(&mut h, "Bones");
     let long = CHAIN_BONES[5].0;
     assert_eq!(
         chain_roots(&h),
@@ -3812,7 +3814,7 @@ fn physbone_preview_shows_the_chain_and_colliders_per_platform() {
     let mut h = derived_project(dir.path(), &[]);
     read_inputs(&mut h);
     h.set_size(egui::vec2(1920.0, 1040.0));
-    setup(&mut h, "PhysBones");
+    setup(&mut h, "Bones");
     h.run_steps(2);
     let edges = |h: &Harness<'_, AvipackApp>| h.state().views.config.physbone_preview_edges();
     // the guessed hair chain: its bones highlighted, no colliders yet
@@ -3851,6 +3853,97 @@ fn physbone_preview_shows_the_chain_and_colliders_per_platform() {
         h.query_by_label("left out for Resonite: Collider")
             .is_some()
     );
+}
+
+/// Task 110: the Bones page sets a chain up in the default system's terms (VRChat's PhysBone while VRChat is a
+/// target, else Resonite's Dynamic Bone); with both, a closed "Dynamic Bone override" opens with its checkbox and
+/// starts from the worked-out values. A changed value makes the type Custom; a type picked on a Custom chain asks
+/// which platform's values it replaces. A capsule collider offers its Resonite spheres as an override.
+#[test]
+fn bones_default_system_override_and_presets() {
+    use avipack_core::config::{ChainKind, ColliderShape};
+    use avipack_core::resonite::bones::{mapped, mapped_spheres};
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    h.set_size(egui::vec2(1920.0, 1040.0));
+    setup(&mut h, "Bones");
+    let chain = |h: &Harness<'_, AvipackApp>| saved_config(h).physbones.chains[0].clone();
+    assert_eq!(chain(&h).kind, ChainKind::Hair);
+    assert!(h.query_by_label("PhysBone").is_some());
+    assert!(
+        h.query_by_label("Gravity falloff").is_some(),
+        "the granular fields"
+    );
+    // the override: closed, its fields not drawn
+    assert!(h.query_by_label("Elasticity").is_none());
+    snapshot(&mut h, "bones-chain");
+    checkbox_nth(&mut h, "Dynamic Bone override", 0);
+    let c = chain(&h);
+    assert_eq!(c.dynamic_bone, Some(mapped(&c.settings)));
+    assert_eq!(c.kind, ChainKind::Hair, "opening it changes no value");
+    assert!(h.query_by_label("Elasticity").is_some());
+    let note = h
+        .get(by().label("Hair_Root").role(Role::Button))
+        .accesskit_node()
+        .description()
+        .unwrap_or_default();
+    assert!(note.ends_with("· override"), "marked in the list: {note}");
+    snapshot(&mut h, "bones-override");
+    checkbox_nth(&mut h, "Dynamic Bone override", 0);
+    assert_eq!(chain(&h).dynamic_bone, None);
+
+    // a changed value: Custom
+    checkbox_nth(&mut h, "Posing", 0);
+    assert_eq!(chain(&h).kind, ChainKind::Custom);
+    assert!(!chain(&h).settings.allow_posing);
+    // a type on a Custom chain asks; Cancel changes nothing
+    choose(&mut h, "Tail", 0);
+    assert!(h.query_by_label("Use the Tail preset?").is_some());
+    snapshot(&mut h, "bones-preset-question");
+    click(&mut h, "Cancel");
+    assert_eq!(chain(&h).kind, ChainKind::Custom);
+    choose(&mut h, "Tail", 0);
+    click(&mut h, "Override both");
+    let c = chain(&h);
+    assert_eq!(c.kind, ChainKind::Tail);
+    assert_eq!(c.settings, avipack_core::rules::preset(ChainKind::Tail));
+    // a type on a preset chain: no question
+    choose(&mut h, "Ears", 0);
+    assert!(h.query_by_label("Use the Ears preset?").is_none());
+    assert_eq!(chain(&h).kind, ChainKind::Ear);
+
+    // a capsule collider: its Resonite spheres can be overridden; a sphere offers none
+    click(&mut h, "Add collider");
+    pick(&mut h, "Choose…", "Head");
+    assert!(h.query_by_label("Dynamic Bone collider override").is_none());
+    choose(&mut h, "Capsule", 0);
+    checkbox_nth(&mut h, "Dynamic Bone collider override", 0);
+    let k = saved_config(&h).physbones.colliders[0].clone();
+    assert!(matches!(k.shape, ColliderShape::Capsule { .. }));
+    assert_eq!(k.resonite_spheres, Some(mapped_spheres(&k)));
+    click(&mut h, "Add sphere");
+    let n = saved_config(&h).physbones.colliders[0]
+        .resonite_spheres
+        .as_ref()
+        .map(Vec::len);
+    assert_eq!(n, Some(mapped_spheres(&k).len() + 1));
+    snapshot(&mut h, "bones-collider-override");
+
+    // only Resonite: the chain is a Dynamic Bone, no PhysBone, no override
+    checkbox_nth(&mut h, "VRChat", 0);
+    h.run_steps(2);
+    click(&mut h, "Hair_Root");
+    assert!(h.query_by_label("Dynamic Bone").is_some());
+    assert!(h.query_by_label("PhysBone").is_none());
+    assert!(h.query_by_label("Dynamic Bone override").is_none());
+    snapshot(&mut h, "bones-resonite-only");
+    assert_eq!(chain(&h).dynamic_bone, None, "worked out until changed");
+    checkbox_nth(&mut h, "Grabbable", 0);
+    let c = chain(&h);
+    let d = c.dynamic_bone.expect("converted on the first change");
+    assert_eq!(d.is_grabbable, !mapped(&c.settings).is_grabbable);
+    assert_eq!(c.kind, ChainKind::Custom);
 }
 
 /// Task 054: the placement preview on the Inputs page draws the models as a wireframe, filled in one colour (the

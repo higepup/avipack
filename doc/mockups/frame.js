@@ -2,10 +2,10 @@
 const tabs = {};     // setup tabs, filled by screens/setup-*.js (list order = script order)
 const screens = {};  // other screens, filled by screens/*.js
 
-function frameTop(tab) {
+function frameTop(tab, targets) {
   const t = (k, n, b) => `<div class="tab${k === tab ? " cur" : ""}" data-k="${k === "setup" ? "variants" : k}">${n}${b ? ` <span class="tbadge">${b}</span>` : ""}</div>`;
   return `<div class="topbar"><span class="brand">Avipack</span><span class="proj">Example</span>
-      <span class="targets"><span class="hint">Make for</span><span class="pchip on">VRChat</span><span class="pchip on">Resonite</span>${tip("Untick a platform you don't use: nothing is made for it, and its inputs, settings and messages are hidden.")}</span>
+      <span class="targets"><span class="hint">Make for</span><span class="pchip${targets === "resonite" ? "" : " on"}">VRChat</span><span class="pchip${targets === "vrchat" ? "" : " on"}">Resonite</span>${tip("Untick a platform you don't use: nothing is made for it, and its inputs, settings and messages are hidden.")}</span>
       <span class="spacer"></span><span class="btn ghost" data-k="settings">Settings</span></div>
     <div class="tabs">${t("inputs", "Inputs")}${t("setup", "Avatar setup", 2)}${t("check", "Validation")}${t("build", "Build")}</div>`;
 }
@@ -23,7 +23,7 @@ function render() {
     const nav = Object.entries(tabs).filter(([, v]) => !v.hidden).map(([k, v]) =>
       (v.group ? `<div class="hdr">${v.group}</div>` : "") +
       `<a data-k="${k}" class="${k === cur || (k === "variants" && cur === "variantsBase") ? "cur" : ""}">${v.name}${v.badge ? `<span class="badge">${v.badge}</span>` : ""}</a>`).join("");
-    app.innerHTML = frameTop("setup") + `
+    app.innerHTML = frameTop("setup", t.targets) + `
       <div class="body"><div class="subnav"><div class="hdr">Avatar</div>${nav}</div>
         <div class="main">${t.html}</div></div>` + drawer();
   }

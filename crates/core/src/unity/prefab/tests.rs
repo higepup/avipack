@@ -260,6 +260,7 @@ fn config() -> AvatarConfig {
                     },
                     colliders: vec!["Hips".into(), "Leg".into()],
                     resonite_per_child: false,
+                    dynamic_bone: None,
                 },
                 PhysBoneChain {
                     root_bone: "Breast".into(),
@@ -269,6 +270,7 @@ fn config() -> AvatarConfig {
                     settings: Default::default(),
                     colliders: vec![],
                     resonite_per_child: false,
+                    dynamic_bone: None,
                 },
             ],
             colliders: vec![
@@ -277,6 +279,7 @@ fn config() -> AvatarConfig {
                     bone: "Hips".into(),
                     shape: ColliderShape::Sphere { radius: 0.12 },
                     offset: [0.0, 0.02, -0.05],
+                    resonite_spheres: None,
                 },
                 PhysBoneCollider {
                     name: "Leg".into(),
@@ -286,6 +289,7 @@ fn config() -> AvatarConfig {
                         height: 0.4,
                     },
                     offset: [0.0, 0.2, 0.0],
+                    resonite_spheres: None,
                 },
             ],
         },
@@ -710,6 +714,17 @@ fn the_base_components() {
         })
         .unwrap();
     assert_eq!(tail.body["pull"].as_f64(), Some(0.3));
+    // the granular fields (task 110): defaults as the component has them
+    assert_eq!(tail.body["integrationType"].as_i64(), Some(0));
+    assert_eq!(tail.body["limitType"].as_i64(), Some(0));
+    assert_eq!(tail.body["maxAngleX"].as_i64(), Some(45));
+    assert_eq!(tail.body["allowPosing"].as_i64(), Some(1));
+    assert_eq!(tail.body["grabMovement"].as_f64(), Some(0.5));
+    assert_eq!(tail.body["allowCollision"].as_i64(), Some(2));
+    assert_eq!(
+        tail.body["collisionFilter"]["allowOthers"].as_i64(),
+        Some(1)
+    );
     assert_eq!(tail.body["colliders"].as_vec().unwrap().len(), 2);
     assert_eq!(tail.body["endpointPosition"]["y"].as_i64(), Some(0));
     let breast = pbs.iter().find(|p| p.file_id != tail.file_id).unwrap();

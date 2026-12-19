@@ -13,42 +13,71 @@ use std::collections::BTreeMap;
 use super::bson::Value;
 use super::record::SlotId;
 use super::{Built, codes, warning};
-use crate::config::{AvatarConfig, ColliderShape, PhysBoneChain, PhysBoneSettings};
+use crate::config::{
+    AvatarConfig, ColliderShape, ColliderSphere, DynamicBoneSettings, PhysBoneChain,
+    PhysBoneCollider, PhysBoneSettings,
+};
 use crate::derived::{DerivedData, Severity, Subject, Warning};
 
 /// `Gravity = (0, -gravity * GRAVITY_SCALE, 0)`: PhysBone gravity 1 is a full earth gravity (a starting value,
 /// tune by testing).
 pub const GRAVITY_SCALE: f32 = 9.81;
 
-/// The chain's values from the PhysBone settings (doc/mapping.md formulas).
-#[derive(Debug, Clone, PartialEq)]
-pub struct ChainValues {
-    pub inertia: f32,
-    pub damping: f32,
-    pub elasticity: f32,
-    pub stiffness: f32,
-    pub gravity: f32,
-    pub radius: f32,
-    pub max_stretch_ratio: f32,
-    pub grabbable: bool,
-    pub collide_with_own_body: bool,
+/// Resonite's chain values worked out from the PhysBone settings (doc/mapping.md formulas); a chain's own
+/// [`DynamicBoneSettings`] replace them (task 110, [`chain_settings`]).
+pub fn mapped(s: &PhysBoneSettings) -> DynamicBoneSettings {
+    let c = |v: f32| v.clamp(0.0, 1.0);
+    DynamicBoneSettings {
+        inertia: c(s.spring) * 0.4,
+        damping: (1.0 - c(s.spring)) * 10.0,
+        elasticity: c(s.pull) * 200.0,
+        stiffness: c(s.stiffness),
+        // 0 - x, not -x: no -0 shown for no gravity
+        gravity: [0.0, 0.0 - c(s.gravity) * GRAVITY_SCALE, 0.0],
+        use_user_gravity_direction: false,
+        base_bone_radius: s.radius.max(0.0),
+        max_stretch_ratio: 1.0 + s.max_stretch.max(0.0),
+        is_grabbable: s.allow_grabbing,
+        collide_with_own_body: s.allow_self_collision,
+        ..DynamicBoneSettings::default()
+    }
 }
 
-impl ChainValues {
-    pub fn of(s: &PhysBoneSettings) -> Self {
-        let c = |v: f32| v.clamp(0.0, 1.0);
-        ChainValues {
-            inertia: c(s.spring) * 0.4,
-            damping: (1.0 - c(s.spring)) * 10.0,
-            elasticity: c(s.pull) * 200.0,
-            stiffness: c(s.stiffness),
-            gravity: -c(s.gravity) * GRAVITY_SCALE,
-            radius: s.radius.max(0.0),
-            max_stretch_ratio: 1.0 + s.max_stretch.max(0.0),
-            grabbable: s.allow_grabbing,
-            collide_with_own_body: s.allow_self_collision,
-        }
-    }
+/// The values a chain is written with in Resonite: its own, else mapped from its PhysBone settings.
+pub fn chain_settings(chain: &PhysBoneChain) -> DynamicBoneSettings {
+    chain
+        .dynamic_bone
+        .clone()
+        .unwrap_or_else(|| mapped(&chain.settings))
+}
+
+/// The spheres a collider is in Resonite, worked out from its shape: one for a sphere, a row along Y for a capsule
+/// ([`capsule_centres`]), none for a plane.
+pub fn mapped_spheres(c: &PhysBoneCollider) -> Vec<ColliderSphere> {
+    let (centres, radius) = match c.shape {
+        ColliderShape::Sphere { radius } => (vec![0.0], radius),
+        ColliderShape::Capsule { radius, height } => (capsule_centres(radius, height), radius),
+        ColliderShape::Plane => (Vec::new(), 0.0),
+    };
+    centres
+        .into_iter()
+        .map(|y| ColliderSphere {
+            radius: radius.max(0.0),
+            offset: [c.offset[0], c.offset[1] + y, c.offset[2]],
+        })
+        .collect()
+}
+
+/// The spheres a collider is written with in Resonite: its own, else mapped from its shape.
+pub fn collider_spheres(c: &PhysBoneCollider) -> Vec<ColliderSphere> {
+    c.resonite_spheres
+        .clone()
+        .unwrap_or_else(|| mapped_spheres(c))
+}
+
+/// Whether a collider's shape maps exactly to Resonite (a sphere): no override is offered otherwise.
+pub fn maps_exactly(c: &PhysBoneCollider) -> bool {
+    matches!(c.shape, ColliderShape::Sphere { .. })
 }
 
 /// Adds every chain the config builds ([`AvatarConfig::built_chains`]) whose root bone the package has; returns
@@ -126,13 +155,7 @@ pub fn add(built: &mut Built, config: &AvatarConfig, derived: &DerivedData) -> V
             statics.extend(ids.iter().cloned());
             colliders.insert(name.clone(), ids);
         }
-        write_chain(
-            built,
-            host,
-            &bones,
-            &ChainValues::of(&chain.settings),
-            &statics,
-        );
+        write_chain(built, host, &bones, &chain_settings(chain), &statics);
     }
     warnings
 }
@@ -223,27 +246,24 @@ fn collider(
         ));
         return Vec::new();
     };
-    // sphere centres along the collider's Y axis, and the radius
-    let (centres, radius): (Vec<f32>, f32) = match c.shape {
-        ColliderShape::Sphere { radius } => (vec![0.0], radius),
-        ColliderShape::Capsule { radius, height } => (capsule_centres(radius, height), radius),
-        ColliderShape::Plane => {
-            warnings.push(warning(
-                Severity::Warning,
-                codes::COLLIDER_PLANE,
-                &[("collider", name)],
-                Some(Subject::Bone {
-                    name: c.bone.clone(),
-                }),
-            ));
-            return Vec::new();
-        }
-    };
+    // a plane has no spheres unless the user placed some (task 110)
+    if c.resonite_spheres.is_none() && matches!(c.shape, ColliderShape::Plane) {
+        warnings.push(warning(
+            Severity::Warning,
+            codes::COLLIDER_PLANE,
+            &[("collider", name)],
+            Some(Subject::Bone {
+                name: c.bone.clone(),
+            }),
+        ));
+        return Vec::new();
+    }
+    let spheres = collider_spheres(c);
     let tree = &mut built.builder.tree;
     let mut ids = Vec::new();
-    let several = centres.len() > 1;
-    for (i, y) in centres.iter().enumerate() {
-        let pos = [c.offset[0], c.offset[1] + y, c.offset[2]];
+    let several = spheres.len() > 1;
+    for (i, sphere) in spheres.iter().enumerate() {
+        let (pos, radius) = (sphere.offset, sphere.radius);
         let slot = if pos == [0.0; 3] {
             bone
         } else {
@@ -267,7 +287,7 @@ fn write_chain(
     built: &mut Built,
     host: SlotId,
     bones: &[SlotId],
-    v: &ChainValues,
+    v: &DynamicBoneSettings,
     statics: &[String],
 ) {
     let tree = &mut built.builder.tree;
@@ -300,27 +320,27 @@ fn write_chain(
     };
     let mut c = tree.component(host, "DynamicBoneChain");
     c.value("Inertia", v.inertia)
-        .value("InertiaForce", 2.0f32)
+        .value("InertiaForce", v.inertia_force)
         .value("Damping", v.damping)
         .value("Elasticity", v.elasticity)
         .value("Stiffness", v.stiffness)
-        .value("SimulateTerminalBones", true)
-        .value("BaseBoneRadius", v.radius)
-        .value("DynamicPlayerCollision", true)
+        .value("SimulateTerminalBones", v.simulate_terminal_bones)
+        .value("BaseBoneRadius", v.base_bone_radius)
+        .value("DynamicPlayerCollision", v.dynamic_player_collision)
         .value("CollideWithOwnBody", v.collide_with_own_body)
         .value("HandCollisionVibration", "None")
-        .value("CollideWithHead", true)
-        .value("CollideWithBody", true)
-        .value("CollideWithLeftHand", true)
-        .value("CollideWithRightHand", true)
-        .value("Gravity", Value::floats(&[0.0, v.gravity, 0.0]))
+        .value("CollideWithHead", v.collide_with_head)
+        .value("CollideWithBody", v.collide_with_body)
+        .value("CollideWithLeftHand", v.collide_with_left_hand)
+        .value("CollideWithRightHand", v.collide_with_right_hand)
+        .value("Gravity", Value::floats(&v.gravity))
         .sync_object("GravitySpace", space())
-        .value("UseUserGravityDirection", false)
-        .value("LocalForce", Value::floats(&[0.0, 0.0, 0.0]))
-        .value("GlobalStretch", 1.0f32)
+        .value("UseUserGravityDirection", v.use_user_gravity_direction)
+        .value("LocalForce", Value::floats(&v.local_force))
+        .value("GlobalStretch", v.global_stretch)
         .value("MaxStretchRatio", v.max_stretch_ratio)
         .value("CurrentStretchRatio", Value::Null)
-        .value("StretchRestoreSpeed", 6.0f32)
+        .value("StretchRestoreSpeed", v.stretch_restore_speed)
         .value("UseLocalUserSpace", true)
         .sync_object("SimulationSpace", space())
         .list(
@@ -329,15 +349,15 @@ fn write_chain(
         )
         .non_persistent("VisualizeColliders")
         .non_persistent("VisualizeBones")
-        .value("IsGrabbable", v.grabbable)
+        .value("IsGrabbable", v.is_grabbable)
         .value("ActiveUserRootOnly", false)
-        .value("AllowSteal", true)
+        .value("AllowSteal", v.allow_steal)
         .value("GrabPriority", 0)
-        .value("IgnoreGrabOnFirstBone", false)
-        .value("GrabRadiusTolerance", 1.25f32)
-        .value("GrabReleaseDistance", 1.0f32)
-        .value("GrabSlipping", false)
-        .value("GrabTerminalBones", false)
+        .value("IgnoreGrabOnFirstBone", v.ignore_grab_on_first_bone)
+        .value("GrabRadiusTolerance", v.grab_radius_tolerance)
+        .value("GrabReleaseDistance", v.grab_release_distance)
+        .value("GrabSlipping", v.grab_slipping)
+        .value("GrabTerminalBones", v.grab_terminal_bones)
         .value("GrabVibration", "None")
         .value("IgnoreOwnLeftHand", false)
         .value("IgnoreOwnRightHand", false)
@@ -395,6 +415,7 @@ mod tests {
             bone: "Hips".into(),
             shape: ColliderShape::Sphere { radius: 0.1 },
             offset: [0.0; 3],
+            resonite_spheres: None,
         }];
         config.physbones.chains = vec![PhysBoneChain {
             root_bone: "Front".into(),
@@ -407,6 +428,7 @@ mod tests {
             },
             colliders: vec!["Ball".into()],
             resonite_per_child: per_child,
+            dynamic_bone: None,
         }];
         (built, config)
     }
@@ -521,6 +543,59 @@ mod tests {
         );
         // the collider is written once and shared
         assert_eq!(built.builder.tree.component_count(built.bones["Hips"]), 1);
+    }
+
+    /// Task 110: a chain's own Resonite values replace the mapped ones; a collider's own spheres replace the
+    /// mapped ones, a plane with spheres included.
+    #[test]
+    fn a_chains_and_colliders_own_resonite_values_are_written() {
+        use crate::config::{ColliderShape, ColliderSphere, DynamicBoneSettings};
+        let (mut built, mut config) = sample(false);
+        config.physbones.chains[0].dynamic_bone = Some(DynamicBoneSettings {
+            elasticity: 42.0,
+            ..DynamicBoneSettings::default()
+        });
+        config.physbones.colliders[0].shape = ColliderShape::Plane;
+        config.physbones.colliders[0].resonite_spheres = Some(vec![
+            ColliderSphere {
+                radius: 0.1,
+                offset: [0.0; 3],
+            },
+            ColliderSphere {
+                radius: 0.1,
+                offset: [0.0, 0.2, 0.0],
+            },
+        ]);
+        let warnings = add(&mut built, &config, &DerivedData::default());
+        assert!(warnings.is_empty(), "no plane warning: {warnings:?}");
+        let got = chains(&built);
+        assert_eq!(got[0].3, 42.0);
+        assert_eq!(got[0].2, 2, "both spheres");
+        // mapped without them
+        let (mut built, config) = sample(false);
+        add(&mut built, &config, &DerivedData::default());
+        assert_eq!(
+            chains(&built)[0].3,
+            f64::from(mapped(&config.physbones.chains[0].settings).elasticity)
+        );
+    }
+
+    #[test]
+    fn mapped_values_follow_the_formulas() {
+        let s = PhysBoneSettings {
+            pull: 0.35,
+            spring: 0.2,
+            gravity: 0.1,
+            radius: 0.02,
+            ..PhysBoneSettings::default()
+        };
+        let d = mapped(&s);
+        assert!((d.elasticity - 70.0).abs() < 1e-4);
+        assert!((d.damping - 8.0).abs() < 1e-4);
+        assert!((d.inertia - 0.08).abs() < 1e-4);
+        assert!((d.gravity[1] + 0.981).abs() < 1e-4);
+        assert!(!d.use_user_gravity_direction);
+        assert_eq!(d.base_bone_radius, 0.02);
     }
 
     #[test]

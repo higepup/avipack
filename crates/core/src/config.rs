@@ -1072,7 +1072,7 @@ pub enum ChainOrigin {
     Guessed,
 }
 
-/// Kind of chain, picks the preset of guessed settings.
+/// Kind of chain: a preset of settings, or `Custom` once a value differs from its preset (task 110).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[allow(missing_docs)]
@@ -1082,8 +1082,10 @@ pub enum ChainKind {
     Ear,
     Skirt,
     Breast,
+    /// The user's own values (before task 110 `other`, read as this).
     #[default]
-    Other,
+    #[serde(alias = "other")]
+    Custom,
 }
 
 /// One PhysBone (one chain root).
@@ -1111,17 +1113,136 @@ pub struct PhysBoneChain {
     /// the root; VRChat keeps one PhysBone on the root (doc/mapping.md, physbones).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub resonite_per_child: bool,
+    /// Resonite's own values for the chain (task 110), used instead of the ones mapped from `settings`: the
+    /// override while VRChat is a target, the setup itself while only Resonite is. None: mapped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dynamic_bone: Option<DynamicBoneSettings>,
 }
 
-/// PhysBone settings; doc/mapping.md converts them for Resonite.
+/// How a PhysBone moves (VRChat's `integrationType`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PbIntegration {
+    /// Pull, Spring, no Stiffness.
+    #[default]
+    Simplified,
+    /// Pull, Momentum, Stiffness.
+    Advanced,
+}
+
+/// What `immobile` is measured against (VRChat's `immobileType`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PbImmobile {
+    /// Every movement of the avatar.
+    #[default]
+    AllMotion,
+    /// Only movement in the world (not the avatar's own).
+    World,
+}
+
+/// A PhysBone's rotation limit (VRChat's `limitType`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[allow(missing_docs)]
+pub enum PbLimit {
+    #[default]
+    None,
+    Angle,
+    Hinge,
+    Polar,
+}
+
+/// What a PhysBone does at a bone with several children (VRChat's `multiChildType`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[allow(missing_docs)]
+pub enum PbMultiChild {
+    #[default]
+    Ignore,
+    First,
+    Average,
+}
+
+/// Resonite's `DynamicBoneChain` values, as the component has them (task 110; doc/mapping.md, physbones).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+#[allow(missing_docs)]
+pub struct DynamicBoneSettings {
+    pub inertia: f32,
+    pub inertia_force: f32,
+    pub damping: f32,
+    pub elasticity: f32,
+    pub stiffness: f32,
+    pub simulate_terminal_bones: bool,
+    /// `BaseBoneRadius`, metres.
+    pub base_bone_radius: f32,
+    pub dynamic_player_collision: bool,
+    pub collide_with_own_body: bool,
+    pub collide_with_head: bool,
+    pub collide_with_body: bool,
+    pub collide_with_left_hand: bool,
+    pub collide_with_right_hand: bool,
+    /// m/s², in the avatar's space.
+    pub gravity: [f32; 3],
+    pub use_user_gravity_direction: bool,
+    pub local_force: [f32; 3],
+    pub global_stretch: f32,
+    pub max_stretch_ratio: f32,
+    pub stretch_restore_speed: f32,
+    pub is_grabbable: bool,
+    pub allow_steal: bool,
+    pub ignore_grab_on_first_bone: bool,
+    pub grab_radius_tolerance: f32,
+    pub grab_release_distance: f32,
+    pub grab_slipping: bool,
+    pub grab_terminal_bones: bool,
+}
+
+impl Default for DynamicBoneSettings {
+    /// The Resonite component's defaults.
+    fn default() -> Self {
+        Self {
+            inertia: 0.2,
+            inertia_force: 2.0,
+            damping: 5.0,
+            elasticity: 100.0,
+            stiffness: 0.2,
+            simulate_terminal_bones: true,
+            base_bone_radius: 0.025,
+            dynamic_player_collision: true,
+            collide_with_own_body: false,
+            collide_with_head: true,
+            collide_with_body: true,
+            collide_with_left_hand: true,
+            collide_with_right_hand: true,
+            gravity: [0.0; 3],
+            use_user_gravity_direction: true,
+            local_force: [0.0; 3],
+            global_stretch: 1.0,
+            max_stretch_ratio: 1.0,
+            stretch_restore_speed: 6.0,
+            is_grabbable: false,
+            allow_steal: true,
+            ignore_grab_on_first_bone: false,
+            grab_radius_tolerance: 1.25,
+            grab_release_distance: 1.0,
+            grab_slipping: false,
+            grab_terminal_bones: false,
+        }
+    }
+}
+
+/// VRChat's PhysBone values, as the component has them (curves left out); doc/mapping.md converts them for
+/// Resonite. The fields after `allowSelfCollision` came with task 110; older files get their defaults.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct PhysBoneSettings {
     /// Pull, 0-1.
     pub pull: f32,
-    /// Spring / Momentum, 0-1.
+    /// Spring (Simplified) / Momentum (Advanced), 0-1.
     pub spring: f32,
-    /// Stiffness, 0-1.
+    /// Stiffness, 0-1 (Advanced only in VRChat).
     pub stiffness: f32,
     /// Gravity, 0-1 (world down).
     pub gravity: f32,
@@ -1129,10 +1250,46 @@ pub struct PhysBoneSettings {
     pub radius: f32,
     /// Max stretch (0 = none).
     pub max_stretch: f32,
-    /// Allow grabbing.
+    /// Allow grabbing (by the wearer and others).
     pub allow_grabbing: bool,
-    /// Allow collision with the own body.
+    /// Allow collision with the wearer's own hands.
     pub allow_self_collision: bool,
+    /// Simplified or Advanced.
+    pub integration: PbIntegration,
+    /// Gravity falloff, 0-1.
+    pub gravity_falloff: f32,
+    /// What immobile is measured against.
+    pub immobile_type: PbImmobile,
+    /// Immobile, 0-1.
+    pub immobile: f32,
+    /// Allow collision with others' hands.
+    pub allow_others_collision: bool,
+    /// Rotation limit.
+    pub limit: PbLimit,
+    /// Max angle X (degrees; the cone for Angle, the swing for Hinge and Polar).
+    pub max_angle_x: f32,
+    /// Max angle Z (degrees; Polar).
+    pub max_angle_z: f32,
+    /// Limit rotation (degrees, x y z).
+    pub limit_rotation: [f32; 3],
+    /// Max squish, 0-1.
+    pub max_squish: f32,
+    /// Stretch motion, 0-1.
+    pub stretch_motion: f32,
+    /// Allow posing (by the wearer and others).
+    pub allow_posing: bool,
+    /// Grab movement, 0-1.
+    pub grab_movement: f32,
+    /// Snap to hand when grabbed.
+    pub snap_to_hand: bool,
+    /// Several children.
+    pub multi_child: PbMultiChild,
+    /// Is animated.
+    pub is_animated: bool,
+    /// Reset when disabled.
+    pub reset_when_disabled: bool,
+    /// Parameter prefix (`<name>_IsGrabbed`, ...); empty: none.
+    pub parameter: String,
 }
 
 impl Default for PhysBoneSettings {
@@ -1147,6 +1304,24 @@ impl Default for PhysBoneSettings {
             max_stretch: 0.0,
             allow_grabbing: true,
             allow_self_collision: false,
+            integration: PbIntegration::Simplified,
+            gravity_falloff: 0.0,
+            immobile_type: PbImmobile::AllMotion,
+            immobile: 0.0,
+            allow_others_collision: true,
+            limit: PbLimit::None,
+            max_angle_x: 45.0,
+            max_angle_z: 45.0,
+            limit_rotation: [0.0; 3],
+            max_squish: 0.0,
+            stretch_motion: 0.0,
+            allow_posing: true,
+            grab_movement: 0.5,
+            snap_to_hand: false,
+            multi_child: PbMultiChild::Ignore,
+            is_animated: false,
+            reset_when_disabled: false,
+            parameter: String::new(),
         }
     }
 }
@@ -1163,6 +1338,20 @@ pub struct PhysBoneCollider {
     pub shape: ColliderShape,
     /// Offset from the bone in metres (x, y, z).
     #[serde(default)]
+    pub offset: [f32; 3],
+    /// Resonite's spheres for this collider (task 110), used instead of the ones mapped from `shape`: the override
+    /// while VRChat is a target, the setup itself while only Resonite is. None: mapped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resonite_spheres: Option<Vec<ColliderSphere>>,
+}
+
+/// One `DynamicBoneSphereCollider` of a collider in Resonite.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ColliderSphere {
+    /// Radius in metres.
+    pub radius: f32,
+    /// Centre, from the bone in metres (x, y, z), in the bone's axes as the collider's offset.
     pub offset: [f32; 3],
 }
 

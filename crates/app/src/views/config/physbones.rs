@@ -12,9 +12,11 @@
 use std::collections::{BTreeSet, HashMap};
 
 use avipack_core::config::{
-    AvatarConfig, ChainKind, ChainOrigin, ColliderShape, ListOrder, PhysBoneChain,
-    PhysBoneCollider, PhysBoneSettings,
+    AvatarConfig, ChainKind, ChainOrigin, ColliderShape, ColliderSphere, DynamicBoneSettings,
+    ListOrder, PbImmobile, PbIntegration, PbLimit, PbMultiChild, PhysBoneChain, PhysBoneCollider,
+    PhysBoneSettings,
 };
+use avipack_core::resonite::bones as bones_map;
 use avipack_core::rules;
 use eframe::egui::{self, RichText};
 
@@ -77,6 +79,8 @@ pub struct State {
     /// The edit history of this part.
     history: History,
     preview: physbone_preview::Preview,
+    /// A type picked on a Custom chain (chain index, type): the question which platform's values it replaces.
+    pending_preset: Option<(usize, ChainKind)>,
 }
 
 /// Settings copied from a chain or a collider: the whole entry, so fields added later come along.
@@ -118,7 +122,7 @@ impl State {
         }
         let map = &self.guesses.as_ref().expect("filled above").1;
         map.get(root).cloned().unwrap_or_else(|| {
-            let kind = rules::chain_kind(root).unwrap_or(ChainKind::Other);
+            let kind = rules::chain_kind(root).unwrap_or(ChainKind::Custom);
             (kind, rules::preset(kind), ChainOrigin::Guessed)
         })
     }
@@ -225,6 +229,7 @@ impl State {
         let mut move_down = None;
         let mut acts = Vec::new();
         let picked = self.picked;
+        let both = c.unity() && c.resonite();
         split(ui, c, |ui, side| match side {
             Side::List => {
                 // A row's click and right-click pick it; its menu acts on it.
@@ -240,9 +245,13 @@ impl State {
                 };
                 for &i in &chain_order {
                     let ch = &pb.chains[i];
-                    let note = parent_of(c, &ch.root_bone)
+                    let mut note = parent_of(c, &ch.root_bone)
                         .map(|p| c.tr_args("config-chain-under", &[("bone", p)]))
                         .unwrap_or_default();
+                    // overridden for Resonite while VRChat is the default (task 110)
+                    if both && ch.dynamic_bone.is_some() {
+                        note = format!("{note} · {}", c.tr("config-override-mark"));
+                    }
                     let name = if ch.root_bone.is_empty() {
                         c.tr("config-choose")
                     } else {
@@ -258,7 +267,14 @@ impl State {
                 for &i in &collider_order {
                     let k = &pb.colliders[i];
                     let text = c.tr_args("config-collider-item", &[("name", k.name.clone())]);
-                    let note = c.tr(SHAPES[shape_of(&k.shape) as usize].1);
+                    let mut note = if c.unity() {
+                        c.tr(SHAPES[shape_of(&k.shape) as usize].1)
+                    } else {
+                        String::new()
+                    };
+                    if both && k.resonite_spheres.is_some() {
+                        note = format!("{note} · {}", c.tr("config-override-mark"));
+                    }
                     let r = list_row(
                         ui,
                         ("collider", i),
@@ -286,7 +302,7 @@ impl State {
                     let names: Vec<String> = pb.colliders.iter().map(|k| k.name.clone()).collect();
                     let chain = &mut pb.chains[i];
                     let guess = self.guess(c, &chain.root_bone);
-                    if self.chain_ui(ui, c, chain, &bones, &names, guess) {
+                    if self.chain_ui(ui, c, i, chain, &bones, &names, guess) {
                         acts.push(Act::Delete(picked));
                     }
                 }
@@ -318,11 +334,12 @@ impl State {
             pb.chains.push(PhysBoneChain {
                 root_bone: String::new(),
                 ignored_bones: Vec::new(),
-                kind: ChainKind::Other,
+                kind: ChainKind::Custom,
                 origin: ChainOrigin::User,
-                settings: rules::preset(ChainKind::Other),
+                settings: rules::preset(ChainKind::Custom),
                 colliders: Vec::new(),
                 resonite_per_child: false,
+                dynamic_bone: None,
             });
             self.picked = Picked::Chain(pb.chains.len() - 1);
         }
@@ -335,6 +352,7 @@ impl State {
                 bone: String::new(),
                 shape: ColliderShape::Sphere { radius: 0.05 },
                 offset: [0.0; 3],
+                resonite_spheres: None,
             });
             self.picked = Picked::Collider(pb.colliders.len() - 1);
         }
@@ -353,6 +371,7 @@ impl State {
                 acts.push(act);
             }
         }
+        self.preset_ui(ui, c, &mut config.physbones.chains);
         let mut restored = false;
         for act in acts {
             restored |= matches!(act, Act::Undo | Act::Redo);
@@ -449,23 +468,37 @@ impl State {
         }
     }
 
-    /// One chain. Returns true when it is to be deleted.
+    /// One chain (task 110): what both platforms share on top (root, type, bones left out, colliders), then the
+    /// default system's own settings: VRChat's PhysBone while VRChat is a target, else Resonite's Dynamic Bone.
+    /// With both targets a closed "Dynamic Bone override" follows, opened by its checkbox. Changing a value makes
+    /// the type Custom; picking a type on a Custom chain asks which platform's values it replaces
+    /// ([`State::preset_ui`]). Returns true when the chain is to be deleted.
+    #[allow(clippy::too_many_arguments)]
     fn chain_ui(
         &mut self,
         ui: &mut egui::Ui,
         c: &Ctx,
+        index: usize,
         chain: &mut PhysBoneChain,
         bones: &[String],
         colliders: &[String],
         guess: Guess,
     ) -> bool {
         let before = chain.clone();
+        // a preset, Detect or a new root set the values: the type is not made Custom by it
+        let mut set_by_type = false;
         let mut detected = false;
+        let mut override_toggled = false;
         let title = if chain.root_bone.is_empty() {
             c.tr("config-chain-new")
         } else {
             chain.root_bone.clone()
         };
+        let below = bones_below(c, &chain.root_bone);
+        let mut show_all = self.all_bones;
+        let all_bones = &mut show_all;
+        let mut ask = None;
+        let mut root_changed = false;
         let delete = Section::new(title)
             .icon(crate::widgets::Icon::Bone)
             .note(RichText::new(c.tr(labels::origin(chain.origin))).color(c.palette.muted))
@@ -478,10 +511,7 @@ impl State {
                         ui.vertical(|ui| {
                             if name_dropdown(ui, c, "root", &mut chain.root_bone, bones, 220.0) {
                                 chain.ignored_bones.clear();
-                                // A new root: its guessed type and values.
-                                let g = self.guess(c, &chain.root_bone);
-                                chain.kind = g.0;
-                                chain.settings = g.1;
+                                root_changed = true;
                             }
                             if chain.root_bone.is_empty() {
                                 error_line(ui, c, "config-chain-no-root");
@@ -495,18 +525,83 @@ impl State {
                         }
                         c.label(ui, "config-chain-type");
                         ui.horizontal(|ui| {
-                            if seg_choice(ui, c, &mut chain.kind, &CHAIN_KINDS) {
-                                chain.settings = rules::preset(chain.kind);
+                            let mut kind = chain.kind;
+                            if seg_choice(ui, c, &mut kind, &CHAIN_KINDS) {
+                                if kind == ChainKind::Custom {
+                                    chain.kind = kind;
+                                } else if chain.kind == ChainKind::Custom {
+                                    // own values: ask which platform's the preset replaces
+                                    ask = Some(kind);
+                                } else {
+                                    apply_preset(c, chain, kind, Replace::Both);
+                                    set_by_type = true;
+                                }
                             }
-                            let same = chain.kind == guess.0 && chain.settings == guess.1;
+                            let same = chain.kind == guess.0
+                                && chain.settings == guess.1
+                                && chain.dynamic_bone.is_none();
                             if widgets::button_enabled(ui, !same, c.tr("config-chain-detect"))
                                 .clicked()
                             {
                                 chain.kind = guess.0;
                                 chain.settings = guess.1.clone();
+                                chain.dynamic_bone = None;
                                 detected = true;
                             }
                             widgets::tip(ui, c.tr("config-chain-detect-hint"));
+                        });
+                        ui.end_row();
+                        // Bones left out (those under the root) and the colliders: both platforms use them.
+                        let l = c.label(ui, "config-chain-left-out");
+                        ui.vertical(|ui| {
+                            if below.is_empty() {
+                                c.muted(ui, c.tr("config-chain-leaf"));
+                            }
+                            let shown = if *all_bones { below.len() } else { BONES_SHOWN };
+                            ui.horizontal_wrapped(|ui| {
+                                for b in below.iter().take(shown) {
+                                    let mut out = chain.ignored_bones.contains(b);
+                                    if widgets::checkbox(ui, &mut out, b).changed() {
+                                        if out {
+                                            chain.ignored_bones.push(b.clone());
+                                        } else {
+                                            chain.ignored_bones.retain(|x| x != b);
+                                        }
+                                    }
+                                }
+                                widgets::tip(ui, c.tr("config-chain-ignore-hint"));
+                            });
+                            if below.len() > shown
+                                && widgets::ghost(
+                                    ui,
+                                    c.tr_args(
+                                        "config-chain-more",
+                                        &[("count", (below.len() - shown).to_string())],
+                                    ),
+                                )
+                                .clicked()
+                            {
+                                *all_bones = true;
+                            }
+                        })
+                        .response
+                        .labelled_by(l.id);
+                        ui.end_row();
+                        c.label(ui, "config-chain-colliders");
+                        ui.horizontal_wrapped(|ui| {
+                            if colliders.is_empty() {
+                                c.muted(ui, c.tr("config-chain-no-colliders"));
+                            }
+                            for name in colliders {
+                                let mut on = chain.colliders.contains(name);
+                                if widgets::checkbox(ui, &mut on, name).changed() {
+                                    if on {
+                                        chain.colliders.push(name.clone());
+                                    } else {
+                                        chain.colliders.retain(|x| x != name);
+                                    }
+                                }
+                            }
                         });
                         ui.end_row();
                         // Resonite only: one dynamic bone chain per child of the root (VRChat unchanged).
@@ -525,78 +620,60 @@ impl State {
                     });
             })
             .action_clicked;
+        self.all_bones = show_all;
+        if root_changed {
+            // A new root: its guessed type and values.
+            let g = self.guess(c, &chain.root_bone);
+            chain.kind = g.0;
+            chain.settings = g.1;
+            chain.dynamic_bone = None;
+            set_by_type = true;
+        }
+        if let Some(kind) = ask {
+            self.pending_preset = Some((index, kind));
+        }
         c.gap(ui);
-        Section::new(c.tr("config-chain-movement"))
-            .tip(c.tr("config-chain-movement-hint"))
-            .show(ui, |ui| settings_ui(ui, c, &mut chain.settings));
-        c.gap(ui);
-        // Bones left out (those under the root) and the colliders the chain collides with.
-        let below = bones_below(c, &chain.root_bone);
-        let all_bones = &mut self.all_bones;
-        let chain_cell = std::cell::RefCell::new(&mut *chain);
-        widgets::columns2(
-            ui,
-            false,
-            |ui| {
-                let chain = &mut *chain_cell.borrow_mut();
-                Section::new(c.tr("config-chain-left-out"))
-                    .tip(c.tr("config-chain-ignore-hint"))
+        if c.unity() {
+            Section::new(c.tr("config-pb-section"))
+                .tip(c.tr("config-pb-section-hint"))
+                .show(ui, |ui| settings_ui(ui, c, &mut chain.settings));
+            if c.resonite() {
+                c.gap(ui);
+                let on = chain.dynamic_bone.is_some();
+                let r = Section::new(c.tr("config-db-override"))
+                    .tip(c.tr("config-db-override-hint"))
+                    .check(on)
                     .show(ui, |ui| {
-                        if below.is_empty() {
-                            c.muted(ui, c.tr("config-chain-leaf"));
-                        }
-                        let shown = if *all_bones { below.len() } else { BONES_SHOWN };
-                        ui.horizontal_wrapped(|ui| {
-                            for b in below.iter().take(shown) {
-                                let mut out = chain.ignored_bones.contains(b);
-                                if widgets::checkbox(ui, &mut out, b).changed() {
-                                    if out {
-                                        chain.ignored_bones.push(b.clone());
-                                    } else {
-                                        chain.ignored_bones.retain(|x| x != b);
-                                    }
-                                }
-                            }
-                        });
-                        if below.len() > shown
-                            && widgets::ghost(
-                                ui,
-                                c.tr_args(
-                                    "config-chain-more",
-                                    &[("count", (below.len() - shown).to_string())],
-                                ),
-                            )
-                            .clicked()
-                        {
-                            *all_bones = true;
+                        if let Some(d) = &mut chain.dynamic_bone {
+                            dynamic_bone_ui(ui, c, d);
                         }
                     });
-            },
-            |ui| {
-                let chain = &mut *chain_cell.borrow_mut();
-                Section::new(c.tr("config-chain-colliders")).show(ui, |ui| {
-                    if colliders.is_empty() {
-                        c.muted(ui, c.tr("config-chain-no-colliders"));
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        for name in colliders {
-                            let mut on = chain.colliders.contains(name);
-                            if widgets::checkbox(ui, &mut on, name).changed() {
-                                if on {
-                                    chain.colliders.push(name.clone());
-                                } else {
-                                    chain.colliders.retain(|x| x != name);
-                                }
-                            }
-                        }
-                    });
-                });
-            },
-        );
+                if r.checked {
+                    // on: starts from the worked-out values; off: worked out again
+                    chain.dynamic_bone = (!on).then(|| bones_map::mapped(&chain.settings));
+                    override_toggled = true;
+                }
+            }
+        } else {
+            // only Resonite: the chain's own values, worked out from its PhysBone values until first changed
+            let mut d = bones_map::chain_settings(chain);
+            let old = d.clone();
+            Section::new(c.tr("config-db-section"))
+                .tip(c.tr("config-db-section-hint"))
+                .show(ui, |ui| dynamic_bone_ui(ui, c, &mut d));
+            if d != old {
+                chain.dynamic_bone = Some(d);
+            }
+        }
         if bones.contains(&chain.root_bone) {
             chain.ignored_bones.retain(|b| below.contains(b));
         }
         chain.colliders.retain(|n| colliders.contains(n));
+        let values_changed =
+            chain.settings != before.settings || chain.dynamic_bone != before.dynamic_bone;
+        if values_changed && !set_by_type && !detected && !override_toggled {
+            chain.kind = ChainKind::Custom;
+        }
         if detected {
             chain.origin = guess.2;
         } else if *chain != before {
@@ -604,6 +681,112 @@ impl State {
         }
         delete
     }
+
+    /// The question when a type is picked on a Custom chain: which platform's values the preset replaces. Only the
+    /// platforms that are targets are offered.
+    fn preset_ui(&mut self, ui: &egui::Ui, c: &Ctx, chains: &mut [PhysBoneChain]) {
+        let Some((i, kind)) = self.pending_preset else {
+            return;
+        };
+        let Some(chain) = chains.get_mut(i) else {
+            self.pending_preset = None;
+            return;
+        };
+        let name = CHAIN_KINDS
+            .iter()
+            .find(|(k, _)| *k == kind)
+            .map(|(_, key)| c.tr(key))
+            .unwrap_or_default();
+        let mut answer: Option<Option<Replace>> = None;
+        let modal = egui::Modal::new(egui::Id::unique("chain-preset"))
+            .frame(
+                egui::Frame::window(ui.style())
+                    .corner_radius(0.0)
+                    .stroke(egui::Stroke::new(1.0, c.palette.line)),
+            )
+            .show(ui.ctx(), |ui| {
+                ui.set_max_width(c.metrics.dialog_width);
+                ui.label(
+                    RichText::new(c.tr_args("config-preset-title", &[("kind", name)])).strong(),
+                );
+                ui.add_space(c.metrics.section_gap / 2.0);
+                ui.label(c.tr("config-preset-text"));
+                ui.add_space(c.metrics.section_gap);
+                ui.horizontal_wrapped(|ui| {
+                    let mut offer = |ui: &mut egui::Ui, key: &str, r: Replace| {
+                        if widgets::button(ui, c.tr(key)).clicked() {
+                            answer = Some(Some(r));
+                        }
+                    };
+                    if c.unity() {
+                        offer(ui, "config-preset-physbones", Replace::PhysBone);
+                    }
+                    if c.resonite() {
+                        offer(ui, "config-preset-dynamic-bones", Replace::DynamicBone);
+                    }
+                    if c.unity() && c.resonite() {
+                        offer(ui, "config-preset-both", Replace::Both);
+                    }
+                    if widgets::button(ui, c.tr("dialog-cancel")).clicked() {
+                        answer = Some(None);
+                    }
+                });
+            });
+        if modal.should_close() && answer.is_none() {
+            answer = Some(None);
+        }
+        if let Some(a) = answer {
+            self.pending_preset = None;
+            if let Some(r) = a {
+                apply_preset(c, chain, kind, r);
+                chain.origin = ChainOrigin::User;
+            }
+        }
+    }
+}
+
+/// Which platform's values a preset replaces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Replace {
+    PhysBone,
+    DynamicBone,
+    Both,
+}
+
+/// Sets a chain's values to a type's preset (task 110): the PhysBone values, Resonite's own values (worked out
+/// from the preset), or both (Resonite's only while it has its own). The chain takes the type when the default
+/// system's values were replaced; else it stays Custom.
+fn apply_preset(c: &Ctx, chain: &mut PhysBoneChain, kind: ChainKind, r: Replace) {
+    let preset = rules::preset(kind);
+    let vrchat = c.unity();
+    match r {
+        Replace::PhysBone => chain.settings = preset,
+        Replace::DynamicBone if vrchat => {
+            chain.dynamic_bone = Some(bones_map::mapped(&preset));
+        }
+        // only Resonite: its values are worked out from the preset again
+        Replace::DynamicBone => {
+            chain.settings = preset;
+            chain.dynamic_bone = None;
+        }
+        Replace::Both => {
+            chain.dynamic_bone = chain
+                .dynamic_bone
+                .as_ref()
+                .map(|_| bones_map::mapped(&preset));
+            chain.settings = preset;
+        }
+    }
+    let default_replaced = match r {
+        Replace::Both => true,
+        Replace::PhysBone => vrchat,
+        Replace::DynamicBone => !vrchat,
+    };
+    chain.kind = if default_replaced {
+        kind
+    } else {
+        ChainKind::Custom
+    };
 }
 
 /// The right-click menu of a chain's or collider's row: Copy settings, Paste settings, Duplicate, Delete.
@@ -760,56 +943,390 @@ fn bones_below(c: &Ctx, root: &str) -> Vec<String> {
         .collect()
 }
 
+/// A labelled slider row of a settings grid; a typed value stays in `range`.
+fn slider_row(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    key: &str,
+    v: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    decimals: usize,
+) {
+    let l = c.label(ui, key);
+    Slider::new(v, range.clone())
+        .clamp(range)
+        .decimals(decimals)
+        .show(ui)
+        .labelled_by(l.id);
+    ui.end_row();
+}
+
+/// A labelled length in metres: the slider to 0.2 m, a typed value up to 10 m.
+fn metres_row(ui: &mut egui::Ui, c: &Ctx, key: &str, v: &mut f32) {
+    let l = c.label(ui, key);
+    metres(ui, v).labelled_by(l.id);
+    ui.end_row();
+}
+
+/// A labelled checkbox row of a settings grid.
+fn check_row(ui: &mut egui::Ui, c: &Ctx, key: &str, v: &mut bool) {
+    let l = c.label(ui, key);
+    widgets::checkbox(ui, v, "").labelled_by(l.id);
+    ui.end_row();
+}
+
+/// Three sliders on one row (x, y, z).
+fn xyz_row(ui: &mut egui::Ui, c: &Ctx, key: &str, v: &mut [f32; 3], range: f32, decimals: usize) {
+    c.label(ui, key);
+    ui.horizontal(|ui| {
+        for (x, axis) in v.iter_mut().zip(["X", "Y", "Z"]) {
+            Slider::new(x, -range..=range)
+                .clamp(-range..=range)
+                .decimals(decimals)
+                .label(axis)
+                .width(64.0)
+                .show(ui);
+        }
+    });
+    ui.end_row();
+}
+
+/// A group heading and its grid.
+fn group(ui: &mut egui::Ui, c: &Ctx, key: &str, body: impl FnOnce(&mut egui::Ui)) {
+    widgets::heading(ui, c.tr(key));
+    egui::Grid::new(key)
+        .spacing(c.metrics.grid_spacing)
+        .show(ui, body);
+    ui.add_space(c.metrics.section_gap / 2.0);
+}
+
+/// VRChat's PhysBone, as the component has it (task 110; curves left out): forces, collision, stretch & squish,
+/// limits, grab & pose and options.
 fn settings_ui(ui: &mut egui::Ui, c: &Ctx, s: &mut PhysBoneSettings) {
+    ui.push_id("physbone", |ui| settings_columns(ui, c, s));
+}
+
+fn settings_columns(ui: &mut egui::Ui, c: &Ctx, s: &mut PhysBoneSettings) {
     let cell = std::cell::RefCell::new(s);
     widgets::columns2(
         ui,
         false,
         |ui| {
             let s = &mut *cell.borrow_mut();
-            egui::Grid::new("movement-a")
-                .spacing(c.metrics.grid_spacing)
-                .show(ui, |ui| {
-                    for (key, value) in [
-                        ("config-pb-pull", &mut s.pull),
-                        ("config-pb-spring", &mut s.spring),
-                        ("config-pb-stiffness", &mut s.stiffness),
-                        ("config-pb-gravity", &mut s.gravity),
-                    ] {
-                        let l = c.label(ui, key);
-                        Slider::new(value, 0.0..=1.0)
-                            .label(String::new())
-                            .show(ui)
-                            .labelled_by(l.id);
-                        ui.end_row();
-                    }
+            group(ui, c, "config-pb-group-forces", |ui| {
+                c.label(ui, "config-pb-integration");
+                seg_choice(
+                    ui,
+                    c,
+                    &mut s.integration,
+                    &[
+                        (PbIntegration::Simplified, "config-pb-simplified"),
+                        (PbIntegration::Advanced, "config-pb-advanced"),
+                    ],
+                );
+                ui.end_row();
+                let advanced = s.integration == PbIntegration::Advanced;
+                slider_row(ui, c, "config-pb-pull", &mut s.pull, 0.0..=1.0, 2);
+                let spring = if advanced {
+                    "config-pb-momentum"
+                } else {
+                    "config-pb-spring"
+                };
+                slider_row(ui, c, spring, &mut s.spring, 0.0..=1.0, 2);
+                let l = c.label(ui, "config-pb-stiffness");
+                ui.add_enabled_ui(advanced, |ui| {
+                    Slider::new(&mut s.stiffness, 0.0..=1.0)
+                        .show(ui)
+                        .labelled_by(l.id)
+                        .on_disabled_hover_text(c.tr("config-pb-stiffness-advanced"));
                 });
+                ui.end_row();
+                slider_row(ui, c, "config-pb-gravity", &mut s.gravity, 0.0..=1.0, 2);
+                slider_row(
+                    ui,
+                    c,
+                    "config-pb-gravity-falloff",
+                    &mut s.gravity_falloff,
+                    0.0..=1.0,
+                    2,
+                );
+                c.label(ui, "config-pb-immobile-type");
+                seg_choice(
+                    ui,
+                    c,
+                    &mut s.immobile_type,
+                    &[
+                        (PbImmobile::AllMotion, "config-pb-all-motion"),
+                        (PbImmobile::World, "config-pb-world"),
+                    ],
+                );
+                ui.end_row();
+                slider_row(ui, c, "config-pb-immobile", &mut s.immobile, 0.0..=1.0, 2);
+            });
+            group(ui, c, "config-pb-group-collision", |ui| {
+                metres_row(ui, c, "config-pb-radius", &mut s.radius);
+                check_row(ui, c, "config-pb-own-hands", &mut s.allow_self_collision);
+                check_row(
+                    ui,
+                    c,
+                    "config-pb-others-collision",
+                    &mut s.allow_others_collision,
+                );
+            });
         },
         |ui| {
             let s = &mut *cell.borrow_mut();
-            egui::Grid::new("movement-b")
-                .spacing(c.metrics.grid_spacing)
-                .show(ui, |ui| {
-                    let l = c.label(ui, "config-pb-radius");
-                    Slider::new(&mut s.radius, 0.0..=0.2)
-                        .clamp(0.0..=10.0)
-                        .decimals(3)
-                        .show(ui)
-                        .labelled_by(l.id);
-                    ui.end_row();
-                    let l = c.label(ui, "config-pb-max-stretch");
-                    Slider::new(&mut s.max_stretch, 0.0..=1.0)
-                        .clamp(0.0..=5.0)
-                        .show(ui)
-                        .labelled_by(l.id);
-                    ui.end_row();
-                    let l = c.label(ui, "config-pb-grabbing");
-                    widgets::checkbox(ui, &mut s.allow_grabbing, "").labelled_by(l.id);
-                    ui.end_row();
-                    let l = c.label(ui, "config-pb-self-collision");
-                    widgets::checkbox(ui, &mut s.allow_self_collision, "").labelled_by(l.id);
-                    ui.end_row();
+            group(ui, c, "config-pb-group-stretch", |ui| {
+                let l = c.label(ui, "config-pb-max-stretch");
+                Slider::new(&mut s.max_stretch, 0.0..=1.0)
+                    .clamp(0.0..=5.0)
+                    .show(ui)
+                    .labelled_by(l.id);
+                ui.end_row();
+                slider_row(
+                    ui,
+                    c,
+                    "config-pb-max-squish",
+                    &mut s.max_squish,
+                    0.0..=1.0,
+                    2,
+                );
+                slider_row(
+                    ui,
+                    c,
+                    "config-pb-stretch-motion",
+                    &mut s.stretch_motion,
+                    0.0..=1.0,
+                    2,
+                );
+            });
+            group(ui, c, "config-pb-group-limits", |ui| {
+                c.label(ui, "config-pb-limit");
+                seg_choice(
+                    ui,
+                    c,
+                    &mut s.limit,
+                    &[
+                        (PbLimit::None, "config-pb-limit-none"),
+                        (PbLimit::Angle, "config-pb-limit-angle"),
+                        (PbLimit::Hinge, "config-pb-limit-hinge"),
+                        (PbLimit::Polar, "config-pb-limit-polar"),
+                    ],
+                );
+                ui.end_row();
+                if s.limit != PbLimit::None {
+                    slider_row(
+                        ui,
+                        c,
+                        "config-pb-max-angle-x",
+                        &mut s.max_angle_x,
+                        0.0..=180.0,
+                        0,
+                    );
+                    if s.limit == PbLimit::Polar {
+                        slider_row(
+                            ui,
+                            c,
+                            "config-pb-max-angle-z",
+                            &mut s.max_angle_z,
+                            0.0..=90.0,
+                            0,
+                        );
+                    }
+                    xyz_row(
+                        ui,
+                        c,
+                        "config-pb-limit-rotation",
+                        &mut s.limit_rotation,
+                        180.0,
+                        0,
+                    );
+                }
+            });
+            group(ui, c, "config-pb-group-grab", |ui| {
+                check_row(ui, c, "config-pb-grabbing", &mut s.allow_grabbing);
+                check_row(ui, c, "config-pb-posing", &mut s.allow_posing);
+                slider_row(
+                    ui,
+                    c,
+                    "config-pb-grab-movement",
+                    &mut s.grab_movement,
+                    0.0..=1.0,
+                    2,
+                );
+                check_row(ui, c, "config-pb-snap-to-hand", &mut s.snap_to_hand);
+            });
+            group(ui, c, "config-pb-group-options", |ui| {
+                c.label(ui, "config-pb-multi-child");
+                seg_choice(
+                    ui,
+                    c,
+                    &mut s.multi_child,
+                    &[
+                        (PbMultiChild::Ignore, "config-pb-multi-ignore"),
+                        (PbMultiChild::First, "config-pb-multi-first"),
+                        (PbMultiChild::Average, "config-pb-multi-average"),
+                    ],
+                );
+                ui.end_row();
+                check_row(ui, c, "config-pb-is-animated", &mut s.is_animated);
+                check_row(
+                    ui,
+                    c,
+                    "config-pb-reset-when-disabled",
+                    &mut s.reset_when_disabled,
+                );
+                let l = c.label(ui, "config-pb-parameter");
+                ui.horizontal(|ui| {
+                    widgets::text_field(
+                        ui,
+                        &mut s.parameter,
+                        "",
+                        c.metrics.field_width * 0.8,
+                        false,
+                    )
+                    .labelled_by(l.id);
+                    widgets::tip(ui, c.tr("config-pb-parameter-hint"));
                 });
+                ui.end_row();
+            });
+        },
+    );
+}
+
+/// Resonite's DynamicBoneChain, as the component has it (task 110).
+fn dynamic_bone_ui(ui: &mut egui::Ui, c: &Ctx, d: &mut DynamicBoneSettings) {
+    ui.push_id("dynamic-bone", |ui| {
+        dynamic_bone_columns(ui, c, d);
+        // the vectors, full width under the columns
+        group(ui, c, "config-pb-group-gravity", |ui| {
+            xyz_row(ui, c, "config-db-gravity", &mut d.gravity, 20.0, 2);
+            check_row(
+                ui,
+                c,
+                "config-db-user-gravity",
+                &mut d.use_user_gravity_direction,
+            );
+            xyz_row(ui, c, "config-db-local-force", &mut d.local_force, 20.0, 2);
+        });
+    });
+}
+
+fn dynamic_bone_columns(ui: &mut egui::Ui, c: &Ctx, d: &mut DynamicBoneSettings) {
+    let cell = std::cell::RefCell::new(d);
+    widgets::columns2(
+        ui,
+        false,
+        |ui| {
+            let d = &mut *cell.borrow_mut();
+            group(ui, c, "config-pb-group-forces", |ui| {
+                slider_row(
+                    ui,
+                    c,
+                    "config-db-elasticity",
+                    &mut d.elasticity,
+                    0.0..=200.0,
+                    1,
+                );
+                slider_row(ui, c, "config-db-damping", &mut d.damping, 0.0..=20.0, 1);
+                slider_row(ui, c, "config-db-inertia", &mut d.inertia, 0.0..=1.0, 2);
+                slider_row(
+                    ui,
+                    c,
+                    "config-db-inertia-force",
+                    &mut d.inertia_force,
+                    0.0..=10.0,
+                    1,
+                );
+                slider_row(ui, c, "config-db-stiffness", &mut d.stiffness, 0.0..=1.0, 2);
+                check_row(
+                    ui,
+                    c,
+                    "config-db-terminal-bones",
+                    &mut d.simulate_terminal_bones,
+                );
+            });
+            group(ui, c, "config-pb-group-stretch", |ui| {
+                slider_row(
+                    ui,
+                    c,
+                    "config-db-global-stretch",
+                    &mut d.global_stretch,
+                    0.0..=2.0,
+                    2,
+                );
+                slider_row(
+                    ui,
+                    c,
+                    "config-db-max-stretch-ratio",
+                    &mut d.max_stretch_ratio,
+                    1.0..=5.0,
+                    2,
+                );
+                slider_row(
+                    ui,
+                    c,
+                    "config-db-stretch-restore",
+                    &mut d.stretch_restore_speed,
+                    0.0..=20.0,
+                    1,
+                );
+            });
+        },
+        |ui| {
+            let d = &mut *cell.borrow_mut();
+            group(ui, c, "config-pb-group-collision", |ui| {
+                metres_row(ui, c, "config-db-bone-radius", &mut d.base_bone_radius);
+                check_row(
+                    ui,
+                    c,
+                    "config-db-player-collision",
+                    &mut d.dynamic_player_collision,
+                );
+                check_row(ui, c, "config-db-own-body", &mut d.collide_with_own_body);
+                check_row(ui, c, "config-db-head", &mut d.collide_with_head);
+                check_row(ui, c, "config-db-body", &mut d.collide_with_body);
+                check_row(ui, c, "config-db-left-hand", &mut d.collide_with_left_hand);
+                check_row(
+                    ui,
+                    c,
+                    "config-db-right-hand",
+                    &mut d.collide_with_right_hand,
+                );
+            });
+            group(ui, c, "config-pb-group-grab", |ui| {
+                check_row(ui, c, "config-db-grabbable", &mut d.is_grabbable);
+                check_row(ui, c, "config-db-allow-steal", &mut d.allow_steal);
+                check_row(
+                    ui,
+                    c,
+                    "config-db-ignore-first-bone",
+                    &mut d.ignore_grab_on_first_bone,
+                );
+                slider_row(
+                    ui,
+                    c,
+                    "config-db-grab-tolerance",
+                    &mut d.grab_radius_tolerance,
+                    0.0..=3.0,
+                    2,
+                );
+                slider_row(
+                    ui,
+                    c,
+                    "config-db-grab-release",
+                    &mut d.grab_release_distance,
+                    0.0..=3.0,
+                    2,
+                );
+                check_row(ui, c, "config-db-grab-slipping", &mut d.grab_slipping);
+                check_row(
+                    ui,
+                    c,
+                    "config-db-grab-end-bones",
+                    &mut d.grab_terminal_bones,
+                );
+            });
         },
     );
 }
@@ -852,6 +1369,10 @@ fn collider_ui(
                         c.label(ui, "config-collider-bone");
                         name_dropdown(ui, c, "bone", &mut collider.bone, bones, 220.0);
                         ui.end_row();
+                        // only Resonite: the spheres are the collider (below)
+                        if !c.unity() {
+                            return;
+                        }
                         c.label(ui, "config-collider-shape");
                         let mut shape = shape_of(&collider.shape);
                         if seg_choice(ui, c, &mut shape, &SHAPES) {
@@ -884,7 +1405,9 @@ fn collider_ui(
                                 metres(ui, height).labelled_by(l.id);
                                 ui.end_row();
                             }
-                            ColliderShape::Plane if c.resonite() => {
+                            ColliderShape::Plane
+                                if c.resonite() && collider.resonite_spheres.is_none() =>
+                            {
                                 ui.label("");
                                 ui.colored_label(
                                     c.palette.warning,
@@ -909,6 +1432,36 @@ fn collider_ui(
                     });
             })
             .action_clicked;
+    // Resonite's spheres (task 110): with VRChat a closed override, offered when the shape doesn't map exactly;
+    // only Resonite, the collider itself (worked out from its shape until first changed).
+    let collider = &mut pb.colliders[index];
+    if c.unity() && c.resonite() {
+        let on = collider.resonite_spheres.is_some();
+        if on || !bones_map::maps_exactly(collider) {
+            c.gap(ui);
+            let r = Section::new(c.tr("config-collider-override"))
+                .tip(c.tr("config-collider-override-hint"))
+                .check(on)
+                .show(ui, |ui| {
+                    if let Some(sp) = &mut collider.resonite_spheres {
+                        spheres_ui(ui, c, sp);
+                    }
+                });
+            if r.checked {
+                collider.resonite_spheres = (!on).then(|| bones_map::mapped_spheres(collider));
+            }
+        }
+    } else if !c.unity() {
+        c.gap(ui);
+        let mut sp = bones_map::collider_spheres(collider);
+        let old = sp.clone();
+        Section::new(c.tr("config-collider-spheres"))
+            .tip(c.tr("config-collider-spheres-hint"))
+            .show(ui, |ui| spheres_ui(ui, c, &mut sp));
+        if sp != old {
+            collider.resonite_spheres = Some(sp);
+        }
+    }
     // Chains refer to colliders by name: follow a rename.
     let new = pb.colliders[index].name.clone();
     if new != old && !names.contains(&new) {
@@ -921,6 +1474,66 @@ fn collider_ui(
         }
     }
     delete
+}
+
+/// A collider's Resonite spheres: radius and centre each, a remove button, and "Add sphere".
+fn spheres_ui(ui: &mut egui::Ui, c: &Ctx, spheres: &mut Vec<ColliderSphere>) {
+    if spheres.is_empty() {
+        c.muted(ui, c.tr("config-collider-no-spheres"));
+    }
+    let mut remove = None;
+    egui::Grid::new("spheres")
+        .spacing(c.metrics.grid_spacing)
+        .show(ui, |ui| {
+            if !spheres.is_empty() {
+                c.muted(ui, "#");
+                c.muted(ui, c.tr("config-pb-radius"));
+                c.muted(ui, c.tr("config-collider-offset"));
+                ui.end_row();
+            }
+            for (i, sp) in spheres.iter_mut().enumerate() {
+                ui.push_id(("sphere", i), |ui| {
+                    ui.label((i + 1).to_string());
+                });
+                ui.push_id(("sphere-radius", i), |ui| {
+                    metres(ui, &mut sp.radius);
+                });
+                ui.push_id(("sphere-offset", i), |ui| {
+                    ui.horizontal(|ui| {
+                        for (v, axis) in sp.offset.iter_mut().zip(["X", "Y", "Z"]) {
+                            Slider::new(v, -0.2..=0.2)
+                                .clamp(-10.0..=10.0)
+                                .decimals(3)
+                                .label(axis)
+                                .width(90.0)
+                                .show(ui);
+                        }
+                    });
+                });
+                ui.push_id(("sphere-remove", i), |ui| {
+                    if widgets::close_button(ui, &c.tr("config-collider-sphere-remove")).clicked() {
+                        remove = Some(i);
+                    }
+                });
+                ui.end_row();
+            }
+        });
+    if let Some(i) = remove {
+        spheres.remove(i);
+    }
+    if widgets::link(ui, true, c.tr("config-collider-sphere-add")).clicked() {
+        let next = spheres.last().map_or(
+            ColliderSphere {
+                radius: 0.05,
+                offset: [0.0; 3],
+            },
+            |l| ColliderSphere {
+                radius: l.radius,
+                offset: [l.offset[0], l.offset[1] + l.radius, l.offset[2]],
+            },
+        );
+        spheres.push(next);
+    }
 }
 
 /// A length in metres.

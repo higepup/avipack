@@ -894,6 +894,26 @@ still sets its key to `ignored`.
   the files again, the targets) makes the history start again, so an undo never takes back something that wasn't
   done here. Not saved; undo in other parts is not part of this. The delete question stays (built (task 058))
 
+### built (task 110): Bones, a default system per target and overrides
+- the page is **Bones** (was PhysBones; the setup list's entry). Mockup: doc/mockups `?tab=bones`
+- the targets decide the default system: VRChat a target (alone or with Resonite) → VRChat's PhysBone, only
+  Resonite → Resonite's Dynamic Bone. No switch per chain
+- a chain: the top box holds what both platforms use: Root bone, Sits under, Type `[ Hair | Tail | Ears | Skirt |
+  Breast | Custom ]` with Detect, Bones left out, Colliders, and with Resonite a target "Resonite: One chain per
+  child". Then the default system's box: **PhysBone** (VRChat's fields in groups: Forces, Collision, Stretch &
+  squish, Limits, Grab & pose, Options; Stiffness greyed in Simplified, Max angle and Rotation only with a limit) or
+  **Dynamic Bone** (Resonite's: Forces, Stretch & squish, Collision, Grab & pose, then Gravity full width)
+- with both targets a closed **Dynamic Bone override** box follows, only its title and a checkbox in it (the
+  section's `check`, `widgets::Section::check`); ticked it opens with the values worked out from the PhysBone,
+  which the chain then uses instead; unticked it closes and the chain is worked out again. The list row says
+  "· override" after the chain's note
+- a changed value makes the type Custom; picking a type on a Custom chain opens "Use the <type> preset?" with
+  Override PhysBones (VRChat), Override Dynamic Bones (Resonite), Override both (only the targets'), Cancel
+- a collider: Name and Bone; with VRChat its Shape, Radius, Height and Offset; with both targets and a shape that
+  doesn't map exactly (a capsule, a plane), or one already overridden, a closed **Dynamic Bone collider override**
+  that opens on the spheres worked out (a table: #, Radius, Offset X Y Z, ✕; + Add sphere). Only Resonite: the
+  **Spheres** table is the collider (worked out from its shape until first changed). A sphere maps 1:1: no override
+
 ### built (task 077): PhysBones, Del and a right-click menu
 - **Del** deletes the picked chain or collider, as its `Delete` button does (no question, as before; Ctrl+Z brings it
   back), and picks the entry shown after it in its list, else the one before it. Not while a text field has the

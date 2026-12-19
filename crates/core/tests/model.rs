@@ -140,6 +140,10 @@ fn full_config() -> AvatarConfig {
                 },
                 colliders: vec!["Leg_L".into()],
                 resonite_per_child: false,
+                dynamic_bone: Some(avipack_core::config::DynamicBoneSettings {
+                    elasticity: 80.0,
+                    ..Default::default()
+                }),
             }],
             colliders: vec![
                 PhysBoneCollider {
@@ -150,12 +154,14 @@ fn full_config() -> AvatarConfig {
                         height: 0.4,
                     },
                     offset: [0.0, 0.2, 0.0],
+                    resonite_spheres: None,
                 },
                 PhysBoneCollider {
                     name: "Floor".into(),
                     bone: "Hips".into(),
                     shape: ColliderShape::Plane,
                     offset: [0.0; 3],
+                    resonite_spheres: None,
                 },
             ],
         },

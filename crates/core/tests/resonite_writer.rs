@@ -903,6 +903,7 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
         settings: Default::default(),
         colliders: colliders.iter().map(|c| (*c).to_owned()).collect(),
         resonite_per_child: false,
+        dynamic_bone: None,
     };
     config.physbones.chains = vec![
         chain("Hips", &["Ball", "Pill", "Floor"]),
@@ -914,6 +915,7 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
             bone: "Hips".into(),
             shape: ColliderShape::Sphere { radius: 0.1 },
             offset: [0.0; 3],
+            resonite_spheres: None,
         },
         PhysBoneCollider {
             name: "Pill".into(),
@@ -923,12 +925,14 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
                 height: 0.3,
             },
             offset: [0.0, 0.1, 0.0],
+            resonite_spheres: None,
         },
         PhysBoneCollider {
             name: "Floor".into(),
             bone: "Hips".into(),
             shape: ColliderShape::Plane,
             offset: [0.0; 3],
+            resonite_spheres: None,
         },
     ];
     let key = |n: &str, section: Option<&str>| ShapeKey {
