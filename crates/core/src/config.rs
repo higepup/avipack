@@ -1210,6 +1210,20 @@ pub struct DynamicBoneSettings {
     pub grab_release_distance: f32,
     pub grab_slipping: bool,
     pub grab_terminal_bones: bool,
+    /// Per bone of the chain (bone name ->): what differs from the worked-out values (task 113). A bone not listed
+    /// gets its radius modifier from the PhysBone's Radius curve (1 without one) and collides.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub bones: BTreeMap<String, DynamicBoneBone>,
+}
+
+/// One bone's settings in a Resonite chain (`DynamicBoneChain.Bones`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DynamicBoneBone {
+    /// Multiplies the chain's bone radius.
+    pub radius_modifier: f32,
+    /// Collides at all.
+    pub collide: bool,
 }
 
 impl Default for DynamicBoneSettings {
@@ -1242,6 +1256,7 @@ impl Default for DynamicBoneSettings {
             grab_release_distance: 1.0,
             grab_slipping: false,
             grab_terminal_bones: false,
+            bones: BTreeMap::new(),
         }
     }
 }
@@ -1303,6 +1318,231 @@ pub struct PhysBoneSettings {
     pub reset_when_disabled: bool,
     /// Parameter prefix (`<name>_IsGrabbed`, ...); empty: none.
     pub parameter: String,
+    /// The fields' curves along the chain (task 113); none set: left out of the file.
+    #[serde(skip_serializing_if = "PbCurves::is_empty")]
+    pub curves: PbCurves,
+}
+
+/// One point of a [`PbCurve`]: where along the chain (0 the root, 1 the end) and the multiplier there.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CurveKey {
+    pub time: f32,
+    pub value: f32,
+}
+
+/// A PhysBone field's curve along the chain (VRChat's AnimationCurve, task 113): the field's value is multiplied by
+/// the curve at each bone's place along the chain. Straight lines between the points. Switched off (`off`), it is
+/// kept but not used.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PbCurve {
+    /// At least one point, in time order.
+    pub keys: Vec<CurveKey>,
+    /// Kept but not used.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
+}
+
+impl PbCurve {
+    /// A flat curve at 1 (the value everywhere).
+    pub fn flat() -> Self {
+        Self::of(&[(0.0, 1.0), (1.0, 1.0)])
+    }
+
+    /// A curve through these points.
+    pub fn of(points: &[(f32, f32)]) -> Self {
+        PbCurve {
+            keys: points
+                .iter()
+                .map(|&(time, value)| CurveKey { time, value })
+                .collect(),
+            off: false,
+        }
+    }
+
+    /// The multiplier at `t` (0 the root, 1 the end): straight lines between the points, the end points' values
+    /// beyond them.
+    pub fn eval(&self, t: f32) -> f32 {
+        let k = &self.keys;
+        let (Some(first), Some(last)) = (k.first(), k.last()) else {
+            return 1.0;
+        };
+        if t <= first.time {
+            return first.value;
+        }
+        if t >= last.time {
+            return last.value;
+        }
+        for w in k.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            if t <= b.time {
+                let span = b.time - a.time;
+                let f = if span > 0.0 { (t - a.time) / span } else { 0.0 };
+                return a.value + (b.value - a.value) * f;
+            }
+        }
+        last.value
+    }
+}
+
+/// The curves a PhysBone's fields can have (VRChat's `<field>Curve`), each optional (task 113).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+#[allow(missing_docs)]
+pub struct PbCurves {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pull: Option<PbCurve>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spring: Option<PbCurve>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stiffness: Option<PbCurve>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gravity: Option<PbCurve>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gravity_falloff: Option<PbCurve>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub immobile: Option<PbCurve>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radius: Option<PbCurve>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_angle_x: Option<PbCurve>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_angle_z: Option<PbCurve>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_rotation_x: Option<PbCurve>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_rotation_y: Option<PbCurve>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_rotation_z: Option<PbCurve>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_stretch: Option<PbCurve>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_squish: Option<PbCurve>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stretch_motion: Option<PbCurve>,
+}
+
+/// A field that can have a curve: its name in Unity's PhysBone (`<name>Curve`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(missing_docs)]
+pub enum PbCurveField {
+    Pull,
+    Spring,
+    Stiffness,
+    Gravity,
+    GravityFalloff,
+    Immobile,
+    Radius,
+    MaxAngleX,
+    MaxAngleZ,
+    LimitRotationX,
+    LimitRotationY,
+    LimitRotationZ,
+    MaxStretch,
+    MaxSquish,
+    StretchMotion,
+}
+
+impl PbCurveField {
+    pub const ALL: [PbCurveField; 15] = [
+        Self::Pull,
+        Self::Spring,
+        Self::Stiffness,
+        Self::Gravity,
+        Self::GravityFalloff,
+        Self::Immobile,
+        Self::Radius,
+        Self::MaxAngleX,
+        Self::MaxAngleZ,
+        Self::LimitRotationX,
+        Self::LimitRotationY,
+        Self::LimitRotationZ,
+        Self::MaxStretch,
+        Self::MaxSquish,
+        Self::StretchMotion,
+    ];
+
+    /// The field's name in Unity's PhysBone (its curve is `<name>Curve`).
+    pub fn unity_name(self) -> &'static str {
+        match self {
+            Self::Pull => "pull",
+            Self::Spring => "spring",
+            Self::Stiffness => "stiffness",
+            Self::Gravity => "gravity",
+            Self::GravityFalloff => "gravityFalloff",
+            Self::Immobile => "immobile",
+            Self::Radius => "radius",
+            Self::MaxAngleX => "maxAngleX",
+            Self::MaxAngleZ => "maxAngleZ",
+            Self::LimitRotationX => "limitRotationX",
+            Self::LimitRotationY => "limitRotationY",
+            Self::LimitRotationZ => "limitRotationZ",
+            Self::MaxStretch => "maxStretch",
+            Self::MaxSquish => "maxSquish",
+            Self::StretchMotion => "stretchMotion",
+        }
+    }
+}
+
+impl PbCurves {
+    pub fn is_empty(&self) -> bool {
+        PbCurveField::ALL.iter().all(|f| self.get(*f).is_none())
+    }
+
+    pub fn get(&self, f: PbCurveField) -> Option<&PbCurve> {
+        self.slot(f).as_ref()
+    }
+
+    /// The curve while it is used (set and not switched off).
+    pub fn used(&self, f: PbCurveField) -> Option<&PbCurve> {
+        self.get(f).filter(|c| !c.off)
+    }
+
+    /// The multiplier at `t` (1 without a used curve).
+    pub fn at(&self, f: PbCurveField, t: f32) -> f32 {
+        self.used(f).map_or(1.0, |c| c.eval(t))
+    }
+
+    pub fn get_mut(&mut self, f: PbCurveField) -> &mut Option<PbCurve> {
+        match f {
+            PbCurveField::Pull => &mut self.pull,
+            PbCurveField::Spring => &mut self.spring,
+            PbCurveField::Stiffness => &mut self.stiffness,
+            PbCurveField::Gravity => &mut self.gravity,
+            PbCurveField::GravityFalloff => &mut self.gravity_falloff,
+            PbCurveField::Immobile => &mut self.immobile,
+            PbCurveField::Radius => &mut self.radius,
+            PbCurveField::MaxAngleX => &mut self.max_angle_x,
+            PbCurveField::MaxAngleZ => &mut self.max_angle_z,
+            PbCurveField::LimitRotationX => &mut self.limit_rotation_x,
+            PbCurveField::LimitRotationY => &mut self.limit_rotation_y,
+            PbCurveField::LimitRotationZ => &mut self.limit_rotation_z,
+            PbCurveField::MaxStretch => &mut self.max_stretch,
+            PbCurveField::MaxSquish => &mut self.max_squish,
+            PbCurveField::StretchMotion => &mut self.stretch_motion,
+        }
+    }
+
+    fn slot(&self, f: PbCurveField) -> &Option<PbCurve> {
+        match f {
+            PbCurveField::Pull => &self.pull,
+            PbCurveField::Spring => &self.spring,
+            PbCurveField::Stiffness => &self.stiffness,
+            PbCurveField::Gravity => &self.gravity,
+            PbCurveField::GravityFalloff => &self.gravity_falloff,
+            PbCurveField::Immobile => &self.immobile,
+            PbCurveField::Radius => &self.radius,
+            PbCurveField::MaxAngleX => &self.max_angle_x,
+            PbCurveField::MaxAngleZ => &self.max_angle_z,
+            PbCurveField::LimitRotationX => &self.limit_rotation_x,
+            PbCurveField::LimitRotationY => &self.limit_rotation_y,
+            PbCurveField::LimitRotationZ => &self.limit_rotation_z,
+            PbCurveField::MaxStretch => &self.max_stretch,
+            PbCurveField::MaxSquish => &self.max_squish,
+            PbCurveField::StretchMotion => &self.stretch_motion,
+        }
+    }
 }
 
 impl Default for PhysBoneSettings {
@@ -1335,6 +1575,7 @@ impl Default for PhysBoneSettings {
             is_animated: false,
             reset_when_disabled: false,
             parameter: String::new(),
+            curves: PbCurves::default(),
         }
     }
 }

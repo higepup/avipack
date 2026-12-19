@@ -135,7 +135,7 @@ Code: `avipack_core::unity::prefab` (`prefabs`, `add_to_package`; component YAML
   position from `rules::avatar_setup` turned into the root's space (`[-x, z, -y]`)
 - PhysBone: the chain's values, ignored bones, its colliders; `allowCollision` 1 with self collision, else 2 with
   `allowSelf: 0`; a chain root without children gets `endpointPosition (0, 0.1, 0)` (its length is not known);
-  curves empty, the rest the component's defaults
+  the chain's curves (task 113, below), the rest the component's defaults
 - toggle objects (`MenuObjects`): nothing of VRCFury is on the root. One empty object `Toggles` is added to the root
   (`Toggles 2` when the model has an object of that name there), in it one object per submenu and one per toggle or
   slider holding its one VRCFury component, nested like the menu (`Toggles/Clothes/Hat`; a cycler is an object with
@@ -207,7 +207,11 @@ in the upload's preprocessing (019), so the writer leaves it out.
 `immobile` + `immobileType`, `radius`, `maxStretch`, `maxSquish`, `stretchMotion`, limits, `grabMovement`), each with
 an `...Curve` (`AnimationCurve`: `serializedVersion: 2`, `m_Curve` keys with `serializedVersion: 3`, `time`,
 `value`, slopes, `tangentMode`, `weightedMode`, weights; `m_PreInfinity: 2`, `m_PostInfinity: 2`,
-`m_RotationOrder: 4`; no curve is `m_Curve: []`). `allowCollision`, `allowGrabbing`, `allowPosing`: 0 false,
+`m_RotationOrder: 4`; no curve is `m_Curve: []`). The app's curves are straight lines between their points
+(task 113): each key gets `tangentMode: 0`, `weightedMode: 0`, both weights `0.33333334`, its `inSlope` the slope of
+the segment before it and its `outSlope` of the segment after it; the first key's `inSlope` is its `outSlope`, the
+last key's `outSlope` its `inSlope`, a single key has 0. A curve switched off, or none, is written empty. The
+reader takes each key's `time` and `value` and ignores the slopes; an empty `m_Curve` is no curve. `allowCollision`, `allowGrabbing`, `allowPosing`: 0 false,
 1 true, 2 other (then `collisionFilter` / `grabFilter` / `poseFilter`: `allowSelf`, `allowOthers`,
 `contentTypes: -1`). `colliders`: list of collider component references.
 

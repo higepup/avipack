@@ -674,7 +674,7 @@ impl<'a> Cx<'a> {
             components.push(Component {
                 key: format!("physbone\0{}", chain.root_bone),
                 owner: Obj::Bone(chain.root_bone.clone()),
-                data: Data::PhysBone(PhysBone {
+                data: Data::PhysBone(Box::new(PhysBone {
                     root: chain.root_bone.clone(),
                     ignored,
                     settings: chain.settings.clone(),
@@ -691,7 +691,7 @@ impl<'a> Cx<'a> {
                     } else {
                         [0.0, 0.1, 0.0]
                     },
-                }),
+                })),
             });
         }
         for c in &colliders {

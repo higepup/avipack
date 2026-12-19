@@ -1181,6 +1181,76 @@ fn the_resonite_per_child_flag_changes_nothing() {
     );
 }
 
+/// A used curve is written with its keys, straight lines (task 113); one switched off is written empty.
+#[test]
+fn physbone_curves_are_written_with_straight_line_slopes() {
+    use crate::config::PbCurve;
+    let mut c = config();
+    let curves = &mut c.physbones.chains[0].settings.curves;
+    curves.pull = Some(PbCurve::of(&[(0.0, 1.0), (0.5, 0.5), (1.0, 0.25)]));
+    curves.spring = Some(PbCurve::of(&[(0.5, 0.8)]));
+    curves.radius = Some(PbCurve {
+        off: true,
+        ..PbCurve::of(&[(0.0, 1.0), (1.0, 0.0)])
+    });
+    let m = make(&derived(), &c);
+    let yaml = &m.prefabs.base.yaml;
+    // Unity's layout: the keys as a list under m_Curve, 4 spaces in
+    assert!(yaml.contains(
+        "  pullCurve:\n    serializedVersion: 2\n    m_Curve:\n    - serializedVersion: 3\n      time: 0\n      \
+         value: 1\n      inSlope: -1\n      outSlope: -1\n      tangentMode: 0\n      weightedMode: 0\n      \
+         inWeight: 0.33333334\n      outWeight: 0.33333334\n"
+    ));
+    let f = parse(yaml);
+    let tail = f
+        .docs
+        .iter()
+        .find(|d| {
+            d.class_id == 114
+                && script_id(d) == PHYSBONE_SCRIPT.file_id
+                && d.body["pull"].as_f64() == Some(0.3)
+        })
+        .unwrap();
+    let keys = tail.body["pullCurve"]["m_Curve"].as_vec().unwrap();
+    let got: Vec<[f64; 4]> = keys
+        .iter()
+        .map(|k| {
+            ["time", "value", "inSlope", "outSlope"].map(|n| {
+                k[n].as_f64()
+                    .or_else(|| k[n].as_i64().map(|i| i as f64))
+                    .unwrap()
+            })
+        })
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            [0.0, 1.0, -1.0, -1.0],
+            [0.5, 0.5, -1.0, -0.5],
+            [1.0, 0.25, -0.5, -0.5]
+        ]
+    );
+    assert_eq!(tail.body["pullCurve"]["m_PostInfinity"].as_i64(), Some(2));
+    // one key: flat
+    let spring = &tail.body["springCurve"]["m_Curve"][0];
+    assert_eq!(spring["inSlope"].as_i64(), Some(0));
+    assert_eq!(spring["outSlope"].as_i64(), Some(0));
+    // switched off and absent: empty
+    assert!(yaml.contains("  radiusCurve:\n    serializedVersion: 2\n    m_Curve: []\n"));
+    assert!(
+        tail.body["radiusCurve"]["m_Curve"]
+            .as_vec()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        tail.body["gravityCurve"]["m_Curve"]
+            .as_vec()
+            .unwrap()
+            .is_empty()
+    );
+}
+
 #[test]
 fn a_variant_that_changes_nothing_only_renames() {
     let mut c = config();

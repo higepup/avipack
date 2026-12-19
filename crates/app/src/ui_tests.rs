@@ -3906,6 +3906,34 @@ fn bones_default_system_override_and_presets() {
     assert_eq!(chain(&h).dynamic_bone_used(), Some(&kept));
     checkbox_nth(&mut h, "Dynamic Bone override", 0);
 
+    // Task 113: Resonite's per bone table, a bone's collide switched off
+    checkbox_nth(&mut h, "Dynamic Bone override", 0);
+    checkbox_nth(&mut h, "Hair_1 collides", 0);
+    let b = chain(&h).dynamic_bone.unwrap().bones["Hair_1"];
+    assert!(!b.collide);
+    assert_eq!(b.radius_modifier, 1.0, "no Radius curve: 1");
+    checkbox_nth(&mut h, "Dynamic Bone override", 0);
+    // a curve on Pull: flat at first, a preset changes it, off keeps it
+    use avipack_core::config::{PbCurve, PbCurveField};
+    let pull =
+        |h: &Harness<'_, AvipackApp>| chain(h).settings.curves.get(PbCurveField::Pull).cloned();
+    checkbox_nth(&mut h, "Pull curve", 0);
+    assert_eq!(pull(&h), Some(PbCurve::flat()));
+    assert!(h.query_by_label("Pull curve along the chain").is_some());
+    snapshot(&mut h, "bones-curve");
+    click(&mut h, "Ramp down");
+    assert_eq!(
+        pull(&h).unwrap().keys,
+        PbCurve::of(&[(0.0, 1.0), (1.0, 0.0)]).keys
+    );
+    checkbox_nth(&mut h, "Pull curve", 0);
+    assert!(pull(&h).unwrap().off, "kept, switched off");
+    assert!(h.query_by_label("Pull curve along the chain").is_none());
+    checkbox_nth(&mut h, "Pull curve", 0);
+    assert!(!pull(&h).unwrap().off);
+    click(&mut h, "Remove curve");
+    assert_eq!(pull(&h), None);
+
     // a changed value: Custom
     checkbox_nth(&mut h, "Posing", 0);
     assert_eq!(chain(&h).kind, ChainKind::Custom);
