@@ -1094,6 +1094,18 @@ still sets its key to `ignored`.
 - the messages drawer leaves out warnings about an Off mesh, its shape keys or a material only Off meshes use;
   Validation counts only the chains and toggles that are built
 
+### built (task 107): toggles on what the model lost are archived
+- a toggle, cycler or slider whose actions act on a mesh, shape key or material that is no longer in the model, and
+  on nothing else that is (the rest only on meshes that are Off), is archived: left out of the toggles tree like an
+  entry on Off meshes (a submenu only archived entries make is not shown, moves pass over them), its settings kept
+  in `avatar.json`. It is back, unchanged, once the model has what it acts on again (`menu_tree::item_archived`)
+- an action not set up yet (no mesh or key picked) is not missing, and nothing is archived before the model is read.
+  A toggle that still acts on something in the model stays, its missing names marked "(not in the model)"
+- under the tree "2 entries archived ⓘ" (the hover says why and that the settings are kept), next to the count of
+  entries hidden for Off meshes, which no longer counts archived ones
+- out: the outputs are unchanged (what they do with a missing name is as before); other parts keep their own
+  "no longer in the model" handling
+
 ### built (task 073): short hidden note, unused files box, no stale materials
 - the note of hidden entries (`Ctx::hidden_note`) is short, "51 entries hidden", followed by an ⓘ ([`widgets::tip`]);
   the reason (only meshes that are Off use them, their settings are kept) is the ⓘ's hover and the note's

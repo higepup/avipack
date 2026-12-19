@@ -214,6 +214,18 @@ impl Ctx<'_> {
         }
     }
 
+    /// "3 archived ⓘ": entries that act on what is no longer in the model (task 107), the reason on hover.
+    pub fn archived_note(&self, ui: &mut egui::Ui, count: usize) {
+        if count > 0 {
+            ui.horizontal(|ui| {
+                let hint = self.tr("config-archived-hint");
+                self.muted(ui, self.tr_count("config-archived", count))
+                    .on_hover_text(&hint);
+                widgets::tip(ui, hint);
+            });
+        }
+    }
+
     /// Shape keys of a mesh (separators left out).
     pub fn shape_key_names(&self, mesh: &str) -> Vec<String> {
         self.model()

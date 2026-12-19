@@ -719,15 +719,22 @@ fn a_toggle_shows_its_preview() {
             on: true,
         }],
     ));
+    // a key no longer in the model, with a mesh that is (on the key alone it would be archived, task 107)
     cfg.toggles.push(toggle(
         "Wink",
-        vec![ToggleAction::ShapeKey {
-            mesh: "Body".into(),
-            key: "Wink".into(),
-            off_value: 0.0,
-            on_value: 1.0,
-            uv_discard: false,
-        }],
+        vec![
+            ToggleAction::ShapeKey {
+                mesh: "Body".into(),
+                key: "Wink".into(),
+                off_value: 0.0,
+                on_value: 1.0,
+                uv_discard: false,
+            },
+            ToggleAction::Mesh {
+                mesh: "Hair".into(),
+                on: true,
+            },
+        ],
     ));
     h.state_mut().state.set_config(cfg);
     h.run_steps(2);
@@ -813,4 +820,59 @@ fn toggle_rows_set_their_start_state() {
     // one undo step for the whole drag
     keys(&mut h, CMD, egui::Key::Z);
     assert!(starts(&h).iter().all(|(_, on)| *on), "{:?}", starts(&h));
+}
+
+/// Task 107: a toggle that acts only on what is no longer in the model is archived: not in the tree, counted in a
+/// note, its settings kept. One that still acts on something in the model stays, and so does one not set up yet.
+#[test]
+fn toggles_on_what_the_model_lost_are_archived() {
+    use avipack_core::config::{Toggle, ToggleAction};
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    let toggle = |label: &str, actions: Vec<ToggleAction>| Toggle {
+        label: label.into(),
+        menu: String::new(),
+        default_on: false,
+        exclusive_group: String::new(),
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions,
+        options: Vec::new(),
+        start_option: 0,
+    };
+    let key = |key: &str| ToggleAction::ShapeKey {
+        mesh: "Body".into(),
+        key: key.into(),
+        off_value: 0.0,
+        on_value: 1.0,
+        uv_discard: false,
+    };
+    let mesh = |mesh: &str| ToggleAction::Mesh {
+        mesh: mesh.into(),
+        on: true,
+    };
+    let mut cfg = saved_config(&h);
+    cfg.toggles.push(toggle("GoneKey", vec![key("Gloves_off")]));
+    cfg.toggles.push(toggle("GoneMesh", vec![mesh("Scarf")]));
+    cfg.toggles
+        .push(toggle("Half", vec![mesh("Hair"), key("Gloves_off")]));
+    cfg.toggles.push(toggle("Unset", vec![key("")]));
+    h.state_mut().state.set_config(cfg.clone());
+    h.run_steps(2);
+    let row = |h: &Harness<'_, AvipackApp>, label: &str| {
+        h.query_all(by().label(label).role(Role::Button))
+            .next()
+            .is_some()
+    };
+    assert!(!row(&h, "GoneKey"));
+    assert!(!row(&h, "GoneMesh"));
+    assert!(row(&h, "Half"));
+    assert!(row(&h, "Unset"));
+    assert!(h.query_by_label("2 entries archived").is_some());
+    assert_eq!(
+        saved_config(&h).toggles,
+        cfg.toggles,
+        "the settings are kept"
+    );
 }

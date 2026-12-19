@@ -57,6 +57,11 @@ config-hidden-off-meshes = { $count ->
 }
 config-hidden-off-meshes-hint = They only belong to meshes that are Off in Meshes & variants. Their settings are kept. Turn the mesh on again in Meshes & variants to see and change them.
 config-mesh-off-note = Off in Meshes & variants
+config-archived = { $count ->
+    [one] 1 entry archived
+   *[other] { $count } entries archived
+}
+config-archived-hint = They act on meshes, shape keys or materials that are no longer in the model. Their settings are kept, and they are back here when the model has them again.
 
 ## shape keys
 config-shape-keys-hint = Choose what each shape key is for. Keys are grouped by the sections of the model.
