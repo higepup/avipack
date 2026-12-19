@@ -649,6 +649,18 @@ fn toggle_details_start_in_one_column() {
     cfg.toggles.push(toggle("A", "Hair"));
     cfg.toggles.push(toggle("A much longer name", "Body"));
     h.state_mut().state.set_config(cfg);
+    // a list wide enough for the names, the details and the Starts switches
+    let st = &mut h.state_mut().state;
+    let id = st
+        .project
+        .as_ref()
+        .unwrap()
+        .project
+        .id()
+        .as_str()
+        .to_owned();
+    st.settings
+        .set_list_width(&id, "setup-toggles", Some(480.0));
     h.run_steps(2);
     let x = |h: &Harness<'_, AvipackApp>, start: &str| {
         texts(h)
@@ -733,4 +745,72 @@ fn a_toggle_shows_its_preview() {
         h.query_by_label_contains("The preview has no shapes for Body.Wink yet")
             .is_some()
     );
+}
+
+/// Each toggle row has its Starts switch on the right, at the same x in every row: a click sets one, a drag paints
+/// them all; a cycler has none.
+#[test]
+fn toggle_rows_set_their_start_state() {
+    use avipack_core::config::{Toggle, ToggleAction};
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    let mut cfg = saved_config(&h);
+    for (label, mesh) in [("A", "Hair"), ("B", "Body")] {
+        cfg.toggles.push(Toggle {
+            label: label.into(),
+            menu: String::new(),
+            default_on: true,
+            exclusive_group: String::new(),
+            saved: true,
+            unity: true,
+            resonite: true,
+            actions: vec![ToggleAction::Mesh {
+                mesh: mesh.into(),
+                on: true,
+            }],
+            options: Vec::new(),
+            start_option: 0,
+        });
+    }
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    click(&mut h, "Add cycler");
+    tree_row(&mut h, "Outfit"); // a submenu: no switch in the side panel
+    let parts = |h: &Harness<'_, AvipackApp>, label: &str| -> Vec<egui::Pos2> {
+        let mut v: Vec<_> = h
+            .get_all(by().label(label).role(Role::RadioButton))
+            .map(|n| n.rect().center())
+            .collect();
+        v.sort_by(|a, b| a.y.total_cmp(&b.y));
+        v
+    };
+    let starts = |h: &Harness<'_, AvipackApp>| -> Vec<(String, bool)> {
+        saved_config(h)
+            .toggles
+            .iter()
+            .filter(|t| !t.is_cycler())
+            .map(|t| (t.label.clone(), t.default_on))
+            .collect()
+    };
+    let offs = parts(&h, "Off");
+    // A, B and the guessed key toggle; not the cycler
+    assert_eq!(offs.len(), 3, "{offs:?}");
+    assert!(offs.iter().all(|p| (p.x - offs[0].x).abs() < 0.5));
+    // a click sets one
+    h.get_all(by().label("Off").role(Role::RadioButton))
+        .find(|n| n.rect().center() == offs[0])
+        .unwrap()
+        .click();
+    h.run_steps(2);
+    assert_eq!(starts(&h).iter().filter(|(_, on)| !on).count(), 1);
+    // a drag over every row sets them all
+    let ons = parts(&h, "On");
+    paint(&mut h, ons[0], &[ons[2]]);
+    assert!(starts(&h).iter().all(|(_, on)| *on), "{:?}", starts(&h));
+    let offs = parts(&h, "Off");
+    paint(&mut h, offs[2], &[offs[0]]);
+    assert!(starts(&h).iter().all(|(_, on)| !on), "{:?}", starts(&h));
+    // one undo step for the whole drag
+    keys(&mut h, CMD, egui::Key::Z);
+    assert!(starts(&h).iter().all(|(_, on)| *on), "{:?}", starts(&h));
 }

@@ -576,6 +576,19 @@ pub fn seg<T: PartialEq + Clone>(ui: &mut Ui, current: &mut T, items: &[SegItem<
     changed
 }
 
+/// The width a [`seg`] with these parts' texts takes: the brackets, each part and the lines between them. For a
+/// caller that lines [`seg`]s up at the right edge (their `[` at the same x, so a drag paints them).
+pub fn seg_width(ui: &Ui, texts: &[&str]) -> f32 {
+    let w = |t: &str| {
+        ui.painter()
+            .layout_no_wrap(t.to_owned(), font(ui), Color32::PLACEHOLDER)
+            .size()
+            .x
+    };
+    let parts: f32 = texts.iter().map(|t| w(t) + 12.0).sum();
+    w("[") + w("]") + parts + texts.len().saturating_sub(1) as f32
+}
+
 /// A paint over [`seg`] rows (drag to paint): which rows, which part, and the pointer's sweep since the last pass.
 #[derive(Clone)]
 struct SegPaint {
