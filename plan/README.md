@@ -109,6 +109,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 099 | [toggles tree: what a toggle changes as grey details](099-toggle-row-details.md) | ui | 097 |
 | 100 | [the side list is resizable](100-resizable-side-list.md) | ui | 025, 037 |
 | 101 | [toggles tree: pick several entries, move them together](101-toggles-multi-select.md) | ui | 069 |
+| 102 | [toggles tree: the details in one column, icon first](102-toggle-details-column.md) | ui | 099, 100 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

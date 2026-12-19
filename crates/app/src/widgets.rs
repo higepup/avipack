@@ -20,7 +20,7 @@
 mod tree;
 pub use tree::{
     Detail, DropMark, ICON_WIDTH, Icon, TreeRowState, command_row, icon_link, paint_drop,
-    paint_icon, tree_row,
+    paint_icon, tree_detail_column, tree_row, tree_row_text_end,
 };
 
 use std::ops::RangeInclusive;

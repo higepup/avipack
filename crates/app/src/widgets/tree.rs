@@ -357,8 +357,8 @@ pub struct TreeRowState {
     pub selected: bool,
 }
 
-/// One detail of a [`tree_row`] (task 099): a name in grey with the icon of its type after it, e.g. the mesh a
-/// toggle shows and the mesh icon. `kind` names the type for screen readers ("mesh").
+/// One detail of a [`tree_row`] (tasks 099, 102): the icon of its type, then a name in grey, e.g. the mesh icon and
+/// the mesh a toggle shows. `kind` names the type for screen readers ("mesh").
 #[derive(Clone, Debug, PartialEq)]
 pub struct Detail {
     pub name: String,
@@ -366,15 +366,38 @@ pub struct Detail {
     pub kind: String,
 }
 
-/// Width a detail's icon takes, with the space before it.
-const DETAIL_ICON: f32 = 19.0;
+/// Width a detail's icon takes, with the space after it.
+const DETAIL_ICON: f32 = 17.0;
 /// Space between two details.
-const DETAIL_GAP: f32 = 8.0;
+const DETAIL_GAP: f32 = 10.0;
+/// The details get at least this share of a tree's width: a longer name is cut short instead (see
+/// [`tree_detail_column`]).
+const DETAIL_SHARE: f32 = 0.45;
 
-/// A row of a tree: icon, the text with the count `(n)` after it, then on the right a muted note or the `details`
-/// (`name icon`, ..., in grey; those that don't fit are left out with a `+n` after the last one shown, a name cut
-/// with `…`; all of them on hover). Senses clicks and drags. Reported as a button labelled `text` (its value is
-/// `(n)`, its description the note or the details with their types).
+/// The x a tree's details start at: `left + offset` (the largest [`tree_row_text_end`] with its indent), but no
+/// further right than leaves the details [`DETAIL_SHARE`] of the tree's `width`.
+pub fn tree_detail_column(left: f32, width: f32, offset: f32) -> f32 {
+    left + offset.min(width * (1.0 - DETAIL_SHARE))
+}
+
+/// How far from a [`tree_row`]'s left edge its text ends, plus the gap before details: where a column of details
+/// can start for this row (task 102). The caller takes the largest over the rows (with their indents).
+pub fn tree_row_text_end(ui: &Ui, text: &str) -> f32 {
+    let w = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font(ui), Color32::PLACEHOLDER)
+        .size()
+        .x;
+    ICON_WIDTH + super::ROW_PAD + w + super::ROW_GAP
+}
+
+/// A row of a tree: icon, the text with the count `(n)` after it, then on the right a muted note, or the `details`
+/// (`icon name`, ..., in grey) starting at x `detail_col` (the same for every row, so they form a column, task 102,
+/// [`tree_detail_column`]; a text that would run into it is cut with `…`). Details
+/// that don't fit are left out with a `+n` after the last one shown, the last name cut with `…`; what was cut shows
+/// in full on hover. Senses clicks and drags. Reported as a button labelled `text` (its value is `(n)`, its
+/// description the note or the details with their types).
+#[allow(clippy::too_many_arguments)]
 pub fn tree_row(
     ui: &mut Ui,
     icon: Icon,
@@ -382,12 +405,13 @@ pub fn tree_row(
     count: Option<usize>,
     note: &str,
     details: &[Detail],
+    detail_col: f32,
     state: TreeRowState,
 ) -> Response {
     let p = theme::palette(ui);
     let width = ui.available_width();
     let shown = tree_row_text(text, count);
-    let layout = list_row_layout(
+    let mut layout = list_row_layout(
         ui.ctx(),
         ui.style(),
         width - ICON_WIDTH,
@@ -395,6 +419,30 @@ pub fn tree_row(
         note,
         false,
     );
+    // with details: the column, and the text cut short where it would run into it
+    let row_left = ui.cursor().left();
+    let col = detail_col;
+    let mut name_cut = false;
+    if !details.is_empty() {
+        let max = col - super::ROW_GAP - (row_left + ICON_WIDTH + layout.main_pos.x);
+        if layout.main.rows.len() > 1 || layout.main.size().x > max {
+            let mut job = egui::text::LayoutJob::simple(
+                shown.clone(),
+                font(ui),
+                Color32::PLACEHOLDER,
+                max.max(10.0),
+            );
+            job.wrap.max_rows = 1;
+            job.wrap.break_anywhere = true;
+            job.wrap.overflow_character = Some('…');
+            let g = ui.painter().layout_job(job);
+            name_cut = g.elided;
+            let height = (theme::metrics(ui.ctx()).row_height + 3.0).max(g.size().y + 6.0);
+            layout.main_pos.y = (height - g.size().y) / 2.0;
+            layout.height = height;
+            layout.main = g;
+        }
+    }
     let height = layout.height.max(row_height(ui));
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click_and_drag());
     response.widget_info(|| WidgetInfo::selected(Role::Button, true, state.current, text));
@@ -427,14 +475,14 @@ pub fn tree_row(
         }
         paint_row(ui, &p, rect, &layout, icon, state, response.hovered());
         if !details.is_empty() {
-            details_cut = paint_details(ui, &p, rect, &layout, details, state);
+            details_cut = paint_details(ui, &p, rect, &layout, details, col, state);
         }
         if response.has_focus() {
             ui.painter()
                 .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
         }
     }
-    if layout.note_cut || details_cut {
+    if layout.note_cut || details_cut || name_cut {
         let all = details
             .iter()
             .map(|d| d.name.as_str())
@@ -447,14 +495,15 @@ pub fn tree_row(
     }
 }
 
-/// Draws a row's details right-aligned after its text: as many as fit, `+n` for the rest. Returns whether some were
-/// left out or cut.
+/// Draws a row's details from x `col` on, left to right, `icon name` each: as many as fit, `+n` for the rest, the
+/// last one shown cut with `…` when it is too long. Returns whether some were left out or cut.
 fn paint_details(
     ui: &Ui,
     p: &Palette,
     rect: Rect,
     layout: &super::ListRowLayout,
     details: &[Detail],
+    col: f32,
     state: TreeRowState,
 ) -> bool {
     let (muted, bg) = if state.current {
@@ -472,16 +521,12 @@ fn paint_details(
         job.wrap.overflow_character = Some('…');
         ui.painter().layout_job(job)
     };
-    let single = layout.main.rows.len() <= 1;
-    let left = rect.left() + ICON_WIDTH + layout.main_pos.x + layout.main.size().x + super::ROW_GAP;
     let right = rect.right() - super::ROW_PAD_RIGHT;
-    let room = if single { right - left } else { 0.0 };
+    let room = right - col;
     let widths: Vec<f32> = details
         .iter()
-        .map(|d| galley(d.name.clone(), f32::INFINITY).size().x + DETAIL_ICON)
+        .map(|d| DETAIL_ICON + galley(d.name.clone(), f32::INFINITY).size().x)
         .collect();
-    // how many fit, with room for "+n" when not all do
-    let mut shown = details.len();
     let total =
         |n: usize| widths[..n].iter().sum::<f32>() + DETAIL_GAP * n.saturating_sub(1) as f32;
     let plus_w = |n: usize| {
@@ -494,39 +539,36 @@ fn paint_details(
                     .x
         }
     };
+    // how many fit, with room for "+n" when not all do; the last one shown may still be cut
+    let mut shown = details.len();
     while shown > 1 && total(shown) + plus_w(shown) > room {
         shown -= 1;
+    }
+    if room <= DETAIL_ICON + 12.0 {
+        return true;
     }
     let y = rect.top()
         + layout.main_pos.y
         + layout.main.rows.first().map_or(0.0, |r| r.rect().height()) / 2.0;
-    // the first one alone may still be too wide: its name is cut
-    let first_max = (room - plus_w(shown) - DETAIL_ICON).max(0.0);
-    if room <= DETAIL_ICON + 12.0 {
-        return true;
-    }
-    let mut x = right;
     let mut cut = shown < details.len();
-    if shown < details.len() {
-        let g = galley(format!("+{}", details.len() - shown), f32::INFINITY);
-        x -= g.size().x;
-        ui.painter().galley(pos2(x, y - g.size().y / 2.0), g, muted);
-        x -= DETAIL_GAP;
-    }
-    for (i, d) in details[..shown].iter().enumerate().rev() {
-        let icon_at = pos2(x - DETAIL_ICON / 2.0 + 1.0, y);
-        paint_icon(ui.painter(), icon_at, d.icon, muted, bg);
-        x -= DETAIL_ICON;
-        let max = if i == 0 && shown == 1 {
-            first_max
+    let mut x = col;
+    for (i, d) in details[..shown].iter().enumerate() {
+        paint_icon(ui.painter(), pos2(x + 6.0, y), d.icon, muted, bg);
+        x += DETAIL_ICON;
+        let max = if i + 1 == shown {
+            (right - plus_w(shown) - x).max(8.0)
         } else {
             f32::INFINITY
         };
         let g = galley(d.name.clone(), max);
         cut |= g.elided;
-        x -= g.size().x;
+        let w = g.size().x;
         ui.painter().galley(pos2(x, y - g.size().y / 2.0), g, muted);
-        x -= DETAIL_GAP;
+        x += w + DETAIL_GAP;
+    }
+    if shown < details.len() {
+        let g = galley(format!("+{}", details.len() - shown), f32::INFINITY);
+        ui.painter().galley(pos2(x, y - g.size().y / 2.0), g, muted);
     }
     cut
 }

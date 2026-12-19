@@ -331,6 +331,11 @@ impl State {
                     can_paste: self.clip.is_some(),
                     reveal: std::mem::take(&mut self.reveal),
                     selected: &self.selected,
+                    detail_col: widgets::tree_detail_column(
+                        ui.max_rect().left(),
+                        ui.max_rect().width(),
+                        detail_column(ui, config, &sections, &on_level),
+                    ),
                     rows: Default::default(),
                 };
                 ctx.tree(ui, &top_name, &mut acts);
@@ -981,6 +986,8 @@ struct TreeCtx<'a, 'c> {
     reveal: bool,
     /// The entries picked together ([`State::selected`]).
     selected: &'a [Item],
+    /// Where the entries' details start, the same x for every row ([`detail_column`], task 102).
+    detail_col: f32,
 }
 
 impl TreeCtx<'_, '_> {
@@ -1049,6 +1056,7 @@ impl TreeCtx<'_, '_> {
                         Some(children + entries),
                         &note,
                         &[],
+                        0.0,
                         self.row_state(&pick),
                     )
                 })
@@ -1101,6 +1109,7 @@ impl TreeCtx<'_, '_> {
                             None,
                             "",
                             &details,
+                            self.detail_col,
                             self.row_state(&pick),
                         )
                     })
@@ -1286,6 +1295,36 @@ impl TreeCtx<'_, '_> {
         };
         ok.then_some((drop, mark))
     }
+}
+
+/// How far right of the tree's left edge the entries' details start (task 102): after the longest entry name with
+/// its indent, so the details of every row, in every submenu, start in one column.
+fn detail_column(
+    ui: &egui::Ui,
+    config: &AvatarConfig,
+    sections: &Sections,
+    on_level: &HashMap<String, Vec<Item>>,
+) -> f32 {
+    on_level
+        .values()
+        .flatten()
+        .map(|&item| {
+            let label = match item {
+                Item::Toggle(i) => config.toggles[i].label.clone(),
+                Item::Key(i) => {
+                    let k = &config.shape_keys[i];
+                    match &k.purpose {
+                        ShapeKeyPurpose::Slider(s) => label_or(&s.label, &k.key),
+                        _ => k.key.clone(),
+                    }
+                }
+            };
+            let path = menu_tree::item_path(config, sections, item);
+            TreeCtx::INDENT * menu_tree::depth(&path) as f32
+                + 14.0
+                + widgets::tree_row_text_end(ui, &label)
+        })
+        .fold(0.0, f32::max)
 }
 
 /// `label`, or `default` when it is empty.
