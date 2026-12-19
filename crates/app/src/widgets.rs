@@ -1830,6 +1830,8 @@ pub struct Section {
     delete: Option<String>,
     /// Open or not, and the chevron's label.
     collapsible: Option<(bool, String)>,
+    /// A checkbox before the title that opens the box while ticked (task 110).
+    check: Option<bool>,
     inline: bool,
     fill_width: bool,
     /// Drawn before the title.
@@ -1844,6 +1846,8 @@ pub struct SectionResponse {
     pub delete_clicked: bool,
     /// The `▸` / `▾` of a [`Section::collapsible`] was clicked.
     pub toggled: bool,
+    /// The checkbox of a [`Section::check`] was clicked.
+    pub checked: bool,
 }
 
 impl Section {
@@ -1856,6 +1860,7 @@ impl Section {
             action: None,
             delete: None,
             collapsible: None,
+            check: None,
             icon: None,
             inline: false,
             fill_width: true,
@@ -1871,6 +1876,7 @@ impl Section {
             action: None,
             delete: None,
             collapsible: None,
+            check: None,
             icon: None,
             inline: false,
             fill_width: true,
@@ -1923,6 +1929,16 @@ impl Section {
         self
     }
 
+    /// A checkbox before the title (labelled by it): ticked, the box is open; not, it is a one-line box with only
+    /// its title row and the body is not drawn. [`SectionResponse::checked`] says when it was clicked.
+    pub fn check(mut self, on: bool) -> Self {
+        self.check = Some(on);
+        if !on {
+            self.inline = true;
+        }
+        self
+    }
+
     /// The title row sits inside the box, followed on the same row by the content (a one-line section).
     pub fn inline(mut self) -> Self {
         self.inline = true;
@@ -1932,10 +1948,21 @@ impl Section {
     /// Draws the chevron, title, tag, ⓘ, delete button and note; whether the delete button and the chevron were
     /// clicked.
     fn header(&self, ui: &mut Ui) -> (bool, bool) {
-        let toggled = match &self.collapsible {
+        let mut toggled = match &self.collapsible {
             Some((open, label)) => chevron(ui, *open, label).clicked(),
             None => false,
         };
+        if let Some(on) = self.check {
+            let mut v = on;
+            let title = self
+                .title
+                .as_ref()
+                .map(|t| t.text().to_owned())
+                .unwrap_or_default();
+            let r = checkbox(ui, &mut v, "");
+            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, v, &title));
+            toggled |= r.clicked();
+        }
         if let Some(icon) = self.icon {
             let p = theme::palette(ui);
             let (rect, _) = ui
@@ -1977,7 +2004,8 @@ impl Section {
         let fill = self.fill_width;
         let mut delete_clicked = false;
         let mut toggled = false;
-        let closed = matches!(self.collapsible, Some((false, _)));
+        let closed = matches!(self.collapsible, Some((false, _))) || self.check == Some(false);
+        let checkable = self.check.is_some();
         let frame = egui::Frame::NONE
             .stroke(Stroke::new(1.0, p.line))
             .inner_margin(egui::Margin {
@@ -2035,7 +2063,8 @@ impl Section {
         SectionResponse {
             action_clicked,
             delete_clicked,
-            toggled,
+            toggled: toggled && !checkable,
+            checked: toggled && checkable,
         }
     }
 }

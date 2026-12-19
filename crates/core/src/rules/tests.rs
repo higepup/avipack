@@ -482,21 +482,26 @@ fn unity_project_physbones_win() {
         pull: 0.9,
         ..PhysBoneSettings::default()
     };
-    let chain = |root: &str| PhysBoneChain {
+    let chain = |root: &str, settings: &PhysBoneSettings| PhysBoneChain {
         root_bone: root.into(),
         ignored_bones: Vec::new(),
-        kind: ChainKind::Other,
+        kind: ChainKind::Custom,
         origin: ChainOrigin::UnityProject,
         settings: settings.clone(),
         colliders: Vec::new(),
         resonite_per_child: false,
+        dynamic_bone: None,
     };
     let mut d = derived(model(Some(a), Vec::new()));
     d.unity_project = Some(UnityProjectData {
         avatar: Some(UnityAvatar {
             file: "Assets/Avi.prefab".into(),
             physbones: PhysBoneConfig {
-                chains: vec![chain("Tail"), chain("Missing"), chain("Hair_Root")],
+                chains: vec![
+                    chain("Tail", &crate::rules::preset(ChainKind::Tail)),
+                    chain("Missing", &settings),
+                    chain("Hair_Root", &settings),
+                ],
                 colliders: Vec::new(),
             },
             ..UnityAvatar::default()
@@ -511,16 +516,23 @@ fn unity_project_physbones_win() {
         .iter()
         .map(|c| (c.root_bone.as_str(), c.kind))
         .collect();
+    // the name's kind while the values are its preset's, else Custom (task 110)
     assert_eq!(
         chains,
-        [("Tail", ChainKind::Tail), ("Hair_Root", ChainKind::Hair)]
+        [("Tail", ChainKind::Tail), ("Hair_Root", ChainKind::Custom)]
     );
     assert!(
         out.config
             .physbones
             .chains
             .iter()
-            .all(|c| c.settings == settings && c.origin == ChainOrigin::UnityProject)
+            .all(|c| c.origin == ChainOrigin::UnityProject)
+    );
+    // the values are the project's, untouched
+    assert_eq!(out.config.physbones.chains[1].settings, settings);
+    assert_eq!(
+        out.config.physbones.chains[0].settings,
+        crate::rules::preset(ChainKind::Tail)
     );
     let c = codes_of(&out);
     assert!(c.contains(&codes::PHYSBONES_FROM_UNITY));

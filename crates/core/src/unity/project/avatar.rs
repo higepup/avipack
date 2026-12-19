@@ -24,8 +24,8 @@ use yaml_rust2::{Yaml, YamlLoader};
 use super::index::{GuidIndex, extension};
 use super::yaml::{Doc, ObjRef, UnityFile, has_keys, num, refs, text};
 use crate::config::{
-    ChainKind, ChainOrigin, ColliderShape, PhysBoneChain, PhysBoneCollider, PhysBoneConfig,
-    PhysBoneSettings,
+    ChainKind, ChainOrigin, ColliderShape, PbImmobile, PbIntegration, PbLimit, PbMultiChild,
+    PhysBoneChain, PhysBoneCollider, PhysBoneConfig, PhysBoneSettings,
 };
 use crate::derived::{
     ScriptRef, Severity, Subject, UnityAvatar, UnityAvatarRef, UnityMaterial, UnityMaterialRemap,
@@ -367,6 +367,15 @@ impl<'a> Reader<'a> {
             2 => num(&b["collisionFilter"]["allowSelf"]).unwrap_or(0.0) != 0.0,
             _ => false,
         };
+        let flag = |key: &str, default: bool| num(&b[key]).map_or(default, |v| v != 0.0);
+        let int = |key: &str| num(&b[key]).map_or(0, |v| v as i64);
+        // allowCollision: 0 off, 1 on, 2 by its filter
+        let allow_others = match int("allowCollision") {
+            0 => false,
+            2 => num(&b["collisionFilter"]["allowOthers"]).unwrap_or(1.0) != 0.0,
+            _ => true,
+        };
+        let rot = &b["limitRotation"];
         let settings = PhysBoneSettings {
             pull: f("pull", d.pull),
             spring: f("spring", d.spring),
@@ -374,8 +383,41 @@ impl<'a> Reader<'a> {
             gravity: f("gravity", d.gravity),
             radius: f("radius", d.radius),
             max_stretch: f("maxStretch", d.max_stretch),
-            allow_grabbing: num(&b["allowGrabbing"]).map_or(d.allow_grabbing, |v| v != 0.0),
+            allow_grabbing: flag("allowGrabbing", d.allow_grabbing),
             allow_self_collision: allow_self,
+            integration: match int("integrationType") {
+                1 => PbIntegration::Advanced,
+                _ => PbIntegration::Simplified,
+            },
+            gravity_falloff: f("gravityFalloff", d.gravity_falloff),
+            immobile_type: match int("immobileType") {
+                1 => PbImmobile::World,
+                _ => PbImmobile::AllMotion,
+            },
+            immobile: f("immobile", d.immobile),
+            allow_others_collision: allow_others,
+            limit: match int("limitType") {
+                1 => PbLimit::Angle,
+                2 => PbLimit::Hinge,
+                3 => PbLimit::Polar,
+                _ => PbLimit::None,
+            },
+            max_angle_x: f("maxAngleX", d.max_angle_x),
+            max_angle_z: f("maxAngleZ", d.max_angle_z),
+            limit_rotation: [&rot["x"], &rot["y"], &rot["z"]].map(|v| num(v).unwrap_or(0.0) as f32),
+            max_squish: f("maxSquish", d.max_squish),
+            stretch_motion: f("stretchMotion", d.stretch_motion),
+            allow_posing: flag("allowPosing", d.allow_posing),
+            grab_movement: f("grabMovement", d.grab_movement),
+            snap_to_hand: flag("snapToHand", d.snap_to_hand),
+            multi_child: match int("multiChildType") {
+                1 => PbMultiChild::First,
+                2 => PbMultiChild::Average,
+                _ => PbMultiChild::Ignore,
+            },
+            is_animated: flag("isAnimated", d.is_animated),
+            reset_when_disabled: flag("resetWhenDisabled", d.reset_when_disabled),
+            parameter: b["parameter"].as_str().unwrap_or_default().to_owned(),
         };
         let colliders = refs(&b["colliders"])
             .into_iter()
@@ -386,11 +428,12 @@ impl<'a> Reader<'a> {
             chain: PhysBoneChain {
                 root_bone,
                 ignored_bones: ignored,
-                kind: ChainKind::Other,
+                kind: ChainKind::Custom,
                 origin: ChainOrigin::UnityProject,
                 settings,
                 colliders: Vec::new(),
                 resonite_per_child: false,
+                dynamic_bone: None,
             },
             colliders,
         });
@@ -427,6 +470,7 @@ impl<'a> Reader<'a> {
             bone,
             shape,
             offset,
+            resonite_spheres: None,
         });
     }
 

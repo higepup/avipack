@@ -343,9 +343,9 @@ fn physbone(p: &PhysBone, r: &mut Refs<'_>) -> String {
     let v = &p.settings;
     let mut s = String::from(
         "  foldout_transforms: 1\n  foldout_forces: 1\n  foldout_collision: 1\n  foldout_stretchsquish: 1\n  \
-         foldout_limits: 1\n  foldout_grabpose: 1\n  foldout_options: 1\n  foldout_gizmos: 0\n  version: 1\n  \
-         integrationType: 0\n",
+         foldout_limits: 1\n  foldout_grabpose: 1\n  foldout_options: 1\n  foldout_gizmos: 0\n  version: 1\n",
     );
+    let _ = writeln!(s, "  integrationType: {}", v.integration as u8);
     let _ = writeln!(
         s,
         "  rootTransform: {}",
@@ -361,8 +361,9 @@ fn physbone(p: &PhysBone, r: &mut Refs<'_>) -> String {
     }
     let _ = write!(
         s,
-        "  ignoreOtherPhysBones: 1\n  endpointPosition: {}\n  multiChildType: 0\n",
-        vec3(p.endpoint)
+        "  ignoreOtherPhysBones: 1\n  endpointPosition: {}\n  multiChildType: {}\n",
+        vec3(p.endpoint),
+        v.multi_child as u8
     );
     let value = |s: &mut String, name: &str, x: f32| {
         let _ = write!(s, "  {name}: {}\n  {name}Curve:\n{CURVE_EMPTY}", num(x));
@@ -371,19 +372,22 @@ fn physbone(p: &PhysBone, r: &mut Refs<'_>) -> String {
     value(&mut s, "spring", v.spring);
     value(&mut s, "stiffness", v.stiffness);
     value(&mut s, "gravity", v.gravity);
-    value(&mut s, "gravityFalloff", 0.0);
-    s.push_str("  immobileType: 0\n");
-    value(&mut s, "immobile", 0.0);
-    // own hands (and others') may touch the chain only with self collision; colliders always act
-    let (collision, self_filter) = if v.allow_self_collision {
-        (1, 1)
-    } else {
-        (2, 0)
+    value(&mut s, "gravityFalloff", v.gravity_falloff);
+    let _ = writeln!(s, "  immobileType: {}", v.immobile_type as u8);
+    value(&mut s, "immobile", v.immobile);
+    // hands: the wearer's (self) and others'; both: on, neither: off, else by the filter; colliders always act
+    let (me, them) = (v.allow_self_collision, v.allow_others_collision);
+    let collision = match (me, them) {
+        (true, true) => 1,
+        (false, false) => 0,
+        _ => 2,
     };
     let _ = write!(
         s,
-        "  allowCollision: {collision}\n  collisionFilter:\n    allowSelf: {self_filter}\n    allowOthers: 1\n    \
-         contentTypes: -1\n"
+        "  allowCollision: {collision}\n  collisionFilter:\n    allowSelf: {}\n    allowOthers: {}\n    \
+         contentTypes: -1\n",
+        bool01(me),
+        bool01(them)
     );
     value(&mut s, "radius", v.radius);
     if p.colliders.is_empty() {
@@ -394,27 +398,40 @@ fn physbone(p: &PhysBone, r: &mut Refs<'_>) -> String {
             let _ = writeln!(s, "  - {}", r(&Target::Component(c.clone())));
         }
     }
-    s.push_str("  limitType: 0\n");
-    value(&mut s, "maxAngleX", 45.0);
-    value(&mut s, "maxAngleZ", 45.0);
+    let _ = writeln!(s, "  limitType: {}", v.limit as u8);
+    value(&mut s, "maxAngleX", v.max_angle_x);
+    value(&mut s, "maxAngleZ", v.max_angle_z);
     let _ = write!(
         s,
-        "  limitRotation: {{x: 0, y: 0, z: 0}}\n  limitRotationXCurve:\n{CURVE_EMPTY}  limitRotationYCurve:\n\
-         {CURVE_EMPTY}  limitRotationZCurve:\n{CURVE_EMPTY}"
+        "  limitRotation: {}\n  limitRotationXCurve:\n{CURVE_EMPTY}  limitRotationYCurve:\n\
+         {CURVE_EMPTY}  limitRotationZCurve:\n{CURVE_EMPTY}",
+        vec3(v.limit_rotation)
     );
     let _ = write!(
         s,
         "  allowGrabbing: {}\n  grabFilter:\n    allowSelf: 1\n    allowOthers: 1\n    contentTypes: -1\n  \
-         allowPosing: 1\n  poseFilter:\n    allowSelf: 1\n    allowOthers: 1\n    contentTypes: -1\n  \
-         snapToHand: 0\n  grabMovement: 0.5\n",
-        bool01(v.allow_grabbing)
+         allowPosing: {}\n  poseFilter:\n    allowSelf: 1\n    allowOthers: 1\n    contentTypes: -1\n  \
+         snapToHand: {}\n  grabMovement: {}\n",
+        bool01(v.allow_grabbing),
+        bool01(v.allow_posing),
+        bool01(v.snap_to_hand),
+        num(v.grab_movement)
     );
     value(&mut s, "maxStretch", v.max_stretch);
-    value(&mut s, "maxSquish", 0.0);
-    value(&mut s, "stretchMotion", 0.0);
-    s.push_str(
-        "  isAnimated: 0\n  resetWhenDisabled: 0\n  parameter: \n  showGizmos: 1\n  boneOpacity: 0.5\n  \
+    value(&mut s, "maxSquish", v.max_squish);
+    value(&mut s, "stretchMotion", v.stretch_motion);
+    let _ = write!(
+        s,
+        "  isAnimated: {}\n  resetWhenDisabled: {}\n  parameter: {}\n  showGizmos: 1\n  boneOpacity: 0.5\n  \
          limitOpacity: 0.5\n",
+        bool01(v.is_animated),
+        bool01(v.reset_when_disabled),
+        // empty as Unity writes it, not quoted
+        if v.parameter.is_empty() {
+            String::new()
+        } else {
+            yaml_str(&v.parameter)
+        }
     );
     s
 }

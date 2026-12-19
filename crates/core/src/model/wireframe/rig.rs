@@ -8,13 +8,13 @@
 //! before task 081) gets the world's axes (X, Y up) and [`Rig::unplaced`] says so.
 //!
 //! Unity draws a capsule as a capsule and a plane as a square with its normal; Resonite has only sphere colliders for
-//! dynamic bones, so a capsule is the row of spheres the Resonite writer makes ([`capsule_centres`]) and a plane is
+//! dynamic bones, so a collider is the spheres the Resonite writer makes ([`collider_spheres`]; a plane none) and is
 //! left out ([`Rig::dropped`]).
 
 use super::MaterialWire;
 use crate::config::{ColliderShape, PhysBoneCollider, Platform};
 use crate::derived::{Armature, Bone};
-use crate::resonite::bones::capsule_centres;
+use crate::resonite::bones::collider_spheres;
 
 /// Segments of a full circle.
 pub const CIRCLE: usize = 24;
@@ -124,21 +124,24 @@ pub fn rig(
             );
         let wire = &mut rig.colliders;
         match (&c.shape, platform) {
-            (ColliderShape::Sphere { radius }, _) => sphere(wire, &f, c.offset, *radius),
+            // Resonite: the spheres the writer makes, the user's own when set (task 110)
+            (_, Platform::Resonite) => {
+                let spheres = collider_spheres(c);
+                if spheres.is_empty() {
+                    rig.dropped.push(c.name.clone());
+                    continue;
+                }
+                for s in spheres {
+                    sphere(wire, &f, s.offset, s.radius);
+                }
+            }
+            (ColliderShape::Sphere { radius }, Platform::Unity) => {
+                sphere(wire, &f, c.offset, *radius)
+            }
             (ColliderShape::Capsule { radius, height }, Platform::Unity) => {
                 capsule(wire, &f, c.offset, *radius, *height)
             }
-            (ColliderShape::Capsule { radius, height }, Platform::Resonite) => {
-                for y in capsule_centres(*radius, *height) {
-                    let o = c.offset;
-                    sphere(wire, &f, [o[0], o[1] + y, o[2]], *radius);
-                }
-            }
             (ColliderShape::Plane, Platform::Unity) => plane(wire, &f, c.offset),
-            (ColliderShape::Plane, Platform::Resonite) => {
-                rig.dropped.push(c.name.clone());
-                continue;
-            }
         }
         rig.unplaced |= needs_axes && !known;
     }
@@ -257,6 +260,7 @@ fn plane(w: &mut MaterialWire, f: &Frame, centre: [f32; 3]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resonite::bones::capsule_centres;
 
     fn bone(name: &str, parent: Option<&str>, head: [f32; 3], y: [f32; 3]) -> Bone {
         Bone {
@@ -286,6 +290,7 @@ mod tests {
             bone: bone.into(),
             shape,
             offset,
+            resonite_spheres: None,
         }
     }
 

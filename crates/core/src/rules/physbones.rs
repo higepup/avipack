@@ -140,7 +140,7 @@ pub fn preset(kind: ChainKind) -> PhysBoneSettings {
             allow_grabbing: false,
             ..base
         },
-        ChainKind::Other => base,
+        ChainKind::Custom => base,
     }
 }
 
@@ -190,6 +190,7 @@ fn guess(armature: &Armature) -> Vec<PhysBoneChain> {
             settings: preset(kind),
             colliders: Vec::new(),
             resonite_per_child: false,
+            dynamic_bone: None,
         });
     }
     chains
@@ -223,9 +224,12 @@ pub fn physbones(derived: &DerivedData) -> (PhysBoneConfig, Vec<Warning>) {
                 known
             });
         }
+        // the kind its name says while its values are that preset's, else Custom (task 110)
         for chain in &mut config.chains {
-            if chain.kind == ChainKind::Other {
-                chain.kind = chain_kind(&chain.root_bone).unwrap_or(ChainKind::Other);
+            if chain.kind == ChainKind::Custom {
+                chain.kind = chain_kind(&chain.root_bone)
+                    .filter(|k| preset(*k) == chain.settings)
+                    .unwrap_or(ChainKind::Custom);
             }
         }
         warnings.insert(

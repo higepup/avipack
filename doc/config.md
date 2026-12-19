@@ -73,6 +73,23 @@ Choices made where the docs left things open (change freely, the schema follows 
   dynamic bone chain per child of the root instead of one on the root (doc/mapping.md, physbones); Unity ignores
   it (one PhysBone on the root as before). The editor shows it only when Resonite is a target; with Resonite off
   the flag stays in the file and changes nothing
+- **default system and overrides** (task 110, decided 2026-12-19): the targets decide which system a chain and a
+  collider are set up in. VRChat a target (alone or with Resonite): VRChat's PhysBone (`settings`, every field of
+  the component but curves: integration, pull, spring / momentum, stiffness, gravity and falloff, immobile type and
+  value, radius, own / others' hands, limit type, angles and rotation, stretch, squish, stretch motion, grabbing,
+  posing, grab movement, snap to hand, several children, is animated, reset when disabled, parameter; older files
+  get the component's defaults for the fields added). Only Resonite: Resonite's own values. A chain's `dynamicBone`
+  (`DynamicBoneSettings`, the `DynamicBoneChain` component's fields; left out while none) replaces the values
+  worked out from `settings` (doc/mapping.md): with VRChat a target it is the Resonite override, with only
+  Resonite the setup itself, filled from the worked-out values on the first change (an old project converts once).
+  A collider's `resoniteSpheres` (`ColliderSphere`: radius, offset; left out while none) does the same for its
+  Resonite spheres. Old projects open unchanged: PhysBone values, nothing overridden
+- **kind and presets** (task 110): `kind` `custom` (read from `other` in older files) once a value differs from the
+  type's preset: a changed value makes the kind Custom. Picking a type on a Custom chain asks which platform's
+  values the preset replaces (PhysBone, Dynamic Bone, both; only the targets offered); on a chain of a type it
+  replaces both (Resonite's own values only while it has them). The chain takes the type when the default
+  system's values were replaced, else stays Custom. A Unity project's chain is of its name's kind only while its
+  values are that preset's, else Custom
 - **list order** (`listOrder`, 2026-12-01): the order the editors list `toggles`, `variants`, `physbones.chains` and
   `physbones.colliders` in, as positions in those lists (`{"chains": [1, 0, 2]}`; doc/ui.md, lists). Display only:
   reordering never changes the lists themselves, because the writers read them in stored order and that order is
@@ -244,7 +261,8 @@ derived data, nothing is stored besides the config; warnings in `locales/en/rule
 ## physbones
 - unity project given and it has this avatar: its PhysBones and colliders are taken over as they are, even
   none (the user's existing setup); a chain whose root bone is not in the model is dropped (warning); a chain
-  read as kind `other` gets the kind its root bone's name suggests (settings unchanged)
+  gets the kind its root bone's name suggests while its values are that kind's preset, else `custom` (settings
+  unchanged; task 110). Every PhysBone field is read (integration, limits, filters, grab and pose, options)
 - otherwise: chains guessed from bone names. The name is split into words (non-alphanumerics, camelCase,
   letters/digits); a bone is of a kind when a word matches (CJK: anywhere in the name):
     - hair: `hair(s)`, `ahoge`, `bang(s)`, `fringe`, `ponytail`, `twintail(s)`, `braid(s)`, `pigtail(s)`, `髪`

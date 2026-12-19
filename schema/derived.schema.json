@@ -317,15 +317,23 @@
       ]
     },
     "ChainKind": {
-      "description": "Kind of chain, picks the preset of guessed settings.",
-      "type": "string",
-      "enum": [
-        "hair",
-        "tail",
-        "ear",
-        "skirt",
-        "breast",
-        "other"
+      "description": "Kind of chain: a preset of settings, or `Custom` once a value differs from its preset (task 110).",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "hair",
+            "tail",
+            "ear",
+            "skirt",
+            "breast"
+          ]
+        },
+        {
+          "description": "The user's own values (before task 110 `other`, read as this).",
+          "type": "string",
+          "const": "custom"
+        }
       ]
     },
     "ChainOrigin": {
@@ -413,6 +421,32 @@
         }
       ]
     },
+    "ColliderSphere": {
+      "description": "One `DynamicBoneSphereCollider` of a collider in Resonite.",
+      "type": "object",
+      "properties": {
+        "offset": {
+          "description": "Centre, from the bone in metres (x, y, z), in the bone's axes as the collider's offset.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "radius": {
+          "description": "Radius in metres.",
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "radius",
+        "offset"
+      ]
+    },
     "ColorSpace": {
       "description": "Colour space of an image.",
       "oneOf": [
@@ -452,6 +486,150 @@
           "const": "assets"
         }
       ]
+    },
+    "DynamicBoneSettings": {
+      "description": "Resonite's `DynamicBoneChain` values, as the component has them (task 110; doc/mapping.md, physbones).",
+      "type": "object",
+      "properties": {
+        "allowSteal": {
+          "type": "boolean",
+          "default": true
+        },
+        "baseBoneRadius": {
+          "description": "`BaseBoneRadius`, metres.",
+          "type": "number",
+          "format": "float",
+          "default": 0.02500000037252903
+        },
+        "collideWithBody": {
+          "type": "boolean",
+          "default": true
+        },
+        "collideWithHead": {
+          "type": "boolean",
+          "default": true
+        },
+        "collideWithLeftHand": {
+          "type": "boolean",
+          "default": true
+        },
+        "collideWithOwnBody": {
+          "type": "boolean",
+          "default": false
+        },
+        "collideWithRightHand": {
+          "type": "boolean",
+          "default": true
+        },
+        "damping": {
+          "type": "number",
+          "format": "float",
+          "default": 5.0
+        },
+        "dynamicPlayerCollision": {
+          "type": "boolean",
+          "default": true
+        },
+        "elasticity": {
+          "type": "number",
+          "format": "float",
+          "default": 100.0
+        },
+        "globalStretch": {
+          "type": "number",
+          "format": "float",
+          "default": 1.0
+        },
+        "grabRadiusTolerance": {
+          "type": "number",
+          "format": "float",
+          "default": 1.25
+        },
+        "grabReleaseDistance": {
+          "type": "number",
+          "format": "float",
+          "default": 1.0
+        },
+        "grabSlipping": {
+          "type": "boolean",
+          "default": false
+        },
+        "grabTerminalBones": {
+          "type": "boolean",
+          "default": false
+        },
+        "gravity": {
+          "description": "m/s², in the avatar's space.",
+          "type": "array",
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "ignoreGrabOnFirstBone": {
+          "type": "boolean",
+          "default": false
+        },
+        "inertia": {
+          "type": "number",
+          "format": "float",
+          "default": 0.20000000298023224
+        },
+        "inertiaForce": {
+          "type": "number",
+          "format": "float",
+          "default": 2.0
+        },
+        "isGrabbable": {
+          "type": "boolean",
+          "default": false
+        },
+        "localForce": {
+          "type": "array",
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "maxStretchRatio": {
+          "type": "number",
+          "format": "float",
+          "default": 1.0
+        },
+        "simulateTerminalBones": {
+          "type": "boolean",
+          "default": true
+        },
+        "stiffness": {
+          "type": "number",
+          "format": "float",
+          "default": 0.20000000298023224
+        },
+        "stretchRestoreSpeed": {
+          "type": "number",
+          "format": "float",
+          "default": 6.0
+        },
+        "useUserGravityDirection": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": false
     },
     "ExportedMeshCount": {
       "description": "A mesh as the last generation exported it.",
@@ -896,6 +1074,55 @@
         "name"
       ]
     },
+    "PbImmobile": {
+      "description": "What `immobile` is measured against (VRChat's `immobileType`).",
+      "oneOf": [
+        {
+          "description": "Every movement of the avatar.",
+          "type": "string",
+          "const": "allMotion"
+        },
+        {
+          "description": "Only movement in the world (not the avatar's own).",
+          "type": "string",
+          "const": "world"
+        }
+      ]
+    },
+    "PbIntegration": {
+      "description": "How a PhysBone moves (VRChat's `integrationType`).",
+      "oneOf": [
+        {
+          "description": "Pull, Spring, no Stiffness.",
+          "type": "string",
+          "const": "simplified"
+        },
+        {
+          "description": "Pull, Momentum, Stiffness.",
+          "type": "string",
+          "const": "advanced"
+        }
+      ]
+    },
+    "PbLimit": {
+      "description": "A PhysBone's rotation limit (VRChat's `limitType`).",
+      "type": "string",
+      "enum": [
+        "none",
+        "angle",
+        "hinge",
+        "polar"
+      ]
+    },
+    "PbMultiChild": {
+      "description": "What a PhysBone does at a bone with several children (VRChat's `multiChildType`).",
+      "type": "string",
+      "enum": [
+        "ignore",
+        "first",
+        "average"
+      ]
+    },
     "PhysBoneChain": {
       "description": "One PhysBone (one chain root).",
       "type": "object",
@@ -908,6 +1135,17 @@
             "type": "string"
           }
         },
+        "dynamicBone": {
+          "description": "Resonite's own values for the chain (task 110), used instead of the ones mapped from `settings`: the\noverride while VRChat is a target, the setup itself while only Resonite is. None: mapped.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DynamicBoneSettings"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "ignoredBones": {
           "description": "Bones under the root left out of the chain.",
           "type": "array",
@@ -919,7 +1157,7 @@
         "kind": {
           "description": "Kind of chain.",
           "$ref": "#/$defs/ChainKind",
-          "default": "other"
+          "default": "custom"
         },
         "origin": {
           "description": "Where the chain came from.",
@@ -939,13 +1177,35 @@
           "$ref": "#/$defs/PhysBoneSettings",
           "default": {
             "allowGrabbing": true,
+            "allowOthersCollision": true,
+            "allowPosing": true,
             "allowSelfCollision": false,
+            "grabMovement": 0.5,
             "gravity": 0.0,
+            "gravityFalloff": 0.0,
+            "immobile": 0.0,
+            "immobileType": "allMotion",
+            "integration": "simplified",
+            "isAnimated": false,
+            "limit": "none",
+            "limitRotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "maxAngleX": 45.0,
+            "maxAngleZ": 45.0,
+            "maxSquish": 0.0,
             "maxStretch": 0.0,
+            "multiChild": "ignore",
+            "parameter": "",
             "pull": 0.20000000298023224,
             "radius": 0.0,
+            "resetWhenDisabled": false,
+            "snapToHand": false,
             "spring": 0.20000000298023224,
-            "stiffness": 0.20000000298023224
+            "stiffness": 0.20000000298023224,
+            "stretchMotion": 0.0
           }
         }
       },
@@ -980,6 +1240,16 @@
           },
           "maxItems": 3,
           "minItems": 3
+        },
+        "resoniteSpheres": {
+          "description": "Resonite's spheres for this collider (task 110), used instead of the ones mapped from `shape`: the override\nwhile VRChat is a target, the setup itself while only Resonite is. None: mapped.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/ColliderSphere"
+          }
         },
         "shape": {
           "description": "Shape.",
@@ -1017,21 +1287,102 @@
       "additionalProperties": false
     },
     "PhysBoneSettings": {
-      "description": "PhysBone settings; doc/mapping.md converts them for Resonite.",
+      "description": "VRChat's PhysBone values, as the component has them (curves left out); doc/mapping.md converts them for\nResonite. The fields after `allowSelfCollision` came with task 110; older files get their defaults.",
       "type": "object",
       "properties": {
         "allowGrabbing": {
-          "description": "Allow grabbing.",
+          "description": "Allow grabbing (by the wearer and others).",
+          "type": "boolean",
+          "default": true
+        },
+        "allowOthersCollision": {
+          "description": "Allow collision with others' hands.",
+          "type": "boolean",
+          "default": true
+        },
+        "allowPosing": {
+          "description": "Allow posing (by the wearer and others).",
           "type": "boolean",
           "default": true
         },
         "allowSelfCollision": {
-          "description": "Allow collision with the own body.",
+          "description": "Allow collision with the wearer's own hands.",
           "type": "boolean",
           "default": false
         },
+        "grabMovement": {
+          "description": "Grab movement, 0-1.",
+          "type": "number",
+          "format": "float",
+          "default": 0.5
+        },
         "gravity": {
           "description": "Gravity, 0-1 (world down).",
+          "type": "number",
+          "format": "float",
+          "default": 0.0
+        },
+        "gravityFalloff": {
+          "description": "Gravity falloff, 0-1.",
+          "type": "number",
+          "format": "float",
+          "default": 0.0
+        },
+        "immobile": {
+          "description": "Immobile, 0-1.",
+          "type": "number",
+          "format": "float",
+          "default": 0.0
+        },
+        "immobileType": {
+          "description": "What immobile is measured against.",
+          "$ref": "#/$defs/PbImmobile",
+          "default": "allMotion"
+        },
+        "integration": {
+          "description": "Simplified or Advanced.",
+          "$ref": "#/$defs/PbIntegration",
+          "default": "simplified"
+        },
+        "isAnimated": {
+          "description": "Is animated.",
+          "type": "boolean",
+          "default": false
+        },
+        "limit": {
+          "description": "Rotation limit.",
+          "$ref": "#/$defs/PbLimit",
+          "default": "none"
+        },
+        "limitRotation": {
+          "description": "Limit rotation (degrees, x y z).",
+          "type": "array",
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "maxAngleX": {
+          "description": "Max angle X (degrees; the cone for Angle, the swing for Hinge and Polar).",
+          "type": "number",
+          "format": "float",
+          "default": 45.0
+        },
+        "maxAngleZ": {
+          "description": "Max angle Z (degrees; Polar).",
+          "type": "number",
+          "format": "float",
+          "default": 45.0
+        },
+        "maxSquish": {
+          "description": "Max squish, 0-1.",
           "type": "number",
           "format": "float",
           "default": 0.0
@@ -1041,6 +1392,16 @@
           "type": "number",
           "format": "float",
           "default": 0.0
+        },
+        "multiChild": {
+          "description": "Several children.",
+          "$ref": "#/$defs/PbMultiChild",
+          "default": "ignore"
+        },
+        "parameter": {
+          "description": "Parameter prefix (`<name>_IsGrabbed`, ...); empty: none.",
+          "type": "string",
+          "default": ""
         },
         "pull": {
           "description": "Pull, 0-1.",
@@ -1054,17 +1415,33 @@
           "format": "float",
           "default": 0.0
         },
+        "resetWhenDisabled": {
+          "description": "Reset when disabled.",
+          "type": "boolean",
+          "default": false
+        },
+        "snapToHand": {
+          "description": "Snap to hand when grabbed.",
+          "type": "boolean",
+          "default": false
+        },
         "spring": {
-          "description": "Spring / Momentum, 0-1.",
+          "description": "Spring (Simplified) / Momentum (Advanced), 0-1.",
           "type": "number",
           "format": "float",
           "default": 0.20000000298023224
         },
         "stiffness": {
-          "description": "Stiffness, 0-1.",
+          "description": "Stiffness, 0-1 (Advanced only in VRChat).",
           "type": "number",
           "format": "float",
           "default": 0.20000000298023224
+        },
+        "stretchMotion": {
+          "description": "Stretch motion, 0-1.",
+          "type": "number",
+          "format": "float",
+          "default": 0.0
         }
       },
       "additionalProperties": false

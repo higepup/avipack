@@ -35,7 +35,7 @@ pub const CHAIN_KINDS: [(ChainKind, &str); 6] = [
     (ChainKind::Ear, "chain-kind-ear"),
     (ChainKind::Skirt, "chain-kind-skirt"),
     (ChainKind::Breast, "chain-kind-breast"),
-    (ChainKind::Other, "chain-kind-other"),
+    (ChainKind::Custom, "chain-kind-custom"),
 ];
 
 pub fn origin(o: ChainOrigin) -> &'static str {

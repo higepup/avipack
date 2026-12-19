@@ -117,6 +117,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 107 | [toggles: archive those on what the model no longer has](107-archive-missing-toggles.md) | ui | 072, 073 |
 | 108 | [avatar standard: a new slot by default, short labels](108-standard-new-slot-default.md) | resonite | 093, 094 |
 | 109 | [custom spaces: pick where the variables go](109-custom-space-placement.md) | resonite | 089, 108 |
+| 110 | [Bones: a default system per target, overrides, granular PhysBones](110-bones-default-system-override.md) | ui | 023, 076, 081 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
