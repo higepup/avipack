@@ -291,6 +291,7 @@ mod tests {
             shape,
             offset,
             resonite_spheres: None,
+            resonite_spheres_off: false,
         }
     }
 

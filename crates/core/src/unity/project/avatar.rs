@@ -434,6 +434,7 @@ impl<'a> Reader<'a> {
                 colliders: Vec::new(),
                 resonite_per_child: false,
                 dynamic_bone: None,
+                dynamic_bone_off: false,
             },
             colliders,
         });
@@ -471,6 +472,7 @@ impl<'a> Reader<'a> {
             shape,
             offset,
             resonite_spheres: None,
+            resonite_spheres_off: false,
         });
     }
 

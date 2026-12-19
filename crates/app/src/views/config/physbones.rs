@@ -249,7 +249,7 @@ impl State {
                         .map(|p| c.tr_args("config-chain-under", &[("bone", p)]))
                         .unwrap_or_default();
                     // overridden for Resonite while VRChat is the default (task 110)
-                    if both && ch.dynamic_bone.is_some() {
+                    if both && ch.dynamic_bone_used().is_some() {
                         note = format!("{note} · {}", c.tr("config-override-mark"));
                     }
                     let name = if ch.root_bone.is_empty() {
@@ -272,7 +272,7 @@ impl State {
                     } else {
                         String::new()
                     };
-                    if both && k.resonite_spheres.is_some() {
+                    if both && k.spheres_used().is_some() {
                         note = format!("{note} · {}", c.tr("config-override-mark"));
                     }
                     let r = list_row(
@@ -340,6 +340,7 @@ impl State {
                 colliders: Vec::new(),
                 resonite_per_child: false,
                 dynamic_bone: None,
+                dynamic_bone_off: false,
             });
             self.picked = Picked::Chain(pb.chains.len() - 1);
         }
@@ -353,6 +354,7 @@ impl State {
                 shape: ColliderShape::Sphere { radius: 0.05 },
                 offset: [0.0; 3],
                 resonite_spheres: None,
+                resonite_spheres_off: false,
             });
             self.picked = Picked::Collider(pb.colliders.len() - 1);
         }
@@ -539,13 +541,14 @@ impl State {
                             }
                             let same = chain.kind == guess.0
                                 && chain.settings == guess.1
-                                && chain.dynamic_bone.is_none();
+                                && chain.dynamic_bone_used().is_none();
                             if widgets::button_enabled(ui, !same, c.tr("config-chain-detect"))
                                 .clicked()
                             {
                                 chain.kind = guess.0;
                                 chain.settings = guess.1.clone();
-                                chain.dynamic_bone = None;
+                                // the override is switched off, its values kept
+                                chain.dynamic_bone_off = true;
                                 detected = true;
                             }
                             widgets::tip(ui, c.tr("config-chain-detect-hint"));
@@ -626,7 +629,7 @@ impl State {
             let g = self.guess(c, &chain.root_bone);
             chain.kind = g.0;
             chain.settings = g.1;
-            chain.dynamic_bone = None;
+            chain.dynamic_bone_off = true;
             set_by_type = true;
         }
         if let Some(kind) = ask {
@@ -639,18 +642,26 @@ impl State {
                 .show(ui, |ui| settings_ui(ui, c, &mut chain.settings));
             if c.resonite() {
                 c.gap(ui);
-                let on = chain.dynamic_bone.is_some();
+                let on = chain.dynamic_bone_used().is_some();
                 let r = Section::new(c.tr("config-db-override"))
                     .tip(c.tr("config-db-override-hint"))
                     .check(on)
                     .show(ui, |ui| {
-                        if let Some(d) = &mut chain.dynamic_bone {
+                        if let Some(d) = chain.dynamic_bone.as_mut().filter(|_| on) {
                             dynamic_bone_ui(ui, c, d);
                         }
                     });
                 if r.checked {
-                    // on: starts from the worked-out values; off: worked out again
-                    chain.dynamic_bone = (!on).then(|| bones_map::mapped(&chain.settings));
+                    // off: kept but not used (worked out again); on: its kept values, the first time the
+                    // worked-out ones
+                    if on {
+                        chain.dynamic_bone_off = true;
+                    } else {
+                        if chain.dynamic_bone.is_none() {
+                            chain.dynamic_bone = Some(bones_map::mapped(&chain.settings));
+                        }
+                        chain.dynamic_bone_off = false;
+                    }
                     override_toggled = true;
                 }
             }
@@ -663,6 +674,7 @@ impl State {
                 .show(ui, |ui| dynamic_bone_ui(ui, c, &mut d));
             if d != old {
                 chain.dynamic_bone = Some(d);
+                chain.dynamic_bone_off = false;
             }
         }
         if bones.contains(&chain.root_bone) {
@@ -761,19 +773,18 @@ fn apply_preset(c: &Ctx, chain: &mut PhysBoneChain, kind: ChainKind, r: Replace)
     let vrchat = c.unity();
     match r {
         Replace::PhysBone => chain.settings = preset,
-        Replace::DynamicBone if vrchat => {
-            chain.dynamic_bone = Some(bones_map::mapped(&preset));
-        }
-        // only Resonite: its values are worked out from the preset again
         Replace::DynamicBone => {
-            chain.settings = preset;
-            chain.dynamic_bone = None;
+            chain.dynamic_bone = Some(bones_map::mapped(&preset));
+            chain.dynamic_bone_off = false;
+            if !vrchat {
+                chain.settings = preset;
+            }
         }
+        // Resonite's own values only while they are used; switched-off ones are kept as they are
         Replace::Both => {
-            chain.dynamic_bone = chain
-                .dynamic_bone
-                .as_ref()
-                .map(|_| bones_map::mapped(&preset));
+            if chain.dynamic_bone_used().is_some() {
+                chain.dynamic_bone = Some(bones_map::mapped(&preset));
+            }
             chain.settings = preset;
         }
     }
@@ -1392,6 +1403,7 @@ fn collider_ui(
                             };
                         }
                         ui.end_row();
+                        let own_spheres = collider.spheres_used().is_some();
                         match &mut collider.shape {
                             ColliderShape::Sphere { radius } => {
                                 let l = c.label(ui, "config-pb-radius");
@@ -1406,9 +1418,7 @@ fn collider_ui(
                                 metres(ui, height).labelled_by(l.id);
                                 ui.end_row();
                             }
-                            ColliderShape::Plane
-                                if c.resonite() && collider.resonite_spheres.is_none() =>
-                            {
+                            ColliderShape::Plane if c.resonite() && !own_spheres => {
                                 ui.label("");
                                 ui.colored_label(
                                     c.palette.warning,
@@ -1437,19 +1447,28 @@ fn collider_ui(
     // only Resonite, the collider itself (worked out from its shape until first changed).
     let collider = &mut pb.colliders[index];
     if c.unity() && c.resonite() {
-        let on = collider.resonite_spheres.is_some();
-        if on || !bones_map::maps_exactly(collider) {
+        let on = collider.spheres_used().is_some();
+        // offered while the shape doesn't map exactly, or while it has spheres of its own (on or kept off)
+        if collider.resonite_spheres.is_some() || !bones_map::maps_exactly(collider) {
             c.gap(ui);
             let r = Section::new(c.tr("config-collider-override"))
                 .tip(c.tr("config-collider-override-hint"))
                 .check(on)
                 .show(ui, |ui| {
-                    if let Some(sp) = &mut collider.resonite_spheres {
+                    if let Some(sp) = collider.resonite_spheres.as_mut().filter(|_| on) {
                         spheres_ui(ui, c, sp);
                     }
                 });
             if r.checked {
-                collider.resonite_spheres = (!on).then(|| bones_map::mapped_spheres(collider));
+                // off: kept but not used; on: its kept spheres, the first time the worked-out ones
+                if on {
+                    collider.resonite_spheres_off = true;
+                } else {
+                    if collider.resonite_spheres.is_none() {
+                        collider.resonite_spheres = Some(bones_map::mapped_spheres(collider));
+                    }
+                    collider.resonite_spheres_off = false;
+                }
             }
         }
     } else if !c.unity() {
@@ -1461,6 +1480,7 @@ fn collider_ui(
             .show(ui, |ui| spheres_ui(ui, c, &mut sp));
         if sp != old {
             collider.resonite_spheres = Some(sp);
+            collider.resonite_spheres_off = false;
         }
     }
     // Chains refer to colliders by name: follow a rename.

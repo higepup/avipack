@@ -491,6 +491,7 @@ fn unity_project_physbones_win() {
         colliders: Vec::new(),
         resonite_per_child: false,
         dynamic_bone: None,
+        dynamic_bone_off: false,
     };
     let mut d = derived(model(Some(a), Vec::new()));
     d.unity_project = Some(UnityProjectData {

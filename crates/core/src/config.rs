@@ -1117,6 +1117,19 @@ pub struct PhysBoneChain {
     /// override while VRChat is a target, the setup itself while only Resonite is. None: mapped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dynamic_bone: Option<DynamicBoneSettings>,
+    /// The override is switched off: `dynamicBone` keeps its values but is not used (mapped instead) until it is
+    /// switched on again (decided 2026-12-19: switching it off loses nothing). Left out of the file while off is false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dynamic_bone_off: bool,
+}
+
+impl PhysBoneChain {
+    /// Resonite's own values while they are used (set and not switched off).
+    pub fn dynamic_bone_used(&self) -> Option<&DynamicBoneSettings> {
+        self.dynamic_bone
+            .as_ref()
+            .filter(|_| !self.dynamic_bone_off)
+    }
 }
 
 /// How a PhysBone moves (VRChat's `integrationType`).
@@ -1343,6 +1356,19 @@ pub struct PhysBoneCollider {
     /// while VRChat is a target, the setup itself while only Resonite is. None: mapped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resonite_spheres: Option<Vec<ColliderSphere>>,
+    /// The spheres override is switched off: `resoniteSpheres` keeps its values but is not used until it is switched
+    /// on again. Left out of the file while false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub resonite_spheres_off: bool,
+}
+
+impl PhysBoneCollider {
+    /// Resonite's own spheres while they are used (set and not switched off).
+    pub fn spheres_used(&self) -> Option<&Vec<ColliderSphere>> {
+        self.resonite_spheres
+            .as_ref()
+            .filter(|_| !self.resonite_spheres_off)
+    }
 }
 
 /// One `DynamicBoneSphereCollider` of a collider in Resonite.
