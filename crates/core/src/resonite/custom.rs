@@ -18,7 +18,10 @@ use super::Built;
 use super::bson::Value;
 use super::record::{SlotId, Tree};
 use super::standard::{self, Found};
-use crate::config::{AvatarConfig, CustomSpace, CustomValue, SlotRef, SlotTarget, parse_rgb};
+use crate::config::{
+    AvatarConfig, CustomSpace, CustomValue, DEFAULT_PLACEMENT_SLOT, Placement, SlotRef, SlotTarget,
+    parse_rgb,
+};
 
 /// Why a space or variable is not written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -174,6 +177,28 @@ pub(super) fn slot_of(built: &mut Built, r: &SlotRef) -> Option<SlotId> {
     }
 }
 
+/// The slot a [`Placement`] puts variables on: `None` for each on its part. A new slot is a child of the root by
+/// that name, made once and shared by every box and space naming it; an empty name is each on its part.
+pub(super) fn placement_slot(built: &mut Built, p: &Placement) -> Option<SlotId> {
+    match p {
+        Placement::Own => None,
+        Placement::Slot { slot } => slot_of(built, slot),
+        Placement::NewSlot { name } => {
+            let name = name.trim();
+            if name.is_empty() {
+                return None;
+            }
+            let tree = &mut built.builder.tree;
+            let root = tree.root();
+            let found = tree
+                .children(root)
+                .into_iter()
+                .find(|s| tree.name(*s) == name);
+            Some(found.unwrap_or_else(|| tree.add_slot(root, name)))
+        }
+    }
+}
+
 /// Whether `found` has what a [`SlotTarget`] needs: the slot, or a new slot's parent.
 pub(super) fn has_target(found: &Found, t: &SlotTarget) -> bool {
     match t {
@@ -243,26 +268,39 @@ pub fn add(built: &mut Built, config: &AvatarConfig, derived: &crate::derived::D
                 .value("OnlyDirectBinding", false);
             comp.finish();
         }
+        // where its variables go (task 109); none: values on the root, references on their parts
+        let placement = space
+            .placement
+            .clone()
+            .unwrap_or_else(|| Placement::NewSlot {
+                name: DEFAULT_PLACEMENT_SLOT.to_owned(),
+            });
+        // no empty new slot for a space with nothing written
+        let place = if c.variables.iter().any(|v| v.problem.is_none()) {
+            placement_slot(built, &placement)
+        } else {
+            None
+        };
         for (v, vc) in space.variables.iter().zip(&c.variables) {
             if vc.problem.is_some() {
                 continue;
             }
             let name = format!("{}/{}", c.name, vc.name);
             let reference = |built: &mut Built, slot: SlotId, ty: &str, target: &str| {
-                let mut comp = built
-                    .builder
-                    .tree
-                    .component(slot, &format!("DynamicReferenceVariable<{ty}>"));
+                let mut comp = built.builder.tree.component(
+                    place.unwrap_or(slot),
+                    &format!("DynamicReferenceVariable<{ty}>"),
+                );
                 comp.value("VariableName", name.as_str())
                     .reference("Reference", Some(target))
                     .value("OverrideOnLink", false);
                 comp.finish();
             };
             let value = |built: &mut Built, ty: &str, v: Value| {
-                let mut comp = built
-                    .builder
-                    .tree
-                    .component(root, &format!("DynamicValueVariable<{ty}>"));
+                let mut comp = built.builder.tree.component(
+                    place.unwrap_or(root),
+                    &format!("DynamicValueVariable<{ty}>"),
+                );
                 comp.value("VariableName", name.as_str())
                     .value("Value", v)
                     .value("OverrideOnLink", false);
@@ -356,6 +394,7 @@ mod tests {
         let spaces = vec![
             CustomSpace {
                 name: "Avatar Ext!".into(),
+                placement: None,
                 variables: vec![
                     var(
                         "Attach/Wrist",
@@ -404,10 +443,12 @@ mod tests {
             },
             CustomSpace {
                 name: "Avatar_Ext_".into(),
+                placement: None,
                 variables: vec![],
             },
             CustomSpace {
                 name: "Avatar".into(),
+                placement: None,
                 variables: vec![],
             },
             CustomSpace::default(),

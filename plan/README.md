@@ -116,6 +116,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 106 | [toggles tree: each toggle's Starts on its row, the preview fills the panel](106-toggle-starts-in-tree.md) | ui | 059, 102, 103 |
 | 107 | [toggles: archive those on what the model no longer has](107-archive-missing-toggles.md) | ui | 072, 073 |
 | 108 | [avatar standard: a new slot by default, short labels](108-standard-new-slot-default.md) | resonite | 093, 094 |
+| 109 | [custom spaces: pick where the variables go](109-custom-space-placement.md) | resonite | 089, 108 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.

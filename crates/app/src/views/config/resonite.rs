@@ -476,8 +476,7 @@ enum Place {
     Slot(SlotRef),
 }
 
-/// "Add to [ ... ]": where the context's variables are added: each on its part, a new slot under the root (with
-/// its name), or a slot of the avatar.
+/// "Add to [ ... ]" of a standard context: [`add_to_picker`] on its entry in `placement`.
 fn placement_picker(
     ui: &mut egui::Ui,
     c: &Ctx,
@@ -486,7 +485,34 @@ fn placement_picker(
     title: &str,
     found: &standard::Found,
 ) {
-    let placement = ctx.placement(s);
+    let mut stored = s.placement.get(ctx.id()).cloned();
+    if add_to_picker(ui, c, ("place", ctx), &mut stored, &c.tr(title), found) {
+        match stored {
+            Some(p) => {
+                s.placement.insert(ctx.id().to_owned(), p);
+            }
+            None => {
+                s.placement.remove(ctx.id());
+            }
+        }
+    }
+}
+
+/// "Add to [ ... ]": where a box's or custom space's variables are added: a new slot under the root (with its
+/// name; the default), each on its part, or a slot of the avatar. `stored` is what the project file holds: `None`
+/// is the default, the new slot [`DEFAULT_PLACEMENT_SLOT`], and choosing it again leaves the file. `title` names
+/// the box for screen readers ("Add to: <title>"). Returns whether `stored` changed.
+pub(super) fn add_to_picker(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    id: impl std::hash::Hash + std::fmt::Debug + Copy,
+    stored: &mut Option<Placement>,
+    title: &str,
+    found: &standard::Found,
+) -> bool {
+    let placement = stored.clone().unwrap_or_else(|| Placement::NewSlot {
+        name: DEFAULT_PLACEMENT_SLOT.to_owned(),
+    });
     let mut current = match &placement {
         Placement::Own => Place::Own,
         Placement::NewSlot { .. } => Place::New,
@@ -510,50 +536,44 @@ fn placement_picker(
                 MenuEntry::Item { value, text, .. } => MenuEntry::item(Place::Slot(value), text),
             }),
     );
-    let label = format!("{}: {}", c.tr("standard-place"), c.tr(title));
+    let label = format!("{}: {}", c.tr("standard-place"), title);
+    let mut changed = false;
     ui.horizontal(|ui| {
         let l = ui.label(c.tr("standard-place"));
         l.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &label));
-        let changed = Dropdown::new(("place", ctx), shown)
+        if Dropdown::new(id, shown)
             .width(220.0)
             .search_hint(c.tr("config-search"))
-            .show(ui, &mut current, &entries);
-        if changed {
-            match &current {
-                Place::Own => {
-                    s.placement.insert(ctx.id().to_owned(), Placement::Own);
-                }
+            .show(ui, &mut current, &entries)
+        {
+            *stored = match &current {
+                Place::Own => Some(Placement::Own),
                 // the default: left out of the project file
-                Place::New => {
-                    s.placement.remove(ctx.id());
-                }
-                Place::Slot(r) => {
-                    s.placement
-                        .insert(ctx.id().to_owned(), Placement::Slot { slot: r.clone() });
-                }
-            }
+                Place::New => None,
+                Place::Slot(r) => Some(Placement::Slot { slot: r.clone() }),
+            };
+            changed = true;
         }
-        if let Placement::NewSlot { name } = ctx.placement(s) {
-            let mut name = name;
+        let now = stored.clone().unwrap_or_else(|| Placement::NewSlot {
+            name: DEFAULT_PLACEMENT_SLOT.to_owned(),
+        });
+        if let Placement::NewSlot { mut name } = now {
             let empty = name.trim().is_empty();
             let r = ui
-                .push_id(("place-name", ctx), |ui| {
+                .push_id(("place-name", id), |ui| {
                     widgets::text_field(ui, &mut name, DEFAULT_PLACEMENT_SLOT, 160.0, empty)
                 })
                 .inner;
             if r.changed() {
                 // the default name is the default: left out of the project file
-                if name == DEFAULT_PLACEMENT_SLOT {
-                    s.placement.remove(ctx.id());
-                } else {
-                    s.placement
-                        .insert(ctx.id().to_owned(), Placement::NewSlot { name });
-                }
+                *stored = (name != DEFAULT_PLACEMENT_SLOT).then_some(Placement::NewSlot { name });
+                changed = true;
             }
             r.labelled_by(l.id);
         }
         widgets::tip(ui, c.tr("standard-place-hint"));
     });
+    changed
 }
 
 /// The shape keys to add as `Blendshape.<key>`: the free ones (no toggle, slider, cycler or face driver moves

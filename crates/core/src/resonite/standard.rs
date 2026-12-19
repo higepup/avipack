@@ -1115,30 +1115,12 @@ pub fn add(
     let parts = built.avatar.clone();
     // the slot each context's variables go on (task 093); a context not listed: the new slot `Variables`
     let mut place: BTreeMap<Context, SlotId> = BTreeMap::new();
-    let mut new_slots: BTreeMap<String, SlotId> = BTreeMap::new();
     // only for contexts with something written: no empty new slot
     for ctx in Context::ALL
         .into_iter()
         .filter(|c| list.iter().any(|e| e.context == *c))
     {
-        let slot = match ctx.placement(s) {
-            Placement::Own => None,
-            Placement::Slot { slot } => super::custom::slot_of(built, &slot),
-            Placement::NewSlot { name } => {
-                let name = name.trim();
-                if name.is_empty() {
-                    None
-                } else if let Some(id) = new_slots.get(name) {
-                    Some(*id)
-                } else {
-                    let tree = &mut built.builder.tree;
-                    let root = tree.root();
-                    let id = tree.add_slot(root, name);
-                    new_slots.insert(name.to_owned(), id);
-                    Some(id)
-                }
-            }
-        };
+        let slot = super::custom::placement_slot(built, &ctx.placement(s));
         if let Some(slot) = slot {
             place.insert(ctx, slot);
         }

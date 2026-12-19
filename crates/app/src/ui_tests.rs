@@ -676,6 +676,19 @@ fn config_editors_save_avatar_json() {
         "{:?}",
         spaces(&h)[0].name
     );
+    // where its variables go (task 109): a new slot by default, left out of the file; picked like a box's
+    assert_eq!(spaces(&h)[0].placement, None);
+    let last = h
+        .query_all(by().role(Role::ComboBox).value("New slot"))
+        .count()
+        - 1;
+    pick_nth(&mut h, "New slot", last, "Systems slot");
+    assert_eq!(
+        spaces(&h)[0].placement,
+        Some(avipack_core::config::Placement::Slot {
+            slot: avipack_core::config::SlotRef::Systems
+        })
+    );
     click(&mut h, "Add a variable");
     click(&mut h, "Add a variable");
     let vars = &spaces(&h)[0].variables;

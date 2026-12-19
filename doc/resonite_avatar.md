@@ -448,6 +448,10 @@ Code `resonite::custom` (writer and checks), config `resonite.customSpaces` (doc
 after the standard (`build_avatar`), whether the standard is on or not:
 - per space a `DynamicVariableSpace` on the root (`SpaceName` the cleaned name, `OnlyDirectBinding` false), in the
   config's order, after the standard's space. Variables are `<space>/<name>`, `OverrideOnLink` false
+- (task 109) the space's "Add to" picks where its variable components go, as a standard box's: a new slot under
+  the root (default `Variables`, shared with the standard's boxes and other spaces naming it; made only when the
+  space writes something), a slot of the avatar, or each on its part (the placement below). The space stays on the
+  root, so every variable finds it; the variables still point at what they name (`custom::placement_slot`)
 - **a slot**: `DynamicReferenceVariable<Slot>` on the slot it names (`SlotRef`: the root, the `Systems` slot (made
   when the standard didn't make it), the context menu, a proxy of the avatar setup by `BodyNode` name, a mesh, a
   bone). **A new slot**: an empty slot under one of those, named after the variable (cleaned), at its position

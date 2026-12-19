@@ -1348,6 +1348,10 @@ pub struct ResoniteConfig {
 pub struct CustomSpace {
     /// The space's name (`SpaceName`), cleaned by the standard's rule when written.
     pub name: String,
+    /// Where its variables are added (task 109), as a standard box's; none: a new slot
+    /// [`DEFAULT_PLACEMENT_SLOT`] under the root. The space itself is on the root, so every variable finds it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub placement: Option<Placement>,
     /// Its variables, in the order written.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub variables: Vec<CustomVariable>,

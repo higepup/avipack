@@ -206,7 +206,7 @@ pub(super) fn section(
         let name = unique("AvatarExt", |n| spaces.iter().any(|s| s.name == n));
         spaces.push(CustomSpace {
             name,
-            variables: Vec::new(),
+            ..Default::default()
         });
     }
     let mut remove = None;
@@ -261,6 +261,15 @@ fn space_body(
             ui.label(RichText::new(c.tr(problem_key(p))).color(c.palette.warning));
         }
     });
+    // where its variables go (task 109), as a standard box's "Add to"
+    super::resonite::add_to_picker(
+        ui,
+        c,
+        "custom-place",
+        &mut space.placement,
+        &check.name,
+        found,
+    );
     let mut remove = None;
     let mut place = None;
     if !space.variables.is_empty() {

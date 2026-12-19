@@ -1045,6 +1045,8 @@ fn custom_spaces(model: &glb::Model) -> Vec<CustomSpace> {
     };
     vec![CustomSpace {
         name: "AvatarExt".into(),
+        // each on its part: the tests look for the variables there
+        placement: Some(avipack_core::config::Placement::Own),
         variables: vec![
             var(
                 "Root",
@@ -1158,6 +1160,45 @@ fn custom_spaces_are_written() {
     assert!(target("Body").ends_with("#SkinnedMeshRenderer"));
     let (skin_path, _, _) = one("Skin");
     assert!(skin_path.contains("/Assets/Materials/"), "{skin_path}");
+}
+
+/// Task 109: a custom space's variables go where its "Add to" says: by default on the new slot `Variables` under
+/// the root (values and references alike, still pointing at their parts), or on a slot of the avatar. The space
+/// stays on the root.
+#[test]
+fn a_custom_space_puts_its_variables_where_picked() {
+    use avipack_core::config::{Placement, SlotRef};
+    let model = humanoid();
+    let write = |placement: Option<Placement>| {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = config();
+        config.resonite.custom_spaces = custom_spaces(&model);
+        config.resonite.custom_spaces[0].placement = placement;
+        write_with(&model, &derived(&model), &config, dir.path()).0
+    };
+    let item = write(None);
+    let root = &item.slots[0].0;
+    let vars = format!("{root}/Variables");
+    for name in ["Root", "Head", "Glow", "Body", "Skin"] {
+        let v = variables(&item, &format!("AvatarExt/{name}"));
+        assert_eq!(v.len(), 1, "{name}");
+        assert_eq!(v[0].0, vars, "{name}");
+    }
+    let head = variables(&item, "AvatarExt/Head");
+    assert_eq!(item.target(head[0].2.at("Reference")), "Head Proxy");
+    let spaces = item
+        .components(&item.slots[0].1)
+        .into_iter()
+        .filter(|(t, _)| t == "DynamicVariableSpace")
+        .count();
+    assert_eq!(spaces, 1, "the space on the root");
+
+    let item = write(Some(Placement::Slot {
+        slot: SlotRef::Systems,
+    }));
+    let glow = variables(&item, "AvatarExt/Glow");
+    assert!(glow[0].0.ends_with("/Systems"), "{}", glow[0].0);
+    assert!(!item.slots.iter().any(|(p, _)| p.ends_with("/Variables")));
 }
 
 /// The variable components named `name`: the slot path, the short type and the data.

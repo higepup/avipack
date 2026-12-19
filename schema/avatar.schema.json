@@ -369,6 +369,17 @@
           "type": "string",
           "default": ""
         },
+        "placement": {
+          "description": "Where its variables are added (task 109), as a standard box's; none: a new slot\n[`DEFAULT_PLACEMENT_SLOT`] under the root. The space itself is on the root, so every variable finds it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Placement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "variables": {
           "description": "Its variables, in the order written.",
           "type": "array",

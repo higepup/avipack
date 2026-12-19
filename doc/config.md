@@ -128,7 +128,8 @@ Choices made where the docs left things open (change freely, the schema follows 
     space's new slot)) and `colors` (`Color.Primary` / `.Secondary` / `.Tertiary` -> `#rrggbb`). Unset (not in the
     map, or an empty colour) is not written; both are left out of the JSON while empty
 - Resonite custom spaces (task 089, resonite_avatar.md, custom spaces): `resonite.customSpaces`, a list of
-  `CustomSpace` (`name`, `variables`), none by default and left out of the JSON while empty. A `CustomVariable` has
+  `CustomSpace` (`name`, `variables`, and since task 109 `placement`: a `Placement` as the standard's, left out
+  while it is the default new slot `Variables`), none by default and left out of the JSON while empty. A `CustomVariable` has
   a `name` and a `value` (`CustomValue`, tagged by `type`): `slot` (`slot`: a `SlotRef`), `newSlot` (`parent`,
   `position` metres, `rotation` Euler degrees), `bool`, `float`, `int`, `text`, `color` (`value`, `#rrggbb`),
   `renderer` (`mesh`), `material` (`material`). `SlotRef` is tagged by `type`: `root`, `systems`, `menu`, `proxy`
