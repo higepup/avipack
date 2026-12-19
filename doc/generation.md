@@ -196,9 +196,10 @@ without a telling name can be recognised. The geometry comes from the derive ste
   empty slots are left out; a slot index past the last slot counts as the last, like Blender), the vertices they use,
   every mesh with the material together. Numpy, vectorised (a 100k-face model takes well under a second); without
   numpy an empty file is written and the derive goes on
-- **size**: a material with more than 30 000 edges (`wireframe::MAX_EDGES`) keeps 30 000, evenly spread over its
-  list (a sample, not a decimation: cheap, and enough to recognise the part). The view also draws the whole model
-  faintly as context, thinned to 20 000 edges (`CONTEXT_EDGES`), so a frame draws at most ~50 000 edges
+- **size**: a material with more than 250 000 edges (`wireframe::MAX_EDGES`) keeps 250 000, evenly spread over its
+  list (a sample, not a decimation). Until format version 8 the cap was 30 000; raised 2026-12-19 because the Bones
+  preview draws the model whole as its subject (with the weight paint) and the 30 000 looked scattered on a dense
+  body. The other views draw the whole model faintly as context, thinned to 20 000 edges (`CONTEXT_EDGES`)
 - **surface** (task 051, the textured preview): per material also its faces as triangles (Blender's loop
   triangles) with the render UV map (the one marked for rendering, else the first; none = UV 0, 0): one vertex per
   face corner used, so UV seams stay apart. A material with more than 60 000 triangles (`wireframe::MAX_TRIANGLES`)

@@ -26,6 +26,9 @@ weights: bone count (u32), the bone names (u32 byte length, UTF-8 each), then, w
 bone indices (u16 each, 65535 unused) and four weights (u8 each). Per vertex the four largest weights of vertex groups
 named after a bone of an armature in the scene, scaled to add up to 255 (as the targets keep four, normalised).
 
+Version 8 is version 7 with up to 250 000 edges a material (7 kept 30 000), so the Bones preview shows the model whole;
+older files are read again.
+
 The geometry is each object's evaluated mesh with its modifiers except armatures (a mirrored half shows whole), with
 every armature in its rest position (so bone-parented objects are in place too), in the reference (basis) shape
 (no shape key mixed in). A material with more than MAX_EDGES edges keeps that many, evenly spread. Nothing in the scene is
@@ -37,9 +40,9 @@ import struct
 import bpy
 
 MAGIC = b"AVWF"
-VERSION = 7
+VERSION = 8
 NO_BONE = 65535
-MAX_EDGES = 30000
+MAX_EDGES = 250000
 MAX_TRIANGLES = 60000
 
 

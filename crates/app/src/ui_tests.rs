@@ -3857,10 +3857,11 @@ fn physbone_preview_shows_the_chain_and_colliders_per_platform() {
     );
 }
 
-/// Tasks 114 and 115: a picked chain's preview has a depth slider that colours the model by the weight paint of the
-/// bones at that depth; on Resonite the chain is simulated, and Swing sways the avatar so it moves.
+/// Tasks 114, 115 and 117: a picked chain's preview has a depth slider that colours the model by the weight paint of
+/// the bones at that depth; a slow dance plays on the avatar and the model moves with it; on Resonite the chain is
+/// simulated.
 #[test]
-fn physbone_preview_weight_paint_by_depth_and_resonite_swing() {
+fn physbone_preview_weight_paint_dance_and_resonite_simulation() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = derived_project(dir.path(), &[]);
     read_inputs(&mut h);
@@ -3884,7 +3885,27 @@ fn physbone_preview_weight_paint_by_depth_and_resonite_swing() {
     let one = weights(&h);
     assert_ne!(one, root);
     assert!(one[7] > 0, "{one:?}");
-    // VRChat: nothing simulated; Resonite: the chain is, and stays at rest standing without gravity
+    // the whole model is drawn (every edge, not the faint thinned copy)
+    let all: usize = h
+        .state()
+        .views
+        .config
+        .physbone_preview_weights()
+        .iter()
+        .sum();
+    assert!(all > 0);
+    // VRChat: a dance plays, the model moves with the bones, nothing is simulated
+    let rest_point = h
+        .state()
+        .views
+        .config
+        .physbone_preview_first_point()
+        .unwrap();
+    pick(&mut h, "Sway", "Twist");
+    click(&mut h, "Play");
+    for _ in 0..40 {
+        h.step();
+    }
     assert!(
         h.state()
             .views
@@ -3892,6 +3913,22 @@ fn physbone_preview_weight_paint_by_depth_and_resonite_swing() {
             .physbone_preview_simulated()
             .is_none()
     );
+    let danced = h
+        .state()
+        .views
+        .config
+        .physbone_preview_first_point()
+        .unwrap();
+    assert_ne!(danced, rest_point);
+    snapshot(&mut h, "physbone-preview-dance");
+    click(&mut h, "Pause");
+    click(&mut h, "Rest pose");
+    h.run_steps(2);
+    assert_eq!(
+        h.state().views.config.physbone_preview_first_point(),
+        Some(rest_point)
+    );
+    // Resonite: the chain is simulated; standing, without gravity, it stays at rest; dancing, it moves
     choose(&mut h, "Resonite", 0);
     let rest = h
         .state()
@@ -3900,9 +3937,8 @@ fn physbone_preview_weight_paint_by_depth_and_resonite_swing() {
         .physbone_preview_simulated()
         .expect("simulated");
     assert!(rest.len() >= 3, "{rest:?}");
-    // Swing: the avatar sways and the chain moves
-    checkbox_nth(&mut h, "Swing", 0);
-    for _ in 0..30 {
+    click(&mut h, "Play");
+    for _ in 0..40 {
         h.step();
     }
     let moved = h.state().views.config.physbone_preview_simulated().unwrap();
@@ -3910,10 +3946,10 @@ fn physbone_preview_weight_paint_by_depth_and_resonite_swing() {
         moved
             .iter()
             .zip(&rest)
-            .any(|(a, b)| (a[0] - b[0]).abs() > 1e-3),
+            .any(|(a, b)| (0..3).any(|i| (a[i] - b[i]).abs() > 1e-3)),
         "{moved:?}"
     );
-    snapshot(&mut h, "physbone-preview-swing");
+    snapshot(&mut h, "physbone-preview-resonite-dance");
 }
 
 /// Task 110: the Bones page sets a chain up in the default system's terms (VRChat's PhysBone while VRChat is a

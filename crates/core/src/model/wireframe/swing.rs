@@ -1,5 +1,5 @@
-//! The Bones preview's swing (task 115, doc/ui.md, Bones preview): a Resonite dynamic bone chain simulated while
-//! the avatar sways side to side, so its settings can be judged by eye. Only Resonite's chains are simulated: VRChat's
+//! The Bones preview's simulation (task 115, doc/ui.md, Bones preview): a Resonite dynamic bone chain simulated
+//! while the avatar stands or dances ([`super::dance`], task 117), so its settings can be judged by eye. Only Resonite's chains are simulated: VRChat's
 //! PhysBones are not (doc/ui.md says why).
 //!
 //! The step follows how Resonite's `DynamicBoneChain` behaves (studied from the game's own build, written here from
@@ -11,38 +11,32 @@
 //! what it really moved. With `SimulateTerminalBones` each leaf gets a virtual tip bone that continues it.
 //!
 //! Space: the preview's (world, metres, Blender axes, Z up). Resonite's vectors (Y up, X mirrored, +Z forward) turn
-//! into it as `(x, y, z) -> (-x, -z, y)`. The avatar only moves, never turns, so the root's frame stays the rest
-//! frame. Fixed steps of [`DT`].
+//! into it as `(x, y, z) -> (-x, -z, y)`. The avatar's pose is a transform per bone ([`Affine`], rest to posed): the
+//! root follows its bone's, the goals turn with the root's rotation, a collider moves with its bone. The chain's own
+//! bones are posed by the simulation instead ([`Swing::transforms`]). Fixed steps of [`DT`].
 
 use crate::config::{DynamicBoneSettings, PhysBoneChain, PhysBoneCollider};
 use crate::derived::Armature;
 use crate::resonite::bones::{bone_values, chain_settings, collider_spheres};
 
 use super::MaterialWire;
+use super::dance::Affine;
 use super::rig::{Frame, STUB};
 
 /// One simulation step, seconds (Resonite steps once a frame; 60 frames a second here).
 pub const DT: f32 = 1.0 / 60.0;
-/// How far the avatar sways each way, metres, and how long one sway there and back takes, seconds.
-pub const SWAY: f32 = 0.08;
-pub const PERIOD: f32 = 1.6;
 
 /// A Resonite vector in the preview's space.
 pub fn from_resonite(v: [f32; 3]) -> [f32; 3] {
     [-v[0], -v[2], v[1]]
 }
 
-/// Where the swaying avatar is moved at `time`.
-pub fn sway(time: f32) -> [f32; 3] {
-    [
-        SWAY * (time * std::f32::consts::TAU / PERIOD).sin(),
-        0.0,
-        0.0,
-    ]
-}
-
 #[derive(Debug, Clone)]
 struct Bone {
+    /// The armature's bone (none for a virtual tip).
+    bone: Option<usize>,
+    /// Its rest place.
+    head: [f32; 3],
     /// Index of the parent bone (the root's own index for the root).
     parent: usize,
     /// The rest offset from the parent.
@@ -59,16 +53,12 @@ struct Bone {
 #[derive(Debug, Clone)]
 pub struct Swing {
     bones: Vec<Bone>,
-    /// The root's rest place.
-    root: [f32; 3],
     settings: DynamicBoneSettings,
     gravity: [f32; 3],
-    /// The colliders' spheres at rest: centre and radius.
-    spheres: Vec<([f32; 3], f32)>,
-    /// Simulated time, seconds.
-    time: f32,
-    /// Where the avatar was moved in the last step.
-    at: [f32; 3],
+    /// The colliders' spheres: their bone, centre at rest and radius.
+    spheres: Vec<(usize, [f32; 3], f32)>,
+    /// The spheres where they were in the last step.
+    placed: Vec<([f32; 3], f32)>,
 }
 
 impl Swing {
@@ -109,6 +99,8 @@ impl Swing {
             };
             let rest = sub(b.head, bones.get(parent).map_or(b.head, |p| p.pos));
             bones.push(Bone {
+                bone: Some(i),
+                head: b.head,
                 parent,
                 rest,
                 length: len(rest),
@@ -142,6 +134,8 @@ impl Swing {
                 };
                 let pos = add(leaf.pos, offset);
                 let tip = Bone {
+                    bone: None,
+                    head: pos,
                     parent: k,
                     rest: offset,
                     length: len(offset),
@@ -154,61 +148,44 @@ impl Swing {
                 bones.push(tip);
             }
         }
-        let find_bone = |name: &str| armature.bones.iter().find(|b| b.name == name);
-        let spheres = colliders
+        let spheres: Vec<(usize, [f32; 3], f32)> = colliders
             .iter()
-            .filter_map(|c| find_bone(&c.bone).map(|b| (Frame::of(b).0, c)))
-            .flat_map(|(f, c)| {
+            .filter_map(|c| find(&c.bone).map(|i| (i, Frame::of(&armature.bones[i]).0, c)))
+            .flat_map(|(i, f, c)| {
                 collider_spheres(c)
                     .into_iter()
-                    .map(move |s| (f.local(s.offset), s.radius))
+                    .map(move |s| (i, f.local(s.offset), s.radius))
             })
             .collect();
         let gravity = add(
             from_resonite(settings.gravity),
             from_resonite(settings.local_force),
         );
+        let placed = spheres.iter().map(|(_, c, r)| (*c, *r)).collect();
         Some(Swing {
-            root: bones[0].pos,
             bones,
             settings,
             gravity,
             spheres,
-            time: 0.0,
-            at: [0.0; 3],
+            placed,
         })
     }
 
-    /// Simulated time, seconds.
-    pub fn time(&self) -> f32 {
-        self.time
-    }
-
-    /// Where the avatar is moved now (by the sway).
-    pub fn offset(&self) -> [f32; 3] {
-        self.at
-    }
-
-    /// Whether the bones have come to rest (nothing to step while the avatar stands).
+    /// Whether the bones have come to rest (nothing to step while the avatar stands still).
     pub fn settled(&self) -> bool {
-        self.at == [0.0; 3] && self.bones.iter().skip(1).all(|b| len(b.vel) < 1e-4)
+        self.bones.iter().skip(1).all(|b| len(b.vel) < 1e-4)
     }
 
-    /// The colliders' spheres where they are now (centre, radius), for the tests.
-    pub fn spheres(&self) -> Vec<([f32; 3], f32)> {
-        self.spheres
-            .iter()
-            .map(|(c, r)| (add(*c, self.at), *r))
-            .collect()
+    /// The colliders' spheres where they were in the last step (centre, radius).
+    pub fn spheres(&self) -> &[([f32; 3], f32)] {
+        &self.placed
     }
 
-    /// One step of [`DT`], the avatar swaying when `swaying` (else standing at its rest place).
-    pub fn step(&mut self, swaying: bool) {
+    /// One step of [`DT`], the avatar in `pose` (a transform per armature bone; empty: the rest pose).
+    pub fn step(&mut self, pose: &[Affine]) {
         let dt = DT;
         let idt = 1.0 / dt;
-        if swaying {
-            self.time += dt;
-        }
+        let at = |i: usize| pose.get(i).copied().unwrap_or(Affine::IDENTITY);
         let s = &self.settings;
         let (k, c, stiffness, inertia, force) = (
             s.elasticity,
@@ -218,17 +195,17 @@ impl Swing {
             s.inertia_force,
         );
         let stretch = s.global_stretch;
-        let offset = if swaying { sway(self.time) } else { [0.0; 3] };
-        self.at = offset;
-        let spheres: Vec<([f32; 3], f32)> = self
+        self.placed = self
             .spheres
             .iter()
-            .map(|(centre, r)| (add(*centre, offset), *r))
+            .map(|(bone, centre, r)| (at(*bone).apply(*centre), *r))
             .collect();
-        // the root follows the avatar
+        let spheres = &self.placed;
+        // the root follows the avatar, and the goals turn with it
+        let root_pose = at(self.bones[0].bone.unwrap_or(0));
         let root = &mut self.bones[0];
         root.prev = root.pos;
-        root.pos = add(self.root, offset);
+        root.pos = root_pose.apply(root.head);
         let moved = sub(root.pos, root.prev);
         for b in self.bones.iter_mut().skip(1) {
             b.pos = add(b.pos, scale(moved, inertia));
@@ -237,7 +214,7 @@ impl Swing {
         for i in 1..self.bones.len() {
             let parent = self.bones[self.bones[i].parent].pos;
             let b = &mut self.bones[i];
-            let goal = add(parent, scale(b.rest, stretch));
+            let goal = add(parent, scale(root_pose.rotate(b.rest), stretch));
             let spring = scale(sub(goal, b.pos), k);
             let mut damp = scale(b.vel, -c);
             let most = len(b.vel) * idt;
@@ -260,7 +237,7 @@ impl Swing {
             }
             // out of the colliders
             if b.collide {
-                for (centre, r) in &spheres {
+                for (centre, r) in spheres {
                     let d = sub(b.pos, *centre);
                     let reach = r + b.radius;
                     let l = len(d);
@@ -284,6 +261,46 @@ impl Swing {
         }
     }
 
+    /// Per real bone of the chain (armature index), its transform now (rest to simulated), to move the model by:
+    /// the root as the pose has it; a bone with one child (a tip counts) aimed at it, as Resonite turns a bone toward
+    /// its only child; any other bone turned as its parent.
+    pub fn transforms(&self, pose: &[Affine]) -> Vec<(usize, Affine)> {
+        let at = |i: usize| pose.get(i).copied().unwrap_or(Affine::IDENTITY);
+        let root_pose = at(self.bones[0].bone.unwrap_or(0));
+        let mut rot: Vec<[[f32; 3]; 3]> = vec![root_pose.r; self.bones.len()];
+        let mut out = Vec::new();
+        for i in 0..self.bones.len() {
+            if i > 0 {
+                rot[i] = rot[self.bones[i].parent];
+            }
+            let children: Vec<usize> = (1..self.bones.len())
+                .filter(|&j| self.bones[j].parent == i)
+                .collect();
+            if let [only] = children[..] {
+                let child = &self.bones[only];
+                let from = root_pose.rotate(child.rest);
+                let to = sub(child.pos, self.bones[i].pos);
+                rot[i] = matmul(arc(from, to), root_pose.r);
+            }
+            let b = &self.bones[i];
+            if let Some(index) = b.bone {
+                let turned = Affine {
+                    r: rot[i],
+                    t: [0.0; 3],
+                }
+                .apply(b.head);
+                out.push((
+                    index,
+                    Affine {
+                        r: rot[i],
+                        t: sub(b.pos, turned),
+                    },
+                ));
+            }
+        }
+        out
+    }
+
     /// The chain's lines where the bones are now: parent to bone, virtual tips included.
     pub fn lines(&self) -> MaterialWire {
         let mut w = MaterialWire {
@@ -303,6 +320,26 @@ impl Swing {
     pub fn positions(&self) -> Vec<[f32; 3]> {
         self.bones.iter().map(|b| b.pos).collect()
     }
+}
+
+/// The shortest rotation turning the direction of `from` onto that of `to`.
+fn arc(from: [f32; 3], to: [f32; 3]) -> [[f32; 3]; 3] {
+    let (a, b) = (norm(from), norm(to));
+    let axis = [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ];
+    let sin = len(axis);
+    let cos = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    if sin < 1e-7 {
+        return Affine::IDENTITY.r;
+    }
+    super::dance::rotation(scale(axis, 1.0 / sin), sin.atan2(cos))
+}
+
+fn matmul(a: [[f32; 3]; 3], b: [[f32; 3]; 3]) -> [[f32; 3]; 3] {
+    std::array::from_fn(|i| std::array::from_fn(|j| (0..3).map(|k| a[i][k] * b[k][j]).sum()))
 }
 
 fn add(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
@@ -381,7 +418,7 @@ mod tests {
         assert_eq!(rest.len(), 4);
         assert!(close(rest[3], [0.0, 0.4, 1.0], 1e-6));
         for _ in 0..120 {
-            s.step(false);
+            s.step(&[]);
         }
         for (p, r) in s.positions().iter().zip(&rest) {
             assert!(close(*p, *r, 1e-5), "{p:?} {r:?}");
@@ -403,7 +440,7 @@ mod tests {
         )
         .unwrap();
         for _ in 0..600 {
-            s.step(false);
+            s.step(&[]);
         }
         let p = s.positions();
         assert!(p[3][2] < 1.0 - 0.01, "the tip sank: {:?}", p[3]);
@@ -425,11 +462,11 @@ mod tests {
         )
         .unwrap();
         let rest = s.positions();
+        let at = [0.05, 0.0, 0.0];
+        let pose = vec![Affine::shift(at); a.bones.len()];
         for _ in 0..120 {
-            s.step(true);
+            s.step(&pose);
         }
-        let at = s.offset();
-        assert_eq!(at, sway(s.time()));
         for (p, r) in s.positions().iter().zip(&rest) {
             assert!(close(*p, add(*r, at), 1e-4), "{p:?}");
         }
@@ -440,8 +477,9 @@ mod tests {
         let a = armature();
         let mut s = Swing::new(&a, &chain(|d| d.inertia = 0.0), &[]).unwrap();
         let mut lagged = 0.0f32;
-        for _ in 0..90 {
-            s.step(true);
+        for k in 0..90 {
+            let x = 0.08 * (k as f32 * DT * std::f32::consts::TAU / 1.6).sin();
+            s.step(&vec![Affine::shift([x, 0.0, 0.0]); a.bones.len()]);
             let p = s.positions();
             lagged = lagged.max((p[3][0] - p[0][0]).abs());
         }
@@ -472,9 +510,11 @@ mod tests {
         ch.root_bone = "Hips".into();
         let mut s = Swing::new(&a, &ch, &[&ball]).unwrap();
         let (centre, r) = s.spheres()[0];
+        s.step(&[]);
+        assert_eq!(s.spheres()[0], (centre, r));
         assert!(close(centre, [0.0, -0.03, 0.75], 1e-6), "{centre:?}");
         for _ in 0..900 {
-            s.step(false);
+            s.step(&[]);
         }
         let p = s.positions();
         // it hangs down, kept (about: the length fix comes after the push) out of the ball, behind it
@@ -483,6 +523,32 @@ mod tests {
             assert!(len(sub(*q, centre)) > 0.9 * r, "{q:?}");
         }
         assert!(p[3][1] > 0.0, "{p:?}");
+    }
+
+    #[test]
+    fn the_goals_turn_with_the_root_and_bones_aim_at_their_child() {
+        let a = armature();
+        // the whole avatar a quarter turn about Z through the Hips: the tail (going +Y) now goes -X
+        let turn = Affine::about(
+            [0.0, 0.0, 1.0],
+            std::f32::consts::FRAC_PI_2,
+            [0.0, 0.0, 1.0],
+        );
+        let pose = vec![turn; a.bones.len()];
+        let mut s = Swing::new(&a, &chain(|d| d.stiffness = 1.0), &[]).unwrap();
+        s.step(&pose);
+        let p = s.positions();
+        assert!(close(p[1], [-0.2, 0.0, 1.0], 1e-4), "{p:?}");
+        // the model moves with the chain: Tail's transform takes its rest head to its place
+        let t = s.transforms(&pose);
+        assert_eq!(t[0].0, 1);
+        assert!(close(t[1].1.apply(a.bones[2].head), p[1], 1e-4), "{t:?}");
+        // and a point along the bone with it
+        assert!(close(
+            t[1].1.apply([0.0, 0.25, 1.0]),
+            [-0.25, 0.0, 1.0],
+            1e-4
+        ));
     }
 
     #[test]

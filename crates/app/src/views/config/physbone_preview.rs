@@ -1,37 +1,47 @@
-//! The PhysBones preview (task 081, doc/ui.md, PhysBones preview): the bones over the faint model, the picked chain's
-//! bones (or the picked collider's bone) in the accent colour, and its colliders as Unity or Resonite gets them
-//! (`[ Unity | Resonite ]`, only when the project is built for both): a capsule as a capsule or as Resonite's row of
-//! spheres, a plane only for Unity. The lines come from [`avipack_core::model::wireframe::rig`]; the view is the
-//! material preview's ([`wire_view`]).
+//! The Bones preview (task 081, doc/ui.md, Bones preview): the model and the bones, the picked chain's bones (or the
+//! picked collider's bone) in the accent colour with dots on the bones' heads, and its colliders as Unity or
+//! Resonite gets them (`[ VRChat | Resonite ]`, only when the project is built for both): a capsule as a capsule or
+//! as Resonite's row of spheres, a plane only for Unity. The lines come from
+//! [`avipack_core::model::wireframe::rig`]; the view is the material preview's ([`wire_view`]).
 //!
-//! For a picked chain, a depth slider over the view (task 114) picks the bones that far below the chain's root, and
-//! the faint model's lines take their weight paint: grey with no weight, up to #ffd700 at full weight. On Resonite a
-//! chain is simulated (task 115, [`swing`]): gravity bends it, and "Swing" sways the avatar so it lags and swings.
-//! VRChat's PhysBones are not simulated.
+//! The model is drawn whole (every edge the preview file has, not the thinned faint copy the other previews put
+//! behind). For a picked chain, a depth slider (task 114) picks the bones that far below the chain's root, and the
+//! model's lines take their weight paint: grey with no weight, up to #ffd700 at full weight. A slow dance can be
+//! played (task 117, [`dance`]): the bones are posed and the model moves with them by its weights. On Resonite the
+//! chain is simulated (task 115, [`swing`]) and the model's hair or ears follow the simulated bones; VRChat's
+//! PhysBones are not simulated (the chain moves rigidly with its parent).
 
 use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
 
 use avipack_core::config::{PhysBoneChain, PhysBoneCollider, Platform};
+use avipack_core::derived::Armature;
+use avipack_core::model::wireframe::dance::{self, Affine, Dance};
 use avipack_core::model::wireframe::rig::{self, Rig};
 use avipack_core::model::wireframe::swing::{self, Swing};
-use avipack_core::model::wireframe::{Bounds, MaterialWire};
-use eframe::egui::{self, Color32, Vec2};
+use avipack_core::model::wireframe::{Bounds, MaterialWire, View};
+use avipack_core::unity::meta::HumanoidMap;
+use eframe::egui::{self, Color32, Rect, Vec2, pos2};
 
 use super::{Ctx, platform_key};
-use crate::views::wire_view::{self, Layer, Scene, WireView};
-use crate::widgets::{self, SegItem};
+use crate::views::wire_view::{self, Layer, Overlay, Scene, WireView};
+use crate::widgets::{self, Dropdown, MenuEntry, SegItem};
 
 /// The smallest half size of the framed box, in metres (a lone sphere on a finger is still seen in its place).
 const MIN_HALF: f32 = 0.12;
 /// The weight paint's colour at full weight.
 pub const WEIGHT_COLOR: Color32 = Color32::from_rgb(0xff, 0xd7, 0x00);
-/// The weight paint's steps (each its own colour between the faint grey and [`WEIGHT_COLOR`]).
+/// The weight paint's steps (each its own colour between the model's grey and [`WEIGHT_COLOR`]).
 pub const WEIGHT_STEPS: usize = 8;
-/// The depth slider's width.
-const DEPTH_SLIDER_WIDTH: f32 = 140.0;
+/// How strongly the whole model is drawn (a little more than the other previews' faint copy: it is the subject).
+const MODEL_ALPHA: f32 = 0.3;
 /// Most simulation steps a frame catches up (a slow frame doesn't stall the app).
 const MAX_STEPS: usize = 6;
+/// The depth slider's width.
+const DEPTH_SLIDER_WIDTH: f32 = 140.0;
+/// The dots on the bones' heads, radius in points: the highlighted bones', the others'.
+const DOT: f32 = 3.5;
+const DOT_SMALL: f32 = 2.0;
 
 /// What the preview shows: the picked chain or collider.
 pub struct Subject<'a> {
@@ -48,13 +58,28 @@ pub struct Subject<'a> {
     pub depths: Vec<Vec<String>>,
 }
 
-/// The faint model's lines by weight for the bones of one depth.
+/// The whole model as one wire, and its weights' bones in the armature.
+struct Detail {
+    key: u64,
+    wire: MaterialWire,
+    bones: Vec<Option<usize>>,
+}
+
+/// Some of the model's lines, with only the points they use: `src` is each point's index in the whole model.
+struct Part {
+    wire: MaterialWire,
+    src: Vec<u32>,
+}
+
+/// The model's lines by weight for the bones of one depth.
 struct Paint {
     key: u64,
     /// The lines with no weight.
-    plain: MaterialWire,
+    plain: Part,
     /// The lines with weight, by step (the last full weight).
-    steps: Vec<MaterialWire>,
+    steps: Vec<Part>,
+    /// The points are posed (not the rest pose).
+    posed: bool,
 }
 
 /// A chain being simulated, and the key of what it was made from.
@@ -63,8 +88,6 @@ struct Simulated {
     swing: Swing,
     /// Real time not yet stepped, seconds.
     behind: f32,
-    /// Counts the steps (the drawn lines change with each).
-    steps: u64,
 }
 
 #[derive(Default)]
@@ -72,13 +95,23 @@ pub struct Preview {
     view: WireView,
     /// The platform picked in the switch (the project's only one when it is built for one).
     platform: Option<Platform>,
+    /// The rest pose's lines (framing; drawn while nothing moves).
     rig: Option<(u64, Rig)>,
     /// The depth picked on the slider (kept across picks, cut to the chain's deepest).
     depth: usize,
+    detail: Option<Detail>,
     paint: Option<Paint>,
-    /// The avatar sways (Resonite).
-    swaying: bool,
+    dance: Dance,
+    playing: bool,
+    /// Where in the dance it is, seconds (kept while paused).
+    time: f32,
+    humanoid: Option<(u64, HumanoidMap)>,
     simulated: Option<Simulated>,
+    /// The posed lines and bone heads drawn now (none in the rest pose).
+    posed: Option<(Rig, Vec<[f32; 3]>)>,
+    /// Counts the posed frames (the drawn lines change with each).
+    frames: u64,
+    skinned: Vec<[f32; 3]>,
 }
 
 impl Preview {
@@ -94,11 +127,11 @@ impl Preview {
         })
     }
 
-    /// The faint model's lines with weight, per step of [`WEIGHT_STEPS`], for the tests.
+    /// The model's lines with weight, per step of [`WEIGHT_STEPS`], for the tests.
     #[cfg(test)]
     pub fn weighted_edges(&self) -> Vec<usize> {
         self.paint.as_ref().map_or_else(Vec::new, |p| {
-            p.steps.iter().map(|w| w.edges.len()).collect()
+            p.steps.iter().map(|s| s.wire.edges.len()).collect()
         })
     }
 
@@ -106,6 +139,14 @@ impl Preview {
     #[cfg(test)]
     pub fn simulated(&self) -> Option<Vec<[f32; 3]>> {
         self.simulated.as_ref().map(|s| s.swing.positions())
+    }
+
+    /// The model's first point where it is drawn now, for the tests (it moves while a dance plays).
+    #[cfg(test)]
+    pub fn first_point(&self) -> Option<[f32; 3]> {
+        self.paint
+            .as_ref()
+            .and_then(|p| p.plain.wire.positions.first().copied())
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, subject: &Subject<'_>, outer: Vec2) {
@@ -120,6 +161,7 @@ impl Preview {
         self.pick(c, subject, platform);
         let deepest = subject.depths.len().saturating_sub(1);
         self.depth = self.depth.min(deepest);
+        let has_bones = c.model().and_then(|m| m.armature.as_ref()).is_some();
         wire_view::boxed(ui, &c.metrics, title, hint.clone(), outer, |ui, size| {
             let mut size = wire_view::switch_row(ui, &c.palette, size, |ui| {
                 if both {
@@ -127,9 +169,8 @@ impl Preview {
                         .map(|p| SegItem::new(p, c.tr(platform_key(p))));
                     widgets::seg(ui, &mut platform, &items);
                 }
-                if platform == Platform::Resonite && subject.chain.is_some() {
-                    widgets::checkbox(ui, &mut self.swaying, c.tr("physbone-preview-swing"))
-                        .on_hover_text(c.tr("physbone-preview-swing-tip"));
+                if has_bones {
+                    self.dance_controls(ui, c);
                 }
                 let rig = self.rig.as_ref().map(|(_, r)| r)?;
                 if !rig.dropped.is_empty() {
@@ -151,13 +192,44 @@ impl Preview {
         self.platform = Some(platform);
     }
 
+    /// The dance to play and Play / Pause.
+    fn dance_controls(&mut self, ui: &mut egui::Ui, c: &Ctx) {
+        let entries: Vec<MenuEntry<Dance>> = Dance::ALL
+            .iter()
+            .map(|d| MenuEntry::item(*d, c.tr(d.key())))
+            .collect();
+        let tip = c.tr("physbone-preview-dance-tip");
+        let mut dance = self.dance;
+        if Dropdown::new("dance", c.tr(dance.key()))
+            .hover(&tip)
+            .show(ui, &mut dance, &entries)
+        {
+            self.dance = dance;
+            self.time = 0.0;
+        }
+        let (icon, key) = if self.playing {
+            (widgets::Icon::Pause, "physbone-preview-pause")
+        } else {
+            (widgets::Icon::Play, "physbone-preview-play")
+        };
+        if widgets::button_icon(ui, icon, c.tr(key)).clicked() {
+            self.playing = !self.playing;
+        }
+        if !self.playing
+            && self.time > 0.0
+            && widgets::link(ui, true, c.tr("physbone-preview-rest")).clicked()
+        {
+            self.time = 0.0;
+        }
+    }
+
     /// The depth slider (snaps to each depth) and the bones at that depth; returns the size left for the view.
     fn depth_row(&mut self, ui: &mut egui::Ui, c: &Ctx, subject: &Subject<'_>, size: Vec2) -> Vec2 {
         let deepest = subject.depths.len().saturating_sub(1);
         let weighted = c
             .wireframe
             .as_deref()
-            .is_some_and(|w| !w.context.weights.is_empty());
+            .is_some_and(|w| w.materials.iter().any(|m| !m.weights.is_empty()));
         wire_view::switch_row(ui, &c.palette, size, |ui| {
             let label = c.tr("physbone-preview-depth");
             ui.label(&label);
@@ -171,7 +243,15 @@ impl Preview {
             );
             r.widget_info(|| egui::WidgetInfo::slider(true, self.depth as f64, label.clone()));
             if !weighted {
-                return Some(c.tr("physbone-preview-no-weights"));
+                // a warning: the data is missing, not a remark
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(c.tr("physbone-preview-no-weights"))
+                            .color(c.palette.warning),
+                    )
+                    .truncate(),
+                );
+                return None;
             }
             subject.depths.get(self.depth).map(|b| {
                 c.tr_args(
@@ -182,65 +262,189 @@ impl Preview {
         })
     }
 
-    /// The faint model's lines by weight for the bones at the picked depth, made again when they or the model change.
-    fn paint(&mut self, c: &Ctx, subject: &Subject<'_>) -> Option<&Paint> {
-        let model = c.wireframe.as_deref()?;
-        if subject.chain.is_none() || model.context.weights.is_empty() {
-            self.paint = None;
-            return None;
-        }
-        let bones = subject.depths.get(self.depth)?;
+    /// The whole model (the meshes On), made again when the data or the meshes change.
+    fn detail(&mut self, c: &Ctx, arm: Option<&Armature>) {
+        let Some(model) = c.wireframe.as_deref() else {
+            self.detail = None;
+            return;
+        };
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (c.revision, c.off_key(), bones, model.context.edges.len()).hash(&mut h);
+        (c.revision, c.off_key(), model.materials.len()).hash(&mut h);
+        (model as *const _ as usize).hash(&mut h);
+        let key = h.finish();
+        if self.detail.as_ref().is_some_and(|d| d.key == key) {
+            return;
+        }
+        let mut wire = MaterialWire {
+            name: "model".into(),
+            ..Default::default()
+        };
+        for m in &model.materials {
+            wire.append(m);
+        }
+        let bones = arm.map_or_else(Vec::new, |a| dance::bone_indices(&wire.weights, a));
+        self.detail = Some(Detail { key, wire, bones });
+    }
+
+    /// The model's lines by weight for the bones at the picked depth (none without a chain), made again when they or
+    /// the model change.
+    fn paint(&mut self, subject: &Subject<'_>) {
+        let Some(detail) = self.detail.as_ref() else {
+            self.paint = None;
+            return;
+        };
+        let none = Vec::new();
+        let bones = match subject.chain {
+            Some(_) => subject.depths.get(self.depth).unwrap_or(&none),
+            None => &none,
+        };
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (detail.key, bones).hash(&mut h);
         let key = h.finish();
         if self.paint.as_ref().is_none_or(|p| p.key != key) {
-            self.paint = Some(paint(&model.context, bones, key));
+            self.paint = Some(paint(&detail.wire, bones, key));
         }
-        self.paint.as_ref()
     }
 
-    /// The simulated chain (Resonite), stepped up to now; none on Unity or without a chain.
-    fn simulate(&mut self, ui: &egui::Ui, c: &Ctx, subject: &Subject<'_>, platform: Platform) {
-        let arm = c.model().and_then(|m| m.armature.as_ref());
-        let (Some(chain), Some(arm), Platform::Resonite) = (subject.chain, arm, platform) else {
+    /// The humanoid bones (for the dances), worked out again only when the data changes.
+    fn humanoid(&mut self, c: &Ctx, arm: &Armature) -> &HumanoidMap {
+        if self.humanoid.as_ref().is_none_or(|(k, _)| *k != c.revision) {
+            self.humanoid = Some((c.revision, dance::humanoid(arm)));
+        }
+        &self.humanoid.as_ref().expect("set above").1
+    }
+
+    /// Moves the dance and the simulation on to now and poses the bones and the model; returns whether something
+    /// still moves (to draw again).
+    fn animate(
+        &mut self,
+        ui: &egui::Ui,
+        c: &Ctx,
+        subject: &Subject<'_>,
+        platform: Platform,
+    ) -> bool {
+        let Some(arm) = c.model().and_then(|m| m.armature.as_ref()) else {
             self.simulated = None;
-            return;
+            self.posed = None;
+            return false;
         };
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        (c.revision, &subject.key).hash(&mut h);
-        format!("{chain:?}{:?}", subject.colliders).hash(&mut h);
-        let key = h.finish();
-        if self.simulated.as_ref().is_none_or(|s| s.key != key) {
-            self.simulated = Swing::new(arm, chain, &subject.colliders).map(|swing| Simulated {
-                key,
-                swing,
-                behind: 0.0,
-                steps: 0,
+        let dt = ui.input(|i| i.stable_dt).min(0.1);
+        if self.playing {
+            self.time = (self.time + dt) % (self.dance.period() * 1000.0);
+        }
+        let dancing = self.playing || self.time > 0.0;
+        let pose: Vec<Affine> = if dancing {
+            let map = self.humanoid(c, arm).clone();
+            dance::pose(arm, &map, self.dance, self.time)
+        } else {
+            Vec::new()
+        };
+        // Resonite: the chain simulated; it settles while the avatar stands still
+        let mut moving = self.playing;
+        let mut chain_pose: Vec<(usize, Affine)> = Vec::new();
+        match (subject.chain, platform) {
+            (Some(chain), Platform::Resonite) => {
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                (c.revision, &subject.key).hash(&mut h);
+                format!("{chain:?}{:?}", subject.colliders).hash(&mut h);
+                let key = h.finish();
+                if self.simulated.as_ref().is_none_or(|s| s.key != key) {
+                    self.simulated =
+                        Swing::new(arm, chain, &subject.colliders).map(|swing| Simulated {
+                            key,
+                            swing,
+                            behind: 0.0,
+                        });
+                }
+                if let Some(sim) = self.simulated.as_mut() {
+                    if self.playing || !sim.swing.settled() {
+                        sim.behind += dt;
+                        let mut n = 0;
+                        while sim.behind >= swing::DT && n < MAX_STEPS {
+                            sim.swing.step(&pose);
+                            sim.behind -= swing::DT;
+                            n += 1;
+                        }
+                        if n == MAX_STEPS {
+                            sim.behind = 0.0;
+                        }
+                        moving = true;
+                    }
+                    chain_pose = sim.swing.transforms(&pose);
+                }
+            }
+            _ => self.simulated = None,
+        }
+        let simulated = self.simulated.is_some()
+            && chain_pose.iter().any(|(i, a)| {
+                let rest = pose.get(*i).copied().unwrap_or(Affine::IDENTITY);
+                a.t.iter().zip(rest.t).any(|(x, y)| (x - y).abs() > 1e-6)
+                    || a.r
+                        .iter()
+                        .flatten()
+                        .zip(rest.r.iter().flatten())
+                        .any(|(x, y)| (x - y).abs() > 1e-6)
             });
+        if !dancing && !simulated {
+            if self.posed.take().is_some() {
+                self.frames += 1;
+            }
+            self.pose_model(None);
+            return moving;
         }
-        let Some(sim) = self.simulated.as_mut() else {
-            return;
+        let mut full = if pose.is_empty() {
+            vec![Affine::IDENTITY; arm.bones.len()]
+        } else {
+            pose
         };
-        let moving = self.swaying || !sim.swing.settled();
-        if !moving {
-            sim.behind = 0.0;
-            return;
+        for (i, a) in chain_pose {
+            // the chain's bones as simulated
+            if let Some(slot) = full.get_mut(i) {
+                *slot = a;
+            }
         }
-        sim.behind += ui.input(|i| i.stable_dt).min(0.1);
-        let mut n = 0;
-        while sim.behind >= swing::DT && n < MAX_STEPS {
-            sim.swing.step(self.swaying);
-            sim.behind -= swing::DT;
-            sim.steps += 1;
-            n += 1;
-        }
-        if n == MAX_STEPS {
-            sim.behind = 0.0;
-        }
-        ui.ctx().request_repaint();
+        let posed_arm = posed(arm, &full);
+        let heads = posed_arm.bones.iter().map(|b| b.head).collect();
+        let lines = rig::rig(
+            &posed_arm,
+            |b| subject.bones.contains(b),
+            &subject.colliders,
+            platform,
+        );
+        self.posed = Some((lines, heads));
+        self.pose_model(Some(&full));
+        self.frames += 1;
+        moving
     }
 
-    /// Builds the lines again when the pick, the colliders, the platform or the data changed.
+    /// The model's points posed by `pose` (none: the rest pose).
+    fn pose_model(&mut self, pose: Option<&[Affine]>) {
+        let (Some(detail), Some(paint)) = (self.detail.as_ref(), self.paint.as_mut()) else {
+            return;
+        };
+        let source: &[[f32; 3]] = match pose {
+            Some(p) => {
+                dance::skin(
+                    &detail.wire.positions,
+                    &detail.wire.weights,
+                    &detail.bones,
+                    p,
+                    &mut self.skinned,
+                );
+                &self.skinned
+            }
+            None if paint.posed => &detail.wire.positions,
+            None => return,
+        };
+        for part in std::iter::once(&mut paint.plain).chain(paint.steps.iter_mut()) {
+            for (p, &s) in part.wire.positions.iter_mut().zip(&part.src) {
+                *p = source[s as usize];
+            }
+        }
+        paint.posed = pose.is_some();
+    }
+
+    /// Builds the rest pose's lines again when the pick, the colliders, the platform or the data changed.
     fn pick(&mut self, c: &Ctx, subject: &Subject<'_>, platform: Platform) {
         let Some(arm) = c.model().and_then(|m| m.armature.as_ref()) else {
             self.rig = None;
@@ -271,106 +475,182 @@ impl Preview {
         hint: &str,
         size: Vec2,
     ) {
-        self.simulate(ui, c, subject, platform);
-        self.paint(c, subject);
+        let arm = c.model().and_then(|m| m.armature.as_ref());
+        self.detail(c, arm);
+        self.paint(subject);
+        let moving = self.animate(ui, c, subject, platform);
+        if moving {
+            ui.ctx().request_repaint();
+        }
         let (p, m) = (&c.palette, &c.metrics);
-        let Some((key, rig)) = self.rig.as_ref() else {
+        let Some((key, rest)) = self.rig.as_ref() else {
             self.view
                 .placeholder(ui, p, m, size, &c.tr("physbone-preview-no-bones"), None);
             return;
         };
-        // framed on what is picked, else on every bone
-        let picked = [&rig.highlighted, &rig.colliders]
+        // framed on what is picked, else on every bone (in the rest pose: the view holds still while it moves)
+        let picked = [&rest.highlighted, &rest.colliders]
             .into_iter()
             .filter_map(MaterialWire::bounds)
             .reduce(wire_view::union);
-        let Some(frame) = picked.or_else(|| rig.bones.bounds()).map(at_least) else {
+        let Some(frame) = picked.or_else(|| rest.bones.bounds()).map(at_least) else {
             self.view
                 .placeholder(ui, p, m, size, &c.tr("physbone-preview-no-bones"), None);
             return;
         };
-        // the simulated chain swings with the avatar: everything else moves with it
-        let sim = self.simulated.as_ref();
-        let offset = sim.map_or([0.0; 3], |s| s.swing.offset());
-        let swung = sim.map(|s| s.swing.lines());
-        let grey = p.muted.gamma_multiply(wire_view::CONTEXT_ALPHA);
+        let grey = p.muted.gamma_multiply(MODEL_ALPHA);
         let mut layers = Vec::new();
-        match (self.paint.as_ref(), c.wireframe.as_deref()) {
-            (Some(paint), _) => {
-                layers.push(Layer {
-                    wire: &paint.plain,
-                    color: grey,
-                    offset,
-                });
-                for (k, wire) in paint.steps.iter().enumerate() {
-                    layers.push(Layer {
-                        wire,
-                        color: lerp(grey, WEIGHT_COLOR, (k + 1) as f32 / WEIGHT_STEPS as f32),
-                        offset,
-                    });
-                }
-            }
-            (None, Some(model)) => layers.push(Layer {
-                wire: &model.context,
+        if let Some(paint) = self.paint.as_ref() {
+            layers.push(Layer {
+                wire: &paint.plain.wire,
                 color: grey,
-                offset,
-            }),
-            (None, None) => {}
+                offset: [0.0; 3],
+            });
+            for (k, part) in paint.steps.iter().enumerate() {
+                layers.push(Layer {
+                    wire: &part.wire,
+                    color: lerp(grey, WEIGHT_COLOR, (k + 1) as f32 / WEIGHT_STEPS as f32),
+                    offset: [0.0; 3],
+                });
+            }
         }
-        let highlighted = swung.as_ref().unwrap_or(&rig.highlighted);
-        for (wire, color, at) in [
-            (&rig.bones, p.text.gamma_multiply(0.5), offset),
-            (highlighted, p.accent, [0.0; 3]),
-            (&rig.colliders, p.info, offset),
+        let (lines, heads): (&Rig, Vec<[f32; 3]>) = match self.posed.as_ref() {
+            Some((r, h)) => (r, h.clone()),
+            None => (
+                rest,
+                arm.map_or_else(Vec::new, |a| a.bones.iter().map(|b| b.head).collect()),
+            ),
+        };
+        for (wire, color) in [
+            (&lines.bones, p.text.gamma_multiply(0.5)),
+            (&lines.highlighted, p.accent),
+            (&lines.colliders, p.info),
         ] {
             layers.push(Layer {
                 wire,
                 color,
-                offset: at,
+                offset: [0.0; 3],
             });
         }
-        let steps = sim.map_or(0, |s| s.steps);
+        let mut dots = Dots(Vec::new());
+        if let Some(a) = arm {
+            for (b, head) in a.bones.iter().zip(&heads) {
+                let lit = subject.bones.contains(&b.name);
+                dots.0.push(if lit {
+                    (*head, p.accent, DOT)
+                } else {
+                    (*head, p.text.gamma_multiply(0.5), DOT_SMALL)
+                });
+            }
+            // the highlighted ones on top
+            dots.0.sort_by(|x, y| x.2.total_cmp(&y.2));
+        }
         let label = c.tr_args("physbone-preview-label", &[("name", subject.name.clone())]);
         let scene = Scene {
             subject: &subject.key,
-            // the faint model changes when a mesh is turned Off or On, the paint with the depth, the chain each step
+            // the model changes when a mesh is turned Off or On, the paint with the depth, the pose every frame
             content: *key
                 ^ c.off_key()
                 ^ self.paint.as_ref().map_or(0, |p| p.key)
-                ^ steps.wrapping_mul(0x9E37_79B9_7F4A_7C15),
+                ^ self.frames.wrapping_mul(0x9E37_79B9_7F4A_7C15),
             frame,
             layers: &layers,
             surfaces: &[],
             label: &label,
             hint,
         };
-        self.view.show(ui, p, m, size, &scene, |v| {
-            wire_view::describe(|k, a| c.tr_args(k, a), v)
-        });
+        self.view.show_with(
+            ui,
+            p,
+            m,
+            size,
+            &scene,
+            |v| wire_view::describe(|k, a| c.tr_args(k, a), v),
+            Some(&mut dots),
+        );
     }
 }
 
-/// `context`'s lines split by their weight for `bones` (the mean of their two ends'), in [`WEIGHT_STEPS`] steps.
-fn paint(context: &MaterialWire, bones: &[String], key: u64) -> Paint {
-    let pick = context.weights.pick(|b| bones.iter().any(|x| x == b));
-    let empty = |name: &str| MaterialWire {
-        name: name.into(),
-        positions: context.positions.clone(),
-        ..Default::default()
-    };
-    let mut plain = empty("plain");
-    let mut steps: Vec<MaterialWire> = (0..WEIGHT_STEPS).map(|_| empty("weight")).collect();
-    for e in &context.edges {
-        let w = (context.weights.of(e[0] as usize, &pick)
-            + context.weights.of(e[1] as usize, &pick))
-            / 2.0;
-        let step = (w * WEIGHT_STEPS as f32).round() as usize;
-        match step {
-            0 => plain.edges.push(*e),
-            s => steps[s.min(WEIGHT_STEPS) - 1].edges.push(*e),
+/// Dots on the bones' heads: place, colour, radius in points.
+struct Dots(Vec<([f32; 3], Color32, f32)>);
+
+impl Overlay for Dots {
+    fn input(&mut self, _: &egui::Ui, _: &egui::Response, _: &View, _: Rect) -> bool {
+        false
+    }
+
+    fn paint(&mut self, painter: &egui::Painter, view: &View, rect: Rect) {
+        let pr = view.projector([rect.width(), rect.height()]);
+        for (p, color, r) in &self.0 {
+            let q = pr.project(*p);
+            painter.circle_filled(pos2(rect.min.x + q.x, rect.min.y + q.y), *r, *color);
         }
     }
-    Paint { key, plain, steps }
+}
+
+/// `armature` with each bone moved by its transform in `pose` (heads and axes).
+fn posed(armature: &Armature, pose: &[Affine]) -> Armature {
+    let mut out = armature.clone();
+    for (b, a) in out.bones.iter_mut().zip(pose) {
+        b.head = a.apply(b.head);
+        if let Some([x, y]) = b.axes {
+            b.axes = Some([a.rotate(x), a.rotate(y)]);
+        }
+    }
+    out
+}
+
+/// `model`'s lines split by their weight for `bones` (the mean of their two ends'), in [`WEIGHT_STEPS`] steps;
+/// every line plain without bones.
+fn paint(model: &MaterialWire, bones: &[String], key: u64) -> Paint {
+    let pick = model.weights.pick(|b| bones.iter().any(|x| x == b));
+    let mut plain = Vec::new();
+    let mut steps: Vec<Vec<[u32; 2]>> = vec![Vec::new(); WEIGHT_STEPS];
+    for e in &model.edges {
+        let w = if bones.is_empty() {
+            0.0
+        } else {
+            (model.weights.of(e[0] as usize, &pick) + model.weights.of(e[1] as usize, &pick)) / 2.0
+        };
+        match (w * WEIGHT_STEPS as f32).round() as usize {
+            0 => plain.push(*e),
+            s => steps[s.min(WEIGHT_STEPS) - 1].push(*e),
+        }
+    }
+    let part = |name: &str, edges: Vec<[u32; 2]>| {
+        let mut index = vec![u32::MAX; model.positions.len()];
+        let mut src = Vec::new();
+        let mut positions = Vec::new();
+        let edges = edges
+            .into_iter()
+            .map(|e| {
+                e.map(|v| {
+                    let slot = &mut index[v as usize];
+                    if *slot == u32::MAX {
+                        *slot = positions.len() as u32;
+                        positions.push(model.positions[v as usize]);
+                        src.push(v);
+                    }
+                    *slot
+                })
+            })
+            .collect();
+        Part {
+            wire: MaterialWire {
+                name: name.into(),
+                positions,
+                edges,
+                ..Default::default()
+            },
+            src,
+        }
+    };
+    Paint {
+        key,
+        plain: part("plain", plain),
+        steps: steps.into_iter().map(|e| part("weight", e)).collect(),
+        posed: false,
+    }
 }
 
 /// `a` turned toward `b` by `t` (0..=1), channel by channel.

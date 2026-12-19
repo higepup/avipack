@@ -96,6 +96,11 @@ impl ConfigView {
     pub fn physbone_preview_simulated(&self) -> Option<Vec<[f32; 3]>> {
         self.physbones.preview_simulated()
     }
+
+    /// The Bones preview model's first point where it is drawn (task 117: it moves while a dance plays).
+    pub fn physbone_preview_first_point(&self) -> Option<[f32; 3]> {
+        self.physbones.preview_first_point()
+    }
 }
 
 /// What the editors read: translations, look, derived data.

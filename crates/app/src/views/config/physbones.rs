@@ -207,6 +207,11 @@ impl State {
         self.preview.simulated()
     }
 
+    #[cfg(test)]
+    pub fn preview_first_point(&self) -> Option<[f32; 3]> {
+        self.preview.first_point()
+    }
+
     /// The lists and the picked chain or collider.
     fn content(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         // Changed elsewhere: the history no longer fits it.

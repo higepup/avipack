@@ -939,23 +939,39 @@ still sets its key to `ignored`.
   Asked for to see which part of the mesh each level of a chain moves. Shown on both platforms; a picked collider
   or nothing picked has no slider
 - **data**: the weights come from the preview file (generation.md, bone weights); a file from before says "Read
-  files again to see the weight paint." beside the slider
+  files again to see the weight paint." beside the slider, in the warning colour (asked for 2026-12-19: data is
+  missing, not a remark)
 
 ### built (task 115): Resonite's chain simulated in the Bones preview
 - **what**: on Resonite (the switch, or a Resonite-only project) the picked chain is simulated as Resonite's
-  `DynamicBoneChain` moves it (`wireframe::swing`): gravity and the local force bend it, the colliders push it out.
-  **Swing** (a checkbox beside the platform switch) sways the whole avatar 8 cm side to side every 1.6 s, so the
-  chain lags and swings by its Inertia, Inertia force, Damping, Elasticity and Stiffness. The model, the other bones
-  and the colliders move with the avatar; the chain's lines are drawn where the simulation has them (with
-  Simulate terminal bones, a virtual tip after each leaf). Off: the avatar stands, and the chain settles
-- **VRChat is not simulated** (decided 2026-12-19 by the user): the VRChat preview stays the rest pose
+  `DynamicBoneChain` moves it (`wireframe::swing`): gravity and the local force bend it, the colliders push it out,
+  and while the avatar dances (task 117) it lags and swings by its Inertia, Inertia force, Damping, Elasticity and
+  Stiffness. The chain's bones are drawn where the simulation has them, and the model's lines weighted to them
+  follow (each bone aimed at its only child, as Resonite turns it). Standing still, the chain settles. (First built
+  with a "Swing" checkbox that slid the avatar sideways; replaced by the dances the same day)
+- **VRChat is not simulated** (decided 2026-12-19 by the user): on VRChat the chain moves rigidly with its parent
 - **how**: written from studying how Resonite's own build steps a chain (the user allowed it; our own code, nothing
-  copied): parents first; the root follows the avatar; Inertia carries the root's movement; the goal is the rest
-  offset held in the root's frame at the parent's new place; spring, damping (never past a stop), Inertia force
-  times the root's velocity, gravity; then the Stiffness distance, the colliders' spheres, the length from the
-  parent, and a speed cap of twice what the bone moved. Fixed steps of 1/60 s (Resonite steps once a frame), at most
-  6 a frame. Resonite's vectors turn into the preview's axes as `(x, y, z) -> (-x, -z, y)`. Not simulated: the
-  avatar turning, grabbing, and the players' own colliders (head, hands, body)
+  copied): parents first; the root follows its bone; Inertia carries the root's movement; the goal is the rest
+  offset turned by the root's rotation at the parent's new place; spring, damping (never past a stop), Inertia force
+  times the root's velocity, gravity; then the Stiffness distance, the colliders' spheres (moving with their bones),
+  the length from the parent, and a speed cap of twice what the bone moved. Fixed steps of 1/60 s (Resonite steps
+  once a frame), at most 6 a frame. Resonite's vectors turn into the preview's axes as `(x, y, z) -> (-x, -z, y)`.
+  Not simulated: grabbing, and the players' own colliders (head, hands, body)
+
+### built (task 117): the Bones preview's dances, whole model, bone dots
+- **dances**: beside the platform switch, a dropdown of slow dances (Sway, Step, Twist, Wave) and `[ ▶ Play ]` /
+  `[ ❚❚ Pause ]` (painted icons); paused mid-dance, "Rest pose" puts the avatar back. A dance turns a few humanoid
+  bones (hips, spine, chest, head, arms, legs; found as the additional models find them, `humanoid_bones`) about
+  their heads and shifts the hips, procedurally (`wireframe::dance`); every bone below follows. The model moves with
+  the bones by its weights (linear blend of the four, as the targets skin it); a point with no weight stays (a
+  bone-parented hat does not follow). Played on both platforms; only Resonite simulates the chain (task 115). The
+  view holds still (framed on the rest pose) while the avatar moves. Replaced the Swing checkbox (asked for
+  2026-12-19: "some slow dance animations that you can play")
+- **whole model**: the model is drawn with every edge the preview file has (the materials joined, the meshes Off
+  left out), not the 20 000-edge faint copy the other previews put behind, slightly stronger than that copy; the
+  weight paint colours it. The preview file keeps up to 250 000 edges a material (generation.md, size)
+- **bone dots**: a dot on every bone's head, where it is now: the picked chain's (or collider's bone) bigger in the
+  accent colour, the others small and grey
 
 ### built (task 077): PhysBones, Del and a right-click menu
 - **Del** deletes the picked chain or collider, as its `Delete` button does (no question, as before; Ctrl+Z brings it

@@ -58,6 +58,10 @@ pub enum Icon {
     Refresh,
     /// A gear: settings.
     Gear,
+    /// A triangle pointing right: play (the Bones preview's dances, task 117).
+    Play,
+    /// Two bars: pause.
+    Pause,
 }
 
 /// Width an icon takes in a row, with the space after it.
@@ -337,6 +341,23 @@ pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Co
                     color,
                     Stroke::NONE,
                 ));
+            }
+        }
+        Icon::Play => {
+            let pts = vec![
+                c + vec2(-3.5, -4.5),
+                c + vec2(4.5, 0.0),
+                c + vec2(-3.5, 4.5),
+            ];
+            painter.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
+        }
+        Icon::Pause => {
+            for dx in [-2.5, 2.5] {
+                painter.rect_filled(
+                    egui::Rect::from_center_size(c + vec2(dx, 0.0), vec2(2.4, 9.0)),
+                    0.0,
+                    color,
+                );
             }
         }
         Icon::Gear => {

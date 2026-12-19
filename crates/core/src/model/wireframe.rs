@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use crate::derived::DerivedData;
 use crate::storage::Inputs;
 
+pub mod dance;
 pub mod decimated;
 pub mod rig;
 pub mod swing;
@@ -39,14 +40,16 @@ pub const MAGIC: &[u8; 4] = b"AVWF";
 /// holes), so a version 3 file is not current and the derive writes it again. Version 5 adds the shape keys
 /// ([`KeyMesh`], task 103) after the materials; a version 4 file is read again for them. Version 6 has the layout of
 /// 5 with every edge of a key mesh (version 5 kept an even spread of 20 000), so a version 5 file is read again.
-/// Version 7 (task 114) gives each material its points' bone weights ([`Weights`]) after its meshes.
-pub const VERSION: u32 = 7;
+/// Version 7 (task 114) gives each material its points' bone weights ([`Weights`]) after its meshes. Version 8 has
+/// the layout of 7 with up to [`MAX_EDGES`] = 250 000 edges a material (7 kept 30 000: the Bones preview shows the
+/// model whole), so a version 7 file is read again.
+pub const VERSION: u32 = 8;
 /// The most edges a material keeps (the derive script thins it to this many, evenly spread).
-pub const MAX_EDGES: usize = 30_000;
+pub const MAX_EDGES: usize = 250_000;
 /// The most triangles of a material's surface (task 051; the derive script simplifies a material over it with
 /// Blender's Decimate, collapse, and keeps an even spread only of what is still over).
 pub const MAX_TRIANGLES: usize = 60_000;
-/// The most edges of the faint whole-model context.
+/// The most edges of the faint whole-model context (the Bones preview draws the materials whole instead).
 pub const CONTEXT_EDGES: usize = 20_000;
 /// The cache subfolder of the wireframes.
 pub const FOLDER: &str = "preview";
