@@ -618,8 +618,8 @@ sendable (doc/storage.md, project file).
   collider ends up in Resonite
 - **shows**: the faint model, every bone as a line from its parent's head to its own (a bone with no child gets a
   5 cm stub along its axis), in grey; the picked chain's bones (root and below, without the left-out ones and what
-  is below them) in the accent colour, with the chain's colliders in the info colour; a picked collider: its bone in
-  the accent colour and the collider. Title "Preview · <root bone or collider>"; framed on what is highlighted (at
+  is below them) in the accent colour, with the chain's colliders (in #00c7ff since task 119, first in the info
+  colour); a picked collider: its bone in the accent colour and the collider. Title "Preview · <root bone or collider>"; framed on what is highlighted (at
   least 24 cm across), a new pick frames it again
 - **`[ VRChat | Resonite ]`** (only when the project is built for both; else the one target): VRChat draws a sphere
   as three circles, a capsule as its outline and the circles at its end caps, a plane as a 15 cm square with its
@@ -1014,6 +1014,44 @@ selection", and better camera controls. One camera for every 3D preview (`wire_v
   angles, zoom 1)
 - a drag, scroll or arrow key during a glide stops it where it is (turning about the focus from there), so nothing
   jumps. The hint texts name the controls
+
+### built (task 119): collider gizmos, colliders in #00c7ff
+Asked for 2026-12-19: "colliders should have editor gizmos, and should be visualized. all collider related
+visualizer colors should be #00c7ff", then "they should be editable in both" (the collider's and the chain's
+views) and "add toggles for the preview: colliders visibility, bone radius visibility".
+- **colour**: everything about colliders in the Bones preview is #00c7ff (`collider_gizmo::COLLIDER_COLOR`): their
+  lines on both platforms (Resonite's spheres too) and their handles. The bones keep the accent colour and grey
+- **visualized**: the shown colliders (the picked collider, or the picked chain's) at full strength; the avatar's
+  other colliders faintly (#00c7ff at 30 %), so you see what else is there (with nothing picked: all of them faint).
+  A collider not on the chain does not touch it; it is drawn only as a reference
+- **handles** (`config::collider_gizmo`, a `wire_view::Overlay` with the bone dots): each editable collider shown
+  has a centre handle (a hollow circle). One is the **active** collider: the picked collider, or in a chain's view
+  the one last touched (else the chain's first). It has a filled centre, a move arrow along each of its bone's own
+  axes as the targets read the offset (X mirrored, `rig::Frame`; an axis seen end-on has none), lettered X, Y, Z
+  (the arrows share the colour), a round radius handle on its outline up and to the right (a sphere or capsule),
+  and for a capsule a ring at its end along the bone's Y for the height. Only the active collider's arrows show so
+  that the handles of colliders on one bone don't pile up; a click or press on another one's centre makes it the
+  active one (the press does not move it). A dragged handle is drawn bigger
+- **a drag**: an arrow changes the offset along that axis, the radius handle the radius (at least 2 mm; a capsule's
+  height grows with it so it stays at least twice the radius), the height ring the height (the end follows the
+  pointer, so the height changes twice the drag; never below twice the radius). The handle takes the pointer before
+  the view turns; the view keeps its frame and focus while dragging (no glide after the collider), and after
+  letting go it glides to the new focus (task 118). The edit goes into the config as a field's would, the
+  collider's numbers on the page follow, and the part's history records after the preview: one undo step a drag
+- **not edited**: on Resonite, a collider with its own spheres (`resoniteSpheres`, task 110) and a plane (left out)
+  get no handles: the handles edit the shape's values (VRChat's), and the spheres are edited in their table. No
+  turning: the config has no collider rotation
+- **names**: each handle is named for screen readers ("Edit <collider>", "Move <collider> along X", "Radius of
+  <collider>", "Height of <collider>"; a hover-only node over the handle, so the view keeps the pointer)
+- **`☑ Colliders`** (on) and **`☐ Bone radius`** (off) in the switch row, kept while the app runs (not saved).
+  Colliders off hides the collider lines, the faint others and the handles. Bone radius (a chain picked) draws the
+  chain's bones with the radius they collide with, in the accent colour at 45 % (the bones', not a collider's):
+  VRChat a capsule along each bone segment (a bone to each child in the chain, the radius of the segment's first
+  bone: VRChat treats a bone as a capsule to its child), a bone with no child a sphere at its head; the radius is
+  the PhysBone's Radius times the Radius curve at the bone's place along the chain (depth / deepest depth).
+  Resonite a sphere a bone (Resonite's bones are spheres): `BaseBoneRadius` times the bone's radius modifier
+  (`resonite::bones::bone_values`), where the simulation has the bone, the virtual tips included with
+  SimulateTerminalBones (`Swing::bone_spheres`). Both follow the dance
 
 ### built (task 077): PhysBones, Del and a right-click menu
 - **Del** deletes the picked chain or collider, as its `Delete` button does (no question, as before; Ctrl+Z brings it

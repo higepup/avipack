@@ -131,6 +131,7 @@ impl State {
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         let wanted = c.model().and_then(|m| m.armature.as_ref()).is_some();
         let cell = std::cell::RefCell::new(config);
+        let mut restored = false;
         wire_view::with_column(
             ui,
             c.metrics.section_gap,
@@ -138,20 +139,29 @@ impl State {
             self,
             |s, ui, under| {
                 let mut config = cell.borrow_mut();
-                s.content(ui, c, &mut config);
+                restored = s.content(ui, c, &mut config);
                 if under {
                     c.gap(ui);
                     let size = under_table_size(ui, c);
-                    s.preview_ui(ui, c, &config, size);
+                    s.preview_ui(ui, c, &mut config, size);
                 }
             },
-            |s, ui, outer| s.preview_ui(ui, c, &cell.borrow(), outer),
+            |s, ui, outer| s.preview_ui(ui, c, &mut cell.borrow_mut(), outer),
         );
+        // after the preview too: a drag on a collider's handle is an edit of this part (one undo step a drag)
+        self.history.record(ui, &cell.borrow(), restored);
     }
 
     /// The preview of the picked chain or collider, in a box of `outer` size; nothing while none is picked.
-    fn preview_ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &AvatarConfig, outer: egui::Vec2) {
+    fn preview_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        c: &Ctx,
+        config: &mut AvatarConfig,
+        outer: egui::Vec2,
+    ) {
         let pb = &config.physbones;
+        let index_of = |n: &String| pb.colliders.iter().position(|k| &k.name == n);
         let subject = match self.picked {
             Picked::Chain(i) if i < pb.chains.len() => {
                 let ch = &pb.chains[i];
@@ -164,7 +174,14 @@ impl State {
                     colliders: ch
                         .colliders
                         .iter()
-                        .filter_map(|n| pb.colliders.iter().find(|k| &k.name == n))
+                        .filter_map(index_of)
+                        .map(|k| &pb.colliders[k])
+                        .collect(),
+                    indices: ch.colliders.iter().filter_map(index_of).collect(),
+                    others: pb
+                        .colliders
+                        .iter()
+                        .filter(|k| !ch.colliders.contains(&k.name))
                         .collect(),
                     chain: Some(ch),
                 }
@@ -176,6 +193,14 @@ impl State {
                     key: format!("collider {i}"),
                     bones: BTreeSet::from([k.bone.clone()]),
                     colliders: vec![k],
+                    indices: vec![i],
+                    others: pb
+                        .colliders
+                        .iter()
+                        .enumerate()
+                        .filter(|(j, _)| *j != i)
+                        .map(|(_, k)| k)
+                        .collect(),
                     chain: None,
                     depths: Vec::new(),
                 }
@@ -185,11 +210,33 @@ impl State {
                 key: "all".into(),
                 bones: BTreeSet::new(),
                 colliders: Vec::new(),
+                indices: Vec::new(),
+                others: pb.colliders.iter().collect(),
                 chain: None,
                 depths: Vec::new(),
             },
         };
-        self.preview.ui(ui, c, &subject, outer);
+        let edit = self.preview.ui(ui, c, &subject, outer);
+        if let Some(e) = edit
+            && let Some(k) = config.physbones.colliders.get_mut(e.index)
+        {
+            k.shape = e.shape;
+            k.offset = e.offset;
+        }
+    }
+
+    /// Where the preview drew the collider handles last (config index, handle, place), for the tests.
+    #[cfg(test)]
+    pub fn preview_collider_handles(
+        &self,
+    ) -> Vec<(usize, super::collider_gizmo::Handle, egui::Pos2)> {
+        self.preview.collider_handles()
+    }
+
+    /// The other colliders' and the bone radius's lines drawn now, for the tests.
+    #[cfg(test)]
+    pub fn preview_extra_edges(&self) -> [usize; 2] {
+        self.preview.extra_edges()
     }
 
     /// The lines the preview draws now (bones, highlighted, colliders), for the tests.
@@ -213,8 +260,9 @@ impl State {
         self.preview.first_point()
     }
 
-    /// The lists and the picked chain or collider.
-    fn content(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+    /// The lists and the picked chain or collider; returns whether this frame undid or redid (the history is
+    /// recorded after the preview, [`Self::ui`]).
+    fn content(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) -> bool {
         // Changed elsewhere: the history no longer fits it.
         self.history.begin(config);
         let bones = c.bone_names();
@@ -402,7 +450,7 @@ impl State {
             restored |= matches!(act, Act::Undo | Act::Redo);
             self.apply(act, config, &chain_order, &collider_order);
         }
-        self.history.record(ui, config, restored);
+        restored
     }
 
     /// Makes one change. `chains` and `colliders` are the lists as shown, for picking a neighbour of a deleted entry.

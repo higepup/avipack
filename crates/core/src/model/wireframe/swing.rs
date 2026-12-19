@@ -316,6 +316,12 @@ impl Swing {
         w
     }
 
+    /// The bones' collision spheres where they are now (`BaseBoneRadius` times each bone's `RadiusModifier`),
+    /// virtual tips included (task 119).
+    pub fn bone_spheres(&self) -> Vec<([f32; 3], f32)> {
+        self.bones.iter().map(|b| (b.pos, b.radius)).collect()
+    }
+
     /// The bones' places now, the root first (virtual tips last), for the tests.
     pub fn positions(&self) -> Vec<[f32; 3]> {
         self.bones.iter().map(|b| b.pos).collect()
@@ -407,6 +413,20 @@ mod tests {
 
     fn close(a: [f32; 3], b: [f32; 3], e: f32) -> bool {
         (0..3).all(|i| (a[i] - b[i]).abs() < e)
+    }
+
+    #[test]
+    fn each_bone_has_its_radius_tips_included() {
+        let ch = chain(|d| {
+            d.base_bone_radius = 0.02;
+            d.simulate_terminal_bones = true;
+        });
+        let s = Swing::new(&armature(), &ch, &[]).unwrap();
+        let spheres = s.bone_spheres();
+        // Tail, Tail2, Tail3 and the tip after Tail3
+        assert_eq!(spheres.len(), 4);
+        assert!(spheres.iter().all(|(_, r)| (*r - 0.02).abs() < 1e-6));
+        assert!(close(spheres[0].0, [0.0, 0.1, 1.0], 1e-6));
     }
 
     #[test]

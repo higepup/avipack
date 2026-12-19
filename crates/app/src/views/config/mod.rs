@@ -10,6 +10,7 @@
 //! config): the Resonite part, slider steps and face tracking for Resonite; UV tile discard and saved parameters for
 //! Unity (visemes and eyelids are used by both). Platform-specific settings sit in their own column per platform.
 
+mod collider_gizmo;
 mod colour;
 mod curve_editor;
 mod custom_spaces;
@@ -25,6 +26,8 @@ mod resonite;
 mod shape_keys;
 mod slot_preview;
 mod sort;
+#[cfg(test)]
+pub(crate) use collider_gizmo::Handle as ColliderHandle;
 #[cfg(test)]
 pub(crate) use slot_preview::Handle;
 pub(super) mod texture_menu;
@@ -86,6 +89,16 @@ impl ConfigView {
     /// The PhysBones preview's lines: bones, highlighted, colliders (task 081).
     pub fn physbone_preview_edges(&self) -> [usize; 3] {
         self.physbones.preview_edges()
+    }
+
+    /// The Bones preview's other colliders' and bone radius's lines (task 119).
+    pub fn physbone_preview_extra_edges(&self) -> [usize; 2] {
+        self.physbones.preview_extra_edges()
+    }
+
+    /// The Bones preview's collider handles as last drawn: config index, handle, place (task 119).
+    pub fn physbone_collider_handles(&self) -> Vec<(usize, collider_gizmo::Handle, egui::Pos2)> {
+        self.physbones.preview_collider_handles()
     }
 
     /// The Bones preview's weight-painted lines per step (task 114).

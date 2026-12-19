@@ -148,6 +148,75 @@ pub fn rig(
     rig
 }
 
+/// The bones' collision radius as VRChat uses it (task 119): a capsule along each bone segment, from a bone of the
+/// chain to each of its children in the chain, with the radius of the segment's first bone; a bone with no child in
+/// the chain a sphere at its head. `radius` gives a bone's radius (none: not in the chain).
+pub fn bone_capsules(armature: &Armature, radius: impl Fn(&str) -> Option<f32>) -> MaterialWire {
+    let mut w = named("bone radius");
+    for bone in &armature.bones {
+        let Some(r) = radius(&bone.name) else {
+            continue;
+        };
+        let mut child = false;
+        for c in &armature.bones {
+            if c.parent.as_deref() == Some(bone.name.as_str()) && radius(&c.name).is_some() {
+                capsule_between(&mut w, bone.head, c.head, r);
+                child = true;
+            }
+        }
+        if !child {
+            sphere_at(&mut w, bone.head, r);
+        }
+    }
+    w
+}
+
+/// The bones' collision spheres as Resonite uses them (task 119): one sphere a bone, centre and radius.
+pub fn bone_spheres(spheres: &[([f32; 3], f32)]) -> MaterialWire {
+    let mut w = named("bone radius");
+    for (c, r) in spheres {
+        sphere_at(&mut w, *c, *r);
+    }
+    w
+}
+
+/// A sphere of radius `r` around the world point `c` (three circles in the world's planes).
+pub fn sphere_at(w: &mut MaterialWire, c: [f32; 3], r: f32) {
+    let f = Frame {
+        origin: c,
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        z: [0.0, 0.0, 1.0],
+    };
+    sphere(w, &f, [0.0; 3], r);
+}
+
+/// A capsule of radius `r` whose end caps are centred on the world points `a` and `b`.
+pub fn capsule_between(w: &mut MaterialWire, a: [f32; 3], b: [f32; 3], r: f32) {
+    let d = [0, 1, 2].map(|i| b[i] - a[i]);
+    let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    if l < 1e-6 {
+        sphere_at(w, a, r);
+        return;
+    }
+    let y = d.map(|v| v / l);
+    let helper = if y[0].abs() < 0.9 {
+        [1.0, 0.0, 0.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
+    let x = cross(helper, y);
+    let xl = (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt();
+    let x = x.map(|v| v / xl);
+    let f = Frame {
+        origin: a,
+        x,
+        y,
+        z: cross(x, y),
+    };
+    capsule(w, &f, [0.0, l / 2.0, 0.0], r, l + 2.0 * r);
+}
+
 fn named(name: &str) -> MaterialWire {
     MaterialWire {
         name: name.into(),
@@ -377,6 +446,25 @@ mod tests {
         // one bone alone: the line leading to it
         let r = rig(&a, |b| b == "Tail", &[], Platform::Unity);
         assert_eq!(r.highlighted.edges.len(), 1);
+    }
+
+    #[test]
+    fn the_bone_radius_is_a_capsule_per_segment() {
+        let a = armature();
+        let w = bone_capsules(&a, |b| (b != "Hips").then_some(0.02));
+        // Tail -> Tail2 a capsule; Tail2 has no child: a sphere
+        let capsule_edges = 4 * (CIRCLE / 2) + 4 + 2 * CIRCLE;
+        assert_eq!(w.edges.len(), capsule_edges + 3 * CIRCLE);
+        let b = w.bounds().unwrap();
+        // from Tail (y 0.1) to Tail2 (y 0.3), grown by the radius
+        assert!(
+            (b.min[1] - 0.08).abs() < 1e-4 && (b.max[1] - 0.32).abs() < 1e-4,
+            "{b:?}"
+        );
+        assert!((b.max[0] - 0.02).abs() < 1e-4, "{b:?}");
+        let s = bone_spheres(&[([0.0; 3], 0.1)]);
+        assert_eq!(s.edges.len(), 3 * CIRCLE);
+        assert!(close(s.bounds().unwrap().max, [0.1; 3]));
     }
 
     #[test]

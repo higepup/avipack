@@ -8,7 +8,7 @@
 pub(crate) mod build;
 mod config;
 #[cfg(test)]
-pub(crate) use config::Handle;
+pub(crate) use config::{ColliderHandle, Handle};
 mod dialogs;
 mod input_section;
 mod job_question;
