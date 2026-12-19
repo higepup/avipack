@@ -901,9 +901,12 @@ still sets its key to `ignored`.
   Resonite → Resonite's Dynamic Bone. No switch per chain
 - a chain: the top box holds what both platforms use: Root bone, Sits under, Type `[ Hair | Tail | Ears | Skirt |
   Breast | Custom ]` with Detect, Bones left out, Colliders, and with Resonite a target "Resonite: One chain per
-  child". Then the default system's box: **PhysBone** (VRChat's fields in groups: Forces, Collision, Stretch &
-  squish, Limits, Grab & pose, Options; Stiffness greyed in Simplified, Max angle and Rotation only with a limit) or
-  **Dynamic Bone** (Resonite's: Forces, Stretch & squish, Collision, Grab & pose, then Gravity full width)
+  child". Then the default system's box, its fields in the component's own order so a value is found the same way
+  in Unity or Resonite (decided 2026-12-19): **PhysBone** as VRChat's inspector, Transforms (several children),
+  Forces, Limits on the left, Collision, Stretch & squish, Grab & pose, Options on the right (Stiffness greyed in
+  Simplified, Max angle and Rotation only with a limit); **Dynamic Bone** as Resonite's `DynamicBoneChain`, Forces
+  (inertia, inertia force, damping, elasticity, stiffness, simulate end bones) and Collision on the left, Gravity,
+  Stretch and Grab on the right
 - with both targets a closed **Dynamic Bone override** box follows, only its title and a checkbox in it (the
   section's `check`, `widgets::Section::check`); ticked it opens with the values worked out from the PhysBone,
   which the chain then uses instead; unticked it closes and the chain is worked out again. The list row says

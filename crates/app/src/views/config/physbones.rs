@@ -984,7 +984,7 @@ fn xyz_row(ui: &mut egui::Ui, c: &Ctx, key: &str, v: &mut [f32; 3], range: f32, 
                 .clamp(-range..=range)
                 .decimals(decimals)
                 .label(axis)
-                .width(64.0)
+                .width(54.0)
                 .show(ui);
         }
     });
@@ -1000,8 +1000,9 @@ fn group(ui: &mut egui::Ui, c: &Ctx, key: &str, body: impl FnOnce(&mut egui::Ui)
     ui.add_space(c.metrics.section_gap / 2.0);
 }
 
-/// VRChat's PhysBone, as the component has it (task 110; curves left out): forces, collision, stretch & squish,
-/// limits, grab & pose and options.
+/// VRChat's PhysBone, as the component has it (task 110; curves left out), in its inspector's order so a value is
+/// easy to find in Unity: Transforms (several children), Forces, Limits on the left; Collision, Stretch & Squish,
+/// Grab & Pose, Options on the right.
 fn settings_ui(ui: &mut egui::Ui, c: &Ctx, s: &mut PhysBoneSettings) {
     ui.push_id("physbone", |ui| settings_columns(ui, c, s));
 }
@@ -1013,6 +1014,20 @@ fn settings_columns(ui: &mut egui::Ui, c: &Ctx, s: &mut PhysBoneSettings) {
         false,
         |ui| {
             let s = &mut *cell.borrow_mut();
+            group(ui, c, "config-pb-group-transforms", |ui| {
+                c.label(ui, "config-pb-multi-child");
+                seg_choice(
+                    ui,
+                    c,
+                    &mut s.multi_child,
+                    &[
+                        (PbMultiChild::Ignore, "config-pb-multi-ignore"),
+                        (PbMultiChild::First, "config-pb-multi-first"),
+                        (PbMultiChild::Average, "config-pb-multi-average"),
+                    ],
+                );
+                ui.end_row();
+            });
             group(ui, c, "config-pb-group-forces", |ui| {
                 c.label(ui, "config-pb-integration");
                 seg_choice(
@@ -1063,43 +1078,6 @@ fn settings_columns(ui: &mut egui::Ui, c: &Ctx, s: &mut PhysBoneSettings) {
                 ui.end_row();
                 slider_row(ui, c, "config-pb-immobile", &mut s.immobile, 0.0..=1.0, 2);
             });
-            group(ui, c, "config-pb-group-collision", |ui| {
-                metres_row(ui, c, "config-pb-radius", &mut s.radius);
-                check_row(ui, c, "config-pb-own-hands", &mut s.allow_self_collision);
-                check_row(
-                    ui,
-                    c,
-                    "config-pb-others-collision",
-                    &mut s.allow_others_collision,
-                );
-            });
-        },
-        |ui| {
-            let s = &mut *cell.borrow_mut();
-            group(ui, c, "config-pb-group-stretch", |ui| {
-                let l = c.label(ui, "config-pb-max-stretch");
-                Slider::new(&mut s.max_stretch, 0.0..=1.0)
-                    .clamp(0.0..=5.0)
-                    .show(ui)
-                    .labelled_by(l.id);
-                ui.end_row();
-                slider_row(
-                    ui,
-                    c,
-                    "config-pb-max-squish",
-                    &mut s.max_squish,
-                    0.0..=1.0,
-                    2,
-                );
-                slider_row(
-                    ui,
-                    c,
-                    "config-pb-stretch-motion",
-                    &mut s.stretch_motion,
-                    0.0..=1.0,
-                    2,
-                );
-            });
             group(ui, c, "config-pb-group-limits", |ui| {
                 c.label(ui, "config-pb-limit");
                 seg_choice(
@@ -1143,6 +1121,43 @@ fn settings_columns(ui: &mut egui::Ui, c: &Ctx, s: &mut PhysBoneSettings) {
                     );
                 }
             });
+        },
+        |ui| {
+            let s = &mut *cell.borrow_mut();
+            group(ui, c, "config-pb-group-collision", |ui| {
+                metres_row(ui, c, "config-pb-radius", &mut s.radius);
+                check_row(ui, c, "config-pb-own-hands", &mut s.allow_self_collision);
+                check_row(
+                    ui,
+                    c,
+                    "config-pb-others-collision",
+                    &mut s.allow_others_collision,
+                );
+            });
+            group(ui, c, "config-pb-group-stretch", |ui| {
+                slider_row(
+                    ui,
+                    c,
+                    "config-pb-stretch-motion",
+                    &mut s.stretch_motion,
+                    0.0..=1.0,
+                    2,
+                );
+                let l = c.label(ui, "config-pb-max-stretch");
+                Slider::new(&mut s.max_stretch, 0.0..=1.0)
+                    .clamp(0.0..=5.0)
+                    .show(ui)
+                    .labelled_by(l.id);
+                ui.end_row();
+                slider_row(
+                    ui,
+                    c,
+                    "config-pb-max-squish",
+                    &mut s.max_squish,
+                    0.0..=1.0,
+                    2,
+                );
+            });
             group(ui, c, "config-pb-group-grab", |ui| {
                 check_row(ui, c, "config-pb-grabbing", &mut s.allow_grabbing);
                 check_row(ui, c, "config-pb-posing", &mut s.allow_posing);
@@ -1157,25 +1172,6 @@ fn settings_columns(ui: &mut egui::Ui, c: &Ctx, s: &mut PhysBoneSettings) {
                 check_row(ui, c, "config-pb-snap-to-hand", &mut s.snap_to_hand);
             });
             group(ui, c, "config-pb-group-options", |ui| {
-                c.label(ui, "config-pb-multi-child");
-                seg_choice(
-                    ui,
-                    c,
-                    &mut s.multi_child,
-                    &[
-                        (PbMultiChild::Ignore, "config-pb-multi-ignore"),
-                        (PbMultiChild::First, "config-pb-multi-first"),
-                        (PbMultiChild::Average, "config-pb-multi-average"),
-                    ],
-                );
-                ui.end_row();
-                check_row(ui, c, "config-pb-is-animated", &mut s.is_animated);
-                check_row(
-                    ui,
-                    c,
-                    "config-pb-reset-when-disabled",
-                    &mut s.reset_when_disabled,
-                );
                 let l = c.label(ui, "config-pb-parameter");
                 ui.horizontal(|ui| {
                     widgets::text_field(
@@ -1189,27 +1185,22 @@ fn settings_columns(ui: &mut egui::Ui, c: &Ctx, s: &mut PhysBoneSettings) {
                     widgets::tip(ui, c.tr("config-pb-parameter-hint"));
                 });
                 ui.end_row();
+                check_row(ui, c, "config-pb-is-animated", &mut s.is_animated);
+                check_row(
+                    ui,
+                    c,
+                    "config-pb-reset-when-disabled",
+                    &mut s.reset_when_disabled,
+                );
             });
         },
     );
 }
 
-/// Resonite's DynamicBoneChain, as the component has it (task 110).
+/// Resonite's DynamicBoneChain, as the component has it (task 110), in its fields' order so a value is easy to find
+/// in Resonite's inspector: Forces and Collision on the left; Gravity, Stretch and Grab on the right.
 fn dynamic_bone_ui(ui: &mut egui::Ui, c: &Ctx, d: &mut DynamicBoneSettings) {
-    ui.push_id("dynamic-bone", |ui| {
-        dynamic_bone_columns(ui, c, d);
-        // the vectors, full width under the columns
-        group(ui, c, "config-pb-group-gravity", |ui| {
-            xyz_row(ui, c, "config-db-gravity", &mut d.gravity, 20.0, 2);
-            check_row(
-                ui,
-                c,
-                "config-db-user-gravity",
-                &mut d.use_user_gravity_direction,
-            );
-            xyz_row(ui, c, "config-db-local-force", &mut d.local_force, 20.0, 2);
-        });
-    });
+    ui.push_id("dynamic-bone", |ui| dynamic_bone_columns(ui, c, d));
 }
 
 fn dynamic_bone_columns(ui: &mut egui::Ui, c: &Ctx, d: &mut DynamicBoneSettings) {
@@ -1220,15 +1211,6 @@ fn dynamic_bone_columns(ui: &mut egui::Ui, c: &Ctx, d: &mut DynamicBoneSettings)
         |ui| {
             let d = &mut *cell.borrow_mut();
             group(ui, c, "config-pb-group-forces", |ui| {
-                slider_row(
-                    ui,
-                    c,
-                    "config-db-elasticity",
-                    &mut d.elasticity,
-                    0.0..=200.0,
-                    1,
-                );
-                slider_row(ui, c, "config-db-damping", &mut d.damping, 0.0..=20.0, 1);
                 slider_row(ui, c, "config-db-inertia", &mut d.inertia, 0.0..=1.0, 2);
                 slider_row(
                     ui,
@@ -1238,6 +1220,15 @@ fn dynamic_bone_columns(ui: &mut egui::Ui, c: &Ctx, d: &mut DynamicBoneSettings)
                     0.0..=10.0,
                     1,
                 );
+                slider_row(ui, c, "config-db-damping", &mut d.damping, 0.0..=20.0, 1);
+                slider_row(
+                    ui,
+                    c,
+                    "config-db-elasticity",
+                    &mut d.elasticity,
+                    0.0..=200.0,
+                    1,
+                );
                 slider_row(ui, c, "config-db-stiffness", &mut d.stiffness, 0.0..=1.0, 2);
                 check_row(
                     ui,
@@ -1245,6 +1236,38 @@ fn dynamic_bone_columns(ui: &mut egui::Ui, c: &Ctx, d: &mut DynamicBoneSettings)
                     "config-db-terminal-bones",
                     &mut d.simulate_terminal_bones,
                 );
+            });
+            group(ui, c, "config-pb-group-collision", |ui| {
+                metres_row(ui, c, "config-db-bone-radius", &mut d.base_bone_radius);
+                check_row(
+                    ui,
+                    c,
+                    "config-db-player-collision",
+                    &mut d.dynamic_player_collision,
+                );
+                check_row(ui, c, "config-db-own-body", &mut d.collide_with_own_body);
+                check_row(ui, c, "config-db-head", &mut d.collide_with_head);
+                check_row(ui, c, "config-db-body", &mut d.collide_with_body);
+                check_row(ui, c, "config-db-left-hand", &mut d.collide_with_left_hand);
+                check_row(
+                    ui,
+                    c,
+                    "config-db-right-hand",
+                    &mut d.collide_with_right_hand,
+                );
+            });
+        },
+        |ui| {
+            let d = &mut *cell.borrow_mut();
+            group(ui, c, "config-pb-group-gravity", |ui| {
+                xyz_row(ui, c, "config-db-gravity", &mut d.gravity, 20.0, 2);
+                check_row(
+                    ui,
+                    c,
+                    "config-db-user-gravity",
+                    &mut d.use_user_gravity_direction,
+                );
+                xyz_row(ui, c, "config-db-local-force", &mut d.local_force, 20.0, 2);
             });
             group(ui, c, "config-pb-group-stretch", |ui| {
                 slider_row(
@@ -1270,28 +1293,6 @@ fn dynamic_bone_columns(ui: &mut egui::Ui, c: &Ctx, d: &mut DynamicBoneSettings)
                     &mut d.stretch_restore_speed,
                     0.0..=20.0,
                     1,
-                );
-            });
-        },
-        |ui| {
-            let d = &mut *cell.borrow_mut();
-            group(ui, c, "config-pb-group-collision", |ui| {
-                metres_row(ui, c, "config-db-bone-radius", &mut d.base_bone_radius);
-                check_row(
-                    ui,
-                    c,
-                    "config-db-player-collision",
-                    &mut d.dynamic_player_collision,
-                );
-                check_row(ui, c, "config-db-own-body", &mut d.collide_with_own_body);
-                check_row(ui, c, "config-db-head", &mut d.collide_with_head);
-                check_row(ui, c, "config-db-body", &mut d.collide_with_body);
-                check_row(ui, c, "config-db-left-hand", &mut d.collide_with_left_hand);
-                check_row(
-                    ui,
-                    c,
-                    "config-db-right-hand",
-                    &mut d.collide_with_right_hand,
                 );
             });
             group(ui, c, "config-pb-group-grab", |ui| {
