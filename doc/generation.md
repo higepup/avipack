@@ -233,6 +233,13 @@ without a telling name can be recognised. The geometry comes from the derive ste
   materials. Decided against shaping the material wires: they are thinned and simplified, so their vertices no
   longer match the mesh's. A version 4 file is read again (`is_current`); until then the preview says the shapes
   are missing
+- **bone weights** (task 114, the Bones preview's weight paint): format version 7 gives each material, after its
+  meshes, its points' bone weights (`wireframe::Weights`): the bone names (vertex groups named after a bone of an
+  armature in the scene; other groups are left out) and per point the four largest weights scaled to add up to 255,
+  as the targets keep four, normalised. Read from the evaluated mesh (modifiers but the armature, as the edges; a
+  mirror's mirrored groups come along), carried through the thinning, the merge (an additional model's bones renamed
+  to the main armature's, `AdditionalModel::bones`) and the faint context. A version 6 file is read again
+  (`is_current`); until then the preview asks for it
 - **not the export's GLB**: decided against reusing it. The GLB only exists during a build (generation removes its
   cache files), is made only for Resonite, and comes after decimation; the preview is needed right after the first
   derive. An extra Blender run just for the preview would cost seconds on every derive; writing it during derive's

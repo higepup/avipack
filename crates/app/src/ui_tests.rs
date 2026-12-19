@@ -3857,6 +3857,65 @@ fn physbone_preview_shows_the_chain_and_colliders_per_platform() {
     );
 }
 
+/// Tasks 114 and 115: a picked chain's preview has a depth slider that colours the model by the weight paint of the
+/// bones at that depth; on Resonite the chain is simulated, and Swing sways the avatar so it moves.
+#[test]
+fn physbone_preview_weight_paint_by_depth_and_resonite_swing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    h.set_size(egui::vec2(1920.0, 1040.0));
+    setup(&mut h, "Bones");
+    h.run_steps(2);
+    let weights = |h: &Harness<'_, AvipackApp>| h.state().views.config.physbone_preview_weights();
+    // the hair chain at depth 0: Hair_Root's paint, full weight on the top of the hair, half lower down
+    assert!(h.query(by().role(Role::Slider).label("Depth")).is_some());
+    let root = weights(&h);
+    assert_eq!(root.len(), 8);
+    assert!(
+        root[7] > 0 && root.iter().sum::<usize>() > root[7],
+        "{root:?}"
+    );
+    snapshot(&mut h, "physbone-preview-weights");
+    // one deeper: Hair_1's
+    h.get(by().role(Role::Slider).label("Depth")).focus();
+    h.key_press(egui::Key::ArrowRight);
+    h.run_steps(2);
+    let one = weights(&h);
+    assert_ne!(one, root);
+    assert!(one[7] > 0, "{one:?}");
+    // VRChat: nothing simulated; Resonite: the chain is, and stays at rest standing without gravity
+    assert!(
+        h.state()
+            .views
+            .config
+            .physbone_preview_simulated()
+            .is_none()
+    );
+    choose(&mut h, "Resonite", 0);
+    let rest = h
+        .state()
+        .views
+        .config
+        .physbone_preview_simulated()
+        .expect("simulated");
+    assert!(rest.len() >= 3, "{rest:?}");
+    // Swing: the avatar sways and the chain moves
+    checkbox_nth(&mut h, "Swing", 0);
+    for _ in 0..30 {
+        h.step();
+    }
+    let moved = h.state().views.config.physbone_preview_simulated().unwrap();
+    assert!(
+        moved
+            .iter()
+            .zip(&rest)
+            .any(|(a, b)| (a[0] - b[0]).abs() > 1e-3),
+        "{moved:?}"
+    );
+    snapshot(&mut h, "physbone-preview-swing");
+}
+
 /// Task 110: the Bones page sets a chain up in the default system's terms (VRChat's PhysBone while VRChat is a
 /// target, else Resonite's Dynamic Bone); with both, a closed "Dynamic Bone override" opens with its checkbox and
 /// starts from the worked-out values. A changed value makes the type Custom; a type picked on a Custom chain asks

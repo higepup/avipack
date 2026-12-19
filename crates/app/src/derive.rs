@@ -585,6 +585,30 @@ pub fn sample_wireframe() -> avipack_core::model::wireframe::Wireframe {
     }
     let mut hair = new("Hair");
     sphere(&mut hair, [0.0, 0.01, 1.63], 0.13, -0.2, 18, 6);
+    // the bone weights (task 114): by height, the hair's lower half (back and below) to Hair_1 and Hair_2
+    let bones = ["Hips", "Spine", "Head", "Hair_Root", "Hair_1", "Hair_2"];
+    let weigh = |wire: &mut MaterialWire, by: &dyn Fn([f32; 3]) -> [(u16, u8); 4]| {
+        wire.weights = avipack_core::model::wireframe::Weights {
+            bones: bones.iter().map(|b| b.to_string()).collect(),
+            points: wire.positions.iter().map(|p| by(*p)).collect(),
+        };
+    };
+    let none = avipack_core::model::wireframe::NO_BONE;
+    let one = |b: u16| [(b, 255), (none, 0), (none, 0), (none, 0)];
+    let two = |a: u16, b: u16, wa: u8| [(a, wa), (b, 255 - wa), (none, 0), (none, 0)];
+    let body = move |p: [f32; 3]| match p[2] {
+        z if z < 1.0 => one(0),
+        z if z < 1.45 => one(1),
+        _ => one(2),
+    };
+    weigh(&mut skin, &body);
+    weigh(&mut cloth, &body);
+    weigh(&mut hair, &move |p: [f32; 3]| match p[2] {
+        z if z > 1.68 => one(3),
+        z if z > 1.62 => two(3, 4, 128),
+        z if z > 1.58 => one(4),
+        _ => two(4, 5, 64),
+    });
     // the shape keys of `Body` (task 103): the jacket's vertices; `Jacket_off` pulls the jacket in, `Smile` moves
     // a few of them up
     let body = avipack_core::model::wireframe::KeyMesh {

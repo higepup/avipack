@@ -24,6 +24,7 @@ use crate::storage::Inputs;
 
 pub mod decimated;
 pub mod rig;
+pub mod swing;
 
 /// The derive script's module that writes the files (`import avipack_wireframe`).
 pub const MODULE: crate::tools::Script<'static> = crate::tools::Script {
@@ -38,7 +39,8 @@ pub const MAGIC: &[u8; 4] = b"AVWF";
 /// holes), so a version 3 file is not current and the derive writes it again. Version 5 adds the shape keys
 /// ([`KeyMesh`], task 103) after the materials; a version 4 file is read again for them. Version 6 has the layout of
 /// 5 with every edge of a key mesh (version 5 kept an even spread of 20 000), so a version 5 file is read again.
-pub const VERSION: u32 = 6;
+/// Version 7 (task 114) gives each material its points' bone weights ([`Weights`]) after its meshes.
+pub const VERSION: u32 = 7;
 /// The most edges a material keeps (the derive script thins it to this many, evenly spread).
 pub const MAX_EDGES: usize = 30_000;
 /// The most triangles of a material's surface (task 051; the derive script simplifies a material over it with
@@ -60,6 +62,96 @@ pub struct MaterialWire {
     pub surface: Surface,
     /// The meshes the edges and triangles come from, in order (task 062); empty from a file before version 3.
     pub parts: Vec<MeshPart>,
+    /// The bone weights of `positions` (task 114); empty from a file before version 7 or a model without bones.
+    pub weights: Weights,
+}
+
+/// No bone in a [`Weights`] slot.
+pub const NO_BONE: u16 = u16::MAX;
+
+/// The bone weights of a wire's points (task 114, the Bones preview's weight paint): per point the four largest, as
+/// the targets keep them, scaled so they add up to 1 (255).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Weights {
+    /// The bones (vertex group names) the slots point at.
+    pub bones: Vec<String>,
+    /// Per point (as many as the wire's positions, or none at all): four (bone index, weight 0..=255), an unused
+    /// slot [`NO_BONE`].
+    pub points: Vec<[(u16, u8); 4]>,
+}
+
+impl Weights {
+    pub fn is_empty(&self) -> bool {
+        self.points.is_empty()
+    }
+
+    /// Point `i`'s slots (none used when there are no weights).
+    pub fn point(&self, i: usize) -> [(u16, u8); 4] {
+        self.points.get(i).copied().unwrap_or([(NO_BONE, 0); 4])
+    }
+
+    /// Point `i`'s weight for the bones `pick` takes, 0..=1.
+    pub fn of(&self, i: usize, pick: &[bool]) -> f32 {
+        self.point(i)
+            .iter()
+            .filter(|(b, _)| pick.get(*b as usize).copied().unwrap_or(false))
+            .map(|(_, w)| *w as f32 / 255.0)
+            .sum::<f32>()
+            .min(1.0)
+    }
+
+    /// Per bone of [`Self::bones`], whether `take` picks it.
+    pub fn pick(&self, take: impl Fn(&str) -> bool) -> Vec<bool> {
+        self.bones.iter().map(|b| take(b)).collect()
+    }
+
+    /// Appends `other`'s points (`other_len` of them) to these (`len` of them now), bone names joined; one side
+    /// without weights gets empty points, so the lists stay as long as the positions.
+    fn append(&mut self, len: usize, other: &Weights, other_len: usize) {
+        if self.is_empty() && other.is_empty() {
+            return;
+        }
+        if self.is_empty() {
+            self.points = vec![[(NO_BONE, 0); 4]; len];
+        }
+        let remap: Vec<u16> = other
+            .bones
+            .iter()
+            .map(|b| match self.bones.iter().position(|x| x == b) {
+                Some(i) => i as u16,
+                None => {
+                    self.bones.push(b.clone());
+                    (self.bones.len() - 1) as u16
+                }
+            })
+            .collect();
+        for i in 0..other_len {
+            let p = other.point(i).map(|(b, w)| match remap.get(b as usize) {
+                Some(&r) if b != NO_BONE => (r, w),
+                _ => (NO_BONE, 0),
+            });
+            self.points.push(p);
+        }
+    }
+
+    /// A copy with no points yet, for picking points into ([`Self::take`]).
+    fn empty_like(&self) -> Weights {
+        Weights {
+            bones: if self.is_empty() {
+                Vec::new()
+            } else {
+                self.bones.clone()
+            },
+            points: Vec::new(),
+        }
+    }
+
+    /// Adds `from`'s point `i` (nothing when `from` has none).
+    fn take(&mut self, from: &Weights, i: usize) {
+        if !from.is_empty() {
+            self.points.push(from.point(i));
+        }
+    }
 }
 
 /// One mesh's stretch of a material's edges and surface triangles: from the previous part's ends to its own.
@@ -265,6 +357,8 @@ impl MaterialWire {
             triangles: p.triangles + triangles,
         }));
         let offset = self.positions.len() as u32;
+        self.weights
+            .append(self.positions.len(), &other.weights, other.positions.len());
         self.positions.extend_from_slice(&other.positions);
         self.edges
             .extend(other.edges.iter().map(|[a, b]| [a + offset, b + offset]));
@@ -284,6 +378,7 @@ impl MaterialWire {
         let n = self.edges.len();
         let mut index = vec![u32::MAX; self.positions.len()];
         let mut positions = Vec::new();
+        let mut weights = self.weights.empty_like();
         let edges = (0..max)
             .map(|i| {
                 self.edges[i * n / max].map(|v| {
@@ -291,6 +386,7 @@ impl MaterialWire {
                     if *slot == u32::MAX {
                         *slot = positions.len() as u32;
                         positions.push(self.positions[v as usize]);
+                        weights.take(&self.weights, v as usize);
                     }
                     *slot
                 })
@@ -302,6 +398,7 @@ impl MaterialWire {
             edges,
             surface: Surface::default(),
             parts: Vec::new(),
+            weights,
         }
     }
 
@@ -310,6 +407,7 @@ impl MaterialWire {
     pub fn of_meshes(&self, keep: impl Fn(&str) -> bool) -> Option<MaterialWire> {
         let mut out = MaterialWire {
             name: self.name.clone(),
+            weights: self.weights.empty_like(),
             ..Default::default()
         };
         let mut index = vec![u32::MAX; self.positions.len()];
@@ -325,6 +423,7 @@ impl MaterialWire {
                         if *slot == u32::MAX {
                             *slot = out.positions.len() as u32;
                             out.positions.push(self.positions[v as usize]);
+                            out.weights.take(&self.weights, v as usize);
                         }
                         *slot
                     });
@@ -419,7 +518,8 @@ pub fn file_path(cache_dir: &Path, hash: &str) -> PathBuf {
 /// UTF-8), vertex and edge counts (u32 each), the positions (3 x f32 each), the edges (2 x u32 each); version 2 then
 /// its surface (task 051): surface vertex and triangle counts (u32 each), per vertex its position and UV (5 x f32),
 /// the triangles (3 x u32 each); version 3 then its meshes (task 062): part count (u32), per part the mesh name
-/// (u32 byte length, UTF-8), where its edges and triangles end (u32 each). Little endian.
+/// (u32 byte length, UTF-8), where its edges and triangles end (u32 each); version 7 then its bone weights
+/// ([`encode_weights`]). After the materials, version 5 has the key meshes. Little endian.
 pub fn encode(w: &Wireframe) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(MAGIC);
@@ -460,6 +560,7 @@ pub fn encode(w: &Wireframe) -> Vec<u8> {
             out.extend_from_slice(&p.edges.to_le_bytes());
             out.extend_from_slice(&p.triangles.to_le_bytes());
         }
+        encode_weights(&mut out, m);
     }
     let name = |out: &mut Vec<u8>, n: &str| {
         out.extend_from_slice(&(n.len() as u32).to_le_bytes());
@@ -489,6 +590,27 @@ pub fn encode(w: &Wireframe) -> Vec<u8> {
         }
     }
     out
+}
+
+/// A material's weights (version 7): bone count (u32), the names (u32 byte length, UTF-8 each), then, when there are
+/// bones, per position four bone indices (u16 each, 65535 unused) and four weights (u8 each, adding up to 255).
+fn encode_weights(out: &mut Vec<u8>, m: &MaterialWire) {
+    let w = &m.weights;
+    if w.points.len() != m.positions.len() || w.bones.is_empty() {
+        out.extend_from_slice(&0u32.to_le_bytes());
+        return;
+    }
+    out.extend_from_slice(&(w.bones.len() as u32).to_le_bytes());
+    for b in &w.bones {
+        out.extend_from_slice(&(b.len() as u32).to_le_bytes());
+        out.extend_from_slice(b.as_bytes());
+    }
+    for p in &w.points {
+        for (b, _) in p {
+            out.extend_from_slice(&b.to_le_bytes());
+        }
+        out.extend(p.iter().map(|(_, w)| *w));
+    }
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -565,12 +687,18 @@ pub fn parse(bytes: &[u8]) -> Result<Wireframe, FormatError> {
         } else {
             Vec::new()
         };
+        let weights = if version >= 7 {
+            parse_weights(&mut r, positions.len())?
+        } else {
+            Weights::default()
+        };
         materials.push(MaterialWire {
             name,
             positions,
             edges: list,
             surface,
             parts,
+            weights,
         });
     }
     let keys = if version >= 5 {
@@ -637,6 +765,38 @@ fn parse_keys(r: &mut Reader<'_>) -> Result<Vec<KeyMesh>, FormatError> {
         });
     }
     Ok(out)
+}
+
+fn parse_weights(r: &mut Reader<'_>, points: usize) -> Result<Weights, FormatError> {
+    let count = r.count(4)?;
+    if count == 0 {
+        return Ok(Weights::default());
+    }
+    let mut bones = Vec::with_capacity(count);
+    for _ in 0..count {
+        bones.push(parse_name(r)?);
+    }
+    if points.saturating_mul(12) > r.0.len() {
+        return Err(FormatError::Truncated);
+    }
+    let mut list = Vec::with_capacity(points);
+    for _ in 0..points {
+        let raw = r.take(12)?;
+        let bone = |k: usize| u16::from_le_bytes([raw[2 * k], raw[2 * k + 1]]);
+        let p: [(u16, u8); 4] = std::array::from_fn(|k| {
+            let b = bone(k);
+            if b != NO_BONE && b as usize >= count {
+                (NO_BONE, 0)
+            } else {
+                (b, raw[8 + k])
+            }
+        });
+        list.push(p);
+    }
+    Ok(Weights {
+        bones,
+        points: list,
+    })
 }
 
 fn parse_parts(r: &mut Reader<'_>) -> Result<Vec<MeshPart>, FormatError> {
@@ -838,6 +998,12 @@ pub fn for_model(
             for p in &mut m.parts {
                 if let Some(name) = add.meshes.get(&p.mesh) {
                     p.mesh.clone_from(name);
+                }
+            }
+            // the main armature's bones (task 114)
+            for b in &mut m.weights.bones {
+                if let Some(name) = add.bones.get(b.as_str()) {
+                    b.clone_from(name);
                 }
             }
         }

@@ -45,7 +45,57 @@ fn cube(name: &str, offset: f32) -> MaterialWire {
         edges,
         surface,
         parts,
+        weights: Weights::default(),
     }
+}
+
+/// `cube`'s points weighted: the bottom four all to `bottom`, the top four half `bottom`, half `top`.
+fn weighted(name: &str, offset: f32, bottom: &str, top: &str) -> MaterialWire {
+    let mut c = cube(name, offset);
+    c.weights = Weights {
+        bones: vec![bottom.into(), top.into()],
+        points: (0..8)
+            .map(|i| {
+                if i & 4 == 0 {
+                    [(0, 255), (NO_BONE, 0), (NO_BONE, 0), (NO_BONE, 0)]
+                } else {
+                    [(0, 128), (1, 127), (NO_BONE, 0), (NO_BONE, 0)]
+                }
+            })
+            .collect(),
+    };
+    c
+}
+
+#[test]
+fn weights_round_trip_append_and_thin() {
+    let w = Wireframe {
+        keys: Vec::new(),
+        materials: vec![weighted("Body", 0.0, "Hips", "Tail"), cube("Hair", 3.0)],
+    };
+    assert_eq!(parse(&encode(&w)).unwrap(), w);
+    // joined: the unweighted cube gets empty points, a second weighted one its bones joined by name
+    let mut a = cube("A", 0.0);
+    a.append(&weighted("A", 2.0, "Tail", "Tail2"));
+    assert_eq!(a.weights.points.len(), a.positions.len());
+    assert_eq!(a.weights.bones, ["Tail", "Tail2"]);
+    assert_eq!(a.weights.of(0, &a.weights.pick(|b| b == "Tail")), 0.0);
+    a.append(&weighted("A", 4.0, "Hips", "Tail"));
+    assert_eq!(a.weights.bones, ["Tail", "Tail2", "Hips"]);
+    let tail = a.weights.pick(|b| b == "Tail");
+    // the third cube's top points: half Hips, half Tail
+    assert!((a.weights.of(16 + 4, &tail) - 127.0 / 255.0).abs() < 1e-6);
+    assert_eq!(a.weights.of(8, &tail), 1.0);
+    // thinned and picked meshes keep each point's weights
+    let t = a.thinned(10);
+    assert_eq!(t.weights.points.len(), t.positions.len());
+    let m = a.of_meshes(|_| true).unwrap();
+    assert_eq!(m.weights.points.len(), m.positions.len());
+    let sum = |w: &MaterialWire| -> f32 {
+        let tail = w.weights.pick(|b| b == "Tail");
+        (0..w.positions.len()).map(|i| w.weights.of(i, &tail)).sum()
+    };
+    assert!((sum(&m) - sum(&a)).abs() < 1e-4);
 }
 
 #[test]
