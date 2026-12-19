@@ -209,10 +209,8 @@ config-meshes-variant-hint = Removed: not in this variant. Unchanged: the mesh a
 config-variant-toggles-hint = How each toggle starts in this variant: as in Base, or always off / on.
 config-variant-toggle-gone = this toggle no longer exists
 config-toggles-none = No toggles yet.
-config-toggle-actions = { $count ->
-    [one] 1 action
-   *[other] { $count } actions
-}
+config-list-resize = Resize the list
+config-list-resize-hint = Drag to make the list wider or narrower. Double-click for the usual width.
 config-actions-hint = What the toggle changes while it is on.
 config-saved-worlds = Saved between worlds
 config-physbones-none = No PhysBone chains or colliders yet.

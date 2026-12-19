@@ -14,7 +14,7 @@ Resolved with the `directories` crate (`ProjectDirs`), so each OS gets its own c
 All names come from the app identity constants (see Naming in distribution.md), never hard-coded. The bundle id is `<org>.avipack`; the org part is still to decide.
 
 ## what goes where
-- **config**: app settings in `settings.json` (Blender / Painter install paths, last used folders, UI state, language).
+- **config**: app settings in `settings.json` (Blender / Painter install paths, last used folders, UI state such as the side list's width `sideListWidth`, language).
 - **data**: one folder per avatar project under `projects/<project id>/` (the id is a random UUID; on macOS config and data are the same folder, hence the `projects` subfolder):
     - `project.json` the project's id, display name and creation time (what the project list shows)
     - `avatar.json` the user's generation config (see config.md)

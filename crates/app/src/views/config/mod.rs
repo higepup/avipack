@@ -55,6 +55,8 @@ pub struct ConfigView {
     physbones: physbones::State,
     textures: textures::State,
     resonite: resonite::State,
+    /// The list's width was dragged and is not saved yet (saved once the button is let go).
+    width_unsaved: bool,
 }
 
 #[cfg(test)]
@@ -110,6 +112,8 @@ pub(super) struct Ctx<'a> {
     pub read_clicked: std::cell::Cell<bool>,
     /// Set by a mesh's toggle icon (task 096): after drawing, the Toggles page opens with this toggle picked.
     pub open_toggle: std::cell::Cell<Option<usize>>,
+    /// The width of a [`split`]'s list (task 100): from the settings, changed by dragging its edge.
+    pub list_width: std::cell::Cell<f32>,
 }
 
 impl Ctx<'_> {
@@ -314,6 +318,9 @@ impl View for ConfigView {
         let tab = state.setup_tab;
         let read;
         let open_toggle;
+        let metrics = theme::metrics(ui.ctx());
+        let list_width = state.settings.side_list_width.unwrap_or(metrics.list_width);
+        let new_width;
         {
             let c = Ctx {
                 i18n: &state.i18n,
@@ -331,6 +338,7 @@ impl View for ConfigView {
                 read: crate::views::ReadFiles::of(state),
                 read_clicked: Default::default(),
                 open_toggle: Default::default(),
+                list_width: std::cell::Cell::new(list_width),
             };
             let busy = state.job.is_some();
             ui.add_enabled_ui(!busy, |ui| match tab {
@@ -343,6 +351,7 @@ impl View for ConfigView {
             });
             read = c.read_clicked.get();
             open_toggle = c.open_toggle.get();
+            new_width = c.list_width.get();
         }
         // The Base's "Made for" is the project's targets: switched through the state (it saves and marks inputs).
         let wanted = config.targets;
@@ -357,6 +366,14 @@ impl View for ConfigView {
             if wanted.has(platform) != original.targets.has(platform) {
                 state.set_target(platform, wanted.has(platform));
             }
+        }
+        if new_width != list_width {
+            state.settings.side_list_width = (new_width != metrics.list_width).then_some(new_width);
+            self.width_unsaved = true;
+        }
+        if self.width_unsaved && !ui.input(|i| i.pointer.any_down()) {
+            self.width_unsaved = false;
+            state.save_settings();
         }
         if let Some(i) = open_toggle {
             state.setup_tab = SetupTab::Toggles;
@@ -428,6 +445,7 @@ pub(super) fn input_texture_menu(
         read: Default::default(),
         read_clicked: Default::default(),
         open_toggle: Default::default(),
+        list_width: Default::default(),
     };
     if !texture_menu::active(ui, target) {
         texture_menu::decorate(ui, &c, target);
@@ -685,22 +703,68 @@ pub(super) enum Side {
     Detail,
 }
 
+/// Narrowest and widest a [`split`]'s list can be dragged to (the widest also at most 70% of the page).
+const LIST_MIN: f32 = 180.0;
+const LIST_MAX: f32 = 720.0;
+
 /// A list on the left and the detail of its current entry on the right (variants, toggles, PhysBones). `draw` is
-/// called once per side.
+/// called once per side. Between them a handle: dragged (or Left / Right while it has the focus) it changes the list's
+/// width ([`Ctx::list_width`], saved in the settings, task 100); a double-click puts the theme's width back.
 pub(super) fn split(ui: &mut egui::Ui, c: &Ctx, mut draw: impl FnMut(&mut egui::Ui, Side)) {
-    let width = c.metrics.list_width;
+    let max = LIST_MAX.min(ui.available_width() * 0.7).max(LIST_MIN);
+    let width = c.list_width.get().clamp(LIST_MIN, max);
     ui.horizontal_top(|ui| {
-        ui.allocate_ui_with_layout(
-            egui::vec2(width, 0.0),
-            egui::Layout::top_down(egui::Align::Min),
-            |ui| {
-                ui.set_width(width);
-                widgets::Section::untitled().show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    draw(ui, Side::List);
-                });
-            },
+        let list = ui
+            .allocate_ui_with_layout(
+                egui::vec2(width, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_width(width);
+                    widgets::Section::untitled().show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        draw(ui, Side::List);
+                    });
+                },
+            )
+            .response;
+        // the handle: as tall as the list, between it and the detail
+        let (rect, r) = ui.allocate_exact_size(
+            egui::vec2(8.0, list.rect.height()),
+            egui::Sense::click_and_drag(),
         );
+        let label = c.tr("config-list-resize");
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Splitter, true, &label));
+        let r = r
+            .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+            .on_hover_text(c.tr("config-list-resize-hint"));
+        let mut w = width;
+        if r.dragged() {
+            w += r.drag_delta().x;
+        }
+        if r.has_focus() {
+            ui.input(|i| {
+                if i.key_pressed(egui::Key::ArrowLeft) {
+                    w -= 16.0;
+                }
+                if i.key_pressed(egui::Key::ArrowRight) {
+                    w += 16.0;
+                }
+            });
+        }
+        if r.double_clicked() {
+            w = c.metrics.list_width;
+        }
+        w = w.clamp(LIST_MIN, max);
+        if w != width {
+            c.list_width.set(w);
+        }
+        if r.hovered() || r.dragged() || r.has_focus() {
+            let x = rect.center().x;
+            ui.painter().line_segment(
+                [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
+                egui::Stroke::new(2.0, c.palette.accent),
+            );
+        }
         ui.vertical(|ui| draw(ui, Side::Detail));
     });
 }

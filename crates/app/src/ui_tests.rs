@@ -5240,8 +5240,8 @@ fn a_mesh_toggle_icon_opens_its_toggle() {
     assert!(!row_picked(&h, "Outfit"));
 }
 
-/// Task 097: a toggle's row in the toggles tree shows what it changes (meshes, shape keys, materials) as icons at
-/// its right end, each kind once, also reported in its description.
+/// Tasks 097, 099: a toggle's row in the toggles tree shows what it changes in grey after its name: per action the
+/// mesh, shape key or material, each with its type's icon (no action count); also in its description.
 #[test]
 fn toggle_rows_show_what_they_change() {
     let dir = tempfile::tempdir().unwrap();
@@ -5294,13 +5294,10 @@ fn toggle_rows_show_what_they_change() {
             .description()
             .unwrap_or_default()
     };
-    assert_eq!(
-        description(&h, "Two meshes"),
-        "2 actions · Shows or hides meshes"
-    );
+    assert_eq!(description(&h, "Two meshes"), "Hair (mesh), Body (mesh)");
     assert_eq!(
         description(&h, "Mixed"),
-        "3 actions · Shows or hides meshes, Moves shape keys, Swaps materials"
+        "Skin (material), Smile (shape key), Hair (mesh)"
     );
     snapshot(&mut h, "toggle-kinds");
 }

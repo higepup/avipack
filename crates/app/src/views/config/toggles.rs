@@ -27,7 +27,7 @@ use super::{
     Ctx, Side, choice_dropdown, error_line, left_out, made_for, move_buttons, name_dropdown,
     seg_choice, split, unique_name,
 };
-use crate::widgets::{self, DropMark, Dropdown, Icon, MenuEntry, Section, TreeRowState};
+use crate::widgets::{self, Detail, DropMark, Dropdown, Icon, MenuEntry, Section, TreeRowState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ActionKind {
@@ -58,26 +58,43 @@ fn action_mesh(a: &ToggleAction) -> String {
     }
 }
 
-/// What a toggle changes, as icons with their names (task 097): meshes shown or hidden, shape keys moved,
-/// materials swapped; each kind once, in that order. A cycler's from its options' actions.
-pub(super) fn kind_icons(c: &Ctx, t: &Toggle) -> Vec<(Icon, String)> {
-    let mut kinds: Vec<ActionKind> = t.actions.iter().map(action_kind).collect();
-    for o in &t.options {
-        kinds.extend(o.actions.iter().map(|a| match a {
-            CyclerAction::Mesh { .. } => ActionKind::Mesh,
-            CyclerAction::ShapeKey { .. } => ActionKind::ShapeKey,
-            CyclerAction::Material { .. } => ActionKind::Material,
-        }));
+/// What a toggle changes, as the tree row's details (task 099): per action the mesh it shows or hides, the shape key
+/// it moves or the material it puts in a slot, each with its type's icon; the same one once. A cycler's from its
+/// options' actions. Actions not set up yet (no mesh, key or material) have none.
+pub(super) fn details(c: &Ctx, t: &Toggle) -> Vec<Detail> {
+    let mut out: Vec<Detail> = Vec::new();
+    let mut add = |name: &str, kind: ActionKind| {
+        if name.is_empty() {
+            return;
+        }
+        let (icon, key) = match kind {
+            ActionKind::Mesh => (Icon::Mesh, "config-detail-mesh"),
+            ActionKind::ShapeKey => (Icon::ShapeKey, "config-detail-shape-key"),
+            ActionKind::Material => (Icon::Material, "config-detail-material"),
+        };
+        if !out.iter().any(|d| d.name == name && d.icon == icon) {
+            out.push(Detail {
+                name: name.to_owned(),
+                icon,
+                kind: c.tr(key),
+            });
+        }
+    };
+    for a in &t.actions {
+        match a {
+            ToggleAction::Mesh { mesh, .. } => add(mesh, ActionKind::Mesh),
+            ToggleAction::ShapeKey { key, .. } => add(key, ActionKind::ShapeKey),
+            ToggleAction::Material { material, .. } => add(material, ActionKind::Material),
+        }
     }
-    ACTION_KINDS
-        .iter()
-        .filter(|(k, _)| kinds.contains(k))
-        .map(|(k, _)| match k {
-            ActionKind::Mesh => (Icon::Mesh, c.tr("config-toggle-kind-mesh")),
-            ActionKind::ShapeKey => (Icon::ShapeKey, c.tr("config-toggle-kind-shape-key")),
-            ActionKind::Material => (Icon::Material, c.tr("config-toggle-kind-material")),
-        })
-        .collect()
+    for a in t.options.iter().flat_map(|o| &o.actions) {
+        match a {
+            CyclerAction::Mesh { mesh, .. } => add(mesh, ActionKind::Mesh),
+            CyclerAction::ShapeKey { key, .. } => add(key, ActionKind::ShapeKey),
+            CyclerAction::Material { material, .. } => add(material, ActionKind::Material),
+        }
+    }
+    out
 }
 
 /// A new action of `kind`, keeping the mesh of the one it replaces.
@@ -144,11 +161,23 @@ pub struct State {
     colour_format: Format,
     /// The picked row is scrolled into view when next drawn (opened from a mesh's toggle icon, task 096).
     reveal: bool,
+    /// Entries picked together (task 101): Ctrl+click adds or takes away one, Shift+click picks the rows from the
+    /// picked one to it. Holds the picked entry too; empty while one row is picked. Dragging one of them moves all.
+    selected: Vec<Item>,
+    /// The entries in the order the tree last showed them (for Shift+click).
+    shown_order: Vec<Item>,
 }
 
 /// A change to the tree, made after drawing.
 enum Act {
+    /// Pick a row; the entries picked together stay so when it is one of them (a right-click), else they go.
     Pick(Pick),
+    /// A plain click: only this row is picked.
+    PickOnly(Pick),
+    /// Ctrl+click: an entry added to or taken from the ones picked together.
+    SelectToggle(Item),
+    /// Shift+click: the entries from the picked one to this one.
+    SelectRange(Item),
     Open(String, bool),
     AddToggle,
     /// A new cycler (task 078): a toggle with an empty "Off" option and two more.
@@ -234,6 +263,10 @@ impl State {
         if !valid {
             self.picked = Pick::Top;
         }
+        self.selected.retain(|i| all_items.contains(i));
+        if self.selected.len() <= 1 {
+            self.selected.clear();
+        }
         let level = match &self.picked {
             Pick::Top => String::new(),
             Pick::Level(p) => p.clone(),
@@ -284,9 +317,25 @@ impl State {
                     dragged: self.drag.as_ref(),
                     can_paste: self.clip.is_some(),
                     reveal: std::mem::take(&mut self.reveal),
+                    selected: &self.selected,
                     rows: Default::default(),
                 };
                 ctx.tree(ui, &top_name, &mut acts);
+                self.shown_order = ctx
+                    .rows
+                    .borrow()
+                    .iter()
+                    .filter_map(|(_, p)| match p {
+                        Pick::Item(i) => Some(*i),
+                        _ => None,
+                    })
+                    .collect();
+                if self.selected.len() > 1 {
+                    c.muted(
+                        ui,
+                        c.tr_count("config-toggles-selected", self.selected.len()),
+                    );
+                }
                 c.hidden_note(ui, hidden.len());
                 if let Some(drag) = &self.drag {
                     ctx.drop_ui(ui, &sections, drag, &mut self.drop_hint, &mut acts);
@@ -396,12 +445,37 @@ impl State {
         }
         self.confirm_ui(ui, c, config, &all_items, &mut acts);
         let mut restored = false;
+        let counts = (config.toggles.len(), config.shape_keys.len());
         for act in acts {
             restored |= matches!(act, Act::Undo | Act::Redo);
             self.apply(act, ui.ctx(), c, config, &sections, &level);
         }
+        // entries added or deleted: the indices the selection holds may point elsewhere now
+        if restored || counts != (config.toggles.len(), config.shape_keys.len()) {
+            self.selected.clear();
+        }
         self.typing = ui.ctx().egui_wants_keyboard_input();
         self.history.record(ui, config, restored);
+    }
+
+    /// The entries a drag of `item` moves: those picked together when it is one of them (in the tree's order), else
+    /// it alone.
+    fn group(&self, item: Item) -> Vec<Item> {
+        if !self.selected.contains(&item) {
+            return vec![item];
+        }
+        let mut group: Vec<Item> = self
+            .shown_order
+            .iter()
+            .copied()
+            .filter(|i| self.selected.contains(i))
+            .collect();
+        for i in &self.selected {
+            if !group.contains(i) {
+                group.push(*i);
+            }
+        }
+        group
     }
 
     /// Where a paste goes: into the picked submenu or the top menu, or right after the picked entry.
@@ -571,7 +645,57 @@ impl State {
         level: &str,
     ) {
         match act {
-            Act::Pick(p) => self.picked = p,
+            Act::Pick(p) => {
+                if !matches!(&p, Pick::Item(i) if self.selected.contains(i)) {
+                    self.selected.clear();
+                }
+                self.picked = p;
+            }
+            Act::PickOnly(p) => {
+                self.selected.clear();
+                self.picked = p;
+            }
+            Act::SelectToggle(item) => {
+                if self.selected.is_empty()
+                    && let Pick::Item(now) = self.picked
+                {
+                    self.selected.push(now);
+                }
+                if let Some(at) = self.selected.iter().position(|i| *i == item) {
+                    self.selected.remove(at);
+                    // the picked one goes to another of them, or the selection ends
+                    if self.picked == Pick::Item(item)
+                        && let Some(other) = self.selected.last()
+                    {
+                        self.picked = Pick::Item(*other);
+                    }
+                    if self.selected.len() <= 1 {
+                        self.selected.clear();
+                    }
+                } else {
+                    self.selected.push(item);
+                    self.picked = Pick::Item(item);
+                }
+            }
+            Act::SelectRange(item) => {
+                let order = &self.shown_order;
+                let to = order.iter().position(|i| *i == item);
+                let from = match self.picked {
+                    Pick::Item(now) => order.iter().position(|i| *i == now),
+                    _ => None,
+                };
+                match (from, to) {
+                    (Some(a), Some(b)) => {
+                        let (lo, hi) = (a.min(b), a.max(b));
+                        self.selected = order[lo..=hi].to_vec();
+                        if self.selected.len() <= 1 {
+                            self.selected.clear();
+                        }
+                    }
+                    _ => self.selected.clear(),
+                }
+                self.picked = Pick::Item(item);
+            }
             Act::Delete => match &self.picked {
                 Pick::Top => {}
                 Pick::Level(path) => {
@@ -626,7 +750,15 @@ impl State {
                 };
                 match dragged {
                     Pick::Item(item) => {
-                        if menu_tree::drop_item(config, sections, item, &drop) {
+                        // the entries picked together go with it, in the tree's order, each after the one before
+                        let group = self.group(item);
+                        let mut drop = drop;
+                        let mut moved = false;
+                        for &i in &group {
+                            moved |= menu_tree::drop_item(config, sections, i, &drop);
+                            drop = Drop::After(Target::Item(i));
+                        }
+                        if moved {
                             let at = menu_tree::item_path(config, sections, item);
                             self.open_to(&at);
                             self.picked = Pick::Item(item);
@@ -834,6 +966,8 @@ struct TreeCtx<'a, 'c> {
     rows: std::cell::RefCell<Vec<(egui::Rect, Pick)>>,
     /// Scroll the picked row into view ([`State::reveal`]).
     reveal: bool,
+    /// The entries picked together ([`State::selected`]).
+    selected: &'a [Item],
 }
 
 impl TreeCtx<'_, '_> {
@@ -913,27 +1047,32 @@ impl TreeCtx<'_, '_> {
     fn entries(&self, ui: &mut egui::Ui, path: &str, acts: &mut Vec<Act>) {
         let c = self.c;
         for &item in self.on_level.get(path).into_iter().flatten() {
-            let (salt, icon, text, note, kinds) = match item {
+            let (salt, icon, text, details) = match item {
                 Item::Toggle(i) => {
                     let t = &self.config.toggles[i];
-                    let kinds = kind_icons(c, t);
-                    if t.is_cycler() {
-                        let note = c.tr_count("config-cycler-options", t.options.len());
-                        (("toggle", i), Icon::Cycler, t.label.clone(), note, kinds)
+                    let icon = if t.is_cycler() {
+                        Icon::Cycler
                     } else {
-                        let note = c.tr_count("config-toggle-actions", t.actions.len());
-                        (("toggle", i), Icon::Toggle, t.label.clone(), note, kinds)
-                    }
+                        Icon::Toggle
+                    };
+                    (("toggle", i), icon, t.label.clone(), details(c, t))
                 }
                 Item::Key(i) => {
                     let k = &self.config.shape_keys[i];
                     let ShapeKeyPurpose::Slider(s) = &k.purpose else {
                         continue;
                     };
-                    let (icon, label, what) =
-                        (Icon::Slider, label_or(&s.label, &k.key), "purpose-slider");
-                    let kinds = vec![(Icon::ShapeKey, c.tr("config-toggle-kind-shape-key"))];
-                    (("key", i), icon, label, c.tr(what).to_lowercase(), kinds)
+                    let details = vec![Detail {
+                        name: k.key.clone(),
+                        icon: Icon::ShapeKey,
+                        kind: c.tr("config-detail-shape-key"),
+                    }];
+                    (
+                        ("key", i),
+                        Icon::Slider,
+                        label_or(&s.label, &k.key),
+                        details,
+                    )
                 }
             };
             ui.horizontal(|ui| {
@@ -947,8 +1086,8 @@ impl TreeCtx<'_, '_> {
                             icon,
                             &text,
                             None,
-                            &note,
-                            &kinds,
+                            "",
+                            &details,
                             self.row_state(&pick),
                         )
                     })
@@ -959,9 +1098,16 @@ impl TreeCtx<'_, '_> {
     }
 
     fn row_state(&self, pick: &Pick) -> TreeRowState {
+        let in_group = |p: &Pick| match (p, pick) {
+            (Pick::Item(a), Pick::Item(b)) => {
+                a == b || (self.selected.contains(a) && self.selected.contains(b))
+            }
+            _ => p == pick,
+        };
         TreeRowState {
             current: self.picked == pick,
-            dragged: self.dragged == Some(pick),
+            dragged: self.dragged.is_some_and(in_group),
+            selected: matches!(pick, Pick::Item(i) if self.selected.contains(i)),
         }
     }
 
@@ -978,8 +1124,13 @@ impl TreeCtx<'_, '_> {
         let by_key = list_edit::row_menu(ui, r, self.picked == &pick, |menu| {
             chosen = self.row_menu(menu, &pick);
         });
-        if r.clicked() || r.secondary_clicked() || by_key {
-            acts.push(Act::Pick(pick));
+        let mods = ui.input(|i| i.modifiers);
+        match (&pick, r.clicked()) {
+            (Pick::Item(item), true) if mods.command => acts.push(Act::SelectToggle(*item)),
+            (Pick::Item(item), true) if mods.shift => acts.push(Act::SelectRange(*item)),
+            (_, true) => acts.push(Act::PickOnly(pick)),
+            _ if r.secondary_clicked() || by_key => acts.push(Act::Pick(pick)),
+            _ => {}
         }
         acts.extend(chosen);
     }
@@ -1069,7 +1220,14 @@ impl TreeCtx<'_, '_> {
             Pick::Level(p) => Some(menu_tree::name(p).to_owned()),
             Pick::Top => None,
         };
-        widgets::paint_drop(ui, found.as_ref().map(|f| f.1), &text.unwrap_or_default());
+        let mut text = text.unwrap_or_default();
+        if let Pick::Item(d) = dragged
+            && self.selected.contains(d)
+            && self.selected.len() > 1
+        {
+            text = format!("{text} +{}", self.selected.len() - 1);
+        }
+        widgets::paint_drop(ui, found.as_ref().map(|f| f.1), &text);
         if !ui.input(|i| i.pointer.any_down()) {
             acts.push(Act::Drop(dragged.clone(), hint.take()));
         }
@@ -1104,7 +1262,13 @@ impl TreeCtx<'_, '_> {
         };
         let ok = match dragged {
             Pick::Level(path) => menu_tree::can_drop_level(self.config, sections, path, &drop),
-            Pick::Item(_) => row != dragged,
+            Pick::Item(d) => match row {
+                // not onto a row that moves with it
+                Pick::Item(r) => {
+                    r != d && !(self.selected.contains(r) && self.selected.contains(d))
+                }
+                _ => true,
+            },
             Pick::Top => false,
         };
         ok.then_some((drop, mark))
