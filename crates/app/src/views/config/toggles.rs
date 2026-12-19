@@ -214,6 +214,8 @@ enum Act {
     Duplicate,
     Undo,
     Redo,
+    /// A toggle's Starts switch in the tree: it starts on (true) or off.
+    SetStarts(usize, bool),
     /// A row started being dragged.
     Drag(Pick),
     /// The dragged row was let go here (nowhere it can go: nothing changes).
@@ -340,7 +342,7 @@ impl State {
                     selected: &self.selected,
                     detail_col: widgets::tree_detail_column(
                         ui.max_rect().left(),
-                        ui.max_rect().width(),
+                        ui.max_rect().width() - starts_width(ui, c),
                         detail_column(ui, config, &sections, &on_level),
                     ),
                     rows: Default::default(),
@@ -676,6 +678,7 @@ impl State {
         level: &str,
     ) {
         match act {
+            Act::SetStarts(i, on) => config.toggles[i].default_on = on,
             Act::Pick(p) => {
                 if !matches!(&p, Pick::Item(i) if self.selected.contains(i)) {
                     self.selected.clear();
@@ -1113,20 +1116,48 @@ impl TreeCtx<'_, '_> {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 ui.add_space(Self::INDENT * menu_tree::depth(path) as f32 + 14.0);
                 let pick = Pick::Item(item);
+                // the Starts switch on the right (not for a cycler or slider): every one at the same x, so a drag
+                // paints them (doc/ui.md, toggles tree)
+                let starts = match item {
+                    Item::Toggle(i) if !self.config.toggles[i].is_cycler() => Some(i),
+                    _ => None,
+                };
+                let room = ui.max_rect().right() - starts_width(ui, c) - ui.cursor().left();
                 let r = ui
                     .push_id(salt, |ui| {
-                        widgets::tree_row(
-                            ui,
-                            icon,
-                            &text,
-                            None,
-                            "",
-                            &details,
-                            self.detail_col,
-                            self.row_state(&pick),
-                        )
+                        ui.scope(|ui| {
+                            ui.set_max_width(room);
+                            widgets::tree_row(
+                                ui,
+                                icon,
+                                &text,
+                                None,
+                                "",
+                                &details,
+                                self.detail_col,
+                                self.row_state(&pick),
+                            )
+                        })
+                        .inner
                     })
                     .inner;
+                if let Some(i) = starts {
+                    ui.add_space(STARTS_GAP);
+                    let mut on = self.config.toggles[i].default_on;
+                    let changed = ui
+                        .push_id(("starts", i), |ui| {
+                            seg_choice(
+                                ui,
+                                c,
+                                &mut on,
+                                &[(false, "config-off"), (true, "config-on")],
+                            )
+                        })
+                        .inner;
+                    if changed {
+                        acts.push(Act::SetStarts(i, on));
+                    }
+                }
                 self.row_events(ui, &r, pick, acts);
             });
         }
@@ -1312,6 +1343,15 @@ impl TreeCtx<'_, '_> {
 
 /// How far right of the tree's left edge the entries' details start (task 102): after the longest entry name with
 /// its indent, so the details of every row, in every submenu, start in one column.
+/// Space between a tree row and its Starts switch.
+const STARTS_GAP: f32 = 8.0;
+
+/// The width the tree keeps on the right for the toggles' Starts switches `[ Off | On ]`, with the gap before them.
+fn starts_width(ui: &egui::Ui, c: &Ctx) -> f32 {
+    let (off, on) = (c.tr("config-off"), c.tr("config-on"));
+    widgets::seg_width(ui, &[&off, &on]) + STARTS_GAP + 2.0
+}
+
 fn detail_column(
     ui: &egui::Ui,
     config: &AvatarConfig,

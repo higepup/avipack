@@ -100,8 +100,11 @@ impl Preview {
         let Some(model) = c.wireframe.clone() else {
             return;
         };
+        // the rest of the side panel: its full width and the visible height under the settings, at least the
+        // usual inline size
         let size = wire_view::inline_size(ui, &c.metrics);
-        let outer = vec2(width.min(size.x * 2.0), size.y);
+        let visible = ui.clip_rect().bottom() - ui.cursor().top() - c.metrics.item_spacing.y;
+        let outer = vec2(width.max(size.x), visible.max(size.y));
         let title = c.tr_args("toggle-preview", &[("toggle", t.label.clone())]);
         wire_view::boxed(
             ui,

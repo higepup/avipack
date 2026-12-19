@@ -953,7 +953,8 @@ still sets its key to `ignored`.
 
 ### built (task 103): the toggle preview
 - under a picked toggle's settings on the Toggles page (a cycler's too), a preview box "Preview · <toggle>" with
-  the model faint behind (`views/config/toggle_preview.rs`):
+  the model faint behind (`views/config/toggle_preview.rs`). The box takes the rest of the side panel: its full
+  width and the visible height under the settings (at least the usual inline preview size, decided 2026-12-19):
     - a toggle that only shows or hides meshes (or a cycler): one view, every mesh it shows or hides in the accent
       colour
     - a toggle that moves shape keys: two views side by side, **Off** and **On**: each key's mesh (light grey) with
@@ -979,6 +980,13 @@ still sets its key to `ignored`.
 - what doesn't fit after the column is left out with `+n` after the last one shown, the last one cut with `…`; the
   whole name and list on hover. Screen readers get them as the row's description: `Hair (mesh), Body.Smile (shape
   key)` (`toggles::details`, `widgets::Detail`)
+
+### built (task 106): each toggle's Starts in the tree
+- every toggle row of the toggles tree ends in its Starts switch `[ Off | On ]` (the same value as Starts in its
+  settings), right-aligned so every switch is at the same x; a cycler (its start is an option) and a slider have none.
+  The tree keeps that width on the right (`toggles::starts_width`); the name and details fit in the rest
+- a click sets one toggle; pressing a part and dragging up or down paints it over every row passed (the joined
+  choices' drag to paint, task 059), one undo step and one save for the whole drag
 
 ### built (task 100): the side list is resizable
 - the list on the left of Meshes & variants, Toggles and PhysBones (`config::split`) has a handle on its right edge:
