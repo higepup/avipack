@@ -92,6 +92,14 @@ Choices made where the docs left things open (change freely, the schema follows 
 - **per-bone Resonite settings** (task 113): `dynamicBone.bones` (bone name -> `radiusModifier`, `collide`; left
   out while empty) sets single bones of the Resonite chain; a bone not listed gets its radius modifier from the
   PhysBone's Radius curve (1 without one) and collides (doc/mapping.md, physbones)
+- **curves** (`settings.curves`, task 113; tangents task 116): a field's `PbCurve` has `keys` (in time order, at least
+  one) and `off`. A `CurveKey` is `time`, `value` and its tangents: `left` / `right` (`linear` the default,
+  `clampedAuto`, `auto`, `free`, `constant`), `inSlope` / `outSlope` (used by a `free` side) and `broken`; each left
+  out while default, so curves from before task 116 read and write as they did (straight lines). Not broken, a
+  smooth mode (`clampedAuto`, `auto`, `free`) is used on both sides with one slope (`inSlope`). Between two keys the
+  curve is a cubic (Hermite) from the left key's out-slope and the right key's in-slope, a straight line when both
+  are `linear`, a step when either is `constant`; beyond the ends the end values. Resonite takes the curve's value
+  where it needs one (`PbCurve::eval`, doc/mapping.md); Unity gets the keys with their slopes (doc/unity_formats.md)
 - **kind and presets** (task 110): `kind` `custom` (read from `other` in older files) once a value differs from the
   type's preset: a changed value makes the kind Custom. Picking a type on a Custom chain asks which platform's
   values the preset replaces (PhysBone, Dynamic Bone, both; only the targets offered); on a chain of a type it

@@ -62,6 +62,8 @@ pub enum Icon {
     Play,
     /// Two bars: pause.
     Pause,
+    /// Nothing: a menu row without a mark (an unticked check row, task 116).
+    Blank,
 }
 
 /// Width an icon takes in a row, with the space after it.
@@ -369,6 +371,7 @@ pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Co
                 painter.line_segment([c + d * 3.6, c + d * 6.0], Stroke::new(1.8, color));
             }
         }
+        Icon::Blank => {}
     }
 }
 

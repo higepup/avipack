@@ -1181,7 +1181,8 @@ fn the_resonite_per_child_flag_changes_nothing() {
     );
 }
 
-/// A used curve is written with its keys, straight lines (task 113); one switched off is written empty.
+/// A used curve is written with its keys, straight lines (task 113; Linear both sides, broken: `tangentMode` 69 as
+/// Unity writes it, task 116); one switched off is written empty.
 #[test]
 fn physbone_curves_are_written_with_straight_line_slopes() {
     use crate::config::PbCurve;
@@ -1198,7 +1199,7 @@ fn physbone_curves_are_written_with_straight_line_slopes() {
     // Unity's layout: the keys as a list under m_Curve, 4 spaces in
     assert!(yaml.contains(
         "  pullCurve:\n    serializedVersion: 2\n    m_Curve:\n    - serializedVersion: 3\n      time: 0\n      \
-         value: 1\n      inSlope: -1\n      outSlope: -1\n      tangentMode: 0\n      weightedMode: 0\n      \
+         value: 1\n      inSlope: -1\n      outSlope: -1\n      tangentMode: 69\n      weightedMode: 0\n      \
          inWeight: 0.33333334\n      outWeight: 0.33333334\n"
     ));
     let f = parse(yaml);
@@ -1249,6 +1250,76 @@ fn physbone_curves_are_written_with_straight_line_slopes() {
             .unwrap()
             .is_empty()
     );
+}
+
+/// Unity's tangent modes (task 116): the slopes each mode gives, `Infinity` for Constant, `tangentMode` with the
+/// broken bit and both modes (Clamped Auto on both sides 136, Unity's default); the reader brings them back.
+#[test]
+fn physbone_curve_tangents_are_written_and_read_back() {
+    use crate::config::{CurveKey, PbCurve, TangentMode};
+    let mut c = config();
+    let pull = PbCurve {
+        keys: vec![
+            CurveKey::clamped_auto(0.0, 0.0),
+            CurveKey::clamped_auto(0.4, 0.5),
+            CurveKey {
+                left: TangentMode::Free,
+                right: TangentMode::Constant,
+                in_slope: 0.7,
+                broken: true,
+                ..CurveKey::new(0.7, 0.9)
+            },
+            CurveKey {
+                left: TangentMode::Free,
+                right: TangentMode::Free,
+                in_slope: -0.3,
+                out_slope: -0.3,
+                ..CurveKey::new(1.0, 0.6)
+            },
+        ],
+        off: false,
+    };
+    c.physbones.chains[0].settings.curves.pull = Some(pull.clone());
+    let m = make(&derived(), &c);
+    let yaml = &m.prefabs.base.yaml;
+    let f = parse(yaml);
+    let tail = f
+        .docs
+        .iter()
+        .find(|d| {
+            d.class_id == 114
+                && script_id(d) == PHYSBONE_SCRIPT.file_id
+                && d.body["pull"].as_f64() == Some(0.3)
+        })
+        .unwrap();
+    let keys = tail.body["pullCurve"]["m_Curve"].as_vec().unwrap();
+    let mode = |i: usize| keys[i]["tangentMode"].as_i64().unwrap();
+    assert_eq!(mode(0), 136);
+    assert_eq!(mode(1), 136);
+    assert_eq!(mode(2), 1 | (3 << 5), "broken, Free left, Constant right");
+    assert_eq!(mode(3), 0, "Free Smooth");
+    assert!(yaml.contains("      inSlope: 0.7\n      outSlope: Infinity\n"));
+    // Clamped Auto: the ends flat, the middle key limited
+    assert_eq!(keys[0]["outSlope"].as_i64(), Some(0));
+    let (inn, out) = pull.slopes(1);
+    assert_eq!(inn, out);
+    assert!((keys[1]["inSlope"].as_f64().unwrap() as f32 - inn).abs() < 1e-6);
+    assert!(yaml.contains("      inSlope: -0.3\n      outSlope: -0.3\n      tangentMode: 0\n"));
+    // read back as they were
+    let read = crate::unity::project::avatar::read_curves(&tail.body);
+    let got = read.pull.unwrap();
+    for (a, b) in got.keys.iter().zip(&pull.keys) {
+        assert_eq!(
+            (a.left, a.right, a.broken),
+            (b.left, b.right, b.broken),
+            "{a:?} {b:?}"
+        );
+        assert!((a.in_slope - b.in_slope).abs() < 1e-6);
+    }
+    for s in 0..=20 {
+        let t = s as f32 / 20.0;
+        assert!((got.eval(t) - pull.eval(t)).abs() < 1e-5, "{t}");
+    }
 }
 
 #[test]

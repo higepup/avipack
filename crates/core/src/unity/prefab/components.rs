@@ -160,40 +160,44 @@ type Refs<'r> = dyn FnMut(&Target) -> String + 'r;
 
 const CURVE_EMPTY: &str = "    serializedVersion: 2\n    m_Curve: []\n    m_PreInfinity: 2\n    m_PostInfinity: 2\n    m_RotationOrder: 4\n";
 
-/// A field's `<name>Curve` body: empty without a used curve, else Unity's AnimationCurve with straight lines
-/// (each key's slopes are its neighbouring segments' slopes; the end keys take their one segment's).
+/// A field's `<name>Curve` body: empty without a used curve, else Unity's AnimationCurve: each key's slopes as its
+/// tangent modes give them (`PbCurve::slopes`; Linear the neighbouring segments', task 113) and its `tangentMode`.
 fn curve(c: Option<&PbCurve>) -> String {
     let Some(c) = c.filter(|c| !c.keys.is_empty()) else {
         return CURVE_EMPTY.to_owned();
     };
-    let k = &c.keys;
-    let slope = |i: usize| {
-        let (a, b) = (k[i], k[i + 1]);
-        let dt = b.time - a.time;
-        if dt > 0.0 {
-            (b.value - a.value) / dt
+    // a Constant side's slope is infinite, which Unity writes as `Infinity`
+    let slope = |m: f32| {
+        if m.is_infinite() {
+            if m > 0.0 { "Infinity" } else { "-Infinity" }.to_owned()
         } else {
-            0.0
+            num(m)
         }
     };
     let mut s = String::from("    serializedVersion: 2\n    m_Curve:\n");
-    for (i, key) in k.iter().enumerate() {
-        let before = (i > 0).then(|| slope(i - 1));
-        let after = (i + 1 < k.len()).then(|| slope(i));
-        let inner = before.or(after).unwrap_or(0.0);
-        let outer = after.or(before).unwrap_or(0.0);
+    for (i, key) in c.keys.iter().enumerate() {
+        let (inner, outer) = c.slopes(i);
         let _ = write!(
             s,
             "    - serializedVersion: 3\n      time: {}\n      value: {}\n      inSlope: {}\n      outSlope: {}\n      \
-             tangentMode: 0\n      weightedMode: 0\n      inWeight: 0.33333334\n      outWeight: 0.33333334\n",
+             tangentMode: {}\n      weightedMode: 0\n      inWeight: 0.33333334\n      outWeight: 0.33333334\n",
             num(key.time),
             num(key.value),
-            num(inner),
-            num(outer)
+            slope(inner),
+            slope(outer),
+            tangent_mode(c, i)
         );
     }
     s.push_str("    m_PreInfinity: 2\n    m_PostInfinity: 2\n    m_RotationOrder: 4\n");
     s
+}
+
+/// Unity's `tangentMode` of key `i` (task 116): bit 0 broken, the left mode from bit 1, the right from bit 5. As
+/// Unity's editor does, a key with a Linear or Constant side or two different sides is written broken.
+fn tangent_mode(c: &PbCurve, i: usize) -> u32 {
+    let (left, right) = c.modes(i);
+    let broken = c.keys[i].broken || left != right || !left.smooth() || !right.smooth();
+    u32::from(broken) | (left.unity() << 1) | (right.unity() << 5)
 }
 
 impl Component {

@@ -8,7 +8,7 @@
 //!
 //! [`read`] does all of it and fills [`UnityProjectData`] for `derived.json`.
 
-mod avatar;
+pub(crate) mod avatar;
 mod index;
 mod packages;
 pub(crate) mod yaml;

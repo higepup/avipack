@@ -26,7 +26,7 @@ use super::yaml::{Doc, ObjRef, UnityFile, has_keys, num, refs, text};
 use crate::config::{
     ChainKind, ChainOrigin, ColliderShape, CurveKey, PbCurve, PbCurveField, PbCurves, PbImmobile,
     PbIntegration, PbLimit, PbMultiChild, PhysBoneChain, PhysBoneCollider, PhysBoneConfig,
-    PhysBoneSettings,
+    PhysBoneSettings, TangentMode,
 };
 use crate::derived::{
     ScriptRef, Severity, Subject, UnityAvatar, UnityAvatarRef, UnityMaterial, UnityMaterialRemap,
@@ -748,27 +748,87 @@ struct CollectedChain {
     colliders: Vec<Loc>,
 }
 
-/// A PhysBone's `<field>Curve`s: each one with at least one key, as its points (the slopes are not read: the app
-/// draws straight lines between the points).
-fn read_curves(b: &Yaml) -> PbCurves {
+/// A PhysBone's `<field>Curve`s: each one with at least one key, as its points and tangents (task 116; weighted
+/// tangents are read as plain ones).
+pub(crate) fn read_curves(b: &Yaml) -> PbCurves {
     let mut curves = PbCurves::default();
     for f in PbCurveField::ALL {
-        let keys: Vec<CurveKey> = b[format!("{}Curve", f.unity_name()).as_str()]["m_Curve"]
+        let keys: &[Yaml] = b[format!("{}Curve", f.unity_name()).as_str()]["m_Curve"]
             .as_vec()
-            .map(|v| {
-                v.iter()
-                    .map(|k| CurveKey {
-                        time: num(&k["time"]).unwrap_or(0.0) as f32,
-                        value: num(&k["value"]).unwrap_or(1.0) as f32,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+            .map_or(&[], |v| v.as_slice());
         if !keys.is_empty() {
-            *curves.get_mut(f) = Some(PbCurve { keys, off: false });
+            *curves.get_mut(f) = Some(read_curve(keys));
         }
     }
     curves
+}
+
+/// One AnimationCurve's keys. `tangentMode` holds the broken bit (bit 0) and Unity's left (from bit 1) and right
+/// (from bit 5) modes; an infinite slope is Constant, an unknown mode Free with the slopes. A key with
+/// `tangentMode: 0` (Free, as older files and the app before task 116 write straight lines) whose slope is its
+/// segment's is read as Linear on that side.
+fn read_curve(keys: &[Yaml]) -> PbCurve {
+    let mut legacy = Vec::new();
+    let mut curve = PbCurve {
+        keys: keys
+            .iter()
+            .map(|k| {
+                let slope = |n: &str| num(&k[n]).unwrap_or(0.0) as f32;
+                let (inn, out) = (slope("inSlope"), slope("outSlope"));
+                let mode = num(&k["tangentMode"]).unwrap_or(0.0) as u32;
+                let side = |m: u32, s: f32| {
+                    if s.is_infinite() {
+                        TangentMode::Constant
+                    } else {
+                        TangentMode::from_unity(m & 0xF).unwrap_or(TangentMode::Free)
+                    }
+                };
+                let (left, right) = (side(mode >> 1, inn), side(mode >> 5, out));
+                let finite = |s: f32| if s.is_finite() { s } else { 0.0 };
+                let (inn, out) = (finite(inn), finite(out));
+                legacy.push(mode == 0);
+                CurveKey {
+                    time: num(&k["time"]).unwrap_or(0.0) as f32,
+                    value: num(&k["value"]).unwrap_or(1.0) as f32,
+                    in_slope: if left == TangentMode::Free { inn } else { 0.0 },
+                    out_slope: if right == TangentMode::Free { out } else { 0.0 },
+                    left,
+                    right,
+                    broken: mode & 1 == 1 || (left == right && inn != out),
+                }
+            })
+            .collect(),
+        off: false,
+    };
+    let linear = PbCurve {
+        keys: curve
+            .keys
+            .iter()
+            .map(|k| CurveKey::new(k.time, k.value))
+            .collect(),
+        off: false,
+    };
+    let near = |a: f32, b: f32| (a - b).abs() <= 1e-4 * (1.0 + b.abs());
+    for (i, k) in curve.keys.iter_mut().enumerate() {
+        if legacy[i] {
+            let (inn, out) = linear.slopes(i);
+            if k.left == TangentMode::Free && near(k.in_slope, inn) {
+                (k.left, k.in_slope) = (TangentMode::Linear, 0.0);
+            }
+            if k.right == TangentMode::Free && near(k.out_slope, out) {
+                (k.right, k.out_slope) = (TangentMode::Linear, 0.0);
+            }
+        }
+        if !k.left.smooth() && !k.right.smooth() {
+            k.broken = false; // no shared slope to break
+        } else if k.left != k.right {
+            k.broken = true;
+        }
+        if !k.broken && k.left == TangentMode::Free {
+            k.out_slope = k.in_slope;
+        }
+    }
+    curve
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
@@ -868,5 +928,46 @@ mod tests {
         assert_eq!(curves.radius, None);
         assert_eq!(curves.gravity, None);
         assert_eq!(curves.at(PbCurveField::Pull, 0.75), 0.375);
+    }
+
+    /// Unity's own keys (task 116): Clamped Auto (136), Constant written as `Infinity` (broken, either mode), an
+    /// unknown mode as Free with its slopes; Free keys with tangentMode 0 that are not straight stay Free.
+    #[test]
+    fn physbone_curve_tangent_modes_are_read() {
+        let key = |t: f32, v: f32, i: &str, o: &str, m: u32| {
+            format!(
+                "  - serializedVersion: 3\n    time: {t}\n    value: {v}\n    inSlope: {i}\n    outSlope: {o}\n    \
+                 tangentMode: {m}\n    weightedMode: 0\n"
+            )
+        };
+        let yaml = format!(
+            "pullCurve:\n  serializedVersion: 2\n  m_Curve:\n{}{}{}{}  m_PreInfinity: 2\n",
+            key(0.0, 0.0, "0", "0", 136),
+            key(0.5, 0.5, "1", "Infinity", 1 | (3 << 5)),
+            key(0.75, 1.0, "2", "-1", (15 << 1) | (15 << 5)),
+            key(1.0, 0.0, "0.5", "0.5", 0)
+        );
+        let b = &YamlLoader::load_from_str(&yaml).unwrap()[0];
+        let c = read_curves(b).pull.unwrap();
+        let k = &c.keys;
+        assert_eq!(
+            (k[0].left, k[0].right, k[0].broken),
+            (TangentMode::ClampedAuto, TangentMode::ClampedAuto, false)
+        );
+        assert_eq!(
+            (k[1].left, k[1].right, k[1].broken),
+            (TangentMode::Free, TangentMode::Constant, true)
+        );
+        assert_eq!(k[1].in_slope, 1.0);
+        assert_eq!(
+            (k[2].left, k[2].right, k[2].broken),
+            (TangentMode::Free, TangentMode::Free, true)
+        );
+        assert_eq!((k[2].in_slope, k[2].out_slope), (2.0, -1.0));
+        assert_eq!(
+            (k[3].left, k[3].right, k[3].broken),
+            (TangentMode::Free, TangentMode::Free, false)
+        );
+        assert_eq!(c.eval(0.6), 0.5, "the step holds");
     }
 }

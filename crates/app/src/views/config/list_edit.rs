@@ -180,6 +180,51 @@ impl Menu<'_> {
         picked
     }
 
+    /// A row with a tick in the icon's place while `checked` (a curve key's tangent mode, task 116), reported as a
+    /// checkable menu item. Returns whether it was picked.
+    pub fn check(&mut self, text: &str, checked: bool) -> bool {
+        let icon = if checked { Icon::Check } else { Icon::Blank };
+        let r = widgets::command_row(self.ui, icon, text, "", None);
+        self.ui.ctx().accesskit_node_builder(r.id, |b| {
+            b.set_role(egui::accesskit::Role::MenuItemCheckBox);
+            b.set_toggled(if checked {
+                egui::accesskit::Toggled::True
+            } else {
+                egui::accesskit::Toggled::False
+            });
+        });
+        if self.focus_first {
+            r.request_focus();
+            self.focus_first = false;
+        }
+        let picked = r.clicked();
+        self.picked |= picked;
+        picked
+    }
+
+    /// A row marked `▸` that opens `rows` beside it as a submenu (on hover, a click or the right arrow key; task
+    /// 116). A row picked there closes the whole menu.
+    pub fn submenu(&mut self, icon: Icon, text: &str, rows: impl FnOnce(&mut Menu<'_>)) {
+        let r = widgets::command_row(self.ui, icon, text, "\u{25B8}", None);
+        if self.focus_first {
+            r.request_focus();
+            self.focus_first = false;
+        }
+        let mut picked = false;
+        egui::containers::menu::SubMenu::new().show(self.ui, &r, |ui| {
+            ui.set_min_width(160.0);
+            ui.spacing_mut().item_spacing.y = 1.0;
+            let mut menu = Menu {
+                ui,
+                focus_first: false,
+                picked: false,
+            };
+            rows(&mut menu);
+            picked = menu.picked;
+        });
+        self.picked |= picked;
+    }
+
     /// A line between groups of rows.
     pub fn rule(&mut self) {
         widgets::rule(self.ui);

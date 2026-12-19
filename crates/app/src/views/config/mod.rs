@@ -11,6 +11,7 @@
 //! Unity (visemes and eyelids are used by both). Platform-specific settings sit in their own column per platform.
 
 mod colour;
+mod curve_editor;
 mod custom_spaces;
 mod labels;
 mod list_edit;
