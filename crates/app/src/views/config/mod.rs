@@ -29,6 +29,7 @@ pub(crate) use slot_preview::Handle;
 pub(super) mod texture_menu;
 mod texture_sizes;
 pub(super) mod textures;
+mod toggle_preview;
 mod toggles;
 pub(super) mod variants;
 
@@ -61,6 +62,11 @@ pub struct ConfigView {
 
 #[cfg(test)]
 impl ConfigView {
+    /// The toggle preview's Off and On views as last drawn (task 103): their vertices on the screen.
+    pub fn toggle_preview_meshes(&self) -> [Vec<egui::Pos2>; 2] {
+        self.toggles.preview_meshes()
+    }
+
     /// The triangles of the mesh preview's picked mesh, as it shows them now (task 079).
     pub fn mesh_preview_triangles(&self) -> usize {
         self.variants.preview_triangles()
@@ -101,7 +107,7 @@ pub(super) struct Ctx<'a> {
     /// The project's display name.
     pub project_name: String,
     /// The previews' wireframes (task 049, task 062, task 081); only read for the Textures, Meshes & variants,
-    /// PhysBones and Avatar Standards (task 094: a new slot's placement) parts, none
+    /// Toggles (task 103), PhysBones and Avatar Standards (task 094: a new slot's placement) parts, none
     /// while the cache has none. Without the meshes that are Off (doc/ui.md, previews leave Off meshes out).
     pub wireframe: Option<Arc<ModelWireframe>>,
     /// The same with every mesh, Off ones included: the mesh preview shows a picked Off mesh on its own.
@@ -287,6 +293,7 @@ impl View for ConfigView {
             state.setup_tab,
             SetupTab::Textures
                 | SetupTab::Variants
+                | SetupTab::Toggles
                 | SetupTab::PhysBones
                 | SetupTab::Resonite(crate::state::ResonitePage::Standards)
         ) {

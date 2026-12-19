@@ -585,7 +585,30 @@ pub fn sample_wireframe() -> avipack_core::model::wireframe::Wireframe {
     }
     let mut hair = new("Hair");
     sphere(&mut hair, [0.0, 0.01, 1.63], 0.13, -0.2, 18, 6);
+    // the shape keys of `Body` (task 103): the jacket's vertices; `Jacket_off` pulls the jacket in, `Smile` moves
+    // a few of them up
+    let body = avipack_core::model::wireframe::KeyMesh {
+        mesh: "Body".into(),
+        positions: cloth.positions.clone(),
+        edges: cloth.edges.clone(),
+        keys: vec![
+            avipack_core::model::wireframe::KeyShape {
+                name: "Jacket_off".into(),
+                moved: cloth
+                    .positions
+                    .iter()
+                    .enumerate()
+                    .map(|(i, p)| (i as u32, [-0.3 * p[0], -0.3 * p[1], 0.0]))
+                    .collect(),
+            },
+            avipack_core::model::wireframe::KeyShape {
+                name: "Smile".into(),
+                moved: (0..8).map(|i| (i, [0.0, 0.0, 0.02])).collect(),
+            },
+        ],
+    };
     Wireframe {
+        keys: vec![body],
         materials: vec![skin, cloth, hair],
     }
 }
@@ -636,6 +659,7 @@ pub fn sample_additional_wireframe() -> avipack_core::model::wireframe::Wirefram
         sf.triangles.push([at(2, i), at(2, i + 1), top]);
     }
     Wireframe {
+        keys: Vec::new(),
         materials: vec![hat],
     }
 }

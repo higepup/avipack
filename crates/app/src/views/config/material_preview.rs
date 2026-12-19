@@ -292,6 +292,7 @@ mod tests {
     fn model() -> ModelWireframe {
         ModelWireframe::from_files(vec![(
             Wireframe {
+                keys: Vec::new(),
                 materials: vec![square("A"), square("B")],
             },
             BTreeMap::new(),

@@ -179,6 +179,8 @@ pub struct State {
     selected: Vec<Item>,
     /// The entries in the order the tree last showed them (for Shift+click).
     shown_order: Vec<Item>,
+    /// The picked toggle's preview (task 103).
+    preview: super::toggle_preview::Preview,
 }
 
 /// A change to the tree, made after drawing.
@@ -219,6 +221,11 @@ enum Act {
 }
 
 impl State {
+    #[cfg(test)]
+    pub fn preview_meshes(&self) -> [Vec<egui::Pos2>; 2] {
+        self.preview.meshes()
+    }
+
     /// Picks toggle `i`, opens the submenus it is in and scrolls it into view when the page is next drawn: a
     /// mesh's toggle icon in Meshes & variants (task 096).
     pub fn reveal(&mut self, config: &AvatarConfig, i: usize) {
@@ -416,6 +423,9 @@ impl State {
                     if at != level {
                         acts.push(Act::SetLevel(Item::Toggle(i), at));
                     }
+                    c.gap(ui);
+                    let width = ui.available_width();
+                    self.preview.ui(ui, c, &config.toggles[i], width);
                 }
                 Pick::Item(Item::Toggle(i)) => {
                     let mut at = level.clone();
@@ -435,6 +445,9 @@ impl State {
                     if at != level {
                         acts.push(Act::SetLevel(Item::Toggle(i), at));
                     }
+                    c.gap(ui);
+                    let width = ui.available_width();
+                    self.preview.ui(ui, c, &config.toggles[i], width);
                 }
                 Pick::Item(Item::Key(i)) => {
                     let mut at = level.clone();

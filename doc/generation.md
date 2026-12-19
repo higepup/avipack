@@ -221,6 +221,16 @@ without a telling name can be recognised. The geometry comes from the derive ste
   draws one line), thinned to `MAX_EDGES`. Decided against running Blender's collapse for the preview: a Blender
   start per ratio tried takes seconds, the app's simplification milliseconds. Its triangles are like Blender's, not
   the same; a material over `MAX_TRIANGLES` is simplified from the preview's already simplified faces
+- **shape keys** (task 103, the toggle preview on the Toggles page): format version 5 adds, after the materials, each
+  picked mesh with shape keys (`wireframe::KeyMesh`): its own vertices (the mesh data, **no modifiers**, so a
+  mirrored half shows as a half), world space in the rest pose (the object's evaluated world matrix while the
+  armatures rest), its edges thinned to 20 000 (`MAX_KEY_EDGES`, an even spread) with only the vertices they use,
+  and per key (not the reference key) the vertices it moves and by how much at value 1, against its relative key
+  (moves under 1e-6 m left out). Read straight from the key blocks (`foreach_get`), so no evaluation per key: a
+  mesh with a hundred keys adds milliseconds. The merge renames and moves an additional model's key meshes as its
+  materials. Decided against shaping the material wires: they are thinned and simplified, so their vertices no
+  longer match the mesh's. A version 4 file is read again (`is_current`); until then the preview says the shapes
+  are missing
 - **not the export's GLB**: decided against reusing it. The GLB only exists during a build (generation removes its
   cache files), is made only for Resonite, and comes after decimation; the preview is needed right after the first
   derive. An extra Blender run just for the preview would cost seconds on every derive; writing it during derive's

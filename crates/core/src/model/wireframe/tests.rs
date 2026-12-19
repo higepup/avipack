@@ -96,6 +96,7 @@ fn surfaces_append_translate_and_thin_away() {
 
 fn sample() -> Wireframe {
     Wireframe {
+        keys: Vec::new(),
         materials: vec![cube("Body", 0.0), cube("Hair ✂", 3.0)],
     }
 }
@@ -135,6 +136,7 @@ fn broken_files_are_refused() {
     let mut bad = cube("x", 0.0);
     bad.surface.triangles.push([0, 1, 4]);
     let w = Wireframe {
+        keys: Vec::new(),
         materials: vec![bad],
     };
     assert!(matches!(parse(&encode(&w)), Err(FormatError::Index)));
@@ -142,6 +144,7 @@ fn broken_files_are_refused() {
     let mut bad = cube("x", 0.0);
     bad.edges.push([0, 8]);
     let w = Wireframe {
+        keys: Vec::new(),
         materials: vec![bad],
     };
     assert!(matches!(parse(&encode(&w)), Err(FormatError::Index)));
@@ -215,6 +218,7 @@ fn thinning_keeps_an_even_spread() {
 fn files_merge_under_the_merged_names() {
     let main = sample();
     let extra = Wireframe {
+        keys: Vec::new(),
         materials: vec![cube("Body", 10.0), cube("Strap", 20.0)],
     };
     let renames = BTreeMap::from([("Body".to_owned(), "Body_outfit".to_owned())]);
@@ -231,6 +235,7 @@ fn files_merge_under_the_merged_names() {
         (sample(), BTreeMap::new()),
         (
             Wireframe {
+                keys: Vec::new(),
                 materials: vec![cube("Body", 5.0)],
             },
             BTreeMap::new(),
@@ -253,6 +258,7 @@ fn the_context_is_capped() {
     }
     let w = ModelWireframe::from_files(vec![(
         Wireframe {
+            keys: Vec::new(),
             materials: vec![big],
         },
         BTreeMap::new(),
@@ -307,6 +313,7 @@ fn for_model_reads_main_and_additional_files() {
     write(
         &file_path(&cache, &inputs.inputs[1].hash),
         &Wireframe {
+            keys: Vec::new(),
             materials: vec![cube("Body", 4.0)],
         },
     )
@@ -455,6 +462,7 @@ fn meshes_are_picked_out_of_a_material() {
     assert_eq!(other.of_meshes(|m| m == "Other").unwrap(), other);
     // the file keeps them
     let w = Wireframe {
+        keys: Vec::new(),
         materials: vec![a.clone()],
     };
     assert_eq!(parse(&encode(&w)).unwrap(), w);
@@ -498,6 +506,7 @@ fn off_meshes_are_left_out() {
     jacket.parts[0].mesh = "Jacket".into();
     body.append(&jacket);
     let file = Wireframe {
+        keys: Vec::new(),
         materials: vec![body, cube("Hair ✂", 3.0)],
     };
     let w = ModelWireframe::from_files(vec![(file.clone(), BTreeMap::new())]);
@@ -519,4 +528,36 @@ fn off_meshes_are_left_out() {
     let file = file.without_meshes(off);
     assert_eq!(file.materials.len(), 1);
     assert_eq!(file.materials[0].edges.len(), 12);
+}
+
+/// Task 103: the shape keys go through the file, and a key mesh is shaped at its keys' values with the edges they
+/// move apart.
+#[test]
+fn key_meshes_round_trip_and_shape() {
+    let mesh = KeyMesh {
+        mesh: "Body".into(),
+        positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]],
+        edges: vec![[0, 1], [1, 2]],
+        keys: vec![
+            KeyShape {
+                name: "Up".into(),
+                moved: vec![(2, [0.0, 0.0, 1.0])],
+            },
+            KeyShape {
+                name: "None".into(),
+                moved: Vec::new(),
+            },
+        ],
+    };
+    let w = Wireframe {
+        keys: vec![mesh.clone()],
+        ..sample()
+    };
+    assert_eq!(parse(&encode(&w)).unwrap(), w);
+    let shaped = mesh.shaped(&[("Up", 0.5), ("Missing", 1.0)]);
+    assert_eq!(shaped[2], [1.0, 1.0, 0.5]);
+    assert_eq!(shaped[0], [0.0, 0.0, 0.0]);
+    let (all, moved) = mesh.wires(shaped, &["Up"]);
+    assert_eq!(all.edges.len(), 2);
+    assert_eq!(moved.edges, vec![[1, 2]]);
 }
