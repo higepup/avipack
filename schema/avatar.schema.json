@@ -1249,6 +1249,10 @@
             }
           ]
         },
+        "dynamicBoneOff": {
+          "description": "The override is switched off: `dynamicBone` keeps its values but is not used (mapped instead) until it is\nswitched on again (decided 2026-12-19: switching it off loses nothing). Left out of the file while off is false.",
+          "type": "boolean"
+        },
         "ignoredBones": {
           "description": "Bones under the root left out of the chain.",
           "type": "array",
@@ -1353,6 +1357,10 @@
           "items": {
             "$ref": "#/$defs/ColliderSphere"
           }
+        },
+        "resoniteSpheresOff": {
+          "description": "The spheres override is switched off: `resoniteSpheres` keeps its values but is not used until it is switched\non again. Left out of the file while false.",
+          "type": "boolean"
         },
         "shape": {
           "description": "Shape.",

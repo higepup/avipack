@@ -261,6 +261,7 @@ fn config() -> AvatarConfig {
                     colliders: vec!["Hips".into(), "Leg".into()],
                     resonite_per_child: false,
                     dynamic_bone: None,
+                    dynamic_bone_off: false,
                 },
                 PhysBoneChain {
                     root_bone: "Breast".into(),
@@ -271,6 +272,7 @@ fn config() -> AvatarConfig {
                     colliders: vec![],
                     resonite_per_child: false,
                     dynamic_bone: None,
+                    dynamic_bone_off: false,
                 },
             ],
             colliders: vec![
@@ -280,6 +282,7 @@ fn config() -> AvatarConfig {
                     shape: ColliderShape::Sphere { radius: 0.12 },
                     offset: [0.0, 0.02, -0.05],
                     resonite_spheres: None,
+                    resonite_spheres_off: false,
                 },
                 PhysBoneCollider {
                     name: "Leg".into(),
@@ -290,6 +293,7 @@ fn config() -> AvatarConfig {
                     },
                     offset: [0.0, 0.2, 0.0],
                     resonite_spheres: None,
+                    resonite_spheres_off: false,
                 },
             ],
         },

@@ -46,8 +46,8 @@ pub fn mapped(s: &PhysBoneSettings) -> DynamicBoneSettings {
 /// The values a chain is written with in Resonite: its own, else mapped from its PhysBone settings.
 pub fn chain_settings(chain: &PhysBoneChain) -> DynamicBoneSettings {
     chain
-        .dynamic_bone
-        .clone()
+        .dynamic_bone_used()
+        .cloned()
         .unwrap_or_else(|| mapped(&chain.settings))
 }
 
@@ -70,8 +70,8 @@ pub fn mapped_spheres(c: &PhysBoneCollider) -> Vec<ColliderSphere> {
 
 /// The spheres a collider is written with in Resonite: its own, else mapped from its shape.
 pub fn collider_spheres(c: &PhysBoneCollider) -> Vec<ColliderSphere> {
-    c.resonite_spheres
-        .clone()
+    c.spheres_used()
+        .cloned()
         .unwrap_or_else(|| mapped_spheres(c))
 }
 
@@ -247,7 +247,7 @@ fn collider(
         return Vec::new();
     };
     // a plane has no spheres unless the user placed some (task 110)
-    if c.resonite_spheres.is_none() && matches!(c.shape, ColliderShape::Plane) {
+    if c.spheres_used().is_none() && matches!(c.shape, ColliderShape::Plane) {
         warnings.push(warning(
             Severity::Warning,
             codes::COLLIDER_PLANE,
@@ -416,6 +416,7 @@ mod tests {
             shape: ColliderShape::Sphere { radius: 0.1 },
             offset: [0.0; 3],
             resonite_spheres: None,
+            resonite_spheres_off: false,
         }];
         config.physbones.chains = vec![PhysBoneChain {
             root_bone: "Front".into(),
@@ -429,6 +430,7 @@ mod tests {
             colliders: vec!["Ball".into()],
             resonite_per_child: per_child,
             dynamic_bone: None,
+            dynamic_bone_off: false,
         }];
         (built, config)
     }
@@ -571,6 +573,18 @@ mod tests {
         let got = chains(&built);
         assert_eq!(got[0].3, 42.0);
         assert_eq!(got[0].2, 2, "both spheres");
+        // switched off: kept in the config, the mapped values written
+        let (mut built, mut config) = sample(false);
+        config.physbones.chains[0].dynamic_bone = Some(DynamicBoneSettings {
+            elasticity: 42.0,
+            ..DynamicBoneSettings::default()
+        });
+        config.physbones.chains[0].dynamic_bone_off = true;
+        add(&mut built, &config, &DerivedData::default());
+        assert_eq!(
+            chains(&built)[0].3,
+            f64::from(mapped(&config.physbones.chains[0].settings).elasticity)
+        );
         // mapped without them
         let (mut built, config) = sample(false);
         add(&mut built, &config, &DerivedData::default());

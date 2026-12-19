@@ -473,6 +473,7 @@ fn a_quest_variant_is_ranked_for_mobile() {
         colliders: vec![],
         resonite_per_child: false,
         dynamic_bone: None,
+        dynamic_bone_off: false,
     });
     let quest = Variant {
         name: "Quest".to_owned(),

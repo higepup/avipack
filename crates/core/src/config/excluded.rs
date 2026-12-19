@@ -351,6 +351,7 @@ mod tests {
             colliders: vec![],
             resonite_per_child: false,
             dynamic_bone: None,
+            dynamic_bone_off: false,
         }
     }
 

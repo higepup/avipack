@@ -144,6 +144,7 @@ fn full_config() -> AvatarConfig {
                     elasticity: 80.0,
                     ..Default::default()
                 }),
+                dynamic_bone_off: true,
             }],
             colliders: vec![
                 PhysBoneCollider {
@@ -155,6 +156,7 @@ fn full_config() -> AvatarConfig {
                     },
                     offset: [0.0, 0.2, 0.0],
                     resonite_spheres: None,
+                    resonite_spheres_off: false,
                 },
                 PhysBoneCollider {
                     name: "Floor".into(),
@@ -162,6 +164,7 @@ fn full_config() -> AvatarConfig {
                     shape: ColliderShape::Plane,
                     offset: [0.0; 3],
                     resonite_spheres: None,
+                    resonite_spheres_off: false,
                 },
             ],
         },

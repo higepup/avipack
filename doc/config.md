@@ -83,7 +83,12 @@ Choices made where the docs left things open (change freely, the schema follows 
   worked out from `settings` (doc/mapping.md): with VRChat a target it is the Resonite override, with only
   Resonite the setup itself, filled from the worked-out values on the first change (an old project converts once).
   A collider's `resoniteSpheres` (`ColliderSphere`: radius, offset; left out while none) does the same for its
-  Resonite spheres. Old projects open unchanged: PhysBone values, nothing overridden
+  Resonite spheres. Old projects open unchanged: PhysBone values, nothing overridden. Switching an override off
+  keeps its values (`dynamicBoneOff`, `resoniteSpheresOff`: true while off, left out while false; decided
+  2026-12-19 so nothing is lost): they are not used (the values are worked out again) until it is switched on,
+  which brings the same values back. Detect and a new root switch the override off, keeping it; a preset for both
+  replaces Resonite's values only while the override is on (`PhysBoneChain::dynamic_bone_used`,
+  `PhysBoneCollider::spheres_used`)
 - **kind and presets** (task 110): `kind` `custom` (read from `other` in older files) once a value differs from the
   type's preset: a changed value makes the kind Custom. Picking a type on a Custom chain asks which platform's
   values the preset replaces (PhysBone, Dynamic Bone, both; only the targets offered); on a chain of a type it

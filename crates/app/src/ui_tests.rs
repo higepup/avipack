@@ -2177,6 +2177,7 @@ fn physbones_project(dir: &Path) -> Harness<'static, AvipackApp> {
             colliders: Vec::new(),
             resonite_per_child: false,
             dynamic_bone: None,
+            dynamic_bone_off: false,
         })
         .collect();
     cfg.physbones.colliders = ["Hips", "Upper leg"]
@@ -2187,6 +2188,7 @@ fn physbones_project(dir: &Path) -> Harness<'static, AvipackApp> {
             shape: avipack_core::config::ColliderShape::Sphere { radius: 0.05 },
             offset: [0.0; 3],
             resonite_spheres: None,
+            resonite_spheres_off: false,
         })
         .collect();
     h.state_mut().state.set_config(cfg);
@@ -3890,8 +3892,19 @@ fn bones_default_system_override_and_presets() {
         .unwrap_or_default();
     assert!(note.ends_with("· override"), "marked in the list: {note}");
     snapshot(&mut h, "bones-override");
+    // a changed override value, then off: kept in the config but not used; on again: the same values
+    checkbox_nth(&mut h, "Simulate end bones", 0);
+    let kept = chain(&h).dynamic_bone.clone().unwrap();
+    assert!(!kept.simulate_terminal_bones);
     checkbox_nth(&mut h, "Dynamic Bone override", 0);
-    assert_eq!(chain(&h).dynamic_bone, None);
+    let c = chain(&h);
+    assert!(c.dynamic_bone_off);
+    assert_eq!(c.dynamic_bone.as_ref(), Some(&kept));
+    assert_eq!(c.dynamic_bone_used(), None);
+    assert!(h.query_by_label("Elasticity").is_none(), "closed");
+    checkbox_nth(&mut h, "Dynamic Bone override", 0);
+    assert_eq!(chain(&h).dynamic_bone_used(), Some(&kept));
+    checkbox_nth(&mut h, "Dynamic Bone override", 0);
 
     // a changed value: Custom
     checkbox_nth(&mut h, "Posing", 0);
@@ -3938,10 +3951,18 @@ fn bones_default_system_override_and_presets() {
     assert!(h.query_by_label("PhysBone").is_none());
     assert!(h.query_by_label("Dynamic Bone override").is_none());
     snapshot(&mut h, "bones-resonite-only");
-    assert_eq!(chain(&h).dynamic_bone, None, "worked out until changed");
+    // the switched-off override is kept but not used: worked out until changed
+    assert_eq!(
+        chain(&h).dynamic_bone_used(),
+        None,
+        "worked out until changed"
+    );
     checkbox_nth(&mut h, "Grabbable", 0);
     let c = chain(&h);
-    let d = c.dynamic_bone.expect("converted on the first change");
+    let d = c
+        .dynamic_bone_used()
+        .cloned()
+        .expect("converted on the first change");
     assert_eq!(d.is_grabbable, !mapped(&c.settings).is_grabbable);
     assert_eq!(c.kind, ChainKind::Custom);
 }

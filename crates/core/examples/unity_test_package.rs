@@ -535,6 +535,7 @@ fn prefab_config(config: &mut AvatarConfig, with_quest: bool) {
         colliders: vec!["Hips".into()],
         resonite_per_child: false,
         dynamic_bone: None,
+        dynamic_bone_off: false,
     }];
     config.physbones.colliders = vec![PhysBoneCollider {
         name: "Hips".into(),
@@ -542,6 +543,7 @@ fn prefab_config(config: &mut AvatarConfig, with_quest: bool) {
         shape: ColliderShape::Sphere { radius: 0.12 },
         offset: [0.0, 0.02, -0.05],
         resonite_spheres: None,
+        resonite_spheres_off: false,
     }];
 }
 

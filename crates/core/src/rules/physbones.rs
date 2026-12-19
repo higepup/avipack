@@ -191,6 +191,7 @@ fn guess(armature: &Armature) -> Vec<PhysBoneChain> {
             colliders: Vec::new(),
             resonite_per_child: false,
             dynamic_bone: None,
+            dynamic_bone_off: false,
         });
     }
     chains

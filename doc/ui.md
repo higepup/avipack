@@ -908,8 +908,9 @@ still sets its key to `ignored`.
   (inertia, inertia force, damping, elasticity, stiffness, simulate end bones) and Collision on the left, Gravity,
   Stretch and Grab on the right
 - with both targets a closed **Dynamic Bone override** box follows, only its title and a checkbox in it (the
-  section's `check`, `widgets::Section::check`); ticked it opens with the values worked out from the PhysBone,
-  which the chain then uses instead; unticked it closes and the chain is worked out again. The list row says
+  section's `check`, `widgets::Section::check`); ticked it opens with the values worked out from the PhysBone (the
+  first time; after that the values it had), which the chain then uses instead; unticked it closes, its values kept
+  in the config but not used, and the chain is worked out again. The list row says
   "· override" after the chain's note
 - a changed value makes the type Custom; picking a type on a Custom chain opens "Use the <type> preset?" with
   Override PhysBones (VRChat), Override Dynamic Bones (Resonite), Override both (only the targets'), Cancel
