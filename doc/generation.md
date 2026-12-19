@@ -224,7 +224,9 @@ without a telling name can be recognised. The geometry comes from the derive ste
 - **shape keys** (task 103, the toggle preview on the Toggles page): format version 5 adds, after the materials, each
   picked mesh with shape keys (`wireframe::KeyMesh`): its own vertices (the mesh data, **no modifiers**, so a
   mirrored half shows as a half), world space in the rest pose (the object's evaluated world matrix while the
-  armatures rest), its edges thinned to 20 000 (`MAX_KEY_EDGES`, an even spread) with only the vertices they use,
+  armatures rest), every one of its edges (decided 2026-12-19: the preview's focused mesh is shown whole; version 5
+  kept an even spread of 20 000 and showed it as scattered lines, so format version 6 has them all and a version 5
+  file is read again),
   and per key (not the reference key) the vertices it moves and by how much at value 1, against its relative key
   (moves under 1e-6 m left out). Read straight from the key blocks (`foreach_get`), so no evaluation per key: a
   mesh with a hundred keys adds milliseconds. The merge renames and moves an additional model's key meshes as its

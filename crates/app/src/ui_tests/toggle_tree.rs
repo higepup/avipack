@@ -754,8 +754,8 @@ fn a_toggle_shows_its_preview() {
     );
 }
 
-/// Each toggle row has its Starts switch on the right, at the same x in every row: a click sets one, a drag paints
-/// them all; a cycler has none.
+/// Each toggle row has its start checkbox on the right under a "Default" heading, at the same x in every row: a
+/// click sets one, a drag paints them all; a cycler has none.
 #[test]
 fn toggle_rows_set_their_start_state() {
     use avipack_core::config::{Toggle, ToggleAction};
@@ -782,10 +782,16 @@ fn toggle_rows_set_their_start_state() {
     h.state_mut().state.set_config(cfg);
     h.run_steps(2);
     click(&mut h, "Add cycler");
-    tree_row(&mut h, "Outfit"); // a submenu: no switch in the side panel
-    let parts = |h: &Harness<'_, AvipackApp>, label: &str| -> Vec<egui::Pos2> {
+    tree_row(&mut h, "Outfit"); // a submenu: nothing else on the page starts on
+    assert!(h.query_by_label("Default").is_some(), "the heading");
+    let boxes = |h: &Harness<'_, AvipackApp>| -> Vec<egui::Pos2> {
         let mut v: Vec<_> = h
-            .get_all(by().label(label).role(Role::RadioButton))
+            .get_all(by().role(Role::CheckBox))
+            .filter(|n| {
+                n.accesskit_node()
+                    .label()
+                    .is_some_and(|l| l.ends_with(" starts on"))
+            })
             .map(|n| n.rect().center())
             .collect();
         v.sort_by(|a, b| a.y.total_cmp(&b.y));
@@ -799,23 +805,34 @@ fn toggle_rows_set_their_start_state() {
             .map(|t| (t.label.clone(), t.default_on))
             .collect()
     };
-    let offs = parts(&h, "Off");
+    let at = boxes(&h);
     // A, B and the guessed key toggle; not the cycler
-    assert_eq!(offs.len(), 3, "{offs:?}");
-    assert!(offs.iter().all(|p| (p.x - offs[0].x).abs() < 0.5));
-    // a click sets one
-    h.get_all(by().label("Off").role(Role::RadioButton))
-        .find(|n| n.rect().center() == offs[0])
-        .unwrap()
-        .click();
+    assert_eq!(at.len(), 3, "{at:?}");
+    assert!(at.iter().all(|p| (p.x - at[0].x).abs() < 0.5));
+    // a click flips one
+    h.get(by().label("A starts on").role(Role::CheckBox))
+        .click_accesskit();
     h.run_steps(2);
-    assert_eq!(starts(&h).iter().filter(|(_, on)| !on).count(), 1);
-    // a drag over every row sets them all
-    let ons = parts(&h, "On");
-    paint(&mut h, ons[0], &[ons[2]]);
+    assert_eq!(
+        starts(&h).iter().filter(|(_, on)| !on).count(),
+        1,
+        "{:?}",
+        starts(&h)
+    );
+    // a drag from an off box over every row turns them all on
+    let a = h
+        .get(by().label("A starts on").role(Role::CheckBox))
+        .rect()
+        .center();
+    let others: Vec<_> = at
+        .iter()
+        .copied()
+        .filter(|p| (p.y - a.y).abs() > 1.0)
+        .collect();
+    paint(&mut h, a, &others);
     assert!(starts(&h).iter().all(|(_, on)| *on), "{:?}", starts(&h));
-    let offs = parts(&h, "Off");
-    paint(&mut h, offs[2], &[offs[0]]);
+    // and off again from the first
+    paint(&mut h, at[0], &[at[2]]);
     assert!(starts(&h).iter().all(|(_, on)| !on), "{:?}", starts(&h));
     // one undo step for the whole drag
     keys(&mut h, CMD, egui::Key::Z);

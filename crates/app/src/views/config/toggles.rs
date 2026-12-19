@@ -1019,6 +1019,14 @@ impl TreeCtx<'_, '_> {
     /// The top menu, its entries, then each submenu with its entries (parents before children), skipping what a
     /// closed submenu holds.
     fn tree(&self, ui: &mut egui::Ui, top_name: &str, acts: &mut Vec<Act>) {
+        // the heading over the start checkboxes, right-aligned as the column
+        ui.horizontal(|ui| {
+            let room = ui.available_width() - starts_width(ui, self.c) + STARTS_GAP;
+            ui.add_space(room.max(0.0));
+            self.c
+                .muted(ui, self.c.tr("config-starts-heading"))
+                .on_hover_text(self.c.tr("config-starts-heading-hint"));
+        });
         self.level_row(ui, "", top_name, acts);
         self.entries(ui, "", acts);
         for path in self.levels {
@@ -1148,19 +1156,21 @@ impl TreeCtx<'_, '_> {
                     })
                     .inner;
                 if let Some(i) = starts {
-                    ui.add_space(STARTS_GAP);
+                    // a checkbox centred under the "Default" heading; unlabelled, so every row's box paints
+                    // together (the label names the toggle for screen readers)
+                    let box_w = c.metrics.checkbox_size;
+                    ui.add_space(STARTS_GAP + (starts_column(ui, c) - box_w) / 2.0);
                     let mut on = self.config.toggles[i].default_on;
-                    let changed = ui
-                        .push_id(("starts", i), |ui| {
-                            seg_choice(
-                                ui,
-                                c,
-                                &mut on,
-                                &[(false, "config-off"), (true, "config-on")],
-                            )
-                        })
+                    let r = ui
+                        .push_id(("starts", i), |ui| widgets::checkbox(ui, &mut on, ""))
                         .inner;
-                    if changed {
+                    let label = c.tr_args(
+                        "config-starts-on",
+                        &[("toggle", self.config.toggles[i].label.clone())],
+                    );
+                    ui.ctx()
+                        .accesskit_node_builder(r.id, |b| b.set_label(label.clone()));
+                    if r.changed() {
                         acts.push(Act::SetStarts(i, on));
                     }
                 }
@@ -1352,10 +1362,23 @@ impl TreeCtx<'_, '_> {
 /// Space between a tree row and its Starts switch.
 const STARTS_GAP: f32 = 8.0;
 
-/// The width the tree keeps on the right for the toggles' Starts switches `[ Off | On ]`, with the gap before them.
+/// The width of the toggles' start column: its "Default" heading, or the checkbox when wider.
+fn starts_column(ui: &egui::Ui, c: &Ctx) -> f32 {
+    let heading = ui
+        .painter()
+        .layout_no_wrap(
+            c.tr("config-starts-heading"),
+            egui::TextStyle::Body.resolve(ui.style()),
+            egui::Color32::PLACEHOLDER,
+        )
+        .size()
+        .x;
+    heading.max(c.metrics.checkbox_size)
+}
+
+/// The width the tree keeps on the right for the toggles' start checkboxes, with the gap before them.
 fn starts_width(ui: &egui::Ui, c: &Ctx) -> f32 {
-    let (off, on) = (c.tr("config-off"), c.tr("config-on"));
-    widgets::seg_width(ui, &[&off, &on]) + STARTS_GAP + 2.0
+    starts_column(ui, c) + STARTS_GAP + 2.0
 }
 
 fn detail_column(

@@ -16,8 +16,10 @@ surfaces (older files had holes and are read again). A mesh without a UV map get
 Version 5 (task 103, the toggles' preview) then has the shape keys: key mesh count (u32), per mesh with shape keys its
 object name (u32 byte length, UTF-8), vertex and edge counts (u32 each), positions (3 x f32 each), edges (2 x u32
 each), key count (u32), per key its name (u32 byte length, UTF-8), moved vertex count (u32), their indices (u32
-each), how far each moves at value 1 (3 x f32 each). These are the mesh's own vertices (no modifiers), its edges
-thinned to MAX_KEY_EDGES with only the vertices they use; a key's offset is against its relative key.
+each), how far each moves at value 1 (3 x f32 each). These are the mesh's own vertices (no modifiers) and every one
+of its edges (the toggle preview shows the mesh it focuses on whole); a key's offset is against its relative key.
+Version 6 is version 5 with the key meshes' edges no longer thinned (version 5 kept 20 000), so older files are
+read again.
 
 The geometry is each object's evaluated mesh with its modifiers except armatures (a mirrored half shows whole), with
 every armature in its rest position (so bone-parented objects are in place too), in the reference (basis) shape
@@ -30,10 +32,9 @@ import struct
 import bpy
 
 MAGIC = b"AVWF"
-VERSION = 5
+VERSION = 6
 MAX_EDGES = 30000
 MAX_TRIANGLES = 60000
-MAX_KEY_EDGES = 20000
 
 
 def _render_uvs(me, np):
@@ -185,8 +186,8 @@ def _simplify_surfaces(objects, parts, depsgraph, scale_matrix, np):
 
 def _key_meshes(objects, depsgraph, scale_matrix, np):
     """[(object name, positions n x 3, edges m x 2, [(key name, indices, offsets k x 3)])] of the objects with shape
-    keys (task 103): the mesh's own vertices in world space (rest pose), its edges thinned to MAX_KEY_EDGES with the
-    vertices they use, and per key the vertices it moves and how far at value 1, against its relative key."""
+    keys (task 103): the mesh's own vertices in world space (rest pose), all its edges, and per key the vertices it
+    moves and how far at value 1, against its relative key."""
     out = []
     for o in objects:
         me = o.data
@@ -206,8 +207,6 @@ def _key_meshes(objects, depsgraph, scale_matrix, np):
         edges = np.empty(len(me.edges) * 2, dtype=np.int64)
         me.edges.foreach_get("vertices", edges)
         edges = edges.reshape(-1, 2)
-        if len(edges) > MAX_KEY_EDGES:
-            edges = edges[(np.arange(MAX_KEY_EDGES, dtype=np.int64) * len(edges)) // MAX_KEY_EDGES]
         used, inverse = np.unique(edges.ravel(), return_inverse=True)
         edges = inverse.reshape(-1, 2).astype(np.uint32)
         m = np.array(scale_matrix @ o.evaluated_get(depsgraph).matrix_world, dtype=np.float64)
