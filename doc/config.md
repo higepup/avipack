@@ -89,6 +89,9 @@ Choices made where the docs left things open (change freely, the schema follows 
   which brings the same values back. Detect and a new root switch the override off, keeping it; a preset for both
   replaces Resonite's values only while the override is on (`PhysBoneChain::dynamic_bone_used`,
   `PhysBoneCollider::spheres_used`)
+- **per-bone Resonite settings** (task 113): `dynamicBone.bones` (bone name -> `radiusModifier`, `collide`; left
+  out while empty) sets single bones of the Resonite chain; a bone not listed gets its radius modifier from the
+  PhysBone's Radius curve (1 without one) and collides (doc/mapping.md, physbones)
 - **kind and presets** (task 110): `kind` `custom` (read from `other` in older files) once a value differs from the
   type's preset: a changed value makes the kind Custom. Picking a type on a Custom chain asks which platform's
   values the preset replaces (PhysBone, Dynamic Bone, both; only the targets offered); on a chain of a type it

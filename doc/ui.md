@@ -919,6 +919,18 @@ still sets its key to `ignored`.
   that opens on the spheres worked out (a table: #, Radius, Offset X Y Z, ✕; + Add sphere). Only Resonite: the
   **Spheres** table is the collider (worked out from its shape until first changed). A sphere maps 1:1: no override
 
+### built (task 113): curves and Resonite's per bone settings
+- every PhysBone field that takes a curve in VRChat (Pull, Spring / Momentum, Stiffness, Gravity, Gravity falloff,
+  Immobile, Max angle X / Z, Rotation X / Y / Z, Radius, Stretch motion, Max stretch, Max squish) has a ∿ button
+  after its value (`physbones::curve_toggle`, read out as "<field> curve"). On: the field has a curve, flat at first,
+  and its editor opens on the next row: a graph from the root (left) to the end (right), 0 to 1 up; drag a point,
+  double-click to add one, right-click to remove one (one stays); presets Flat, Ramp up, Ramp down, Ease; "Remove
+  curve" deletes it. Off: the curve is kept but not used (`PbCurve::off`), on again brings it back. Rotation has
+  one ∿ per axis on a row under its values. A greyed field (Stiffness in Simplified) greys its curve too
+- the Dynamic Bone box (override or the only system) ends in **Per bone**: each bone of the chain below the root,
+  its radius modifier (from the PhysBone's Radius curve at the bone's place along the chain until changed) and
+  Collide (read out as "<bone> collides"); a changed row is stored (`DynamicBoneSettings::bones`)
+
 ### built (task 077): PhysBones, Del and a right-click menu
 - **Del** deletes the picked chain or collider, as its `Delete` button does (no question, as before; Ctrl+Z brings it
   back), and picks the entry shown after it in its list, else the one before it. Not while a text field has the

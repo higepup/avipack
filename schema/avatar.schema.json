@@ -394,6 +394,25 @@
         "offset"
       ]
     },
+    "CurveKey": {
+      "description": "One point of a [`PbCurve`]: where along the chain (0 the root, 1 the end) and the multiplier there.",
+      "type": "object",
+      "properties": {
+        "time": {
+          "type": "number",
+          "format": "float"
+        },
+        "value": {
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "time",
+        "value"
+      ]
+    },
     "CustomSpace": {
       "description": "One custom dynamic variable space and its variables.",
       "type": "object",
@@ -769,6 +788,26 @@
         "ratio"
       ]
     },
+    "DynamicBoneBone": {
+      "description": "One bone's settings in a Resonite chain (`DynamicBoneChain.Bones`).",
+      "type": "object",
+      "properties": {
+        "collide": {
+          "description": "Collides at all.",
+          "type": "boolean"
+        },
+        "radiusModifier": {
+          "description": "Multiplies the chain's bone radius.",
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "radiusModifier",
+        "collide"
+      ]
+    },
     "DynamicBoneSettings": {
       "description": "Resonite's `DynamicBoneChain` values, as the component has them (task 110; doc/mapping.md, physbones).",
       "type": "object",
@@ -782,6 +821,13 @@
           "type": "number",
           "format": "float",
           "default": 0.02500000037252903
+        },
+        "bones": {
+          "description": "Per bone of the chain (bone name ->): what differs from the worked-out values (task 113). A bone not listed\ngets its radius modifier from the PhysBone's Radius curve (1 without one) and collides.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/DynamicBoneBone"
+          }
         },
         "collideWithBody": {
           "type": "boolean",
@@ -1177,6 +1223,184 @@
         "source"
       ]
     },
+    "PbCurve": {
+      "description": "A PhysBone field's curve along the chain (VRChat's AnimationCurve, task 113): the field's value is multiplied by\nthe curve at each bone's place along the chain. Straight lines between the points. Switched off (`off`), it is\nkept but not used.",
+      "type": "object",
+      "properties": {
+        "keys": {
+          "description": "At least one point, in time order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CurveKey"
+          }
+        },
+        "off": {
+          "description": "Kept but not used.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "keys"
+      ]
+    },
+    "PbCurves": {
+      "description": "The curves a PhysBone's fields can have (VRChat's `<field>Curve`), each optional (task 113).",
+      "type": "object",
+      "properties": {
+        "gravity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gravityFalloff": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "immobile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limitRotationX": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limitRotationY": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limitRotationZ": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "maxAngleX": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "maxAngleZ": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "maxSquish": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "maxStretch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pull": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "spring": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stiffness": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stretchMotion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PbCurve"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "PbImmobile": {
       "description": "What `immobile` is measured against (VRChat's `immobileType`).",
       "oneOf": [
@@ -1420,6 +1644,10 @@
           "description": "Allow collision with the wearer's own hands.",
           "type": "boolean",
           "default": false
+        },
+        "curves": {
+          "description": "The fields' curves along the chain (task 113); none set: left out of the file.",
+          "$ref": "#/$defs/PbCurves"
         },
         "grabMovement": {
           "description": "Grab movement, 0-1.",

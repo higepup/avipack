@@ -7,7 +7,7 @@
 
 // Read-only look (not used while closed; kept for a mapped value shown greyed).
 const state = (cur) => `<div class="row muted" style="margin:0 0 8px;font-size:11px">mockup state:
-  ${[["bones", "both, not overridden"], ["bonesOverride", "both, overridden"], ["bonesCapsule", "capsule collider"], ["bonesVrcOnly", "only VRChat"], ["bonesResOnly", "only Resonite"]]
+  ${[["bones", "both, not overridden"], ["bonesOverride", "both, overridden"], ["bonesCurves", "curves"], ["bonesCapsule", "capsule collider"], ["bonesVrcOnly", "only VRChat"], ["bonesResOnly", "only Resonite"]]
     .map(([k, t]) => `<span data-k="${k}" style="cursor:pointer;${k === cur ? "color:var(--accent)" : ""}">[${t}]</span>`).join(" ")}</div>`;
 
 // The list: chains, then colliders. A grey mark after an entry overridden for the other platform.
@@ -113,3 +113,42 @@ document.addEventListener("click", e => {
     render();
   });
 });
+
+// Curves (planned): VRChat's PhysBone fields that take a curve along the chain (Pull, Spring / Momentum, Stiffness,
+// Gravity, Immobile, Radius, Max angle X / Z, Limit rotation, Max stretch, Max squish) get a ∿ button after their
+// value. On, the value is a multiplier and a curve under the row says how much of it each part of the chain gets
+// (0 = root, 1 = end): drag the points, double-click to add one, right-click to remove; presets on the right.
+// Resonite has no curves: its chain gets the curve's value at the chain start, and the Radius curve becomes the
+// per-bone radius modifiers (shown in Resonite's per-bone table).
+const curveBtn = (on) => `<span class="btn${on ? " on" : ""}" style="padding:0 5px;${on ? "background:var(--accent);color:#fff" : ""}" title="A curve along the chain">∿</span>`;
+const curve = (pts) => {
+  const w = 260, h = 70, P = pts.map(([x, y]) => [8 + x * (w - 16), h - 8 - y * (h - 16)]);
+  const d = P.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  return `<span class="row" style="gap:10px;align-items:flex-start"><svg width="${w}" height="${h}" style="background:var(--field);border:1px solid var(--line)">
+    <line x1="8" y1="${h - 8}" x2="${w - 8}" y2="${h - 8}" stroke="#444"/><line x1="8" y1="8" x2="8" y2="${h - 8}" stroke="#444"/>
+    <path d="${d}" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+    ${P.map(([x, y]) => `<rect x="${x - 3}" y="${y - 3}" width="6" height="6" fill="#fff"/>`).join("")}
+    <text x="10" y="${h - 1}" fill="#777" font-size="9">root</text><text x="${w - 26}" y="${h - 1}" fill="#777" font-size="9">end</text></svg>
+    <span style="display:flex;flex-direction:column;gap:4px">${seg([["Flat", false], ["Ramp up", false], ["Ramp down", true], ["Ease", false]])}<span class="muted">double-click: add point · right-click: remove</span><span class="x">Remove curve</span></span></span>`;
+};
+const pbCurves = `<div class="cols2">
+    <div class="grid">
+      <span class="lbl">Integration</span>${seg([["Simplified", true], ["Advanced", false]])}
+      <span class="lbl">Pull</span><span class="row">${sl(0.35)}${curveBtn(true)}</span>
+      <span></span>${curve([[0, 1], [0.6, 0.7], [1, 0.3]])}
+      <span class="lbl">Spring</span><span class="row">${sl(0.2)}${curveBtn(false)}</span>
+      <span class="lbl">Gravity</span><span class="row">${sl(0.1)}${curveBtn(false)}</span>
+    </div>
+    <div class="grid">
+      <span class="lbl">Radius (m)</span><span class="row">${sl(0.02, "", 0.2, 3)}${curveBtn(true)}</span>
+      <span></span>${curve([[0, 0.4], [1, 1]])}
+      <span class="lbl">Max stretch</span><span class="row">${sl(0)}${curveBtn(false)}</span>
+    </div></div>`;
+const perBone = `<div class="card"><div class="head"><b>Per bone</b><span class="muted">Resonite</span>${tip("Resonite's settings per bone of the chain. The radius modifier multiplies Bone radius; worked out from the PhysBone's Radius curve unless changed here.")}</div>
+  <div class="grid" style="grid-template-columns:auto auto auto">
+    <span class="muted">Bone</span><span class="muted">Radius modifier</span><span class="muted">Collide</span>
+    ${[["Hair_1", 0.4], ["Hair_2", 0.7], ["Hair_3", 1.0]].map(([b, r]) => `<span>${b}</span>${sl(r, "", 2, 2)}${cb(true)}`).join("")}
+  </div></div>`;
+tabs.bonesCurves = { name: "Bones (curves)", hidden: true, html: page("bonesCurves", bonesList("bones"), chainHead() + `
+  <div class="card"><div class="head"><b>PhysBone</b>${tip("VRChat's PhysBone component, as it has it.")}</div>${pbCurves}</div>
+  ${other("Dynamic Bone override", dynHint, true, perBone)}`) };

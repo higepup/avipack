@@ -5,6 +5,8 @@
 //! - a chain with `resonite_per_child` gives one chain per child of its root instead (task 076, [`chain_roots`])
 //! - a chain root without bones below it (a single breast bone) gets its chain on the root's parent bone with the
 //!   root as its only bone, so the root itself can move
+//! - each value is taken at the chain start of its PhysBone curve; the Radius curve becomes the bones'
+//!   `RadiusModifier` by depth ([`bone_values`]), unless the chain's own `bones` set them (task 113)
 //! - colliders sit on their bone, or on a child slot named after the collider at its offset; a capsule becomes
 //!   spheres spaced about one radius apart along its Y axis; a plane is dropped (warning)
 
@@ -14,7 +16,7 @@ use super::bson::Value;
 use super::record::SlotId;
 use super::{Built, codes, warning};
 use crate::config::{
-    AvatarConfig, ColliderShape, ColliderSphere, DynamicBoneSettings, PhysBoneChain,
+    AvatarConfig, ColliderShape, ColliderSphere, DynamicBoneSettings, PbCurveField, PhysBoneChain,
     PhysBoneCollider, PhysBoneSettings,
 };
 use crate::derived::{DerivedData, Severity, Subject, Warning};
@@ -24,19 +26,27 @@ use crate::derived::{DerivedData, Severity, Subject, Warning};
 pub const GRAVITY_SCALE: f32 = 9.81;
 
 /// Resonite's chain values worked out from the PhysBone settings (doc/mapping.md formulas); a chain's own
-/// [`DynamicBoneSettings`] replace them (task 110, [`chain_settings`]).
+/// [`DynamicBoneSettings`] replace them (task 110, [`chain_settings`]). Resonite has no curves: each value is
+/// multiplied by its curve at the chain start (task 113); the Radius curve goes into the bones' radius modifiers
+/// instead ([`bone_values`]).
 pub fn mapped(s: &PhysBoneSettings) -> DynamicBoneSettings {
     let c = |v: f32| v.clamp(0.0, 1.0);
+    let start = |f: PbCurveField, v: f32| v * s.curves.at(f, 0.0);
+    let spring = c(start(PbCurveField::Spring, s.spring));
     DynamicBoneSettings {
-        inertia: c(s.spring) * 0.4,
-        damping: (1.0 - c(s.spring)) * 10.0,
-        elasticity: c(s.pull) * 200.0,
-        stiffness: c(s.stiffness),
+        inertia: spring * 0.4,
+        damping: (1.0 - spring) * 10.0,
+        elasticity: c(start(PbCurveField::Pull, s.pull)) * 200.0,
+        stiffness: c(start(PbCurveField::Stiffness, s.stiffness)),
         // 0 - x, not -x: no -0 shown for no gravity
-        gravity: [0.0, 0.0 - c(s.gravity) * GRAVITY_SCALE, 0.0],
+        gravity: [
+            0.0,
+            0.0 - c(start(PbCurveField::Gravity, s.gravity)) * GRAVITY_SCALE,
+            0.0,
+        ],
         use_user_gravity_direction: false,
         base_bone_radius: s.radius.max(0.0),
-        max_stretch_ratio: 1.0 + s.max_stretch.max(0.0),
+        max_stretch_ratio: 1.0 + start(PbCurveField::MaxStretch, s.max_stretch).max(0.0),
         is_grabbable: s.allow_grabbing,
         collide_with_own_body: s.allow_self_collision,
         ..DynamicBoneSettings::default()
@@ -49,6 +59,15 @@ pub fn chain_settings(chain: &PhysBoneChain) -> DynamicBoneSettings {
         .dynamic_bone_used()
         .cloned()
         .unwrap_or_else(|| mapped(&chain.settings))
+}
+
+/// One bone's `RadiusModifier` and `Collide` in a chain: the chain's own (`dynamicBone.bones`) while it has them,
+/// else the Radius curve at `t` (the bone's depth below the chain root / the deepest depth) and true.
+pub fn bone_values(chain: &PhysBoneChain, name: &str, t: f32) -> (f32, bool) {
+    match chain.dynamic_bone_used().and_then(|d| d.bones.get(name)) {
+        Some(b) => (b.radius_modifier, b.collide),
+        None => (chain.settings.curves.at(PbCurveField::Radius, t), true),
+    }
 }
 
 /// The spheres a collider is in Resonite, worked out from its shape: one for a sphere, a row along Y for a capsule
@@ -127,6 +146,20 @@ pub fn add(built: &mut Built, config: &AvatarConfig, derived: &DerivedData) -> V
         };
         let mut bones = Vec::new();
         below(built, &bone_slots, root, chain, &mut bones);
+        // the depth of each bone below the root (the root on its parent alone: 0)
+        let depth = |mut s: SlotId| {
+            let mut d = 0u32;
+            while s != root {
+                match parent.get(&s) {
+                    Some(p) => {
+                        s = *p;
+                        d += 1;
+                    }
+                    None => break,
+                }
+            }
+            d
+        };
         let (host, bones) = if bones.is_empty() {
             match parent.get(&root) {
                 Some(p) => (*p, vec![root]),
@@ -155,7 +188,22 @@ pub fn add(built: &mut Built, config: &AvatarConfig, derived: &DerivedData) -> V
             statics.extend(ids.iter().cloned());
             colliders.insert(name.clone(), ids);
         }
-        write_chain(built, host, &bones, &chain_settings(chain), &statics);
+        let depths: Vec<u32> = bones.iter().map(|b| depth(*b)).collect();
+        let deepest = depths.iter().copied().max().unwrap_or(0);
+        let per_bone: Vec<(SlotId, f32, bool)> = bones
+            .iter()
+            .zip(&depths)
+            .map(|(b, d)| {
+                let t = if deepest == 0 {
+                    0.0
+                } else {
+                    *d as f32 / deepest as f32
+                };
+                let (radius, collide) = bone_values(chain, &bone_slots[b], t);
+                (*b, radius, collide)
+            })
+            .collect();
+        write_chain(built, host, &per_bone, &chain_settings(chain), &statics);
     }
     warnings
 }
@@ -286,23 +334,23 @@ fn collider(
 fn write_chain(
     built: &mut Built,
     host: SlotId,
-    bones: &[SlotId],
+    bones: &[(SlotId, f32, bool)],
     v: &DynamicBoneSettings,
     statics: &[String],
 ) {
     let tree = &mut built.builder.tree;
     let elements: Vec<Vec<(&str, Value)>> = bones
         .iter()
-        .map(|b| {
+        .map(|(b, radius, collide)| {
             let (pos, rot, _) = tree.transform(*b);
             let f = tree.fields(*b);
             vec![
                 ("BoneSlot", Value::str(f.id.as_str())),
                 ("OrigPosition", Value::floats(&pos)),
                 ("OrigRotation", Value::floats(&rot)),
-                ("RadiusModifier", Value::float(1.0)),
+                ("RadiusModifier", Value::float(*radius)),
                 ("GrabOverride", Value::Null),
-                ("Collide", Value::Bool(true)),
+                ("Collide", Value::Bool(*collide)),
                 // the chain moves a bone only through these drives on its Position / Rotation: Resonite does
                 // not link them by itself (a chain with them null hangs still, checked 2026-11-30)
                 ("_posDrive", Value::reference(Some(f.position.as_str()))),
@@ -505,6 +553,155 @@ mod tests {
             stack.extend(kids.into_iter().rev());
         }
         out
+    }
+
+    /// Every written bone of every chain: bone name, `RadiusModifier`, `Collide`, in chain order.
+    fn bone_values_written(built: &Built) -> Vec<(String, f64, bool)> {
+        let tree = &built.builder.tree;
+        let name_of: BTreeMap<String, String> = built
+            .bones
+            .iter()
+            .map(|(n, s)| (tree.fields(*s).id.clone(), n.clone()))
+            .collect();
+        let types = tree.types().to_vec();
+        let mut out = Vec::new();
+        let mut stack = vec![doc(tree.to_doc().get("Object").unwrap()).clone()];
+        while let Some(slot) = stack.pop() {
+            for c in arr(data(&slot, "Components")) {
+                let c = doc(c);
+                let Some(Value::Int32(ty)) = c.get("Type") else {
+                    panic!("type");
+                };
+                if !types[*ty as usize].ends_with(".DynamicBoneChain") {
+                    continue;
+                }
+                let d = doc(c.get("Data").unwrap());
+                for e in arr(data(d, "Bones")) {
+                    let e = doc(e);
+                    let Value::Double(r) = data(e, "RadiusModifier") else {
+                        panic!("radius modifier");
+                    };
+                    let Value::Bool(collide) = data(e, "Collide") else {
+                        panic!("collide");
+                    };
+                    out.push((name_of[string(data(e, "BoneSlot"))].clone(), *r, *collide));
+                }
+            }
+            let kids: Vec<Doc> = arr(slot.get("Children").expect("Children"))
+                .iter()
+                .map(|c| doc(c).clone())
+                .collect();
+            stack.extend(kids.into_iter().rev());
+        }
+        out
+    }
+
+    /// Task 113: a curve's value at the chain start multiplies the mapped value.
+    #[test]
+    fn mapped_values_take_the_curve_at_the_chain_start() {
+        use crate::config::PbCurve;
+        let mut s = PhysBoneSettings {
+            pull: 0.5,
+            ..PhysBoneSettings::default()
+        };
+        let plain = mapped(&s);
+        s.curves.pull = Some(PbCurve::of(&[(0.0, 0.5), (1.0, 1.0)]));
+        // the radius curve goes into the bones, not the base radius
+        s.curves.radius = Some(PbCurve::of(&[(0.0, 0.2), (1.0, 1.0)]));
+        let d = mapped(&s);
+        assert!((d.elasticity - plain.elasticity / 2.0).abs() < 1e-4);
+        assert_eq!(d.base_bone_radius, plain.base_bone_radius);
+        // switched off: not used
+        s.curves.pull.as_mut().unwrap().off = true;
+        assert_eq!(mapped(&s).elasticity, plain.elasticity);
+    }
+
+    /// Task 113: the Radius curve gives each bone's radius modifier by its depth below the root (depth / deepest
+    /// depth); per child, each chain's root counts as depth 0.
+    #[test]
+    fn the_radius_curve_rises_along_the_chain() {
+        use crate::config::PbCurve;
+        let (mut built, mut config) = sample(false);
+        config.physbones.chains[0].settings.curves.radius =
+            Some(PbCurve::of(&[(0.0, 0.0), (1.0, 1.0)]));
+        add(&mut built, &config, &DerivedData::default());
+        let got: Vec<(String, f64)> = bone_values_written(&built)
+            .into_iter()
+            .map(|(n, r, c)| {
+                assert!(c);
+                (n, (r * 1000.0).round() / 1000.0)
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("HairA".to_owned(), 0.333),
+                ("HairA1".to_owned(), 0.667),
+                ("HairA2".to_owned(), 1.0),
+                ("HairB".to_owned(), 0.333),
+                ("HairB1".to_owned(), 0.667),
+                ("HairC".to_owned(), 0.333),
+            ]
+        );
+        let (mut built, mut config) = sample(true);
+        config.physbones.chains[0].settings.curves.radius =
+            Some(PbCurve::of(&[(0.0, 0.0), (1.0, 1.0)]));
+        add(&mut built, &config, &DerivedData::default());
+        let mut got: Vec<(String, f64)> = bone_values_written(&built)
+            .into_iter()
+            .map(|(n, r, _)| (n, (r * 1000.0).round() / 1000.0))
+            .collect();
+        got.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            got,
+            [
+                ("HairA1".to_owned(), 0.5),
+                ("HairA2".to_owned(), 1.0),
+                ("HairB1".to_owned(), 1.0),
+            ]
+        );
+        // without a curve: 1 everywhere
+        let (mut built, config) = sample(false);
+        add(&mut built, &config, &DerivedData::default());
+        assert!(
+            bone_values_written(&built)
+                .iter()
+                .all(|(_, r, c)| *r == 1.0 && *c)
+        );
+    }
+
+    /// Task 113: the chain's own `bones` set a bone's radius modifier and collide, over the Radius curve; switched
+    /// off, the curve again.
+    #[test]
+    fn a_chains_own_bones_override_the_curve() {
+        use crate::config::{DynamicBoneBone, PbCurve};
+        let (mut built, mut config) = sample(false);
+        let chain = &mut config.physbones.chains[0];
+        chain.settings.curves.radius = Some(PbCurve::of(&[(0.0, 0.0), (1.0, 1.0)]));
+        let mut own = DynamicBoneSettings::default();
+        own.bones.insert(
+            "HairA1".into(),
+            DynamicBoneBone {
+                radius_modifier: 2.5,
+                collide: false,
+            },
+        );
+        chain.dynamic_bone = Some(own);
+        add(&mut built, &config, &DerivedData::default());
+        let got = bone_values_written(&built);
+        let a1 = got.iter().find(|b| b.0 == "HairA1").unwrap();
+        assert_eq!((a1.1, a1.2), (2.5, false));
+        // the others follow the curve
+        let a2 = got.iter().find(|b| b.0 == "HairA2").unwrap();
+        assert_eq!((a2.1, a2.2), (1.0, true));
+        let (mut built, mut config2) = (sample(false).0, config.clone());
+        config2.physbones.chains[0].dynamic_bone_off = true;
+        add(&mut built, &config2, &DerivedData::default());
+        let a1 = bone_values_written(&built)
+            .into_iter()
+            .find(|b| b.0 == "HairA1")
+            .unwrap();
+        assert!((a1.1 - 2.0 / 3.0).abs() < 1e-4 && a1.2);
     }
 
     fn names(v: &[&str]) -> Vec<String> {

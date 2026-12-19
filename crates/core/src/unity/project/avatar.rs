@@ -24,8 +24,9 @@ use yaml_rust2::{Yaml, YamlLoader};
 use super::index::{GuidIndex, extension};
 use super::yaml::{Doc, ObjRef, UnityFile, has_keys, num, refs, text};
 use crate::config::{
-    ChainKind, ChainOrigin, ColliderShape, PbImmobile, PbIntegration, PbLimit, PbMultiChild,
-    PhysBoneChain, PhysBoneCollider, PhysBoneConfig, PhysBoneSettings,
+    ChainKind, ChainOrigin, ColliderShape, CurveKey, PbCurve, PbCurveField, PbCurves, PbImmobile,
+    PbIntegration, PbLimit, PbMultiChild, PhysBoneChain, PhysBoneCollider, PhysBoneConfig,
+    PhysBoneSettings,
 };
 use crate::derived::{
     ScriptRef, Severity, Subject, UnityAvatar, UnityAvatarRef, UnityMaterial, UnityMaterialRemap,
@@ -418,6 +419,7 @@ impl<'a> Reader<'a> {
             is_animated: flag("isAnimated", d.is_animated),
             reset_when_disabled: flag("resetWhenDisabled", d.reset_when_disabled),
             parameter: b["parameter"].as_str().unwrap_or_default().to_owned(),
+            curves: read_curves(b),
         };
         let colliders = refs(&b["colliders"])
             .into_iter()
@@ -746,6 +748,29 @@ struct CollectedChain {
     colliders: Vec<Loc>,
 }
 
+/// A PhysBone's `<field>Curve`s: each one with at least one key, as its points (the slopes are not read: the app
+/// draws straight lines between the points).
+fn read_curves(b: &Yaml) -> PbCurves {
+    let mut curves = PbCurves::default();
+    for f in PbCurveField::ALL {
+        let keys: Vec<CurveKey> = b[format!("{}Curve", f.unity_name()).as_str()]["m_Curve"]
+            .as_vec()
+            .map(|v| {
+                v.iter()
+                    .map(|k| CurveKey {
+                        time: num(&k["time"]).unwrap_or(0.0) as f32,
+                        value: num(&k["value"]).unwrap_or(1.0) as f32,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !keys.is_empty() {
+            *curves.get_mut(f) = Some(PbCurve { keys, off: false });
+        }
+    }
+    curves
+}
+
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|w| w == needle)
 }
@@ -813,4 +838,35 @@ fn named_entries(y: &Yaml) -> Vec<(String, &Yaml)> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A curve as the PhysBone writer (and Unity) writes it is read back as its points; an empty one is no curve.
+    #[test]
+    fn physbone_curves_are_read_as_points() {
+        let yaml = "pull: 0.3\npullCurve:\n  serializedVersion: 2\n  m_Curve:\n  - serializedVersion: 3\n    \
+                    time: 0\n    value: 1\n    inSlope: -1\n    outSlope: -1\n    tangentMode: 0\n    \
+                    weightedMode: 0\n    inWeight: 0.33333334\n    outWeight: 0.33333334\n  - serializedVersion: 3\n    \
+                    time: 0.5\n    value: 0.5\n    inSlope: -1\n    outSlope: -0.5\n    tangentMode: 0\n    \
+                    weightedMode: 0\n    inWeight: 0.33333334\n    outWeight: 0.33333334\n  - serializedVersion: 3\n    \
+                    time: 1\n    value: 0.25\n    inSlope: -0.5\n    outSlope: -0.5\n    tangentMode: 0\n    \
+                    weightedMode: 0\n    inWeight: 0.33333334\n    outWeight: 0.33333334\n  m_PreInfinity: 2\n  \
+                    m_PostInfinity: 2\n  m_RotationOrder: 4\nlimitRotationZCurve:\n  serializedVersion: 2\n  \
+                    m_Curve:\n  - serializedVersion: 3\n    time: 0.2\n    value: 2\n    inSlope: 0\n    outSlope: 0\n  \
+                    m_PreInfinity: 2\n  m_PostInfinity: 2\n  m_RotationOrder: 4\nradiusCurve:\n  \
+                    serializedVersion: 2\n  m_Curve: []\n  m_PreInfinity: 2\n  m_PostInfinity: 2\n  m_RotationOrder: 4\n";
+        let b = &YamlLoader::load_from_str(yaml).unwrap()[0];
+        let curves = read_curves(b);
+        assert_eq!(
+            curves.pull,
+            Some(PbCurve::of(&[(0.0, 1.0), (0.5, 0.5), (1.0, 0.25)]))
+        );
+        assert_eq!(curves.limit_rotation_z, Some(PbCurve::of(&[(0.2, 2.0)])));
+        assert_eq!(curves.radius, None);
+        assert_eq!(curves.gravity, None);
+        assert_eq!(curves.at(PbCurveField::Pull, 0.75), 0.375);
+    }
 }

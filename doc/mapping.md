@@ -40,7 +40,8 @@ One VRChat PhysBone (one chain root) becomes one `DynamicBoneChain` on the same 
 | Sphere collider | `DynamicBoneSphereCollider` (Radius) on the same bone, referenced in `StaticColliders` | radius scaled like Radius |
 | Capsule collider | several `DynamicBoneSphereCollider` along the capsule axis | Resonite has only sphere colliders for dynamic bones; spheres spaced at about one radius |
 | Plane collider | none | dropped; warning in the UI |
-| Curves on Pull/Spring/Stiffness/Radius | none on the chain; per-bone `RadiusModifier` for Radius | other curves: the value at the chain start is used; warning in the UI |
+| Curves on Pull/Spring/Stiffness/Gravity/Max Stretch | none on the chain | the value is multiplied by the curve at the chain start (t = 0) |
+| Curve on Radius | per-bone `RadiusModifier` | the curve at the bone's depth below the chain root / the deepest depth; `BaseBoneRadius` stays `Radius` |
 | Gravity Falloff, Immobile, limits (angle, hinge, polar), posing | none | dropped; warning in the UI |
 
 Task 110: the table gives `resonite::bones::mapped`, the values a chain gets in Resonite unless it has its own
@@ -49,6 +50,12 @@ component's default. A collider's spheres are `mapped_spheres` (below) unless it
 a plane with spheres of its own is written, without the warning). The PhysBones preview draws the same spheres.
 VRChat's PhysBone fields the table doesn't name (gravity falloff, immobile, limits, squish, posing, ...) have no
 Resonite match and are written for VRChat only.
+
+Task 113: Resonite has no curves. `mapped` takes each curve's value at the chain start. The Radius curve becomes
+each bone's `RadiusModifier` (t = the bone's depth below the chain root / the deepest depth in that chain; the
+deepest bones get 1, a single bone on the parent 0; with `resonitePerChild` each child chain counts from its own
+root). A chain's own `dynamicBone.bones` (bone name -> radius modifier, collide) replace a bone's modifier and
+`Collide` while the override is used; other bones collide (`bones::bone_values`).
 
 Built (task 023, `avipack_core::resonite::bones`; starting values, to tune in Resonite):
 - the chain sits on the root bone; `Bones` are the bones below it, depth first (branches included), without the

@@ -5,7 +5,7 @@
 use std::fmt::Write as _;
 
 use super::{Obj, Target, num};
-use crate::config::{ColliderShape, PhysBoneSettings};
+use crate::config::{ColliderShape, PbCurve, PbCurveField, PhysBoneSettings};
 use crate::unity::UnityGuid;
 use crate::unity::meta::yaml_str;
 use crate::unity::poiyomi::MATERIAL_FILE_ID;
@@ -62,7 +62,7 @@ pub(crate) struct Component {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Data {
     Descriptor(Box<Descriptor>),
-    PhysBone(PhysBone),
+    PhysBone(Box<PhysBone>),
     Collider(Collider),
     Toggle(VrcToggle),
     Menu(MenuFeature),
@@ -159,6 +159,42 @@ pub(crate) enum Action {
 type Refs<'r> = dyn FnMut(&Target) -> String + 'r;
 
 const CURVE_EMPTY: &str = "    serializedVersion: 2\n    m_Curve: []\n    m_PreInfinity: 2\n    m_PostInfinity: 2\n    m_RotationOrder: 4\n";
+
+/// A field's `<name>Curve` body: empty without a used curve, else Unity's AnimationCurve with straight lines
+/// (each key's slopes are its neighbouring segments' slopes; the end keys take their one segment's).
+fn curve(c: Option<&PbCurve>) -> String {
+    let Some(c) = c.filter(|c| !c.keys.is_empty()) else {
+        return CURVE_EMPTY.to_owned();
+    };
+    let k = &c.keys;
+    let slope = |i: usize| {
+        let (a, b) = (k[i], k[i + 1]);
+        let dt = b.time - a.time;
+        if dt > 0.0 {
+            (b.value - a.value) / dt
+        } else {
+            0.0
+        }
+    };
+    let mut s = String::from("    serializedVersion: 2\n    m_Curve:\n");
+    for (i, key) in k.iter().enumerate() {
+        let before = (i > 0).then(|| slope(i - 1));
+        let after = (i + 1 < k.len()).then(|| slope(i));
+        let inner = before.or(after).unwrap_or(0.0);
+        let outer = after.or(before).unwrap_or(0.0);
+        let _ = write!(
+            s,
+            "    - serializedVersion: 3\n      time: {}\n      value: {}\n      inSlope: {}\n      outSlope: {}\n      \
+             tangentMode: 0\n      weightedMode: 0\n      inWeight: 0.33333334\n      outWeight: 0.33333334\n",
+            num(key.time),
+            num(key.value),
+            num(inner),
+            num(outer)
+        );
+    }
+    s.push_str("    m_PreInfinity: 2\n    m_PostInfinity: 2\n    m_RotationOrder: 4\n");
+    s
+}
 
 impl Component {
     pub fn script(&self) -> Script {
@@ -365,16 +401,22 @@ fn physbone(p: &PhysBone, r: &mut Refs<'_>) -> String {
         vec3(p.endpoint),
         v.multi_child as u8
     );
-    let value = |s: &mut String, name: &str, x: f32| {
-        let _ = write!(s, "  {name}: {}\n  {name}Curve:\n{CURVE_EMPTY}", num(x));
+    let value = |s: &mut String, f: PbCurveField, x: f32| {
+        let name = f.unity_name();
+        let _ = write!(
+            s,
+            "  {name}: {}\n  {name}Curve:\n{}",
+            num(x),
+            curve(v.curves.used(f))
+        );
     };
-    value(&mut s, "pull", v.pull);
-    value(&mut s, "spring", v.spring);
-    value(&mut s, "stiffness", v.stiffness);
-    value(&mut s, "gravity", v.gravity);
-    value(&mut s, "gravityFalloff", v.gravity_falloff);
+    value(&mut s, PbCurveField::Pull, v.pull);
+    value(&mut s, PbCurveField::Spring, v.spring);
+    value(&mut s, PbCurveField::Stiffness, v.stiffness);
+    value(&mut s, PbCurveField::Gravity, v.gravity);
+    value(&mut s, PbCurveField::GravityFalloff, v.gravity_falloff);
     let _ = writeln!(s, "  immobileType: {}", v.immobile_type as u8);
-    value(&mut s, "immobile", v.immobile);
+    value(&mut s, PbCurveField::Immobile, v.immobile);
     // hands: the wearer's (self) and others'; both: on, neither: off, else by the filter; colliders always act
     let (me, them) = (v.allow_self_collision, v.allow_others_collision);
     let collision = match (me, them) {
@@ -389,7 +431,7 @@ fn physbone(p: &PhysBone, r: &mut Refs<'_>) -> String {
         bool01(me),
         bool01(them)
     );
-    value(&mut s, "radius", v.radius);
+    value(&mut s, PbCurveField::Radius, v.radius);
     if p.colliders.is_empty() {
         s.push_str("  colliders: []\n");
     } else {
@@ -399,13 +441,15 @@ fn physbone(p: &PhysBone, r: &mut Refs<'_>) -> String {
         }
     }
     let _ = writeln!(s, "  limitType: {}", v.limit as u8);
-    value(&mut s, "maxAngleX", v.max_angle_x);
-    value(&mut s, "maxAngleZ", v.max_angle_z);
+    value(&mut s, PbCurveField::MaxAngleX, v.max_angle_x);
+    value(&mut s, PbCurveField::MaxAngleZ, v.max_angle_z);
     let _ = write!(
         s,
-        "  limitRotation: {}\n  limitRotationXCurve:\n{CURVE_EMPTY}  limitRotationYCurve:\n\
-         {CURVE_EMPTY}  limitRotationZCurve:\n{CURVE_EMPTY}",
-        vec3(v.limit_rotation)
+        "  limitRotation: {}\n  limitRotationXCurve:\n{}  limitRotationYCurve:\n{}  limitRotationZCurve:\n{}",
+        vec3(v.limit_rotation),
+        curve(v.curves.used(PbCurveField::LimitRotationX)),
+        curve(v.curves.used(PbCurveField::LimitRotationY)),
+        curve(v.curves.used(PbCurveField::LimitRotationZ))
     );
     let _ = write!(
         s,
@@ -417,9 +461,9 @@ fn physbone(p: &PhysBone, r: &mut Refs<'_>) -> String {
         bool01(v.snap_to_hand),
         num(v.grab_movement)
     );
-    value(&mut s, "maxStretch", v.max_stretch);
-    value(&mut s, "maxSquish", v.max_squish);
-    value(&mut s, "stretchMotion", v.stretch_motion);
+    value(&mut s, PbCurveField::MaxStretch, v.max_stretch);
+    value(&mut s, PbCurveField::MaxSquish, v.max_squish);
+    value(&mut s, PbCurveField::StretchMotion, v.stretch_motion);
     let _ = write!(
         s,
         "  isAnimated: {}\n  resetWhenDisabled: {}\n  parameter: {}\n  showGizmos: 1\n  boneOpacity: 0.5\n  \

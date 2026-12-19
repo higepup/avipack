@@ -120,6 +120,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 110 | [Bones: a default system per target, overrides, granular PhysBones](110-bones-default-system-override.md) | ui | 023, 076, 081 |
 | 111 | [toggle preview: the key mesh whole; start checkboxes under "Default"](111-key-preview-whole-starts-checkbox.md) | ui | 103, 106 |
 | 112 | [the Validation tab is Statistics](112-statistics-tab.md) | ui | 020, 026 |
+| 113 | [PhysBone curves and Resonite's per-bone settings](113-physbone-curves.md) | ui | 110 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
