@@ -951,6 +951,21 @@ still sets its key to `ignored`.
 - the page change goes through `Ctx::open_toggle`, which the config view reads after drawing, as "Read files again"
   does through `read_clicked`
 
+### built (task 103): the toggle preview
+- under a picked toggle's settings on the Toggles page (a cycler's too), a preview box "Preview · <toggle>" with
+  the model faint behind (`views/config/toggle_preview.rs`):
+    - a toggle that only shows or hides meshes (or a cycler): one view, every mesh it shows or hides in the accent
+      colour
+    - a toggle that moves shape keys: two views side by side, **Off** and **On**: each key's mesh (light grey) with
+      its keys at their off and on values, the edges a key moves in the accent colour, and the meshes the toggle
+      shows in that state in the accent colour. Both views are framed alike (on everything the toggle changes, in
+      either state), so they compare; each turns on its own
+- nothing for a toggle that changes nothing the preview draws (no actions set up, only material swaps)
+- the shapes come from the derive's preview file (generation.md, material preview, shape keys); a key the file has
+  no shape of (a file written before, a key gone) shows "The preview has no shapes for Body.Smile yet" with a
+  "Read files again" button instead of the views
+- the views turn, move and zoom like the other previews; Off meshes are left out (Ctx::wireframe)
+
 ### built (tasks 097, 099, 102): what a toggle changes, in grey after its name
 - a toggles tree row reads `toggle icon · name · details`: the toggle's icon (switch, ring for a cycler, slider),
   its label, then in grey what it changes, each as `type-icon name`: the mesh icon (wire cube) and the mesh it shows

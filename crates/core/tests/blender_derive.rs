@@ -385,6 +385,36 @@ fn check_preview(kind: &str) {
     assert!(near(sb.min, b.min) && near(sb.max, b.max), "{kind}: {sb:?}");
     assert!(sf.uvs.iter().flatten().all(|v| v.is_finite()));
     assert!(wireframe::is_current(&file));
+    // the shape keys (task 103): Body's own vertices, `smile` moves vertex 0 up 0.1 m, `Shirt_off` vertex 1 by
+    // -0.05 m in x, `flat` moves nothing
+    let body = w
+        .keys
+        .iter()
+        .find(|k| k.mesh == "Body")
+        .expect("Body's keys");
+    let key = |n: &str| body.keys.iter().find(|k| k.name == n).unwrap();
+    let smile = key("smile");
+    assert_eq!(smile.moved.len(), 1, "{kind}");
+    assert!(
+        near(smile.moved[0].1, [0.0, 0.0, 0.1]),
+        "{kind}: {:?}",
+        smile.moved
+    );
+    let shirt = key("Shirt_off");
+    assert_eq!(shirt.moved.len(), 1, "{kind}");
+    assert!(
+        near(shirt.moved[0].1, [-0.05, 0.0, 0.0]),
+        "{kind}: {:?}",
+        shirt.moved
+    );
+    assert!(key("flat").moved.is_empty());
+    assert!(!w.keys.iter().any(|k| k.mesh == "Hat"));
+    // the basis in world space, as the wire
+    let kb = wireframe::Bounds::of(&body.positions).unwrap();
+    assert!(
+        near(kb.min, [-0.25, -0.25, 0.95]) && near(kb.max, [0.25, 0.25, 1.45]),
+        "{kind}: {kb:?}"
+    );
     // nothing is written next to the input
     assert!(!path.with_extension("wire").exists());
 }

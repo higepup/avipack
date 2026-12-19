@@ -35,8 +35,9 @@ pub const MODULE: crate::tools::Script<'static> = crate::tools::Script {
 pub const MAGIC: &[u8; 4] = b"AVWF";
 /// The format version after the magic. Versions 1 (edges only) and 2 (no meshes) are still read, without what they
 /// lack. Version 4 has the layout of 3; its surfaces over [`MAX_TRIANGLES`] are simplified instead of thinned (no
-/// holes), so a version 3 file is not current and the derive writes it again.
-pub const VERSION: u32 = 4;
+/// holes), so a version 3 file is not current and the derive writes it again. Version 5 adds the shape keys
+/// ([`KeyMesh`], task 103) after the materials; a version 4 file is read again for them.
+pub const VERSION: u32 = 5;
 /// The most edges a material keeps (the derive script thins it to this many, evenly spread).
 pub const MAX_EDGES: usize = 30_000;
 /// The most triangles of a material's surface (task 051; the derive script simplifies a material over it with
@@ -95,10 +96,93 @@ impl Surface {
     }
 }
 
-/// One model file's wireframes, per material.
+/// One model file's wireframes, per material, and its meshes with shape keys.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Wireframe {
     pub materials: Vec<MaterialWire>,
+    /// From version 5 (task 103); empty before.
+    pub keys: Vec<KeyMesh>,
+}
+
+/// A mesh with shape keys (task 103, the toggles' preview): its own vertices (no modifiers) in the rest pose, its
+/// edges (thinned, with only the vertices they use), and per key the vertices it moves.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct KeyMesh {
+    /// The mesh (object) name; the merged model's name once [`for_model`] has put the files together.
+    pub mesh: String,
+    pub positions: Vec<[f32; 3]>,
+    pub edges: Vec<[u32; 2]>,
+    pub keys: Vec<KeyShape>,
+}
+
+/// One shape key: the vertices it moves and how far at value 1 (against its relative key).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct KeyShape {
+    pub name: String,
+    pub moved: Vec<(u32, [f32; 3])>,
+}
+
+impl KeyMesh {
+    /// The mesh with each of `values`' keys at its value (a key not on the mesh does nothing).
+    pub fn shaped(&self, values: &[(&str, f32)]) -> Vec<[f32; 3]> {
+        let mut out = self.positions.clone();
+        for (key, v) in values {
+            let Some(k) = self.keys.iter().find(|k| k.name == *key) else {
+                continue;
+            };
+            for (i, d) in &k.moved {
+                if let Some(p) = out.get_mut(*i as usize) {
+                    for c in 0..3 {
+                        p[c] += d[c] * v;
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The mesh as a wire at the positions `positions` (from [`Self::shaped`]): all its edges, and apart the edges
+    /// with a vertex one of `keys` moves (to draw in the accent colour).
+    pub fn wires(&self, positions: Vec<[f32; 3]>, keys: &[&str]) -> (MaterialWire, MaterialWire) {
+        let mut moves = vec![false; self.positions.len()];
+        for k in self.keys.iter().filter(|k| keys.contains(&k.name.as_str())) {
+            for (i, _) in &k.moved {
+                if let Some(m) = moves.get_mut(*i as usize) {
+                    *m = true;
+                }
+            }
+        }
+        let moved_edges = self
+            .edges
+            .iter()
+            .filter(|e| {
+                e.iter()
+                    .any(|&i| moves.get(i as usize).copied().unwrap_or(false))
+            })
+            .copied()
+            .collect();
+        let all = MaterialWire {
+            name: self.mesh.clone(),
+            positions: positions.clone(),
+            edges: self.edges.clone(),
+            ..Default::default()
+        };
+        let moved = MaterialWire {
+            name: self.mesh.clone(),
+            positions,
+            edges: moved_edges,
+            ..Default::default()
+        };
+        (all, moved)
+    }
+
+    pub fn translate(&mut self, offset: [f32; 3]) {
+        for p in &mut self.positions {
+            for i in 0..3 {
+                p[i] += offset[i];
+            }
+        }
+    }
 }
 
 /// An axis-aligned box.
@@ -287,6 +371,7 @@ impl Wireframe {
                     }
                 })
                 .collect(),
+            keys: self.keys.clone(),
         }
     }
 
@@ -375,6 +460,33 @@ pub fn encode(w: &Wireframe) -> Vec<u8> {
             out.extend_from_slice(&p.triangles.to_le_bytes());
         }
     }
+    let name = |out: &mut Vec<u8>, n: &str| {
+        out.extend_from_slice(&(n.len() as u32).to_le_bytes());
+        out.extend_from_slice(n.as_bytes());
+    };
+    out.extend_from_slice(&(w.keys.len() as u32).to_le_bytes());
+    for k in &w.keys {
+        name(&mut out, &k.mesh);
+        out.extend_from_slice(&(k.positions.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(k.edges.len() as u32).to_le_bytes());
+        for c in k.positions.iter().flatten() {
+            out.extend_from_slice(&c.to_le_bytes());
+        }
+        for i in k.edges.iter().flatten() {
+            out.extend_from_slice(&i.to_le_bytes());
+        }
+        out.extend_from_slice(&(k.keys.len() as u32).to_le_bytes());
+        for shape in &k.keys {
+            name(&mut out, &shape.name);
+            out.extend_from_slice(&(shape.moved.len() as u32).to_le_bytes());
+            for (i, _) in &shape.moved {
+                out.extend_from_slice(&i.to_le_bytes());
+            }
+            for c in shape.moved.iter().flat_map(|(_, d)| d) {
+                out.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+    }
     out
 }
 
@@ -460,7 +572,70 @@ pub fn parse(bytes: &[u8]) -> Result<Wireframe, FormatError> {
             parts,
         });
     }
-    Ok(Wireframe { materials })
+    let keys = if version >= 5 {
+        parse_keys(&mut r)?
+    } else {
+        Vec::new()
+    };
+    Ok(Wireframe { materials, keys })
+}
+
+fn parse_name(r: &mut Reader<'_>) -> Result<String, FormatError> {
+    let len = r.count(1)?;
+    Ok(std::str::from_utf8(r.take(len)?)
+        .map_err(|_| FormatError::Name)?
+        .to_owned())
+}
+
+fn parse_keys(r: &mut Reader<'_>) -> Result<Vec<KeyMesh>, FormatError> {
+    let count = r.count(16)?;
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
+        let mesh = parse_name(r)?;
+        let vertices = r.count(12)?;
+        let edges = r.u32()? as usize;
+        let mut positions = Vec::with_capacity(vertices);
+        for _ in 0..vertices {
+            positions.push([r.f32()?, r.f32()?, r.f32()?]);
+        }
+        if edges.saturating_mul(8) > r.0.len() {
+            return Err(FormatError::Truncated);
+        }
+        let mut list = Vec::with_capacity(edges);
+        for _ in 0..edges {
+            let e = [r.u32()?, r.u32()?];
+            if e.iter().any(|&i| i as usize >= vertices) {
+                return Err(FormatError::Index);
+            }
+            list.push(e);
+        }
+        let shapes = r.count(8)?;
+        let mut keys = Vec::with_capacity(shapes);
+        for _ in 0..shapes {
+            let name = parse_name(r)?;
+            let moved = r.count(16)?;
+            let mut indices = Vec::with_capacity(moved);
+            for _ in 0..moved {
+                let i = r.u32()?;
+                if i as usize >= vertices {
+                    return Err(FormatError::Index);
+                }
+                indices.push(i);
+            }
+            let mut list = Vec::with_capacity(moved);
+            for i in indices {
+                list.push((i, [r.f32()?, r.f32()?, r.f32()?]));
+            }
+            keys.push(KeyShape { name, moved: list });
+        }
+        out.push(KeyMesh {
+            mesh,
+            positions,
+            edges: list,
+            keys,
+        });
+    }
+    Ok(out)
 }
 
 fn parse_parts(r: &mut Reader<'_>) -> Result<Vec<MeshPart>, FormatError> {
@@ -557,11 +732,18 @@ pub struct ModelWireframe {
     pub materials: Vec<MaterialWire>,
     /// Every material together, thinned to [`CONTEXT_EDGES`] (drawn faintly behind the material shown).
     pub context: MaterialWire,
+    /// The meshes with shape keys, by the merged model's mesh names (task 103).
+    pub keys: Vec<KeyMesh>,
 }
 
 impl ModelWireframe {
     pub fn material(&self, name: &str) -> Option<&MaterialWire> {
         self.materials.iter().find(|m| m.name == name)
+    }
+
+    /// The shape keys of mesh `mesh` (task 103), if the derive wrote them.
+    pub fn key_mesh(&self, mesh: &str) -> Option<&KeyMesh> {
+        self.keys.iter().find(|k| k.mesh == mesh)
     }
 
     /// Per material, the edges and faces of the meshes `keep` picks (task 062: the meshes page). A material from a
@@ -604,6 +786,7 @@ impl ModelWireframe {
         Self {
             context: all.thinned(CONTEXT_EDGES),
             materials,
+            keys: self.keys.clone(),
         }
     }
 
@@ -612,6 +795,7 @@ impl ModelWireframe {
     pub fn from_files(files: Vec<(Wireframe, BTreeMap<String, String>)>) -> Self {
         let mut out = ModelWireframe::default();
         for (w, renames) in files {
+            out.keys.extend(w.keys);
             for m in w.materials {
                 let name = renames.get(&m.name).cloned().unwrap_or(m.name.clone());
                 match out.materials.iter_mut().find(|x| x.name == name) {
@@ -654,6 +838,12 @@ pub fn for_model(
                 if let Some(name) = add.meshes.get(&p.mesh) {
                     p.mesh.clone_from(name);
                 }
+            }
+        }
+        for k in &mut w.keys {
+            k.translate(add.offset);
+            if let Some(name) = add.meshes.get(&k.mesh) {
+                k.mesh.clone_from(name);
             }
         }
         files.push((w, add.materials.clone()));

@@ -13,6 +13,12 @@ MAX_TRIANGLES triangles is simplified to about that many with a temporary Decima
 so it has no holes; only what is still over then keeps an even spread. Version 4 is version 3 with these simplified
 surfaces (older files had holes and are read again). A mesh without a UV map gets UV 0, 0.
 
+Version 5 (task 103, the toggles' preview) then has the shape keys: key mesh count (u32), per mesh with shape keys its
+object name (u32 byte length, UTF-8), vertex and edge counts (u32 each), positions (3 x f32 each), edges (2 x u32
+each), key count (u32), per key its name (u32 byte length, UTF-8), moved vertex count (u32), their indices (u32
+each), how far each moves at value 1 (3 x f32 each). These are the mesh's own vertices (no modifiers), its edges
+thinned to MAX_KEY_EDGES with only the vertices they use; a key's offset is against its relative key.
+
 The geometry is each object's evaluated mesh with its modifiers except armatures (a mirrored half shows whole), with
 every armature in its rest position (so bone-parented objects are in place too), in the reference (basis) shape
 (no shape key mixed in). A material with more than MAX_EDGES edges keeps that many, evenly spread. Nothing in the scene is
@@ -24,9 +30,10 @@ import struct
 import bpy
 
 MAGIC = b"AVWF"
-VERSION = 4
+VERSION = 5
 MAX_EDGES = 30000
 MAX_TRIANGLES = 60000
+MAX_KEY_EDGES = 20000
 
 
 def _render_uvs(me, np):
@@ -176,8 +183,50 @@ def _simplify_surfaces(objects, parts, depsgraph, scale_matrix, np):
     return added
 
 
+def _key_meshes(objects, depsgraph, scale_matrix, np):
+    """[(object name, positions n x 3, edges m x 2, [(key name, indices, offsets k x 3)])] of the objects with shape
+    keys (task 103): the mesh's own vertices in world space (rest pose), its edges thinned to MAX_KEY_EDGES with the
+    vertices they use, and per key the vertices it moves and how far at value 1, against its relative key."""
+    out = []
+    for o in objects:
+        me = o.data
+        sk = me.shape_keys
+        if sk is None or len(sk.key_blocks) < 2 or len(me.vertices) == 0 or len(me.edges) == 0:
+            continue
+        nv = len(me.vertices)
+        cache = {}
+
+        def co(kb):
+            if kb.name not in cache:
+                a = np.empty(nv * 3, dtype=np.float32)
+                kb.data.foreach_get("co", a)
+                cache[kb.name] = a.reshape(-1, 3).astype(np.float64)
+            return cache[kb.name]
+
+        edges = np.empty(len(me.edges) * 2, dtype=np.int64)
+        me.edges.foreach_get("vertices", edges)
+        edges = edges.reshape(-1, 2)
+        if len(edges) > MAX_KEY_EDGES:
+            edges = edges[(np.arange(MAX_KEY_EDGES, dtype=np.int64) * len(edges)) // MAX_KEY_EDGES]
+        used, inverse = np.unique(edges.ravel(), return_inverse=True)
+        edges = inverse.reshape(-1, 2).astype(np.uint32)
+        m = np.array(scale_matrix @ o.evaluated_get(depsgraph).matrix_world, dtype=np.float64)
+        pos = (co(sk.reference_key)[used] @ m[:3, :3].T + m[:3, 3]).astype(np.float32)
+        keys = []
+        for kb in sk.key_blocks:
+            if kb == sk.reference_key:
+                continue
+            rel = kb.relative_key if kb.relative_key is not None else sk.reference_key
+            d = (co(kb)[used] - co(rel)[used]) @ m[:3, :3].T
+            moved = np.nonzero(np.abs(d).max(axis=1) > 1e-6)[0]
+            keys.append((kb.name, moved.astype(np.uint32), d[moved].astype(np.float32)))
+        out.append((o.name, pos, edges, keys))
+    return out
+
+
 def collect(objects, scale_matrix):
-    """{material name: (positions, edges)} over `objects`, in material order of first use."""
+    """({material name: (positions, edges, surface, meshes)} over `objects`, in material order of first use, the key
+    meshes ([`_key_meshes`]))."""
     import numpy as np
 
     # Rest pose: the armatures in their rest position (bone-parented objects too), armature modifiers off.
@@ -195,9 +244,11 @@ def collect(objects, scale_matrix):
         o.show_only_shape_key = True
         o.active_shape_key_index = 0
     decimates = []
+    keys = []
     try:
         depsgraph = bpy.context.evaluated_depsgraph_get()
         depsgraph.update()
+        keys = _key_meshes(objects, depsgraph, scale_matrix, np)
         parts = {}
         for o in objects:
             per_slot = _material_edges(o, depsgraph, scale_matrix, np)
@@ -235,10 +286,16 @@ def collect(objects, scale_matrix):
             pos, e = pos[used], inverse.reshape(-1, 2).astype(np.uint32)
         meshes = [(obj, ee, te) for (obj, _, _, _), ee, te in zip(items, edge_ends, tri_ends)]
         out[name] = (pos, e, surface, meshes)
-    return out
+    return out, keys
 
 
-def encode(materials):
+def _name(chunks, name):
+    raw = name.encode("utf-8")
+    chunks.append(struct.pack("<I", len(raw)))
+    chunks.append(raw)
+
+
+def encode(materials, keys=()):
     import numpy as np
 
     chunks = [MAGIC, struct.pack("<II", VERSION, len(materials))]
@@ -259,16 +316,28 @@ def encode(materials):
             chunks.append(struct.pack("<I", len(raw)))
             chunks.append(raw)
             chunks.append(struct.pack("<II", edge_end, tri_end))
+    chunks.append(struct.pack("<I", len(keys)))
+    for obj, pos, edges, shapes in keys:
+        _name(chunks, obj)
+        chunks.append(struct.pack("<II", len(pos), len(edges)))
+        chunks.append(np.ascontiguousarray(pos, dtype="<f4").tobytes())
+        chunks.append(np.ascontiguousarray(edges, dtype="<u4").tobytes())
+        chunks.append(struct.pack("<I", len(shapes)))
+        for key, indices, offsets in shapes:
+            _name(chunks, key)
+            chunks.append(struct.pack("<I", len(indices)))
+            chunks.append(np.ascontiguousarray(indices, dtype="<u4").tobytes())
+            chunks.append(np.ascontiguousarray(offsets, dtype="<f4").tobytes())
     return b"".join(chunks)
 
 
 def write(path, objects, scale_matrix):
     """Writes the wireframes of `objects` to `path` (through a temp file). Returns the number of materials."""
     try:
-        materials = collect(objects, scale_matrix)
+        materials, keys = collect(objects, scale_matrix)
     except ImportError:  # no numpy: an empty preview, the derive goes on
-        materials = {}
-    data = encode(materials) if materials else MAGIC + struct.pack("<II", VERSION, 0)
+        materials, keys = {}, []
+    data = encode(materials, keys) if materials or keys else MAGIC + struct.pack("<III", VERSION, 0, 0)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "wb") as f:

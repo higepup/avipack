@@ -641,3 +641,71 @@ fn toggle_details_start_in_one_column() {
     assert!(hair > rect_of(&h, "A much longer name", Role::Button).left() + 100.0);
     snapshot(&mut h, "102-details-column");
 }
+
+/// Task 103: a toggle shows a preview under its settings: a shape key toggle its mesh Off and On, the key's edges
+/// moved between them; a mesh toggle one view; a key the preview file has no shape for a note to read the files
+/// again.
+#[test]
+fn a_toggle_shows_its_preview() {
+    use avipack_core::config::{Toggle, ToggleAction};
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    // the sample's guessed toggle on Body's Jacket_off: Off and On
+    tree_row(&mut h, "Jacket");
+    h.run_steps(2);
+    let off = h.query_by_label("Preview of Jacket, Off");
+    let on = h.query_by_label("Preview of Jacket, On");
+    assert!(off.is_some() && on.is_some());
+    snapshot(&mut h, "103-key-toggle");
+    let [off, on] = h.state().views.config.toggle_preview_meshes();
+    assert!(!off.is_empty());
+    assert_ne!(off, on, "the key moves the mesh between Off and On");
+
+    // a mesh toggle: one view
+    let mut cfg = saved_config(&h);
+    let toggle = |label: &str, actions: Vec<ToggleAction>| Toggle {
+        label: label.into(),
+        menu: String::new(),
+        default_on: true,
+        exclusive_group: String::new(),
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions,
+        options: Vec::new(),
+        start_option: 0,
+    };
+    cfg.toggles.push(toggle(
+        "Hair toggle",
+        vec![ToggleAction::Mesh {
+            mesh: "Hair".into(),
+            on: true,
+        }],
+    ));
+    cfg.toggles.push(toggle(
+        "Wink",
+        vec![ToggleAction::ShapeKey {
+            mesh: "Body".into(),
+            key: "Wink".into(),
+            off_value: 0.0,
+            on_value: 1.0,
+            uv_discard: false,
+        }],
+    ));
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    tree_row(&mut h, "Hair toggle");
+    h.run_steps(2);
+    assert!(h.query_by_label("Preview of Hair toggle").is_some());
+    assert!(
+        h.query_by_label_contains("Preview of Hair toggle,")
+            .is_none()
+    );
+    // a key the preview has no shape of
+    tree_row(&mut h, "Wink");
+    h.run_steps(2);
+    assert!(
+        h.query_by_label_contains("The preview has no shapes for Body.Wink yet")
+            .is_some()
+    );
+}
