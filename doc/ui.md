@@ -1003,11 +1003,13 @@ still sets its key to `ignored`.
   key)` (`toggles::details`, `widgets::Detail`)
 
 ### built (task 106): each toggle's Starts in the tree
-- every toggle row of the toggles tree ends in its Starts switch `[ Off | On ]` (the same value as Starts in its
-  settings), right-aligned so every switch is at the same x; a cycler (its start is an option) and a slider have none.
-  The tree keeps that width on the right (`toggles::starts_width`); the name and details fit in the rest
-- a click sets one toggle; pressing a part and dragging up or down paints it over every row passed (the joined
-  choices' drag to paint, task 059), one undo step and one save for the whole drag
+- every toggle row of the toggles tree ends in its start checkbox (ticked: on when the avatar loads; the same value
+  as Starts in its settings; task 111 made it a checkbox, was `[ Off | On ]`), under a muted **Default** heading
+  over the column, every box at the same x; a cycler (its start is an option) and a slider have none. The tree keeps
+  that width on the right (`toggles::starts_width`); the name and details fit in the rest. A box has no visible
+  label (so all of them paint together) and is read out as "<toggle> starts on"
+- a click flips one toggle; pressing a box and dragging up or down paints its new value over every row passed (the
+  checkboxes' drag to paint, task 059), one undo step and one save for the whole drag
 
 ### built (task 100): the side list is resizable
 - the list on the left of Meshes & variants, Toggles and PhysBones (`config::split`) has a handle on its right edge:

@@ -36,8 +36,9 @@ pub const MAGIC: &[u8; 4] = b"AVWF";
 /// The format version after the magic. Versions 1 (edges only) and 2 (no meshes) are still read, without what they
 /// lack. Version 4 has the layout of 3; its surfaces over [`MAX_TRIANGLES`] are simplified instead of thinned (no
 /// holes), so a version 3 file is not current and the derive writes it again. Version 5 adds the shape keys
-/// ([`KeyMesh`], task 103) after the materials; a version 4 file is read again for them.
-pub const VERSION: u32 = 5;
+/// ([`KeyMesh`], task 103) after the materials; a version 4 file is read again for them. Version 6 has the layout of
+/// 5 with every edge of a key mesh (version 5 kept an even spread of 20 000), so a version 5 file is read again.
+pub const VERSION: u32 = 6;
 /// The most edges a material keeps (the derive script thins it to this many, evenly spread).
 pub const MAX_EDGES: usize = 30_000;
 /// The most triangles of a material's surface (task 051; the derive script simplifies a material over it with

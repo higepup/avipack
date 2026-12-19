@@ -4918,8 +4918,9 @@ fn an_off_mesh_hides_its_setup_and_keeps_it() {
     // Toggles: "Body only" and Body's Jacket_off and Smile are hidden; Hair's and the mixed one stay
     setup(&mut h, "Toggles");
     assert!(h.query_by_label_contains("Body only").is_none());
-    assert!(h.query_by_label_contains("Hair only").is_some());
-    assert!(h.query_by_label_contains("Both").is_some());
+    // (each also names its start checkbox, "… starts on")
+    assert!(h.query_all_by_label_contains("Hair only").next().is_some());
+    assert!(h.query_all_by_label_contains("Both").next().is_some());
     assert!(h.query_by_label_contains("3 entries hidden").is_some());
     // Textures and the Resonite shaders: only Hair's material
     setup(&mut h, "Textures");
@@ -4957,7 +4958,7 @@ fn an_off_mesh_hides_its_setup_and_keeps_it() {
     assert!(h.query_by_label("Body (3)").is_some());
     assert!(h.query_by_label_contains("entries hidden").is_none());
     setup(&mut h, "Toggles");
-    assert!(h.query_by_label_contains("Body only").is_some());
+    assert!(h.query_all_by_label_contains("Body only").next().is_some());
     setup(&mut h, "Textures");
     assert!(h.query_all_by_label("Skin").next().is_some());
 }
