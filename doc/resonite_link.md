@@ -15,7 +15,8 @@ holds: permissions, protocol, risks).
   rest of the app building and working
 - **module by module.** Connection, avatar picking, reading and comparison come first (tasks 121-124). Each area
   that can be compared or synced (list below) is its own module under `link::modules`, behind one trait, added in its
-  own task. Nothing is synced before a module's task adds it
+  own task. Nothing is synced before a module's task adds it. Dynamic bones is the first sync (task 126, the user's
+  pick); it also brings the write path every later module uses (plan, guard, one batch, read back and check)
 - **each module secluded.** A module holds its own diff and its own sync, behind the one trait; modules never call
   each other. Shared, and only these: the connection, one read of the avatar per refresh (every module looks at the
   same read), matching by slot path, and the guard that limits writes to the picked avatar. Every field belongs to
@@ -78,11 +79,11 @@ in the world".
 | Module | Compares (and owns) | Sync (later) |
 | --- | --- | --- |
 | meshes and materials (task 124) | meshes present, active, material slots and shaders | - |
+| dynamic bones (task 126, the first sync) | chains: values, bones, radius modifiers, their collider lists, drives | write values, add chains, remove a picked one |
 | toggles and menu | `Avatar/<name>` variables, drivers, context menu tree | add / change / remove |
 | shape key values | default weights, only those no toggle, slider or cycler drives | write weights |
 | sliders, cyclers | float / int variables and their drivers | add / change / remove |
-| dynamic bones | chains and their values | write values, add / remove chains |
-| colliders | colliders on bones | add / move / resize |
+| colliders | collider components on bones | add / move / resize |
 | materials | shader and values, except texture slots | switch shader, write values |
 | textures | which texture each material slot uses, size and format | import files, assign |
 | face | visemes, eyes, face tracking | write drivers |

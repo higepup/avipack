@@ -128,11 +128,12 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 118 | [previews: the camera turns around what is focused, smoother zoom and pan](118-preview-camera.md) | ui | 049, 117 |
 | 119 | [Bones preview: collider gizmos, colliders in #00c7ff](119-collider-gizmos.md) | ui | 081, 117, 118 |
 | 120 | [Bones preview: motion-capture dance clips](120-dance-clips.md) | ui | 117 |
-| 121 | [ResoniteLink: connect to Resonite](121-resonitelink-connection.md) | link | 023, 125 |
+| 121 | [ResoniteLink: connect to Resonite](121-resonitelink-connection.md) | link | 023 |
 | 122 | [ResoniteLink: pick an avatar in the world](122-resonitelink-avatar-picker.md) | link | 121 |
 | 123 | [ResoniteLink: read the picked avatar, refresh](123-resonitelink-read-avatar.md) | link | 122 |
 | 124 | [ResoniteLink: compare the avatar with the project](124-resonitelink-compare.md) | link | 123 |
 | 125 | [projects in a folder next to the model, or a folder you pick](125-project-folder.md) | rules | 085 |
+| 126 | [ResoniteLink: sync dynamic bones (the first sync module)](126-resonitelink-dynamic-bones.md) | link | 124 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
