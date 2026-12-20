@@ -61,9 +61,14 @@ struct Inner {
     /// Every request received, as sent.
     requests: Vec<Value>,
     world: Value,
+    /// The definitions made up from the world, made when first asked for.
+    definitions: Option<Definitions>,
     /// Ids that answer "not found" though they are in the world.
     gone: Vec<String>,
 }
+
+/// Component and sync object definitions by type.
+type Definitions = (BTreeMap<String, Value>, BTreeMap<String, Value>);
 
 /// See the module docs.
 #[derive(Clone)]
@@ -85,6 +90,7 @@ impl FakeResonite {
                 open_sockets: 0,
                 requests: Vec::new(),
                 world: empty_world(),
+                definitions: None,
                 gone: Vec::new(),
             })),
         }
@@ -153,12 +159,16 @@ impl FakeResonite {
 
     /// Replaces the world (the `data` of `getSlot("Root", -1, true)`).
     pub fn set_world(&self, world: Value) {
-        self.lock().world = world;
+        let mut i = self.lock();
+        i.world = world;
+        i.definitions = None;
     }
 
     /// Changes the world in place (tests change a value between two reads).
     pub fn edit_world<R>(&self, edit: impl FnOnce(&mut Value) -> R) -> R {
-        edit(&mut self.lock().world)
+        let mut i = self.lock();
+        i.definitions = None;
+        edit(&mut i.world)
     }
 
     /// The id of the slot at `path` (names from below `Root`, joined by `/`).
@@ -196,7 +206,8 @@ impl FakeResonite {
 
     /// The answer to one request's text, or none when it goes unanswered.
     fn answer(&self, text: &str) -> Option<String> {
-        let mut i = self.lock();
+        let mut guard = self.lock();
+        let i = &mut *guard;
         let value: Value = serde_json::from_str(text).ok()?;
         let id = value.get("messageId")?.as_str()?.to_owned();
         i.requests.push(value.clone());
@@ -255,7 +266,8 @@ impl FakeResonite {
                 }
             }
             Request::GetComponentDefinition { component_type } => {
-                match definitions(&i.world).0.remove(component_type) {
+                let defs = i.definitions.get_or_insert_with(|| definitions(&i.world));
+                match defs.0.get(component_type).cloned() {
                     Some(d) => {
                         let mut body = Map::new();
                         body.insert("definition".into(), d);
@@ -265,7 +277,8 @@ impl FakeResonite {
                 }
             }
             Request::GetSyncObjectDefinition { sync_object_type } => {
-                match definitions(&i.world).1.remove(sync_object_type) {
+                let defs = i.definitions.get_or_insert_with(|| definitions(&i.world));
+                match defs.1.get(sync_object_type).cloned() {
                     Some(d) => {
                         let mut body = Map::new();
                         body.insert("definition".into(), d);
@@ -353,7 +366,7 @@ fn type_ref(name: &str) -> Value {
 
 /// The definitions of every component type in the world, made up from the components' own members (the drive
 /// members from [`FAKE_DRIVES`]), and of the sync objects they hold (named `<component type>+<member>`).
-fn definitions(world: &Value) -> (BTreeMap<String, Value>, BTreeMap<String, Value>) {
+fn definitions(world: &Value) -> Definitions {
     let mut components: BTreeMap<String, Map<String, Value>> = BTreeMap::new();
     let mut sync_objects: BTreeMap<String, Map<String, Value>> = BTreeMap::new();
     fn walk(

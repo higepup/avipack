@@ -8,11 +8,15 @@
 //! - [`connection`]: the state machine (disconnected / connecting / connected / lost and retrying)
 //! - [`step`]: sans-I/O readers and the driver that runs one over the connection
 //! - [`avatars`]: the avatars in the world, the picked one
+//! - [`live`]: the picked avatar read into core's keyed form (`avipack_core::resonite::expected`), driven values
+//!   marked ([`drives`])
 //! - [`fake`]: an in-memory Resonite for tests
 
 pub mod avatars;
 pub mod connection;
+pub mod drives;
 pub mod fake;
+pub mod live;
 pub mod protocol;
 pub mod queue;
 pub mod socket;

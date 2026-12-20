@@ -9,8 +9,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
-# The live link to Resonite (doc/resonite_link.md). Never a dependency of avipack-core.
+# The live link to Resonite (doc/resonite_link.md). Never a dependency of avipack-core; it uses core only for
+# the keyed form both sides of the comparison share (avipack_core::resonite::expected).
 [dependencies]
+avipack-core = { version = "0.1.0", path = "../core" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }

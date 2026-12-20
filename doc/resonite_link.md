@@ -49,8 +49,10 @@ holds: permissions, protocol, risks).
 | `queue` | sans-I/O request queue: message ids, one request at a time, matching responses, timeouts, failing what is in flight when the socket drops |
 | `socket` | the WebSocket (`tungstenite`), on its own thread; the only part with I/O |
 | `connection` | state machine: disconnected / connecting / connected (session data) / lost (retry every few seconds) |
+| `step` | sans-I/O readers (one request at a time) and the driver that runs one over the connection |
 | `avatars` | listing the avatars in the world and the picked one |
-| `live` | the read avatar: slots, components, members, outside assets it references; refresh |
+| `drives` | which members drive what they point at, from Resonite's definitions, cached per connection |
+| `live` | the read avatar in core's keyed form (`avipack_core::resonite::expected`): slots, components, members, the outside assets it references, the driven keys; refresh |
 | `compare` | the comparison: rows per module (same, differs, only in the project, only in the world, not comparable) |
 | `modules::<area>` | one per area: compare now, sync later |
 | `fake` | an in-memory Resonite for tests (answers the protocol from a slot tree) |
@@ -122,6 +124,59 @@ a time); no code is copied from it.
   definitions (made up from the world's components, the drive members from a table); `set_world`, `edit_world`,
   `remove_slot`, `set_gone` (an id answers "not found"), `request_log`
 
+### built (task 123): reading the picked avatar
+- `live::AvatarReader` (sans-I/O): `getSlot(<picked>, -1, true)`; "not found" ends it as `ReadError::Gone` (the
+  app says the avatar is gone and reads the list again). Then the outside assets (below), then the definitions of
+  the avatar's component types the connection's cache does not hold (`drives`). `Collected::build` is pure; the
+  app runs it on a thread of its own and polls for it, the requests go through the socket's thread, so the window
+  never waits
+- **one keyed form for both sides** (decided 2026-12-20 with the main session): the read is a core
+  `expected::KeyedTree`, built with core's own rules (`child_paths`: `Name`, `Name[1]`, ..., `\` escapes; the root's
+  name is no part of any path; slots parent before child; components keyed by full type and index among that type
+  on the slot; members `Solver.spine.Initiated`, `Materials[1]`, `Bones[Hips]`; a list or dictionary holds its count
+  and its elements are their own entries; a sync object has no entry of its own). So `avipack-link` depends on
+  `avipack-core` (never the other way). The slot's own fields are `Name`, `Active`, `Position`, `Rotation`,
+  `Scale`, `Tag`, `OrderOffset` (ResoniteLink's `name`, `isActive`, ...; `parent` and `isPersistent` are left out
+  as on the project's side). Values: ResoniteLink's `$type` gives the `Ty` (`enum` with its `enumType`, `T?`,
+  `T[]`, `dictionary<…>`); vectors and quaternions become their numbers in `x, y, z, w` order, colours `r, g, b,
+  a` and the profile, whole numbers of a float type floats (JSON writes `0`), a bounding box's `min` / `max` as
+  `Min` / `Max`; references become the key of their target (`Val::Ref`), a target that was not read stays
+  `Val::Dangling(<id>)`
+- **driven values**: `LiveAvatar::driven`, a set of keys beside the tree (the smallest change: `KeyedTree` has no
+  driven mark). The value read stays in the tree, so the summary still sees e.g. which material a driven material
+  slot shows; the comparison skips these keys. Decided by the user (2026-12-20): kept and marked, not left out
+- **drive information comes from Resonite** (decided by the user 2026-12-20; no fixed table):
+  `getComponentDefinition` per closed component type (`flattened`), and `getSyncObjectDefinition` for the sync
+  objects they hold (a dynamic bone chain's `Bones` elements); a member whose definition type is `FieldDrive<>`,
+  `RefDrive<>` or `DriveRef<>` drives what it references (`[*]` in a drive path stands for every list element or
+  dictionary key). Cached per connection (a new connection asks again, a second read asks nothing); a type
+  Resonite gives no definition of drives nothing (`hints.without_drive_info`). On the test world the first read of
+  the standing avatar asks about 120 definitions (one round trip each), later reads none
+- **outside assets**: a reference out of the avatar whose `targetType` is an `IAssetProvider<…>` is followed;
+  shader assets are not (decided in the prep: every material points at shaders elsewhere; the material's own type
+  says enough). When the avatar list's world tree places the target on a slot, that slot is read once
+  (`getSlot(<slot>, 0, true)`), else `getComponent`; what a followed asset references is followed too; each id and
+  slot once, at most 200 requests (`MAX_OUTSIDE_REQUESTS`, then `hints.limit_reached`). Only components reached
+  from the avatar are kept, in `LiveAvatar::outside`, keyed with the `slot` `[outside]<absolute path from Root,
+  Root included>` (`[outside]Root/Assets/X - Assets`, index among that type on that slot, the unused ones counted)
+  or `[outside]` alone when read by id (index among the by-id reads of that type, in first-reference order). An
+  avatar path never starts with `[`, so the two never meet. Other references out of the avatar (the wearing user,
+  `_originalParent`, eye and voice sources) are not followed: `Val::Dangling` and `hints.unfollowed`
+- **left out**: run-time members (`live::RUN_TIME_MEMBERS`: VRIK's solver, foot offsets, the eye manager's look
+  target, the view override, a chain's stretch and grabber, the protection's user) and the slots Resonite adds
+  under the hands while worn (`Grabber`, `InteractionLaser`, with what is below; not counted in sibling numbering)
+- **the away indicator**: while the wearer is away Resonite puts the away material in every slot of a renderer's
+  `Materials` and keeps the real list in the `SimpleAwayIndicator`'s `_oldMaterials`. The read puts the real
+  targets back (the renderer's elements keep their own ids, so their drives stay marked), reads `_oldMaterials` as
+  empty and sets `hints.away`
+- `live::Summary`: meshes (`SkinnedMeshRenderer` + `MeshRenderer`), distinct materials the renderers use, toggles
+  (menu items with `ContextMenuItemSource` and `ButtonToggle` or `ButtonValueSet<…>`), sliders and cyclers
+  (`ButtonValueShift<…>`), `Avatar/…` bool variables, dynamic bone chains and their bones, outside assets, not
+  read, driven, bytes and requests
+- sizes on the test world (the fake): avipack's standing humanoid 1 request for the avatar (its assets are on its
+  own slots), about 620 KB with the first read's definitions; the worn Avatar Creator avatar 3 (the avatar, its
+  `<name> - Assets` slot, `Root` for a shared texture). Real numbers: to be noted at the live check
+
 ### removing the link
 `avipack-core` does not depend on `avipack-link` (only the app does). The link is the crate `crates/link`, the view
 folder `crates/app/src/views/link/`, `locales/en/link.ftl` and `crates/app/src/ui_tests/link.rs`; the app's hooks
@@ -130,7 +185,7 @@ arm in `views/mod.rs`, `ViewId::Link` in the layout's Avatar setup centre, `view
 `mod link` in `ui_tests.rs`, and `SetupTab::Link` (its key, its row in `setup_nav.rs`, its early return in the
 config view). Checked once by hand in task 121: with those removed the workspace builds and its tests pass.
 
-## reading (what was learned elsewhere, to check in task 123)
+## reading (what was learned elsewhere; what tasks 122 and 123 built on it is above)
 - list avatars by reading `Root` at depth 0, then each child separately (one deep read of `Root` is too large:
   83.5 MB in a world with two users and about 90 children of `Root`; per child about 90 reads, 35 MB, 6 s);
   avatars are slots with `AvatarRoot` or `BipedRig`; worn avatars sit under a `UserRoot` slot (its name is the user)
@@ -147,8 +202,9 @@ config view). Checked once by hand in task 121: with those removed the workspace
 
 ## matching for the comparison
 The project's side is what the package for the chosen variant would contain (the Resonite writer's slot tree).
-Both sides are matched by slot path below the avatar root (names joined by `/`, repeated sibling names numbered),
-then by component type and its index among that type on the slot. A package avipack built lines up exactly; an
+Both sides are matched by slot path below the avatar root (names joined by `/`, repeated sibling names numbered
+`Name[1]`, `Name[2]`), then by component type and its index among that type on the slot; both are a core
+`expected::KeyedTree` (the live side built in task 123, see there). A package avipack built lines up exactly; an
 avatar imported another way lines up only where names match, and the rest shows as "only in the project" / "only
 in the world".
 

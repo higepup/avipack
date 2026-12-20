@@ -531,6 +531,16 @@ sendable (doc/storage.md, project file).
   session), the box says "The avatar you picked (<name>) is no longer in the world. Pick it again from the list."
   in the warning colour until another is picked
 
+### built (task 123): In-world avatar, the picked avatar's read
+- picking an avatar reads it at once; a box **Picked: <name>** (ⓘ: what it is, that Refresh reads again) sits
+  between Connect to Resonite and the list while an avatar is picked: `[ Refresh ]` (greyed while anything is read)
+  and "Reading the avatar…"; a grid **Meshes**, **Materials**, **Toggles**, **Sliders and cyclers**, **Dynamic bone
+  chains** ("2 (14 bones)"), **Read in** ("0.6 s, 621.1 KB, 121 requests"), **Last read** (local time to the
+  second); under it, muted, "n assets outside the avatar were read with it", in the warning colour "n assets
+  outside the avatar could not be read", and "The wearer was away: …" when the away swap was undone. A model that
+  is not set up says that its face and first person parts show as missing. A failed read: "The avatar could not
+  be read: <why>"; a gone avatar: the box goes, the list says so (task 122)
+
 ### built (task 088): Avatar Standards lists every variable
 - the box "Resonite avatar standard" (master switch, "n variables written") stays first. Then a heading per section
   with an ⓘ: **Filled when worn** (The wearer), **Armature** (Bones, Body parts, Proxies, Tool anchors, Colliders),

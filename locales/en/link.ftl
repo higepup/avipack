@@ -45,6 +45,34 @@ link-avatar-pick = Pick
 link-avatar-picked = Picked
 link-avatar-gone = The avatar you picked ({ $name }) is no longer in the world. Pick it again from the list.
 
+link-read-title = Picked: { $name }
+link-read-hint = What { $app } read of the picked avatar in your world. Refresh reads it again after you changed something in Resonite.
+link-read-refresh = Refresh
+link-read-reading = Reading the avatar…
+link-read-error = The avatar could not be read: { $error }
+link-read-not-set-up = This model is not set up as an avatar: the parts that need the avatar setup (face, first person) show as missing.
+link-read-meshes = Meshes
+link-read-materials = Materials
+link-read-toggles = Toggles
+link-read-sliders = Sliders and cyclers
+link-read-chains = Dynamic bone chains
+link-read-chains-value = { $chains } ({ $bones } bones)
+link-read-size = Read in
+link-read-size-value = { $seconds } s, { $size }, { $requests ->
+    [one] 1 request
+   *[other] { $requests } requests
+}
+link-read-last = Last read
+link-read-outside = { $count ->
+    [one] 1 asset outside the avatar was read with it (meshes, materials and textures it uses).
+   *[other] { $count } assets outside the avatar were read with it (meshes, materials and textures it uses).
+}
+link-read-not-read = { $count ->
+    [one] 1 asset outside the avatar could not be read.
+   *[other] { $count } assets outside the avatar could not be read.
+}
+link-read-away = The wearer was away: the materials read are the real ones, not the away look.
+
 link-conditions = Before you connect
 link-condition-host = Host the session yourself, as Builder or Admin (your home works, a friend's session does not).
 link-condition-world = The world must allow ResoniteLink.

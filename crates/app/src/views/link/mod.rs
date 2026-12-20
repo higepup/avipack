@@ -4,6 +4,7 @@
 
 mod picker;
 mod state;
+mod summary;
 mod world;
 
 use std::time::Instant;
@@ -127,6 +128,10 @@ impl View for LinkView {
             });
         if let Some(session_id) = self.link.session_id() {
             ui.add_space(m.section_gap);
+            if self.link.world.picked.is_some() {
+                summary::show(ui, i18n, &mut self.link.world);
+                ui.add_space(m.section_gap);
+            }
             picker::show(ui, i18n, &mut self.link.world, &session_id);
         }
         ui.add_space(m.section_gap);

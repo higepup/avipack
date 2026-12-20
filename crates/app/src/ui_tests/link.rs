@@ -166,7 +166,10 @@ fn the_avatars_in_the_world_are_listed_and_one_is_picked() {
     assert_eq!(picked.name, "Avipack Humanoid");
     assert_eq!(picked.session_id, "S-1");
 
-    // it goes away: Refresh list says so and shows the list again
+    // it goes away (after its read): Refresh list says so and shows the list again
+    wait_until(&mut h, "the read", |h| {
+        !h.state().views.link.link.world.busy()
+    });
     assert!(fake.remove_slot(&picked.slot_id));
     click(&mut h, "Refresh list");
     wait_until(&mut h, "the gone note", |h| {
@@ -197,6 +200,139 @@ fn the_avatars_in_the_world_are_listed_and_one_is_picked() {
             && !h.state().views.link.link.world.busy()
     });
     assert!(h.state().views.link.link.world.picked.is_none());
+    assert_eq!(
+        h.query_all(by().label("Pick").role(Role::Button)).count(),
+        2
+    );
+}
+
+/// The summary of the last read.
+fn summary(h: &Harness<'_, AvipackApp>) -> avipack_link::live::Summary {
+    h.state()
+        .views
+        .link
+        .link
+        .world
+        .live
+        .as_ref()
+        .unwrap()
+        .summary
+        .clone()
+}
+
+/// Removes the first `SkinnedMeshRenderer` / `MeshRenderer` below `slot` (a JSON slot of the fake's world).
+fn remove_a_renderer(slot: &mut serde_json::Value) -> bool {
+    if let Some(cs) = slot["components"].as_array_mut()
+        && let Some(i) = cs.iter().position(|c| {
+            c["componentType"].as_str().is_some_and(|t| {
+                t.ends_with(".SkinnedMeshRenderer") || t.ends_with(".MeshRenderer")
+            })
+        })
+    {
+        cs.remove(i);
+        return true;
+    }
+    slot["children"]
+        .as_array_mut()
+        .is_some_and(|ch| ch.iter_mut().any(remove_a_renderer))
+}
+
+#[test]
+fn the_picked_avatar_is_read_and_refreshed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    let fake = FakeResonite::new(41234, session("0.13.1.0"));
+    fake.set_world(fixture_world());
+    connect(&mut h, &fake);
+    let reads = |h: &Harness<'_, AvipackApp>| {
+        !h.state().views.link.link.world.busy() && h.state().views.link.link.world.live.is_some()
+    };
+
+    // the standing avatar avipack built: everything in one read
+    click_nth(&mut h, Role::Button, "Pick", 1);
+    wait_until(&mut h, "the summary", reads);
+    h.run_steps(2);
+    snapshot(&mut h, "link-read");
+    assert!(h.query_by_label("Picked: Avipack Humanoid").is_some());
+    assert_eq!(summary(&h).meshes, 4);
+    for row in [
+        "Meshes",
+        "Materials",
+        "Toggles",
+        "Dynamic bone chains",
+        "Read in",
+        "Last read",
+    ] {
+        assert!(h.query_all_by_label(row).next().is_some(), "{row}");
+    }
+    assert!(h.query_by_label("0 (0 bones)").is_some());
+    assert!(h.query_by_label_contains(" KB, ").is_some());
+    assert!(
+        h.query_by_label_contains("not set up as an avatar")
+            .is_none()
+    );
+    // read only: slots, components and definitions, nothing written
+    assert!(
+        fake.requests()
+            .iter()
+            .all(|k| k.starts_with("get") || k == "requestSessionData")
+    );
+
+    // the imported model: not set up, its meshes outside it
+    click_nth(&mut h, Role::Button, "Pick", 1);
+    wait_until(&mut h, "the second summary", |h| {
+        reads(h) && h.query_by_label("Picked: Avipack Humanoid.glb").is_some()
+    });
+    assert!(
+        h.query_by_label_contains("not set up as an avatar")
+            .is_some()
+    );
+    assert_eq!(summary(&h).meshes, 3);
+    assert!(
+        h.query_by_label_contains("assets outside the avatar were read")
+            .is_some()
+    );
+
+    // a change in Resonite shows after Refresh
+    let id = h
+        .state()
+        .views
+        .link
+        .link
+        .world
+        .picked
+        .clone()
+        .unwrap()
+        .slot_id;
+    let before = h.state().views.link.link.world.live.as_ref().unwrap().at;
+    fake.edit_world(|w| {
+        fn find<'a>(s: &'a mut serde_json::Value, id: &str) -> Option<&'a mut serde_json::Value> {
+            if s["id"] == id {
+                return Some(s);
+            }
+            s["children"]
+                .as_array_mut()?
+                .iter_mut()
+                .find_map(|c| find(c, id))
+        }
+        assert!(remove_a_renderer(find(w, &id).unwrap()));
+    });
+    std::thread::sleep(Duration::from_millis(20));
+    click(&mut h, "Refresh");
+    wait_until(&mut h, "the refreshed summary", |h| {
+        reads(h) && h.state().views.link.link.world.live.as_ref().unwrap().at != before
+    });
+    assert_eq!(summary(&h).meshes, 2);
+
+    // gone: Refresh says so and shows the list
+    assert!(fake.remove_slot(&id));
+    click(&mut h, "Refresh");
+    wait_until(&mut h, "the gone note", |h| {
+        h.query_by_label_contains("is no longer in the world")
+            .is_some()
+            && !h.state().views.link.link.world.busy()
+    });
+    assert!(h.query_by_label_contains("Picked:").is_none());
     assert_eq!(
         h.query_all(by().label("Pick").role(Role::Button)).count(),
         2

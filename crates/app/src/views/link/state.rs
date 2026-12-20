@@ -50,7 +50,7 @@ impl LinkState {
         let events = connection.take_events();
         self.world.on_events(&events);
         let completions = connection.take_completions();
-        self.world.update(connection, completions);
+        self.world.update(ctx, connection, completions);
         // Sends what the readers asked for now rather than on the next frame.
         connection.update(now);
         if let Some(after) = connection.next_update(now) {

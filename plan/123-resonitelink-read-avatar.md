@@ -1,5 +1,5 @@
 # 123 ResoniteLink: read the picked avatar, refresh
-status: todo
+status: done
 depends: 122
 
 ## goal
@@ -17,7 +17,8 @@ comparison and later modules use, shows a short summary, and reads it again on R
 ## done when
 - tests against the fake: a read builds the expected paths and keys, outside assets followed and capped, refresh
   picks up a change made in the fake
-- checked once on a real avatar avipack built (read time and size noted in the doc)
+- checked once on a real avatar avipack built (read time and size noted in the doc): not done in the task (no
+  Resonite at hand); the steps are in doc/testing/resonite.md, "the live link"
 - fmt, clippy, workspace tests pass
 
 ## spec

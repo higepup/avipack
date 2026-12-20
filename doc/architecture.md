@@ -9,7 +9,7 @@ One cargo workspace (`Cargo.toml` at the root, every crate under `crates/`, shar
 | `avipack` | `crates/app` | binary | the eframe/egui window and UI code only (theme, layout, views; see UI below); no logic that tests need |
 | `avipack-core` | `crates/core` | library | everything that is not UI: `identity` now; later storage, config/derived model, tool runner, Blender/Painter control, Unity and Resonite writers, each as a module |
 | `avipack-i18n` | `crates/i18n` | library | Fluent loading, language switching, the key test |
-| `avipack-link` | `crates/link` | library | the live link to Resonite (ResoniteLink), kept apart from core: core never depends on it. `protocol`, `queue` (sans-I/O), `socket` (`tungstenite` on its own thread, the only I/O), `connection` (state machine), `fake` (in-memory Resonite for tests); its UI is `crates/app/src/views/link/` (doc/resonite_link.md) |
+| `avipack-link` | `crates/link` | library | the live link to Resonite (ResoniteLink), kept apart from core: core never depends on it. `protocol`, `queue` (sans-I/O), `socket` (`tungstenite` on its own thread, the only I/O), `connection` (state machine), `step` (sans-I/O readers), `avatars`, `drives`, `live` (the read avatar in core's `resonite::expected` keyed form, the one use of `avipack-core`), `fake` (in-memory Resonite for tests); its UI is `crates/app/src/views/link/` (doc/resonite_link.md) |
 
 Keep `core` as one crate until a part of it gets heavy to compile or needs its own dependencies that the rest
 doesn't (e.g. a Unity writer or Resonite writer); then move that part into its own `crates/<name>` crate.
@@ -106,7 +106,9 @@ The UI is split so the layout and the look can be redone later without touching 
   strings (`locales/en/link.ftl`). `AvipackApp::frame` calls `views.link.update` every frame, so the connection
   reads its socket and retries whatever page is shown; the page itself is drawn only while `SetupTab::Link` is picked.
   The port is kept in `settings.json` as `resoniteLinkPort` through `Settings::other`, so `settings.rs` knows
-  nothing of it. UI tests swap in the fake (`LinkState::use_connector`)
+  nothing of it. UI tests swap in the fake (`LinkState::use_connector`). `world.rs` holds the avatar list, the
+  picked avatar and its last read and drives one reader at a time over the connection each frame; the read
+  avatar is built on a thread of its own (`picker.rs`, `summary.rs` draw them)
 - `views/`: `top_bar` (app name, project menu with the project folder's entries, Make for chips, Settings), `project_tabs`, `start` (cards),
   `input_section`, `setup_nav` (setup list and badges), `config/` (the editors), `validation`, `build`,
   `results` (the result boxes of Statistics), `messages` (the drawer), `job_status`, `job_question`, `dialogs` (the project menu's), `update_dialog` (release notes, install), `settings`.

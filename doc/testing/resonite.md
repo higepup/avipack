@@ -148,4 +148,17 @@ The avatar list (task 122), in the same session:
 10. note the time the list took in a busy world (many users / inspectors open); the dev numbers were about 6 s
     and 35 MB for about 90 children of `Root`
 
-Not done yet: tasks 121 and 122 were built without a Resonite to check against.
+The read of the picked avatar (task 123):
+11. pick a standing avatar avipack built: the box "Picked: <name>" shows its meshes, materials, toggles, sliders,
+    dynamic bone chains as the project has them; note "Read in" (time, size, requests: the first read asks
+    Resonite for the definitions of every component type, so it is the slowest; Refresh again and note the second)
+12. change something in Resonite (switch a mesh's slot off, change a chain's Damping), Refresh: the summary and
+    "Last read" follow (Damping shows in the comparison of task 124)
+13. pick your worn avatar: the assets outside it are read (the note under the grid); go away (take the headset off
+    or switch the desktop window away) and Refresh: "The wearer was away…", materials count unchanged
+14. pick an Avatar Creator avatar and a model that is not set up; delete the picked one in Resonite and Refresh:
+    the gone note, the list again
+15. note the times and sizes in resonite_link.md ("built (task 123)", sizes) and any definition answer that does not
+    have the shape the code expects (`drives.rs`: `members`, `$type`, `type.type`, `elementDefinition`)
+
+Not done yet: tasks 121 to 123 were built without a Resonite to check against.
