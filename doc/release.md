@@ -95,7 +95,7 @@ the plain file name, so the trusted comment holds just the file name).
   updates). Decided: manual updates until the repository is public, no separate releases repository. If one is
   chosen later, the `publish` job needs a token for it (a
   fine-grained token with contents write access to that repository only, as a secret), `--repo <owner>/<releases>`
-  and, since the tag lives in the source repository, `--target`/no `--verify-tag`; `identity::GITHUB_OWNER` /
-  `GITHUB_REPO` change to that repository.
+  and, since the tag lives in the source repository, `--target`/no `--verify-tag`; `identity::GITHUB_URL`
+  changes to that repository.
 - macOS: the updater replaces the binary inside the `.app`; once the bundle is code-signed this needs revisiting
   (distribution.md, signing).

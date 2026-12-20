@@ -436,8 +436,8 @@ fn built_in_key_is_valid_or_absent() {
         Some(key) => {
             assert!(minisign_verify::PublicKey::from_base64(key).is_ok());
             let config = UpdaterConfig::for_this_app().unwrap();
-            assert_eq!(config.owner, identity::GITHUB_OWNER);
-            assert_eq!(config.repo, identity::GITHUB_REPO);
+            assert_eq!(config.owner, identity::github_owner());
+            assert_eq!(config.repo, identity::github_repo());
         }
     }
 }

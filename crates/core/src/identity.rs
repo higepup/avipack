@@ -21,11 +21,9 @@ pub const IDENTIFIER: &str = "avipack";
 /// release, since changing it later moves the macOS storage folders.
 pub const ORGANIZATION: &str = "org-undecided";
 
-/// Owner of the GitHub repository the updater reads releases from.
-pub const GITHUB_OWNER: &str = "https://github.com/higepup".split_at(19).1;
-
-/// GitHub repository the updater reads releases from.
-pub const GITHUB_REPO: &str = "avipack";
+/// Link to the GitHub repository the updater reads releases from. The owner and repo are taken from it
+/// ([`github_owner`], [`github_repo`]).
+pub const GITHUB_URL: &str = "https://github.com/higepup/avipack";
 
 /// Identifiers the app had before a rename, newest first. Their storage folders are moved once on start.
 pub const PREVIOUS_IDENTIFIERS: &[&str] = &[];
@@ -35,9 +33,28 @@ pub fn bundle_id() -> String {
     format!("{ORGANIZATION}.{IDENTIFIER}")
 }
 
-/// `owner/repo` of the GitHub repository.
-pub fn github_repo_slug() -> String {
-    format!("{GITHUB_OWNER}/{GITHUB_REPO}")
+/// `owner/repo` of the GitHub repository, from [`GITHUB_URL`].
+pub fn github_repo_slug() -> &'static str {
+    GITHUB_URL
+        .strip_prefix("https://github.com/")
+        .expect("GITHUB_URL starts with https://github.com/")
+        .trim_end_matches('/')
+}
+
+/// Owner of the GitHub repository, from [`GITHUB_URL`].
+pub fn github_owner() -> &'static str {
+    github_repo_slug()
+        .split_once('/')
+        .expect("GITHUB_URL names owner/repo")
+        .0
+}
+
+/// Name of the GitHub repository, from [`GITHUB_URL`].
+pub fn github_repo() -> &'static str {
+    github_repo_slug()
+        .split_once('/')
+        .expect("GITHUB_URL names owner/repo")
+        .1
 }
 
 /// Title of the main window.
@@ -64,7 +81,12 @@ mod tests {
     #[test]
     fn derived_values_follow_the_constants() {
         assert_eq!(bundle_id(), format!("{ORGANIZATION}.{IDENTIFIER}"));
-        assert_eq!(github_repo_slug(), format!("{GITHUB_OWNER}/{GITHUB_REPO}"));
+        assert_eq!(
+            github_repo_slug(),
+            format!("{}/{}", github_owner(), github_repo())
+        );
+        assert_eq!(github_repo(), IDENTIFIER);
+        assert!(!github_owner().is_empty() && !github_owner().contains('/'));
         assert!(window_title().contains(DISPLAY_NAME));
     }
 }

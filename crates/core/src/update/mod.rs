@@ -123,8 +123,8 @@ impl UpdaterConfig {
         let key = RELEASE_PUBLIC_KEY.ok_or(UpdateError::NoReleaseKey)?;
         Ok(Self {
             api_base: GITHUB_API.to_owned(),
-            owner: identity::GITHUB_OWNER.to_owned(),
-            repo: identity::GITHUB_REPO.to_owned(),
+            owner: identity::github_owner().to_owned(),
+            repo: identity::github_repo().to_owned(),
             current_version: current_version(),
             target: Target::current(),
             public_key: key.to_owned(),
