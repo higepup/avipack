@@ -329,6 +329,10 @@ impl Ctx<'_> {
 
 impl View for ConfigView {
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
+        // The live link's page is its own view (`views::link`).
+        if state.setup_tab == SetupTab::Link {
+            return;
+        }
         // The previews' wireframes, read only where they are shown; the meshes that are Off left out.
         let (wireframe, all_meshes) = if matches!(
             state.setup_tab,
@@ -401,6 +405,7 @@ impl View for ConfigView {
                 SetupTab::PhysBones => self.physbones.ui(ui, &c, &mut config),
                 SetupTab::Textures => self.textures.ui(ui, &c, &mut config),
                 SetupTab::Resonite(page) => self.resonite.ui(ui, &c, &mut config, page),
+                SetupTab::Link => {}
             });
             read = c.read_clicked.get();
             open_toggle = c.open_toggle.get();

@@ -370,6 +370,8 @@ pub enum SetupTab {
     /// One of Resonite's pages, listed indented under the "Resonite" heading under "Platforms"; only while the
     /// project is built for Resonite (doc/ui.md, Resonite's pages in the setup list).
     Resonite(ResonitePage),
+    /// The live link to Resonite (doc/resonite_link.md), listed last under Resonite; drawn by `views::link`.
+    Link,
 }
 
 /// The pages of Platforms > Resonite, in the setup list's order.
@@ -398,7 +400,7 @@ impl ResonitePage {
 
 impl SetupTab {
     /// Every entry of the list, in its order: the avatar's parts, then Resonite's pages.
-    pub const ALL: [SetupTab; 10] = [
+    pub const ALL: [SetupTab; 11] = [
         SetupTab::Variants,
         SetupTab::ShapeKeys,
         SetupTab::Toggles,
@@ -409,6 +411,7 @@ impl SetupTab {
         SetupTab::Resonite(ResonitePage::Materials),
         SetupTab::Resonite(ResonitePage::Menu),
         SetupTab::Resonite(ResonitePage::Standards),
+        SetupTab::Link,
     ];
 
     pub fn key(self) -> &'static str {
@@ -423,12 +426,13 @@ impl SetupTab {
             SetupTab::Resonite(ResonitePage::Materials) => "setup-resonite-materials",
             SetupTab::Resonite(ResonitePage::Menu) => "setup-resonite-menu",
             SetupTab::Resonite(ResonitePage::Standards) => "setup-resonite-standards",
+            SetupTab::Link => "setup-link",
         }
     }
 
     /// Whether the entry is listed: Resonite's pages only for Resonite.
     pub fn shown(self, targets: Targets) -> bool {
-        !matches!(self, SetupTab::Resonite(_)) || targets.has(Platform::Resonite)
+        !matches!(self, SetupTab::Resonite(_) | SetupTab::Link) || targets.has(Platform::Resonite)
     }
 }
 

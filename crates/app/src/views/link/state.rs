@@ -1,0 +1,103 @@
+//! The live link's own state (doc/resonite_link.md): the connection, which lives as long as the app, and the port
+//! the user typed, remembered in `settings.json` as `resoniteLinkPort` (kept through the settings' unknown
+//! fields, so the shared settings code knows nothing of the link).
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use avipack_link::Connection;
+use avipack_link::socket::{Connector, WsConnector};
+use eframe::egui;
+
+use crate::state::AppState;
+
+/// The settings field that keeps the port.
+const PORT_SETTING: &str = "resoniteLinkPort";
+
+#[derive(Default)]
+pub struct LinkState {
+    /// Made on the first frame, when the repaint callback is known.
+    pub connection: Option<Connection>,
+    /// The connector the next connection uses; the real WebSocket when none is set (tests set the fake).
+    connector: Option<Box<dyn Connector>>,
+    /// The port field's text; `None` until it is filled from the settings.
+    pub port_text: Option<String>,
+}
+
+impl LinkState {
+    /// Uses `connector` from now on, dropping any connection (UI tests: the fake Resonite).
+    #[cfg(test)]
+    pub fn use_connector(&mut self, connector: Box<dyn Connector>) {
+        self.connection = None;
+        self.connector = Some(connector);
+    }
+
+    /// Moves the connection along; runs every frame, whatever page is shown.
+    pub fn update(&mut self, ctx: &egui::Context) {
+        let connection = self.connection.get_or_insert_with(|| {
+            let connector = self
+                .connector
+                .take()
+                .unwrap_or_else(|| Box::new(WsConnector));
+            let ctx = ctx.clone();
+            Connection::new(connector, Arc::new(move || ctx.request_repaint()))
+        });
+        let now = Instant::now();
+        connection.update(now);
+        // Nothing reads the events or completions yet (tasks 122-124 will); keep them from piling up.
+        connection.take_events();
+        connection.take_completions();
+        if let Some(after) = connection.next_update(now) {
+            // While retrying, also once a second for the countdown.
+            ctx.request_repaint_after(after.min(Duration::from_secs(1)));
+        }
+    }
+
+    /// The port field's text, filled from the settings the first time.
+    pub fn port_text(&mut self, state: &AppState) -> &mut String {
+        self.port_text.get_or_insert_with(|| {
+            state
+                .settings
+                .other
+                .get(PORT_SETTING)
+                .and_then(serde_json::Value::as_u64)
+                .map(|p| p.to_string())
+                .unwrap_or_default()
+        })
+    }
+}
+
+/// Remembers `port` in the settings.
+pub fn remember_port(state: &mut AppState, port: u16) {
+    let value = serde_json::Value::from(port);
+    if state.settings.other.get(PORT_SETTING) != Some(&value) {
+        state.settings.other.insert(PORT_SETTING.into(), value);
+        state.save_settings();
+    }
+}
+
+/// Reads a port: a whole number from 1 to 65535, spaces around it ignored.
+pub fn parse_port(text: &str) -> Option<u16> {
+    let t = text.trim();
+    if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    t.parse::<u16>().ok().filter(|p| *p != 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ports() {
+        assert_eq!(parse_port(" 4242 "), Some(4242));
+        assert_eq!(parse_port("65535"), Some(65535));
+        assert_eq!(parse_port("0"), None);
+        assert_eq!(parse_port("65536"), None);
+        assert_eq!(parse_port("-1"), None);
+        assert_eq!(parse_port("+1"), None);
+        assert_eq!(parse_port(""), None);
+        assert_eq!(parse_port("12a"), None);
+    }
+}

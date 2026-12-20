@@ -1,0 +1,18 @@
+//! The live link to Resonite through ResoniteLink (doc/resonite_link.md), kept apart from the package code:
+//! `avipack-core` never depends on this crate, and the app's UI for it lives in its own view folder.
+//!
+//! Layers, from the wire up:
+//! - [`protocol`]: the JSON requests and responses
+//! - [`queue`]: the sans-I/O request queue (message ids, one request at a time, matching, timeouts)
+//! - [`socket`]: the WebSocket on its own thread, the only part with I/O, behind the [`socket::Connector`] trait
+//! - [`connection`]: the state machine (disconnected / connecting / connected / lost and retrying)
+//! - [`fake`]: an in-memory Resonite for tests
+
+pub mod connection;
+pub mod fake;
+pub mod protocol;
+pub mod queue;
+pub mod socket;
+
+pub use connection::{Connection, Event, Lost, Session, State};
+pub use protocol::SessionData;

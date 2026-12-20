@@ -1,0 +1,15 @@
+[package]
+name = "avipack-link"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# The live link to Resonite (doc/resonite_link.md). Never a dependency of avipack-core.
+[dependencies]
+serde_json = "1.0.154"
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }

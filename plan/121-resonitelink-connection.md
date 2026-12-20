@@ -1,5 +1,5 @@
 # 121 ResoniteLink: connect to Resonite
-status: todo
+status: done
 depends: 023
 
 ## goal
@@ -28,3 +28,11 @@ built apart from the package code.
 
 ## spec
 - [resonite_link.md](../doc/resonite_link.md); research in [035](035-resonitelink-setup.md)
+
+## notes (2026-12-20)
+- removal checked once by hand: with `crates/link`, `crates/app/src/views/link/`, `locales/en/link.ftl`,
+  `crates/app/src/ui_tests/link.rs` and the one-line hooks listed in doc/resonite_link.md ("removing the link")
+  taken out, the workspace builds, clippy is clean and the app and i18n tests pass
+- the check against a real Resonite is not done yet (no Resonite to check against while building); how:
+  doc/testing/resonite.md, "the live link"
+- code written new for avipack (MIT); the owner's avideck project was read only as a reference

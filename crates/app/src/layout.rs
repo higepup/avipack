@@ -75,7 +75,11 @@ impl Default for Layout {
                 (Region::Left, When::Tab(Setup), vec![ViewId::SetupNav]),
                 (Region::Center, When::NoProject, vec![ViewId::Start]),
                 (Region::Center, When::Tab(Inputs), vec![ViewId::Inputs]),
-                (Region::Center, When::Tab(Setup), vec![ViewId::Config]),
+                (
+                    Region::Center,
+                    When::Tab(Setup),
+                    vec![ViewId::Config, ViewId::Link],
+                ),
                 (
                     Region::Center,
                     When::Tab(Statistics),

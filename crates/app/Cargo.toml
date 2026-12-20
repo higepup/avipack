@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 avipack-core = { version = "0.1.0", path = "../core" }
 avipack-i18n = { version = "0.1.0", path = "../i18n" }
+avipack-link = { version = "0.1.0", path = "../link" }
 eframe = "0.37.0"
 jiff = "0.2.38"
 rfd = "0.18.0"

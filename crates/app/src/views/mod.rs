@@ -14,6 +14,7 @@ mod input_section;
 mod job_question;
 mod job_status;
 mod lightbox;
+pub(crate) mod link;
 mod messages;
 mod project_tabs;
 mod results;
@@ -58,6 +59,8 @@ pub enum ViewId {
     UpdateDialog,
     Lightbox,
     Settings,
+    /// The live link to Resonite (doc/resonite_link.md).
+    Link,
 }
 
 impl ViewId {
@@ -78,6 +81,7 @@ impl ViewId {
         ViewId::UpdateDialog,
         ViewId::Lightbox,
         ViewId::Settings,
+        ViewId::Link,
     ];
 }
 
@@ -98,6 +102,7 @@ pub struct Views {
     update_dialog: update_dialog::UpdateDialog,
     lightbox: lightbox::Lightbox,
     settings: settings::SettingsView,
+    pub link: link::LinkView,
 }
 
 impl Views {
@@ -118,6 +123,7 @@ impl Views {
             ViewId::UpdateDialog => &mut self.update_dialog,
             ViewId::Lightbox => &mut self.lightbox,
             ViewId::Settings => &mut self.settings,
+            ViewId::Link => &mut self.link,
         }
     }
 }

@@ -71,6 +71,7 @@ pub fn icon(tab: SetupTab) -> widgets::Icon {
         SetupTab::Resonite(ResonitePage::Materials) => widgets::Icon::Image,
         SetupTab::Resonite(ResonitePage::Menu) => widgets::Icon::Folder,
         SetupTab::Resonite(ResonitePage::Standards) => widgets::Icon::Setup,
+        SetupTab::Link => widgets::Icon::Avatar,
     }
 }
 
@@ -173,7 +174,7 @@ impl View for SetupNav {
             .then_some(tab)
         };
         for tab in SetupTab::ALL {
-            if !matches!(tab, SetupTab::Resonite(_)) {
+            if !matches!(tab, SetupTab::Resonite(_) | SetupTab::Link) {
                 pick = pick.or(row(ui, tab, INDENT));
             }
         }
@@ -197,6 +198,8 @@ impl View for SetupNav {
             for page in ResonitePage::ALL {
                 pick = pick.or(row(ui, SetupTab::Resonite(page), PAGE_INDENT));
             }
+            // the live link (doc/resonite_link.md)
+            pick = pick.or(row(ui, SetupTab::Link, PAGE_INDENT));
         }
         if let Some(t) = pick {
             state.setup_tab = t;

@@ -1,6 +1,7 @@
 # resonite checks
 Dev testing only (testing.md, task 029): load a generated `.resonitepackage` in the user's running Resonite and get
-a JSON report of what Resonite made of it, through ResoniteLink. The app itself never connects to Resonite.
+a JSON report of what Resonite made of it, through ResoniteLink. The app's own optional live link
+(doc/resonite_link.md) is checked by hand, see "the live link" at the end.
 
 ## files
 | File | What |
@@ -117,3 +118,20 @@ changes of each step, and what was not restored), `cleanup`, `failures`.
   `MaxScale` (written `null`, read back as `Infinity`), and the driven Smile / Cheeks renderer weights, written 0
   while the driver set the start option at once. The writer now starts a driven key's renderer weight at its
   driver's start value (toggles, sliders and cyclers); the other differences are left for the avatar setup's checks
+
+## the live link (task 121): checked by hand
+The tests run against `avipack_link::fake`; once per change of the link (and per new ResoniteLink version), check it
+against a real Resonite:
+1. start Resonite on the same PC, open a world you host as Builder or Admin (your home), then Dash > Session >
+   Settings > Enable ResoniteLink; note the port it shows
+2. start the app (`cargo run -p avipack`), open any project with Resonite as a target, Avatar setup > Resonite >
+   In-world avatar; type the port, Connect
+3. expected: "Connected to port n" and the Resonite and ResoniteLink versions as the Session settings show them;
+   a note only when ResoniteLink is not 0.13.1.0
+4. switch ResoniteLink off in the session: "The connection was lost. Trying again in n s…", then "Resonite was not
+   reached on port n…" every 3 s; switch it on again (same port if Resonite keeps it, else type the new one):
+   connected again. Disconnect: "Not connected", and Resonite's session settings show no client
+5. a wrong port: "Resonite was not reached on port n" and retries, never connected
+6. note the Resonite and ResoniteLink versions and the result in a results section like the one above
+
+Not done yet: task 121 was built without a Resonite to check against.

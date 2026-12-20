@@ -215,7 +215,7 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   bones`, `√ 5 texture sets`), the Unity project on one line; "Read files" / "Read files again" at the bottom right,
   with the "inputs changed" note next to it
 - **setup list**: Avatar (Meshes & variants, Shape keys, Toggles, PhysBones, Textures) and Platforms (Resonite, with
-  its pages indented under it, task 091); badges count warnings (not notes, the last build's included) by where they
+  its pages indented under it, task 091, and last "In-world avatar", the live link, task 121); badges count warnings (not notes, the last build's included) by where they
   are fixed (`views/setup_nav.rs`, `fix_tab`: assignment and repack warnings under Textures, viseme / UV discard ones
   under Shape keys, PhysBone rules under PhysBones, decimation and copy export warnings under Meshes & variants, the
   Resonite writer's as in task 091); the Avatar setup tab's badge is their sum
@@ -476,6 +476,29 @@ sendable (doc/storage.md, project file).
   toggles tree's menu mark), Avatar Standards `Setup`
 - Resonite off: no Resonite heading and no Resonite pages in the list; an open Resonite page falls back to the first
   entry (Meshes & variants)
+
+### built (task 121): In-world avatar, the live link's page
+- the last entry under Resonite in the setup list, **In-world avatar** (icon `Avatar`, no badge), only while Resonite
+  is a target; drawn by `views/link/` (doc/resonite_link.md), not by the config editors, and it needs no read
+  project. A project without Resonite has no entry; an open page falls back to Meshes & variants
+- box **Connect to Resonite** (ⓘ: what it is for, that it only reads): a grid
+  - **Port**: a text field (placeholder `e.g. 41234`; warning line and "A port is a number from 1 to 65535." while
+    the text is not one), then `[ Connect ]` (primary, greyed while there is no port; Enter in the field also
+    connects) or, while connected, connecting or retrying, `[ Disconnect ]` (Enter with another port connects to
+    that one). The port is remembered in `settings.json` on Connect and filled in the next time
+  - **State**: Not connected (muted) / Connecting to port n… / Connected to port n, waiting for Resonite's answer…
+    / Connected to port n (success colour) / Connected, but Resonite did not say which version it is (warning, the
+    reason on hover) / The connection was lost. Trying again in n s… / Resonite was not reached on port n. Trying
+    again in n s… / Trying port n again… (warning; the socket's reason on hover). It retries every 3 s until it is
+    back or the user disconnects
+  - **Resonite** and **ResoniteLink**: the versions `requestSessionData` answered, `–` until known (always listed,
+    so the page does not jump)
+  - under the grid, in the warning colour, when ResoniteLink is not the version the app was checked with (0.13.1.0):
+    "<app> was checked with ResoniteLink 0.13.1.0. With this version something may not work." Only the ResoniteLink
+    version is compared: the Resonite version changes with every release, a note for it would always show
+- box **Before you connect**: the conditions as a list: host the session as Builder or Admin; the world must allow
+  ResoniteLink; switch it on in each session (Dash > Session > Settings > Enable ResoniteLink), type the port it
+  shows; the app on the same computer as Resonite; nothing in the world is changed, the app only reads
 
 ### built (task 088): Avatar Standards lists every variable
 - the box "Resonite avatar standard" (master switch, "n variables written") stays first. Then a heading per section

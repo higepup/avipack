@@ -55,8 +55,42 @@ holds: permissions, protocol, risks).
 | `modules::<area>` | one per area: compare now, sync later |
 | `fake` | an in-memory Resonite for tests (answers the protocol from a slot tree) |
 
-Code from the owner's avideck project (a separate ResoniteLink avatar editor) may be used as a reference for the
-protocol, queue, reading and comparing; whether code is copied (and under which license) is decided in task 121.
+Decided in task 121 (2026-12-20): the link's code is written new for avipack, under the repo's MIT license. The
+owner's separate avideck project (a ResoniteLink avatar editor) is read only as a reference for protocol facts and
+pitfalls (the message limit, `null` for left-out fields, error answers keeping their response type, one request at
+a time); no code is copied from it.
+
+### built (task 121): the connection
+- `protocol`: `Request::RequestSessionData` (more requests come with the tasks that use them); `Response` keeps
+  `$type`, `sourceMessageId`, `success`, `errorInfo` and the other fields as JSON (`null` reads as left out);
+  `SessionData` (`resoniteVersion`, `resoniteLinkVersion`, `uniqueSessionId`). `CHECKED_LINK_VERSION` (0.13.1.0) is
+  the ResoniteLink the code was written against; another one connects, the page shows a note. Typed values
+  (`$type` on members) come with reading (task 123)
+- `queue`: message ids `avipack-<n>`, counting on across reconnects so an old answer never matches a new request;
+  one request in flight; answers matched by `sourceMessageId` (an answer with the id that can't be read fails the
+  request, one without a matching id is ignored and counted); a timeout per request (30 s by default, 10 s for the
+  session data); on a dropped socket the request in flight and every waiting one fail as dropped. Time is passed in
+- `socket`: the `Connector` / `Socket` traits (the real one and the fake); the real one opens `ws://localhost:<port>`
+  (each local address in turn, 3 s each, handshake 5 s) on its own thread, 1 GiB message and frame limit, reads
+  with a 10 ms timeout so queued messages go out between reads, closes in order when dropped, and calls a wake
+  callback (egui's repaint) after each event
+- `connection`: `Disconnected` → `Connecting` → `Connected` (session data `Waiting` / `Known` / `Unknown` when the
+  question failed; the connection stays) → `Lost` (`Dropped` when it was open, `NotReached` when it never opened:
+  ResoniteLink off, another port), retried every 3 s until it is back or the user disconnects. Each connection asks
+  `requestSessionData` first; `Event::Session { same_session }` compares its `uniqueSessionId` with the previous
+  connection's (task 122 keeps the picked avatar only in the same session); `Event::Dropped` when an open
+  connection drops
+- `fake`: one port, ResoniteLink on / off, answering or not, failing every request, dropping its connections, a new
+  session; it records the requests it got. Answers `requestSessionData`; anything else fails as unsupported until a
+  task teaches it
+
+### removing the link
+`avipack-core` does not depend on `avipack-link` (only the app does). The link is the crate `crates/link`, the view
+folder `crates/app/src/views/link/`, `locales/en/link.ftl` and `crates/app/src/ui_tests/link.rs`; the app's hooks
+are one line each: the dependency in `crates/app/Cargo.toml`, `mod link` / `ViewId::Link` / the `link` field and its
+arm in `views/mod.rs`, `ViewId::Link` in the layout's Avatar setup centre, `views.link.update` in `main.rs`,
+`mod link` in `ui_tests.rs`, and `SetupTab::Link` (its key, its row in `setup_nav.rs`, its early return in the
+config view). Checked once by hand in task 121: with those removed the workspace builds and its tests pass.
 
 ## reading (what was learned elsewhere, to check in task 123)
 - list avatars by reading `Root` at depth 0, then each child separately (one deep read of `Root` is too large);
