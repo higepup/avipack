@@ -161,4 +161,26 @@ The read of the picked avatar (task 123):
 15. note the times and sizes in resonite_link.md ("built (task 123)", sizes) and any definition answer that does not
     have the shape the code expects (`drives.rs`: `members`, `$type`, `type.type`, `elementDefinition`)
 
-Not done yet: tasks 121 to 123 were built without a Resonite to check against.
+The comparison with the project (task 124), on an avatar avipack built:
+16. build the project (Build tab), drop its base package into the world, pick it, Compare (Variant: Base avatar):
+    the first time "Exporting the model in Blender for the comparison…", then "Meshes and materials n same", every
+    mesh Same, "Driven in the world: material 1, …" on the meshes the avatar standard drives. Note how long the
+    export took and anything that is not Same (a mismatch between the writer and Resonite's import: write it down
+    with the slot path from the row's hover)
+17. in Resonite: switch a mesh's slot off, give a material another shader (swap the material component), delete a
+    mesh's slot, add a slot with a MeshRenderer under the avatar; Refresh: the hidden mesh "Differs: active: on in
+    the project, off in the world", the shader "shader of material 1: XiexeToonMaterial in the project,
+    PBS_Metallic in the world", the deleted one "Only in the project", the added one "Only in the world". Refresh
+    compares at once (no new export while the project is unchanged)
+18. a mesh a toggle switches: flip the toggle in Resonite, Refresh: the mesh stays Same, "Driven in the world:
+    active"
+19. drop a variant's package that removes a mesh, pick it: against Base avatar that mesh is "Only in the project";
+    pick the variant in the dropdown: all same
+20. change something in the project (a material's shader in Resonite > Materials), Refresh: the export runs again
+    and the row shows the difference
+21. a worn Avatar Creator avatar: rows only where the slot paths match avipack's (`Model/<mesh>`), the rest only in
+    one side; note what the materials' rows say (outside assets, by slot name)
+22. open question to settle here: does the imported mesh asset keep the package's `@packdb:///<sha256>` hash in
+    its URL (`resdb:///<sha256>`, `local://…`)? Note the `StaticMesh.URL` the read shows (resonite_link.md)
+
+Not done yet: tasks 121 to 124 were built without a Resonite to check against.

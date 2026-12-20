@@ -338,3 +338,141 @@ fn the_picked_avatar_is_read_and_refreshed() {
         2
     );
 }
+
+/// Task 124: the picked avatar compared with the project. The fake holds the writer's own tree of the project
+/// (the humanoid GLB read as it is instead of a Blender export): all same; a mesh removed in Resonite shows after
+/// Refresh; the variant without that mesh compares all same again.
+#[test]
+fn the_picked_avatar_is_compared_with_the_project() {
+    use avipack_core::config::Variant;
+    use avipack_core::resonite::{Sources, expected, glb};
+    use avipack_core::textures::repack::Repack;
+    use avipack_link::fake::{avatar_slot, world_with};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let glb_path = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../core/tests/fixtures/resonite/avatar/humanoid.glb"
+    ));
+    // the project's variant without the hat
+    {
+        let open = h.state_mut().state.project.as_mut().unwrap();
+        open.config.as_mut().unwrap().variants.push(Variant {
+            name: "No hat".into(),
+            removed: ["Hat".to_owned()].into(),
+            toggle_defaults: Default::default(),
+            unity: true,
+            resonite: true,
+            quest: false,
+        });
+    }
+    // the world: the package of the base avatar, as the writer builds it
+    let tree = {
+        let open = h.state().state.project.as_ref().unwrap();
+        let repack = Repack::default();
+        expected::expected(
+            &glb::Model::read(&glb_path).unwrap(),
+            open.config.as_ref().unwrap(),
+            None,
+            Sources {
+                derived: open.derived.as_ref().unwrap(),
+                repack: &repack,
+            },
+        )
+        .unwrap()
+    };
+    let mut slot = avatar_slot(&tree);
+    if !tree.slots[0]
+        .components
+        .iter()
+        .any(|c| c.key.short_type() == "BipedRig")
+    {
+        // listed as an avatar: a rig on the root (the meshes don't look at it)
+        slot["components"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "id": "Fake_Rig", "isReferenceOnly": false,
+                "componentType": "[FrooxEngine]FrooxEngine.BipedRig", "members": {},
+            }));
+    }
+    let fake = FakeResonite::new(41234, session("0.13.1.0"));
+    fake.set_world(world_with(slot));
+    h.state_mut().views.link.link.compare.use_glb(glb_path);
+    connect(&mut h, &fake);
+    click_nth(&mut h, Role::Button, "Pick", 0);
+    let reads = |h: &Harness<'_, AvipackApp>| {
+        !h.state().views.link.link.world.busy() && h.state().views.link.link.world.live.is_some()
+    };
+    wait_until(&mut h, "the read", reads);
+    assert!(h.query_by_label("Compare with the project").is_some());
+    assert!(h.query_by_label_contains("press Compare").is_some());
+    let compared = |h: &Harness<'_, AvipackApp>| {
+        let c = &h.state().views.link.link.compare;
+        !c.building() && c.result.is_some()
+    };
+    click(&mut h, "Compare");
+    wait_until(&mut h, "the comparison", compared);
+    // tall enough to show the comparison below the read
+    h.set_size(egui::vec2(1100.0, 1000.0));
+    h.run_steps(2);
+    snapshot(&mut h, "link-compare");
+    assert!(h.query_by_label("Meshes and materials").is_some());
+    assert!(h.query_by_label("3 same").is_some());
+    assert_eq!(h.query_all_by_label("Same").count(), 3);
+    // the standard drives the material slots: listed as driven
+    assert_eq!(
+        h.query_all_by_label("Driven in the world: material 1")
+            .count(),
+        3
+    );
+    // read only
+    assert!(
+        fake.requests()
+            .iter()
+            .all(|k| k.starts_with("get") || k == "requestSessionData")
+    );
+
+    // the hat removed in Resonite: Refresh reads and compares again
+    let before = h.state().views.link.link.world.live.as_ref().unwrap().at;
+    fake.edit_world(|w| {
+        let model = w["children"][0]["children"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|c| c["name"]["value"] == "Model")
+            .unwrap();
+        model["children"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|c| c["name"]["value"] != "Hat");
+    });
+    std::thread::sleep(Duration::from_millis(20));
+    click(&mut h, "Refresh");
+    wait_until(&mut h, "the second comparison", |h| {
+        compared(h)
+            && h.state()
+                .views
+                .link
+                .link
+                .compare
+                .result
+                .as_ref()
+                .unwrap()
+                .read_at
+                != before
+    });
+    h.run_steps(2);
+    assert!(h.query_by_label("Only in the project").is_some());
+    assert!(h.query_by_label("2 same · 1 only in the project").is_some());
+    snapshot(&mut h, "link-compare-changed");
+
+    // the variant without the hat: all same again
+    pick(&mut h, "Base avatar", "No hat");
+    wait_until(&mut h, "the variant's comparison", |h| {
+        compared(h) && h.query_by_label("2 same").is_some()
+    });
+    assert!(h.query_by_label("Only in the project").is_none());
+}

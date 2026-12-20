@@ -9,6 +9,7 @@ use avipack_link::Connection;
 use avipack_link::socket::{Connector, WsConnector};
 use eframe::egui;
 
+use super::compare::Comparison;
 use super::world::World;
 use crate::state::AppState;
 
@@ -25,6 +26,8 @@ pub struct LinkState {
     pub port_text: Option<String>,
     /// The avatar list and the picked avatar.
     pub world: World,
+    /// The comparison of the picked avatar with the project.
+    pub compare: Comparison,
 }
 
 impl LinkState {

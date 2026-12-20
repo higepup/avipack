@@ -48,6 +48,8 @@ All names come from the app identity constants (see Naming in distribution.md), 
       deleted when it finishes, also when it fails or is cancelled (`generate::clean_cache`). The Painter export
       stays: derive reuses it while the `.spp` is unchanged, and the stored texture paths point into it. The whole
       cache can be cleared from the UI
+    - the live link's comparison (task 124, resonite_link.md): `link/` with its own Resonite GLB export and repacked
+      textures, made when the user compares and replaced when the project changed; kept while the app uses it
 - **cache / temp**, not per project: `update/`, where a downloaded update is unpacked before it replaces the app
   (doc/distribution.md, updates); the system temp folder when the app folders can't be found
 - **outputs**: `.unitypackage`, one `.resonitepackage` per variant, and optionally the loose model files (FBX for

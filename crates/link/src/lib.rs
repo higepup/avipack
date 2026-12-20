@@ -10,13 +10,16 @@
 //! - [`avatars`]: the avatars in the world, the picked one
 //! - [`live`]: the picked avatar read into core's keyed form (`avipack_core::resonite::expected`), driven values
 //!   marked ([`drives`])
+//! - [`compare`]: the comparison with the project, rows per module; [`modules`]: one per area
 //! - [`fake`]: an in-memory Resonite for tests
 
 pub mod avatars;
+pub mod compare;
 pub mod connection;
 pub mod drives;
 pub mod fake;
 pub mod live;
+pub mod modules;
 pub mod protocol;
 pub mod queue;
 pub mod socket;

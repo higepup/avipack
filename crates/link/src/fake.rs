@@ -14,6 +14,9 @@ use serde_json::{Map, Value, json};
 use crate::protocol::{Request, Response, SessionData, is_type};
 use crate::socket::{Connector, Socket, SocketEvent, Wake};
 
+mod from_keyed;
+pub use from_keyed::{avatar_slot, world_with};
+
 /// The drive members the fake's definitions mark (`[*]`: every element). The real Resonite says this through
 /// each member's definition type (`FieldDrive<>`, `RefDrive<>`, `DriveRef<>`); this is what avipack's packages
 /// and the Avatar Creator use (doc/resonite_link.md, "driven fields").

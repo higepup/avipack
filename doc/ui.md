@@ -541,6 +541,24 @@ sendable (doc/storage.md, project file).
   is not set up says that its face and first person parts show as missing. A failed read: "The avatar could not
   be read: <why>"; a gone avatar: the box goes, the list says so (task 122)
 
+### built (task 124): In-world avatar, the comparison with the project
+- a box **Compare with the project** (ⓘ: what it compares, that Refresh compares again, that driven values are
+  listed as driven, that nothing is written) under the picked avatar's box: `Variant [ Base avatar ▾ ]` (the base
+  avatar and every variant built for Resonite; greyed while the project's side is built) and `[ Compare ]`
+  (primary; greyed until a read is in and while anything is read or built). Before the first Compare a muted line
+  says to pick the variant the avatar was made from and that the first time exports the model in Blender
+- while the project's side is built: "Exporting the model in Blender for the comparison…" (the first time and
+  after the project changed) or "Building the project's side…" (another variant). Errors in the warning colour:
+  Blender not found, "The project's side could not be built: <why>"; "This variant is not built for Resonite."
+- the result, per module (meshes and materials only for now): its name bold, then its counts ("2 same · 1 only in
+  the project", only the kinds that occur; success colour when nothing differs, else warning); a grid row per
+  thing: name (the slot path on hover), kind (Same green; Differs, Only in the project, Only in the world warning;
+  Not comparable muted), then muted details one per line: "active: on in the project, off in the world", "shader
+  of material 1: XiexeToonMaterial in the project, PBS_Metallic in the world", "Driven in the world: material 1",
+  why a row is not comparable
+- after Compare, each new read (Refresh) is compared again at once; the project's side is built again only when the
+  model, the derived data or the config changed, or for another variant
+
 ### built (task 088): Avatar Standards lists every variable
 - the box "Resonite avatar standard" (master switch, "n variables written") stays first. Then a heading per section
   with an ⓘ: **Filled when worn** (The wearer), **Armature** (Bones, Body parts, Proxies, Tool anchors, Colliders),

@@ -1,5 +1,5 @@
 # 124 ResoniteLink: compare the avatar with the project
-status: todo
+status: done
 depends: 123
 
 ## goal

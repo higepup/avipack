@@ -177,9 +177,49 @@ a time); no code is copied from it.
   own slots), about 620 KB with the first read's definitions; the worn Avatar Creator avatar 3 (the avatar, its
   `<name> - Assets` slot, `Root` for a shared texture). Real numbers: to be noted at the live check
 
+### built (task 124): the comparison
+- `compare`: `Module` (`id`, `owns(key, tree)`, `compare(cx)`; task 126 adds the sync on the same trait),
+  `compare::modules()` lists every module in page order, `compare_all(project, live)` runs them on one read. A
+  module gives `Row`s: kind (`Same`, `Differs`, `OnlyInProject`, `OnlyInWorld`, `NotComparable`), the subject (the
+  slot's name) and slot path, per differing field a `FieldDiff` (the field's Fluent key and number, the project's
+  key, both values as `Shown`), the fields that are driven in the world, a note (Fluent key) for not comparable.
+  `Counts` per module. Strings are the app's (`locales/en/link.ftl`: `link-field-*`, `link-module-<id>`, the notes)
+- **value equality** (`same_value`): types must match where both are known (`float4` is not `floatQ`); floats within
+  1e-4, relative above 1 (Resonite prints a float's largest value, an empty bounding box, with fewer digits);
+  named parts (a bounding box's `Min` / `Max`) in any order (ResoniteLink's objects have none); references by
+  their target's key; `empty` and curves never the same
+- **driven fields are not compared**: a key in `LiveAvatar::driven` is listed on its row as driven, not as a
+  difference (a mesh's `Active` a toggle drives). Decided here: a driven material slot that shows the project's
+  material (same slot name) still has its shader compared, since the avatar standard's material variables
+  (`DynamicReferenceVariableDriver`) drive every material slot of a package avipack built; when another material
+  shows (a toggle's swap), only "driven" is said
+- **ownership**: one owner per field, by `owns` over a tree (either side's); a test runs every module over the
+  writer's trees and the reads of the fixture world's avatars and fails on a key owned twice. A field a driver in
+  the world drives is still owned by the module of the field (meshes owns `Active`); the driver's own components
+  belong to their module (toggles). A sync (task 126 on) never writes a driven key: the guard checks it
+- `modules::meshes`: a mesh is a slot with a `SkinnedMeshRenderer` or `MeshRenderer`, matched by path. Per mesh:
+  `Active`, the renderer's `Enabled` and type, the material slot count, per slot the material's slot name and
+  shader (the material component's short type). A material outside the avatar (`[outside]Root/…`) is named by its
+  slot's last name; one read by id (`[outside]` alone) has no name, so only its shader is compared; a material the
+  read could not follow (`Val::Dangling`, past the limit) makes the row not comparable unless something else
+  differs. Owns: mesh slots' `Active`, renderers' `Enabled`, `Materials`, `Materials[i]`, each used material
+  component itself (its type). The mesh asset is not compared (see the open question in testing/resonite.md)
+- slots that are no module's (an extra empty slot in the world) show nowhere for now; a later read-only module may
+  list them
+- `fake::avatar_slot(tree)` / `world_with(slot)`: a keyed tree (the writer's own, from `expected`) as the slot JSON
+  ResoniteLink sends, ids `Fake_<n>`; read back it gives the same tree value for value (tested), so tests load the
+  fake with exactly what a package would bring in
+- the app (`views/link/compare.rs`, `project.rs`): the project's side needs the Resonite GLB and the repacked
+  textures, and the generation removes its own when done, so the link exports and repacks into
+  `<project cache>/link` itself (headless Blender, the Resonite target only) on a thread of its own, then builds
+  `expected` for the variant. Kept while a fingerprint of the model path, the derived data and the config stays the
+  same; another variant only builds the tree again. Behind `ProjectSource` (`BlenderSource`; tests read the GLB
+  as it is). Compare starts it; after that every new read (Refresh) checks the fingerprint and compares again
+
 ### removing the link
 `avipack-core` does not depend on `avipack-link` (only the app does). The link is the crate `crates/link`, the view
-folder `crates/app/src/views/link/`, `locales/en/link.ftl` and `crates/app/src/ui_tests/link.rs`; the app's hooks
+folder `crates/app/src/views/link/`, `locales/en/link.ftl`, `crates/app/src/ui_tests/link.rs` (and the project
+cache's `link/` folder the comparison exports into); the app's hooks
 are one line each: the dependency in `crates/app/Cargo.toml`, `mod link` / `ViewId::Link` / the `link` field and its
 arm in `views/mod.rs`, `ViewId::Link` in the layout's Avatar setup centre, `views.link.update` in `main.rs`,
 `mod link` in `ui_tests.rs`, and `SetupTab::Link` (its key, its row in `setup_nav.rs`, its early return in the

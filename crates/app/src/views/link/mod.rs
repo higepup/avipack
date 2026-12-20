@@ -2,7 +2,9 @@
 //! avatar" under Platforms > Resonite in the setup list. It has its own state ([`state::LinkState`]) and strings
 //! (`locales/en/link.ftl`) and uses `avipack-link`; the rest of the app does not know about either.
 
+mod compare;
 mod picker;
+mod project;
 mod state;
 mod summary;
 mod world;
@@ -130,6 +132,15 @@ impl View for LinkView {
             ui.add_space(m.section_gap);
             if self.link.world.picked.is_some() {
                 summary::show(ui, i18n, &mut self.link.world);
+                ui.add_space(m.section_gap);
+                let world = &self.link.world;
+                compare::show(
+                    ui,
+                    state,
+                    &mut self.link.compare,
+                    world.live.as_ref(),
+                    world.busy(),
+                );
                 ui.add_space(m.section_gap);
             }
             picker::show(ui, i18n, &mut self.link.world, &session_id);
