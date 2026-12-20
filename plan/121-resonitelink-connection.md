@@ -1,6 +1,6 @@
 # 121 ResoniteLink: connect to Resonite
 status: todo
-depends: 023
+depends: 023, 125
 
 ## goal
 The app connects to the user's running Resonite through ResoniteLink: the user types the port, the app connects,

@@ -53,7 +53,35 @@ All names come from the app identity constants (see Naming in distribution.md), 
   the Unity project, which a build must not change (`AppState::output_dir`). Once the user picked a folder, theirs
   is kept
 
-## project file
+## project folder (task 125, planned; replaces the project file below)
+Asked for by the user (2026-12-20): a project should start next to the model it is made from, so the whole project
+can be sent or kept under git with the model; a user who wants it elsewhere picks a folder. Compared first with how
+other tools do it: Godot and Unity keep a project folder with shareable settings and a separate, throwaway cache
+(`.godot/`, `Library/`); Blender, Kdenlive and Photoshop decide relative or absolute per path (Photoshop keeps both);
+Resolve and Premiere use absolute paths with a relink dialog and an archive export; VS Code and JetBrains keep
+shareable settings beside the code and machine state elsewhere; the VRChat Creator Companion and Godot's project
+manager keep the list of projects in app data and show moved ones as missing.
+
+Decided (to build in task 125):
+- a project is a folder `<project name>.avipack` (the ending from the identity) holding `project.json`, `avatar.json`,
+  `inputs.json` and `derived.json`. By default it is made next to the main model when the model is picked; the user
+  can put it elsewhere (a folder they pick) and switch between the two (the folder is moved after asking)
+- paths are decided per path, not by a project-wide switch: an input in the folder that holds the project folder (or
+  below) is stored relative to the project folder, with `/`; others absolute; both forms are kept and the relative
+  one is tried first; an input found by neither is offered to be located again, matched by its content hash
+- the folder holds only what can be shared: `derived.json` stores cache keys, not this computer's cache paths. The
+  caches, previews, output folder, list widths and other UI state stay in the app folders by project id
+- the app folders keep the project list (id to folder); a folder that is gone shows as "not found" with Locate and
+  Remove. A copied folder whose id is already known at another existing path gets a new id
+- never made inside a read-only folder, a texture folder input or a Unity project (Unity would import it and add
+  `.meta` files): the app asks for another folder and suggests the Unity project's parent
+- old projects (in the app folders, or kept in a `.avipack.json` project file) keep working; when one opens the app
+  offers to move it into a project folder next to its model or where the user picks. An old project file opens and
+  becomes a folder. The single project file (below) is no longer written
+- files are only written when they change, with a stable key order, atomically; the folder needs no `.gitignore`
+- later: "Export project archive…", a zip with the folder and copies of inputs that are outside it
+
+## project file (task 085; replaced by the project folder in task 125)
 Asked for by the user (2026-12-16): the avatar's settings should be findable and keepable where the user wants them
 (their project folder under git, a file sent to someone). Decided (task 085):
 - one JSON file, `<name>.avipack.json` (the ending comes from the identity: `.<identifier>.json`,

@@ -26,7 +26,7 @@ What the app is built for: the platforms it runs on, the tools it reads from and
 # rules
 dont edit input files that the user gives
 
-**No writing next to the user's files.** Config, derived data, caches and temp files go in the OS app-data folders; outputs go to a folder the user picks. A project file the user saves (to keep the avatar's settings in their own folder under git, or send them) goes only where they pick it. Details in [storage.md](storage.md)
+**Input files are never changed, and nothing but the project folder and the outputs is written next to them.** A project is a folder of its own (`<project name>.avipack`), by default next to the main model so it can be sent or kept under git with it, or in a folder the user picks (task 125). Caches, temp files and what only this computer needs go in the OS app-data folders; outputs go to a folder the user picks. Details in [storage.md](storage.md)
 
 **No user setup for blender, substance painter.** The user only owns the apps and their licenses. No plugins, add-ons, mods, ports or settings to configure. [references.md](../references/references.md) has code that might help
 - **Substance Painter** is the only app the tool launches with a window.
