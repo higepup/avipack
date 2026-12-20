@@ -1,15 +1,14 @@
-//! The project file (doc/storage.md, project file): one JSON file the user keeps where they choose (their own project
-//! folder under git, or a file they send to someone). It holds what is the user's to share: the project's name, its
-//! inputs (with their settings, paths relative to the file's folder where they are inside it) and the generation
-//! config. What only this computer needs (input hashes, derived data, caches, the output folder) stays in the app
-//! folders.
+//! The old project file (doc/storage.md, project file; task 085): one JSON file the user kept where they chose, with
+//! the project's name, its inputs (paths relative to the file's folder where they are inside it) and the generation
+//! config. Replaced by the project folder (task 125): such a file is only read now, and opening one makes it a
+//! project folder (`Storage::open_project_file`).
 
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use super::inputs::{AdditionalModelInput, CollectionPicks, InputKind, InputRecord, Inputs};
-use super::{Result, StorageError, fsutil};
+use super::{Result, fsutil};
 
 /// Version of the project file's layout; a file from a newer app with a higher version is still read (unknown
 /// fields are ignored).
@@ -18,11 +17,6 @@ pub const PROJECT_FILE_VERSION: u32 = 1;
 /// The file name ending of a project file: `<name>.<identifier>.json`.
 pub fn project_file_suffix() -> String {
     format!(".{}.json", crate::identity::IDENTIFIER)
-}
-
-/// The suggested file name of a project file for a project called `name`.
-pub fn project_file_name(name: &str) -> String {
-    format!("{}{}", fsutil::safe_file_name(name), project_file_suffix())
 }
 
 /// Whether `path` is named like a project file (the open-file and drop handlers check this).
@@ -61,30 +55,6 @@ pub struct SharedInput {
 }
 
 impl ProjectFile {
-    /// The file for a project's name, inputs and config, written next to `base` (the project file's folder).
-    pub fn new(
-        name: &str,
-        inputs: &Inputs,
-        avatar: Option<serde_json::Value>,
-        base: &Path,
-    ) -> Self {
-        Self {
-            project_file_version: PROJECT_FILE_VERSION,
-            name: name.to_owned(),
-            inputs: inputs
-                .inputs
-                .iter()
-                .map(|r| SharedInput {
-                    path: shared_path(base, &r.path),
-                    kind: r.kind,
-                    additional_model: r.additional_model.clone(),
-                    collections: r.collections.clone(),
-                })
-                .collect(),
-            avatar,
-        }
-    }
-
     /// The inputs as `inputs.json` records with absolute paths (relative ones are taken from `base`), keeping the
     /// hashes `previous` has for the same path and kind; the others are not read yet (empty hash).
     pub fn records(&self, base: &Path, previous: &Inputs) -> Inputs {
@@ -115,26 +85,6 @@ impl ProjectFile {
     /// Reads a project file. A file that is not one (no `projectFileVersion`) is a JSON error.
     pub fn read(path: &Path) -> Result<Option<Self>> {
         fsutil::read_json(path)
-    }
-
-    /// Writes the file (atomically). Nothing is written when the file already has this content, so a file under
-    /// version control only changes when the project did. Its folder must exist: the user picked it, the app does
-    /// not make it again once it is gone.
-    pub fn write(&self, path: &Path) -> Result<()> {
-        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty())
-            && !parent.is_dir()
-        {
-            return Err(StorageError::io(
-                parent,
-                std::io::Error::from(std::io::ErrorKind::NotFound),
-            ));
-        }
-        if let Ok(Some(old)) = Self::read(path)
-            && old == *self
-        {
-            return Ok(());
-        }
-        fsutil::write_json(path, self)
     }
 }
 

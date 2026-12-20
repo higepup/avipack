@@ -204,9 +204,10 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   ＋ or ⓘ: the app writes `√` and `+`, and draws ✕ and ⓘ. A light variant of the colours exists for a light OS theme
 - **start screen**: a "New avatar" card (a project named "New avatar", renamed from the project menu) and one card
   per project: name, model file and number of texture inputs, when it was last read, its platforms. Dropping a model
-  file on the start screen starts a project named after the file
-- **top bar**: app name, the project menu (Rename…, Reset avatar setup…, the project file's entries (task 085, below),
-  Close project, Delete project…; Rename, Reset and Delete with a dialog), the "Make for" chips, Settings (a window). Renaming the project also renames the avatar
+  file on the start screen starts a project named after the file. A project whose folder is gone: "Not found" and
+  where it was, with Locate… and Remove (task 125, below)
+- **top bar**: app name, the project menu (Rename…, Reset avatar setup…, the project folder's entries (task 125,
+  below), Close project, Delete project…; Rename, Reset and Delete with a dialog), the "Make for" chips, Settings (a window). Renaming the project also renames the avatar
   (`config.name`: Unity folder, package names), so there is no separate avatar name field any more
 - **tabs**: Inputs, Avatar setup (badge), Statistics (was Validation, renamed 2026-12-19 with a bar-chart icon,
   `Icon::Chart`; task 112), Build, current in inverse video. A project that has a setup
@@ -280,7 +281,25 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   VRChat max size: 512 / 1024 / 2048 / 4096 as joined choices plus a dropdown with every Unity size (moved into
   Texture size / format by task 080, below)
 
-### built (task 085): the project file
+### built (task 125): the project folder
+A project is a folder `<name>.avipack`, by default next to the model (doc/storage.md, project folder).
+- **project menu**: "Move next to the model…" (greyed with the reason when there is no model or the folder is there
+  already), "Move project folder…" (a folder picker; the project folder goes inside the picked folder), "Show
+  project folder" (the folder's name as the note; opens it). Both moves ask first ("Move the project folder?", Move /
+  Cancel). Rename renames the folder; a name whose folder is taken is refused in the status line
+- **start screen**: "Open project…" under the cards (a file picker for `project.json` in a project folder, or an old
+  `.avipack.json`); dropping a project folder, its `project.json` or an old project file opens it (never an input).
+  A card whose folder is not found shows "Not found" (hover: where it was) with "Locate…" (pick its `project.json`)
+  and "Remove"
+- **dialogs** (modal, like the project menu's): an old project with a model, when it opens: "Keep this project in a
+  folder of its own?" with Next to the model / Pick a folder… / Not now; a folder the project folder can't go into
+  (read-only, an input folder, inside a Unity project): the reason, "Use <folder>" for the Unity project's parent,
+  Pick a folder… / Not now; inputs found by neither path: the list, "Locate…" (pick a folder to search) / Not now
+- **messages**: the folder moved (info), inputs found again / none found, a project that can't be opened, a located
+  folder that is another project, an old linked project file that is gone or broken
+- the Delete dialog says the project folder is deleted with it, for a project folder
+
+### built (task 085): the project file (replaced by the project folder in task 125: these items are gone)
 Asked for by the user: the avatar's settings should be findable, and keepable in their own project folder (git) or
 sendable (doc/storage.md, project file).
 - **project menu**: "Save project file…" (a save dialog starting in the model's folder, named

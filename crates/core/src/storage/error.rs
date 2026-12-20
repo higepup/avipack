@@ -23,6 +23,15 @@ pub enum StorageError {
     InvalidProjectId(String),
     #[error("not a project folder: {}", .0.display())]
     NotAProject(PathBuf),
+    /// A project folder can't be made or moved there (doc/storage.md, project folder).
+    #[error("the project folder can't go there: {0:?}")]
+    Refused(super::PlaceRefusal),
+    /// Renaming the project folder would replace another folder.
+    #[error("{} is already there", .0.display())]
+    FolderTaken(PathBuf),
+    /// The folder picked to locate a project is another project.
+    #[error("{} is another project", .0.display())]
+    OtherProject(PathBuf),
 }
 
 impl StorageError {

@@ -23,15 +23,34 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
 
 /// Writes a JSON file through a temp file next to it and a rename, so a crash never leaves half a file.
 pub fn write_json<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<()> {
+    let bytes = json_bytes(path, value)?;
+    write_bytes(path, &bytes)
+}
+
+/// [`write_json`], but nothing is written when the file already has exactly this content (the project folder's
+/// files, so a folder under git only changes when the project did).
+pub fn write_json_if_changed<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<()> {
+    let bytes = json_bytes(path, value)?;
+    if fs::read(path).is_ok_and(|old| old == bytes) {
+        return Ok(());
+    }
+    write_bytes(path, &bytes)
+}
+
+fn json_bytes<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<Vec<u8>> {
     let mut bytes = serde_json::to_vec_pretty(value).map_err(|e| StorageError::json(path, e))?;
     bytes.push(b'\n');
+    Ok(bytes)
+}
+
+fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| StorageError::io(parent, e))?;
     }
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     let tmp = Path::new(&tmp);
-    fs::write(tmp, &bytes).map_err(|e| StorageError::io(tmp, e))?;
+    fs::write(tmp, bytes).map_err(|e| StorageError::io(tmp, e))?;
     fs::rename(tmp, path).map_err(|e| {
         let _ = fs::remove_file(tmp);
         StorageError::io(path, e)

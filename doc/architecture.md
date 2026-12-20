@@ -101,7 +101,7 @@ The UI is split so the layout and the look can be redone later without touching 
   crate needs them, then move to `avipack-core`.
 - Keys passed to `Message::new` are checked by a test in `jobs.rs`; keys chosen at run time (warning codes,
   subjects) by tests next to their use.
-- `views/`: `top_bar` (app name, project menu with the project file's entries, Make for chips, Settings), `project_tabs`, `start` (cards),
+- `views/`: `top_bar` (app name, project menu with the project folder's entries, Make for chips, Settings), `project_tabs`, `start` (cards),
   `input_section`, `setup_nav` (setup list and badges), `config/` (the editors), `validation`, `build`,
   `results` (the result boxes of Statistics), `messages` (the drawer), `job_status`, `job_question`, `dialogs` (the project menu's), `update_dialog` (release notes, install), `settings`.
 - `views/config/`: the config editors, one module per part of the setup list (`variants` is Meshes & variants, with

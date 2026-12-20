@@ -28,7 +28,7 @@ use crate::update::{Phase, StubUpdates};
 use crate::views::ViewId;
 
 mod collider_gizmos;
-mod project_file;
+mod project_folder;
 mod standard_slots;
 mod toggle_tree;
 
@@ -264,7 +264,7 @@ fn inputs_derive_and_settings_through_the_window() {
     type_into(&mut h, "Name", "Example");
     snapshot(&mut h, "2-rename");
     click(&mut h, "Rename");
-    assert_eq!(h.state().state.projects[0].name, "Example");
+    assert_eq!(h.state().state.projects[0].info.name, "Example");
     // The model is required: reading is not possible yet.
     assert!(!h.state().state.can_derive());
 
@@ -2592,13 +2592,15 @@ fn build_tab_writes_the_packages_and_asks_before_replacing() {
     // The export's counts are saved with the derived data; the build's warnings join the messages.
     let open = h.state().state.project.as_ref().unwrap();
     assert!(!open.derived.as_ref().unwrap().exported_meshes.is_empty());
-    let json = std::fs::read_to_string(
-        dir.path()
-            .join("data/projects")
-            .join(open.project.id().as_str())
-            .join("derived.json"),
-    )
-    .unwrap();
+    // in the project folder next to the model (doc/storage.md, project folder)
+    assert_eq!(
+        open.project.derived_file(),
+        std::path::absolute(dir.path())
+            .unwrap()
+            .join("Example.avipack")
+            .join("derived.json")
+    );
+    let json = std::fs::read_to_string(open.project.derived_file()).unwrap();
     assert!(json.contains("exportedMeshes"));
     open_messages(&mut h);
     assert!(
@@ -2667,7 +2669,8 @@ fn the_output_folder_defaults_to_the_models_folder() {
     snapshot(&mut h, "output-1-model-folder");
     click(&mut h, "Build packages");
     finish_job(&mut h);
-    // Only the packages land next to the model: no cache, no temp files (the test's app folders aside).
+    // Only the packages land next to the model: no cache, no temp files (the test's app folders aside); the
+    // project folder is there since task 125.
     let mut names: Vec<_> = std::fs::read_dir(&model_dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -2678,6 +2681,7 @@ fn the_output_folder_defaults_to_the_models_folder() {
         names,
         [
             "Avatar.blend",
+            "Example.avipack",
             "Example.resonitepackage",
             "Example.unitypackage"
         ]

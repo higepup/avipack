@@ -21,7 +21,8 @@ pub enum InputKind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InputRecord {
-    /// Absolute path.
+    /// Absolute path. In `inputs.json` of a project folder a `relative` form is written next to it where the input
+    /// can be reached from the folder (`Project::write_inputs`).
     pub path: PathBuf,
     pub kind: InputKind,
     /// `blake3:<hex>`.
@@ -117,7 +118,8 @@ impl Inputs {
     }
 }
 
-/// Hashes a file (its bytes) or a folder (every file's relative path and hash, in sorted order).
+/// Hashes a file (its bytes) or a folder (every file's relative path and hash, in sorted order; project folders in it
+/// are left out, they change with every edit of the project).
 pub fn hash_path(path: &Path) -> Result<(InputKind, String)> {
     let meta = fs::metadata(path).map_err(|e| StorageError::io(path, e))?;
     if meta.is_dir() {
@@ -158,6 +160,10 @@ fn hash_dir(dir: &Path, rel: &str, hasher: &mut blake3::Hasher) -> Result<()> {
         };
         let meta = fs::metadata(&path).map_err(|e| StorageError::io(&path, e))?;
         if meta.is_dir() {
+            // a project folder in an input folder is the app's, not an input (doc/storage.md, project folder)
+            if super::project_folder::is_project_folder(&path) {
+                continue;
+            }
             hash_dir(&path, &rel, hasher)?;
         } else {
             hasher.update(rel.as_bytes());

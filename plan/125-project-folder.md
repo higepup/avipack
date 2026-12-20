@@ -1,5 +1,5 @@
 # 125 Projects in a folder next to the model, or a folder you pick
-status: todo
+status: done
 depends: 085
 
 ## goal

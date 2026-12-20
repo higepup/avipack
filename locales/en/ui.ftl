@@ -26,7 +26,7 @@ card-read-days = Read { $count ->
 drop-files-new-project = Drop a model file to start a new avatar
 
 ## project menu and its dialogs
-project-menu-hint = Rename, reset the avatar setup, save it as a project file, show its files, close or delete this project.
+project-menu-hint = Rename, reset the avatar setup, move or show the project folder, close or delete this project.
 project-rename = Rename…
 project-reset = Reset avatar setup…
 project-reset-not-read = Read the files first.
@@ -38,21 +38,52 @@ dialog-cancel = Cancel
 dialog-delete-title = Delete { $name }?
 dialog-delete-text = The project's settings are deleted. Your own files (model, textures, Unity project) are not touched.
 dialog-delete-ok = Delete project
-dialog-delete-file-kept = The project file { $file } is yours and stays.
+dialog-delete-folder = The project folder { $folder } is deleted with it.
 
-## the project file (a file the user keeps the project in: their own folder, git, sending it)
-project-save-file = Save project file…
-project-save-file-as = Save project file as…
-project-show-file = Show project file
-project-unlink-file = Stop saving the project file
-project-show-data = Show { $app }'s files for this project
-project-open-file = Open project file…
-project-open-file-hint = Open a project you keep in a folder of your own, or one someone sent you. Its inputs are looked for next to it.
-filter-project-file = Project files
-project-file-missing = The project file { $file } is gone; using the copy { $app } keeps. Save it again from the project menu to keep it in a file.
-project-file-broken = The project file { $file } can't be read, so it is not written until it is fixed (changes are kept by { $app }): { $detail }
-project-file-inputs-missing = Not on this computer (add them again on the Inputs tab): { $files }
-project-file-open-failed = { $file } can't be opened as a project file: { $detail }
+## the project folder (doc/storage.md, project folder): next to the model by default, or a folder the user picks
+project-move-to-model = Move next to the model…
+project-move-no-model = Add a model first.
+project-move-already = The project folder is next to the model.
+project-move-elsewhere = Move project folder…
+project-show-folder = Show project folder
+project-open = Open project…
+project-open-hint = Open a project folder (pick its project.json), for example one someone sent you or one in your own folder under git, or an older .avipack.json project file. Its inputs are looked for next to it.
+filter-project = Projects
+project-open-failed = { $file } can't be opened as a project: { $detail }
+project-locate-other = { $folder } is another project, not this one.
+project-moved = The project folder is now { $folder }.
+project-rename-taken = There is already a folder { $folder }; pick another name.
+project-not-found = Not found
+project-not-found-hint = The project folder is no longer at { $folder }. Locate it, or remove it from this list.
+project-locate = Locate…
+project-remove = Remove
+project-remove-hint = Takes the project off this list. Nothing is deleted.
+project-file-missing = The project file { $file } is gone; using the copy { $app } keeps.
+project-file-broken = The project file { $file } can't be read; using the copy { $app } keeps: { $detail }
+dialog-move-title = Move the project folder?
+dialog-move-text = { $name } moves into { $folder }. Inputs in the folder that holds it are written relative to it, the others with their whole path.
+dialog-move-ok = Move
+dialog-old-title = Keep this project in a folder of its own?
+dialog-old-text = { $name } is kept in { $app }'s own folders. In a project folder it can sit next to the model, go under git with it, or be sent to someone.
+dialog-old-model = Next to the model
+dialog-pick-folder = Pick a folder…
+dialog-not-now = Not now
+dialog-refused-title = The project folder can't go there
+dialog-refused-read-only = { $folder } can't be written to. Pick another folder.
+dialog-refused-input = { $folder } is a folder you gave as an input; { $app } only reads it. Pick another folder.
+dialog-refused-unity = That folder is inside the Unity project { $unity }, which would import the project folder. Pick a folder outside it, for example the one that holds the Unity project.
+dialog-refused-use = Use { $folder }
+dialog-missing-title = { $count ->
+    [one] 1 input is not found
+   *[other] { $count } inputs are not found
+}
+dialog-missing-text = They are neither next to the project folder nor at their old place. Pick a folder to look for them in: they are recognised by their content.
+dialog-missing-locate = Locate…
+inputs-located = { $count ->
+    [one] 1 input was found again.
+   *[other] { $count } inputs were found again.
+}
+inputs-locate-none = None of the missing inputs are in { $folder }.
 
 ## tabs and the setup list
 tab-inputs = Inputs

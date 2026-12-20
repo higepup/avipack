@@ -1,8 +1,5 @@
-use std::path::{Path, PathBuf};
-
 use avipack_core::config::Platform;
 use avipack_core::identity;
-use avipack_core::storage::project_file_name;
 use avipack_i18n::FluentArgs;
 use eframe::egui::{self, RichText};
 
@@ -11,7 +8,7 @@ use crate::state::{AppState, Dialog};
 use crate::theme;
 use crate::widgets::{self, MenuEntry};
 
-/// The top bar: the app's name, the project menu (rename, reset the setup, the project file, the app's folder, close,
+/// The top bar: the app's name, the project menu (rename, reset the setup, move or show the project folder, close,
 /// delete), the platforms the
 /// project is made for ("Make for", doc/ui.md: platforms), a found update and Settings.
 #[derive(Default)]
@@ -25,10 +22,9 @@ enum MenuAction {
     Reset,
     Close,
     Delete,
-    SaveFile,
-    UnlinkFile,
-    ShowFile,
-    ShowData,
+    MoveToModel,
+    MoveElsewhere,
+    ShowFolder,
 }
 
 impl View for TopBar {
@@ -71,36 +67,29 @@ fn project_menu(ui: &mut egui::Ui, state: &mut AppState) {
     };
     let busy = state.job.is_some();
     let tr = |k: &str| state.i18n.tr(k);
-    let file = open.project.file().map(std::path::Path::to_path_buf);
-    let mut entries = vec![
+    let has_model = open.inputs.model.is_some();
+    let next_to_model = state.is_next_to_model();
+    let folder = open.project.dir().to_path_buf();
+    let entries = vec![
         MenuEntry::item(MenuAction::Rename, tr("project-rename")),
         MenuEntry::item(MenuAction::Reset, tr("project-reset"))
             .disabled(open.derived.is_none().then(|| tr("project-reset-not-read"))),
-        // the project file the user keeps (doc/storage.md, project file)
-        MenuEntry::item(
-            MenuAction::SaveFile,
-            tr(if file.is_some() {
-                "project-save-file-as"
+        // the project folder (doc/storage.md, project folder): next to the model, or a folder the user picks
+        MenuEntry::item(MenuAction::MoveToModel, tr("project-move-to-model")).disabled(
+            if !has_model {
+                Some(tr("project-move-no-model"))
+            } else if next_to_model {
+                Some(tr("project-move-already"))
             } else {
-                "project-save-file"
-            }),
+                None
+            },
         ),
-    ];
-    if let Some(f) = &file {
-        entries.push(
-            MenuEntry::item(MenuAction::ShowFile, tr("project-show-file"))
-                .note(Some(super::file_name(f))),
-        );
-        entries.push(MenuEntry::item(
-            MenuAction::UnlinkFile,
-            tr("project-unlink-file"),
-        ));
-    }
-    entries.extend([
-        MenuEntry::item(MenuAction::ShowData, tr("project-show-data")),
+        MenuEntry::item(MenuAction::MoveElsewhere, tr("project-move-elsewhere")),
+        MenuEntry::item(MenuAction::ShowFolder, tr("project-show-folder"))
+            .note(Some(super::file_name(&folder))),
         MenuEntry::item(MenuAction::Close, tr("project-close")),
         MenuEntry::item(MenuAction::Delete, tr("project-delete")),
-    ]);
+    ];
     let mut action = MenuAction::None;
     let name = open.project.info().name.clone();
     ui.add_enabled_ui(!busy, |ui| {
@@ -117,48 +106,22 @@ fn project_menu(ui: &mut egui::Ui, state: &mut AppState) {
         MenuAction::Reset => state.dialog = Some(Dialog::Reset),
         MenuAction::Close => state.close_project(),
         MenuAction::Delete => state.dialog = Some(Dialog::Delete),
-        MenuAction::SaveFile => {
-            if let Some(path) = pick_project_file(state, file.as_deref()) {
-                state.save_project_file(&path);
+        MenuAction::MoveToModel => {
+            if let Some(dir) = state.model_folder() {
+                state.dialog = Some(Dialog::Move(dir));
             }
         }
-        MenuAction::UnlinkFile => state.unlink_project_file(),
-        MenuAction::ShowFile => {
-            if let Some(dir) = file.as_deref().and_then(std::path::Path::parent) {
-                super::open_folder(dir);
+        MenuAction::MoveElsewhere => {
+            let start = folder.parent().map(std::path::Path::to_path_buf);
+            if let Some(dir) = super::pick_path(state, |d| match start {
+                Some(s) if s.is_dir() => d.set_directory(s).pick_folder(),
+                _ => d.pick_folder(),
+            }) {
+                state.dialog = Some(Dialog::Move(dir));
             }
         }
-        MenuAction::ShowData => {
-            if let Some(dir) = state.project_data_dir() {
-                super::open_folder(&dir);
-            }
-        }
+        MenuAction::ShowFolder => super::open_folder(&folder),
     }
-}
-
-/// Where to save the project file: a save dialog starting in the current file's folder, else the model's folder
-/// (usually the user's own project folder), named after the project.
-fn pick_project_file(state: &AppState, current: Option<&Path>) -> Option<PathBuf> {
-    let open = state.project.as_ref()?;
-    let start = current
-        .and_then(Path::parent)
-        .or_else(|| open.inputs.model.as_deref().and_then(Path::parent))
-        .filter(|d| d.is_dir())
-        .map(Path::to_path_buf);
-    let name = current
-        .and_then(|f| f.file_name())
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| project_file_name(&open.project.info().name));
-    let filter = state.i18n.tr("filter-project-file");
-    super::pick_path(state, |d| {
-        let d = match start {
-            Some(dir) => d.set_directory(dir),
-            None => d,
-        };
-        d.add_filter(filter, &["json"])
-            .set_file_name(name)
-            .save_file()
-    })
 }
 
 /// "Make for": one chip per platform, at least one on (doc/config.md, targets).
