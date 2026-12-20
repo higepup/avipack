@@ -3,8 +3,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use super::inputs::Inputs;
-use super::project_file::ProjectFile;
+use serde_json::Value;
+
+use super::inputs::{InputRecord, Inputs};
+use super::project_file::{ProjectFile, resolve_path};
+use super::project_folder::{PathContext, relative_form};
 use super::{Result, StorageError, fsutil};
 
 /// Project metadata file: id, name, creation time.
@@ -66,8 +69,8 @@ pub struct ProjectInfo {
     pub name: String,
     /// Creation time, seconds since the Unix epoch.
     pub created: u64,
-    /// The project file the user keeps this project in (doc/storage.md, project file), absolute; left out while
-    /// the project lives only in the app folders.
+    /// An old project (task 085) kept in the app folders and in a project file: the file, absolute. Only read now
+    /// (the project file is no longer written, task 125); dropped when the project moves into a project folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<PathBuf>,
 }
@@ -83,43 +86,82 @@ pub enum FileSync {
     Read { changed: bool },
 }
 
-/// One avatar project folder in the data folder.
+/// One record of `inputs.json` as written: the record with its absolute path, and the path relative to the project
+/// folder where the input can be reached from it (doc/storage.md, project folder).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredRecord {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    relative: Option<String>,
+    #[serde(flatten)]
+    record: InputRecord,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+struct StoredInputs {
+    #[serde(default)]
+    inputs: Vec<StoredRecord>,
+}
+
+/// One avatar project: a project folder (doc/storage.md, project folder) or, for projects from before task 125 and
+/// new ones without a model yet, a folder in the app folders.
 #[derive(Debug, Clone)]
 pub struct Project {
     dir: PathBuf,
     info: ProjectInfo,
+    /// This project's cache folder on this computer (what `derived.json`'s cache keys are resolved against).
+    cache: PathBuf,
+    /// The project lives in the app folders (`projects/<id>/`), not in a project folder of its own.
+    in_app_folders: bool,
 }
 
 impl Project {
-    pub(crate) fn create(projects_dir: &Path, name: &str) -> Result<Self> {
+    pub(crate) fn create(projects_dir: &Path, cache_root: &Path, name: &str) -> Result<Self> {
         let id = ProjectId::new_random();
         let dir = projects_dir.join(id.as_str());
+        let project = Self::new_at(dir, id, name, cache_root, true);
+        project.save_info()?;
+        Ok(project)
+    }
+
+    /// A new project (not written yet) in `dir`.
+    pub(crate) fn new_at(
+        dir: PathBuf,
+        id: ProjectId,
+        name: &str,
+        cache_root: &Path,
+        in_app_folders: bool,
+    ) -> Self {
         let created = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
-        let project = Self {
+        Self {
             dir,
+            cache: cache_root.join(id.as_str()),
             info: ProjectInfo {
                 id,
                 name: name.to_owned(),
                 created,
                 file: None,
             },
-        };
-        project.save_info()?;
-        Ok(project)
+            in_app_folders,
+        }
     }
 
-    pub(crate) fn open(dir: &Path) -> Result<Self> {
+    /// Opens the project in `dir`. A folder in the app folders must be named after its id; a project folder may have
+    /// any name.
+    pub(crate) fn open(dir: &Path, cache_root: &Path, in_app_folders: bool) -> Result<Self> {
         let info: ProjectInfo = fsutil::read_json(&dir.join(PROJECT_FILE))?
             .ok_or_else(|| StorageError::NotAProject(dir.to_path_buf()))?;
-        if dir.file_name().and_then(|n| n.to_str()) != Some(info.id.as_str()) {
+        if in_app_folders && dir.file_name().and_then(|n| n.to_str()) != Some(info.id.as_str()) {
             return Err(StorageError::NotAProject(dir.to_path_buf()));
         }
         Ok(Self {
             dir: dir.to_path_buf(),
+            cache: cache_root.join(info.id.as_str()),
             info,
+            in_app_folders,
         })
     }
 
@@ -131,52 +173,44 @@ impl Project {
         &self.info
     }
 
+    /// The project folder (or the project's folder in the app folders).
     pub fn dir(&self) -> &Path {
         &self.dir
     }
 
-    pub fn rename(&mut self, name: &str) -> Result<()> {
-        self.info.name = name.to_owned();
-        self.save_info()?;
-        self.write_file()
+    /// Whether the project still lives in the app folders (an old project, or a new one without a model yet).
+    pub fn in_app_folders(&self) -> bool {
+        self.in_app_folders
     }
 
-    /// The project file this project is kept in, if any.
+    /// Changes the name in `project.json`. The project folder's name follows through `Storage::rename_project`.
+    pub fn rename(&mut self, name: &str) -> Result<()> {
+        self.info.name = name.to_owned();
+        self.save_info()
+    }
+
+    /// The old project file (task 085) this project was kept in, if any; only read now.
     pub fn file(&self) -> Option<&Path> {
         self.info.file.as_deref()
     }
 
-    /// Keeps the project in the project file at `path` from now on (the path is made absolute) and writes it with
-    /// the project's current name, inputs and config. Replaces a file that is there (the user picked it in a save
-    /// dialog, which asked).
-    pub fn save_to_file(&mut self, path: &Path) -> Result<()> {
-        let path = std::path::absolute(path).map_err(|e| StorageError::io(path, e))?;
-        let old = self.info.file.replace(path.clone());
-        let written = self.shared(&path).and_then(|f| f.write(&path));
-        if let Err(e) = written {
-            self.info.file = old;
-            return Err(e);
-        }
+    /// After the folder was moved or renamed: the project is at `dir` now, in a project folder of its own.
+    pub(crate) fn moved_to(&mut self, dir: PathBuf) {
+        self.dir = dir;
+        self.in_app_folders = false;
+        self.info.file = None;
+    }
+
+    /// Gives the project a new id (a copied folder whose id is known at another place); `project.json` is written.
+    pub(crate) fn renew_id(&mut self, cache_root: &Path) -> Result<()> {
+        self.info.id = ProjectId::new_random();
+        self.cache = cache_root.join(self.info.id.as_str());
         self.save_info()
     }
 
-    /// Stops writing the project file; the file itself is left as it is (it is the user's).
-    pub fn unlink_file(&mut self) -> Result<()> {
-        if self.info.file.take().is_some() {
-            self.save_info()?;
-        }
-        Ok(())
-    }
-
-    /// Links the project to `path` without writing it (it is read next, [`Self::sync_from_file`]).
-    pub(crate) fn link_file(&mut self, path: PathBuf) -> Result<()> {
-        self.info.file = Some(path);
-        self.save_info()
-    }
-
-    /// Reads the project file into the app folders' copy (`avatar.json`, `inputs.json`, the name), so changes made
-    /// to it elsewhere (a `git pull`, a file someone sent) are what the app opens. Input hashes of unchanged paths
-    /// are kept. A broken file is an error and is not written until it can be read again ([`Self::write_file`]).
+    /// Reads an old project file (task 085) this project is linked to into its own files (`avatar.json`,
+    /// `inputs.json`, the name), so a change made to it elsewhere (a `git pull`) is what opens. Input hashes of
+    /// unchanged paths are kept. The project file itself is never written.
     pub fn sync_from_file(&mut self) -> Result<FileSync> {
         let Some(path) = self.info.file.clone() else {
             return Ok(FileSync::NotLinked);
@@ -190,12 +224,12 @@ impl Project {
         let avatar = self.read_avatar()?;
         let mut changed = false;
         if records != previous {
-            fsutil::write_json(&self.inputs_file(), &records)?;
+            self.write_inputs(&records)?;
             changed = true;
         }
         if avatar != file.avatar {
             match &file.avatar {
-                Some(a) => fsutil::write_json(&self.avatar_file(), a)?,
+                Some(a) => self.write_avatar(a)?,
                 None => fsutil::remove_file(&self.avatar_file())?,
             }
             changed = true;
@@ -209,29 +243,8 @@ impl Project {
         Ok(FileSync::Read { changed })
     }
 
-    /// The project file's content from the app folders' copy, for a file at `path`.
-    fn shared(&self, path: &Path) -> Result<ProjectFile> {
-        let base = path.parent().unwrap_or(Path::new(""));
-        Ok(ProjectFile::new(
-            &self.info.name,
-            &self.read_inputs()?,
-            self.read_avatar()?,
-            base,
-        ))
-    }
-
-    /// Writes the project file, if the project is kept in one. A file there that can't be read as a project file
-    /// (e.g. a merge conflict left in it) is not replaced: the error says so, and the app folders keep the change.
-    fn write_file(&self) -> Result<()> {
-        let Some(path) = &self.info.file else {
-            return Ok(());
-        };
-        ProjectFile::read(path)?;
-        self.shared(path)?.write(path)
-    }
-
-    fn save_info(&self) -> Result<()> {
-        fsutil::write_json(&self.dir.join(PROJECT_FILE), &self.info)
+    pub(crate) fn save_info(&self) -> Result<()> {
+        fsutil::write_json_if_changed(&self.dir.join(PROJECT_FILE), &self.info)
     }
 
     pub fn avatar_file(&self) -> PathBuf {
@@ -247,33 +260,123 @@ impl Project {
     }
 
     /// The generation config, `None` until one is written. Kept opaque here; task 003 owns its types.
-    pub fn read_avatar(&self) -> Result<Option<serde_json::Value>> {
+    pub fn read_avatar(&self) -> Result<Option<Value>> {
         fsutil::read_json(&self.avatar_file())
     }
 
-    /// Writes `avatar.json`, and the project file when the project is kept in one.
-    pub fn write_avatar(&self, value: &serde_json::Value) -> Result<()> {
-        fsutil::write_json(&self.avatar_file(), value)?;
-        self.write_file()
+    /// Writes `avatar.json` (only when it changed).
+    pub fn write_avatar(&self, value: &Value) -> Result<()> {
+        fsutil::write_json_if_changed(&self.avatar_file(), value)
     }
 
-    /// The derived data, `None` until something was derived. Kept opaque here; task 003 owns its types.
-    pub fn read_derived(&self) -> Result<Option<serde_json::Value>> {
-        fsutil::read_json(&self.derived_file())
+    /// The derived data with its paths on this computer, `None` until something was derived. Kept opaque here; task
+    /// 003 owns its types.
+    pub fn read_derived(&self) -> Result<Option<Value>> {
+        Ok(self.read_derived_checked()?.map(|(v, _)| v))
     }
 
-    pub fn write_derived(&self, value: &serde_json::Value) -> Result<()> {
-        fsutil::write_json(&self.derived_file(), value)
+    /// [`Self::read_derived`], and whether a cache key in it names a file that is not in this computer's cache
+    /// (cleared, or the project came from another computer): the inputs then need reading again.
+    pub fn read_derived_checked(&self) -> Result<Option<(Value, bool)>> {
+        let Some(mut value) = fsutil::read_json::<Value>(&self.derived_file())? else {
+            return Ok(None);
+        };
+        let stored = self.read_stored_inputs()?;
+        let missing = self.context(&stored).derived_from_file(&mut value);
+        Ok(Some((value, missing)))
     }
 
-    /// The recorded inputs; empty if none were recorded yet.
+    /// Writes `derived.json` (only when it changed) with cache keys instead of this computer's cache paths and the
+    /// paths next to the project folder relative to it (doc/storage.md, project folder).
+    pub fn write_derived(&self, value: &Value) -> Result<()> {
+        let mut value = value.clone();
+        let stored = self.read_stored_inputs()?;
+        self.context(&stored).derived_to_file(&mut value);
+        fsutil::write_json_if_changed(&self.derived_file(), &value)
+    }
+
+    /// The recorded inputs with their paths on this computer; empty if none were recorded yet. Each input is looked
+    /// for at its relative path first, then at its absolute one; one found by neither keeps its absolute path (and
+    /// shows as missing).
     pub fn read_inputs(&self) -> Result<Inputs> {
+        let stored = self.read_stored_inputs()?;
+        Ok(Inputs {
+            inputs: stored
+                .inputs
+                .into_iter()
+                .map(|s| {
+                    let mut record = s.record;
+                    if let Some(rel) = &s.relative {
+                        let candidate = resolve_path(&self.dir, rel);
+                        if candidate.exists() {
+                            record.path = candidate;
+                        }
+                    }
+                    record
+                })
+                .collect(),
+        })
+    }
+
+    /// Writes `inputs.json` (only when it changed): each path absolute, and relative to the project folder where the
+    /// input can be reached from it. An input that is not found keeps the forms it was written with.
+    pub fn write_inputs(&self, inputs: &Inputs) -> Result<()> {
+        let old = self.read_stored_inputs().unwrap_or_default();
+        let stored = StoredInputs {
+            inputs: inputs
+                .inputs
+                .iter()
+                .map(|r| {
+                    let relative = if r.path.exists() {
+                        self.relative_of(&r.path)
+                    } else {
+                        old.inputs
+                            .iter()
+                            .find(|o| o.record.path == r.path)
+                            .map_or_else(|| self.relative_of(&r.path), |o| o.relative.clone())
+                    };
+                    StoredRecord {
+                        relative,
+                        record: r.clone(),
+                    }
+                })
+                .collect(),
+        };
+        fsutil::write_json_if_changed(&self.inputs_file(), &stored)
+    }
+
+    fn relative_of(&self, path: &Path) -> Option<String> {
+        if self.in_app_folders {
+            None
+        } else {
+            relative_form(&self.dir, path)
+        }
+    }
+
+    fn read_stored_inputs(&self) -> Result<StoredInputs> {
         Ok(fsutil::read_json(&self.inputs_file())?.unwrap_or_default())
     }
 
-    /// Writes `inputs.json`, and the project file when the project is kept in one.
-    pub fn write_inputs(&self, inputs: &Inputs) -> Result<()> {
-        fsutil::write_json(&self.inputs_file(), inputs)?;
-        self.write_file()
+    /// The paths `derived.json` is resolved against: this folder, this computer's cache, and the folder that held
+    /// the project folder before it was moved without its inputs (from an input found only at its absolute path).
+    fn context<'a>(&'a self, stored: &StoredInputs) -> PathContext<'a> {
+        let old_base = stored.inputs.iter().find_map(|s| {
+            let rel = s.relative.as_deref()?;
+            if resolve_path(&self.dir, rel).exists() || !s.record.path.exists() {
+                return None;
+            }
+            let rest = rel.strip_prefix("../")?;
+            let mut base = s.record.path.clone();
+            for _ in rest.split('/').filter(|p| !p.is_empty()) {
+                base.pop();
+            }
+            Some(base)
+        });
+        PathContext {
+            dir: &self.dir,
+            cache: &self.cache,
+            old_base,
+            relative: !self.in_app_folders,
+        }
     }
 }

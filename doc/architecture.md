@@ -107,7 +107,7 @@ The UI is split so the layout and the look can be redone later without touching 
   reads its socket and retries whatever page is shown; the page itself is drawn only while `SetupTab::Link` is picked.
   The port is kept in `settings.json` as `resoniteLinkPort` through `Settings::other`, so `settings.rs` knows
   nothing of it. UI tests swap in the fake (`LinkState::use_connector`)
-- `views/`: `top_bar` (app name, project menu with the project file's entries, Make for chips, Settings), `project_tabs`, `start` (cards),
+- `views/`: `top_bar` (app name, project menu with the project folder's entries, Make for chips, Settings), `project_tabs`, `start` (cards),
   `input_section`, `setup_nav` (setup list and badges), `config/` (the editors), `validation`, `build`,
   `results` (the result boxes of Statistics), `messages` (the drawer), `job_status`, `job_question`, `dialogs` (the project menu's), `update_dialog` (release notes, install), `settings`.
 - `views/config/`: the config editors, one module per part of the setup list (`variants` is Meshes & variants, with

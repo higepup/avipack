@@ -10,7 +10,8 @@ use std::sync::Arc;
 use avipack_core::config::{AvatarConfig, Platform, Targets};
 use avipack_core::derived::{DerivedData, Severity, Warning};
 use avipack_core::storage::{
-    FileSync, Inputs, Project, ProjectId, ProjectInfo, Storage, is_project_file_name,
+    FileSync, InputKind, Inputs, PlaceRefusal, Project, ProjectEntry, ProjectId, Storage,
+    StorageError, is_project_file_name, is_project_path,
 };
 use avipack_i18n::{FALLBACK_LANGUAGE, FluentArgs, Language, Localizer, available_languages};
 use eframe::egui;
@@ -447,6 +448,15 @@ pub enum Dialog {
     Delete,
     /// Building would replace these files in the output folder: ask first (doc/storage.md).
     Replace(Vec<PathBuf>),
+    /// Move the project folder into this folder? (doc/storage.md, project folder: switching asks first.)
+    Move(PathBuf),
+    /// An old project (in the app folders) opened: offer to move it into a project folder next to its model or into
+    /// a folder the user picks.
+    MoveOld,
+    /// The project folder can't go into the folder asked for: ask for another one.
+    Refused(PlaceRefusal),
+    /// These inputs are found neither at their relative nor at their absolute path: offer to locate them.
+    Missing(Vec<PathBuf>),
 }
 
 /// What the start screen shows of a project.
@@ -454,6 +464,10 @@ pub enum Dialog {
 pub struct ProjectCard {
     pub id: ProjectId,
     pub name: String,
+    /// The project folder.
+    pub dir: PathBuf,
+    /// The folder is there (a card that is not found offers Locate and Remove).
+    pub found: bool,
     /// File name of the model input.
     pub model: Option<String>,
     /// Number of texture inputs.
@@ -464,8 +478,12 @@ pub struct ProjectCard {
 }
 
 impl ProjectCard {
-    fn load(storage: &Storage, info: &ProjectInfo) -> Self {
-        let project = storage.open_project(&info.id).ok();
+    fn load(storage: &Storage, entry: &ProjectEntry) -> Self {
+        let info = &entry.info;
+        let project = entry
+            .found
+            .then(|| storage.open_project(&info.id).ok())
+            .flatten();
         let records = project.as_ref().and_then(|p| p.read_inputs().ok());
         let inputs = records.as_ref().map(InputSet::from_records);
         let targets = project
@@ -480,6 +498,8 @@ impl ProjectCard {
         Self {
             id: info.id.clone(),
             name: info.name.clone(),
+            dir: entry.dir.clone(),
+            found: entry.found,
             model: inputs
                 .as_ref()
                 .and_then(|i| i.model.as_ref())
@@ -500,8 +520,10 @@ pub struct AppState {
     /// `None` when the app folders could not be resolved (no home folder); projects are unavailable then.
     pub storage: Option<Storage>,
     pub settings: Settings,
-    pub projects: Vec<ProjectInfo>,
+    pub projects: Vec<ProjectEntry>,
     pub project: Option<OpenProject>,
+    /// Old projects whose offer to move into a project folder was answered "Not now" in this run of the app.
+    move_declined: HashSet<ProjectId>,
     pub job: Option<Job<JobOutput>>,
     pub status: Option<Status>,
     /// Views placed in floating windows that are open.
@@ -573,6 +595,7 @@ impl AppState {
             settings: Settings::default(),
             projects: Vec::new(),
             project: None,
+            move_declined: HashSet::new(),
             job: None,
             status: None,
             open_windows: HashSet::new(),
@@ -608,7 +631,7 @@ impl AppState {
         self.storage = Some(storage);
         self.refresh_projects();
         if let Some(id) = self.settings.last_project.clone()
-            && self.projects.iter().any(|p| p.id == id)
+            && self.projects.iter().any(|p| p.info.id == id && p.found)
         {
             self.open_project(&id);
         }
@@ -742,8 +765,18 @@ impl AppState {
         let Some(open) = &mut self.project else {
             return;
         };
-        if let Err(e) = open.project.rename(name) {
-            self.report(Severity::Error, storage_error(&e));
+        let Some(storage) = &self.storage else {
+            return;
+        };
+        // a project folder is renamed with it (doc/storage.md, project folder)
+        if let Err(e) = storage.rename_project(&mut open.project, name) {
+            let message = match &e {
+                StorageError::FolderTaken(f) => {
+                    Message::new("project-rename-taken").arg("folder", f.display().to_string())
+                }
+                e => storage_error(e),
+            };
+            self.report(Severity::Error, message);
             return;
         }
         if let Some(mut config) = open.config.clone() {
@@ -798,14 +831,16 @@ impl AppState {
         let Some(storage) = &self.storage else {
             return;
         };
-        // A project kept in a project file opens with what the file says now (doc/storage.md, project file).
+        // An old project kept in a project file opens with what the file says now (doc/storage.md, project file).
         let mut file_note = None;
+        let mut cache_gone = false;
         let opened = storage.open_project(id).and_then(|mut project| {
             file_note = Some(project.sync_from_file());
             let records = project.read_inputs()?;
-            let derived = project
-                .read_derived()?
-                .and_then(|v| DerivedData::from_json(&v.to_string()).ok());
+            let derived = project.read_derived_checked()?.and_then(|(v, gone)| {
+                cache_gone = gone;
+                DerivedData::from_json(&v.to_string()).ok()
+            });
             // toggles an older file set right on a shape key go in the key's Blender section, as before
             let section = |mesh: &str, key: &str| {
                 derived
@@ -841,9 +876,11 @@ impl AppState {
                 };
                 let inputs = InputSet::from_records(&records);
                 let targets = config.as_ref().map_or(pending_targets, |c| c.targets);
+                // a cache key that finds nothing (cleared cache, a project from another computer): read again
                 let needs_derive = inputs_unread(&records, &inputs, targets)
                     || additional_changed(&inputs, derived.as_ref())
-                    || collections_changed(&inputs, derived.as_ref());
+                    || collections_changed(&inputs, derived.as_ref())
+                    || (cache_gone && derived.is_some());
                 // A project that was set up opens on its setup, a new one on its inputs.
                 self.tab = if config.is_some() {
                     ProjectTab::Setup
@@ -866,6 +903,7 @@ impl AppState {
                 });
                 self.revision += 1;
                 self.report_project_file(file_note);
+                self.ask_after_open();
                 if let Some(e) = self.project.as_ref().and_then(|p| p.config_error.clone()) {
                     self.report(
                         Severity::Error,
@@ -908,34 +946,47 @@ impl AppState {
                         .arg("detail", e.to_string()),
                 )
             }
-            Some(Ok(FileSync::Read { .. })) => {
-                let missing: Vec<String> = open
-                    .inputs
-                    .paths()
-                    .filter(|p| !p.exists())
-                    .map(|p| p.display().to_string())
-                    .collect();
-                if !missing.is_empty() {
-                    self.report(
-                        Severity::Warning,
-                        Message::new("project-file-inputs-missing")
-                            .arg("files", missing.join(", ")),
-                    );
-                }
-            }
+            Some(Ok(FileSync::Read { .. })) => {}
         }
     }
 
-    /// Opens a project file the user picked or dropped (doc/storage.md, project file): the project kept in it, or a
-    /// new one made from it.
-    pub fn open_project_file(&mut self, path: &Path) {
+    /// After a project opened: inputs found by neither path are offered to be located; an old project in the app
+    /// folders with a model gets the offer to move into a project folder (once per run when declined).
+    fn ask_after_open(&mut self) {
+        let Some(open) = &self.project else {
+            return;
+        };
+        let missing: Vec<PathBuf> = open
+            .inputs
+            .paths()
+            .filter(|p| !p.exists())
+            .cloned()
+            .collect();
+        if !missing.is_empty() {
+            self.dialog = Some(Dialog::Missing(missing));
+        } else if open.project.in_app_folders()
+            && open.inputs.model.is_some()
+            && !self.move_declined.contains(open.project.id())
+        {
+            self.dialog = Some(Dialog::MoveOld);
+        }
+    }
+
+    /// Opens a project the user picked or dropped (doc/storage.md, project folder): a project folder or its
+    /// `project.json`, or an old project file (`.avipack.json`, task 085), which becomes a project folder.
+    pub fn open_project_path(&mut self, path: &Path) {
         if self.job.is_some() {
             return;
         }
         let Some(storage) = &self.storage else {
             return;
         };
-        match storage.open_project_file(path) {
+        let opened = if is_project_file_name(path) {
+            storage.open_project_file(path)
+        } else {
+            storage.open_project_folder(path)
+        };
+        match opened {
             Ok(p) => {
                 let id = p.id().clone();
                 self.remember_folder(path);
@@ -944,50 +995,163 @@ impl AppState {
             }
             Err(e) => self.report(
                 Severity::Error,
-                Message::new("project-file-open-failed")
+                Message::new("project-open-failed")
                     .arg("file", path.display().to_string())
                     .arg("detail", e.to_string()),
             ),
         }
     }
 
-    /// Keeps the open project in the project file at `path` from now on and writes it.
-    pub fn save_project_file(&mut self, path: &Path) {
+    /// A project whose folder is not found, picked again (its folder or `project.json`); it must be the same project.
+    pub fn locate_project(&mut self, id: &ProjectId, path: &Path) {
+        if self.job.is_some() {
+            return;
+        }
+        let Some(storage) = &self.storage else {
+            return;
+        };
+        match storage.locate_project(id, path) {
+            Ok(_) => {
+                self.remember_folder(path);
+                self.refresh_projects();
+                self.open_project(id);
+            }
+            Err(StorageError::OtherProject(dir)) => self.report(
+                Severity::Error,
+                Message::new("project-locate-other").arg("folder", dir.display().to_string()),
+            ),
+            Err(e) => self.report(
+                Severity::Error,
+                Message::new("project-open-failed")
+                    .arg("file", path.display().to_string())
+                    .arg("detail", e.to_string()),
+            ),
+        }
+    }
+
+    /// Takes a project whose folder is not found out of the list (nothing is deleted).
+    pub fn forget_project(&mut self, id: &ProjectId) {
+        let Some(storage) = &self.storage else {
+            return;
+        };
+        if let Err(e) = storage.forget_project(id) {
+            self.report(Severity::Error, storage_error(&e));
+        }
+        self.refresh_projects();
+    }
+
+    /// The folder of the open project's main model, where its project folder goes by default.
+    pub fn model_folder(&self) -> Option<PathBuf> {
+        let model = self.project.as_ref()?.inputs.model.as_ref()?;
+        model.parent().map(Path::to_path_buf)
+    }
+
+    /// Whether the open project's folder is next to its main model.
+    pub fn is_next_to_model(&self) -> bool {
+        let Some(open) = &self.project else {
+            return false;
+        };
+        !open.project.in_app_folders()
+            && self.model_folder().as_deref() == open.project.dir().parent()
+    }
+
+    /// The input folders a project folder must not go into: the texture folders and the Unity project.
+    fn input_folders(&self) -> Vec<PathBuf> {
+        let Some(open) = &self.project else {
+            return Vec::new();
+        };
+        open.records
+            .inputs
+            .iter()
+            .filter(|r| r.kind == InputKind::Directory)
+            .map(|r| r.path.clone())
+            .chain(open.inputs.unity_project.clone())
+            .collect()
+    }
+
+    /// Moves the open project's folder into `parent` (doc/storage.md, project folder). A folder it must not go into
+    /// asks for another one ([`Dialog::Refused`]).
+    pub fn move_project_to(&mut self, parent: &Path) {
+        if self.job.is_some() {
+            return;
+        }
+        let forbidden = self.input_folders();
+        let Some(open) = &mut self.project else {
+            return;
+        };
+        // a change held back during a drag goes with it
+        if open.config_unsaved
+            && let Some(c) = open.config.clone()
+        {
+            self.set_config(c);
+        }
+        let (Some(open), Some(storage)) = (&mut self.project, &self.storage) else {
+            return;
+        };
+        match storage.move_project(&mut open.project, parent, &forbidden) {
+            Ok(()) => {
+                let folder = open.project.dir().display().to_string();
+                self.dialog = None;
+                self.refresh_projects();
+                self.report(
+                    Severity::Info,
+                    Message::new("project-moved").arg("folder", folder),
+                );
+            }
+            Err(StorageError::Refused(r)) => self.dialog = Some(Dialog::Refused(r)),
+            Err(e) => self.report(Severity::Error, storage_error(&e)),
+        }
+    }
+
+    /// Moves the open project's folder next to its main model.
+    pub fn move_next_to_model(&mut self) {
+        if let Some(dir) = self.model_folder() {
+            self.move_project_to(&dir);
+        }
+    }
+
+    /// "Not now" to the offer to move an old project: asked again the next time the app starts.
+    pub fn decline_move(&mut self) {
+        if let Some(open) = &self.project {
+            self.move_declined.insert(open.project.id().clone());
+        }
+        self.dialog = None;
+    }
+
+    /// Looks for the open project's missing inputs under `root` by their content hash and keeps the ones found.
+    pub fn locate_inputs(&mut self, root: &Path) {
         if self.job.is_some() {
             return;
         }
         let Some(open) = &mut self.project else {
             return;
         };
-        // a change held back during a drag is in the file too
-        if open.config_unsaved
-            && let Some(c) = open.config.clone()
-        {
-            self.set_config(c);
-        }
+        let mut records = open.inputs.to_records(&open.records);
+        let found = avipack_core::storage::locate_inputs(&mut records, root);
+        self.remember_folder(&root.join("x"));
         let Some(open) = &mut self.project else {
             return;
         };
-        match open.project.save_to_file(path) {
-            Ok(()) => self.remember_folder(path),
+        if found.is_empty() {
+            self.report(
+                Severity::Warning,
+                Message::new("inputs-locate-none").arg("folder", root.display().to_string()),
+            );
+            return;
+        }
+        open.inputs = InputSet::from_records(&records);
+        open.needs_derive = true;
+        self.revision += 1;
+        match open.project.write_inputs(&records) {
+            Ok(()) => {
+                open.records = records;
+                self.report(
+                    Severity::Info,
+                    Message::new("inputs-located").arg("count", found.len().to_string()),
+                );
+            }
             Err(e) => self.report(Severity::Error, storage_error(&e)),
         }
-    }
-
-    /// Stops writing the open project's project file (the file stays).
-    pub fn unlink_project_file(&mut self) {
-        let Some(open) = &mut self.project else {
-            return;
-        };
-        if let Err(e) = open.project.unlink_file() {
-            self.report(Severity::Error, storage_error(&e));
-        }
-    }
-
-    /// The open project's folder in the app folders.
-    pub fn project_data_dir(&self) -> Option<PathBuf> {
-        let open = self.project.as_ref()?;
-        Some(self.storage.as_ref()?.project_dir(open.project.id()))
     }
 
     pub fn close_project(&mut self) {
@@ -1012,12 +1176,12 @@ impl AppState {
         if self.job.is_some() || paths.is_empty() {
             return;
         }
-        // a dropped project file opens its project
+        // a dropped project folder (or its project.json, or an old project file) opens its project
         if role.is_none()
-            && let Some(file) = paths.iter().find(|p| is_project_file_name(p))
+            && let Some(file) = paths.iter().find(|p| is_project_path(p))
         {
             let file = file.clone();
-            self.open_project_file(&file);
+            self.open_project_path(&file);
             return;
         }
         if self.project.is_none() {
@@ -1037,6 +1201,7 @@ impl AppState {
         let Some(open) = &mut self.project else {
             return;
         };
+        let had_model = open.inputs.model.is_some();
         let mut rejected = Vec::new();
         let mut unity_off = Vec::new();
         let no_unity = !open.targets().has(Platform::Unity);
@@ -1063,6 +1228,15 @@ impl AppState {
             self.remember_folder(&last);
         }
         self.save_inputs();
+        // a new project's folder goes next to its model once the model is picked (doc/storage.md, project folder)
+        if !had_model
+            && self
+                .project
+                .as_ref()
+                .is_some_and(|o| o.project.in_app_folders() && o.inputs.model.is_some())
+        {
+            self.move_next_to_model();
+        }
         if !rejected.is_empty() {
             self.report(
                 Severity::Warning,
@@ -1803,7 +1977,7 @@ mod tests {
         assert!(s.projects.is_empty());
         s.create_project("  ");
         assert_eq!(s.projects.len(), 1);
-        assert_eq!(s.projects[0].name, s.i18n.tr("project-default-name"));
+        assert_eq!(s.projects[0].info.name, s.i18n.tr("project-default-name"));
         assert!(!s.can_derive());
         s.add_inputs(None, vec![model.clone(), dir.path().join("notes.txt")]);
         assert_eq!(

@@ -13,8 +13,9 @@ use crate::theme;
 use crate::widgets;
 
 /// The start screen (no project open): a "New avatar" card and one card per project with its model, inputs, when
-/// it was last read and its platforms, and "Open project file…". Files dropped on the window start a new project
-/// (`AppState::add_inputs`); a dropped project file opens its project.
+/// it was last read and its platforms (a project whose folder is gone: "Not found" with Locate and Remove), and
+/// "Open project…". Files dropped on the window start a new project (`AppState::add_inputs`); a dropped project
+/// folder or project file opens its project.
 #[derive(Default)]
 pub struct Start;
 
@@ -51,6 +52,8 @@ impl View for Start {
         let mut open = None;
         let mut create = false;
         let mut open_file = None;
+        let mut locate = None;
+        let mut remove = None;
         ui.add_space(36.0);
         ui.vertical_centered(|ui| {
             ui.set_max_width(width);
@@ -61,7 +64,13 @@ impl View for Start {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = gap;
                     for card in row {
-                        let (rect, r) = ui.allocate_exact_size(m.card_size, Sense::click());
+                        let found = card.is_none_or(|c| c.found);
+                        let sense = if found {
+                            Sense::click()
+                        } else {
+                            Sense::hover()
+                        };
+                        let (rect, r) = ui.allocate_exact_size(m.card_size, sense);
                         match card {
                             None => {
                                 let label = state.i18n.tr("project-new");
@@ -90,6 +99,22 @@ impl View for Start {
                                     create = true;
                                 }
                             }
+                            Some(card) if !card.found => {
+                                ui.painter().rect_stroke(
+                                    rect,
+                                    0.0,
+                                    Stroke::new(1.0, p.line),
+                                    StrokeKind::Inside,
+                                );
+                                let (l, rm) =
+                                    missing_card(ui, state, card, rect.shrink(m.section_padding));
+                                if l {
+                                    locate = Some(card.id.clone());
+                                }
+                                if rm {
+                                    remove = Some(card.id.clone());
+                                }
+                            }
                             Some(card) => {
                                 r.widget_info(|| {
                                     WidgetInfo::labeled(Role::Button, true, &card.name)
@@ -111,34 +136,76 @@ impl View for Start {
                 });
                 ui.add_space(gap);
             }
-            // a project file kept elsewhere or sent by someone (doc/storage.md, project file)
+            // a project folder kept elsewhere or sent by someone, or an old project file (doc/storage.md, project
+            // folder): its project.json is picked
             if ui
                 .add_enabled_ui(state.job.is_none(), |ui| {
-                    widgets::button_icon(
-                        ui,
-                        widgets::Icon::File,
-                        state.i18n.tr("project-open-file"),
-                    )
+                    widgets::button_icon(ui, widgets::Icon::File, state.i18n.tr("project-open"))
                 })
                 .inner
-                .on_hover_text(state.i18n.tr("project-open-file-hint"))
+                .on_hover_text(state.i18n.tr("project-open-hint"))
                 .clicked()
             {
-                let filter = state.i18n.tr("filter-project-file");
+                let filter = state.i18n.tr("filter-project");
                 open_file =
                     super::pick_path(state, |d| d.add_filter(filter, &["json"]).pick_file());
             }
             ui.add_space(gap);
             ui.horizontal(|ui| status_line(ui, state));
         });
-        if let Some(path) = open_file {
-            state.open_project_file(&path);
+        if let Some(id) = locate {
+            let filter = state.i18n.tr("filter-project");
+            if let Some(path) =
+                super::pick_path(state, |d| d.add_filter(filter, &["json"]).pick_file())
+            {
+                state.locate_project(&id, &path);
+            }
+        } else if let Some(id) = remove {
+            state.forget_project(&id);
+        } else if let Some(path) = open_file {
+            state.open_project_path(&path);
         } else if create {
             state.create_project("");
         } else if let Some(id) = open {
             state.open_project(&id);
         }
     }
+}
+
+/// A card whose project folder is not found: its name, "Not found", where it was, Locate… and Remove. Returns which
+/// of the two was clicked.
+fn missing_card(
+    ui: &mut egui::Ui,
+    state: &AppState,
+    card: &ProjectCard,
+    rect: Rect,
+) -> (bool, bool) {
+    let p = theme::palette(ui);
+    let mut child = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    let ui = &mut child;
+    ui.spacing_mut().item_spacing.y = 2.0;
+    ui.label(RichText::new(&card.name).strong());
+    let mut args = FluentArgs::new();
+    args.set("folder", card.dir.display().to_string());
+    ui.label(RichText::new(state.i18n.tr("project-not-found")).color(p.warning))
+        .on_hover_text(state.i18n.tr_args("project-not-found-hint", &args));
+    ui.add(
+        egui::Label::new(RichText::new(card.dir.display().to_string()).color(p.muted)).truncate(),
+    );
+    let mut out = (false, false);
+    ui.add_enabled_ui(state.job.is_none(), |ui| {
+        ui.horizontal(|ui| {
+            out.0 = widgets::button(ui, state.i18n.tr("project-locate")).clicked();
+            out.1 = widgets::button(ui, state.i18n.tr("project-remove"))
+                .on_hover_text(state.i18n.tr("project-remove-hint"))
+                .clicked();
+        });
+    });
+    out
 }
 
 fn card_contents(ui: &mut egui::Ui, state: &AppState, card: &ProjectCard, rect: Rect) {
