@@ -595,6 +595,15 @@ fn interact(ui: &egui::Ui, r: &egui::Response, cam: &mut Camera, rect: Rect, hel
     if r.double_clicked() {
         cam.frame_again(now);
     }
+    // F also frames without the preview having the keyboard: while the pointer is over it, or whenever no text field
+    // takes the keys, so picking a row in a list and pressing F frames what was picked (with the focus, F is read
+    // below with the other keys).
+    if !r.has_focus()
+        && ui.input(|i| i.modifiers.is_none() && i.key_pressed(Key::F))
+        && (r.hovered() || !ui.ctx().egui_wants_keyboard_input())
+    {
+        cam.frame_again(now);
+    }
     if r.gained_focus() {
         // egui takes the lock below only from the focus's second frame: draw it now, before the next key.
         ui.ctx().request_repaint();

@@ -1011,7 +1011,8 @@ selection", and better camera controls. One camera for every 3D preview (`wire_v
   egui over a few frames; a pinch or Ctrl+scroll zooms too. `+` / `-` zoom toward the middle in a glide
 - **pan**: Shift+drag or a middle drag, exact under the pointer (as before)
 - **framing again**: a double-click, F (the Blender / Unity habit) or Home glide to the focus framed (default
-  angles, zoom 1)
+  angles, zoom 1). F works without clicking into the preview first: while the pointer is over it, or whenever no
+  text field takes the keys, so picking a row in a list and pressing F frames what was picked (2026-12-20)
 - a drag, scroll or arrow key during a glide stops it where it is (turning about the focus from there), so nothing
   jumps. The hint texts name the controls
 

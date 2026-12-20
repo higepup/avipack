@@ -16,6 +16,12 @@ holds: permissions, protocol, risks).
 - **module by module.** Connection, avatar picking, reading and comparison come first (tasks 121-124). Each area
   that can be compared or synced (list below) is its own module under `link::modules`, behind one trait, added in its
   own task. Nothing is synced before a module's task adds it
+- **each module secluded.** A module holds its own diff and its own sync, behind the one trait; modules never call
+  each other. Shared, and only these: the connection, one read of the avatar per refresh (every module looks at the
+  same read), matching by slot path, and the guard that limits writes to the picked avatar. Every field belongs to
+  exactly one module, so two syncs never write the same thing: e.g. a shape key weight a toggle drives belongs to
+  toggles (shape key values skips driven weights), a material's texture slots belong to textures and its other
+  values to materials. The owner of each kind of field is listed in the module table below
 - **read only until a sync module says otherwise.** Tasks 121-124 never write to the world: no probes, no temporary
   slots, no ids written onto the avatar
 - **no avatar id.** The app does not mark avatars. The user picks the avatar from the avatars in the world every
@@ -69,15 +75,15 @@ avatar imported another way lines up only where names match, and the rest shows 
 in the world".
 
 ## modules (each its own task, in this order unless decided otherwise)
-| Module | Compares | Sync (later) |
+| Module | Compares (and owns) | Sync (later) |
 | --- | --- | --- |
 | meshes and materials (task 124) | meshes present, active, material slots and shaders | - |
 | toggles and menu | `Avatar/<name>` variables, drivers, context menu tree | add / change / remove |
-| shape key values | default weights | write weights |
+| shape key values | default weights, only those no toggle, slider or cycler drives | write weights |
 | sliders, cyclers | float / int variables and their drivers | add / change / remove |
 | dynamic bones | chains and their values | write values, add / remove chains |
 | colliders | colliders on bones | add / move / resize |
-| materials | shader and values | switch shader, write values |
+| materials | shader and values, except texture slots | switch shader, write values |
 | textures | which texture each material slot uses, size and format | import files, assign |
 | face | visemes, eyes, face tracking | write drivers |
 | first person, protection | hidden meshes, protection | write |

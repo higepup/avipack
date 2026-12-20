@@ -3306,6 +3306,26 @@ fn preview_camera_zooms_toward_the_pointer_and_frames_the_focus() {
     }
     h.run_steps(3);
     assert_eq!(view(&h), View::framed(focus));
+
+    // F without the keyboard focus on the preview (e.g. after picking a row in a list) frames too
+    h.key_press(egui::Key::Minus);
+    h.run_steps(3);
+    h.ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+    });
+    h.input_mut()
+        .events
+        .push(egui::Event::PointerMoved(rect.max + egui::vec2(50.0, 50.0)));
+    h.run_steps(2);
+    h.key_press(egui::Key::Minus); // not focused: no zoom
+    h.run_steps(3);
+    let away = view(&h);
+    assert!(away.zoom < 1.0, "{away:?}");
+    h.key_press(egui::Key::F);
+    h.run_steps(3);
+    assert_eq!(view(&h), View::framed(focus));
 }
 #[test]
 fn every_loaded_texture_is_in_the_source_dropdown() {
