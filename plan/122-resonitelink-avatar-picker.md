@@ -1,5 +1,5 @@
 # 122 ResoniteLink: pick an avatar in the world
-status: todo
+status: done
 depends: 121
 
 ## goal
@@ -16,7 +16,8 @@ name) and the user picks one. Read only.
 ## done when
 - tests against the fake: standing and worn avatars found, other slots skipped, a deep world read in parts; the
   picked avatar disappearing shows the picker
-- checked once in a real world with two avatars (one worn)
+- checked once in a real world with two avatars (one worn): not done in the task (no Resonite at hand); the
+  steps are in doc/testing/resonite.md, "the live link"
 - fmt, clippy, workspace tests pass
 
 ## spec

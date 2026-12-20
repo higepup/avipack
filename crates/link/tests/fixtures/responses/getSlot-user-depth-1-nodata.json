@@ -1,0 +1,127 @@
+{
+ "$type": "slotData",
+ "depth": -1,
+ "data": {
+  "id": "Reso_F35",
+  "isReferenceOnly": false,
+  "parent": {
+   "id": "Reso_F36",
+   "targetId": "Root",
+   "targetType": "[FrooxEngine]FrooxEngine.Slot"
+  },
+  "position": {
+   "id": "Reso_F37",
+   "value": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   }
+  },
+  "rotation": {
+   "id": "Reso_F38",
+   "value": {
+    "x": 0,
+    "y": 0,
+    "z": 0,
+    "w": 1
+   }
+  },
+  "scale": {
+   "id": "Reso_F39",
+   "value": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   }
+  },
+  "isActive": {
+   "id": "Reso_F3A",
+   "value": true
+  },
+  "isPersistent": {
+   "id": "Reso_F3B",
+   "value": true
+  },
+  "name": {
+   "id": "Reso_F3C",
+   "value": "User <noparse=7>Visitor (ID2C00)"
+  },
+  "tag": {
+   "id": "Reso_F3D",
+   "value": null
+  },
+  "orderOffset": {
+   "id": "Reso_F3E",
+   "value": 0
+  },
+  "components": [
+   {
+    "id": "Reso_F34",
+    "isReferenceOnly": true,
+    "componentType": "[FrooxEngine]FrooxEngine.UserRoot",
+    "members": null
+   }
+  ],
+  "children": [
+   {
+    "id": "Reso_F3F",
+    "isReferenceOnly": false,
+    "parent": {
+     "id": "Reso_F40",
+     "targetId": "Reso_F35",
+     "targetType": "[FrooxEngine]FrooxEngine.Slot"
+    },
+    "position": {
+     "id": "Reso_F41",
+     "value": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+     }
+    },
+    "rotation": {
+     "id": "Reso_F42",
+     "value": {
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "w": 1
+     }
+    },
+    "scale": {
+     "id": "Reso_F43",
+     "value": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     }
+    },
+    "isActive": {
+     "id": "Reso_F44",
+     "value": true
+    },
+    "isPersistent": {
+     "id": "Reso_F45",
+     "value": true
+    },
+    "name": {
+     "id": "Reso_F46",
+     "value": "LeftController"
+    },
+    "tag": {
+     "id": "Reso_F47",
+     "value": null
+    },
+    "orderOffset": {
+     "id": "Reso_F48",
+     "value": 0
+    },
+    "components": [],
+    "children": []
+   }
+  ]
+ },
+ "sourceMessageId": "m-2",
+ "success": true,
+ "errorInfo": null
+}

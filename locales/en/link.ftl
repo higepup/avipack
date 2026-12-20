@@ -22,6 +22,29 @@ link-resonite-version = Resonite
 link-link-version = ResoniteLink
 link-version-unchecked = { $app } was checked with ResoniteLink { $checked }. With this version something may not work.
 
+link-avatars = Avatars in your world
+link-avatars-hint = The avatars standing in your world and those worn by someone. Pick the one to look at; nothing is written to it.
+link-avatars-refresh = Refresh list
+link-avatars-reading = Looking through the world…
+link-avatars-none = No avatars were found in the world.
+link-avatars-error = The world could not be read: { $error }
+link-avatars-skipped = { $count ->
+    [one] One part of the world could not be read (it was removed while reading).
+   *[other] { $count } parts of the world could not be read (they were removed while reading).
+}
+link-avatar-in-world = In the world
+link-avatar-in-world-under = In the world, under { $path }
+link-avatar-worn = Worn by { $user }
+link-avatar-meshes = { $count ->
+    [one] 1 mesh
+   *[other] { $count } meshes
+}
+link-avatar-not-set-up = not set up
+link-avatar-not-set-up-hint = A model with a humanoid rig that is not set up as an avatar. Its bones, colliders, materials and toggles can still be looked at; the parts that need the avatar setup (face, first person) show as missing.
+link-avatar-pick = Pick
+link-avatar-picked = Picked
+link-avatar-gone = The avatar you picked ({ $name }) is no longer in the world. Pick it again from the list.
+
 link-conditions = Before you connect
 link-condition-host = Host the session yourself, as Builder or Admin (your home works, a friend's session does not).
 link-condition-world = The world must allow ResoniteLink.

@@ -52,6 +52,14 @@ impl fmt::Display for LinkError {
 
 impl std::error::Error for LinkError {}
 
+impl LinkError {
+    /// Resonite's "not found" answers (`Slot with ID '…' not found.`, `Component with ID '…' not found.`): the
+    /// thing asked for is gone, which the readers handle apart from other failures.
+    pub fn is_not_found(&self) -> bool {
+        matches!(self, LinkError::Failed(Some(text)) if text.trim_end().ends_with("not found."))
+    }
+}
+
 /// A finished request.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Completion {

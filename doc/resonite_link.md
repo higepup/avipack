@@ -84,6 +84,44 @@ a time); no code is copied from it.
   session; it records the requests it got. Answers `requestSessionData`; anything else fails as unsupported until a
   task teaches it
 
+### built (task 122): the avatars in the world
+- `protocol`: `Request::GetSlot` / `GetComponent` (and the definition requests of task 123), `Request::from_value`
+  for the fake; `Response::take_slot` / `take_component` read `data` into `Slot` / `Component` (members stay JSON;
+  `null` reads as left out); `Response::bytes` is the size of the answer's text; `is_type` matches a full type
+  name by its short name (generic arguments ignored); `LinkError::is_not_found` for Resonite's
+  `... not found.` answers
+- `step`: the readers are sans-I/O (`Step::Send` / `Waiting` / `Done`, `Reader::complete`); `step::Driver` runs one
+  over the connection, one request at a time, each frame (the app) or until done (`step::run`, tests)
+- `avatars`: `AvatarFinder` reads `getSlot("Root", 0, false)`, then each child of `Root` with depth -1 and no
+  component data (components still come with id and type), one at a time. A child that answers "not found" is
+  skipped and counted (`not_read`); any other failure fails the refresh (no partial list). `classify`: an avatar is
+  the outermost slot with `AvatarRoot` or `BipedRig`, depth first in child order, nothing below it searched; below
+  a child of `Root` with `UserRoot` it is worn by that user (`user_name`: `User <noparse=N><name> (<tag>)` → the N
+  characters after the tag, else the slot name without `User ` and ` (...)`), elsewhere standing (`path`: the slot
+  names from below `Root`). Worn avatars first, then standing ones in walk order. Mesh count:
+  `SkinnedMeshRenderer` + `MeshRenderer` in the subtree. `into_parts` also hands back the world tree it read
+  (task 123 places outside assets with it). `Picked` (slot id, name, `uniqueSessionId`) and `check_picked`: gone
+  when the id is not in the list or the session differs
+- the app (`views/link/world.rs`): every connection whose session is known reads the list; a new session forgets
+  the list and the picked avatar (saying so), a reconnect to the same session keeps the pick and reads the list
+  again; Disconnect forgets all. While anything is read, Refresh list and Pick are greyed (one read at a time)
+- the test world: `crates/link/tests/fixtures/world.json` (1 MB, the `data` of `getSlot("Root", -1, true)`), with
+  `tests/fixtures/responses/` the literal answer shapes it was checked against. `Root`'s children: `Light`,
+  `Ground` (not avatars); a user `User <noparse=8>TestHost (ID2B00)` wearing an Avatar Creator avatar (from the
+  `humanoid-creator` reference package) beside its controllers; a user wearing nothing; `Assets` with the worn
+  avatar's and the imported model's `<name> - Assets` slots (the same name twice); `Avipack Humanoid`, a standing
+  avatar exactly as avipack's writer builds it (avatar setup, voice, the avatar standard); `Test Avatar`, the
+  writer's full sample (materials, menu with toggles, an exclusive group and a slider, toggle logic, two dynamic
+  bone chains, colliders) without avatar setup, so not offered; `Props/Shelf/Avipack Humanoid.glb`, an imported
+  model with only a `BipedRig`. On `Root` itself a `StaticTexture2D` the worn avatar's first material uses. Built
+  from avipack's own package output and the reference packages by `crates/link/tests/fixtures/build_fixtures.py`
+  (its docstring says how); value `$type`s and reference target types are guessed where a package does not say
+  them, slot names, the tree, component types and order and which member points at which are exact
+- `fake`: answers `getSlot` (depth and component data cut as Resonite does, children below the depth as
+  references with `null` fields), `getComponent` anywhere in the world, the two "not found" shapes, and the
+  definitions (made up from the world's components, the drive members from a table); `set_world`, `edit_world`,
+  `remove_slot`, `set_gone` (an id answers "not found"), `request_log`
+
 ### removing the link
 `avipack-core` does not depend on `avipack-link` (only the app does). The link is the crate `crates/link`, the view
 folder `crates/app/src/views/link/`, `locales/en/link.ftl` and `crates/app/src/ui_tests/link.rs`; the app's hooks
@@ -93,8 +131,13 @@ arm in `views/mod.rs`, `ViewId::Link` in the layout's Avatar setup centre, `view
 config view). Checked once by hand in task 121: with those removed the workspace builds and its tests pass.
 
 ## reading (what was learned elsewhere, to check in task 123)
-- list avatars by reading `Root` at depth 0, then each child separately (one deep read of `Root` is too large);
+- list avatars by reading `Root` at depth 0, then each child separately (one deep read of `Root` is too large:
+  83.5 MB in a world with two users and about 90 children of `Root`; per child about 90 reads, 35 MB, 6 s);
   avatars are slots with `AvatarRoot` or `BipedRig`; worn avatars sit under a `UserRoot` slot (its name is the user)
+- decided 2026-12-20 (the user): models with only a `BipedRig` (imported, not set up as an avatar) are listed,
+  marked "not set up"; they block nothing: chain, collider, material and toggle modules work on any rigged model,
+  only the modules that need the avatar setup's components (face, first person) report those parts as missing.
+  Avatars worn by other users are listed too, with the wearer's name (read only, no probe)
 - read the picked avatar with `getSlot` depth -1 with component data (about 2 MB for a full avatar); meshes,
   materials and textures often sit outside it (`Root/Assets/...`) and are followed by id with `getComponent`, with a
   limit; the WebSocket needs a message limit well above 64 MB for large reads

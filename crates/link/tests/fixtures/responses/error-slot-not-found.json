@@ -1,0 +1,8 @@
+{
+ "$type": "slotData",
+ "depth": 0,
+ "data": null,
+ "sourceMessageId": "m-4",
+ "success": false,
+ "errorInfo": "Slot with ID 'Reso_DEADBEEF00' not found."
+}

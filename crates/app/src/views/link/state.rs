@@ -9,6 +9,7 @@ use avipack_link::Connection;
 use avipack_link::socket::{Connector, WsConnector};
 use eframe::egui;
 
+use super::world::World;
 use crate::state::AppState;
 
 /// The settings field that keeps the port.
@@ -22,6 +23,8 @@ pub struct LinkState {
     connector: Option<Box<dyn Connector>>,
     /// The port field's text; `None` until it is filled from the settings.
     pub port_text: Option<String>,
+    /// The avatar list and the picked avatar.
+    pub world: World,
 }
 
 impl LinkState {
@@ -44,13 +47,25 @@ impl LinkState {
         });
         let now = Instant::now();
         connection.update(now);
-        // Nothing reads the events or completions yet (tasks 122-124 will); keep them from piling up.
-        connection.take_events();
-        connection.take_completions();
+        let events = connection.take_events();
+        self.world.on_events(&events);
+        let completions = connection.take_completions();
+        self.world.update(connection, completions);
+        // Sends what the readers asked for now rather than on the next frame.
+        connection.update(now);
         if let Some(after) = connection.next_update(now) {
             // While retrying, also once a second for the countdown.
             ctx.request_repaint_after(after.min(Duration::from_secs(1)));
         }
+    }
+
+    /// The session's unique id, while connected and known.
+    pub fn session_id(&self) -> Option<String> {
+        self.connection
+            .as_ref()?
+            .state()
+            .session()
+            .map(|s| s.unique_session_id.clone())
     }
 
     /// The port field's text, filled from the settings the first time.

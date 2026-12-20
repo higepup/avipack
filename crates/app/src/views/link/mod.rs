@@ -1,8 +1,10 @@
-//! The live link to Resonite (doc/resonite_link.md; doc/ui.md, "built (task 121)"): the page "In-world avatar"
-//! under Platforms > Resonite in the setup list. It has its own state ([`state::LinkState`]) and strings
+//! The live link to Resonite (doc/resonite_link.md; doc/ui.md, "built (task 121)" and on): the page "In-world
+//! avatar" under Platforms > Resonite in the setup list. It has its own state ([`state::LinkState`]) and strings
 //! (`locales/en/link.ftl`) and uses `avipack-link`; the rest of the app does not know about either.
 
+mod picker;
 mod state;
+mod world;
 
 use std::time::Instant;
 
@@ -123,6 +125,10 @@ impl View for LinkView {
                     );
                 }
             });
+        if let Some(session_id) = self.link.session_id() {
+            ui.add_space(m.section_gap);
+            picker::show(ui, i18n, &mut self.link.world, &session_id);
+        }
         ui.add_space(m.section_gap);
         Section::new(i18n.tr("link-conditions")).show(ui, |ui| {
             for key in [
@@ -147,6 +153,7 @@ impl View for LinkView {
         }
         if disconnect && let Some(c) = self.link.connection.as_mut() {
             c.disconnect();
+            self.link.world.clear();
         }
     }
 }

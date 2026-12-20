@@ -1,0 +1,215 @@
+{
+ "$type": "slotData",
+ "depth": 0,
+ "data": {
+  "id": "Root",
+  "isReferenceOnly": false,
+  "parent": {
+   "id": "Reso_32ED",
+   "targetId": null,
+   "targetType": "[FrooxEngine]FrooxEngine.Slot"
+  },
+  "position": {
+   "id": "Reso_32EE",
+   "value": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+   }
+  },
+  "rotation": {
+   "id": "Reso_32EF",
+   "value": {
+    "x": 0,
+    "y": 0,
+    "z": 0,
+    "w": 1
+   }
+  },
+  "scale": {
+   "id": "Reso_32F0",
+   "value": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+   }
+  },
+  "isActive": {
+   "id": "Reso_32F1",
+   "value": true
+  },
+  "isPersistent": {
+   "id": "Reso_32F2",
+   "value": true
+  },
+  "name": {
+   "id": "Reso_32F3",
+   "value": "Root"
+  },
+  "tag": {
+   "id": "Reso_32F4",
+   "value": null
+  },
+  "orderOffset": {
+   "id": "Reso_32F5",
+   "value": 0
+  },
+  "components": [
+   {
+    "id": "Reso_105",
+    "isReferenceOnly": true,
+    "componentType": "[FrooxEngine]FrooxEngine.StaticTexture2D",
+    "members": null
+   }
+  ],
+  "children": [
+   {
+    "id": "Reso_32CA",
+    "isReferenceOnly": true,
+    "parent": null,
+    "position": null,
+    "rotation": null,
+    "scale": null,
+    "isActive": null,
+    "isPersistent": null,
+    "name": {
+     "id": "Reso_32D1",
+     "value": "Light"
+    },
+    "tag": null,
+    "orderOffset": null,
+    "components": null,
+    "children": null
+   },
+   {
+    "id": "Reso_32E0",
+    "isReferenceOnly": true,
+    "parent": null,
+    "position": null,
+    "rotation": null,
+    "scale": null,
+    "isActive": null,
+    "isPersistent": null,
+    "name": {
+     "id": "Reso_32E7",
+     "value": "Ground"
+    },
+    "tag": null,
+    "orderOffset": null,
+    "components": null,
+    "children": null
+   },
+   {
+    "id": "Reso_106",
+    "isReferenceOnly": true,
+    "parent": null,
+    "position": null,
+    "rotation": null,
+    "scale": null,
+    "isActive": null,
+    "isPersistent": null,
+    "name": {
+     "id": "Reso_F19",
+     "value": "User <noparse=8>TestHost (ID2B00)"
+    },
+    "tag": null,
+    "orderOffset": null,
+    "components": null,
+    "children": null
+   },
+   {
+    "id": "Reso_F35",
+    "isReferenceOnly": true,
+    "parent": null,
+    "position": null,
+    "rotation": null,
+    "scale": null,
+    "isActive": null,
+    "isPersistent": null,
+    "name": {
+     "id": "Reso_F3C",
+     "value": "User <noparse=7>Visitor (ID2C00)"
+    },
+    "tag": null,
+    "orderOffset": null,
+    "components": null,
+    "children": null
+   },
+   {
+    "id": "Reso_F49",
+    "isReferenceOnly": true,
+    "parent": null,
+    "position": null,
+    "rotation": null,
+    "scale": null,
+    "isActive": null,
+    "isPersistent": null,
+    "name": {
+     "id": "Reso_F50",
+     "value": "Assets"
+    },
+    "tag": null,
+    "orderOffset": null,
+    "components": null,
+    "children": null
+   },
+   {
+    "id": "Reso_F53",
+    "isReferenceOnly": true,
+    "parent": null,
+    "position": null,
+    "rotation": null,
+    "scale": null,
+    "isActive": null,
+    "isPersistent": null,
+    "name": {
+     "id": "Reso_F5A",
+     "value": "Avipack Humanoid"
+    },
+    "tag": null,
+    "orderOffset": null,
+    "components": null,
+    "children": null
+   },
+   {
+    "id": "Reso_2317",
+    "isReferenceOnly": true,
+    "parent": null,
+    "position": null,
+    "rotation": null,
+    "scale": null,
+    "isActive": null,
+    "isPersistent": null,
+    "name": {
+     "id": "Reso_231E",
+     "value": "Test Avatar"
+    },
+    "tag": null,
+    "orderOffset": null,
+    "components": null,
+    "children": null
+   },
+   {
+    "id": "Reso_32B1",
+    "isReferenceOnly": true,
+    "parent": null,
+    "position": null,
+    "rotation": null,
+    "scale": null,
+    "isActive": null,
+    "isPersistent": null,
+    "name": {
+     "id": "Reso_32B8",
+     "value": "Props"
+    },
+    "tag": null,
+    "orderOffset": null,
+    "components": null,
+    "children": null
+   }
+  ]
+ },
+ "sourceMessageId": "m-1",
+ "success": true,
+ "errorInfo": null
+}

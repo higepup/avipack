@@ -6,13 +6,17 @@
 //! - [`queue`]: the sans-I/O request queue (message ids, one request at a time, matching, timeouts)
 //! - [`socket`]: the WebSocket on its own thread, the only part with I/O, behind the [`socket::Connector`] trait
 //! - [`connection`]: the state machine (disconnected / connecting / connected / lost and retrying)
+//! - [`step`]: sans-I/O readers and the driver that runs one over the connection
+//! - [`avatars`]: the avatars in the world, the picked one
 //! - [`fake`]: an in-memory Resonite for tests
 
+pub mod avatars;
 pub mod connection;
 pub mod fake;
 pub mod protocol;
 pub mod queue;
 pub mod socket;
+pub mod step;
 
 pub use connection::{Connection, Event, Lost, Session, State};
 pub use protocol::SessionData;

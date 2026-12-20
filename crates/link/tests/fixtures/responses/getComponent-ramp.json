@@ -1,0 +1,38 @@
+{
+ "$type": "componentData",
+ "data": {
+  "id": "Reso_105",
+  "isReferenceOnly": false,
+  "componentType": "[FrooxEngine]FrooxEngine.StaticTexture2D",
+  "members": {
+   "persistent": {
+    "$type": "bool",
+    "id": "Reso_100",
+    "value": true
+   },
+   "UpdateOrder": {
+    "$type": "int",
+    "id": "Reso_101",
+    "value": 0
+   },
+   "Enabled": {
+    "$type": "bool",
+    "id": "Reso_102",
+    "value": true
+   },
+   "URL": {
+    "$type": "Uri",
+    "value": "resdb:///0000000000000000000000000000000000000000000000000000000000000000.png",
+    "id": "Reso_103"
+   },
+   "IsNormalMap": {
+    "$type": "bool",
+    "value": false,
+    "id": "Reso_104"
+   }
+  }
+ },
+ "sourceMessageId": "m-3",
+ "success": true,
+ "errorInfo": null
+}

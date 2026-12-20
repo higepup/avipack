@@ -134,4 +134,18 @@ against a real Resonite:
 5. a wrong port: "Resonite was not reached on port n" and retries, never connected
 6. note the Resonite and ResoniteLink versions and the result in a results section like the one above
 
-Not done yet: task 121 was built without a Resonite to check against.
+
+The avatar list (task 122), in the same session:
+7. have two avatars in the world: wear one, and spawn another one standing (a package avipack built is best); if a
+   friend can join, have them wear one too. Optionally an imported model with a humanoid rig that is not set up
+8. after connecting, the box "Avatars in your world" lists them: the worn one as "Worn by <your name>" (check the
+   name is read right out of the user slot's name, `User <noparse=N><name> (<tag>)`), the standing one "In the
+   world" (or "In the world, under <parents>"), each with its mesh count; the imported model "not set up";
+   nothing else (no props, no lights, no user without an avatar)
+9. Pick the standing one, delete it in Resonite, Refresh list: "The avatar you picked (<name>) is no longer in the
+   world", the list without it. Pick another, then restart the session (or Resonite): after reconnecting, the same
+   note
+10. note the time the list took in a busy world (many users / inspectors open); the dev numbers were about 6 s
+    and 35 MB for about 90 children of `Root`
+
+Not done yet: tasks 121 and 122 were built without a Resonite to check against.

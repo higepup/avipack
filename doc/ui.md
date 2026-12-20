@@ -519,6 +519,18 @@ sendable (doc/storage.md, project file).
   ResoniteLink; switch it on in each session (Dash > Session > Settings > Enable ResoniteLink), type the port it
   shows; the app on the same computer as Resonite; nothing in the world is changed, the app only reads
 
+### built (task 122): In-world avatar, the avatar list
+- box **Avatars in your world** (ⓘ: what it lists, that nothing is written), under Connect to Resonite while the
+  session is known: `[ Refresh list ]` (greyed while anything is read) and "Looking through the world…" while the
+  list is read; then a grid, one row per avatar: name (bold when picked) | where, muted: "Worn by <user>", "In the
+  world", "In the world, under <parent> / <parent>" | "n meshes" | a "not set up" tag on a model with only a
+  humanoid rig (hover: what still works) | `[ Pick ]`, or "Picked" (success colour) on the picked one. "No avatars
+  were found in the world." when there are none; "n parts of the world could not be read" when children of `Root`
+  went away during the read; "The world could not be read: <why>" when a refresh fails
+- the list is read after every connection; when the picked avatar is gone (not in a refreshed list, or a new
+  session), the box says "The avatar you picked (<name>) is no longer in the world. Pick it again from the list."
+  in the warning colour until another is picked
+
 ### built (task 088): Avatar Standards lists every variable
 - the box "Resonite avatar standard" (master switch, "n variables written") stays first. Then a heading per section
   with an ⓘ: **Filled when worn** (The wearer), **Armature** (Bones, Body parts, Proxies, Tool anchors, Colliders),
