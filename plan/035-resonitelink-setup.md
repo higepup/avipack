@@ -3,6 +3,8 @@ status: dropped
 depends: 023
 
 ## decision
+Superseded 2026-12-20: the live link is planned again in a new form (no avatar id, the user picks an in-world avatar, read and compare first, sync module by module, its own crate): [doc/resonite_link.md](../doc/resonite_link.md), tasks 121-124.
+
 Dropped 2026-11-30: not built. The package already delivers the same toggles, sliders and dynamic bones; ResoniteLink is an unauthenticated beta protocol that needs the user to host as Builder and switch it on each session. The research below is kept in case this is reconsidered.
 
 ## goal

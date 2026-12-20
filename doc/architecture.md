@@ -9,6 +9,7 @@ One cargo workspace (`Cargo.toml` at the root, every crate under `crates/`, shar
 | `avipack` | `crates/app` | binary | the eframe/egui window and UI code only (theme, layout, views; see UI below); no logic that tests need |
 | `avipack-core` | `crates/core` | library | everything that is not UI: `identity` now; later storage, config/derived model, tool runner, Blender/Painter control, Unity and Resonite writers, each as a module |
 | `avipack-i18n` | `crates/i18n` | library | Fluent loading, language switching, the key test |
+| `avipack-link` | `crates/link` | library | the live link to Resonite (ResoniteLink), kept apart from core: core never depends on it; its UI is `crates/app/src/views/link/` (doc/resonite_link.md) |
 
 Keep `core` as one crate until a part of it gets heavy to compile or needs its own dependencies that the rest
 doesn't (e.g. a Unity writer or Resonite writer); then move that part into its own `crates/<name>` crate.

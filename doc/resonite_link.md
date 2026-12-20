@@ -1,0 +1,87 @@
+# live link to Resonite (ResoniteLink)
+The one live connection the app has: it connects to the user's running Resonite through ResoniteLink, the user picks
+an avatar that is in the world, the app reads it, refreshes it on demand and compares it with what the project would
+build for Resonite. Later, one module at a time, it can also sync parts of the project onto that avatar, so a change
+does not always need a new package import. The package path stays the main path and does not depend on any of this.
+
+Decided 2026-12-20 (replaces the decision in [task 035](../plan/035-resonitelink-setup.md), whose research still
+holds: permissions, protocol, risks).
+
+## rules
+- **separate from the package code.** Everything live lives in its own crate `crates/link` (`avipack-link`) and its
+  own UI folder `crates/app/src/views/link/`, with its own state, jobs and strings (`locales/en/link.ftl`).
+  `avipack-core` never depends on it; the link crate reads the project only through core's public API (the config,
+  derived data and the Resonite writer's output as a value). Removing the crate and its view folder must leave the
+  rest of the app building and working
+- **module by module.** Connection, avatar picking, reading and comparison come first (tasks 121-124). Each area
+  that can be compared or synced (list below) is its own module under `link::modules`, behind one trait, added in its
+  own task. Nothing is synced before a module's task adds it
+- **read only until a sync module says otherwise.** Tasks 121-124 never write to the world: no probes, no temporary
+  slots, no ids written onto the avatar
+- **no avatar id.** The app does not mark avatars. The user picks the avatar from the avatars in the world every
+  session; the app keeps the picked slot's ResoniteLink id for that session only. Refresh reads the same id again; if
+  it is gone (respawned, removed, new session), the app says so and shows the picker
+- **only the picked avatar.** Reads start at the picked slot (plus the assets it references); later, writes are
+  limited to that subtree, checked before sending
+- **the user saves.** ResoniteLink cannot save to the inventory; the app never saves, equips or spawns anything
+
+## conditions (shown in the UI, not fixable by the app)
+- the user hosts the session as Builder or Admin, the world allows ResoniteLink, and the user switches it on in each
+  session (Dash > Session > Settings > Enable ResoniteLink), which shows the port
+- the user types that port (Resonite picks a new one each start); discovery through Resonite's UDP announce on port
+  12512 is a later option, not checked on the desktop client yet
+- `ws://localhost:<port>` only (the announced LAN address is refused); the desktop app on the same PC as Resonite
+  (a later texture sync imports files by path, read on the Resonite machine)
+- ResoniteLink is a beta with no authentication; the app shows the Resonite and ResoniteLink versions it connected
+  to and warns when they differ from the ones it was checked with
+
+## layers in `avipack-link`
+| Module | Holds |
+| --- | --- |
+| `protocol` | request / response types (JSON), typed values (`$type`), references |
+| `queue` | sans-I/O request queue: message ids, one request at a time, matching responses, timeouts, failing what is in flight when the socket drops |
+| `socket` | the WebSocket (`tungstenite`), on its own thread; the only part with I/O |
+| `connection` | state machine: disconnected / connecting / connected (session data) / lost (retry every few seconds) |
+| `avatars` | listing the avatars in the world and the picked one |
+| `live` | the read avatar: slots, components, members, outside assets it references; refresh |
+| `compare` | the comparison: rows per module (same, differs, only in the project, only in the world, not comparable) |
+| `modules::<area>` | one per area: compare now, sync later |
+| `fake` | an in-memory Resonite for tests (answers the protocol from a slot tree) |
+
+Code from the owner's avideck project (a separate ResoniteLink avatar editor) may be used as a reference for the
+protocol, queue, reading and comparing; whether code is copied (and under which license) is decided in task 121.
+
+## reading (what was learned elsewhere, to check in task 123)
+- list avatars by reading `Root` at depth 0, then each child separately (one deep read of `Root` is too large);
+  avatars are slots with `AvatarRoot` or `BipedRig`; worn avatars sit under a `UserRoot` slot (its name is the user)
+- read the picked avatar with `getSlot` depth -1 with component data (about 2 MB for a full avatar); meshes,
+  materials and textures often sit outside it (`Root/Assets/...`) and are followed by id with `getComponent`, with a
+  limit; the WebSocket needs a message limit well above 64 MB for large reads
+- shape key names are not readable without a probe: the comparison takes them from the project's derived data
+  (avipack knows each mesh's keys and their order), matched to the renderer by the mesh's slot name
+- assets themselves (mesh data, pixels) are not readable
+
+## matching for the comparison
+The project's side is what the package for the chosen variant would contain (the Resonite writer's slot tree).
+Both sides are matched by slot path below the avatar root (names joined by `/`, repeated sibling names numbered),
+then by component type and its index among that type on the slot. A package avipack built lines up exactly; an
+avatar imported another way lines up only where names match, and the rest shows as "only in the project" / "only
+in the world".
+
+## modules (each its own task, in this order unless decided otherwise)
+| Module | Compares | Sync (later) |
+| --- | --- | --- |
+| meshes and materials (task 124) | meshes present, active, material slots and shaders | - |
+| toggles and menu | `Avatar/<name>` variables, drivers, context menu tree | add / change / remove |
+| shape key values | default weights | write weights |
+| sliders, cyclers | float / int variables and their drivers | add / change / remove |
+| dynamic bones | chains and their values | write values, add / remove chains |
+| colliders | colliders on bones | add / move / resize |
+| materials | shader and values | switch shader, write values |
+| textures | which texture each material slot uses, size and format | import files, assign |
+| face | visemes, eyes, face tracking | write drivers |
+| first person, protection | hidden meshes, protection | write |
+| avatar standard, custom spaces | dynamic variables | add / change / remove |
+
+Needs a new package import, never synced: geometry (decimation, UV discard, baked shape keys, additional models,
+collections), bones and the rig, turning a mesh the world does not have On.

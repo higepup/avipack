@@ -18,6 +18,7 @@ Only the two files above are loaded every session. Read a doc below before worki
 | [doc/mapping.md](doc/mapping.md) | converting VRChat features for Resonite: dynamic bones, toggles, sliders, menus, materials, meshes, avatar setup |
 | [doc/unity_formats.md](doc/unity_formats.md) | writing Unity YAML: file ids, prefabs and variants, VRChat / VRCFury components, Poiyomi materials |
 | [doc/resonite_package.md](doc/resonite_package.md) | the `.resonitepackage` container, BRSON, MeshX, the Resonite writer |
+| [doc/resonite_link.md](doc/resonite_link.md) | the live link to Resonite (ResoniteLink): connecting, picking an in-world avatar, reading, comparing, sync modules; `crates/link` |
 | [doc/resonite_avatar.md](doc/resonite_avatar.md) | the Resonite avatar setup (rig, IK, proxies, face) |
 | [doc/ui.md](doc/ui.md) | any UI work: design decisions, the TUI look, what each screen shows; mockups in [doc/mockups/](doc/mockups/README.md) |
 | [doc/distribution.md](doc/distribution.md) | app naming / identity, the updater, signing, license, Quest |

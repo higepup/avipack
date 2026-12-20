@@ -22,7 +22,7 @@ What the app is built for: the platforms it runs on, the tools it reads from and
 | Config formats | JSON |
 | Embedded scripting | Python (Blender, Painter). No scripts in Unity: every Unity asset is written as a finished file |
 | Targets per project | Unity (VRChat), Resonite, or both (default); at least one. A project for one platform only generates, shows and warns about nothing for the other |
-| Not used | MCP, live connections to Unity or Resonite |
+| Not used | MCP, live connections to Unity; to Resonite only the optional live link (ResoniteLink, [resonite_link.md](resonite_link.md)), apart from the package path |
 # rules
 dont edit input files that the user gives
 
@@ -32,7 +32,7 @@ dont edit input files that the user gives
 - **Substance Painter** is the only app the tool launches with a window.
 - **Blender** runs headless and is required for every model input (`.blend`, FBX, glTF, GLB).
 - **Unity** is never launched or connected to; the tool only reads the project's files and writes a `.unitypackage`.
-- **Resonite** is never launched or connected to; the tool writes a `.resonitepackage`.
+- **Resonite** is never launched; the tool writes a `.resonitepackage`. The one exception to "never connected to" is the optional live link ([resonite_link.md](resonite_link.md)): the user switches ResoniteLink on in a session they host, picks an avatar in the world, and the app reads and compares it (later syncs parts of it, one module at a time).
 # user_story
 the user opens the app, inputs the files that they have.
 these could be files from an already existing project for vrchat, could be an avatar they got online.
