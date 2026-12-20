@@ -152,6 +152,30 @@ then by component type and its index among that type on the slot. A package avip
 avatar imported another way lines up only where names match, and the rest shows as "only in the project" / "only
 in the world".
 
+## the project's side
+In core, pure, no link code: `resonite::package_tree(model, config, variant, sources)` builds the tree the package
+for a variant (`None`: the base avatar) would contain, through the same `build_avatar` the package writer uses,
+and writes nothing (`planned_for` finds the variant's planned package; none when Resonite is not a target or the
+variant is not built for it). `resonite::expected::expected(...)` turns that tree into a `KeyedTree`:
+- every slot by path below the avatar root (the root's name is not part of any path), names joined by `/`; a
+  repeated sibling name keeps the first one plain and numbers the rest `Name[1]`, `Name[2]` in child order; `\`,
+  `/` and `[` in a name are escaped with `\`
+- the slot's own fields (`Name`, `Active`, `Position`, `Rotation`, `Scale`, `Tag`, `OrderOffset`), then its
+  components keyed by full type (`[FrooxEngine]FrooxEngine.SkinnedMeshRenderer`) and index among that type on the
+  slot, each with its members by path: sync objects `Solver.spine.Initiated`, list elements `Materials[1]` (the
+  list itself holds its count), sync list elements `Bones[0].RadiusModifier`, dictionary entries `Bones[Hips]`
+- references as the key of what they point at (slot, component or member), never the package's IDs, so they
+  compare with the live avatar's
+- every value with its Resonite type (`expected::Ty`, named as ResoniteLink's `$type`: `float3`, `floatQ`,
+  `colorX`, `enum` with its enum type, `int?`, `reference`, `list`, `empty`). The BSON tree does not hold the
+  types: the value's shape decides most (a bool, an int, a float, two or three floats, a colour, a URL, a
+  reference to an ID in the tree, a delegate is a `reference`, a null with no other type is a `reference` with no
+  target); four floats are a `floatQ` unless the component's generic argument is `float4`; the rest (strings that
+  are enums, nullables, `empty` outputs, curves) come from `expected::TYPES`, taken from a ResoniteLink 0.13.1 read
+  of an avatar. Tests keep every value of the writer's trees typed (the full sample, the humanoid with the avatar
+  setup, the standard and custom spaces); a new member the writer adds that the shape does not decide fails them
+  and goes into the table. `empty` (outputs) and curves are not shown by ResoniteLink and never compared
+
 ## modules (each its own task, in this order unless decided otherwise)
 | Module | Compares (and owns) | Sync (later) |
 | --- | --- | --- |

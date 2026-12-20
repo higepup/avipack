@@ -2129,3 +2129,38 @@ fn hand_poser_frames_run_along_the_fingers() {
     }
     assert_eq!(checked, 30);
 }
+
+/// The project's side of the live comparison (doc/resonite_link.md): the whole avatar setup, the standard and the
+/// custom spaces have a Resonite type for every value.
+#[test]
+fn every_value_of_the_expected_avatar_has_a_type() {
+    let model = humanoid();
+    let derived = derived(&model);
+    let repack = Repack::default();
+    for config in [config(), config_with_every_variable()] {
+        let k = avipack_core::resonite::expected::expected(
+            &model,
+            &config,
+            None,
+            writer::Sources {
+                derived: &derived,
+                repack: &repack,
+            },
+        )
+        .unwrap();
+        let untyped: Vec<String> = k
+            .entries()
+            .into_iter()
+            .filter(|(_, t)| t.ty.is_none())
+            .map(|(key, t)| format!("{key} = {:?}", t.value))
+            .collect();
+        assert!(untyped.is_empty(), "{untyped:#?}");
+        // references point into the tree, by key
+        assert!(
+            k.entries().iter().all(|(_, t)| !matches!(
+                t.value,
+                avipack_core::resonite::expected::Val::Dangling(_)
+            ))
+        );
+    }
+}

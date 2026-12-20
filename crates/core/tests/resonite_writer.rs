@@ -14,7 +14,7 @@ use avipack_core::config::{
 };
 use avipack_core::derived::DerivedData;
 use avipack_core::resonite::package::RecordInfo;
-use avipack_core::resonite::{self as writer, ColorProfile, PlaceholderMaterials, glb};
+use avipack_core::resonite::{self as writer, ColorProfile, PlaceholderMaterials, expected, glb};
 use avipack_core::textures::repack::Repack;
 use resonite::{Bson, decode_data_tree, decode_meshx, read_package, sha256_hex};
 use serde_json::{Value as Json, json};
@@ -2528,4 +2528,96 @@ fn no_custom_space_by_default() {
         .map(|(_, c)| c.at("SpaceName").data().str())
         .collect();
     assert_eq!(spaces, ["Avatar"]);
+}
+
+/// The project's side of the live comparison (doc/resonite_link.md): the full sample's expected tree per package.
+fn expected_trees(dir: &std::path::Path) -> Vec<(Option<String>, expected::KeyedTree)> {
+    let (mut config, derived, repack) = full_sample(dir);
+    each_on_its_part(&mut config.resonite.standard);
+    let model = glb::Model::parse(&sample_glb()).unwrap();
+    let sources = writer::Sources {
+        derived: &derived,
+        repack: &repack,
+    };
+    [None, Some("Light")]
+        .into_iter()
+        .map(|v| {
+            let k = expected::expected(&model, &config, v, sources).unwrap();
+            (v.map(str::to_owned), k)
+        })
+        .collect()
+}
+
+#[test]
+fn every_value_of_the_expected_tree_has_a_type() {
+    let dir = tempfile::tempdir().unwrap();
+    for (variant, k) in expected_trees(dir.path()) {
+        let untyped: Vec<String> = k
+            .entries()
+            .into_iter()
+            .filter(|(_, t)| t.ty.is_none())
+            .map(|(key, t)| format!("{key} = {:?}", t.value))
+            .collect();
+        assert!(untyped.is_empty(), "{variant:?}: {untyped:#?}");
+    }
+}
+
+#[test]
+fn the_expected_tree_is_what_the_package_holds() {
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full(dir.path());
+    let trees = expected_trees(dir.path());
+    for (variant, k) in &trees {
+        let file = match variant {
+            None => "Test Avatar.resonitepackage".to_owned(),
+            Some(v) => format!("Test Avatar-{v}.resonitepackage"),
+        };
+        let tree = Tree::of(&pkgs[&file]);
+        let mut all = Vec::new();
+        slots(&tree.root, "", &mut all);
+        let root = format!("{}/", k.root_name);
+        let written: Vec<(String, Vec<String>)> = all
+            .iter()
+            .map(|(p, slot)| {
+                let path = p.strip_prefix(&root).unwrap_or("").to_owned();
+                let types = slot
+                    .at("Components")
+                    .data()
+                    .arr()
+                    .iter()
+                    .map(|c| type_name(&tree.types, c))
+                    .collect();
+                (path, types)
+            })
+            .collect();
+        let ours: Vec<(String, Vec<String>)> = k
+            .slots
+            .iter()
+            .map(|s| {
+                let types = s
+                    .components
+                    .iter()
+                    .map(|c| {
+                        c.key
+                            .ty
+                            .trim_start_matches("[FrooxEngine]FrooxEngine.")
+                            .to_owned()
+                    })
+                    .collect();
+                (s.path.clone(), types)
+            })
+            .collect();
+        let sorted = |mut v: Vec<(String, Vec<String>)>| {
+            v.sort();
+            v
+        };
+        assert_eq!(sorted(ours), sorted(written), "{variant:?}");
+    }
+    // the variant without Body has no Body slot; the base has it with its renderer
+    let base = &trees[0].1;
+    let light = &trees[1].1;
+    let body = base.slot("Model/Body").unwrap();
+    assert_eq!(body.components_of("SkinnedMeshRenderer").count(), 1);
+    assert!(light.slot("Model/Body").is_none());
+    assert!(light.slot("Model/Body Light").unwrap().active());
 }

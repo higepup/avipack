@@ -25,6 +25,7 @@ pub mod avatar;
 pub mod bones;
 pub mod bson;
 pub mod custom;
+pub mod expected;
 pub mod glb;
 pub mod materials;
 pub mod meshx;
@@ -625,6 +626,27 @@ pub fn build_avatar(
     standard::add(&mut built, config, sources.derived, &swapped);
     custom::add(&mut built, config, sources.derived);
     built
+}
+
+/// The planned package of `variant` (its name; `None` for the base avatar). None when Resonite is not a target or
+/// no variant of that name is built for Resonite.
+pub fn planned_for<'a>(config: &'a AvatarConfig, variant: Option<&str>) -> Option<Planned<'a>> {
+    plan(config)
+        .into_iter()
+        .find(|p| p.variant.map(|v| v.name.as_str()) == variant)
+}
+
+/// The slot tree the package of `variant` would contain, as a value: built exactly as [`write_all`] builds the
+/// package (the same [`build_avatar`]), with nothing written. None as [`planned_for`]. The tree's assets (MeshX,
+/// textures) are made too, since their `@packdb:///<sha256>` URLs are part of the tree.
+pub fn package_tree(
+    model: &glb::Model,
+    config: &AvatarConfig,
+    variant: Option<&str>,
+    sources: Sources<'_>,
+) -> Option<Built> {
+    let planned = planned_for(config, variant)?;
+    Some(build_avatar(model, config, &planned, sources))
 }
 
 /// The written packages and the writer's warnings (each once, in order).
