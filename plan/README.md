@@ -134,6 +134,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 124 | [ResoniteLink: compare the avatar with the project](124-resonitelink-compare.md) | link | 123 |
 | 125 | [projects in a folder next to the model, or a folder you pick](125-project-folder.md) | rules | 085 |
 | 126 | [ResoniteLink: sync dynamic bones (the first sync module)](126-resonitelink-dynamic-bones.md) | link | 124 |
+| 127 | [one slot picker for new slots and targets: colour, slot, path below](127-slot-picker.md) | ui | 094, 109 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
