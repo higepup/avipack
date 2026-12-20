@@ -40,6 +40,6 @@ to a PhysBone or its Resonite values no longer needs a new package import. Asked
 - after switching a chain to one chain per child, "Sync all" replaces the old root chain by itself; the confirm lists it
 - a collider the world lacks is reported on the chain's row and left out; the colliders module comes right after
 - bones a removed chain no longer moves are put back to their rest pose (from the project's model)
-- values the world drives (e.g. the user's own ProtoFlux) are left alone; components are added with every value the
+- defaults taken without asking (say if one is wrong): values the world drives (e.g. the user's own ProtoFlux) are left alone; components are added with every value the
   package writes, not Resonite's defaults; rest-pose changes stay import only
 - prep: branch `worktree-agent-a19f8f399e441c914` (commit 7bfe9f6), `prep/126/` (NOTES.md, LIVE_CHECK.md, drafts)
