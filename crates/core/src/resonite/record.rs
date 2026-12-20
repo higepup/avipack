@@ -340,6 +340,15 @@ impl Tree {
         &self.types
     }
 
+    /// The slot's components in order: full type name and the component's data (`ID`, `persistent-ID`, then its
+    /// members), as written.
+    pub fn components(&self, slot: SlotId) -> impl Iterator<Item = (&str, &Doc)> {
+        self.slots[slot.0]
+            .components
+            .iter()
+            .map(|c| (self.types[c.ty].as_str(), &c.data))
+    }
+
     /// Starts a component of `type_name` (short, `StaticMesh`, or a full `[Assembly]Namespace.Type`) on `slot`.
     pub fn component(&mut self, slot: SlotId, type_name: &str) -> ComponentBuilder<'_> {
         let id = self.id();
