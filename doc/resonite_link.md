@@ -20,7 +20,7 @@ holds: permissions, protocol, risks).
 - **each module secluded.** A module holds its own diff and its own sync, behind the one trait; modules never call
   each other. Since task 132 each module's rows show on its own page through a module API (doc/resonite_link/compare_sync.md)
   and a thin adapter in `views/link/inline.rs`; the config views know only their own hook trait. Shared, and only these: the connection, one read of the avatar per refresh (every module looks at the
-  same read), matching by slot path, and the guard that limits writes to the picked avatar. Every field belongs to
+  same read), the matching of slots (task 135: one matcher, each module adds its evidence), and the guard that limits writes to the picked avatar. Every field belongs to
   exactly one module, so two syncs never write the same thing: e.g. a shape key weight a toggle drives belongs to
   toggles (shape key values skips driven weights), a material's texture slots belong to textures and its other
   values to materials. The owner of each kind of field is listed in the module table below
@@ -55,7 +55,7 @@ holds: permissions, protocol, risks).
 | `avatars` | listing the avatars in the world and the picked one |
 | `drives` | which members drive what they point at, from Resonite's definitions, cached per connection |
 | `live` | the read avatar in core's keyed form (`avipack_core::resonite::expected`): slots, components, members, the outside assets it references, the driven keys; refresh |
-| `compare` | the comparison: rows per module (same, differs, only in the project, only in the world, not comparable) |
+| `compare` | the comparison: the slot matching (`compare/matching.rs`, task 135), rows per module (same, differs, only in the project, only in the world, not comparable) with their match scores |
 | `write` | the write path every sync uses (task 126): plan, guard, one batch, read again and check, the report |
 | `modules::<area>` | one per area: its own compare and (dynamic bones on) its own sync |
 | `fake` | an in-memory Resonite for tests (answers the protocol from a slot tree) |
@@ -68,7 +68,7 @@ a time); no code is copied from it.
 ### what is built (one file per part)
 - [resonite_link/connection.md](resonite_link/connection.md): what tasks 121 and 122 built: the connection, the avatar list
 - [resonite_link/read.md](resonite_link/read.md): what task 123 built: the read of the picked avatar, its sizes and times
-- [resonite_link/compare_sync.md](resonite_link/compare_sync.md): what tasks 124, 126 and 132 built: the comparison, dynamic bones, the first sync and the write path every sync module uses, the module API the pages show it through (Take, Send)
+- [resonite_link/compare_sync.md](resonite_link/compare_sync.md): what tasks 124, 126, 132 and 135 built: the comparison, dynamic bones, the first sync and the write path every sync module uses, the module API the pages show it through (Take, Send), matching after renames
 
 ### removing the link
 `avipack-core` does not depend on `avipack-link` (only the app does). The link is the crate `crates/link`, the view
@@ -97,14 +97,49 @@ config view). Checked once by hand in task 121: with those removed the workspace
 - assets themselves (mesh data, pixels) are not readable
 
 ## matching for the comparison
-The project's side is what the package for the chosen variant would contain (the Resonite writer's slot tree).
-Both sides are matched by slot path below the avatar root (names joined by `/`, repeated sibling names numbered
-`Name[1]`, `Name[2]`), then by component type and its index among that type on the slot; both are a core
-`expected::KeyedTree` (the live side built in task 123, see there). A package avipack built lines up exactly; an
-avatar imported another way lines up only where names match, and the rest shows as "only in the project" / "only
-in the world". A slot a slot picker coloured (task 127) is keyed by the name Resonite stores, rich text tag included
-(`<color=#rrggbb>Name<\/color>` in a path), the same on both sides, so a colour changed in the world shows as a
-different slot.
+The project's side is what the package for the chosen variant would contain (the Resonite writer's slot tree). Both
+sides are a core `expected::KeyedTree` keyed by slot path below the avatar root (names joined by `/`, repeated
+sibling names numbered `Name[1]`, `Name[2]`), then by component type and its index among that type on the slot (the
+live side built in task 123, see there). A slot a slot picker coloured (task 127) is keyed by the name Resonite
+stores, rich text tag included (`<color=#rrggbb>Name<\/color>` in a path), the same on both sides.
+
+Since task 135 (decided with the user 2026-12-21: users rename parts of the path, e.g. the slot above the armature,
+and then nothing lined up) the slots are **matched heuristically** before any module compares: one shared matcher
+in `compare` (`compare::align`, `compare/matching.rs`), generic over the two keyed trees; the modules only supply
+evidence (`Module::evidence`) and never call each other. Passes, each on what earlier ones left:
+1. **by hand**: the user's links for this session (below), 100 %
+2. **exact path**: 100 %
+3. **name**: the same name (case and rich text tags aside; a `.001` suffix counts, Blender numbers a chain's bones
+   so), level by level from the root, best candidates first. Scored 0-1 as 0.35 name (1 the same, 0.85 the same
+   but for case or tags) + 0.30 place (1 when the parent is matched to the candidate's parent; else, from the
+   nearest matched ancestor: above the candidate 0.75 to 0.9 by how alike the ancestors' names are, so a renamed,
+   inserted or removed slot in between costs little; not above it, half that likeness) + 0.10 component types
+   (multiset Jaccard) + 0.15 the modules' evidence (a chain host's bone names; a mesh's material names and renderer
+   type; Jaccard) + 0.10 the children's names (Jaccard). Taken from 0.6
+4. **renamed parents**: a slot at least half of whose matched children sit under one world slot is that slot
+   (scored as in 3, so its new name counts against it)
+5. **evidence**: slots with components (a renamed mesh or chain host) whose types match at least half, scored as in
+   3 with the name's likeness (letter pairs) instead of its equality, from 0.6
+
+A guess scores at most 99 %; every guess is scored again once every parent is known. A thing made of several slots
+(a chain: its host and bones) scores the lowest of them. The read is then re-keyed into the project's paths
+(`Aligned`: matched slots take the project's path, an unmatched one keeps its name under its parent's new path,
+marked `[~]` where that is a project path; references, driven keys and ids follow), so every module compares and
+plans exactly as before on paths that line up. The ResoniteLink ids stay the read's: the write guard checks them
+against the read, unchanged. What does not match at all still shows as "only in the project" / "only in the game".
+
+- **scores**: per row (`Row::score`, `None` for one side only) and per module (`ModuleResult::score`, the mean of
+  the matched rows' scores where the fewer of "only in the project" and "only in the game" count 0: things that
+  could have been a pair; `None` when there is nothing to match). Shown next to each module and, below 100 %, per
+  item (doc/ui/bones.md, doc/ui/meshes.md, doc/ui/in_world.md)
+- **guesses below 90 %** (`GUESS_THRESHOLD`; a constant for now) are sent but flagged: the plan's changes carry the
+  score (`Change::score`) and the confirm lists them apart with it before Write
+- **manual links**: "Match with…" on a project item not found or guessed lists the module's items in the game, best
+  guesses first with their score (`compare::candidates`); picking one makes links (`compare::links_for`: the slots
+  the module pins, `Module::pins`: a mesh slot; a chain's host and its bones in order), kept in the app for the
+  session only (cleared when another avatar is picked or the link connects again; there is no avatar id). A link
+  scores 100 % and shows as "linked by hand"; a new link replaces any of the same slots
+- out: persisting links; matching by geometry (ResoniteLink can't read mesh data)
 
 ## the project's side
 In core, pure, no link code: `resonite::package_tree(model, config, variant, sources)` builds the tree the package

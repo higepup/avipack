@@ -289,6 +289,14 @@ struct Pair<'a> {
     taken_by: Vec<usize>,
 }
 
+/// How well a project chain's slots (its host and bones) matched the world's (task 135); `None` when one did not.
+fn chain_score(cx: &Context<'_>, p: &Chain<'_>) -> Option<crate::compare::Score> {
+    cx.matching.score_of(
+        std::iter::once(p.host.path.as_str())
+            .chain(p.bones.iter().filter_map(|b| b.slot.as_deref())),
+    )
+}
+
 /// Whether chain `a` lies in `b`'s place: they share a bone and one's root is in the other (the old chain on the
 /// root against the chains on each child, after switching `resonitePerChild`, and back).
 fn takes_over(a: &Chain<'_>, b: &Chain<'_>) -> bool {
@@ -329,6 +337,7 @@ impl DynamicBones {
             match found.and_then(|i| worlds[i].take()) {
                 Some(w) => {
                     row = Row::new(RowKind::Same, &subject, &p.host.path);
+                    row.score = chain_score(cx, &p);
                     replace = self.compare_pair(live, project, &p, &w, &colliders, &mut row);
                     if !row.fields.is_empty() {
                         row.kind = RowKind::Differs;
@@ -854,6 +863,34 @@ impl Module for DynamicBones {
         self.pairs(cx).into_iter().map(|p| p.row).collect()
     }
 
+    /// A chain host's bone names (task 135): they survive a renamed path.
+    fn evidence(&self, slot: &KeyedSlot, tree: &KeyedTree) -> Vec<String> {
+        slot.components_of(CHAIN)
+            .flat_map(|c| Chain::read(slot, c).bone_paths())
+            .map(|b| slot_name(tree, &b))
+            .collect()
+    }
+
+    /// A chain linked by hand pins its host and its bones, in order.
+    fn pins(
+        &self,
+        cx: &Context<'_>,
+        _rows: &[Row],
+        project_row: usize,
+        world_row: usize,
+    ) -> Vec<(String, String)> {
+        let pairs = self.pairs(cx);
+        let (Some(p), Some(w)) = (
+            pairs.get(project_row).and_then(|x| x.project.as_ref()),
+            pairs.get(world_row).and_then(|x| x.world.as_ref()),
+        ) else {
+            return Vec::new();
+        };
+        std::iter::once((p.host.path.clone(), w.host.path.clone()))
+            .chain(p.bone_paths().into_iter().zip(w.bone_paths()))
+            .collect()
+    }
+
     fn syncs(&self) -> bool {
         true
     }
@@ -943,6 +980,7 @@ impl Module for DynamicBones {
                         let written = ctx.add(i, None, &new_id)?;
                         let host = ctx.id(&slot_key(&p.host.path))?;
                         let mut change = Change::new(ChangeKind::Add, &subject, &slot);
+                        change.score = chain_score(cx, p);
                         change.notes = pair
                             .row
                             .notes
@@ -964,6 +1002,7 @@ impl Module for DynamicBones {
                         let written = ctx.add(i, Some(i), &new_id)?;
                         let host = ctx.id(&slot_key(&p.host.path))?;
                         let mut change = Change::new(ChangeKind::Replace, &subject, &slot);
+                        change.score = pair.row.score;
                         change.fields = pair
                             .row
                             .fields
@@ -991,6 +1030,7 @@ impl Module for DynamicBones {
                         if let Some((cid, written)) = ctx.update(i)? {
                             let mut change = Change::new(ChangeKind::Set, &subject, &slot);
                             change.fields = pair.row.fields.clone();
+                            change.score = pair.row.score;
                             let c = plan.change(change);
                             plan.push(
                                 c,
@@ -1045,11 +1085,9 @@ impl Module for DynamicBones {
             let Some(sid) = ctx.ids.id(&slot_key(&bone)) else {
                 continue;
             };
-            let c = plan.change(Change::new(
-                ChangeKind::RestPose,
-                &ctx.bone_name(&bone),
-                &bone,
-            ));
+            let mut change = Change::new(ChangeKind::RestPose, &ctx.bone_name(&bone), &bone);
+            change.score = cx.matching.score(&bone);
+            let c = plan.change(change);
             plan.expect(
                 c,
                 Expect::SlotPose {

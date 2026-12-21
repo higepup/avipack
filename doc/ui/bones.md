@@ -134,3 +134,18 @@ picked and compared (In-world avatar > Compare), and only for Resonite's Dynamic
 - the values update on Refresh (here or on the In-world avatar page) and right after a Send (the write path reads
   again); no polling. A Send first brings the project's side up to date with the config: the tree is built again
   from the read data, no Blender export (doc/resonite_link/compare_sync.md)
+## match scores and Match with… (task 135)
+Decided with the user 2026-12-21 (doc/resonite_link.md, matching for the comparison): chains are found after a
+rename, each with a score.
+- **top line**: the counts end with how well the module matched: "In the game: 1 differ · 1 same · 92 % matched"
+  (doc/resonite_link.md, matching for the comparison, says how it is worked out)
+- **under a chain's top box**, after its state: "72 % match" for a guess (in-game colour; warning colour below
+  90 %; hover: found by a guess, the path differs in the game, check before Send) or "linked by hand" (muted;
+  hover: kept until another avatar is picked or the link connects again); nothing for an exact match. A chain not
+  found ("Not in the game: Send adds it.") or guessed gets `[ Match with… ▾ ]`: the chains in the game, best guesses
+  first, "Tail · 72 %"; picking one links them for the session and compares again at once
+- **Send's confirm**: changes on chains found by a guess below 90 % are listed apart, under "Found by a guess,
+  check before you write:" (warning colour), each with "(72 % match)"; Write sends them with the rest
+- **Take on a chain only in the game** whose root and bones below it equal a project chain's takes the values into
+  that chain (selected), never adds a second one, and links the two for the session, so the chain shows matched
+  right after (before task 135 it added a duplicate)

@@ -25,6 +25,18 @@ pub struct NewChain {
     pub bones: Vec<String>,
     /// Its Resonite values.
     pub settings: DynamicBoneSettings,
+    /// The project's chain (its index) with these bones, when there is one: taken into, not added again (task 135).
+    pub into: Option<usize>,
+}
+
+/// A project chain with the bones of a chain only in the game (task 135): Take goes into it.
+pub struct Existing {
+    /// Its index in the page's chain list.
+    pub index: usize,
+    /// Its Resonite values now.
+    pub settings: DynamicBoneSettings,
+    /// Its bones below the root with the values the page shows.
+    pub bones: Vec<(String, DynamicBoneBone)>,
 }
 
 /// What the top of the Bones page asked for.
@@ -77,12 +89,14 @@ pub trait InGame {
     fn differs(&self, chain: &ChainRef<'_>, d: &DynamicBoneSettings) -> bool;
 
     /// The group "Only in the game" at the end of the chain list: the chains the world has and the project not.
-    /// `has_bone` says which bones the model has. Returns a chain to add when Take was clicked.
+    /// `has_bone` says which bones the model has; `existing` finds the project's chain with a root and these bones
+    /// below it. Returns a chain to add (or, with `into`, to take into) when Take was clicked.
     fn only_in_game(
         &self,
         ui: &mut egui::Ui,
         i18n: &Localizer,
         has_bone: &dyn Fn(&str) -> bool,
+        existing: &dyn Fn(&str, &[String]) -> Option<Existing>,
     ) -> Option<NewChain>;
 
     // --- Meshes & variants (read only)
@@ -110,6 +124,9 @@ pub trait InGame {
         mesh: &str,
         hidden: bool,
     );
+
+    /// Under the meshes table: the counts and how well the meshes matched (task 135).
+    fn meshes_summary(&self, ui: &mut egui::Ui, i18n: &Localizer, variant: Option<&str>);
 
     /// Under the meshes table: the meshes only the world has.
     fn meshes_only_in_game(&self, ui: &mut egui::Ui, i18n: &Localizer, variant: Option<&str>);

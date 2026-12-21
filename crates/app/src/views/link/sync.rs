@@ -114,25 +114,21 @@ impl Syncs {
         &mut self,
         action: Action,
         project: Option<&avipack_core::resonite::expected::KeyedTree>,
+        aligned: Option<&avipack_link::compare::Aligned>,
         world: &mut World,
     ) {
         match action {
             Action::Plan(id, pick) => {
-                let (Some(project), Some(live), Some(module)) = (
+                // planned on the read as matched to the project (task 135); the guard checks the read's ids
+                let (Some(project), Some(aligned), Some(live), Some(module)) = (
                     project,
+                    aligned,
                     world.live.as_ref(),
                     avipack_link::compare::module(id),
                 ) else {
                     return;
                 };
-                let plan = module.plan(
-                    &Context {
-                        project,
-                        world: &live.avatar,
-                    },
-                    &pick,
-                    &mut self.ids,
-                );
+                let plan = module.plan(&Context::of(project, aligned), &pick, &mut self.ids);
                 self.stale = false;
                 self.done = None;
                 self.pending = Some(Pending {
@@ -208,10 +204,34 @@ impl Syncs {
                         p.text,
                         false,
                     );
-                    for c in &pd.plan.changes {
+                    let flagged =
+                        |c: &&avipack_link::write::Change| c.score.is_some_and(|s| s.flagged());
+                    for c in pd.plan.changes.iter().filter(|c| !flagged(c)) {
                         let mut lines = change_text(i18n, c).into_iter();
                         if let Some(first) = lines.next() {
                             line(ui, format!("· {first}"), p.text, false);
+                        }
+                        for l in lines {
+                            line(ui, l, p.muted, true);
+                        }
+                    }
+                    // guessed matches below the threshold, apart, with their score (task 135)
+                    let guessed: Vec<_> = pd.plan.changes.iter().filter(flagged).collect();
+                    if !guessed.is_empty() {
+                        line(ui, i18n.tr("link-sync-guessed"), p.warning, false);
+                    }
+                    for c in guessed {
+                        let mut lines = change_text(i18n, c).into_iter();
+                        if let Some(first) = lines.next() {
+                            let mut a = FluentArgs::new();
+                            a.set("change", first);
+                            a.set("percent", c.score.map_or(0, |s| s.percent));
+                            line(
+                                ui,
+                                i18n.tr_args("link-sync-guessed-change", &a),
+                                p.warning,
+                                false,
+                            );
                         }
                         for l in lines {
                             line(ui, l, p.muted, true);

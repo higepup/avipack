@@ -12,7 +12,10 @@ use std::time::SystemTime;
 use avipack_core::resonite::expected::KeyedTree;
 use avipack_core::resonite::glb;
 use avipack_i18n::{FluentArgs, Localizer};
-use avipack_link::compare::{Context, FieldName, ModuleResult, RowKind, Shown, compare_all};
+use avipack_link::compare::{
+    Aligned, Context, FieldName, Link, ModuleResult, RowKind, Shown, align, compare, links_for,
+    modules,
+};
 use avipack_link::modules::dynamic_bones::{self, InGameChain, ProjectOnly};
 use avipack_link::modules::meshes::{self, InGameMesh};
 use avipack_link::write::Pick;
@@ -48,6 +51,12 @@ pub struct Compared {
     pub project_only: Vec<ProjectOnly>,
     /// The meshes module's meshes (Meshes & variants, task 132).
     pub meshes: Vec<InGameMesh>,
+    /// The read matched to the project (task 135): what a Send plans on and what a manual link is made from.
+    pub aligned: Aligned,
+    /// The project's side it is of.
+    project: Arc<KeyedTree>,
+    /// The manual links it was made with ([`Comparison::link`]).
+    links_version: u64,
 }
 
 /// What a Send on the Bones page writes (task 132).
@@ -84,6 +93,11 @@ pub struct Comparison {
     send: Option<SendWhat>,
     /// Where the last Send was asked for: its confirm, progress and report show there.
     pub sent_from: Option<SendWhat>,
+    /// The user's manual matches for this session (task 135): kept until another avatar is picked or the link
+    /// connects again ([`World::generation`]).
+    pub links: Vec<Link>,
+    links_version: u64,
+    links_generation: u64,
 }
 
 impl Comparison {
@@ -118,6 +132,48 @@ impl Comparison {
         self.send = Some(what);
     }
 
+    /// Matches `project_row` of `module` with `world_row` by hand (task 135), for this session: the module's pins
+    /// replace any link of the same slots; compared again at once.
+    pub fn link(&mut self, module: &'static str, project_row: usize, world_row: usize) {
+        let (Some(r), Some(m)) = (self.result.as_ref(), avipack_link::compare::module(module))
+        else {
+            return;
+        };
+        let new = links_for(
+            m,
+            &Context::of(&r.project, &r.aligned),
+            project_row,
+            world_row,
+        );
+        if new.is_empty() {
+            return;
+        }
+        self.links.retain(|l| {
+            !new.iter()
+                .any(|n| n.project == l.project || n.world == l.world)
+        });
+        self.links.extend(new);
+        self.links_version += 1;
+    }
+
+    /// The world's things a project row of `module` can be matched with by hand: (row, name, percent), best first.
+    pub fn candidates(&self, module: &str, project_row: usize) -> Vec<(usize, String, u8)> {
+        let Some(r) = self.result.as_ref() else {
+            return Vec::new();
+        };
+        let Some(m) = r.modules.iter().find(|m| m.id == module) else {
+            return Vec::new();
+        };
+        avipack_link::compare::candidates(
+            &m.rows,
+            &Context::of(&r.project, &r.aligned),
+            project_row,
+        )
+        .into_iter()
+        .map(|(i, pc)| (i, m.rows[i].subject.clone(), pc))
+        .collect()
+    }
+
     /// Whether a Send waits for the project's side.
     pub fn send_waiting(&self) -> bool {
         self.send.is_some()
@@ -125,6 +181,13 @@ impl Comparison {
 
     /// Moves the comparison and a sync along; called every frame, whatever page is shown.
     pub fn update(&mut self, ctx: &egui::Context, state: &AppState, world: &mut World) {
+        if world.generation != self.links_generation {
+            self.links_generation = world.generation;
+            if !self.links.is_empty() {
+                self.links.clear();
+                self.links_version += 1;
+            }
+        }
         self.sync.step(world);
         self.step(ctx, state, world.live.as_ref());
         if self.send.is_none() || self.building.is_some() || self.recheck {
@@ -168,8 +231,13 @@ impl Comparison {
             _ => Pick::Rows(rows),
         };
         let tree = t.tree.clone();
-        self.sync
-            .act(Action::Plan("dynamic_bones", pick), tree.as_deref(), world);
+        let aligned = result.aligned.clone();
+        self.sync.act(
+            Action::Plan("dynamic_bones", pick),
+            tree.as_deref(),
+            Some(&aligned),
+            world,
+        );
     }
 
     /// Carries out what the user asked for in a sync's box (Write, Cancel, Close).
@@ -179,7 +247,9 @@ impl Comparison {
             .as_ref()
             .filter(|t| t.variant == self.variant)
             .and_then(|t| t.tree.clone());
-        self.sync.act(action, project.as_deref(), world);
+        let aligned = self.result.as_ref().map(|r| r.aligned.clone());
+        self.sync
+            .act(action, project.as_deref(), aligned.as_ref(), world);
     }
 
     /// Moves the comparison along.
@@ -242,25 +312,30 @@ impl Comparison {
         let Some(t) = &self.tree else {
             return;
         };
-        let stale = self
-            .result
-            .as_ref()
-            .is_none_or(|r| r.read_at != live.at || r.tree_version != t.version);
+        let stale = self.result.as_ref().is_none_or(|r| {
+            r.read_at != live.at
+                || r.tree_version != t.version
+                || r.links_version != self.links_version
+        });
         if stale {
             self.result = t.tree.as_ref().map(|tree| {
-                let cx = Context {
-                    project: tree,
-                    world: &live.avatar,
-                };
+                // the read matched to the project first (task 135): renamed slots line up
+                let aligned = align(tree, &live.avatar, &self.links, &modules());
+                let cx = Context::of(tree, &aligned);
                 let (chains, project_only) = dynamic_bones::in_game(&cx);
+                let modules = compare(&cx, &modules());
+                let meshes = meshes::in_game(&cx);
                 Compared {
-                    modules: compare_all(tree, &live.avatar),
+                    modules,
                     read_at: live.at,
                     tree_version: t.version,
                     variant: t.variant.clone(),
                     chains,
                     project_only,
-                    meshes: meshes::in_game(&cx),
+                    meshes,
+                    aligned,
+                    project: tree.clone(),
+                    links_version: self.links_version,
                 }
             });
         }
@@ -431,7 +506,8 @@ fn module_page(id: &str) -> Option<(SetupTab, &'static str)> {
     }
 }
 
-/// The counts of a module's rows in words ("2 differ · 1 only in the world"), only the kinds that occur.
+/// The counts of a module's rows in words ("2 differ · 1 only in the world"), only the kinds that occur, then how
+/// well its things matched ("92 % matched", task 135).
 pub(super) fn counts_text(i18n: &Localizer, module: &ModuleResult) -> String {
     let counts: Vec<String> = RowKind::ALL
         .iter()
@@ -442,6 +518,12 @@ pub(super) fn counts_text(i18n: &Localizer, module: &ModuleResult) -> String {
             i18n.tr_args(count_key(*k), &a)
         })
         .collect();
+    let mut counts = counts;
+    if let Some(score) = module.score {
+        let mut a = FluentArgs::new();
+        a.set("percent", score);
+        counts.push(i18n.tr_args("link-matched", &a));
+    }
     if counts.is_empty() {
         i18n.tr("link-compare-nothing")
     } else {

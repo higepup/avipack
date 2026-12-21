@@ -1,9 +1,11 @@
 # The comparison and the write path
-Part of the live link docs ([resonite_link.md](../resonite_link.md), which holds the rules, conditions, layers, reading, matching, the project's side and the modules): what tasks 124 and 126 built: the comparison, dynamic bones, the first sync and the write path every sync module uses.
+Part of the live link docs ([resonite_link.md](../resonite_link.md), which holds the rules, conditions, layers, reading, matching, the project's side and the modules): what tasks 124, 126, 132 and 135 built: the comparison, dynamic bones, the first sync and the write path every sync module uses, the module API, matching after renames.
 
 ## the comparison (task 124)
-- `compare`: `Module` (`id`, `owns(key, tree)`, `compare(cx)`; task 126 adds the sync on the same trait),
-  `compare::modules()` lists every module in page order, `compare_all(project, live)` runs them on one read. A
+- `compare`: `Module` (`id`, `owns(key, tree)`, `compare(cx)`; task 126 adds the sync on the same trait; task 135
+  `evidence` and `pins`), `compare::modules()` lists every module in page order, `compare_all(project, live)` matches
+  the read to the project (`align`, task 135, below) and runs them on it. `Context` holds the project's tree, the
+  aligned read and the `Matching` (`Context::of(project, &aligned)`). A
   module gives `Row`s: kind (`Same`, `Differs`, `OnlyInProject`, `OnlyInWorld`, `NotComparable`), the subject (the
   slot's name) and slot path, per differing field a `FieldDiff` (the field's Fluent key and number, the project's
   key, both values as `Shown`), the fields that are driven in the world, a note (Fluent key) for not comparable.
@@ -23,7 +25,7 @@ Part of the live link docs ([resonite_link.md](../resonite_link.md), which holds
   writer's trees and the reads of the fixture world's avatars and fails on a key owned twice. A field a driver in
   the world drives is still owned by the module of the field (meshes owns `Active`); the driver's own components
   belong to their module (toggles). A sync (task 126 on) never writes a driven key: the guard checks it
-- `modules::meshes`: a mesh is a slot with a `SkinnedMeshRenderer` or `MeshRenderer`, matched by path. Per mesh:
+- `modules::meshes`: a mesh is a slot with a `SkinnedMeshRenderer` or `MeshRenderer`, matched by path (on the aligned read, task 135). Per mesh:
   `Active`, the renderer's `Enabled` and type, the material slot count, per slot the material's slot name and
   shader (the material component's short type). A material outside the avatar (`[outside]Root/…`) is named by its
   slot's last name; one read by id (`[outside]` alone) has no name, so only its shader is compared; a material the
@@ -72,7 +74,7 @@ ResoniteLink session only, which is all a sync needs.
 `modules::dynamic_bones`:
 - **owns** every `DynamicBoneChain` (all its members) and the `Position` / `Rotation` of every bone a chain lists;
   not the collider components (the colliders module)
-- **compare**: a chain is matched by its host slot and its first bone. Values compared: core's
+- **compare**: a chain is matched by its host slot and its first bone (on the read aligned to the project's paths, task 135). Values compared: core's
   `DynamicBoneSettings` by Resonite member name (`VALUES`, 26 members; the writer's fixed members such as
   `UseLocalUserSpace`, `GrabPriority`, the spaces and the vibration enums are written on add, never compared). Per
   bone, when the bone list is the same: `RadiusModifier`, `Collide`, and whether the entry's `_posDrive` /
@@ -134,3 +136,32 @@ same comparison (same order and indices as `Module::compare`):
   comparison (`Pick::All`, or the rows of those roots) and opens the confirm where it was asked for. (Task 132
   kept the export across a PhysBones change; since task 134 there is no export, the tree is simply built again)
 
+
+## matching after renames, scores, manual links (task 135)
+The rules and the scoring are in doc/resonite_link.md, matching for the comparison. What it changed here:
+- `compare::align(project, live, links, modules) -> Aligned { world, matching }`: the app aligns once per
+  comparison (`views/link/compare.rs`, with the session's links) and keeps the `Aligned` in `Compared`; the rows,
+  the pages' values and a Send's plan all use it (`Syncs::act` gets it for `Action::Plan`). The guard and the check
+  after a write use the plain read (same ids). Tests that build a `Context` by hand without aligning use
+  `Matching::default()`, which counts every slot exact
+- modules set `Row::score` on matched rows from `cx.matching` (meshes: the mesh slot; dynamic bones: the chain's
+  host and bones, `Score::combine`, the lowest); `ModuleResult::score` is `compare::module_score`. Dynamic bones'
+  plan puts the score on its changes (`Change::score`: a set or replace the row's, an add the slots it goes onto, a
+  rest pose the bone's); the confirm (`views/link/sync.rs`) lists the changes whose score is a guess below 90 %
+  apart, under "Found by a guess, check before you write:", with the score
+- evidence: dynamic bones gives a chain host's bone names, meshes a renderer's type and material names
+  (`material:<name>`, the material slot's last name, outside the avatar too)
+- manual links: `compare::candidates(rows, cx, project_row)` (the module's rows with a world side, scored by
+  `Matching::candidate`, best first) for the dropdown; `compare::links_for(module, cx, project_row, world_row)` the
+  links (world slots by their path as read, `Matching::read_path`). The app keeps them in `Comparison::links`,
+  cleared when `World::generation` changes (every pick, every connection, Disconnect), and compares again when they
+  change (`Comparison::link`)
+- the pages' API: `InGameChain::score`, `InGameMesh::score` and `InGameMesh::row`
+- **Take on a chain only in the game** whose root and bones below it equal a project chain's (the page's
+  `existing_chain`, the hook's `Existing`) takes the in-game values into that chain (from its current values) and
+  never adds a second one (before task 135 it always added one: a duplicate whenever the matching had missed the
+  project's chain); it also links the two for the session, so the chain shows matched right after
+- tests: `modules/dynamic_bones/tests.rs` (a renamed content root, an inserted and a removed slot, two candidates,
+  a flagged guess sent, a manual link), `compare/matching.rs` (names, scores), the UI test
+  `renamed_paths_still_match_with_a_score_and_take_links_instead_of_adding` (scores on the pages, a link by hand,
+  Take into the existing chain, links cleared on reconnect)

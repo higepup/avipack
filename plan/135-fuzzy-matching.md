@@ -1,5 +1,5 @@
 # 135 ResoniteLink: find things after renames, a match score per module
-status: todo
+status: done
 depends: 124, 126, 132, 134
 
 ## goal
@@ -62,3 +62,20 @@ writes them, and the user can link an item by hand.
   "the module API the pages use, and Take"
 - [ui/bones.md](../doc/ui/bones.md) "in-game values, Take and Send"; [ui/meshes.md](../doc/ui/meshes.md) "the
   in-game state"; [ui/in_world.md](../doc/ui/in_world.md) "the comparison with the project"
+
+## result (2026-12-21)
+- **matcher**: `crates/link/src/compare/matching.rs` (`align`, `Matching`, `Score`, `Link`); passes by hand,
+  exact, name (level by level), renamed parents (from their children), evidence (component slots); the scoring is
+  in doc/resonite_link.md, matching for the comparison. The read is re-keyed into the project's paths, so the
+  modules' compare and plan are unchanged apart from setting scores; ids and the guard stay the read's
+- **seen on the fake**: the humanoid with its `Model` slot renamed: every chain and mesh same, guesses at 99 %, the
+  module scores 99 %; an inserted and a removed slot under 100 % but above 90 %; the tail's own slot renamed
+  (`Tail_old`) is found from its chain, place and children below 90 %, flagged, and the Send still writes it
+- **the Take duplicate**: confirmed. `views/config/physbones.rs` pushed a new chain on every Take of a chain only
+  in the game; when the matching had missed the project's chain (the renamed root) that was a second chain with the
+  same root and bones, and it stayed "Not in the game". Now it takes into the existing chain and links the two
+- **decisions taken here**: a `.001` suffix is part of a name (Blender numbers a chain's bones so; stripping it
+  matched `Tail` to `Tail.001`); the module score counts the fewer of the two one-side kinds as misses, so a chain
+  simply new in the project does not lower it, but a project chain and a game chain both left over do; the
+  threshold is a constant (90 %), no setting; manual links live in the app's `Comparison` (session only), cleared
+  by `World::generation` (pick, connect, Disconnect)

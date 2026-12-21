@@ -51,6 +51,8 @@ pub struct World {
     pub live: Option<LiveRead>,
     /// Why the last read failed.
     pub read_error: Option<String>,
+    /// Counts up with every pick and every connection (task 135: the manual links are kept until it changes).
+    pub generation: u64,
     /// Where the world's components are, from the last list (outside assets are read by slot with it).
     structure: Structure,
     /// The definitions Resonite gave on this connection (a reader holds them while it reads).
@@ -108,6 +110,7 @@ impl World {
 
     /// Picks an avatar of the list and reads it.
     pub fn pick(&mut self, avatar: &FoundAvatar, session_id: &str) {
+        self.generation += 1;
         self.picked = Some(Picked {
             slot_id: avatar.slot_id.clone(),
             name: avatar.name.clone(),
@@ -145,6 +148,7 @@ impl World {
     pub fn on_events(&mut self, events: &[Event]) {
         for e in events {
             if let Event::Session { same_session } = e {
+                self.generation += 1;
                 if !same_session {
                     self.lose_picked();
                     self.list = None;
@@ -159,7 +163,9 @@ impl World {
 
     /// Forgets everything (the user disconnected).
     pub fn clear(&mut self) {
+        let generation = self.generation + 1;
         *self = World::default();
+        self.generation = generation;
     }
 
     /// Moves the reading along; call every frame after the connection's update.

@@ -93,3 +93,10 @@ has no sync: turning a mesh on needs a new import), in `Palette::in_game` (#00c7
   hover ("shader of material 1: XiexeToonMaterial in the project, PBS_Metallic in the world")
 - under the table: muted "Only in the game: <names>" for meshes only the world has
 - nothing is clickable: no Take / Send on this page
+## match scores and Match with… (task 135)
+- under the table, muted, before "Only in the game": "In the game: 3 same · 1 only in the project · 95 % matched"
+  (the meshes module's counts and match score; hover: what the number means)
+- after a mesh's name (with the diamond): "72 % match" for a mesh found by a guess (in-game colour, warning below
+  90 %) or "linked by hand"; a mesh the project has and the game not, or found by a guess, gets `[ Match with… ▾ ]`
+  (the meshes in the game, best guesses first with their score; for the session only). Still nothing to Take or
+  Send here

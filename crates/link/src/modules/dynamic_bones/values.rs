@@ -224,6 +224,8 @@ pub struct InGameChain {
     pub bones: Vec<InGameBone>,
     /// The bone list is not the project's: the bones are not taken (they come from the model).
     pub bones_differ: bool,
+    /// How well it matched the project's chain (task 135); `None` for a chain only in the world.
+    pub score: Option<crate::compare::Score>,
 }
 
 /// One project chain only in the project (not in the world): its row and root, for Send (it adds it).
@@ -260,6 +262,7 @@ pub fn in_game(cx: &Context<'_>) -> (Vec<InGameChain>, Vec<ProjectOnly>) {
                     })
                     .collect(),
                 bones_differ: pair.replace,
+                score: pair.row.score,
             }),
             None => only.push(ProjectOnly {
                 row,

@@ -167,6 +167,9 @@ pub struct Change {
     pub fields: Vec<FieldDiff>,
     /// Why, or what is left out (a collider the world lacks).
     pub notes: Vec<Note>,
+    /// How well the world's thing it writes matched (task 135): a guess below the threshold
+    /// ([`crate::compare::Score::flagged`]) is listed apart in the confirm.
+    pub score: Option<crate::compare::Score>,
 }
 
 impl Change {
@@ -177,6 +180,7 @@ impl Change {
             slot: slot.to_owned(),
             fields: Vec::new(),
             notes: Vec::new(),
+            score: None,
         }
     }
 }

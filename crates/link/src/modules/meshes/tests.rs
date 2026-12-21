@@ -68,7 +68,15 @@ fn live(tree: KeyedTree) -> LiveAvatar {
 }
 
 fn run_on(project: &KeyedTree, world: &LiveAvatar) -> (Vec<Row>, Counts) {
-    let r = compare(&Context { project, world }, &[&Meshes]).remove(0);
+    let r = compare(
+        &Context {
+            project,
+            world,
+            matching: &Default::default(),
+        },
+        &[&Meshes],
+    )
+    .remove(0);
     assert_eq!(r.id, "meshes");
     (r.rows, r.counts)
 }
@@ -458,6 +466,7 @@ fn the_in_game_state_of_each_mesh_by_name() {
     let meshes = in_game(&Context {
         project: &t,
         world: &world,
+        matching: &Default::default(),
     });
     let by = |n: &str| meshes.iter().find(|m| m.name == n).unwrap();
     assert_eq!(by("Body").visible, Some(false));

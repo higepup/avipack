@@ -58,8 +58,9 @@ Part of the UI docs ([index](../ui.md)): the In-world avatar page: connecting, t
   (Inputs tab): the files were read by an older version, without what the comparison needs." for a read from
   before task 134, "The project's side could not be built: <why>"; muted: "This variant is not built for
   Resonite."
-- the result: one muted line per module with its counts (only the kinds that occur) and a link to the page its
-  rows show on: "Dynamic bones: 2 differ · 1 only in the game → Bones", "Meshes and materials: 3 same → Meshes".
+- the result: one muted line per module with its counts (only the kinds that occur), how well it matched (task
+  135; doc/resonite_link.md, matching for the comparison) and a link to the page its rows show on: "Dynamic bones:
+  2 differ · 1 only in the game · 100 % matched → Bones", "Meshes and materials: 3 same · 100 % matched → Meshes".
   No rows and no Sync buttons here any more (task 132; the old box is in doc/history/ui_in_world.md)
 - after Compare, each new read (Refresh, here or on the Bones page) is compared again at once; the project's side
   is built again only when the derived data or the config changed, or for another variant

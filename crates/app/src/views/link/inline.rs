@@ -9,7 +9,7 @@ use std::cell::RefCell;
 
 use avipack_core::config::{DynamicBoneBone, DynamicBoneSettings};
 use avipack_i18n::{FluentArgs, Localizer};
-use avipack_link::compare::RowKind;
+use avipack_link::compare::{How, RowKind, Score};
 use avipack_link::modules::dynamic_bones::{
     AppValue, FieldMut, InGame as Value, InGameChain, same,
 };
@@ -20,11 +20,13 @@ use super::compare::{BUILDING, Compared, SendWhat, counts_text, field_text, show
 use super::state::LinkState;
 use super::sync::Action;
 use crate::theme;
-use crate::views::config::in_game::{BarActions, ChainRef, Field, InGame, NewChain};
-use crate::widgets::{self, Icon};
+use crate::views::config::in_game::{BarActions, ChainRef, Existing, Field, InGame, NewChain};
+use crate::widgets::{self, Dropdown, Icon, MenuEntry};
 
 /// The module the Bones page shows.
 const BONES: &str = "dynamic_bones";
+/// The module Meshes & variants shows.
+const MESHES: &str = "meshes";
 
 /// The hook for one frame: the link's state, and the chain whose values are drawn.
 pub struct Inline<'a> {
@@ -251,6 +253,69 @@ fn icon_button(
     .inner
 }
 
+/// A match's score after its item (task 135): "72 % match" for a guess (warning colour below the threshold),
+/// "linked by hand", nothing for an exact match.
+fn score_label(ui: &mut egui::Ui, i18n: &Localizer, score: Score) {
+    let p = theme::palette(ui);
+    let mut a = FluentArgs::new();
+    a.set("percent", score.percent);
+    match score.how {
+        How::Exact => {}
+        How::ByHand => {
+            ui.label(RichText::new(i18n.tr("link-match-by-hand")).color(p.muted))
+                .on_hover_text(i18n.tr("link-match-by-hand-hint"));
+        }
+        How::Guessed => {
+            let color = if score.flagged() {
+                p.warning
+            } else {
+                p.in_game
+            };
+            ui.label(RichText::new(i18n.tr_args("link-match-score", &a)).color(color))
+                .on_hover_text(i18n.tr_args("link-match-score-hint", &a));
+        }
+    }
+}
+
+impl Inline<'_> {
+    /// "Match with…" (task 135): the world's things of `module` the project row can be matched with by hand, best
+    /// guesses first with their score; picking one links them for the session.
+    fn match_with(
+        &self,
+        ui: &mut egui::Ui,
+        i18n: &Localizer,
+        module: &'static str,
+        project_row: usize,
+    ) {
+        let candidates = self.link.borrow().compare.candidates(module, project_row);
+        if candidates.is_empty() {
+            return;
+        }
+        let entries: Vec<MenuEntry<Option<usize>>> = candidates
+            .iter()
+            .map(|(i, name, pc)| {
+                let mut a = FluentArgs::new();
+                a.set("name", name.as_str());
+                a.set("percent", *pc);
+                MenuEntry::item(Some(*i), i18n.tr_args("link-match-candidate", &a))
+            })
+            .collect();
+        let mut picked: Option<usize> = None;
+        let hint = i18n.tr("link-match-with-hint");
+        ui.add_enabled_ui(!self.busy(), |ui| {
+            Dropdown::new(
+                ("link-match-with", module, project_row),
+                i18n.tr("link-match-with"),
+            )
+            .hover(&hint)
+            .show(ui, &mut picked, &entries);
+        });
+        if let Some(w) = picked {
+            self.link.borrow_mut().compare.link(module, project_row, w);
+        }
+    }
+}
+
 impl InGame for Inline<'_> {
     fn active(&self) -> bool {
         self.result(|_| ()).is_some()
@@ -378,6 +443,30 @@ impl InGame for Inline<'_> {
                 ("link-chain-not-matched", p.muted)
             };
             ui.label(RichText::new(i18n.tr(key)).color(color));
+            // how well it matched, and a match by hand for one not found or guessed (task 135)
+            let (score, row) = self
+                .matched(chain.roots, |m| {
+                    let score = Score::combine(m.iter().filter_map(|c| c.score));
+                    (score, m.first().map(|c| c.row))
+                })
+                .unwrap_or((None, None));
+            if let Some(s) = score {
+                score_label(ui, i18n, s);
+            }
+            let project_row = if matched {
+                row.filter(|_| score.is_some_and(|s| s.how == How::Guessed))
+            } else {
+                self.result(|r| {
+                    r.project_only
+                        .iter()
+                        .find(|p| chain.roots.contains(&p.root))
+                        .map(|p| p.row)
+                })
+                .flatten()
+            };
+            if let Some(pr) = project_row {
+                self.match_with(ui, i18n, BONES, pr);
+            }
         });
         self.sync_box(ui, i18n, &SendWhat::Roots(chain.roots.to_vec()));
         take
@@ -444,6 +533,7 @@ impl InGame for Inline<'_> {
         ui: &mut egui::Ui,
         i18n: &Localizer,
         has_bone: &dyn Fn(&str) -> bool,
+        existing: &dyn Fn(&str, &[String]) -> Option<Existing>,
     ) -> Option<NewChain> {
         let chains: Vec<InGameChain> = self.result(|r| {
             r.chains
@@ -482,26 +572,7 @@ impl InGame for Inline<'_> {
                         i18n.tr("link-take-new-hint"),
                         why,
                     ) {
-                        let mut settings = DynamicBoneSettings::default();
-                        let bones: Vec<(String, DynamicBoneBone)> = c
-                            .bones
-                            .iter()
-                            .map(|b| {
-                                (
-                                    b.name.clone(),
-                                    DynamicBoneBone {
-                                        radius_modifier: 1.0,
-                                        collide: true,
-                                    },
-                                )
-                            })
-                            .collect();
-                        c.take(&mut settings, &bones);
-                        out = Some(NewChain {
-                            root: c.root.clone(),
-                            bones: c.bones_below_root(),
-                            settings,
-                        });
+                        out = Some(self.take_world_only(c, existing));
                     }
                     if icon_button(
                         ui,
@@ -534,6 +605,13 @@ impl InGame for Inline<'_> {
         let Some(m) = self.mesh(variant, mesh) else {
             return;
         };
+        // how well it matched, and a match by hand for one not found or guessed (task 135)
+        if let Some(s) = m.score {
+            score_label(ui, i18n, s);
+        }
+        if m.in_project && (!m.in_world || m.score.is_some_and(|s| s.how == How::Guessed)) {
+            self.match_with(ui, i18n, MESHES, m.row);
+        }
         if m.details.is_empty() {
             return;
         }
@@ -618,6 +696,22 @@ impl InGame for Inline<'_> {
         }
     }
 
+    fn meshes_summary(&self, ui: &mut egui::Ui, i18n: &Localizer, variant: Option<&str>) {
+        let Some(Some(counts)) = self.result(|r| {
+            (r.variant.as_deref() == variant)
+                .then(|| r.modules.iter().find(|m| m.id == MESHES))
+                .flatten()
+                .map(|m| counts_text(i18n, m))
+        }) else {
+            return;
+        };
+        let p = theme::palette(ui);
+        let mut a = FluentArgs::new();
+        a.set("counts", counts);
+        ui.label(RichText::new(i18n.tr_args("link-meshes-in-game", &a)).color(p.muted))
+            .on_hover_text(i18n.tr("link-matched-hint"));
+    }
+
     fn meshes_only_in_game(&self, ui: &mut egui::Ui, i18n: &Localizer, variant: Option<&str>) {
         let names: Vec<String> = self
             .result(|r| {
@@ -642,6 +736,64 @@ impl InGame for Inline<'_> {
 }
 
 impl Inline<'_> {
+    /// Take on a chain only in the game: into the project's chain with the same bones when there is one (and the
+    /// two are linked for the session, so the chain shows matched at once: task 135), else a new chain.
+    fn take_world_only(
+        &self,
+        c: &InGameChain,
+        existing: &dyn Fn(&str, &[String]) -> Option<Existing>,
+    ) -> NewChain {
+        let below = c.bones_below_root();
+        let found = existing(&c.root, &below);
+        let (mut settings, bones) = match &found {
+            Some(e) => (e.settings.clone(), e.bones.clone()),
+            None => (
+                DynamicBoneSettings::default(),
+                c.bones
+                    .iter()
+                    .map(|b| {
+                        (
+                            b.name.clone(),
+                            DynamicBoneBone {
+                                radius_modifier: 1.0,
+                                collide: true,
+                            },
+                        )
+                    })
+                    .collect(),
+            ),
+        };
+        c.take(&mut settings, &bones);
+        if found.is_some()
+            && let Some(project_row) = self
+                .result(|r| {
+                    // the project's chain on that root: not found in the game, or matched to another chain
+                    r.project_only
+                        .iter()
+                        .find(|p| p.root == c.root)
+                        .map(|p| p.row)
+                        .or_else(|| {
+                            r.chains
+                                .iter()
+                                .find(|m| m.kind != RowKind::OnlyInWorld && m.root == c.root)
+                                .map(|m| m.row)
+                        })
+                })
+                .flatten()
+        {
+            self.link
+                .borrow_mut()
+                .compare
+                .link(BONES, project_row, c.row);
+        }
+        NewChain {
+            root: c.root.clone(),
+            bones: below,
+            settings,
+            into: found.map(|e| e.index),
+        }
+    }
+
     /// A mesh of the comparison, when `variant` is the compared one.
     fn mesh(&self, variant: Option<&str>, mesh: &str) -> Option<InGameMesh> {
         self.result(|r| {

@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::avatars::tests::connected;
-use crate::compare::{Counts, compare};
+use crate::compare::{Counts, Score, align, compare, compare_all, links_for, modules};
 use crate::connection::Connection;
 use crate::drives::Definitions;
 use crate::fake::{FakeResonite, avatar_slot, world_with};
@@ -135,18 +135,13 @@ impl World {
         Collected::build(result.unwrap().unwrap())
     }
 
-    /// Plans, guards, sends, reads again and checks: the plan, the report and the read after.
+    /// Plans (on the read matched to the project), guards, sends, reads again and checks: the plan, the report
+    /// and the read after.
     fn sync(&mut self, project: &KeyedTree, pick: &Pick) -> (Plan, Report, LiveAvatar) {
         let live = self.read();
         let mut ids = IdAlloc::new("t");
-        let plan = DynamicBones.plan(
-            &Context {
-                project,
-                world: &live,
-            },
-            pick,
-            &mut ids,
-        );
+        let aligned = align(project, &live, &[], &crate::compare::modules());
+        let plan = DynamicBones.plan(&Context::of(project, &aligned), pick, &mut ids);
         if let Err(v) = guard::check(&plan.op_list(), &live) {
             let r = Report::refused(&plan, v);
             return (plan, r, live);
@@ -200,6 +195,7 @@ fn rows_of(project: &KeyedTree, live: &LiveAvatar) -> (Vec<Row>, Counts) {
         &Context {
             project,
             world: live,
+            matching: &Default::default(),
         },
         &[&DynamicBones],
     )
@@ -234,6 +230,7 @@ fn the_writers_own_tree_compares_all_same() {
         &Context {
             project: &t,
             world: &live,
+            matching: &Default::default(),
         },
         &Pick::All,
         &mut ids,
@@ -491,6 +488,7 @@ fn sync_all_replaces_the_old_root_chain_after_switching_to_one_chain_per_child()
         &Context {
             project: &project,
             world: &live,
+            matching: &Default::default(),
         },
         &Pick::row(index),
         &mut ids,
@@ -759,6 +757,7 @@ fn the_in_game_values_of_a_chain_are_taken_into_the_settings() {
     let cx = Context {
         project: &project,
         world: &live,
+        matching: &Default::default(),
     };
     let (chains, only) = in_game(&cx);
     let (rows, _) = rows_of(&project, &live);
@@ -811,4 +810,244 @@ fn the_in_game_values_of_a_chain_are_taken_into_the_settings() {
     assert!(tail.take_field("elasticity", &mut one));
     assert_eq!(one.elasticity, 40.0);
     assert!(!tail.take_field("elasticity", &mut one));
+}
+
+// ---------------------------------------------------------------- matching after renames (task 135)
+
+/// `t` with every slot path changed by `f` (`None` drops the slot; a slot whose last name changed is renamed),
+/// references following.
+fn rekeyed(t: &KeyedTree, f: impl Fn(&str) -> Option<String>) -> KeyedTree {
+    fn val(v: &mut Val, f: &dyn Fn(&str) -> Option<String>) {
+        match v {
+            Val::Ref(k) => {
+                if let Some(p) = f(&k.slot) {
+                    k.slot = p;
+                }
+            }
+            Val::Struct(parts) => parts.iter_mut().for_each(|(_, v)| val(v, f)),
+            _ => {}
+        }
+    }
+    let mut out = t.clone();
+    out.slots
+        .retain(|s| s.path.is_empty() || f(&s.path).is_some());
+    for s in &mut out.slots {
+        if s.path.is_empty() {
+            continue;
+        }
+        let new = f(&s.path).unwrap();
+        let last = new.rsplit('/').next().unwrap().to_owned();
+        if s.path.rsplit('/').next() != Some(last.as_str()) {
+            s.name = last.clone();
+            for (n, t) in &mut s.fields {
+                if n == "Name" {
+                    t.value = Val::Text(last.clone());
+                }
+            }
+        }
+        s.path = new;
+        s.parent = s.parent.as_ref().map(|p| {
+            if p.is_empty() {
+                String::new()
+            } else {
+                f(p).unwrap_or_default()
+            }
+        });
+        for (_, t) in &mut s.fields {
+            val(&mut t.value, &f);
+        }
+        for c in &mut s.components {
+            for (_, t) in &mut c.members {
+                val(&mut t.value, &f);
+            }
+        }
+    }
+    out
+}
+
+/// A plain slot (no components) at `path` under `parent`, put before the slot at `before`.
+fn insert_slot(t: &mut KeyedTree, path: &str, before: &str) {
+    let parent = path.rsplit_once('/').map_or("", |(p, _)| p).to_owned();
+    let name = path.rsplit('/').next().unwrap().to_owned();
+    let at = t.slots.iter().position(|s| s.path == before).unwrap();
+    t.slots.insert(
+        at,
+        avipack_core::resonite::expected::KeyedSlot {
+            path: path.into(),
+            name: name.clone(),
+            parent: Some(parent),
+            fields: vec![(
+                "Name".into(),
+                Typed {
+                    ty: Some(avipack_core::resonite::expected::Ty::String),
+                    value: Val::Text(name),
+                },
+            )],
+            components: vec![],
+        },
+    );
+}
+
+/// Replaces a path prefix.
+fn prefix(from: &'static str, to: &'static str) -> impl Fn(&str) -> Option<String> {
+    move |p: &str| {
+        Some(if p == from {
+            to.to_owned()
+        } else if let Some(rest) = p.strip_prefix(&format!("{from}/")) {
+            if to.is_empty() {
+                rest.to_owned()
+            } else {
+                format!("{to}/{rest}")
+            }
+        } else {
+            p.to_owned()
+        })
+    }
+}
+
+fn scores(rows: &[Row]) -> Vec<Score> {
+    rows.iter().filter_map(|r| r.score).collect()
+}
+
+#[test]
+fn a_renamed_content_root_still_matches_every_chain_and_mesh() {
+    let t = tree(&base());
+    let mut w = World::of(&rekeyed(&t, prefix("Model", "ContentRoot")));
+    let live = w.read();
+    assert!(live.tree.slot("ContentRoot/Armature/Hips/Tail").is_some());
+    // by path alone nothing lines up (the report)
+    let (_, by_path) = rows_of(&t, &live);
+    assert_eq!((by_path.same, by_path.only_in_project), (0, 2));
+    // matched: every chain and mesh, at a high score, guessed
+    let results = compare_all(&t, &live);
+    for m in &results {
+        assert!(m.counts.all_same(), "{}: {:#?}", m.id, m.rows);
+        assert!(m.counts.same > 0, "{}", m.id);
+        let s = scores(&m.rows);
+        assert_eq!(s.len(), m.rows.len());
+        assert!(
+            s.iter()
+                .all(|s| s.how == crate::compare::How::Guessed && s.percent >= 95),
+            "{}: {s:?}",
+            m.id
+        );
+        assert!(m.score.unwrap() >= 95, "{}: {:?}", m.id, m.score);
+    }
+    // a Send writes onto the renamed avatar; read again it all compares the same
+    let mut changed = base();
+    changed.physbones.chains[0] = with_elasticity(changed.physbones.chains[0].clone(), 150.0);
+    let p = tree(&changed);
+    let (plan, report, after) = w.sync(&p, &Pick::All);
+    assert_eq!(kinds(&plan), vec![ChangeKind::Set]);
+    assert!(!plan.changes[0].score.unwrap().flagged());
+    assert!(report.all_written(), "{report:#?}");
+    let db = compare_all(&p, &after).remove(1);
+    assert!(db.counts.all_same(), "{:#?}", db.rows);
+}
+
+#[test]
+fn an_inserted_and_a_removed_slot_still_match() {
+    let t = tree(&base());
+    // an extra slot between the armature and the hips
+    let mut inserted = rekeyed(
+        &t,
+        prefix("Model/Armature/Hips", "Model/Armature/Extra/Hips"),
+    );
+    insert_slot(
+        &mut inserted,
+        "Model/Armature/Extra",
+        "Model/Armature/Extra/Hips",
+    );
+    // the content root gone: its children straight under the avatar
+    let removed = rekeyed(&t, |p| match p {
+        "Model" => None,
+        p => prefix("Model", "")(p),
+    });
+    assert!(removed.slot("Armature/Hips/Tail").is_some());
+    for world in [inserted, removed] {
+        let mut w = World::of(&world);
+        let live = w.read();
+        for m in compare_all(&t, &live) {
+            assert!(m.counts.all_same(), "{}: {:#?}", m.id, m.rows);
+            assert!(m.score.unwrap() >= 90, "{}: {:?}", m.id, m.score);
+        }
+    }
+}
+
+#[test]
+fn of_two_candidates_the_better_one_wins_and_the_score_shows() {
+    let t = tree(&base());
+    // renamed root, plus a second "Tail" (no chain, elsewhere)
+    let mut world = rekeyed(&t, prefix("Model", "ContentRoot"));
+    let after_root = world
+        .slots
+        .iter()
+        .position(|s| s.path == "ContentRoot")
+        .unwrap();
+    let next = world.slots[after_root + 1].path.clone();
+    insert_slot(&mut world, "ContentRoot/Tail", &next);
+    let mut w = World::of(&world);
+    let live = w.read();
+    let aligned = align(&t, &live, &[], &modules());
+    // the tail under the hips is the tail; the other one stays the world's own
+    assert_eq!(
+        aligned.matching.read_path(TAIL),
+        "ContentRoot/Armature/Hips/Tail"
+    );
+    let decoy = aligned.matching.candidate(TAIL, "ContentRoot/Tail");
+    let s = aligned.matching.score(TAIL).unwrap();
+    assert!(s.percent > decoy && s.percent < 100, "{s:?} vs {decoy}");
+    let (rows, counts) = {
+        let r = compare(&Context::of(&t, &aligned), &[&DynamicBones]).remove(0);
+        (r.rows, r.counts)
+    };
+    assert!(counts.all_same(), "{rows:#?}");
+    assert_eq!(row(&rows, TAIL).score, Some(s));
+}
+
+#[test]
+fn a_guess_below_the_threshold_is_flagged_in_the_plan() {
+    let t = tree(&base());
+    // the tail's slot renamed: found by its chain, its place and its children, not its name
+    let world = rekeyed(&t, prefix(TAIL, "Model/Armature/Hips/Tail_old"));
+    let mut w = World::of(&world);
+    let mut changed = base();
+    changed.physbones.chains[0] = with_elasticity(changed.physbones.chains[0].clone(), 150.0);
+    let p = tree(&changed);
+    let (plan, report, _) = w.sync(&p, &Pick::All);
+    assert_eq!(kinds(&plan), vec![ChangeKind::Set], "{plan:#?}");
+    let s = plan.changes[0].score.unwrap();
+    assert!(s.flagged() && s.percent >= 60, "{s:?}");
+    // sent all the same
+    assert!(report.all_written(), "{report:#?}");
+}
+
+#[test]
+fn a_manual_link_overrides_the_match() {
+    let t = tree(&base());
+    let mut w = World::of(&t);
+    let live = w.read();
+    let aligned = align(&t, &live, &[], &modules());
+    let cx = Context::of(&t, &aligned);
+    let rows = DynamicBones.compare(&cx);
+    let tail = rows.iter().position(|r| r.slot == TAIL).unwrap();
+    let hand = rows.iter().position(|r| r.slot == HAND_L).unwrap();
+    // by hand: the project's tail is the world's left hand
+    let links = links_for(&DynamicBones, &cx, tail, hand);
+    assert_eq!(links[0].project, TAIL);
+    assert_eq!(links[0].world, HAND_L);
+    let linked = align(&t, &live, &links, &modules());
+    let rows = compare(&Context::of(&t, &linked), &[&DynamicBones])
+        .remove(0)
+        .rows;
+    let r = row(&rows, TAIL);
+    assert_eq!(r.kind, RowKind::Differs, "{rows:#?}");
+    assert_eq!(r.score, Some(Score::BY_HAND));
+    // the dropdown: the world's chains, the linked one first at 100 %
+    let c = crate::compare::candidates(
+        &rows,
+        &Context::of(&t, &linked),
+        rows.iter().position(|r| r.slot == TAIL).unwrap(),
+    );
+    assert_eq!(c[0].1, 100);
 }

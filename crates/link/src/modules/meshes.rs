@@ -277,6 +277,25 @@ impl Module for Meshes {
         }
     }
 
+    /// A mesh's material names and renderer (task 135): they survive a renamed path.
+    fn evidence(&self, slot: &KeyedSlot, _tree: &KeyedTree) -> Vec<String> {
+        let Some(r) = renderer(slot) else {
+            return Vec::new();
+        };
+        let mut out = vec![r.key.short_type().to_owned()];
+        for (m, t) in &r.members {
+            if m.starts_with("Materials[")
+                && let Val::Ref(k) = &t.value
+            {
+                let path = k.slot.strip_prefix(OUTSIDE).unwrap_or(&k.slot);
+                if !path.is_empty() {
+                    out.push(format!("material:{}", last_name(path)));
+                }
+            }
+        }
+        out
+    }
+
     fn compare(&self, cx: &Context<'_>) -> Vec<Row> {
         let world = &cx.world.tree;
         let mut rows = Vec::new();
@@ -285,7 +304,11 @@ impl Module for Meshes {
                 .slot(&ps.path)
                 .and_then(|ws| renderer(ws).map(|wr| (ws, wr)))
             {
-                Some(w) => rows.push(self.compare_mesh(cx.world, cx.project, (ps, pr), w)),
+                Some(w) => {
+                    let mut row = self.compare_mesh(cx.world, cx.project, (ps, pr), w);
+                    row.score = cx.matching.score(&ps.path);
+                    rows.push(row);
+                }
                 None => rows.push(Row::new(RowKind::OnlyInProject, &ps.name, &ps.path)),
             }
         }
@@ -315,6 +338,10 @@ pub struct InGameMesh {
     pub visible_driven: bool,
     /// What else differs: material slots, materials, shaders, the renderer's type (the row's other fields).
     pub details: Vec<FieldDiff>,
+    /// How well the world's mesh matched (task 135); `None` unless both have it.
+    pub score: Option<crate::compare::Score>,
+    /// Its row in the module's rows.
+    pub row: usize,
 }
 
 /// Every mesh of the comparison, by name, in the rows' order.
@@ -323,7 +350,8 @@ pub fn in_game(cx: &Context<'_>) -> Vec<InGameMesh> {
     Meshes
         .compare(cx)
         .into_iter()
-        .map(|row| {
+        .enumerate()
+        .map(|(i, row)| {
             let ws = world
                 .slot(&row.slot)
                 .and_then(|s| renderer(s).map(|r| (s, r)));
@@ -349,6 +377,8 @@ pub fn in_game(cx: &Context<'_>) -> Vec<InGameMesh> {
                 visible,
                 visible_driven,
                 details,
+                score: row.score,
+                row: i,
             }
         })
         .collect()

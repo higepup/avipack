@@ -21,7 +21,7 @@ use avipack_core::rules;
 use eframe::egui::{self, RichText};
 
 use super::curve_editor::{curve_editor, curve_toggle};
-use super::in_game::{ChainRef, Field, InGame, NewChain};
+use super::in_game::{ChainRef, Existing, Field, InGame, NewChain};
 use super::labels::{self, CHAIN_KINDS};
 use super::list_edit::{self, History};
 use super::material_preview::under_table_size;
@@ -352,7 +352,13 @@ impl State {
                     widgets::link(ui, !bones.is_empty(), c.tr("config-chain-add")).clicked();
                 // chains only the avatar in the world has (task 132)
                 if let Some(hook) = c.in_game.filter(|_| c.resonite()) {
-                    new_chain = hook.only_in_game(ui, c.i18n, &|b| bones.iter().any(|x| x == b));
+                    let chains = &pb.chains;
+                    new_chain = hook.only_in_game(
+                        ui,
+                        c.i18n,
+                        &|b| bones.iter().any(|x| x == b),
+                        &|root, below| existing_chain(c, chains, root, below),
+                    );
                 }
                 widgets::rule(ui);
                 for &i in &collider_order {
@@ -436,8 +442,21 @@ impl State {
             self.picked = Picked::Chain(pb.chains.len() - 1);
         }
         if let Some(nc) = new_chain {
-            pb.chains.push(chain_from_game(c, nc));
-            self.picked = Picked::Chain(pb.chains.len() - 1);
+            match nc.into {
+                // the project has this chain already: taken into it, not added twice (task 135)
+                Some(i) if i < pb.chains.len() => {
+                    let ch = &mut pb.chains[i];
+                    ch.dynamic_bone = Some(nc.settings);
+                    ch.dynamic_bone_off = false;
+                    ch.kind = ChainKind::Custom;
+                    ch.origin = ChainOrigin::User;
+                    self.picked = Picked::Chain(i);
+                }
+                _ => {
+                    pb.chains.push(chain_from_game(c, nc));
+                    self.picked = Picked::Chain(pb.chains.len() - 1);
+                }
+            }
         }
         if add_collider {
             let name = unique_name(&c.tr("config-collider-default-name"), |n| {
@@ -1139,6 +1158,29 @@ fn take_chain(c: &Ctx, hook: &dyn InGame, chain: &mut PhysBoneChain) -> bool {
     chain.kind = ChainKind::Custom;
     chain.origin = ChainOrigin::User;
     true
+}
+
+/// The project's chain that gives a Resonite chain on `root` with exactly the bones `below` under it (task 135):
+/// Take on such a chain only in the game goes into it.
+fn existing_chain(
+    c: &Ctx,
+    chains: &[PhysBoneChain],
+    root: &str,
+    below: &[String],
+) -> Option<Existing> {
+    let want: BTreeSet<&str> = below.iter().map(String::as_str).collect();
+    chains.iter().enumerate().find_map(|(index, ch)| {
+        if !resonite_roots(c, ch).iter().any(|r| r == root) {
+            return None;
+        }
+        let mut has = chain_bones(c, root, &ch.ignored_bones);
+        has.remove(root);
+        (has.iter().map(String::as_str).collect::<BTreeSet<_>>() == want).then(|| Existing {
+            index,
+            settings: bones_map::chain_settings(ch),
+            bones: shown_bones(c, ch),
+        })
+    })
 }
 
 /// A chain only the avatar in the world has, as a project chain (task 132): its root, the bones under it it does

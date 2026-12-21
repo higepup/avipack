@@ -198,3 +198,17 @@ link-mesh-shown = shown
 link-mesh-hidden = hidden
 link-mesh-visible-hint = In the game: { $value }. Read only: meshes are not synced.
 link-meshes-only-in-game = Only in the game: { $names }
+
+# matching after renames, scores, manual links (task 135)
+link-matched = { $percent } % matched
+link-matched-hint = How well the project's things were found on the avatar in your world. Exact paths count 100 %; things found by their names, place, components and contents after a rename count by how sure that guess is; things that were not found count 0.
+link-match-score = { $percent } % match
+link-match-score-hint = Found by a guess ({ $percent } % sure): the path differs in the game (a renamed or moved slot), so it was matched by its name, place, components and contents. Check it before you send; "Match with…" picks another one.
+link-match-by-hand = linked by hand
+link-match-by-hand-hint = You matched this by hand. The link is kept until you pick another avatar or connect again.
+link-match-with = Match with…
+link-match-with-hint = Matches this with another thing in the game, by hand, for this session. The best guesses come first, with how sure each is.
+link-match-candidate = { $name } · { $percent } %
+link-meshes-in-game = In the game: { $counts }
+link-sync-guessed = Found by a guess, check before you write:
+link-sync-guessed-change = · { $change } ({ $percent } % match)

@@ -836,6 +836,7 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
                 });
             table.under(ui, config);
             if let Some(h) = c.in_game {
+                h.meshes_summary(ui, c.i18n, None);
                 h.meshes_only_in_game(ui, c.i18n, None);
             }
         });
@@ -1138,6 +1139,7 @@ fn variant_ui(
                     });
                 table.under(ui, config);
                 if let Some(h) = c.in_game {
+                    h.meshes_summary(ui, c.i18n, Some(&vname));
                     h.meshes_only_in_game(ui, c.i18n, Some(&vname));
                 }
             });

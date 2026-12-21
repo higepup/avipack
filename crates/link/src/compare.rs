@@ -5,10 +5,13 @@
 //! chosen variant's package would contain, the world's side the picked avatar as read ([`LiveAvatar`]). Each
 //! module looks at both and gives rows; modules never call each other and each owns its own fields.
 
-use avipack_core::resonite::expected::{Key, KeyedTree, Ty, Typed, Val};
+use avipack_core::resonite::expected::{Key, KeyedSlot, KeyedTree, Ty, Typed, Val};
 
 use crate::live::LiveAvatar;
 use crate::write::{IdAlloc, Pick, Plan};
+
+mod matching;
+pub use matching::{Aligned, GUESS_THRESHOLD, How, Link, Matching, Score, align};
 
 /// What a row says about one thing a module compares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -132,6 +135,8 @@ pub struct Row {
     pub note: Option<&'static str>,
     /// What else the row says (a collider the world lacks, a rest pose that differs, what a sync would do).
     pub notes: Vec<Note>,
+    /// How well the world's thing matched the project's (task 135); `None` for a row of one side only.
+    pub score: Option<Score>,
 }
 
 impl Row {
@@ -144,6 +149,7 @@ impl Row {
             driven: Vec::new(),
             note: None,
             notes: Vec::new(),
+            score: None,
         }
     }
 }
@@ -197,8 +203,21 @@ impl Counts {
 pub struct Context<'a> {
     /// The project's side for the chosen variant (`resonite::expected::expected`).
     pub project: &'a KeyedTree,
-    /// The picked avatar as read (one read shared by every module).
+    /// The picked avatar as read (one read shared by every module), its slots re-keyed into the project's paths
+    /// where they matched ([`align`]).
     pub world: &'a LiveAvatar,
+    /// How the world's slots matched the project's (task 135): the scores rows carry.
+    pub matching: &'a Matching,
+}
+
+impl<'a> Context<'a> {
+    pub fn of(project: &'a KeyedTree, aligned: &'a Aligned) -> Self {
+        Context {
+            project,
+            world: &aligned.world,
+            matching: &aligned.matching,
+        }
+    }
 }
 
 /// One area of the comparison (and, from task 126 on, of the sync). Modules never call each other; each owns its
@@ -225,6 +244,24 @@ pub trait Module: Sync {
     fn plan(&self, _cx: &Context<'_>, _pick: &Pick, _ids: &mut IdAlloc) -> Plan {
         Plan::default()
     }
+
+    /// What the module knows about a slot that survives a rename, for the matcher ([`align`]): names of things
+    /// the slot holds (a chain's bones, a mesh's materials). Compared between both sides as a set.
+    fn evidence(&self, _slot: &KeyedSlot, _tree: &KeyedTree) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The slots a manual link of a project row with a world row pins (project path, path in the aligned read):
+    /// by default the rows' slots. `rows` are this module's rows for `cx`.
+    fn pins(
+        &self,
+        _cx: &Context<'_>,
+        rows: &[Row],
+        project_row: usize,
+        world_row: usize,
+    ) -> Vec<(String, String)> {
+        vec![(rows[project_row].slot.clone(), rows[world_row].slot.clone())]
+    }
 }
 
 /// Every module, in the order the page shows them.
@@ -246,6 +283,22 @@ pub struct ModuleResult {
     pub id: &'static str,
     pub rows: Vec<Row>,
     pub counts: Counts,
+    /// How well the module's things matched, in percent ([`module_score`]).
+    pub score: Option<u8>,
+}
+
+/// How well a module's things matched (task 135): the mean of the matched rows' scores, where the things that
+/// could have been one pair but were not (the fewer of "only in the project" and "only in the game") count 0.
+/// `None` when there was nothing to match.
+pub fn module_score(rows: &[Row]) -> Option<u8> {
+    let matched: Vec<u32> = rows
+        .iter()
+        .filter_map(|r| r.score.map(|s| u32::from(s.percent)))
+        .collect();
+    let c = Counts::of(rows);
+    let unmatched = c.only_in_project.min(c.only_in_world) as u32;
+    let n = matched.len() as u32 + unmatched;
+    (n > 0).then(|| (matched.iter().sum::<u32>() as f64 / n as f64).round() as u8)
 }
 
 /// The whole comparison: each module's rows, in the order given.
@@ -257,15 +310,55 @@ pub fn compare(cx: &Context<'_>, modules: &[&dyn Module]) -> Vec<ModuleResult> {
             ModuleResult {
                 id: m.id(),
                 counts: Counts::of(&rows),
+                score: module_score(&rows),
                 rows,
             }
         })
         .collect()
 }
 
-/// [`compare`] with every module.
+/// [`compare`] with every module, after matching the read to the project ([`align`]) without manual links.
 pub fn compare_all(project: &KeyedTree, world: &LiveAvatar) -> Vec<ModuleResult> {
-    compare(&Context { project, world }, &modules())
+    let aligned = align(project, world, &[], &modules());
+    compare(&Context::of(project, &aligned), &modules())
+}
+
+/// The links a manual match of `project_row` with `world_row` of `module` makes (task 135): the slots the module
+/// pins, the world's by their path as read.
+pub fn links_for(
+    module: &dyn Module,
+    cx: &Context<'_>,
+    project_row: usize,
+    world_row: usize,
+) -> Vec<Link> {
+    let rows = module.compare(cx);
+    if project_row >= rows.len() || world_row >= rows.len() {
+        return Vec::new();
+    }
+    module
+        .pins(cx, &rows, project_row, world_row)
+        .into_iter()
+        .map(|(project, w)| Link {
+            project,
+            world: cx.matching.read_path(&w),
+        })
+        .collect()
+}
+
+/// The world's things a project row could be matched with by hand (task 135): every row of the module with a
+/// world side (the row itself when it is matched), with how well each would match, best first.
+pub fn candidates(rows: &[Row], cx: &Context<'_>, project_row: usize) -> Vec<(usize, u8)> {
+    let Some(p) = rows.get(project_row) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(usize, u8)> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.kind != RowKind::OnlyInProject)
+        .map(|(i, r)| (i, cx.matching.candidate(&p.slot, &r.slot)))
+        .collect();
+    out.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    out
 }
 
 /// Float tolerance (relative above 1): Resonite sends floats as JSON numbers (f32 printed), the project has them

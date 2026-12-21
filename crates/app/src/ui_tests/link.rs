@@ -430,7 +430,10 @@ fn the_picked_avatar_is_compared_with_the_project() {
     h.run_steps(2);
     snapshot(&mut h, "link-compare");
     // one line per module with a link to its page; the rows show there (task 132)
-    assert!(h.query_by_label("Meshes and materials: 3 same").is_some());
+    assert!(
+        h.query_by_label("Meshes and materials: 3 same · 100 % matched")
+            .is_some()
+    );
     assert!(h.query_by_label("→ Meshes").is_some());
     assert!(h.query_by_label("→ Bones").is_some());
     assert!(h.query_by_label("Same").is_none());
@@ -472,7 +475,7 @@ fn the_picked_avatar_is_compared_with_the_project() {
     });
     h.run_steps(2);
     assert!(
-        h.query_by_label("Meshes and materials: 2 same · 1 only in the project")
+        h.query_by_label("Meshes and materials: 2 same · 1 only in the project · 100 % matched")
             .is_some()
     );
     snapshot(&mut h, "link-compare-changed");
@@ -480,7 +483,9 @@ fn the_picked_avatar_is_compared_with_the_project() {
     // the variant without the hat: all same again
     pick(&mut h, "Base avatar", "No hat");
     wait_until(&mut h, "the variant's comparison", |h| {
-        compared(h) && h.query_by_label("Meshes and materials: 2 same").is_some()
+        compared(h)
+            && h.query_by_label("Meshes and materials: 2 same · 100 % matched")
+                .is_some()
     });
     assert!(h.query_by_label_contains("only in the project").is_none());
 }
@@ -576,7 +581,7 @@ fn dynamic_bones_are_synced_onto_the_avatar() {
     h.set_size(egui::vec2(1100.0, 1400.0));
     h.run_steps(2);
     assert!(
-        h.query_by_label("Dynamic bones: 1 differ · 1 only in the project")
+        h.query_by_label("Dynamic bones: 1 differ · 1 only in the project · 100 % matched")
             .is_some()
     );
     // no Sync on the In-world avatar page any more: Send on the Bones page
@@ -640,7 +645,8 @@ fn dynamic_bones_are_synced_onto_the_avatar() {
     assert_eq!(batches, 1);
     // read again and compared: all same
     wait_until(&mut h, "the comparison after", |h| {
-        h.query_by_label("In the game: 2 same").is_some()
+        h.query_by_label("In the game: 2 same · 100 % matched")
+            .is_some()
     });
     click(&mut h, "Close");
     assert!(
@@ -785,8 +791,10 @@ fn in_game_values_are_taken_and_sent_on_the_bones_page() {
     h.run_steps(2);
     // the In-world avatar page: only the count lines
     assert!(
-        h.query_by_label("Dynamic bones: 1 differ · 1 only in the project · 2 only in the game")
-            .is_some()
+        h.query_by_label(
+            "Dynamic bones: 1 differ · 1 only in the project · 2 only in the game · 50 % matched"
+        )
+        .is_some()
     );
     assert!(h.query_by_label("Sync").is_none());
     let tail_elasticity = |h: &Harness<'_, AvipackApp>| {
@@ -846,8 +854,10 @@ fn in_game_values_are_taken_and_sent_on_the_bones_page() {
     });
     wait_until(&mut h, "the values after", |h| {
         h.query_by_label(&blue).is_none()
-            && h.query_by_label("In the game: 1 same · 1 only in the project · 2 only in the game")
-                .is_some()
+            && h.query_by_label(
+                "In the game: 1 same · 1 only in the project · 2 only in the game · 50 % matched",
+            )
+            .is_some()
     });
     click(&mut h, "Close");
 
@@ -921,4 +931,251 @@ fn in_game_values_are_taken_and_sent_on_the_bones_page() {
     h.run_steps(2);
     assert!(h.query_by_label("In the game: off").is_some());
     snapshot(&mut h, "link-meshes-in-game");
+}
+
+/// Task 135: the world's content root renamed. Every chain and mesh is still found, the pages show how well each
+/// module matched and a guess's score; a chain matched by hand to the wrong chain leaves the tail only in the game,
+/// whose Take goes into the project's tail (no second chain) and links the two, so it shows matched at once; picking
+/// the avatar again forgets the links.
+#[test]
+fn renamed_paths_still_match_with_a_score_and_take_links_instead_of_adding() {
+    use avipack_core::config::{DynamicBoneSettings, PhysBoneChain};
+    use avipack_core::resonite::{Sources, expected, glb};
+    use avipack_core::textures::repack::Repack;
+    use avipack_link::fake::{avatar_slot, world_with};
+
+    let chain = |root: &str| PhysBoneChain {
+        root_bone: root.into(),
+        ignored_bones: vec![],
+        kind: Default::default(),
+        origin: Default::default(),
+        settings: Default::default(),
+        colliders: vec![],
+        resonite_per_child: false,
+        dynamic_bone: None,
+        dynamic_bone_off: false,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let glb_path = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../core/tests/fixtures/resonite/avatar/humanoid.glb"
+    ));
+    let config = |h: &Harness<'_, AvipackApp>| {
+        h.state()
+            .state
+            .project
+            .as_ref()
+            .unwrap()
+            .config
+            .clone()
+            .unwrap()
+    };
+    let mut before = config(&h);
+    before.physbones.chains = vec![chain("Tail"), chain("Hand.L")];
+    let tree = {
+        let open = h.state().state.project.as_ref().unwrap();
+        let repack = Repack::default();
+        expected::expected(
+            &glb::Model::read(&glb_path).unwrap(),
+            &before,
+            None,
+            Sources {
+                derived: open.derived.as_ref().unwrap(),
+                repack: &repack,
+            },
+        )
+        .unwrap()
+    };
+    let mut slot = avatar_slot(&tree);
+    slot["components"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "id": "Fake_Rig", "isReferenceOnly": false,
+            "componentType": "[FrooxEngine]FrooxEngine.BipedRig", "members": {},
+        }));
+    // the world: the package as it was, its "Model" slot renamed
+    slot["children"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|c| c["name"]["value"] == "Model")
+        .unwrap()["name"]["value"] = "ContentRoot".into();
+    {
+        let open = h.state_mut().state.project.as_mut().unwrap();
+        let c = open.config.as_mut().unwrap();
+        let mut tail = chain("Tail");
+        tail.dynamic_bone = Some(DynamicBoneSettings {
+            elasticity: 150.0,
+            ..DynamicBoneSettings::default()
+        });
+        c.physbones.chains = vec![tail, chain("Hand.L")];
+    }
+    let fake = FakeResonite::new(41234, session("0.13.1.0"));
+    fake.set_world(world_with(slot));
+    h.state_mut().views.link.link.compare.use_glb(&glb_path);
+    connect(&mut h, &fake);
+    click_nth(&mut h, Role::Button, "Pick", 0);
+    let idle = |h: &Harness<'_, AvipackApp>| {
+        let l = &h.state().views.link.link;
+        !l.world.busy() && l.world.live.is_some() && !l.compare.building()
+    };
+    wait_until(&mut h, "the read", idle);
+    click(&mut h, "Compare");
+    wait_until(&mut h, "the comparison", |h| {
+        idle(h) && h.state().views.link.link.compare.result.is_some()
+    });
+    h.set_size(egui::vec2(1300.0, 1600.0));
+    h.run_steps(2);
+    let score = |h: &Harness<'_, AvipackApp>, id: &str| {
+        let r = h.state().views.link.link.compare.result.as_ref().unwrap();
+        r.modules
+            .iter()
+            .find(|m| m.id == id)
+            .unwrap()
+            .score
+            .unwrap()
+    };
+    // every chain and mesh found, at a high score; the count lines say so
+    let (db, meshes) = (score(&h, "dynamic_bones"), score(&h, "meshes"));
+    assert!((95..100).contains(&db) && meshes >= 95, "{db} {meshes}");
+    let line = format!("Dynamic bones: 1 same · 1 differ · {db} % matched");
+    let line2 = format!("Dynamic bones: 1 differ · 1 same · {db} % matched");
+    assert!(
+        h.query_by_label(&line).is_some() || h.query_by_label(&line2).is_some(),
+        "{line}"
+    );
+    let meshes_line = |h: &Harness<'_, AvipackApp>, start: &str| {
+        h.query_all(by().label_contains(&format!("{meshes} % matched")))
+            .any(|n| format!("{:?}", n.accesskit_node()).contains(start))
+    };
+    assert!(meshes_line(&h, "Meshes and materials: "));
+
+    // the Bones page: the module's score in the top line, the tail's guess after its state
+    click(&mut h, "→ Bones");
+    assert!(
+        h.query_by_label_contains(&format!("· {db} % matched"))
+            .is_some()
+    );
+    assert!(h.query_by_label("Differs in the game").is_some());
+    assert!(h.query_by_label("99 % match").is_some());
+
+    // matched by hand with the left hand's chain: the tail is "linked by hand", the world's tail only in the game
+    let r = h.state().views.link.link.compare.result.as_ref().unwrap();
+    let tail_row = r.chains.iter().find(|c| c.root == "Tail").unwrap().row;
+    let hand = h
+        .state()
+        .views
+        .link
+        .link
+        .compare
+        .candidates("dynamic_bones", tail_row)
+        .into_iter()
+        .find(|(_, n, _)| n == "Hand.L")
+        .unwrap();
+    pick(&mut h, "Match with…", &format!("Hand.L · {} %", hand.2));
+    wait_until(&mut h, "the comparison with the link", |h| {
+        h.query_by_label("linked by hand").is_some()
+    });
+    assert_eq!(
+        h.state().views.link.link.compare.links[0].project,
+        "Model/Armature/Hips/Tail"
+    );
+    assert!(h.query_by_label("Only in the game").is_some());
+    // the model has the tail's bones (the made-up sample does not)
+    {
+        let open = h.state_mut().state.project.as_mut().unwrap();
+        let arm = open
+            .derived
+            .as_mut()
+            .unwrap()
+            .model
+            .as_mut()
+            .unwrap()
+            .armature
+            .as_mut()
+            .unwrap();
+        for (name, parent) in [
+            ("Tail", "Hips"),
+            ("Tail.001", "Tail"),
+            ("Tail.002", "Tail.001"),
+        ] {
+            if !arm.bones.iter().any(|b| b.name == name) {
+                arm.bones.push(avipack_core::derived::Bone {
+                    name: name.into(),
+                    parent: Some(parent.into()),
+                    head: [0.0; 3],
+                    axes: None,
+                });
+            }
+        }
+    }
+    h.run_steps(2);
+    let chains_before = config(&h).physbones.chains.len();
+    // Take on the tail only in the game (its row in the list comes before the chain's own Take)
+    let takes = h.query_all(by().label("Take").role(Role::Button)).count();
+    let only = h
+        .state()
+        .views
+        .link
+        .link
+        .compare
+        .result
+        .as_ref()
+        .unwrap()
+        .chains
+        .iter()
+        .filter(|c| c.kind == avipack_link::compare::RowKind::OnlyInWorld)
+        .position(|c| c.root == "Tail")
+        .unwrap();
+    assert!(only < takes - 1);
+    click_nth(&mut h, Role::Button, "Take", only);
+    let after = config(&h).physbones.chains;
+    assert_eq!(after.len(), chains_before, "no second chain");
+    assert_eq!(after.iter().filter(|c| c.root_bone == "Tail").count(), 1);
+    assert_ne!(
+        after[0].dynamic_bone.as_ref().unwrap().elasticity,
+        150.0,
+        "taken into the tail"
+    );
+    // linked with the tail it was taken from: matched (by hand), no longer only in the game
+    wait_until(&mut h, "the tail matched", |h| {
+        let l = &h.state().views.link.link;
+        l.compare.current(&l.world).is_some_and(|r| {
+            r.chains.iter().filter(|c| c.root == "Tail").count() == 1
+                && r.chains.iter().any(|c| {
+                    c.root == "Tail"
+                        && c.kind != avipack_link::compare::RowKind::OnlyInWorld
+                        && c.score
+                            .is_some_and(|s| s.how == avipack_link::compare::How::ByHand)
+                })
+        }) && h.query_by_label("linked by hand").is_some()
+    });
+    assert!(h.query_by_label("Only in the game").is_none());
+    let links = &h.state().views.link.link.compare.links;
+    assert!(
+        links.iter().any(|l| l.project == "Model/Armature/Hips/Tail"
+            && l.world == "ContentRoot/Armature/Hips/Tail"),
+        "{links:?}"
+    );
+
+    // the Meshes page: the module's score under the table
+    h.state_mut().state.setup_tab = SetupTab::Variants;
+    h.run_steps(2);
+    assert!(meshes_line(&h, "In the game: "));
+
+    // connecting again (and picking the avatar again) forgets the links
+    setup(&mut h, "In-world avatar");
+    click(&mut h, "Disconnect");
+    click(&mut h, "Connect");
+    wait_until(&mut h, "the avatar list again", |h| {
+        !h.state().views.link.link.world.busy() && h.state().views.link.link.world.list.is_some()
+    });
+    if h.query_by_label("Pick").is_some() {
+        click_nth(&mut h, Role::Button, "Pick", 0);
+    }
+    h.run_steps(2);
+    assert!(h.state().views.link.link.compare.links.is_empty());
 }
