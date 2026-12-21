@@ -27,6 +27,8 @@ menu. Rules: config.md (variants).
 ## physbones -> resonite dynamic bones
 One VRChat PhysBone (one chain root) becomes one `DynamicBoneChain` on the same root bone (or one per child, below), with `Bones` filled in chain order (ignored bones left out). Resonite scales differ from PhysBone's 0-1 values; defaults are shown so the formulas land near them for mid values.
 
+The same chains can be synced onto an avatar already in the world through the live link (task 126; doc/resonite_link.md, built (task 126)): values written, chains added, replaced or removed, without a new import.
+
 | PhysBone (Simplified integration) | DynamicBoneChain field (Resonite default) | Formula / note |
 | --- | --- | --- |
 | Pull (0-1) | Elasticity (100) | `Elasticity = Pull * 200` |

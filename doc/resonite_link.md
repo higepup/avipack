@@ -24,7 +24,8 @@ holds: permissions, protocol, risks).
   toggles (shape key values skips driven weights), a material's texture slots belong to textures and its other
   values to materials. The owner of each kind of field is listed in the module table below
 - **read only until a sync module says otherwise.** Tasks 121-124 never write to the world: no probes, no temporary
-  slots, no ids written onto the avatar
+  slots, no ids written onto the avatar. From task 126 a module writes only its own fields, only after the user
+  confirms the listed changes, in one batch per sync (built (task 126), below)
 - **no avatar id.** The app does not mark avatars. The user picks the avatar from the avatars in the world every
   session; the app keeps the picked slot's ResoniteLink id for that session only. Refresh reads the same id again; if
   it is gone (respawned, removed, new session), the app says so and shows the picker
@@ -54,7 +55,8 @@ holds: permissions, protocol, risks).
 | `drives` | which members drive what they point at, from Resonite's definitions, cached per connection |
 | `live` | the read avatar in core's keyed form (`avipack_core::resonite::expected`): slots, components, members, the outside assets it references, the driven keys; refresh |
 | `compare` | the comparison: rows per module (same, differs, only in the project, only in the world, not comparable) |
-| `modules::<area>` | one per area: compare now, sync later |
+| `write` | the write path every sync uses (task 126): plan, guard, one batch, read again and check, the report |
+| `modules::<area>` | one per area: its own compare and (dynamic bones on) its own sync |
 | `fake` | an in-memory Resonite for tests (answers the protocol from a slot tree) |
 
 Decided in task 121 (2026-12-20): the link's code is written new for avipack, under the repo's MIT license. The
@@ -216,6 +218,69 @@ a time); no code is copied from it.
   same; another variant only builds the tree again. Behind `ProjectSource` (`BlenderSource`; tests read the GLB
   as it is). Compare starts it; after that every new read (Refresh) checks the fingerprint and compares again
 
+### built (task 126): dynamic bones, the first sync, and the write path
+The write path (`write`), shared by every later sync module; a module adds only its `plan` on the `Module` trait
+(`syncs()` true):
+1. **plan** (`Module::plan(cx, pick, ids)`): from the same comparison the rows show, every operation of the sync
+   (`write::Op`: `addComponent` with an id the app chose, `updateComponent`, `removeComponent`, `updateSlot`),
+   grouped into `Change`s (what the confirm lists: add, remove, replace, set with each value world → project, rest
+   pose), the `Expect`s the check after it looks at, and the rows left out with the reason (`Skipped`). `Pick::All`
+   is "Sync all", `Pick::Rows` the rows the user picked. Batch order: removes, slot updates, updates of what is
+   there, adds, updates of what was just added
+2. **guard** (`write::guard::check`): every id an operation names (its target, every reference target, every list
+   element id) is in the read of the picked avatar (`LiveAvatar::ids`, outside assets not counted) or added earlier
+   in the same batch; an add's own id starts `avipack-` (never `Reso_`) and is new; nothing names what an earlier
+   operation removed; no driven value is written and no reference points at one (a second drive), unless a
+   component removed earlier in the batch drove it. One violation and nothing is sent
+3. **one batch** (`write::batch`, `Request::DataModelOperationBatch`): operation `i` goes out as `<messageId>-<i>`;
+   the `batchResponse`'s `responses` are read per operation (`Done`, `Failed` with Resonite's words, `Unknown`), by
+   `sourceMessageId` and else by position; an add whose `entityId` is not the id sent counts as failed
+4. **read again and check** (`write::check`): the avatar is read again (the same read as Refresh) and every expected
+   value compared (as the comparison does; references by the id the read gives their target; a driven value is
+   not compared); then the comparison runs again on that read
+5. **report** (`write::report`): per change Written (every operation done and read back as planned), Failed
+   (Resonite's words, values that read back otherwise), Unknown (no answer, nothing read back) or NotSent (refused)
+
+Ids the app makes are `avipack-<run>-<n>` (run: the app's start time in hex); Resonite remembers them for the
+ResoniteLink session only, which is all a sync needs.
+
+`modules::dynamic_bones`:
+- **owns** every `DynamicBoneChain` (all its members) and the `Position` / `Rotation` of every bone a chain lists;
+  not the collider components (the colliders module)
+- **compare**: a chain is matched by its host slot and its first bone. Values compared: core's
+  `DynamicBoneSettings` by Resonite member name (`VALUES`, 26 members; the writer's fixed members such as
+  `UseLocalUserSpace`, `GrabPriority`, the spaces and the vibration enums are written on add, never compared). Per
+  bone, when the bone list is the same: `RadiusModifier`, `Collide`, and whether the entry's `_posDrive` /
+  `_rotDrive` point at the bone's own `Position` / `Rotation`; a different bone list is one field (the bones) and
+  a note that a sync replaces the chain. The collider list as a set (an empty entry names none), against the
+  project's colliders the world has; a collider the world lacks is a note. A rest pose (`OrigPosition` /
+  `OrigRotation`) that differs is a note only (import only). A driven value is listed as driven
+- **sync**, the user's decisions (2026-12-21): a value the world drives is left alone; a chain whose bone list
+  changed is replaced (removed and added in the same batch); Sync all writes every row that differs and adds every
+  chain only in the project, never removes a chain only in the world, except one the project's added chains take
+  over (they share bones and one's root is in the other: the old root chain after switching to one chain per
+  child, and back), which it replaces and the confirm lists; a world-only chain is otherwise removed only when its
+  row is synced; a chain is added with every value the package writes, its enum values (`HandCollisionVibration`,
+  `GrabVibration`, `GravitySpace.Default`, `SimulationSpace.Default`, with the enum type as the read names it) in
+  an update of the new chain right after the add, so a refused enum type leaves the chain in; a bone a removed
+  chain let go that no chain moves after the sync goes back to its rest pose from the project's model
+  (`updateSlot`); a chain is not added on bones another chain that stays moves (the row is left out: "Sync all
+  replaces it, or remove that chain first"), nor on bones something else drives
+- an added chain's bones keep the world's rest pose: the replaced chain's entry, else the bone as it stands when
+  nothing drives it, else the project's
+- an update writes only the values that differ; a bone change writes every `Bones` entry by its id with
+  `BoneSlot`, `RadiusModifier`, `Collide` (and the drives where they don't move the bone); a collider list is
+  written over the world's list in place (writing lists, below)
+- **writing lists** (seen in the owner's avideck, to check live): an element sent with an id takes that element's
+  place and the elements not sent between go (an id behind the place is refused); one without an id sets the
+  element at the place or is added past the end; elements after the last one sent stay; a list can't be emptied
+  (one empty entry stays). The fake does the same
+- the fake (`fake/batch.rs`) applies a batch to its world in order (an operation that fails changes nothing, the
+  later ones still run), answers `newEntityId` / `response` per operation, gives what it adds ids of its own, and
+  can refuse operations whose JSON contains a text (`refuse_operations_with`)
+- not checked live yet: the batch's answer shape, whether later operations run after a failed one, adds with
+  client ids and filled `Bones` (doc/testing/resonite.md, the dynamic bones sync)
+
 ### removing the link
 `avipack-core` does not depend on `avipack-link` (only the app does). The link is the crate `crates/link`, the view
 folder `crates/app/src/views/link/`, `locales/en/link.ftl`, `crates/app/src/ui_tests/link.rs` (and the project
@@ -276,7 +341,7 @@ variant is not built for it). `resonite::expected::expected(...)` turns that tre
 | Module | Compares (and owns) | Sync (later) |
 | --- | --- | --- |
 | meshes and materials (task 124) | meshes present, active, material slots and shaders | - |
-| dynamic bones (task 126, the first sync) | chains: values, bones, radius modifiers, their collider lists, drives | write values, add chains, remove a picked one |
+| dynamic bones (task 126, the first sync) | chains: values, bones, radius modifiers, their collider lists, drives; the bones' transforms | write values, add chains, replace one whose bones changed, remove a picked one (built) |
 | toggles and menu | `Avatar/<name>` variables, drivers, context menu tree | add / change / remove |
 | shape key values | default weights, only those no toggle, slider or cycler drives | write weights |
 | sliders, cyclers | float / int variables and their drivers | add / change / remove |
