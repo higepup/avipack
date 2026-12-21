@@ -158,7 +158,7 @@ Choices made where the docs left things open (change freely, the schema follows 
   - task 094 (resonite_avatar.md, the standard page: proposals set up): the context `proposals` (on by default);
     `slots` (`Booper` / `MenuToggles` -> a `SlotTarget`, tagged by `type`: `slot` (`slot`: a `SlotRef`) or `newSlot`
     (`name`, empty: the variable's; `parent` a `SlotRef`; `position` metres; `rotation` Euler degrees, as a custom
-    space's new slot)) and `colors` (`Color.Primary` / `.Secondary` / `.Tertiary` -> `#rrggbb`). Unset (not in the
+    space's new slot; since task 127 a slot picker's `slot`, `suffix`, `color`, below)) and `colors` (`Color.Primary` / `.Secondary` / `.Tertiary` -> `#rrggbb`). Unset (not in the
     map, or an empty colour) is not written; both are left out of the JSON while empty
 - Resonite custom spaces (task 089, resonite_avatar.md, custom spaces): `resonite.customSpaces`, a list of
   `CustomSpace` (`name`, `variables`, and since task 109 `placement`: a `Placement` as the standard's, left out
@@ -168,6 +168,19 @@ Choices made where the docs left things open (change freely, the schema follows 
   `renderer` (`mesh`), `material` (`material`). `SlotRef` is tagged by `type`: `root`, `systems`, `menu`, `proxy`
   (`node`, a `BodyNode` name), `mesh` (`mesh`), `bone` (`bone`). Names are kept as typed and cleaned by the
   standard's rule when written
+- the slot picker (task 127, ui.md; resonite_avatar.md, where the variables go): `SlotPick` (`slot`: a `SlotRef`,
+  the root when left out; `suffix`: the path below it, `/` between levels, left out while empty; `color`:
+  `#rrggbb`, left out while none) in every place that picks a new slot or a target:
+  - `Placement` (a standard box's or custom space's): `{"type":"own"}`, `{"type":"slot", …SlotPick}` (a target: the
+    suffix may be empty) or `{"type":"newSlot", …SlotPick}` (a new slot: the suffix is required, its last part the
+    new slot's name). Default `Placement::default_new_slot()`: root + `Variables`
+  - `SlotTarget::NewSlot` and `CustomValue::NewSlot`: `slot`, `suffix`, `color` beside `position` / `rotation`
+  - older files read unchanged: `{"type":"slot","slot":…}` is that slot with no path, `{"type":"newSlot","name":
+    N}` the root + `N` (`name` is read as `suffix`), a slot variable's `parent` / `name` and a custom new slot's
+    `parent` are read as `slot` / `suffix`; a new slot read with no path gets the variable's name (what an empty
+    name, or a custom new slot, meant before), also when a newer file holds an empty path
+  - helpers: `config::suffix_parts` (the path's names, trimmed, empty parts dropped), `colored_name` (the
+    `<color=#rrggbb>` tag), `plain_name` (a name without its tags, how a path finds a slot that is there)
 - **additional models** (task 043, generation.md): `derived.json` keeps the merged model in `model` (what every
   part of the app reads), the main model alone in `mainModel` and per file `additionalModels` (path, mode, bone, the
   bone it was attached to, the scene read, what Blender read with the file's names, its warnings and the name mapping

@@ -190,9 +190,13 @@ impl Context {
         s.placement
             .get(self.id())
             .cloned()
-            .unwrap_or_else(|| Placement::NewSlot {
-                name: crate::config::DEFAULT_PLACEMENT_SLOT.to_owned(),
-            })
+            .unwrap_or_else(Placement::default_new_slot)
+    }
+
+    /// Whether its variables go on a new slot without a name (an empty path in its picker, task 127): they are
+    /// not written.
+    fn unnamed_slot(self, s: &AvatarStandard) -> bool {
+        matches!(self.placement(s), Placement::NewSlot(p) if crate::config::suffix_parts(&p.suffix).is_empty())
     }
 
     /// Whether its variables point at the avatar setup's parts (none without it).
@@ -377,6 +381,8 @@ pub enum Reason {
     SlotMissing,
     /// The colour is not `#rrggbb` (task 094).
     BadColor,
+    /// It goes on a new slot without a name: the slot picker's path is empty (task 127).
+    NoSlotName,
     /// `IsBooped` needs the booper's button, a component the app doesn't make.
     NoBoopButton,
     /// Fonts are assets the app doesn't ingest.
@@ -978,13 +984,19 @@ pub fn entries(s: &AvatarStandard, found: &Found) -> Vec<Entry> {
     for (key, name) in [(Key::Booper, "Booper"), (Key::MenuToggles, "MenuToggles")] {
         let target = s.slots.get(name);
         let missing = target.is_some_and(|t| !super::custom::has_target(found, t));
+        let unnamed = matches!(target, Some(crate::config::SlotTarget::NewSlot { suffix, .. })
+            if crate::config::suffix_parts(suffix).is_empty());
         rows.push(value(
             C::Proposals,
             key,
             K::Slot,
             name.into(),
             target.is_some(),
-            missing.then_some(Reason::SlotMissing),
+            if unnamed {
+                Some(Reason::NoSlotName)
+            } else {
+                missing.then_some(Reason::SlotMissing)
+            },
         ));
     }
     for c in COLORS {
@@ -1028,6 +1040,7 @@ pub fn entries(s: &AvatarStandard, found: &Found) -> Vec<Entry> {
                 _ if r.problem.is_some() => Status::NotWritten(r.problem.unwrap()),
                 Switch::On | Switch::Value if !context_on || s.off.contains(&id) => Status::Off,
                 Switch::Off if !context_on || !s.on.contains(&id) => Status::Off,
+                _ if r.context.unnamed_slot(s) => Status::NotWritten(Reason::NoSlotName),
                 _ => Status::Written,
             };
             Entry {
@@ -1129,7 +1142,7 @@ pub fn add(
     let mut proposal_slots: BTreeMap<String, SlotId> = BTreeMap::new();
     for e in &list {
         if let (Key::Booper | Key::MenuToggles, Some(t)) = (&e.key, s.slots.get(&e.id))
-            && let Some(id) = super::custom::target_slot(built, t, &e.name)
+            && let Some(id) = super::custom::target_slot(built, t)
         {
             proposal_slots.insert(e.id.clone(), id);
         }
@@ -1713,14 +1726,23 @@ mod tests {
         s.slots.insert(
             "Booper".into(),
             SlotTarget::NewSlot {
-                name: String::new(),
-                parent: SlotRef::Bone {
+                slot: SlotRef::Bone {
                     bone: "Hips".into(),
                 },
+                suffix: String::new(),
+                color: None,
                 position: [0.0, 0.1, 0.0],
                 rotation: [0.0; 3],
             },
         );
+        // a new slot needs a name (task 127): an empty path is reported, nothing written
+        assert_eq!(
+            get(&entries(&s, &found()), "Booper"),
+            Status::NotWritten(Reason::NoSlotName)
+        );
+        if let Some(SlotTarget::NewSlot { suffix, .. }) = s.slots.get_mut("Booper") {
+            *suffix = "Booper".into();
+        }
         s.slots.insert(
             "MenuToggles".into(),
             SlotTarget::Slot {

@@ -26,7 +26,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 use super::Ctx;
 use super::material_preview::{surface, whole_bounds};
 use crate::views::wire_view::{self, BaseColors, Layer, Look, Overlay, Scene, WireView};
-use crate::widgets::{self, Dropdown, SegItem, Slider};
+use crate::widgets::{self, SegItem, Slider};
 
 /// The arrows' length and the rings' radius, in pixels.
 const ARROW: f32 = 70.0;
@@ -45,12 +45,24 @@ pub enum Target {
     Custom { space: usize, variable: usize },
 }
 
-/// What the window edits: the new slot's name (shown), parent, position and rotation.
+/// What the window edits: the new slot's name (shown), where it goes (the slot picker's slot, path and colour, task
+/// 127; `label` names the picker), its position and rotation.
 pub struct Edit<'a> {
     pub name: String,
-    pub parent: &'a mut SlotRef,
+    pub label: String,
+    pub slot: &'a mut SlotRef,
+    pub suffix: &'a mut String,
+    pub color: &'a mut Option<String>,
     pub position: &'a mut [f32; 3],
     pub rotation: &'a mut [f32; 3],
+}
+
+/// Where the new slot goes, edited under the view.
+struct Where<'a> {
+    label: &'a str,
+    slot: &'a mut SlotRef,
+    suffix: &'a mut String,
+    color: &'a mut Option<String>,
 }
 
 /// Whether the handles move or turn the slot.
@@ -115,10 +127,19 @@ impl Placing {
     fn body(&mut self, ui: &mut egui::Ui, c: &Ctx, edit: Edit<'_>, found: &Found) -> bool {
         let Edit {
             name,
-            parent,
+            label: picker,
+            slot,
+            suffix,
+            color,
             position,
             rotation,
         } = edit;
+        let place = Where {
+            label: &picker,
+            slot,
+            suffix,
+            color,
+        };
         let (p, m) = (&c.palette, &c.metrics);
         ui.horizontal(|ui| {
             let modes = [
@@ -129,7 +150,8 @@ impl Placing {
             wire_view::look_switch(ui, c.i18n, &mut self.look);
             widgets::tip(ui, c.tr("slot-place-hint"));
         });
-        let frame = parent_frame(parent, c, found);
+        // the picked slot's frame: the slots a path makes along the way sit at its origin, unturned
+        let frame = parent_frame(place.slot, c, found);
         let Some(model) = c.wireframe.as_deref() else {
             self.handles.clear();
             self.view.placeholder(
@@ -140,7 +162,7 @@ impl Placing {
                 &c.tr("config-preview-missing"),
                 Some(&mut |ui| super::material_preview::read_again(ui, c)),
             );
-            return numbers(ui, c, parent, position, rotation, found);
+            return numbers(ui, c, place, position, rotation, found);
         };
         // the model, and the slot kept in the frame
         let at = frame.local(*position);
@@ -233,28 +255,31 @@ impl Placing {
             |v| format!("{}; {nums}", wire_view::describe(|k, a| c.tr_args(k, a), v)),
             Some(&mut gizmo),
         );
-        numbers(ui, c, parent, position, rotation, found)
+        numbers(ui, c, place, position, rotation, found)
     }
 }
 
-/// The numbers under the view: the parent, the position in centimetres and the rotation in degrees, and Done.
-/// Returns whether Done was clicked.
+/// The numbers under the view: where the slot goes (the slot picker), the position in centimetres and the
+/// rotation in degrees, and Done. Returns whether Done was clicked.
 fn numbers(
     ui: &mut egui::Ui,
     c: &Ctx,
-    parent: &mut SlotRef,
+    place: Where<'_>,
     position: &mut [f32; 3],
     rotation: &mut [f32; 3],
     found: &Found,
 ) -> bool {
-    ui.horizontal(|ui| {
-        c.muted(ui, c.tr("custom-new-slot-under"));
-        let shown = super::custom_spaces::slot_text(c, parent);
-        Dropdown::new("place-parent", shown)
-            .width(220.0)
-            .search_hint(c.tr("config-search"))
-            .show(ui, parent, &super::custom_spaces::slot_entries(c, found));
-    });
+    super::custom_spaces::pick_slot(
+        ui,
+        c,
+        found,
+        "place-where",
+        widgets::SlotPickKind::NewSlot,
+        place.label,
+        place.slot,
+        place.suffix,
+        place.color,
+    );
     position_fields(ui, c, position, rotation);
     widgets::button(ui, c.tr("slot-place-done")).clicked()
 }

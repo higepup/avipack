@@ -7,9 +7,9 @@
 use std::collections::BTreeSet;
 
 use avipack_core::config::{
-    AvatarConfig, AvatarStandard, CustomValue, DEFAULT_PLACEMENT_SLOT, Eyelid, FirstPerson,
-    Placement, ResoniteConfig, ResoniteShader, ShapeKeyConfig, ShapeKeyPurpose, SlotRef,
-    SlotTarget, Viseme,
+    AvatarConfig, AvatarStandard, CustomValue, Eyelid, FirstPerson, Placement, ResoniteConfig,
+    ResoniteShader, ShapeKeyConfig, ShapeKeyPurpose, SlotPick, SlotRef, SlotTarget, Viseme,
+    suffix_parts,
 };
 use avipack_core::resonite::avatar::{self, Missing};
 use avipack_core::resonite::standard::{
@@ -21,7 +21,7 @@ use super::labels::{EYELIDS, SHADERS};
 use super::slot_preview::{self, Edit, Placing, Target};
 use super::{Ctx, colour, seg_choice, stale_list};
 use crate::state::ResonitePage as Page;
-use crate::widgets::{self, Dropdown, MenuEntry, Section};
+use crate::widgets::{self, Dropdown, MenuEntry, Section, SlotPickKind};
 
 /// The first person choices: `None` follows the rule.
 const FIRST_PERSON: [(Option<FirstPerson>, &str); 3] = [
@@ -177,6 +177,7 @@ fn reason_key(r: Reason) -> &'static str {
         Reason::MaterialMissing => "standard-reason-material-missing",
         Reason::SlotMissing => "standard-reason-slot-missing",
         Reason::BadColor => "standard-reason-bad-color",
+        Reason::NoSlotName => "standard-reason-no-slot-name",
         Reason::NoBoopButton => "standard-reason-no-boop-button",
         Reason::NoFonts => "standard-reason-no-fonts",
         Reason::NoUserExpansion => "standard-reason-no-user-expansion",
@@ -422,20 +423,26 @@ fn standards_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, state: &
 
 /// The new slot a placement window edits; none when it is gone (removed, or no longer a new slot).
 fn edit_of<'a>(config: &'a mut AvatarConfig, t: &Target) -> Option<Edit<'a>> {
+    // the window's title: the new slot's name, the last part of its path (else the variable's)
+    let title = |suffix: &str, fallback: &str| {
+        suffix_parts(suffix)
+            .last()
+            .map_or_else(|| fallback.to_owned(), |n| (*n).to_owned())
+    };
     match t {
         Target::Standard(id) => match config.resonite.standard.slots.get_mut(id)? {
             SlotTarget::NewSlot {
-                name,
-                parent,
+                slot,
+                suffix,
+                color,
                 position,
                 rotation,
             } => Some(Edit {
-                name: if name.trim().is_empty() {
-                    id.clone()
-                } else {
-                    name.clone()
-                },
-                parent,
+                name: title(suffix, id),
+                label: id.clone(),
+                slot,
+                suffix,
+                color,
                 position,
                 rotation,
             }),
@@ -448,15 +455,20 @@ fn edit_of<'a>(config: &'a mut AvatarConfig, t: &Target) -> Option<Edit<'a>> {
                 .get_mut(*space)?
                 .variables
                 .get_mut(*variable)?;
-            let name = v.name.clone();
+            let label = v.name.clone();
             match &mut v.value {
                 CustomValue::NewSlot {
-                    parent,
+                    slot,
+                    suffix,
+                    color,
                     position,
                     rotation,
                 } => Some(Edit {
-                    name,
-                    parent,
+                    name: title(suffix, &label),
+                    label,
+                    slot,
+                    suffix,
+                    color,
                     position,
                     rotation,
                 }),
@@ -466,14 +478,15 @@ fn edit_of<'a>(config: &'a mut AvatarConfig, t: &Target) -> Option<Edit<'a>> {
     }
 }
 
-/// The choice of where a context's variables are added (task 093).
-#[derive(Clone, PartialEq)]
+/// The choice of where a context's variables are added (task 093; picked with the slot picker since task 127).
+#[derive(Clone, Copy, PartialEq)]
 enum Place {
     /// Each on the part it points at.
     Own,
-    /// A new slot under the root, by name.
+    /// A new slot: a path below a slot of the avatar.
     New,
-    Slot(SlotRef),
+    /// A slot of the avatar, or a path below it.
+    Slot,
 }
 
 /// "Add to [ ... ]" of a standard context: [`add_to_picker`] on its entry in `placement`.
@@ -498,10 +511,11 @@ fn placement_picker(
     }
 }
 
-/// "Add to [ ... ]": where a box's or custom space's variables are added: a new slot under the root (with its
-/// name; the default), each on its part, or a slot of the avatar. `stored` is what the project file holds: `None`
-/// is the default, the new slot [`DEFAULT_PLACEMENT_SLOT`], and choosing it again leaves the file. `title` names
-/// the box for screen readers ("Add to: <title>"). Returns whether `stored` changed.
+/// "Add to [ ... ]": where a box's or custom space's variables are added: a new slot (the default, `Variables`
+/// under the root), each on its part, or a slot of the avatar; a new slot and a slot are picked with the slot picker
+/// (task 127: a new slot needs a path, a slot may have one). `stored` is what the project file holds: `None` is the
+/// default ([`Placement::default_new_slot`]), and coming back to it leaves the file. `title` names the box for
+/// screen readers ("Add to: <title>"). Returns whether `stored` changed.
 pub(super) fn add_to_picker(
     ui: &mut egui::Ui,
     c: &Ctx,
@@ -510,66 +524,62 @@ pub(super) fn add_to_picker(
     title: &str,
     found: &standard::Found,
 ) -> bool {
-    let placement = stored.clone().unwrap_or_else(|| Placement::NewSlot {
-        name: DEFAULT_PLACEMENT_SLOT.to_owned(),
-    });
+    let placement = stored.clone().unwrap_or_else(Placement::default_new_slot);
     let mut current = match &placement {
         Placement::Own => Place::Own,
-        Placement::NewSlot { .. } => Place::New,
-        Placement::Slot { slot } => Place::Slot(slot.clone()),
+        Placement::NewSlot(_) => Place::New,
+        Placement::Slot(_) => Place::Slot,
     };
-    let shown = match &current {
+    let text = |p: Place| match p {
         Place::Own => c.tr("standard-place-own"),
         Place::New => c.tr("standard-place-new"),
-        Place::Slot(r) => super::custom_spaces::slot_text(c, r),
+        Place::Slot => c.tr("standard-place-slot"),
     };
     // a new slot first: it is the default
-    let mut entries = vec![
-        MenuEntry::item(Place::New, c.tr("standard-place-new")),
-        MenuEntry::item(Place::Own, c.tr("standard-place-own")),
-    ];
-    entries.extend(
-        super::custom_spaces::slot_entries(c, found)
-            .into_iter()
-            .map(|e| match e {
-                MenuEntry::Group(g) => MenuEntry::Group(g),
-                MenuEntry::Item { value, text, .. } => MenuEntry::item(Place::Slot(value), text),
-            }),
-    );
+    let entries: Vec<MenuEntry<Place>> = [Place::New, Place::Own, Place::Slot]
+        .into_iter()
+        .map(|p| MenuEntry::item(p, text(p)))
+        .collect();
     let label = format!("{}: {}", c.tr("standard-place"), title);
     let mut changed = false;
     ui.horizontal(|ui| {
         let l = ui.label(c.tr("standard-place"));
         l.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &label));
-        if Dropdown::new(id, shown)
-            .width(220.0)
-            .search_hint(c.tr("config-search"))
+        if Dropdown::new(id, text(current))
+            .width(150.0)
             .show(ui, &mut current, &entries)
         {
-            *stored = match &current {
+            *stored = match current {
                 Place::Own => Some(Placement::Own),
                 // the default: left out of the project file
                 Place::New => None,
-                Place::Slot(r) => Some(Placement::Slot { slot: r.clone() }),
+                // the avatar root until another slot is picked
+                Place::Slot => Some(Placement::Slot(SlotPick::default())),
             };
             changed = true;
         }
-        let now = stored.clone().unwrap_or_else(|| Placement::NewSlot {
-            name: DEFAULT_PLACEMENT_SLOT.to_owned(),
-        });
-        if let Placement::NewSlot { mut name } = now {
-            let empty = name.trim().is_empty();
-            let r = ui
-                .push_id(("place-name", id), |ui| {
-                    widgets::text_field(ui, &mut name, DEFAULT_PLACEMENT_SLOT, 160.0, empty)
-                })
-                .inner;
-            if r.changed() {
-                // the default name is the default: left out of the project file
-                *stored = (name != DEFAULT_PLACEMENT_SLOT).then_some(Placement::NewSlot { name });
-                changed = true;
-            }
-            r.labelled_by(l.id);
+        let mut now = stored.clone().unwrap_or_else(Placement::default_new_slot);
+        let picked = match &mut now {
+            Placement::Own => None,
+            Placement::NewSlot(p) => Some((SlotPickKind::NewSlot, p)),
+            Placement::Slot(p) => Some((SlotPickKind::Target, p)),
+        };
+        if let Some((kind, pick)) = picked
+            && super::custom_spaces::pick_slot(
+                ui,
+                c,
+                found,
+                ("place-slot", id),
+                kind,
+                &label,
+                &mut pick.slot,
+                &mut pick.suffix,
+                &mut pick.color,
+            )
+        {
+            // the default new slot is the default: left out of the project file
+            *stored = (now != Placement::default_new_slot()).then_some(now);
+            changed = true;
         }
         widgets::tip(ui, c.tr("standard-place-hint"));
     });
@@ -967,11 +977,13 @@ fn slot_target_field(
                     slots.remove(id);
                 }
                 Pick::New => {
+                    // named after the variable, under the root (task 127)
                     slots.insert(
                         id.to_owned(),
                         SlotTarget::NewSlot {
-                            name: String::new(),
-                            parent: SlotRef::Root,
+                            slot: SlotRef::Root,
+                            suffix: id.to_owned(),
+                            color: None,
                             position: [0.0; 3],
                             rotation: [0.0; 3],
                         },
@@ -983,22 +995,25 @@ fn slot_target_field(
             }
         }
         if let Some(SlotTarget::NewSlot {
-            name,
-            parent,
+            slot,
+            suffix,
+            color,
             position,
             rotation,
         }) = slots.get_mut(id)
         {
-            ui.horizontal(|ui| {
-                let l = ui.label(c.tr("standard-slot-name"));
-                widgets::text_field(ui, name, id, 140.0, false).labelled_by(l.id);
-                c.muted(ui, c.tr("custom-new-slot-under"));
-                let shown = super::custom_spaces::slot_text(c, parent);
-                Dropdown::new("slot-parent", shown)
-                    .width(200.0)
-                    .search_hint(c.tr("config-search"))
-                    .show(ui, parent, &super::custom_spaces::slot_entries(c, found));
-            });
+            // where the new slot goes (task 127): a slot of the avatar and the path below it
+            super::custom_spaces::pick_slot(
+                ui,
+                c,
+                found,
+                "slot-new",
+                SlotPickKind::NewSlot,
+                id,
+                slot,
+                suffix,
+                color,
+            );
             slot_preview::position_fields(ui, c, position, rotation);
             clicked = widgets::button(ui, c.tr("slot-place-open")).clicked();
         }

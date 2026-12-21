@@ -1993,12 +1993,38 @@ pub struct CustomSpace {
 
 /// A variable of a [`CustomSpace`]: `<space>/<name>`, holding [`CustomValue`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", from = "CustomVariableFile")]
 pub struct CustomVariable {
     /// The name without the space, cleaned by the standard's rule when written.
     pub name: String,
     /// What it holds.
     pub value: CustomValue,
+}
+
+/// A [`CustomVariable`] as the file holds it. A new slot read without a path below its slot (written before task
+/// 127, when the slot was named after the variable) gets the variable's name as its path.
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CustomVariableFile {
+    /// The name without the space, cleaned by the standard's rule when written.
+    name: String,
+    /// What it holds.
+    value: CustomValue,
+}
+
+impl From<CustomVariableFile> for CustomVariable {
+    fn from(f: CustomVariableFile) -> Self {
+        let mut value = f.value;
+        if let CustomValue::NewSlot { suffix, .. } = &mut value
+            && suffix_parts(suffix).is_empty()
+        {
+            *suffix = f.name.trim().to_owned();
+        }
+        CustomVariable {
+            name: f.name,
+            value,
+        }
+    }
 }
 
 /// What a custom variable holds.
@@ -2012,10 +2038,16 @@ pub struct CustomVariable {
 pub enum CustomValue {
     /// A slot of the avatar (`DynamicReferenceVariable<Slot>` on it).
     Slot { slot: SlotRef },
-    /// A new empty slot under `parent`, named after the variable, at a position (metres) and rotation (degrees,
-    /// Euler X Y Z) in the parent's space: an attachment point.
+    /// A new empty slot (task 127: a slot picker's new slot): `suffix` below `slot`, its last part the new slot's
+    /// name (coloured `color`), at a position (metres) and rotation (degrees, Euler X Y Z) in the picked slot's
+    /// space: an attachment point. Before task 127 the slot was `parent` and the name the variable's.
     NewSlot {
-        parent: SlotRef,
+        #[serde(default, alias = "parent")]
+        slot: SlotRef,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        suffix: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
         #[serde(default)]
         position: [f32; 3],
         #[serde(default)]
@@ -2039,7 +2071,7 @@ pub enum CustomValue {
 
 /// A slot of the avatar a custom variable points at.
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+    Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
 #[serde(
     tag = "type",
@@ -2049,6 +2081,7 @@ pub enum CustomValue {
 )]
 pub enum SlotRef {
     /// The avatar's root slot.
+    #[default]
     Root,
     /// The standard's `Systems` slot (made when missing).
     Systems,
@@ -2066,7 +2099,79 @@ pub enum SlotRef {
 /// ([`AvatarStandard::placement`]).
 pub const DEFAULT_PLACEMENT_SLOT: &str = "Variables";
 
-/// Where a context's standard variables are added ([`AvatarStandard::placement`]; task 093).
+/// What a slot picker picks (task 127; doc/ui.md, the slot picker): a slot of the avatar, a path below it and the
+/// colour of the slot the path ends in. Every slot of the path that is not there is made when the package is
+/// written (once: pickers naming the same path share it); the last one's name gets the colour as Resonite's rich
+/// text tag (`<color=#rrggbb>Name</color>`), the ones along the way plain names.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SlotPick {
+    /// The slot of the avatar (the avatar root when left out).
+    #[serde(default)]
+    pub slot: SlotRef,
+    /// The path below it, `/` between the levels; empty: the slot itself. Read from `name` too, a new slot's
+    /// name under the root before task 127.
+    #[serde(default, alias = "name", skip_serializing_if = "String::is_empty")]
+    pub suffix: String,
+    /// `#rrggbb`: the colour of the slot the path ends in; none: a plain name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+impl SlotPick {
+    /// A path below the avatar root.
+    pub fn root(suffix: &str) -> Self {
+        SlotPick {
+            slot: SlotRef::Root,
+            suffix: suffix.to_owned(),
+            color: None,
+        }
+    }
+
+    /// Whether it is the avatar root itself (the slot, no path below it).
+    pub fn is_root(&self) -> bool {
+        self.slot == SlotRef::Root && suffix_parts(&self.suffix).is_empty()
+    }
+}
+
+/// The slot names of a picker's path (`suffix`), trimmed, empty parts dropped: `" a / b /"` is `["a", "b"]`.
+pub fn suffix_parts(suffix: &str) -> Vec<&str> {
+    suffix
+        .split('/')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+/// A slot's name as written: `name` in Resonite's rich text colour tag (`<color=#rrggbb>name</color>`) when `color`
+/// is a `#rrggbb` colour, else `name` alone.
+pub fn colored_name(name: &str, color: Option<&str>) -> String {
+    match color.and_then(parse_rgb) {
+        Some([r, g, b]) => format!("<color=#{r:02x}{g:02x}{b:02x}>{name}</color>"),
+        None => name.to_owned(),
+    }
+}
+
+/// A slot name without its rich text tags (`<color=#ff0000>Name</color>` is `Name`): how a picker's path finds a
+/// slot that is there already.
+pub fn plain_name(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut rest = name;
+    while let Some(open) = rest.find('<') {
+        match rest[open..].find('>') {
+            Some(close) => {
+                out.push_str(&rest[..open]);
+                rest = &rest[open + close + 1..];
+            }
+            None => break,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Where a context's standard variables are added ([`AvatarStandard::placement`]; task 093), picked with the slot
+/// picker since task 127.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "type",
@@ -2077,10 +2182,18 @@ pub const DEFAULT_PLACEMENT_SLOT: &str = "Variables";
 pub enum Placement {
     /// Each on the part it points at (a bone's on the bone).
     Own,
-    /// On a slot of the avatar.
-    Slot { slot: SlotRef },
-    /// On a new slot under the root with this name; contexts that name the same slot share it.
-    NewSlot { name: String },
+    /// On a slot of the avatar, or a path below it (a target: the path may be empty).
+    Slot(SlotPick),
+    /// On a new slot: the path below the picked slot, its last part the new slot's name (required); pickers that
+    /// name the same path share it. Before task 127 `{"name": ...}`, a slot under the root.
+    NewSlot(SlotPick),
+}
+
+impl Placement {
+    /// The default: a new slot [`DEFAULT_PLACEMENT_SLOT`] under the root.
+    pub fn default_new_slot() -> Self {
+        Placement::NewSlot(SlotPick::root(DEFAULT_PLACEMENT_SLOT))
+    }
 }
 
 /// A slot a standard variable points at (task 094: `Booper`, `MenuToggles`): a slot of the avatar, or a new slot.
@@ -2094,17 +2207,37 @@ pub enum Placement {
 pub enum SlotTarget {
     /// A slot of the avatar.
     Slot { slot: SlotRef },
-    /// A new empty slot under `parent`, at a position (metres) and rotation (degrees, Euler X Y Z) in the parent's
-    /// space; named `name` (empty: the variable's name).
+    /// A new empty slot (task 127: a slot picker's new slot): `suffix` below `slot`, its last part the new slot's
+    /// name (coloured `color`), at a position (metres) and rotation (degrees, Euler X Y Z) in the picked slot's
+    /// space. Before task 127 `name` (empty: the variable's) under `parent`.
     NewSlot {
-        #[serde(default)]
-        name: String,
-        parent: SlotRef,
+        #[serde(default, alias = "parent")]
+        slot: SlotRef,
+        #[serde(default, alias = "name", skip_serializing_if = "String::is_empty")]
+        suffix: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
         #[serde(default)]
         position: [f32; 3],
         #[serde(default)]
         rotation: [f32; 3],
     },
+}
+
+/// Reads [`AvatarStandard::slots`]: a new slot without a path (an empty name before task 127 meant the variable's
+/// name) gets the variable's name.
+fn slot_targets<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, SlotTarget>, D::Error> {
+    let mut map = BTreeMap::<String, SlotTarget>::deserialize(d)?;
+    for (id, t) in &mut map {
+        if let SlotTarget::NewSlot { suffix, .. } = t
+            && suffix_parts(suffix).is_empty()
+        {
+            *suffix = id.clone();
+        }
+    }
+    Ok(map)
 }
 
 /// What the package exposes as the Resonite avatar standard's dynamic variables (`Avatar/<name>` in an `Avatar`
@@ -2171,7 +2304,10 @@ pub struct AvatarStandard {
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub blendshape_keys: BTreeSet<String>,
     /// Slot variables of the proposals (`Booper`, `MenuToggles`) -> the slot they point at; unset = not written.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "slot_targets"
+    )]
     pub slots: BTreeMap<String, SlotTarget>,
     /// Colour variables of the proposals (`Color.Primary`, `Color.Secondary`, `Color.Tertiary`) -> `#rrggbb`;
     /// unset or empty = not written.

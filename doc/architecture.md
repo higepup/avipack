@@ -59,7 +59,7 @@ The UI is split so the layout and the look can be redone later without touching 
   joined choices (drag to paint a column, `painting` while it runs), dropdown, slider, section box, tip, tag,
   badge, chip, list item (its layout is a function the UI tests call: `list_row_layout`), icon button
   (`[ ▴ ]` with a spoken label), text field; `widgets/tree.rs`: tree rows, right-click menu rows with icons, the
-  hand-drawn icons and the drop marks of a dragged row (task 068 / 069). Each reports its role, label and value to AccessKit with the plain
+  hand-drawn icons and the drop marks of a dragged row (task 068 / 069). `widgets/slot_picker.rs`: the slot picker `[colour][slot] / [path]` every place that picks a new slot or a target uses (task 127, doc/ui.md). Each reports its role, label and value to AccessKit with the plain
   text (no brackets), which the UI tests use. Colours and sizes come from the theme, which `Theme::apply` stores in the egui context (`theme::palette`, `theme::metrics`)
 - `layout.rs`: which view goes in which region (top bar, tab bar, bottom bar, left, right, centre, the messages
   drawer under the centre, a floating window shown while the view is in `AppState::open_windows`, or the overlay

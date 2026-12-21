@@ -246,7 +246,9 @@ Both sides are matched by slot path below the avatar root (names joined by `/`, 
 `Name[1]`, `Name[2]`), then by component type and its index among that type on the slot; both are a core
 `expected::KeyedTree` (the live side built in task 123, see there). A package avipack built lines up exactly; an
 avatar imported another way lines up only where names match, and the rest shows as "only in the project" / "only
-in the world".
+in the world". A slot a slot picker coloured (task 127) is keyed by the name Resonite stores, rich text tag included
+(`<color=#rrggbb>Name<\/color>` in a path), the same on both sides, so a colour changed in the world shows as a
+different slot.
 
 ## the project's side
 In core, pure, no link code: `resonite::package_tree(model, config, variant, sources)` builds the tree the package

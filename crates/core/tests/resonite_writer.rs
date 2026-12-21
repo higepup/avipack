@@ -2201,21 +2201,14 @@ fn the_standard_variables_go_on_a_new_slot_by_default() {
 /// material drivers stay on the meshes.
 #[test]
 fn a_box_puts_its_variables_on_the_slot_picked() {
-    use avipack_core::config::{Placement, SlotRef};
+    use avipack_core::config::{Placement, SlotPick};
     let dir = tempfile::tempdir().unwrap();
     let (pkgs, _) = write_full_with(dir.path(), |c| {
         let p = &mut c.resonite.standard.placement;
-        let new = || Placement::NewSlot {
-            name: "Variables".into(),
-        };
+        let new = || Placement::NewSlot(SlotPick::root("Variables"));
         p.insert("bones".into(), new());
         p.insert("renderers".into(), new());
-        p.insert(
-            "materials".into(),
-            Placement::Slot {
-                slot: SlotRef::Root,
-            },
-        );
+        p.insert("materials".into(), Placement::Slot(SlotPick::default()));
     });
     let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
     let paths = tree.paths();
@@ -2273,6 +2266,74 @@ fn a_box_puts_its_variables_on_the_slot_picked() {
     assert_eq!(
         components_of(&body, &tree.types, "DynamicReferenceVariableDriver<").len(),
         1
+    );
+}
+
+/// Task 127: a slot picker's path is made once (a new slot and a target naming the same path share its slots), the
+/// colour lands in the name of the slot the path ends in (the ones along the way stay plain), and a new slot
+/// without a name writes nothing: its box's variables are left out.
+#[test]
+fn slot_picker_paths_are_made_once_and_coloured() {
+    use avipack_core::config::{Placement, SlotPick, SlotRef, SlotTarget};
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full_with(dir.path(), |c| {
+        let s = &mut c.resonite.standard;
+        s.placement.insert(
+            "bones".into(),
+            Placement::NewSlot(SlotPick::root("Systems Group/Vars")),
+        );
+        s.placement.insert(
+            "renderers".into(),
+            Placement::Slot(SlotPick::root(" Systems Group / Vars ")),
+        );
+        // a new slot without a name: its variables are not written
+        s.placement
+            .insert("materials".into(), Placement::NewSlot(SlotPick::root("")));
+        s.slots.insert(
+            "Booper".into(),
+            SlotTarget::NewSlot {
+                slot: SlotRef::Root,
+                suffix: "Systems Group/Boop".into(),
+                color: Some("#FF8000".into()),
+                position: [0.0, 1.0, 0.0],
+                rotation: [0.0; 3],
+            },
+        );
+    });
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let paths = tree.paths();
+    let count = |p: &str| paths.iter().filter(|x| x.as_str() == p).count();
+    assert_eq!(count("Test Avatar/Systems Group"), 1, "{paths:?}");
+    assert_eq!(count("Test Avatar/Systems Group/Vars"), 1, "{paths:?}");
+    assert_eq!(
+        count("Test Avatar/Systems Group/<color=#ff8000>Boop</color>"),
+        1,
+        "{paths:?}"
+    );
+    let names = |slot: &Bson| -> Vec<String> {
+        slot.at("Components")
+            .data()
+            .arr()
+            .iter()
+            .filter_map(|c| {
+                c.at("Data")
+                    .get("VariableName")
+                    .map(|n| n.data().str().to_owned())
+            })
+            .collect()
+    };
+    let vars = names(&tree.slot("Test Avatar/Systems Group/Vars"));
+    assert!(vars.contains(&"Avatar/Bone.Hips".to_owned()), "{vars:?}");
+    assert!(
+        vars.contains(&"Avatar/Renderer.Body".to_owned()),
+        "{vars:?}"
+    );
+    let boop = names(&tree.slot("Test Avatar/Systems Group/<color=#ff8000>Boop</color>"));
+    assert_eq!(boop, ["Avatar/Booper"]);
+    let all: Vec<String> = paths.iter().flat_map(|p| names(&tree.slot(p))).collect();
+    assert!(
+        !all.iter().any(|n| n.starts_with("Avatar/Material.")),
+        "{all:?}"
     );
 }
 
@@ -2393,10 +2454,11 @@ fn proposals_with_a_slot_or_a_colour_are_written() {
         s.slots.insert(
             "Booper".into(),
             SlotTarget::NewSlot {
-                name: "Nose Boop".into(),
-                parent: SlotRef::Bone {
+                slot: SlotRef::Bone {
                     bone: "Spine".into(),
                 },
+                suffix: "Nose Boop".into(),
+                color: None,
                 position: [0.0, 0.1, 0.05],
                 rotation: [0.0, 90.0, 0.0],
             },

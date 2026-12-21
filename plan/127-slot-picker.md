@@ -1,5 +1,5 @@
 # 127 one slot picker for new slots and targets: colour, slot, path below
-status: todo
+status: done
 depends: 094, 109
 
 ## goal
