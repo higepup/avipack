@@ -2,7 +2,8 @@
 //! from one world tree (the `data` of `getSlot("Root", -1, true)`, as in `tests/fixtures/world.json`):
 //! `requestSessionData`, `getSlot` with the depth and component data cut, `getComponent` by id anywhere in the
 //! world, the definition requests (made up from the world's own components, see [`FakeResonite`]'s
-//! definitions), and the "not found" answers Resonite gives. It can stop answering, fail everything, drop its
+//! definitions), the "not found" answers Resonite gives, and `dataModelOperationBatch` (task 126: adds, updates
+//! and removes components, updates slots; see [`batch`]). It can stop answering, fail everything, drop its
 //! connections, start a new session, remove a slot or let an id answer "not found". Clones share the same
 //! Resonite.
 
@@ -14,6 +15,7 @@ use serde_json::{Map, Value, json};
 use crate::protocol::{Request, Response, SessionData, is_type};
 use crate::socket::{Connector, Socket, SocketEvent, Wake};
 
+mod batch;
 mod from_keyed;
 pub use from_keyed::{avatar_slot, world_with};
 
@@ -68,6 +70,10 @@ struct Inner {
     definitions: Option<Definitions>,
     /// Ids that answer "not found" though they are in the world.
     gone: Vec<String>,
+    /// Counts the ids the fake hands out for what a batch adds.
+    next_id: u64,
+    /// A batch operation whose JSON contains the text fails with the error.
+    refuse: Vec<(String, String)>,
 }
 
 /// Component and sync object definitions by type.
@@ -95,6 +101,8 @@ impl FakeResonite {
                 world: empty_world(),
                 definitions: None,
                 gone: Vec::new(),
+                next_id: 0,
+                refuse: Vec::new(),
             })),
         }
     }
@@ -207,6 +215,16 @@ impl FakeResonite {
         self.lock().gone.push(id.to_owned());
     }
 
+    /// From now on a batch operation whose JSON contains `text` fails with `error` (Resonite refusing it).
+    pub fn refuse_operations_with(&self, text: &str, error: &str) {
+        self.lock().refuse.push((text.to_owned(), error.to_owned()));
+    }
+
+    /// The world as it is now (the `data` of `getSlot("Root", -1, true)`).
+    pub fn world(&self) -> Value {
+        self.lock().world.clone()
+    }
+
     /// The answer to one request's text, or none when it goes unanswered.
     fn answer(&self, text: &str) -> Option<String> {
         let mut guard = self.lock();
@@ -227,6 +245,21 @@ impl FakeResonite {
         let kind = request.response_kind();
         if let Some(e) = &i.failing {
             return Some(Response::failed(kind, &id, e).to_json());
+        }
+        if let Request::DataModelOperationBatch { .. } = &request {
+            // the operations as sent, with their message ids
+            let ops = value["operations"].as_array().cloned().unwrap_or_default();
+            let responses = batch::Apply {
+                world: &mut i.world,
+                next_id: &mut i.next_id,
+                gone: &i.gone,
+                refuse: &i.refuse,
+            }
+            .run(&ops);
+            i.definitions = None;
+            let mut body = Map::new();
+            body.insert("responses".into(), Value::Array(responses));
+            return Some(Response::ok(kind, &id, body).to_json());
         }
         let r = match &request {
             Request::RequestSessionData => Response::ok(kind, &id, i.session.to_body()),
@@ -279,6 +312,7 @@ impl FakeResonite {
                     None => Response::failed(kind, &id, "Provided type is not a component type"),
                 }
             }
+            Request::DataModelOperationBatch { .. } => unreachable!("answered above"),
             Request::GetSyncObjectDefinition { sync_object_type } => {
                 let defs = i.definitions.get_or_insert_with(|| definitions(&i.world));
                 match defs.1.get(sync_object_type).cloned() {

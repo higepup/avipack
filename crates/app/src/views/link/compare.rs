@@ -1,7 +1,8 @@
 //! The box "Compare with the project" (task 124): a variant picker, the comparison of the last read with what
 //! that variant's package would contain, one part per module (`avipack_link::compare`) with its counts and rows.
 //! Refresh in the read box reads the avatar again and compares again; the project's side is built again only when
-//! the project changed (see [`super::project`]).
+//! the project changed (see [`super::project`]). A module that syncs (task 126) has Sync on its rows and Sync all
+//! ([`super::sync`]).
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -10,12 +11,14 @@ use std::time::SystemTime;
 use avipack_core::resonite::expected::KeyedTree;
 use avipack_i18n::{FluentArgs, Localizer};
 use avipack_link::compare::{FieldName, ModuleResult, Row, RowKind, Shown, compare_all};
+use avipack_link::write::Pick;
 use eframe::egui::{self, RichText};
 
 use super::project::{
     BlenderSource, Building, PrepareError, Prepared, ProjectInput, ProjectSource,
 };
-use super::world::LiveRead;
+use super::sync::{Action, Syncs, note_text};
+use super::world::{LiveRead, World};
 use crate::state::AppState;
 use crate::theme::{self, Palette};
 use crate::widgets::{self, Dropdown, MenuEntry, Section};
@@ -54,6 +57,8 @@ pub struct Comparison {
     building: Option<Building>,
     pub result: Option<Compared>,
     pub error: Option<PrepareError>,
+    /// The sync of a module's rows (task 126).
+    pub sync: Syncs,
 }
 
 impl Default for Comparison {
@@ -70,6 +75,7 @@ impl Default for Comparison {
             building: None,
             result: None,
             error: None,
+            sync: Syncs::default(),
         }
     }
 }
@@ -227,15 +233,18 @@ fn count_key(kind: RowKind) -> &'static str {
     }
 }
 
-fn field_text(i18n: &Localizer, f: FieldName) -> String {
+pub(super) fn field_text(i18n: &Localizer, f: &FieldName) -> String {
     let mut a = FluentArgs::new();
     if let Some(n) = f.n {
         a.set("n", n);
     }
+    if let Some(name) = &f.name {
+        a.set("name", name.as_str());
+    }
     i18n.tr_args(f.key, &a)
 }
 
-fn shown_text(i18n: &Localizer, s: &Shown) -> String {
+pub(super) fn shown_text(i18n: &Localizer, s: &Shown) -> String {
     match s {
         Shown::Text(t) => t.clone(),
         Shown::Yes => i18n.tr("link-value-yes"),
@@ -253,14 +262,14 @@ fn row_details(i18n: &Localizer, row: &Row) -> Vec<String> {
         .iter()
         .map(|f| {
             let mut a = FluentArgs::new();
-            a.set("field", field_text(i18n, f.field));
+            a.set("field", field_text(i18n, &f.field));
             a.set("project", shown_text(i18n, &f.project));
             a.set("world", shown_text(i18n, &f.world));
             i18n.tr_args("link-row-differs", &a)
         })
         .collect();
     if !row.driven.is_empty() {
-        let fields: Vec<String> = row.driven.iter().map(|f| field_text(i18n, *f)).collect();
+        let fields: Vec<String> = row.driven.iter().map(|f| field_text(i18n, f)).collect();
         let mut a = FluentArgs::new();
         a.set("fields", fields.join(", "));
         out.push(i18n.tr_args("link-row-driven", &a));
@@ -268,16 +277,39 @@ fn row_details(i18n: &Localizer, row: &Row) -> Vec<String> {
     if let Some(note) = row.note {
         out.push(i18n.tr(note));
     }
+    out.extend(row.notes.iter().map(|n| note_text(i18n, n)));
     out
 }
 
 /// Draws the box while an avatar is picked.
-pub fn show(
+pub fn show(ui: &mut egui::Ui, state: &AppState, c: &mut Comparison, world: &mut World) {
+    c.sync.step(world);
+    let mut actions = Vec::new();
+    draw(
+        ui,
+        state,
+        c,
+        world.live.as_ref(),
+        world.busy(),
+        &mut actions,
+    );
+    let project = c
+        .tree
+        .as_ref()
+        .filter(|t| t.variant == c.variant)
+        .and_then(|t| t.tree.clone());
+    for a in actions {
+        c.sync.act(a, project.as_deref(), world);
+    }
+}
+
+fn draw(
     ui: &mut egui::Ui,
     state: &AppState,
     c: &mut Comparison,
     live: Option<&LiveRead>,
     busy: bool,
+    actions: &mut Vec<Action>,
 ) {
     c.step(ui.ctx(), state, live);
     let i18n = &state.i18n;
@@ -354,21 +386,41 @@ pub fn show(
             if live.is_none_or(|l| l.at != result.read_at) {
                 return;
             }
+            let avatar = state_avatar(live);
+            let can_sync = !busy && !c.building() && !c.sync.active();
             for module in &result.modules {
                 ui.add_space(m.section_gap / 2.0);
-                module_part(ui, i18n, &p, m.grid_spacing, module);
+                module_part(ui, i18n, &p, m.grid_spacing, module, can_sync, actions);
+                c.sync.show(ui, i18n, &p, module.id, &avatar, actions);
             }
         });
 }
 
-/// One module: its name, its counts, its rows.
+/// The picked avatar's name, as the read has it.
+fn state_avatar(live: Option<&LiveRead>) -> String {
+    live.map(|l| l.avatar.tree.root_name.clone())
+        .unwrap_or_default()
+}
+
+/// Whether a row can be synced (something differs, or it is on one side only).
+fn syncable(kind: RowKind) -> bool {
+    matches!(
+        kind,
+        RowKind::Differs | RowKind::OnlyInProject | RowKind::OnlyInWorld
+    )
+}
+
+/// One module: its name, its counts, Sync all when it syncs, its rows (each with Sync).
 fn module_part(
     ui: &mut egui::Ui,
     i18n: &Localizer,
     p: &Palette,
     spacing: egui::Vec2,
     module: &ModuleResult,
+    can_sync: bool,
+    actions: &mut Vec<Action>,
 ) {
+    let syncs = avipack_link::compare::module(module.id).is_some_and(|m| m.syncs());
     let counts: Vec<String> = RowKind::ALL
         .iter()
         .filter(|k| module.counts.get(**k) > 0)
@@ -390,6 +442,14 @@ fn module_part(
         } else {
             p.warning
         }));
+        if syncs
+            && (module.counts.differs > 0 || module.counts.only_in_project > 0)
+            && widgets::button_enabled(ui, can_sync, i18n.tr("link-sync-all"))
+                .on_hover_text(i18n.tr("link-sync-all-hint"))
+                .clicked()
+        {
+            actions.push(Action::Plan(module.id, Pick::All));
+        }
     });
     egui::Grid::new(("link-compare", module.id))
         .spacing(spacing)
@@ -400,9 +460,26 @@ fn module_part(
                         .wrap_mode(egui::TextWrapMode::Extend),
                 );
             };
-            for row in &module.rows {
+            for (i, row) in module.rows.iter().enumerate() {
                 ui.label(&row.subject).on_hover_text(&row.slot);
                 ui.label(kind_text(i18n, p, row.kind));
+                if syncs {
+                    if syncable(row.kind) {
+                        let hint = if row.kind == RowKind::OnlyInWorld {
+                            "link-sync-row-remove-hint"
+                        } else {
+                            "link-sync-row-hint"
+                        };
+                        if widgets::button_enabled(ui, can_sync, i18n.tr("link-sync"))
+                            .on_hover_text(i18n.tr(hint))
+                            .clicked()
+                        {
+                            actions.push(Action::Plan(module.id, Pick::row(i)));
+                        }
+                    } else {
+                        ui.label("");
+                    }
+                }
                 // one detail per line, the first beside the row
                 let mut details = row_details(i18n, row).into_iter();
                 match details.next() {
@@ -415,6 +492,9 @@ fn module_part(
                 for d in details {
                     ui.label("");
                     ui.label("");
+                    if syncs {
+                        ui.label("");
+                    }
                     detail(ui, d);
                     ui.end_row();
                 }

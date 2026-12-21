@@ -8,6 +8,7 @@
 use avipack_core::resonite::expected::{Key, KeyedTree, Typed, Val};
 
 use crate::live::LiveAvatar;
+use crate::write::{IdAlloc, Pick, Plan};
 
 /// What a row says about one thing a module compares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -31,17 +32,23 @@ impl RowKind {
     ];
 }
 
-/// What a field is called in the UI: a Fluent key (`link-field-active`) and, for numbered fields (material
-/// slots), the number shown (from 1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a field is called in the UI: a Fluent key (`link-field-active`), for numbered fields (material slots)
+/// the number shown (from 1), and for fields named after something (a Resonite member, a bone) that name
+/// (`$name` in the string).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldName {
     pub key: &'static str,
     pub n: Option<usize>,
+    pub name: Option<String>,
 }
 
 impl FieldName {
     pub const fn new(key: &'static str) -> Self {
-        Self { key, n: None }
+        Self {
+            key,
+            n: None,
+            name: None,
+        }
     }
 
     /// A numbered field; `index` counts from 0, the UI shows it from 1.
@@ -49,6 +56,37 @@ impl FieldName {
         Self {
             key,
             n: Some(index + 1),
+            name: None,
+        }
+    }
+
+    /// A field named after something (`link-field-member` with `Elasticity`).
+    pub fn named(key: &'static str, name: &str) -> Self {
+        Self {
+            key,
+            n: None,
+            name: Some(name.to_owned()),
+        }
+    }
+}
+
+/// A note on a row or a change: a Fluent key and, when it names something (a bone, a collider), that name
+/// (`$name` in the string).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Note {
+    pub key: &'static str,
+    pub name: Option<String>,
+}
+
+impl Note {
+    pub const fn new(key: &'static str) -> Self {
+        Self { key, name: None }
+    }
+
+    pub fn named(key: &'static str, name: &str) -> Self {
+        Self {
+            key,
+            name: Some(name.to_owned()),
         }
     }
 }
@@ -92,6 +130,8 @@ pub struct Row {
     pub driven: Vec<FieldName>,
     /// For [`RowKind::NotComparable`]: why, as a Fluent key.
     pub note: Option<&'static str>,
+    /// What else the row says (a collider the world lacks, a rest pose that differs, what a sync would do).
+    pub notes: Vec<Note>,
 }
 
 impl Row {
@@ -103,6 +143,7 @@ impl Row {
             fields: Vec::new(),
             driven: Vec::new(),
             note: None,
+            notes: Vec::new(),
         }
     }
 }
@@ -172,11 +213,31 @@ pub trait Module: Sync {
 
     /// The module's rows.
     fn compare(&self, cx: &Context<'_>) -> Vec<Row>;
+
+    /// Whether the module can sync (task 126 on); a module that only compares says no.
+    fn syncs(&self) -> bool {
+        false
+    }
+
+    /// Plans a sync of the picked rows (the rows [`Module::compare`] gives for the same context): the operations
+    /// on the module's own fields only, what the confirm lists, what the check expects (doc/resonite_link.md,
+    /// the write path). Nothing is sent here.
+    fn plan(&self, _cx: &Context<'_>, _pick: &Pick, _ids: &mut IdAlloc) -> Plan {
+        Plan::default()
+    }
 }
 
 /// Every module, in the order the page shows them.
 pub fn modules() -> Vec<&'static dyn Module> {
-    vec![&crate::modules::meshes::Meshes]
+    vec![
+        &crate::modules::meshes::Meshes,
+        &crate::modules::dynamic_bones::DynamicBones,
+    ]
+}
+
+/// The module with this id.
+pub fn module(id: &str) -> Option<&'static dyn Module> {
+    modules().into_iter().find(|m| m.id() == id)
 }
 
 /// One module's result.

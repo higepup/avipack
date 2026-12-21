@@ -119,7 +119,7 @@ changes of each step, and what was not restored), `cleanup`, `failures`.
   while the driver set the start option at once. The writer now starts a driven key's renderer weight at its
   driver's start value (toggles, sliders and cyclers); the other differences are left for the avatar setup's checks
 
-## the live link (task 121): checked by hand
+## the live link (tasks 121-126): checked by hand
 The tests run against `avipack_link::fake`; once per change of the link (and per new ResoniteLink version), check it
 against a real Resonite:
 1. start Resonite on the same PC, open a world you host as Builder or Admin (your home), then Dash > Session >
@@ -183,4 +183,62 @@ The comparison with the project (task 124), on an avatar avipack built:
 22. open question to settle here: does the imported mesh asset keep the package's `@packdb:///<sha256>` hash in
     its URL (`resdb:///<sha256>`, `local://…`)? Note the `StaticMesh.URL` the read shows (resonite_link.md)
 
-Not done yet: tasks 121 to 124 were built without a Resonite to check against.
+The dynamic bones sync (task 126). First a developer probe of the protocol, against a test slot under `Root`,
+never an avatar (a small live test like the 029 workflow; print each raw request and answer, remove the slot at
+the end):
+23. build `Avipack 126 probe` under Root: `B0 > B1 > B2 > B3` (each 0.2 m below the last, a small box mesh so it
+    shows), a `DynamicBoneSphereCollider` (Radius 0.05) on a child `C` of `B0`
+24. one `dataModelOperationBatch` with `addComponent DynamicBoneChain` on `B0`, `data.id = avipack-probe-0`, every
+    value the writer writes, `Bones` = B1, B2, B3 with `OrigPosition` / `OrigRotation` read from the slots,
+    `RadiusModifier`, `Collide`, `_posDrive` / `_rotDrive` = each slot's `position` / `rotation` field id,
+    `StaticColliders` = the collider. Expected: `batchResponse` with one `newEntityId` whose `entityId` is
+    `avipack-probe-0`; `getComponent avipack-probe-0` gives every member as sent; B1-B3 swing and settle (move `B0`
+    with `updateSlot` a few times; B2's position changes and reads driven). Note whether the inner responses carry
+    `sourceMessageId` `<batch>-<i>` and come in order
+25. an `updateComponent` of the new chain with only the enum members (`HandCollisionVibration`, `GrabVibration`
+    "None"; `GravitySpace.Default`, `SimulationSpace.Default` "WorldRoot") with the short `enumType` the read shows
+    (`VibratePreset`, `DefaultSpace`). If Resonite refuses them, note the full type names it wants (the sync then
+    reports the chain's change as not written as planned while the chain itself is in; fix `expected::TYPES` or
+    the write)
+26. print the read chain's members with their `$type`s next to a chain from an avipack package import (029's test
+    package): every `$type` as the writer's (`GrabPriority` int, the bools and floats)
+27. a batch of one `updateComponent` with `Bones` = the three entries by id, each with its `BoneSlot` (same target)
+    and `RadiusModifier` 0.5 on the second: the drives still linked, the bones still move
+28. a batch of `updateComponent` on `Reso_DEADBEEF` (missing), then `updateComponent Elasticity 150` on the chain:
+    both responses; does the second run (read `Elasticity`)? Is anything undone?
+29. a batch `removeComponent avipack-probe-0`, `addComponent avipack-probe-1` (same bones): the bones swing again
+30. a batch `removeComponent avipack-probe-1`; move `B0`, read B1-B3: do they keep the last driven value? Then
+    `updateSlot` each back to its rest pose: back
+31. `StaticColliders` written to two entries, then one, then none (one empty entry stays); read after each
+32. drive `Elasticity` with a `ValueCopy` from a `ValueField<float>`: the read marks it driven
+33. remove the probe slot; Root's other children unchanged
+
+Then the user's check through the app (the task's done-when), on an avatar avipack built (spawned from its package
+or worn):
+34. connect, pick the avatar, Compare: every Dynamic bones row Same (if not, note the rows and fields: a bug in the
+    read or the expected tree)
+35. in the app change one chain's Resonite values (Bones > the chain > Dynamic Bone: Elasticity, Gravity) and turn
+    on one more PhysBone chain the avatar does not have yet; Refresh: the first "Differs" with the two values, the
+    new one "Only in the project"
+36. Sync all: the confirm lists "Change the chain on …" with each value old → new and "Add the chain on …"; Write.
+    The result says all changes were written and read back; the rows are Same
+37. in Resonite: grab and shake the avatar or wear it and move: the changed chain swings with the new values (lower
+    Elasticity: looser), the new chain swings. Inspector: the new `DynamicBoneChain` on the chain's bone, its Bones
+    list filled, the drives set, its enum values as an imported chain's
+38. switch a chain to one chain per child (Resonite: one chain per child bone) in the app, Refresh: the old chain
+    "Only in the world" with "the project's chains on its child bones take its place", the new ones "Only in the
+    project"; Sync on one new row: left out ("Sync all replaces it, or remove that chain first"); Sync all: the
+    confirm lists the removal and the adds; after it every row Same and the child chains swing
+39. ignore a bone of a chain in the app: the row "Differs" with "bones: …" and the replace note; Sync: "Replace the
+    chain on …" and "Put <bone> back at its rest pose"; after it the bone hangs at rest and the chain swings
+40. add a `DynamicBoneChain` by hand on some bone in Resonite; Refresh: "Only in the world"; Sync all: it stays.
+    Sync on its row: the confirm says remove; after it it is gone and its bones are back at rest
+41. drive a chain's Elasticity with your own ProtoFlux or a ValueCopy, change Elasticity in the app: the row says
+    "Driven in the world: Elasticity" and Sync leaves it alone
+42. the guard: nothing outside the avatar changed (another object in the world, e.g. a mirror's components, the
+    same before and after)
+43. save the avatar in Resonite yourself to keep the change (the app never saves); respawn it: the changes are in
+44. note the Resonite and ResoniteLink versions, how long a sync took, and anything that differed in
+    resonite_link.md ("built (task 126)")
+
+Not done yet: tasks 121 to 126 were built without a Resonite to check against.

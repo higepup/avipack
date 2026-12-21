@@ -9,6 +9,7 @@ use avipack_core::resonite::expected::{Key, KeyedTree, Ty, Typed, Val};
 use serde_json::{Map, Value, json};
 
 use super::empty_world;
+use crate::write::batch::plain;
 
 /// The slot fields: the keyed tree's name and ResoniteLink's.
 const SLOT_FIELDS: &[(&str, &str)] = &[
@@ -187,54 +188,6 @@ fn steps(path: &str) -> Vec<Step> {
         out.push(Step::Name(cur));
     }
     out
-}
-
-/// A plain value as ResoniteLink writes it.
-fn plain(v: &Val) -> Value {
-    match v {
-        Val::Null => Value::Null,
-        Val::Bool(b) => json!(b),
-        Val::Int(i) => json!(i),
-        Val::Float(f) => json!(f),
-        Val::Floats(f) => axes(f.iter().map(|x| json!(x))),
-        Val::Ints(i) => axes(i.iter().map(|x| json!(x))),
-        Val::Color(c, profile) => {
-            json!({"r": c[0], "g": c[1], "b": c[2], "a": c[3], "profile": profile})
-        }
-        Val::Text(s) => json!(s),
-        Val::Count(n) => json!(n),
-        Val::Struct(parts)
-            if parts
-                .iter()
-                .enumerate()
-                .all(|(i, (k, _))| *k == i.to_string()) =>
-        {
-            Value::Array(parts.iter().map(|(_, x)| plain(x)).collect())
-        }
-        Val::Struct(parts) => Value::Object(
-            parts
-                .iter()
-                .map(|(k, x)| {
-                    let mut name = k.clone();
-                    if let Some(c) = name.get_mut(0..1) {
-                        c.make_ascii_lowercase();
-                    }
-                    (name, plain(x))
-                })
-                .collect(),
-        ),
-        Val::Ref(_) | Val::Dangling(_) => Value::Null,
-    }
-}
-
-fn axes(values: impl Iterator<Item = Value>) -> Value {
-    Value::Object(
-        ["x", "y", "z", "w"]
-            .iter()
-            .map(|k| k.to_string())
-            .zip(values)
-            .collect(),
-    )
 }
 
 /// The target type a reference to `key` would carry. Only assets outside the avatar are followed by it, and a

@@ -3,7 +3,7 @@
 setup-link = In-world avatar
 
 link-title = Connect to Resonite
-link-title-hint = Connects to your running Resonite through ResoniteLink, to look at an avatar that is in your world. The package stays the way to bring the avatar into Resonite; this only reads.
+link-title-hint = Connects to your running Resonite through ResoniteLink, to look at an avatar that is in your world and write changes to it. The package stays the way to bring the avatar into Resonite; nothing is written until you sync and confirm.
 link-port = Port
 link-port-placeholder = e.g. 41234
 link-port-invalid = A port is a number from 1 to 65535.
@@ -23,7 +23,7 @@ link-link-version = ResoniteLink
 link-version-unchecked = { $app } was checked with ResoniteLink { $checked }. With this version something may not work.
 
 link-avatars = Avatars in your world
-link-avatars-hint = The avatars standing in your world and those worn by someone. Pick the one to look at; nothing is written to it.
+link-avatars-hint = The avatars standing in your world and those worn by someone. Pick the one to look at; nothing is written to it until you sync.
 link-avatars-refresh = Refresh list
 link-avatars-reading = Looking through the world…
 link-avatars-none = No avatars were found in the world.
@@ -74,7 +74,7 @@ link-read-not-read = { $count ->
 link-read-away = The wearer was away: the materials read are the real ones, not the away look.
 
 link-compare-title = Compare with the project
-link-compare-hint = Compares the picked avatar, as last read, with what this project's package for the chosen variant would bring into Resonite. Refresh above reads the avatar again and compares again. A value something in the world drives (a toggle, the avatar standard) is listed as driven, not as a difference. Nothing is written to the avatar.
+link-compare-hint = Compares the picked avatar, as last read, with what this project's package for the chosen variant would bring into Resonite. Refresh above reads the avatar again and compares again. A value something in the world drives (a toggle, the avatar standard) is listed as driven, not as a difference. Sync writes a part's differences to the avatar after you confirm them; the other parts only compare.
 link-compare-variant = Variant
 link-compare-base = Base avatar
 link-compare-run = Compare
@@ -112,9 +112,62 @@ link-value-missing = –
 link-value-unknown = not readable
 link-meshes-material-unreadable = A material it uses could not be read, so its materials are not compared.
 
+link-module-dynamic_bones = Dynamic bones
+link-field-member = { $name }
+link-field-db-bones = bones
+link-field-db-colliders = colliders
+link-field-db-bone-radius = radius of { $name }
+link-field-db-bone-collide = collision of { $name }
+link-field-db-bone-moves = { $name } moved by the chain
+link-db-replace = Its bones changed: a sync replaces the chain (removes it and adds it again).
+link-db-rest-pose = The rest pose of { $name } differs from the model's. A new package import changes it; a sync does not.
+link-db-collider-missing = Names the collider on { $name }, which the world does not have: left out (colliders are synced later).
+link-db-bone-missing = The bone { $name } is not in the world: it needs a new package import.
+link-db-replaces = Takes the place of the world's chain on { $name }: Sync all replaces that chain.
+link-db-replaced-by-project = The project's chains on its child bones take its place: Sync all replaces it.
+link-db-shared = The world's chain on { $name } moves these bones: Sync all replaces it, or remove that chain first.
+link-db-driven-elsewhere = Something else in the world moves { $name }.
+link-db-not-in-world = { $name } was not found in the last read: refresh and try again.
+
+link-sync = Sync
+link-sync-row-hint = Writes this row's differences to the avatar in Resonite. You see exactly what changes before anything is written.
+link-sync-row-remove-hint = Removes this chain from the avatar in Resonite (it was built in the world, the project has none). You see exactly what changes before anything is written.
+link-sync-all = Sync all
+link-sync-all-hint = Writes every difference of this part to the avatar in Resonite and adds what only the project has. What was built in the world alone stays. You see exactly what changes before anything is written.
+link-sync-confirm-title = Write to the avatar in Resonite
+link-sync-confirm-intro = These changes will be written to { $avatar } in your world:
+link-sync-add = Add the chain on { $subject }
+link-sync-remove = Remove the chain on { $subject }
+link-sync-replace = Replace the chain on { $subject } (remove it and add it again)
+link-sync-set = Change the chain on { $subject }
+link-sync-set-field = { $field }: { $world } → { $project }
+link-sync-rest-pose = Put { $subject } back at its rest pose (no chain moves it any more)
+link-sync-skipped = Left out: { $subject }. { $why }
+link-sync-nothing = Nothing to write.
+link-sync-write = Write
+link-sync-cancel = Cancel
+link-sync-close = Close
+link-sync-writing = Writing to the avatar…
+link-sync-checking = Reading the avatar again to check what was written…
+link-sync-done = { $count ->
+    [one] The change was written and read back as planned.
+   *[other] All { $count } changes were written and read back as planned.
+}
+link-sync-partly = { $written } of { $count } changes were written and read back as planned.
+link-sync-written = Written: { $change }
+link-sync-failed = Not written as planned: { $change }
+link-sync-failed-error = Resonite said: { $error }
+link-sync-failed-value = { $what } reads { $found }; { $expected } was written
+link-sync-unknown = Not known whether it was written: { $change }
+link-sync-not-sent = Not sent: { $change }
+link-sync-refused = Nothing was sent: the write would have changed something outside the picked avatar, or something the world drives.
+link-sync-batch-error = The write failed as a whole: { $error }
+link-sync-save = The change is in your world only: save the avatar in Resonite to keep it ({ $app } never saves).
+link-sync-stale = The avatar was read again since you pressed Sync: press Sync again to see what would change now.
+
 link-conditions = Before you connect
 link-condition-host = Host the session yourself, as Builder or Admin (your home works, a friend's session does not).
 link-condition-world = The world must allow ResoniteLink.
 link-condition-switch = Switch ResoniteLink on in each session: Dash > Session > Settings > Enable ResoniteLink. Resonite then shows the port; type it above (it changes every time).
 link-condition-same-pc = Run { $app } on the same computer as Resonite.
-link-condition-read-only = Nothing in your world is changed: { $app } only reads.
+link-condition-read-only = Nothing in your world is changed until you press Sync and confirm. { $app } never saves: save the avatar in Resonite to keep a change.

@@ -13,6 +13,7 @@ use avipack_link::drives::Definitions;
 use avipack_link::live::{AvatarReader, LiveAvatar, ReadError, Structure, Summary};
 use avipack_link::queue::Completion;
 use avipack_link::step::{Driver, Reader};
+use avipack_link::write::{BatchOutcome, BatchSender, Op as WriteOp};
 use avipack_link::{Connection, Event};
 use eframe::egui;
 
@@ -22,6 +23,8 @@ enum Op {
     Read(Box<AvatarReader>, Instant),
     /// The read is in; the avatar is being built.
     Build(Receiver<LiveAvatar>, Instant),
+    /// A sync's one batch (task 126); the avatar is read again after it.
+    Write(Box<BatchSender>),
 }
 
 /// The last read of the picked avatar.
@@ -57,6 +60,10 @@ pub struct World {
     list_wanted: bool,
     /// A read of the picked avatar asked for.
     read_wanted: bool,
+    /// A sync's batch to send, as soon as nothing else is read.
+    write_wanted: Option<Vec<WriteOp>>,
+    /// The answer to the last batch sent, until the sync takes it.
+    written: Option<BatchOutcome>,
 }
 
 impl World {
@@ -70,9 +77,21 @@ impl World {
         matches!(self.op, Some((Op::Read(..) | Op::Build(..), _))) || self.read_wanted
     }
 
-    /// Whether anything is being read.
+    /// Whether anything is being read or written.
     pub fn busy(&self) -> bool {
-        self.op.is_some() || self.read_wanted || self.list_wanted
+        self.op.is_some() || self.read_wanted || self.list_wanted || self.write_wanted.is_some()
+    }
+
+    /// Sends a sync's batch (the guard has passed it) as soon as nothing else is read; the picked avatar is read
+    /// again after it.
+    pub fn send(&mut self, ops: Vec<WriteOp>) {
+        self.written = None;
+        self.write_wanted = Some(ops);
+    }
+
+    /// The answer to the last batch, once (the read after it follows).
+    pub fn take_written(&mut self) -> Option<BatchOutcome> {
+        self.written.take()
     }
 
     /// Reads the list again (as soon as nothing else is read).
@@ -118,6 +137,7 @@ impl World {
         self.live = None;
         self.read_error = None;
         self.read_wanted = false;
+        self.write_wanted = None;
     }
 
     /// Takes the connection's events: every new connection reads the list again and asks definitions anew; a
@@ -154,7 +174,9 @@ impl World {
             .session()
             .map(|s| s.unique_session_id.clone());
         if self.op.is_none() && session.is_some() {
-            if self.list_wanted {
+            if let Some(ops) = self.write_wanted.take() {
+                self.op = Some((Op::Write(Box::new(BatchSender::new(ops))), Driver::new()));
+            } else if self.list_wanted {
                 self.list_wanted = false;
                 self.op = Some((Op::List(Box::default()), Driver::new()));
             } else if self.read_wanted {
@@ -175,6 +197,7 @@ impl World {
         let reader: &mut dyn Reader = match op {
             Op::List(f) => f.as_mut(),
             Op::Read(r, _) => r.as_mut(),
+            Op::Write(w) => w.as_mut(),
             Op::Build(rx, started) => {
                 match rx.try_recv() {
                     Ok(avatar) => {
@@ -206,6 +229,10 @@ impl World {
         match op {
             Op::List(finder) => self.listed(*finder, session.as_deref()),
             Op::Read(reader, started) => self.read(ctx, *reader, started),
+            Op::Write(sender) => {
+                self.written = sender.into_outcome();
+                self.read_wanted = self.picked.is_some();
+            }
             Op::Build(..) => {}
         }
     }

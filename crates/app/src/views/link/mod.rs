@@ -7,6 +7,7 @@ mod picker;
 mod project;
 mod state;
 mod summary;
+mod sync;
 mod world;
 
 use std::time::Instant;
@@ -133,14 +134,7 @@ impl View for LinkView {
             if self.link.world.picked.is_some() {
                 summary::show(ui, i18n, &mut self.link.world);
                 ui.add_space(m.section_gap);
-                let world = &self.link.world;
-                compare::show(
-                    ui,
-                    state,
-                    &mut self.link.compare,
-                    world.live.as_ref(),
-                    world.busy(),
-                );
+                compare::show(ui, state, &mut self.link.compare, &mut self.link.world);
                 ui.add_space(m.section_gap);
             }
             picker::show(ui, i18n, &mut self.link.world, &session_id);

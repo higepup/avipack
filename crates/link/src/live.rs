@@ -640,7 +640,7 @@ impl Reader for AvatarReader {
                     Err(e) => self.fail(request, e),
                 }
             }
-            Request::RequestSessionData => {}
+            Request::RequestSessionData | Request::DataModelOperationBatch { .. } => {}
         }
     }
 }

@@ -1,4 +1,4 @@
-//! The live link to Resonite (tasks 121-123): the "In-world avatar" entry under Platforms > Resonite, against
+//! The live link to Resonite (tasks 121-126): the "In-world avatar" entry under Platforms > Resonite, against
 //! the fake Resonite of `avipack-link`.
 
 use super::*;
@@ -475,4 +475,168 @@ fn the_picked_avatar_is_compared_with_the_project() {
         compared(h) && h.query_by_label("2 same").is_some()
     });
     assert!(h.query_by_label("Only in the project").is_none());
+}
+
+/// Task 126: the dynamic bones synced. The world holds the project's package from before (the tail's chain with
+/// its mapped values); the project now has its own elasticity on the tail and a chain on the right hand. Sync
+/// all: the confirm lists the change and the add, Write sends one batch, the avatar is read again and checked, the
+/// result says so (and that the user saves in Resonite), and the chains compare all same.
+#[test]
+fn dynamic_bones_are_synced_onto_the_avatar() {
+    use avipack_core::config::{AvatarConfig, DynamicBoneSettings, PhysBoneChain};
+    use avipack_core::resonite::{Sources, expected, glb};
+    use avipack_core::textures::repack::Repack;
+    use avipack_link::fake::{avatar_slot, world_with};
+
+    let chain = |root: &str| PhysBoneChain {
+        root_bone: root.into(),
+        ignored_bones: vec![],
+        kind: Default::default(),
+        origin: Default::default(),
+        settings: Default::default(),
+        colliders: vec![],
+        resonite_per_child: false,
+        dynamic_bone: None,
+        dynamic_bone_off: false,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let glb_path = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../core/tests/fixtures/resonite/avatar/humanoid.glb"
+    ));
+    let tree = |h: &Harness<'_, AvipackApp>, config: &AvatarConfig| {
+        let open = h.state().state.project.as_ref().unwrap();
+        let repack = Repack::default();
+        expected::expected(
+            &glb::Model::read(&glb_path).unwrap(),
+            config,
+            None,
+            Sources {
+                derived: open.derived.as_ref().unwrap(),
+                repack: &repack,
+            },
+        )
+        .unwrap()
+    };
+    // the world: the package with the tail's chain as it was
+    let mut before = h
+        .state()
+        .state
+        .project
+        .as_ref()
+        .unwrap()
+        .config
+        .clone()
+        .unwrap();
+    before.physbones.chains = vec![chain("Tail")];
+    let mut slot = avatar_slot(&tree(&h, &before));
+    slot["components"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "id": "Fake_Rig", "isReferenceOnly": false,
+            "componentType": "[FrooxEngine]FrooxEngine.BipedRig", "members": {},
+        }));
+    // the project now: the tail with its own elasticity, and the right hand
+    {
+        let open = h.state_mut().state.project.as_mut().unwrap();
+        let config = open.config.as_mut().unwrap();
+        let mut tail = chain("Tail");
+        tail.dynamic_bone = Some(DynamicBoneSettings {
+            elasticity: 150.0,
+            ..DynamicBoneSettings::default()
+        });
+        config.physbones.chains = vec![tail, chain("Hand.R")];
+    }
+    let fake = FakeResonite::new(41234, session("0.13.1.0"));
+    fake.set_world(world_with(slot));
+    h.state_mut()
+        .views
+        .link
+        .link
+        .compare
+        .use_glb(glb_path.clone());
+    connect(&mut h, &fake);
+    click_nth(&mut h, Role::Button, "Pick", 0);
+    let idle = |h: &Harness<'_, AvipackApp>| {
+        let l = &h.state().views.link.link;
+        !l.world.busy() && l.world.live.is_some() && !l.compare.building()
+    };
+    wait_until(&mut h, "the read", idle);
+    click(&mut h, "Compare");
+    wait_until(&mut h, "the comparison", |h| {
+        idle(h) && h.state().views.link.link.compare.result.is_some()
+    });
+    h.set_size(egui::vec2(1100.0, 1400.0));
+    h.run_steps(2);
+    assert!(h.query_by_label("Dynamic bones").is_some());
+    assert!(
+        h.query_by_label("1 differ · 1 only in the project")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label_contains("Elasticity: 150.0000 in the project")
+            .is_some()
+    );
+    // only the dynamic bones sync: two rows with Sync, one Sync all
+    assert_eq!(h.query_all_by_label("Sync").count(), 2);
+
+    click(&mut h, "Sync all");
+    assert!(
+        h.query_by_label("Write to the avatar in Resonite")
+            .is_some()
+    );
+    assert!(h.query_by_label("· Change the chain on Tail").is_some());
+    assert!(h.query_by_label_contains("→ 150.0000").is_some());
+    assert!(h.query_by_label("· Add the chain on Hand.R").is_some());
+    snapshot(&mut h, "link-sync-confirm");
+    // nothing sent before the yes
+    assert!(
+        !fake
+            .requests()
+            .iter()
+            .any(|k| k == "dataModelOperationBatch")
+    );
+    // cancel, then again and write
+    click(&mut h, "Cancel");
+    assert!(
+        h.query_by_label("Write to the avatar in Resonite")
+            .is_none()
+    );
+    click(&mut h, "Sync all");
+    click(&mut h, "Write");
+    wait_until(&mut h, "the result", |h| {
+        idle(h) && h.state().views.link.link.compare.sync.done.is_some()
+    });
+    h.run_steps(3);
+    snapshot(&mut h, "link-sync-done");
+    assert!(
+        h.query_by_label("All 2 changes were written and read back as planned.")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label_contains("save the avatar in Resonite to keep it")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label("Written: Add the chain on Hand.R")
+            .is_some()
+    );
+    let batches = fake
+        .requests()
+        .iter()
+        .filter(|k| *k == "dataModelOperationBatch")
+        .count();
+    assert_eq!(batches, 1);
+    // read again and compared: all same
+    wait_until(&mut h, "the comparison after", |h| {
+        h.query_by_label("2 same").is_some()
+    });
+    click(&mut h, "Close");
+    assert!(
+        h.query_by_label_contains("were written and read back")
+            .is_none()
+    );
 }

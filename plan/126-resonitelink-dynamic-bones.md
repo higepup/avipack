@@ -1,5 +1,5 @@
 # 126 ResoniteLink: sync dynamic bones (the first sync module)
-status: todo
+status: done
 depends: 124
 
 ## goal

@@ -36,6 +36,11 @@ pub enum Request {
     /// The members of a sync object type (`[FrooxEngine]FrooxEngine.DynamicBoneChain+Bone`); answered with
     /// `syncObjectDefinitionData`.
     GetSyncObjectDefinition { sync_object_type: String },
+    /// Data model operations (`addComponent`, `updateComponent`, `removeComponent`, `updateSlot`, ...) run in
+    /// order without an engine update between them (task 126, the write path); answered with `batchResponse`,
+    /// one response per operation in `responses`. Each operation is given here without its `messageId`: operation
+    /// `i` is sent with `<messageId>-<i>`.
+    DataModelOperationBatch { operations: Vec<Value> },
 }
 
 impl Request {
@@ -56,6 +61,7 @@ impl Request {
             Request::GetComponent { .. } => "getComponent",
             Request::GetComponentDefinition { .. } => "getComponentDefinition",
             Request::GetSyncObjectDefinition { .. } => "getSyncObjectDefinition",
+            Request::DataModelOperationBatch { .. } => "dataModelOperationBatch",
         }
     }
 
@@ -67,6 +73,7 @@ impl Request {
             Request::GetComponent { .. } => "componentData",
             Request::GetComponentDefinition { .. } => "componentDefinitionData",
             Request::GetSyncObjectDefinition { .. } => "syncObjectDefinitionData",
+            Request::DataModelOperationBatch { .. } => "batchResponse",
         }
     }
 
@@ -103,6 +110,20 @@ impl Request {
                 );
                 obj.insert("flattened".into(), Value::from(true));
             }
+            Request::DataModelOperationBatch { operations } => {
+                let ops: Vec<Value> = operations
+                    .iter()
+                    .enumerate()
+                    .map(|(i, op)| {
+                        let mut op = op.clone();
+                        if let Some(o) = op.as_object_mut() {
+                            o.insert("messageId".into(), Value::from(format!("{message_id}-{i}")));
+                        }
+                        op
+                    })
+                    .collect();
+                obj.insert("operations".into(), Value::Array(ops));
+            }
         }
         Value::Object(obj)
     }
@@ -130,6 +151,20 @@ impl Request {
             },
             "getSyncObjectDefinition" => Request::GetSyncObjectDefinition {
                 sync_object_type: text("syncObjectType")?,
+            },
+            "dataModelOperationBatch" => Request::DataModelOperationBatch {
+                operations: v
+                    .get("operations")?
+                    .as_array()?
+                    .iter()
+                    .map(|op| {
+                        let mut op = op.clone();
+                        if let Some(o) = op.as_object_mut() {
+                            o.remove("messageId");
+                        }
+                        op
+                    })
+                    .collect(),
             },
             _ => return None,
         })

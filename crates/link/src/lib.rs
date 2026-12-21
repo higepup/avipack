@@ -10,7 +10,9 @@
 //! - [`avatars`]: the avatars in the world, the picked one
 //! - [`live`]: the picked avatar read into core's keyed form (`avipack_core::resonite::expected`), driven values
 //!   marked ([`drives`])
-//! - [`compare`]: the comparison with the project, rows per module; [`modules`]: one per area
+//! - [`compare`]: the comparison with the project, rows per module; [`modules`]: one per area, each with its own
+//!   compare and (dynamic bones, task 126) sync
+//! - [`write`]: the write path every sync uses (plan, guard, one batch, read again and check)
 //! - [`fake`]: an in-memory Resonite for tests
 
 pub mod avatars;
@@ -24,6 +26,7 @@ pub mod protocol;
 pub mod queue;
 pub mod socket;
 pub mod step;
+pub mod write;
 
 pub use connection::{Connection, Event, Lost, Session, State};
 pub use protocol::SessionData;
