@@ -148,6 +148,7 @@ fn config_without_targets_is_refused() {
         r#"{"formatVersion": 1, "targets": {"unity": false, "resonite": false}}"#,
     )
     .unwrap_err();
+    assert!(matches!(err, crate::versioned::FormatError::Json(_)));
     assert!(err.to_string().contains(crate::config::NO_TARGET), "{err}");
     // A field left out is on.
     let c =

@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+# every file under tests/ is a module of tests/integration.rs: one test binary (task 133)
+autotests = false
 
 [lints]
 workspace = true
@@ -40,3 +42,7 @@ winreg = "0.56.0"
 minisign = "0.10.0"
 tempfile = "3.27.0"
 serde_yaml = "0.9.34"
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

@@ -12,7 +12,7 @@ reference package against it. What makes the package a wearable avatar (the Avat
 | File | What |
 | --- | --- |
 | `avipack-references.resonitepackage` | exported by hand from **Resonite 2026.11.26.1331** (ResoniteLink 0.13.1.0) on 2026-11-30, 23.5 KB (first export: 2026.11.25.1420 on 2026-11-28, without the task 023 additions) |
-| `avipack-references.dump.txt` | the decoded main record as JSON (key order kept) and a summary of both meshes; regenerate with `UPDATE_RESONITE_DUMP=1 cargo test -p avipack-core --test resonite_reference` |
+| `avipack-references.dump.txt` | the decoded main record as JSON (key order kept) and a summary of both meshes; regenerate with `UPDATE_RESONITE_DUMP=1 cargo test -p avipack-core --test integration resonite_reference::` |
 | `source/avipack-references.ts` | the ResoniteLink script that built the item (run from the resolink-mcp project: copy it to `src/scripts/`, `npx tsx src/scripts/avipack-references.ts ws://localhost:<port> <texture folder>`; `--remove` deletes the slot) |
 | `source/make_textures.py` | writes the 64 px PNGs the script imports (byte-identical to the packed ones) |
 

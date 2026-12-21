@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use avipack_core::config::{AvatarConfig, Decimation, MeshClone};
 use avipack_core::derived::{ModelData, Severity};
@@ -151,6 +151,30 @@ fn regions(path: &Path, kind: &str) -> BTreeMap<String, MeshRegions> {
         .result
 }
 
+/// The derive of the generated model `kind`, read once per model and shared by the tests (task 133).
+fn derived(made: &Made, kind: &str) -> ModelData {
+    type Cell = Arc<OnceLock<ModelData>>;
+    static DERIVED: Mutex<BTreeMap<String, Cell>> = Mutex::new(BTreeMap::new());
+    let cell = DERIVED
+        .lock()
+        .unwrap()
+        .entry(kind.to_owned())
+        .or_default()
+        .clone();
+    cell.get_or_init(|| {
+        let work = tempfile::tempdir().unwrap();
+        model::derive(
+            &blender(),
+            &made.paths[kind],
+            work.path(),
+            &RunOptions::default(),
+        )
+        .unwrap()
+        .model
+    })
+    .clone()
+}
+
 fn export_kind(kind: &str) -> Option<(ModelData, Outcome, tempfile::TempDir)> {
     let made = made()?;
     let src = &made.paths[kind];
@@ -159,10 +183,7 @@ fn export_kind(kind: &str) -> Option<(ModelData, Outcome, tempfile::TempDir)> {
     std::fs::copy(src, &input).unwrap();
     let hash = InputRecord::from_path(&input).unwrap().hash;
 
-    let work = tempfile::tempdir().unwrap();
-    let derived = model::derive(&blender(), &input, work.path(), &RunOptions::default())
-        .unwrap()
-        .model;
+    let derived = derived(made, kind);
     let cache = tempfile::tempdir().unwrap();
     let work = cache.path().join("work");
     std::fs::create_dir_all(&work).unwrap();
@@ -317,10 +338,7 @@ fn invalid_settings_are_left_out_with_warnings() {
         return;
     };
     let input = &made.paths["blend"];
-    let work = tempfile::tempdir().unwrap();
-    let derived = model::derive(&blender(), input, work.path(), &RunOptions::default())
-        .unwrap()
-        .model;
+    let derived = derived(made, "blend");
     let config = AvatarConfig {
         name: "Invalid".into(),
         decimation: BTreeMap::from([

@@ -1,7 +1,7 @@
 //! Config / derived data model: round trips, version check, checked-in JSON schema.
 //!
 //! Regenerate the schema files after changing the types:
-//!   UPDATE_SCHEMA=1 cargo test -p avipack-core --test model
+//!   UPDATE_SCHEMA=1 cargo test -p avipack-core --test integration model::
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -560,14 +560,6 @@ fn a_copy_follows_its_source_in_first_person() {
 }
 
 #[test]
-fn a_config_for_no_platform_is_refused() {
-    let json = r#"{"formatVersion": 1, "targets": {"unity": false, "resonite": false}}"#;
-    let err = AvatarConfig::from_json(json).unwrap_err();
-    assert!(matches!(err, FormatError::Json(_)));
-    assert!(err.to_string().contains(NO_TARGET), "{err}");
-}
-
-#[test]
 fn config_rejects_unknown_fields() {
     // Typos in a hand-edited config must not be ignored silently.
     assert!(matches!(
@@ -672,26 +664,6 @@ fn json_uses_camel_case_and_type_tags() {
     assert!(!derived.contains("export_preset"));
 }
 
-#[test]
-fn shape_key_action_reads_camel_case() {
-    let json = r#"{"formatVersion": 1, "toggles": [{"label": "Hat", "actions": [
-        {"type": "shapeKey", "mesh": "Body", "key": "Hat_off", "offValue": 1, "onValue": 0, "uvDiscard": true}
-    ]}]}"#;
-    let config = AvatarConfig::from_json(json).unwrap();
-    assert_eq!(
-        config.toggles[0].actions[0],
-        ToggleAction::ShapeKey {
-            mesh: "Body".into(),
-            key: "Hat_off".into(),
-            off_value: 1.0,
-            on_value: 0.0,
-            uv_discard: true,
-        }
-    );
-    let old = json.replace("offValue", "off_value");
-    assert!(AvatarConfig::from_json(&old).is_err());
-}
-
 fn check_schema(file: &str, schema: schemars::Schema) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../schema")
@@ -706,7 +678,7 @@ fn check_schema(file: &str, schema: schemars::Schema) {
         .replace("\r\n", "\n");
     assert!(
         checked_in == generated,
-        "schema/{file} is out of date; run `UPDATE_SCHEMA=1 cargo test -p avipack-core --test model`"
+        "schema/{file} is out of date; run `UPDATE_SCHEMA=1 cargo test -p avipack-core --test integration model::`"
     );
 }
 

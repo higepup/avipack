@@ -3,7 +3,7 @@
 //! Brotli, BSON) and MeshX meshes. Kept small and dependency-light so the writer (task 022) can
 //! check its output against the reference packages with it.
 
-#![allow(dead_code)] // each test binary uses a different part
+#![allow(dead_code)] // each test module uses a different part
 
 use std::collections::BTreeMap;
 use std::io::Read;

@@ -5,7 +5,7 @@
 //! scene and binds them, the generation writes both packages. Skipped (passes with a note) when no supported Blender
 //! is installed; `AVIPACK_BLENDER` picks one.
 
-mod resonite;
+use crate::resonite;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

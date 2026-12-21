@@ -32,3 +32,12 @@ tokens on every later step. Decisions made while working go into these docs; rep
 Pipe cargo build / test / clippy through a filter that keeps failures and the summary, e.g.
 `cargo test -p x 2>&1 | grep -E "^test result|FAILED|panicked|^error|^warning" | head -60`; open the full output only
 when something fails.
+
+# tests
+- plan test runs: while working run only the tests of what you touched (`cargo test -p <crate> <name>`; core's
+  integration tests are one binary: `cargo test -p avipack-core --test integration <file>::<name>`)
+- the full `cargo test --workspace` once before the final commit of a big task (or after several changes), or when
+  told; a fast-forward merge runs no tests, only the release build
+- tests only for behaviour that can break: no constants checked against themselves, nothing serde derives or the
+  type system already guarantee, no second test of the same assertions; tests that build the same expensive
+  fixture (a Blender run, the sample project) share it instead of building it again

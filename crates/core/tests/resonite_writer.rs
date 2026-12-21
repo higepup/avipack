@@ -2,7 +2,7 @@
 //! (doc/resonite_package.md): a small GLB built here is written as a package, decoded again and compared with
 //! its source; the package's structure is compared with the reference's.
 
-mod resonite;
+use crate::resonite;
 
 use std::collections::BTreeMap;
 use std::io::Cursor;

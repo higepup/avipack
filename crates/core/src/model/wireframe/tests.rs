@@ -152,11 +152,6 @@ fn sample() -> Wireframe {
 }
 
 #[test]
-fn a_cube_has_twelve_edges() {
-    assert_eq!(cube("x", 0.0).edges.len(), 12);
-}
-
-#[test]
 fn encode_and_parse_round_trip() {
     let w = sample();
     let bytes = encode(&w);

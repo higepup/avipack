@@ -176,6 +176,10 @@ first and holds the drag while a handle has it, `paint` draws after the model.
 
 ## checks
 `cargo build`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --all --check`.
+avipack-core's integration tests (`crates/core/tests/*.rs`) are modules of one test binary,
+`tests/integration.rs` (`autotests = false`, task 133): one link instead of one per file, and all of them run in
+parallel. Tests that need Blender or Painter pass with a "skipped" note when the tool is missing; a Blender run
+for the same input is shared between tests (a `OnceLock` per model). When to run which tests: AGENTS.md "tests".
 
 ## build profile
 Debug builds optimise the dependencies (`[profile.dev.package."*"] opt-level = 2` in the workspace

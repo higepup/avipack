@@ -4,7 +4,7 @@
 //! only). The package written from the same GLB must have the creator's components with every member, wired the
 //! same way, with the values the rules derive (colliders, hand poser, proxies, metrics).
 
-mod resonite;
+use crate::resonite;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

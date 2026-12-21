@@ -213,14 +213,15 @@ fn fingerprint(path: &Path) -> (String, SystemTime, Vec<PathBuf>) {
 }
 
 #[test]
-fn blend_is_read_and_never_saved() {
+fn blend_and_its_material_preview_are_read_and_it_is_never_saved() {
     let Some((_dir, blend)) = copy_model("blend") else {
         return;
     };
     let before = fingerprint(&blend);
-    let d = derive_model(&blend);
+    let (d, _cache, preview) = derive_with_preview(&blend);
     // Same bytes, same mtime, and nothing new next to it (no .blend1 backup, no autosave).
     assert_eq!(fingerprint(&blend), before);
+    check_preview("blend", &blend, &preview);
 
     let m = &d.model;
     assert_eq!(m.kind, ModelKind::Blend);
@@ -247,13 +248,14 @@ fn blend_is_read_and_never_saved() {
 }
 
 #[test]
-fn fbx_is_imported_on_an_empty_scene() {
+fn fbx_and_its_material_preview_are_read_on_an_empty_scene() {
     let Some((_dir, fbx)) = copy_model("fbx") else {
         return;
     };
     let before = fingerprint(&fbx);
-    let d = derive_model(&fbx);
+    let (d, _cache, preview) = derive_with_preview(&fbx);
     assert_eq!(fingerprint(&fbx), before);
+    check_preview("fbx", &fbx, &preview);
     let m = &d.model;
     assert_eq!(m.kind, ModelKind::Fbx);
     // Nothing of the factory scene (Cube, its material) is left.
@@ -326,24 +328,28 @@ fn model_without_armature_exports_every_mesh() {
     );
 }
 
-/// Task 049: the material preview the derive script writes: per material the edges of its faces, in world space
-/// (metres), from every exported mesh with that material; nothing of skipped objects.
-fn check_preview(kind: &str) {
-    let Some((dir, path)) = copy_model(kind) else {
-        return;
-    };
-    let file = dir.path().join("cache").join("preview").join("x.wire");
+/// The derive of `path` that also writes the material preview (into a cache folder of its own, not next to the
+/// input): one Blender run checks both the model data and the preview (task 133).
+fn derive_with_preview(path: &Path) -> (ModelDerive, tempfile::TempDir, PathBuf) {
+    let cache = tempfile::tempdir().unwrap();
+    let file = cache.path().join("preview").join("x.wire");
     let work = tempfile::tempdir().unwrap();
-    model::derive_with_preview(
+    let d = model::derive_with_preview(
         &Blender::new(blender_exe().unwrap()),
-        &path,
+        path,
         work.path(),
         &RunOptions::default(),
         Some(&file),
         &Default::default(),
     )
     .unwrap();
-    let w = wireframe::read(&file).unwrap();
+    (d, cache, file)
+}
+
+/// Task 049: the material preview the derive script writes: per material the edges of its faces, in world space
+/// (metres), from every exported mesh with that material; nothing of skipped objects.
+fn check_preview(kind: &str, path: &Path, file: &Path) {
+    let w = wireframe::read(file).unwrap();
     let mut names: Vec<&str> = w.materials.iter().map(|m| m.name.as_str()).collect();
     names.sort();
     assert_eq!(names, ["Cloth", "Skin"], "{kind}");
@@ -384,7 +390,7 @@ fn check_preview(kind: &str) {
     let sb = wireframe::Bounds::of(&sf.positions).unwrap();
     assert!(near(sb.min, b.min) && near(sb.max, b.max), "{kind}: {sb:?}");
     assert!(sf.uvs.iter().flatten().all(|v| v.is_finite()));
-    assert!(wireframe::is_current(&file));
+    assert!(wireframe::is_current(file));
     // the bone weights (task 114): Body is all Spine, Hidden all Hips, the Hat (bone-parented) has none
     let cw = &cloth.weights;
     assert_eq!(cw.points.len(), cloth.positions.len(), "{kind}");
@@ -431,16 +437,6 @@ fn check_preview(kind: &str) {
     );
     // nothing is written next to the input
     assert!(!path.with_extension("wire").exists());
-}
-
-#[test]
-fn material_preview_of_a_blend() {
-    check_preview("blend");
-}
-
-#[test]
-fn material_preview_of_an_fbx() {
-    check_preview("fbx");
 }
 
 #[test]

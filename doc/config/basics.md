@@ -1,7 +1,7 @@
 # data model: files, conventions, names, list order
 Part of the config docs; index: [config.md](../config.md).
 
-Types in `avipack-core`: `config` (`avatar.json`, the user's decisions) and `derived` (`derived.json`, what was read from the inputs). The JSON schemas in `schema/` are generated from the types; a test fails when they are out of date (`UPDATE_SCHEMA=1 cargo test -p avipack-core --test model` rewrites them).
+Types in `avipack-core`: `config` (`avatar.json`, the user's decisions) and `derived` (`derived.json`, what was read from the inputs). The JSON schemas in `schema/` are generated from the types; a test fails when they are out of date (`UPDATE_SCHEMA=1 cargo test -p avipack-core --test integration model::` rewrites them).
 
 Choices made where the docs left things open (change freely, the schema follows the types):
 - both files carry `formatVersion` (now 1); a file from a newer app is refused, older versions get migrated in `versioned.rs` once a version 2 exists

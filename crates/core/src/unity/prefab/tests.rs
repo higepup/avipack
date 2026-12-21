@@ -1373,13 +1373,6 @@ fn the_reference_variant_follows_the_stand_in_rule() {
 }
 
 #[test]
-fn ids() {
-    assert_eq!(stable_id("x"), stable_id("x"));
-    assert!(stable_id("x") > 0);
-    assert_ne!(stable_id("x"), stable_id("y"));
-}
-
-#[test]
 fn nothing_without_unity() {
     let mut c = config();
     c.targets = crate::config::Targets::only(Platform::Resonite);

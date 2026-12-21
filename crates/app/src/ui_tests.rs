@@ -47,6 +47,11 @@ impl egui::DroppedFile for TestFile {
 }
 
 fn app(dir: &Path) -> AvipackApp {
+    app_with_step(dir, Duration::from_millis(5))
+}
+
+/// [`app`] whose pretend derive pauses `tool_step` per step (20 steps).
+fn app_with_step(dir: &Path, tool_step: Duration) -> AvipackApp {
     let storage = Storage::with_folders(
         Folders {
             config: dir.join("config"),
@@ -56,9 +61,7 @@ fn app(dir: &Path) -> AvipackApp {
         None,
     );
     let mut state = AppState::with_storage(Some(storage));
-    state.set_deriver(Arc::new(StubDeriver {
-        tool_step: Duration::from_millis(5),
-    }));
+    state.set_deriver(Arc::new(StubDeriver { tool_step }));
     state.set_generator(Arc::new(StubGenerator {
         step: Duration::from_millis(5),
     }));
@@ -245,7 +248,9 @@ fn inputs_derive_and_settings_through_the_window() {
         std::fs::write(f, b"x").unwrap();
     }
 
-    let mut h = harness(app(dir.path()));
+    // A derive of about 2 s: it must still run while the steps below look at its progress and cancel it (with
+    // 5 ms steps it could end between two frames in a busy full run and the test failed now and then).
+    let mut h = harness(app_with_step(dir.path(), Duration::from_millis(100)));
     h.run_steps(2);
     snapshot(&mut h, "1-start");
     assert!(h.query_by_label("New avatar").is_some());

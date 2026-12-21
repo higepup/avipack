@@ -125,3 +125,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 130 | [docs: smaller pieces so agents read only what a task needs](130-lean-docs.md) | docs | 126, 128 |
 | 131 | [docs: config.md split by area](131-config-split.md) | docs | 130, 129 |
 | 132 | [ResoniteLink: sync on each module's page, in-game values next to the app's](132-sync-on-module-pages.md) | link | 126, 110 |
+| 133 | [tests: fewer, merged, only what can break; planned test runs](133-test-cleanup.md) | testing | 132 |

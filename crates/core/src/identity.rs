@@ -77,16 +77,4 @@ mod tests {
         );
         assert!(!PREVIOUS_IDENTIFIERS.contains(&IDENTIFIER));
     }
-
-    #[test]
-    fn derived_values_follow_the_constants() {
-        assert_eq!(bundle_id(), format!("{ORGANIZATION}.{IDENTIFIER}"));
-        assert_eq!(
-            github_repo_slug(),
-            format!("{}/{}", github_owner(), github_repo())
-        );
-        assert_eq!(github_repo(), IDENTIFIER);
-        assert!(!github_owner().is_empty() && !github_owner().contains('/'));
-        assert!(window_title().contains(DISPLAY_NAME));
-    }
 }

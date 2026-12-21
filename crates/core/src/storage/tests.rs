@@ -85,14 +85,6 @@ fn folders_macos() {
 }
 
 #[test]
-fn current_names_come_from_identity() {
-    let n = AppNames::current();
-    assert_eq!(n.display_name, crate::identity::DISPLAY_NAME);
-    assert_eq!(n.identifier, crate::identity::IDENTIFIER);
-    assert_eq!(n.bundle_id, crate::identity::bundle_id());
-}
-
-#[test]
 fn resolve_uses_the_identity() {
     let s = Storage::resolve().expect("home folder");
     let f = s.folders();

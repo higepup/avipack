@@ -2,7 +2,7 @@
 //! `test/resonite/check.mjs --self-test` on it (the package compared with itself, its menu states found) when Node is
 //! installed. The live run needs Resonite and is started by hand.
 
-mod resonite;
+use crate::resonite;
 
 use std::path::PathBuf;
 use std::process::Command;

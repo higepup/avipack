@@ -4,7 +4,7 @@
 //! the 2022.3 one, the file ids must be the same, and the few serialization differences of Unity 6
 //! (doc/unity_formats.md, Unity 6) are pinned here.
 
-mod unity_reference;
+use crate::unity_reference;
 
 use std::fs;
 use std::path::{Path, PathBuf};

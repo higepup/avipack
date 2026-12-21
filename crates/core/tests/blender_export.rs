@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
 
 use avipack_core::config::AvatarConfig;
@@ -112,6 +112,32 @@ fn derive(path: &Path) -> ModelData {
         .model
 }
 
+/// The derive of the generated rigged model `kind`, made once and shared by the tests that export it (task 133);
+/// it is read from the generated file itself, which must stay as it was (the export checks its own copy).
+fn derived(made: &Made, kind: &str) -> ModelData {
+    type Cell = Arc<OnceLock<ModelData>>;
+    static DERIVED: Mutex<BTreeMap<String, Cell>> = Mutex::new(BTreeMap::new());
+    let src = &made.paths[kind];
+    // one cell per model, so different models are still read in parallel
+    let cell = DERIVED
+        .lock()
+        .unwrap()
+        .entry(src.to_string_lossy().into_owned())
+        .or_default()
+        .clone();
+    cell.get_or_init(|| {
+        let before = fingerprint(src);
+        let d = derive(src);
+        assert_eq!(
+            fingerprint(src),
+            before,
+            "{kind}: the derive changed its input"
+        );
+        d
+    })
+    .clone()
+}
+
 fn run_export(path: &Path, derived: &ModelData, config: &AvatarConfig, cache: &Path) -> Outcome {
     let work = cache.join("work");
     std::fs::create_dir_all(&work).unwrap();
@@ -164,9 +190,9 @@ fn check_kind(kind: &str) {
     let Some((made, _)) = models() else {
         return;
     };
+    let derived = derived(made, kind);
     let (dir, input) = copy_model(made, kind);
     let before = fingerprint(&input);
-    let derived = derive(&input);
     let cache = tempfile::tempdir().unwrap();
     let o = run_export(&input, &derived, &config(), cache.path());
 
@@ -245,7 +271,7 @@ fn blend_export_applies_modifiers_and_keeps_shape_keys() {
         return;
     };
     let (_dir, input) = copy_model(made, "blend");
-    let derived = derive(&input);
+    let derived = derived(made, "blend");
     let cache = tempfile::tempdir().unwrap();
     let o = run_export(&input, &derived, &config(), cache.path());
     // The Mirror modifier is applied (twice the cube), the disabled Subdivision is not (with a notice).
@@ -284,7 +310,7 @@ fn baked_shape_keys_are_left_out_of_the_files() {
         return;
     };
     let (_dir, input) = copy_model(made, "blend");
-    let derived = derive(&input);
+    let derived = derived(made, "blend");
     let cache = tempfile::tempdir().unwrap();
     let mut c = config();
     let key = |key: &str, purpose, default_value| ShapeKeyConfig {
@@ -346,7 +372,7 @@ fn excluding_nothing_exports_every_picked_mesh() {
         return;
     };
     let (_dir, input) = copy_model(made, "blend");
-    let derived = derive(&input);
+    let derived = derived(made, "blend");
     let cache = tempfile::tempdir().unwrap();
     let o = run_export(&input, &derived, &AvatarConfig::default(), cache.path());
     assert!(

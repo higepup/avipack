@@ -346,16 +346,3 @@ impl Theme {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The in-game values' colour is the one decided with the user (task 132), in both modes.
-    #[test]
-    fn in_game_values_are_00c7ff() {
-        let blue = Color32::from_rgb(0x00, 0xc7, 0xff);
-        assert_eq!(Palette::dark().in_game, blue);
-        assert_eq!(Palette::light().in_game, blue);
-    }
-}

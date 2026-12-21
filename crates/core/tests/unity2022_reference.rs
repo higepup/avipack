@@ -3,7 +3,7 @@
 //! Poiyomi Toon 10.0.31 component and material formats, one avatar on the FBX as the app's `.meta` imports it today
 //! (`fileIdsGeneration: 2`, hashed ids) and one on a copy with `fileIdsGeneration: 1` and the app's own name table.
 
-mod unity_reference;
+use crate::unity_reference;
 
 use std::fs;
 use std::path::{Path, PathBuf};

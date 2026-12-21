@@ -5,7 +5,7 @@
 //! every bone's head, converted from Blender's axes to Resonite's (Blender `(x, y, z)` -> `(-x, z, -y)`), the
 //! shape keys by name, the bones, and that each bind pose is the inverse of its bone slot's transform.
 
-mod resonite;
+use crate::resonite;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

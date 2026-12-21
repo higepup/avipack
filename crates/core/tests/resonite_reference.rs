@@ -2,9 +2,9 @@
 //! Checks that the package decodes as documented and that the readable dump next to it is current.
 //!
 //! Regenerate the dump after replacing the package:
-//!   UPDATE_RESONITE_DUMP=1 cargo test -p avipack-core --test resonite_reference
+//!   UPDATE_RESONITE_DUMP=1 cargo test -p avipack-core --test integration resonite_reference::
 
-mod resonite;
+use crate::resonite;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

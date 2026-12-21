@@ -176,6 +176,22 @@ fn find<'a>(w: &'a [Warning], code: &str, key: &str) -> Vec<&'a Warning> {
         .collect()
 }
 
+/// The derive of the generated model, read once for both tests (task 133); the model file stays as it was.
+fn derived(made: &Made) -> ModelData {
+    static DERIVED: OnceLock<ModelData> = OnceLock::new();
+    DERIVED
+        .get_or_init(|| {
+            let before = fingerprint(&made.blend);
+            let work = tempfile::tempdir().unwrap();
+            let d = model::derive(&blender(), &made.blend, work.path(), &RunOptions::default())
+                .unwrap()
+                .model;
+            assert_eq!(fingerprint(&made.blend), before);
+            d
+        })
+        .clone()
+}
+
 #[test]
 fn fbx_gets_the_discard_layer_and_the_source_is_untouched() {
     let Some(made) = made() else {
@@ -185,10 +201,7 @@ fn fbx_gets_the_discard_layer_and_the_source_is_untouched() {
     let input = dir.path().join("discard.blend");
     std::fs::copy(&made.blend, &input).unwrap();
     let before = fingerprint(&input);
-    let work = tempfile::tempdir().unwrap();
-    let derived = model::derive(&blender(), &input, work.path(), &RunOptions::default())
-        .unwrap()
-        .model;
+    let derived = derived(made);
     let o = run(
         &input,
         &derived,
@@ -283,10 +296,7 @@ fn no_discard_toggles_no_layer() {
     let Some(made) = made() else {
         return;
     };
-    let work = tempfile::tempdir().unwrap();
-    let derived = model::derive(&blender(), &made.blend, work.path(), &RunOptions::default())
-        .unwrap()
-        .model;
+    let derived = derived(made);
     let o = run(
         &made.blend,
         &derived,
