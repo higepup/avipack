@@ -1104,5 +1104,10 @@ fn add_ops(
     }
 }
 
+mod values;
+pub use values::{
+    AppValue, FIELDS, FieldMut, InGame, InGameBone, InGameChain, ProjectOnly, in_game, same,
+};
+
 #[cfg(test)]
 mod tests;

@@ -348,6 +348,7 @@ mod tests {
                     read_clicked: Default::default(),
                     open_toggle: Default::default(),
                     list_width: Default::default(),
+                    in_game: None,
                 };
                 let size = under_table_size(ui, &c);
                 preview.ui(ui, &c, "B", &BaseColors::new(), size);

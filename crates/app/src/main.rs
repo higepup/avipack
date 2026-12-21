@@ -78,7 +78,7 @@ impl AvipackApp {
         }
         self.state.poll_job();
         self.state.poll_updates(ui.ctx());
-        self.views.link.update(ui.ctx());
+        self.views.link.update(ui.ctx(), &self.state);
         handle_dropped_files(ui, &mut self.state);
         self.layout.show(ui, &mut self.views, &mut self.state);
     }

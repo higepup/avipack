@@ -52,14 +52,15 @@ console window opens with it; a debug build keeps the console for logs. Every co
 The UI is split so the layout and the look can be redone later without touching the views
 (`crates/app/src`):
 - `theme.rs`: the only place with colours, spacing and sizes. `Theme` holds the light/dark mode, a
-  `Palette` of colours with a meaning (accent, success, warning, error, muted) per mode, and `Metrics`
+  `Palette` of colours with a meaning (accent, success, warning, error, muted; `in_game`, #00c7ff in both modes,
+  for values as they are in the game, task 132) per mode, and `Metrics`
   (spacing, side panel width, zoom). `Theme::apply` writes them into egui's style. Views never use colour
   or size literals: egui's style, or `theme.palette(ui).warning` etc. The style is egui's default for now.
 - `widgets.rs`: the controls of the TUI look (doc/ui/shell.md, design), drawn by hand on egui: buttons, checkbox,
   joined choices (drag to paint a column, `painting` while it runs), dropdown, slider, section box, tip, tag,
   badge, chip, list item (its layout is a function the UI tests call: `list_row_layout`), icon button
   (`[ ▴ ]` with a spoken label), text field; `widgets/tree.rs`: tree rows, right-click menu rows with icons, the
-  hand-drawn icons and the drop marks of a dragged row (task 068 / 069). `widgets/slot_picker.rs`: the slot picker `[colour][slot] / [path]` every place that picks a new slot or a target uses (task 127, doc/ui/resonite_pages.md). Each reports its role, label and value to AccessKit with the plain
+  hand-drawn icons (`Icon::Take` / `Icon::Send`, an arrow into / out of a tray, task 132) and the drop marks of a dragged row (task 068 / 069). `widgets/slot_picker.rs`: the slot picker `[colour][slot] / [path]` every place that picks a new slot or a target uses (task 127, doc/ui/resonite_pages.md). Each reports its role, label and value to AccessKit with the plain
   text (no brackets), which the UI tests use. Colours and sizes come from the theme, which `Theme::apply` stores in the egui context (`theme::palette`, `theme::metrics`)
 - `layout.rs`: which view goes in which region (top bar, tab bar, bottom bar, left, right, centre, the messages
   drawer under the centre, a floating window shown while the view is in `AppState::open_windows`, or the overlay
@@ -112,7 +113,11 @@ The UI is split so the layout and the look can be redone later without touching 
   the last read with the project's side, which `project.rs` builds on a thread of its own (its own Blender export
   into the project cache's `link/`, behind `ProjectSource`; UI tests read a GLB as it is). `sync.rs` (task 126)
   plans a module's sync on the shown comparison, shows the confirm, guards and hands the batch to `world.rs` (which
-  sends it as one more op, then reads the avatar again), checks the read after it and shows the report
+  sends it as one more op, then reads the avatar again), checks the read after it and shows the report. Since
+  task 132 the comparison and a sync step every frame (`LinkState::update(ctx, state)`), the rows show on the
+  module pages through `inline.rs` (the adapter: it implements `views/config/in_game.rs`'s `InGame` trait, which
+  the config views know through `Ctx::in_game`; `Views::show` hands the config view the link's hook, every other
+  view is drawn by `View::ui`), and the In-world avatar page keeps one count line per module
 - `views/`: `top_bar` (app name, project menu with the project folder's entries, Make for chips, Settings), `project_tabs`, `start` (cards),
   `input_section`, `setup_nav` (setup list and badges), `config/` (the editors), `validation`, `build`,
   `results` (the result boxes of Statistics), `messages` (the drawer), `job_status`, `job_question`, `dialogs` (the project menu's), `update_dialog` (release notes, install), `settings`.
@@ -128,7 +133,8 @@ The UI is split so the layout and the look can be redone later without touching 
   paste / duplicate and moving a dropped row (task 069); the Toggles part keeps its own undo history. `list_edit` is
   what the lists edited like a file tree share (Toggles, PhysBones; task 077): the edit keys (`read_keys`), the undo
   `History` of a part and a row's right-click menu (`row_menu`, also the menu key / Shift+F10; ticked rows
-  `Menu::check` and submenus `Menu::submenu`, task 116); each part keeps its own commands. `curve_editor` is a
+  `Menu::check` and submenus `Menu::submenu`, task 116); each part keeps its own commands. `in_game` is the hook the live link draws the avatar in the world through (task 132: in-game values,
+  Take / Send on the Bones page, the meshes' in-game state; core types and egui only, no link type). `curve_editor` is a
   PhysBone field's ∿ switch and curve editor (tasks 113, 116; the Bones part draws it). `toggles/takeover.rs` is the picked takeover's editor (task 128: its targets and the takeovers' order; what it
   takes is `avipack_core::targets::takeovers`, shared with both writers). `quick_toggle` is "Add toggle" in a mesh's or shape key's right-click menu (task 095): the
   toggle it makes and the menu row, used by `variants` and `shape_keys`; also the toggles a mesh's toggle icon

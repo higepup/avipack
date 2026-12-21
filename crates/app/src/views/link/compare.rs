@@ -1,8 +1,9 @@
-//! The box "Compare with the project" (task 124): a variant picker, the comparison of the last read with what
-//! that variant's package would contain, one part per module (`avipack_link::compare`) with its counts and rows.
-//! Refresh in the read box reads the avatar again and compares again; the project's side is built again only when
-//! the project changed (see [`super::project`]). A module that syncs (task 126) has Sync on its rows and Sync all
-//! ([`super::sync`]).
+//! The box "Compare with the project" (task 124): a variant picker and the comparison of the last read with what
+//! that variant's package would contain. Refresh reads the avatar again and compares again; the project's side is
+//! built again only when the project changed (see [`super::project`]). Since task 132 the rows show on each
+//! module's own page ([`super::inline`]: the Bones page, Meshes & variants), with Take and Send; this box keeps one
+//! line of counts per module with a link to its page. A Send ([`Comparison::request_send`]) first brings the
+//! project's side up to date with the config (an edit or a Take on the Bones page), then plans ([`super::sync`]).
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -10,17 +11,19 @@ use std::time::SystemTime;
 
 use avipack_core::resonite::expected::KeyedTree;
 use avipack_i18n::{FluentArgs, Localizer};
-use avipack_link::compare::{FieldName, ModuleResult, Row, RowKind, Shown, compare_all};
+use avipack_link::compare::{Context, FieldName, ModuleResult, RowKind, Shown, compare_all};
+use avipack_link::modules::dynamic_bones::{self, InGameChain, ProjectOnly};
+use avipack_link::modules::meshes::{self, InGameMesh};
 use avipack_link::write::Pick;
 use eframe::egui::{self, RichText};
 
 use super::project::{
     BlenderSource, Building, PrepareError, Prepared, ProjectInput, ProjectSource,
 };
-use super::sync::{Action, Syncs, note_text};
+use super::sync::{Action, Syncs};
 use super::world::{LiveRead, World};
-use crate::state::AppState;
-use crate::theme::{self, Palette};
+use crate::state::{AppState, SetupTab};
+use crate::theme;
 use crate::widgets::{self, Dropdown, MenuEntry, Section};
 
 /// The project's side for one variant.
@@ -39,6 +42,24 @@ pub struct Compared {
     /// The read it is of ([`LiveRead::at`]).
     pub read_at: SystemTime,
     tree_version: u64,
+    /// The variant it is of.
+    pub variant: Option<String>,
+    /// The dynamic bones module's chains the world has, and the project's it lacks (the Bones page, task 132).
+    pub chains: Vec<InGameChain>,
+    pub project_only: Vec<ProjectOnly>,
+    /// The meshes module's meshes (Meshes & variants, task 132).
+    pub meshes: Vec<InGameMesh>,
+}
+
+/// What a Send on the Bones page writes (task 132).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SendWhat {
+    /// Send all: every chain that differs, every chain only in the project (`Pick::All`).
+    All,
+    /// The project's chain whose Resonite chains have these root bones.
+    Roots(Vec<String>),
+    /// The chain only in the world on this host slot with this root (its removal).
+    WorldOnly { slot: String, root: String },
 }
 
 pub struct Comparison {
@@ -59,6 +80,10 @@ pub struct Comparison {
     pub error: Option<PrepareError>,
     /// The sync of a module's rows (task 126).
     pub sync: Syncs,
+    /// A Send waiting for the project's side to be current (task 132).
+    send: Option<SendWhat>,
+    /// Where the last Send was asked for: its confirm, progress and report show there.
+    pub sent_from: Option<SendWhat>,
 }
 
 impl Default for Comparison {
@@ -76,6 +101,8 @@ impl Default for Comparison {
             result: None,
             error: None,
             sync: Syncs::default(),
+            send: None,
+            sent_from: None,
         }
     }
 }
@@ -100,13 +127,101 @@ impl Comparison {
         self.building.is_some()
     }
 
+    /// While the project's side is built: whether it exports the model first.
+    pub fn building_exporting(&self) -> Option<bool> {
+        self.building.as_ref().map(|b| b.exporting)
+    }
+
     fn cancel(&mut self) {
         if let Some(b) = self.building.take() {
             b.cancel.store(true, Ordering::Relaxed);
         }
     }
 
-    /// Moves the comparison along; called while the page is drawn.
+    /// The current result, while it is of the last read.
+    pub fn current<'a>(&'a self, world: &World) -> Option<&'a Compared> {
+        let live = world.live.as_ref()?;
+        self.result
+            .as_ref()
+            .filter(|r| self.active && r.read_at == live.at)
+    }
+
+    /// Asks for a Send: the project's side is checked against the config first (built again when it changed),
+    /// then the sync is planned on the comparison and its confirm opens where `what` was asked for.
+    pub fn request_send(&mut self, what: SendWhat) {
+        if !self.active {
+            return;
+        }
+        self.recheck = true;
+        self.sent_from = Some(what.clone());
+        self.send = Some(what);
+    }
+
+    /// Whether a Send waits for the project's side.
+    pub fn send_waiting(&self) -> bool {
+        self.send.is_some()
+    }
+
+    /// Moves the comparison and a sync along; called every frame, whatever page is shown.
+    pub fn update(&mut self, ctx: &egui::Context, state: &AppState, world: &mut World) {
+        self.sync.step(world);
+        self.step(ctx, state, world.live.as_ref());
+        if self.send.is_none() || self.building.is_some() || self.recheck {
+            return;
+        }
+        let Some(t) = self.tree.as_ref().filter(|t| t.variant == self.variant) else {
+            return;
+        };
+        let (Some(live), Some(result)) = (world.live.as_ref(), self.result.as_ref()) else {
+            self.send = None;
+            return;
+        };
+        if result.read_at != live.at || result.tree_version != t.version {
+            return;
+        }
+        let what = self.send.take().expect("checked above");
+        let rows: std::collections::BTreeSet<usize> = match &what {
+            SendWhat::All => Default::default(),
+            SendWhat::Roots(roots) => result
+                .chains
+                .iter()
+                .filter(|c| c.kind != RowKind::OnlyInWorld && roots.contains(&c.root))
+                .map(|c| c.row)
+                .chain(
+                    result
+                        .project_only
+                        .iter()
+                        .filter(|p| roots.contains(&p.root))
+                        .map(|p| p.row),
+                )
+                .collect(),
+            SendWhat::WorldOnly { slot, root } => result
+                .chains
+                .iter()
+                .filter(|c| c.kind == RowKind::OnlyInWorld && c.slot == *slot && c.root == *root)
+                .map(|c| c.row)
+                .collect(),
+        };
+        let pick = match what {
+            SendWhat::All => Pick::All,
+            _ => Pick::Rows(rows),
+        };
+        let tree = t.tree.clone();
+        self.sync
+            .act(Action::Plan("dynamic_bones", pick), tree.as_deref(), world);
+    }
+
+    /// Carries out what the user asked for in a sync's box (Write, Cancel, Close).
+    pub fn act(&mut self, action: Action, world: &mut World) {
+        let project = self
+            .tree
+            .as_ref()
+            .filter(|t| t.variant == self.variant)
+            .and_then(|t| t.tree.clone());
+        self.sync.act(action, project.as_deref(), world);
+    }
+
+    /// Moves the comparison along.
     fn step(&mut self, ctx: &egui::Context, state: &AppState, live: Option<&LiveRead>) {
         if let Some(b) = &self.building
             && let Some(result) = b.poll()
@@ -117,7 +232,7 @@ impl Comparison {
                     self.versions += 1;
                     self.tree = Some(ProjectTree {
                         variant: built.variant,
-                        fingerprint: built.prepared.fingerprint,
+                        fingerprint: built.fingerprint,
                         tree: built.tree.map(Arc::new),
                         version: self.versions,
                     });
@@ -127,6 +242,7 @@ impl Comparison {
                 Err(e) => {
                     self.error = Some(e);
                     self.active = false;
+                    self.send = None;
                 }
             }
         }
@@ -145,6 +261,7 @@ impl Comparison {
             let Some(input) = project_input(state) else {
                 self.error = Some(PrepareError::NotRead);
                 self.active = false;
+                self.send = None;
                 return;
             };
             let fingerprint = input.fingerprint();
@@ -171,10 +288,21 @@ impl Comparison {
             .as_ref()
             .is_none_or(|r| r.read_at != live.at || r.tree_version != t.version);
         if stale {
-            self.result = t.tree.as_ref().map(|tree| Compared {
-                modules: compare_all(tree, &live.avatar),
-                read_at: live.at,
-                tree_version: t.version,
+            self.result = t.tree.as_ref().map(|tree| {
+                let cx = Context {
+                    project: tree,
+                    world: &live.avatar,
+                };
+                let (chains, project_only) = dynamic_bones::in_game(&cx);
+                Compared {
+                    modules: compare_all(tree, &live.avatar),
+                    read_at: live.at,
+                    tree_version: t.version,
+                    variant: t.variant.clone(),
+                    chains,
+                    project_only,
+                    meshes: meshes::in_game(&cx),
+                }
             });
         }
     }
@@ -212,17 +340,6 @@ fn variant_text(i18n: &Localizer, v: &Option<String>) -> String {
     v.clone().unwrap_or_else(|| i18n.tr("link-compare-base"))
 }
 
-fn kind_text(i18n: &Localizer, p: &Palette, kind: RowKind) -> RichText {
-    let (key, color) = match kind {
-        RowKind::Same => ("link-kind-same", p.success),
-        RowKind::Differs => ("link-kind-differs", p.warning),
-        RowKind::OnlyInProject => ("link-kind-only-in-project", p.warning),
-        RowKind::OnlyInWorld => ("link-kind-only-in-world", p.warning),
-        RowKind::NotComparable => ("link-kind-not-comparable", p.muted),
-    };
-    RichText::new(i18n.tr(key)).color(color)
-}
-
 fn count_key(kind: RowKind) -> &'static str {
     match kind {
         RowKind::Same => "link-count-same",
@@ -255,63 +372,15 @@ pub(super) fn shown_text(i18n: &Localizer, s: &Shown) -> String {
     }
 }
 
-/// The details of a row: what differs, what is driven, why it can't be compared.
-fn row_details(i18n: &Localizer, row: &Row) -> Vec<String> {
-    let mut out: Vec<String> = row
-        .fields
-        .iter()
-        .map(|f| {
-            let mut a = FluentArgs::new();
-            a.set("field", field_text(i18n, &f.field));
-            a.set("project", shown_text(i18n, &f.project));
-            a.set("world", shown_text(i18n, &f.world));
-            i18n.tr_args("link-row-differs", &a)
-        })
-        .collect();
-    if !row.driven.is_empty() {
-        let fields: Vec<String> = row.driven.iter().map(|f| field_text(i18n, f)).collect();
-        let mut a = FluentArgs::new();
-        a.set("fields", fields.join(", "));
-        out.push(i18n.tr_args("link-row-driven", &a));
-    }
-    if let Some(note) = row.note {
-        out.push(i18n.tr(note));
-    }
-    out.extend(row.notes.iter().map(|n| note_text(i18n, n)));
-    out
-}
-
-/// Draws the box while an avatar is picked.
-pub fn show(ui: &mut egui::Ui, state: &AppState, c: &mut Comparison, world: &mut World) {
-    c.sync.step(world);
-    let mut actions = Vec::new();
-    draw(
-        ui,
-        state,
-        c,
-        world.live.as_ref(),
-        world.busy(),
-        &mut actions,
-    );
-    let project = c
-        .tree
-        .as_ref()
-        .filter(|t| t.variant == c.variant)
-        .and_then(|t| t.tree.clone());
-    for a in actions {
-        c.sync.act(a, project.as_deref(), world);
-    }
-}
-
-fn draw(
+/// Draws the box while an avatar is picked; returns the page a module's link asks for.
+pub fn show(
     ui: &mut egui::Ui,
     state: &AppState,
     c: &mut Comparison,
-    live: Option<&LiveRead>,
-    busy: bool,
-    actions: &mut Vec<Action>,
-) {
-    c.step(ui.ctx(), state, live);
+    world: &World,
+) -> Option<SetupTab> {
+    let live = world.live.as_ref();
+    let busy = world.busy();
     let i18n = &state.i18n;
     let p = theme::palette(ui);
     let m = theme::metrics(ui.ctx());
@@ -319,6 +388,7 @@ fn draw(
     if !choices.contains(&c.variant) {
         c.variant = choices[0].clone();
     }
+    let mut open = None;
     Section::new(i18n.tr("link-compare-title"))
         .tip(i18n.tr("link-compare-hint"))
         .show(ui, |ui| {
@@ -347,12 +417,7 @@ fn draw(
                     c.error = None;
                 }
                 if let Some(b) = &c.building {
-                    let key = if b.exporting {
-                        "link-compare-exporting"
-                    } else {
-                        "link-compare-building"
-                    };
-                    ui.label(RichText::new(i18n.tr(key)).color(p.muted));
+                    ui.label(RichText::new(i18n.tr(building_key(b.exporting))).color(p.muted));
                 }
             });
             match &c.error {
@@ -386,41 +451,36 @@ fn draw(
             if live.is_none_or(|l| l.at != result.read_at) {
                 return;
             }
-            let avatar = state_avatar(live);
-            let can_sync = !busy && !c.building() && !c.sync.active();
+            ui.add_space(m.section_gap / 2.0);
             for module in &result.modules {
-                ui.add_space(m.section_gap / 2.0);
-                module_part(ui, i18n, &p, m.grid_spacing, module, can_sync, actions);
-                c.sync.show(ui, i18n, &p, module.id, &avatar, actions);
+                if let Some(tab) = module_line(ui, i18n, &p, module) {
+                    open = Some(tab);
+                }
             }
         });
+    open
 }
 
-/// The picked avatar's name, as the read has it.
-fn state_avatar(live: Option<&LiveRead>) -> String {
-    live.map(|l| l.avatar.tree.root_name.clone())
-        .unwrap_or_default()
+/// What the line says while the project's side is built.
+pub(super) fn building_key(exporting: bool) -> &'static str {
+    if exporting {
+        "link-compare-exporting"
+    } else {
+        "link-compare-building"
+    }
 }
 
-/// Whether a row can be synced (something differs, or it is on one side only).
-fn syncable(kind: RowKind) -> bool {
-    matches!(
-        kind,
-        RowKind::Differs | RowKind::OnlyInProject | RowKind::OnlyInWorld
-    )
+/// The page a module's rows show on (task 132).
+fn module_page(id: &str) -> Option<(SetupTab, &'static str)> {
+    match id {
+        "meshes" => Some((SetupTab::Variants, "link-page-meshes")),
+        "dynamic_bones" => Some((SetupTab::PhysBones, "link-page-bones")),
+        _ => None,
+    }
 }
 
-/// One module: its name, its counts, Sync all when it syncs, its rows (each with Sync).
-fn module_part(
-    ui: &mut egui::Ui,
-    i18n: &Localizer,
-    p: &Palette,
-    spacing: egui::Vec2,
-    module: &ModuleResult,
-    can_sync: bool,
-    actions: &mut Vec<Action>,
-) {
-    let syncs = avipack_link::compare::module(module.id).is_some_and(|m| m.syncs());
+/// The counts of a module's rows in words ("2 differ · 1 only in the world"), only the kinds that occur.
+pub(super) fn counts_text(i18n: &Localizer, module: &ModuleResult) -> String {
     let counts: Vec<String> = RowKind::ALL
         .iter()
         .filter(|k| module.counts.get(**k) > 0)
@@ -430,74 +490,31 @@ fn module_part(
             i18n.tr_args(count_key(*k), &a)
         })
         .collect();
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(i18n.tr(&format!("link-module-{}", module.id))).strong());
-        let counts = if counts.is_empty() {
-            i18n.tr("link-compare-nothing")
-        } else {
-            counts.join(" · ")
-        };
-        ui.label(RichText::new(counts).color(if module.counts.all_same() {
-            p.success
-        } else {
-            p.warning
-        }));
-        if syncs
-            && (module.counts.differs > 0 || module.counts.only_in_project > 0)
-            && widgets::button_enabled(ui, can_sync, i18n.tr("link-sync-all"))
-                .on_hover_text(i18n.tr("link-sync-all-hint"))
-                .clicked()
+    if counts.is_empty() {
+        i18n.tr("link-compare-nothing")
+    } else {
+        counts.join(" · ")
+    }
+}
+
+/// One muted line per module: its name, its counts and a link to the page its rows show on.
+fn module_line(
+    ui: &mut egui::Ui,
+    i18n: &Localizer,
+    p: &theme::Palette,
+    module: &ModuleResult,
+) -> Option<SetupTab> {
+    let mut open = None;
+    ui.horizontal_wrapped(|ui| {
+        let mut a = FluentArgs::new();
+        a.set("module", i18n.tr(&format!("link-module-{}", module.id)));
+        a.set("counts", counts_text(i18n, module));
+        ui.label(RichText::new(i18n.tr_args("link-module-line", &a)).color(p.muted));
+        if let Some((tab, key)) = module_page(module.id)
+            && widgets::link(ui, true, i18n.tr(key)).clicked()
         {
-            actions.push(Action::Plan(module.id, Pick::All));
+            open = Some(tab);
         }
     });
-    egui::Grid::new(("link-compare", module.id))
-        .spacing(spacing)
-        .show(ui, |ui| {
-            let detail = |ui: &mut egui::Ui, d: String| {
-                ui.add(
-                    egui::Label::new(RichText::new(d).color(p.muted))
-                        .wrap_mode(egui::TextWrapMode::Extend),
-                );
-            };
-            for (i, row) in module.rows.iter().enumerate() {
-                ui.label(&row.subject).on_hover_text(&row.slot);
-                ui.label(kind_text(i18n, p, row.kind));
-                if syncs {
-                    if syncable(row.kind) {
-                        let hint = if row.kind == RowKind::OnlyInWorld {
-                            "link-sync-row-remove-hint"
-                        } else {
-                            "link-sync-row-hint"
-                        };
-                        if widgets::button_enabled(ui, can_sync, i18n.tr("link-sync"))
-                            .on_hover_text(i18n.tr(hint))
-                            .clicked()
-                        {
-                            actions.push(Action::Plan(module.id, Pick::row(i)));
-                        }
-                    } else {
-                        ui.label("");
-                    }
-                }
-                // one detail per line, the first beside the row
-                let mut details = row_details(i18n, row).into_iter();
-                match details.next() {
-                    Some(d) => detail(ui, d),
-                    None => {
-                        ui.label("");
-                    }
-                }
-                ui.end_row();
-                for d in details {
-                    ui.label("");
-                    ui.label("");
-                    if syncs {
-                        ui.label("");
-                    }
-                    detail(ui, d);
-                    ui.end_row();
-                }
-            }
-        });
+    open
 }

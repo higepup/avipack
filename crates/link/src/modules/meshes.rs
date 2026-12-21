@@ -298,5 +298,61 @@ impl Module for Meshes {
     }
 }
 
+/// A mesh as the Meshes & variants page shows it (task 132; doc/resonite_link/compare_sync.md, the module API): read
+/// only, the meshes module has no sync.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InGameMesh {
+    /// The mesh's name (its slot's name).
+    pub name: String,
+    pub kind: RowKind,
+    /// Whether the world has the mesh.
+    pub in_world: bool,
+    /// Whether the project's package has it.
+    pub in_project: bool,
+    /// Whether it shows in the world: the slot active and its renderer enabled. `None` while the world lacks it.
+    pub visible: Option<bool>,
+    /// Something in the world drives whether it shows (a toggle drives `Active`).
+    pub visible_driven: bool,
+    /// What else differs: material slots, materials, shaders, the renderer's type (the row's other fields).
+    pub details: Vec<FieldDiff>,
+}
+
+/// Every mesh of the comparison, by name, in the rows' order.
+pub fn in_game(cx: &Context<'_>) -> Vec<InGameMesh> {
+    let world = &cx.world.tree;
+    Meshes
+        .compare(cx)
+        .into_iter()
+        .map(|row| {
+            let ws = world
+                .slot(&row.slot)
+                .and_then(|s| renderer(s).map(|r| (s, r)));
+            let visible = ws.map(|(s, r)| {
+                let on = |t: Option<&Typed>| !matches!(t.map(|t| &t.value), Some(Val::Bool(false)));
+                on(s.field("Active")) && on(r.member("Enabled"))
+            });
+            let visible_driven = row
+                .driven
+                .iter()
+                .any(|f| matches!(f.key, "link-field-active" | "link-field-enabled"));
+            let details = row
+                .fields
+                .iter()
+                .filter(|f| !matches!(f.field.key, "link-field-active" | "link-field-enabled"))
+                .cloned()
+                .collect();
+            InGameMesh {
+                name: row.subject.clone(),
+                kind: row.kind,
+                in_world: ws.is_some(),
+                in_project: row.kind != RowKind::OnlyInWorld,
+                visible,
+                visible_driven,
+                details,
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests;

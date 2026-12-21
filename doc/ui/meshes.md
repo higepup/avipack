@@ -80,3 +80,16 @@ Part of the UI docs ([index](../ui.md)): the Base and variants, On / Off, Full /
 - those "no longer in the model" lists (`config::stale_list`) are [`Section::collapsible`] boxes too, closed by
   default (`▸ Meshes set up but no longer in the model 4`, the title and count in the warning colour); open, each
   name has its remove button. Open or closed is kept for the session per list (egui memory), not saved
+
+## the in-game state (task 132)
+While the live link has compared an avatar (doc/ui/bones.md, in-game values), the meshes table of the compared
+variant (the Base, or that variant's own table) shows the mesh as it is in the game, read only (the meshes module
+has no sync: turning a mesh on needs a new import), in `Palette::in_game` (#00c7ff):
+- after **On / Off**: "off" / "on" when the world has the mesh or not otherwise than the project; a dot when the
+  same ("Same in the game")
+- after **Visible / Hidden** (while On): "hidden" / "shown" when the world's slot active and renderer enabled say
+  otherwise; the dot when the same; "driven" when a toggle in the world drives it
+- after the mesh's **name**: a small diamond when its material slots, materials or shaders differ, the details on
+  hover ("shader of material 1: XiexeToonMaterial in the project, PBS_Metallic in the world")
+- under the table: muted "Only in the game: <names>" for meshes only the world has
+- nothing is clickable: no Take / Send on this page

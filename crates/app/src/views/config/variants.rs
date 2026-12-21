@@ -21,6 +21,7 @@ use avipack_core::config::{
 };
 use eframe::egui::{self, RichText};
 
+use super::in_game::InGame;
 use super::material_preview::{self, BaseColors};
 use super::mesh_preview;
 use super::{
@@ -780,8 +781,12 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
                     );
                     for mesh in meshes {
                         let state = base_state(config, &mesh.name);
+                        let game: Game<'_> = c.in_game.map(|h| (h, None));
                         ui.horizontal(|ui| {
                             let r = table.name(ui, c, config, &mesh.name);
+                            if let Some(h) = c.in_game {
+                                h.mesh_marker(ui, c.i18n, None, &mesh.name);
+                            }
                             if mesh.hidden {
                                 r.on_hover_text(c.tr("config-mesh-hidden-hint"));
                             }
@@ -801,7 +806,13 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
                             }
                         });
                         num(ui, c, mesh.triangles, true);
-                        let edit = switches(ui, c, state, &BASE_ON, &BASE_DECIMATED);
+                        let edit = switches(
+                            ui,
+                            c,
+                            state,
+                            (&BASE_ON, &BASE_DECIMATED),
+                            (game, &mesh.name),
+                        );
                         match edit {
                             Some(Switch::On(on)) => set_base_on(config, &mesh.name, on),
                             Some(Switch::Decimated(d)) => set_base_decimated(config, &mesh.name, d),
@@ -824,6 +835,9 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
                     total_row(ui, c, total);
                 });
             table.under(ui, config);
+            if let Some(h) = c.in_game {
+                h.meshes_only_in_game(ui, c.i18n, None);
+            }
         });
     // Names in the config the model no longer has.
     let names = c.mesh_names();
@@ -864,19 +878,25 @@ enum Switch {
 }
 
 /// A row's switches (task 083), four grid cells: On / Off, Full / Decimated, the keep slider while decimated,
-/// Visible / Hidden. While off the last three are greyed out and can't be changed.
+/// Visible / Hidden. While off the last three are greyed out and can't be changed. With the live link's hook the
+/// in-game state follows On / Off and Visible / Hidden (task 132).
 fn switches(
     ui: &mut egui::Ui,
     c: &Ctx,
     state: MeshState,
-    on_choices: &[(bool, &str)],
-    decimated_choices: &[(bool, &str)],
+    (on_choices, decimated_choices): (Choices<'_>, Choices<'_>),
+    (game, mesh): (Game<'_>, &str),
 ) -> Option<Switch> {
     let mut out = None;
     let mut on = state.on;
-    if seg_choice(ui, c, &mut on, on_choices) {
-        out = Some(Switch::On(on));
-    }
+    ui.horizontal(|ui| {
+        if seg_choice(ui, c, &mut on, on_choices) {
+            out = Some(Switch::On(on));
+        }
+        if let Some((hook, variant)) = game {
+            hook.mesh_on(ui, c.i18n, variant, mesh, state.on);
+        }
+    });
     ui.add_enabled_ui(state.on, |ui| {
         let mut decimated = state.decimated.is_some();
         if seg_choice(ui, c, &mut decimated, decimated_choices) {
@@ -893,14 +913,28 @@ fn switches(
             ui.label("");
         }
     }
-    ui.add_enabled_ui(state.on, |ui| {
-        let mut hidden = state.hidden;
-        if seg_choice(ui, c, &mut hidden, &START_HIDDEN) {
-            out = Some(Switch::Hidden(hidden));
+    ui.horizontal(|ui| {
+        ui.add_enabled_ui(state.on, |ui| {
+            let mut hidden = state.hidden;
+            if seg_choice(ui, c, &mut hidden, &START_HIDDEN) {
+                out = Some(Switch::Hidden(hidden));
+            }
+        });
+        if let Some((hook, variant)) = game
+            && state.on
+        {
+            hook.mesh_visible(ui, c.i18n, variant, mesh, state.hidden);
         }
     });
     out
 }
+
+/// The live link's hook for one meshes table (task 132): the in-game state of each mesh, read only; with the
+/// variant whose table it is (`None`: the Base). Only the compared variant's table shows it.
+type Game<'a> = Option<(&'a dyn InGame, Option<&'a str>)>;
+
+/// A switch's choices: its value and the Fluent key of its words.
+type Choices<'a> = &'a [(bool, &'a str)];
 
 fn num(ui: &mut egui::Ui, c: &Ctx, n: u32, muted: bool) {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1039,6 +1073,7 @@ fn variant_ui(
             .tip(c.tr("config-meshes-variant-hint"))
             .show(ui, |ui| {
                 let mut total = (0, 0);
+                let vname = config.variants[index].name.clone();
                 egui::Grid::new("variant-meshes")
                     .spacing(c.metrics.grid_spacing)
                     .show(ui, |ui| {
@@ -1062,12 +1097,22 @@ fn variant_ui(
                             }
                             let tris = kept(mesh.triangles, base.ratio());
                             let state = variant_state(config, index, &mesh.name);
+                            let game: Game<'_> = c.in_game.map(|h| (h, Some(vname.as_str())));
                             ui.horizontal(|ui| {
                                 table.name(ui, c, config, &mesh.name);
+                                if let Some(h) = c.in_game {
+                                    h.mesh_marker(ui, c.i18n, Some(&vname), &mesh.name);
+                                }
                             });
                             num(ui, c, tris, true);
                             let name = &mesh.name;
-                            match switches(ui, c, state, &VARIANT_ON, &VARIANT_DECIMATED) {
+                            match switches(
+                                ui,
+                                c,
+                                state,
+                                (&VARIANT_ON, &VARIANT_DECIMATED),
+                                (game, name),
+                            ) {
                                 Some(Switch::On(on)) => set_variant_on(config, index, name, on),
                                 Some(Switch::Decimated(d)) => {
                                     set_variant_decimated(config, index, name, d)
@@ -1092,6 +1137,9 @@ fn variant_ui(
                         total_row(ui, c, total);
                     });
                 table.under(ui, config);
+                if let Some(h) = c.in_game {
+                    h.meshes_only_in_game(ui, c.i18n, Some(&vname));
+                }
             });
     }
     c.gap(ui);

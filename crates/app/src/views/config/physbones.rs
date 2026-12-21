@@ -21,6 +21,7 @@ use avipack_core::rules;
 use eframe::egui::{self, RichText};
 
 use super::curve_editor::{curve_editor, curve_toggle};
+use super::in_game::{ChainRef, Field, InGame, NewChain};
 use super::labels::{self, CHAIN_KINDS};
 use super::list_edit::{self, History};
 use super::material_preview::under_table_size;
@@ -299,6 +300,21 @@ impl State {
         let (mut add_chain, mut add_collider) = (false, false);
         let mut move_down = None;
         let mut acts = Vec::new();
+        // the avatar in the world (task 132): Take all, Send all, Refresh, and what a Send writes
+        if let Some(hook) = c.in_game.filter(|h| c.resonite() && h.active()) {
+            if let Picked::Chain(i) = self.picked {
+                hook.begin_chain(&resonite_roots(c, &pb.chains[i]));
+            }
+            let can_take = chain_order
+                .iter()
+                .any(|i| chain_differs(c, hook, &pb.chains[*i]));
+            if hook.bones_bar(ui, c.i18n, can_take).take_all {
+                for &i in &chain_order {
+                    take_chain(c, hook, &mut pb.chains[i]);
+                }
+            }
+        }
+        let mut new_chain = None;
         let picked = self.picked;
         let both = c.unity() && c.resonite();
         split(ui, c, |ui, side| match side {
@@ -334,6 +350,10 @@ impl State {
                 c.hidden_note(ui, chain_off.iter().filter(|o| **o).count());
                 add_chain =
                     widgets::link(ui, !bones.is_empty(), c.tr("config-chain-add")).clicked();
+                // chains only the avatar in the world has (task 132)
+                if let Some(hook) = c.in_game.filter(|_| c.resonite()) {
+                    new_chain = hook.only_in_game(ui, c.i18n, &|b| bones.iter().any(|x| x == b));
+                }
                 widgets::rule(ui);
                 for &i in &collider_order {
                     let k = &pb.colliders[i];
@@ -413,6 +433,10 @@ impl State {
                 dynamic_bone: None,
                 dynamic_bone_off: false,
             });
+            self.picked = Picked::Chain(pb.chains.len() - 1);
+        }
+        if let Some(nc) = new_chain {
+            pb.chains.push(chain_from_game(c, nc));
             self.picked = Picked::Chain(pb.chains.len() - 1);
         }
         if add_collider {
@@ -707,6 +731,21 @@ impl State {
         }
         if let Some(kind) = ask {
             self.pending_preset = Some((index, kind));
+        }
+        // the avatar in the world (task 132): Take and Send under the chain's box; its values next to the fields
+        if let Some(hook) = c.in_game.filter(|h| c.resonite() && h.active()) {
+            let roots = resonite_roots(c, chain);
+            let shown = shown_bones(c, chain);
+            let r = ChainRef {
+                roots: &roots,
+                bones: &shown,
+            };
+            let differs = hook.differs(&r, &bones_map::chain_settings(chain));
+            ui.add_space(c.metrics.section_gap / 2.0);
+            if hook.chain_bar(ui, c.i18n, &r, differs) {
+                take_chain(c, hook, chain);
+            }
+            hook.begin_chain(&roots);
         }
         c.gap(ui);
         // the per-bone table's rows (task 113)
@@ -1033,6 +1072,98 @@ fn chain_bones(c: &Ctx, root: &str, ignored: &[String]) -> BTreeSet<String> {
 }
 
 /// Every bone below `root` (not the root itself), in armature order.
+/// A bone's child bones, in the model's order.
+fn child_bones(c: &Ctx, bone: &str) -> Vec<String> {
+    c.model()
+        .and_then(|m| m.armature.as_ref())
+        .map(|arm| {
+            arm.bones
+                .iter()
+                .filter(|b| b.parent.as_deref() == Some(bone))
+                .map(|b| b.name.clone())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The root bones of the Resonite chains a chain gives: its root, or one per child (`resonitePerChild`).
+fn resonite_roots(c: &Ctx, chain: &PhysBoneChain) -> Vec<String> {
+    bones_map::chain_roots(chain, |b| child_bones(c, b))
+}
+
+/// Each bone of the chain below its root with the values the per bone table shows (stored, else worked out).
+fn shown_bones(c: &Ctx, chain: &PhysBoneChain) -> Vec<(String, DynamicBoneBone)> {
+    let d = bones_map::chain_settings(chain);
+    let radius = chain.settings.curves.used(PbCurveField::Radius);
+    chain_depths(c, chain)
+        .into_iter()
+        .map(|(b, t)| {
+            let v = d.bones.get(&b).copied().unwrap_or(DynamicBoneBone {
+                radius_modifier: radius.map_or(1.0, |cv| cv.eval(t)),
+                collide: true,
+            });
+            (b, v)
+        })
+        .collect()
+}
+
+/// Whether Take would change something on the chain (task 132).
+fn chain_differs(c: &Ctx, hook: &dyn InGame, chain: &PhysBoneChain) -> bool {
+    let roots = resonite_roots(c, chain);
+    let shown = shown_bones(c, chain);
+    hook.differs(
+        &ChainRef {
+            roots: &roots,
+            bones: &shown,
+        },
+        &bones_map::chain_settings(chain),
+    )
+}
+
+/// Take (task 132): the chain's in-game values into the system it uses for Resonite (the Dynamic Bone override,
+/// opened and ticked, while VRChat is a target too; the Dynamic Bone box with only Resonite). The chain becomes
+/// the user's Custom one. True when something changed.
+fn take_chain(c: &Ctx, hook: &dyn InGame, chain: &mut PhysBoneChain) -> bool {
+    let roots = resonite_roots(c, chain);
+    let shown = shown_bones(c, chain);
+    let mut d = bones_map::chain_settings(chain);
+    let r = ChainRef {
+        roots: &roots,
+        bones: &shown,
+    };
+    if !hook.take(&r, &mut d) {
+        return false;
+    }
+    chain.dynamic_bone = Some(d);
+    chain.dynamic_bone_off = false;
+    chain.kind = ChainKind::Custom;
+    chain.origin = ChainOrigin::User;
+    true
+}
+
+/// A chain only the avatar in the world has, as a project chain (task 132): its root, the bones under it it does
+/// not list left out, its values as the Resonite system's.
+fn chain_from_game(c: &Ctx, nc: NewChain) -> PhysBoneChain {
+    let below = bones_below(c, &nc.root);
+    let ignored = below
+        .iter()
+        .filter(|b| !nc.bones.contains(b))
+        .filter(|b| parent_of(c, b).is_some_and(|p| p == nc.root || nc.bones.contains(&p)))
+        .cloned()
+        .collect();
+    PhysBoneChain {
+        root_bone: nc.root,
+        ignored_bones: ignored,
+        kind: ChainKind::Custom,
+        origin: ChainOrigin::User,
+        settings: rules::preset(ChainKind::Custom),
+        colliders: Vec::new(),
+        resonite_per_child: false,
+        dynamic_bone: Some(nc.settings),
+        dynamic_bone_off: false,
+    }
+}
+
 fn bones_below(c: &Ctx, root: &str) -> Vec<String> {
     let Some(arm) = c.model().and_then(|m| m.armature.as_ref()) else {
         return Vec::new();
@@ -1059,6 +1190,47 @@ fn bones_below(c: &Ctx, root: &str) -> Vec<String> {
         .collect()
 }
 
+/// The Dynamic Bone fields by their label key -> core's field name (task 132: the live link's in-game value after
+/// each).
+const DB_FIELDS: &[(&str, &str)] = &[
+    ("config-db-inertia", "inertia"),
+    ("config-db-inertia-force", "inertiaForce"),
+    ("config-db-damping", "damping"),
+    ("config-db-elasticity", "elasticity"),
+    ("config-db-stiffness", "stiffness"),
+    ("config-db-terminal-bones", "simulateTerminalBones"),
+    ("config-db-bone-radius", "baseBoneRadius"),
+    ("config-db-player-collision", "dynamicPlayerCollision"),
+    ("config-db-own-body", "collideWithOwnBody"),
+    ("config-db-head", "collideWithHead"),
+    ("config-db-body", "collideWithBody"),
+    ("config-db-left-hand", "collideWithLeftHand"),
+    ("config-db-right-hand", "collideWithRightHand"),
+    ("config-db-gravity", "gravity"),
+    ("config-db-user-gravity", "useUserGravityDirection"),
+    ("config-db-local-force", "localForce"),
+    ("config-db-global-stretch", "globalStretch"),
+    ("config-db-max-stretch-ratio", "maxStretchRatio"),
+    ("config-db-stretch-restore", "stretchRestoreSpeed"),
+    ("config-db-grabbable", "isGrabbable"),
+    ("config-db-allow-steal", "allowSteal"),
+    ("config-db-ignore-first-bone", "ignoreGrabOnFirstBone"),
+    ("config-db-grab-tolerance", "grabRadiusTolerance"),
+    ("config-db-grab-release", "grabReleaseDistance"),
+    ("config-db-grab-slipping", "grabSlipping"),
+    ("config-db-grab-end-bones", "grabTerminalBones"),
+];
+
+/// After a Dynamic Bone field (its label `key`): the value in the world, through the live link's hook (task 132).
+/// Nothing for the PhysBone's fields or without the hook.
+fn in_game(ui: &mut egui::Ui, c: &Ctx, key: &str, value: Field<'_>) {
+    if let Some(hook) = c.in_game
+        && let Some((_, field)) = DB_FIELDS.iter().find(|(k, _)| *k == key)
+    {
+        hook.value(ui, c.i18n, field, value);
+    }
+}
+
 /// A labelled slider row of a settings grid; a typed value stays in `range`.
 fn slider_row(
     ui: &mut egui::Ui,
@@ -1069,25 +1241,34 @@ fn slider_row(
     decimals: usize,
 ) {
     let l = c.label(ui, key);
-    Slider::new(v, range.clone())
-        .clamp(range)
-        .decimals(decimals)
-        .show(ui)
-        .labelled_by(l.id);
+    ui.horizontal(|ui| {
+        Slider::new(v, range.clone())
+            .clamp(range)
+            .decimals(decimals)
+            .show(ui)
+            .labelled_by(l.id);
+        in_game(ui, c, key, Field::Num(v));
+    });
     ui.end_row();
 }
 
 /// A labelled length in metres: the slider to 0.2 m, a typed value up to 10 m.
 fn metres_row(ui: &mut egui::Ui, c: &Ctx, key: &str, v: &mut f32) {
     let l = c.label(ui, key);
-    metres(ui, v).labelled_by(l.id);
+    ui.horizontal(|ui| {
+        metres(ui, v).labelled_by(l.id);
+        in_game(ui, c, key, Field::Num(v));
+    });
     ui.end_row();
 }
 
 /// A labelled checkbox row of a settings grid.
 fn check_row(ui: &mut egui::Ui, c: &Ctx, key: &str, v: &mut bool) {
     let l = c.label(ui, key);
-    widgets::checkbox(ui, v, "").labelled_by(l.id);
+    ui.horizontal(|ui| {
+        widgets::checkbox(ui, v, "").labelled_by(l.id);
+        in_game(ui, c, key, Field::Bool(v));
+    });
     ui.end_row();
 }
 
@@ -1103,6 +1284,7 @@ fn xyz_row(ui: &mut egui::Ui, c: &Ctx, key: &str, v: &mut [f32; 3], range: f32, 
                 .width(54.0)
                 .show(ui);
         }
+        in_game(ui, c, key, Field::Xyz(v));
     });
     ui.end_row();
 }
@@ -1512,17 +1694,27 @@ fn per_bone_ui(
                 let old = v;
                 let l = ui.label(bone);
                 ui.push_id(("bone-radius", bone), |ui| {
-                    Slider::new(&mut v.radius_modifier, 0.0..=2.0)
-                        .clamp(0.0..=10.0)
-                        .show(ui)
-                        .labelled_by(l.id);
+                    ui.horizontal(|ui| {
+                        Slider::new(&mut v.radius_modifier, 0.0..=2.0)
+                            .clamp(0.0..=10.0)
+                            .show(ui)
+                            .labelled_by(l.id);
+                        if let Some(hook) = c.in_game {
+                            hook.bone_value(ui, c.i18n, bone, Field::Num(&mut v.radius_modifier));
+                        }
+                    });
                 });
                 ui.push_id(("bone-collide", bone), |ui| {
-                    let name = c.tr_args("config-db-collide-bone", &[("bone", bone.clone())]);
-                    let r = widgets::checkbox(ui, &mut v.collide, "");
-                    ui.ctx()
-                        .accesskit_node_builder(r.id, |b| b.set_label(name.clone()));
-                    r.on_hover_text(&name);
+                    ui.horizontal(|ui| {
+                        let name = c.tr_args("config-db-collide-bone", &[("bone", bone.clone())]);
+                        let r = widgets::checkbox(ui, &mut v.collide, "");
+                        ui.ctx()
+                            .accesskit_node_builder(r.id, |b| b.set_label(name.clone()));
+                        r.on_hover_text(&name);
+                        if let Some(hook) = c.in_game {
+                            hook.bone_value(ui, c.i18n, bone, Field::Bool(&mut v.collide));
+                        }
+                    });
                 });
                 ui.end_row();
                 if v != old {

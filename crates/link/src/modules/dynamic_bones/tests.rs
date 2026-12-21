@@ -740,3 +740,75 @@ fn nothing_is_owned_twice_with_chains() {
         );
     }
 }
+
+/// Task 132: the module API the Bones page uses: each world chain by its root bone with its in-game values, Take
+/// writing them into core's settings, the chains only in the project.
+#[test]
+fn the_in_game_values_of_a_chain_are_taken_into_the_settings() {
+    let mut world_config = base();
+    world_config.physbones.chains[0] =
+        with_elasticity(world_config.physbones.chains[0].clone(), 40.0);
+    world_config.physbones.chains.push(chain("Hand.R"));
+    let mut w = World::of(&tree(&world_config));
+    let live = w.read();
+    let project_config = config(
+        vec![with_elasticity(chain("Tail"), 150.0), chain("Head")],
+        vec![ball()],
+    );
+    let project = tree(&project_config);
+    let cx = Context {
+        project: &project,
+        world: &live,
+    };
+    let (chains, only) = in_game(&cx);
+    let (rows, _) = rows_of(&project, &live);
+    let tail = chains.iter().find(|c| c.root == "Tail").expect("the tail");
+    assert_eq!(rows[tail.row].subject, "Tail");
+    assert_eq!(tail.kind, RowKind::Differs);
+    assert!(matches!(
+        tail.value("elasticity"),
+        Some(InGame::Value(t)) if same(t, &AppValue::Num(40.0))
+    ));
+    // the chains only in the world and only in the project, by their rows
+    assert!(
+        chains
+            .iter()
+            .any(|c| c.kind == RowKind::OnlyInWorld && c.root == "Hand.R")
+    );
+    assert!(
+        only.iter()
+            .any(|p| p.root == "Head" && rows[p.row].kind == RowKind::OnlyInProject)
+    );
+    // Take: the value and the bones where they differ; nothing left to take after it
+    let mut d = DynamicBoneSettings {
+        elasticity: 150.0,
+        ..DynamicBoneSettings::default()
+    };
+    let bones: Vec<(String, avipack_core::config::DynamicBoneBone)> = tail
+        .bones
+        .iter()
+        .map(|b| {
+            (
+                b.name.clone(),
+                avipack_core::config::DynamicBoneBone {
+                    radius_modifier: 0.5,
+                    collide: true,
+                },
+            )
+        })
+        .collect();
+    assert!(tail.differs(&d, &bones));
+    assert!(tail.take(&mut d, &bones));
+    assert_eq!(d.elasticity, 40.0);
+    assert!(
+        !d.bones.is_empty(),
+        "the radius 1 of the world is stored over 0.5"
+    );
+    let now: Vec<_> = bones.iter().map(|(n, _)| (n.clone(), d.bones[n])).collect();
+    assert!(!tail.differs(&d, &now));
+    // one field alone
+    let mut one = DynamicBoneSettings::default();
+    assert!(tail.take_field("elasticity", &mut one));
+    assert_eq!(one.elasticity, 40.0);
+    assert!(!tail.take_field("elasticity", &mut one));
+}

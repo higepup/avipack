@@ -93,3 +93,44 @@ Part of the UI docs ([index](../ui.md)): chains and colliders, the default syste
 - **undo**: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y as in the toggles tree, for every change made in PhysBones (the same
   history: one step per field typed in or pointer drag, started again by a change made elsewhere, not saved)
 - no drag and drop of chains (the move buttons and Alt+↑ / Alt+↓ stay)
+
+## in-game values, Take and Send (task 132)
+Decided with the user 2026-12-22: syncing is not a separate box on the In-world avatar page but sits on the Bones
+page, next to the values it syncs. Drawn by the live link (`views/link/inline.rs`) through the config views' own
+hook (`views/config/in_game.rs`, the `InGame` trait: core types and egui only), so the Bones page names nothing of
+the link (a test checks `views/config/` never names `avipack_link`). Shown only while connected, with an avatar
+picked and compared (In-world avatar > Compare), and only for Resonite's Dynamic Bone values.
+- **top of the page** while compared: `[ ⇩ Take all ]` (every chain that differs: its in-game values into the
+  project, one undo step; greyed when nothing differs: "Nothing differs from the game."), `[ ⇧ Send all ]` (as
+  Sync all was: every chain that differs, every chain only in the project; greyed when nothing differs), `[ ⟳
+  Refresh ]` (reads the avatar again, greyed while reading), then muted "In the game: 1 differ · 2 same". All
+  greyed while anything is read, built, planned or written. A Send all's confirm, progress and report show under
+  it (and a chain's when that chain is not the picked one)
+- **under a chain's top box**: `[ ⇩ Take ]` (greyed with the reason: the game has no such chain, nothing differs)
+  and `[ ⇧ Send ]` (writes the chain: change, add when the game lacks it, replace when its bones changed; the
+  confirm "Write to the avatar in Resonite" and the report under it, unchanged from task 126), then "Same in the
+  game" (in-game colour), "Differs in the game" (warning), "Not in the game: Send adds it." or "Not in the game."
+  (muted). A chain with one chain per child matches every child chain (by their root bones, core's `chain_roots`)
+- **icons**: painted (`widgets/tree.rs`): `Icon::Take`, an arrow coming down into a tray; `Icon::Send`, an arrow
+  going up out of it. Both buttons carry the icon and the word
+- **the in-game value** after each Dynamic Bone field (the override box or the only-Resonite box; the values, the
+  gravity / local force as `x, y, z`, every per bone radius and collide), in `Palette::in_game` (#00c7ff, both
+  modes): shown only when it differs from the app's value (the comparison's equality: floats within 1e-4),
+  compared with the value the app shows now, so an edit or a Take changes it at once without a new read. When the
+  same, a small dot in that colour (hover and screen readers: "Same in the game"). A value the world drives:
+  "driven" (hover: not compared, not taken), not clickable. Hover on a value: "In the game: <value>. Click to take
+  it into the project."; a click writes it into the field (one undo step, the normal edit path: a changed value
+  makes the chain Custom). Read out as a button "In the game: <value>"
+- **Take** writes into the system the chain uses for Resonite: with VRChat a target the Dynamic Bone override
+  (opened and ticked if it was closed; its values start from the worked-out ones), with only Resonite the Dynamic
+  Bone box. Per bone it stores the radius and collide that differ from what the table shows. A different bone list
+  is not taken (the bones come from the model; the chain's Send replaces it). The chain becomes Custom and the
+  user's. With the override closed no in-game values show (the PhysBone's values are VRChat's): Take still works
+- **Only in the game**: a group (in-game colour, ⓘ) at the end of the chain list, one row per chain the world has
+  and the project not (its root bone; host slot path on hover) with `[ ⇩ Take ]` (adds a project chain: that root,
+  the bones under it the world's chain does not list left out, its values as the Resonite system's; greyed with
+  "<bone> is not in the model" when a bone is missing) and `[ ⇧ Send ]` (removes it from the avatar; its box under
+  the row)
+- the values update on Refresh (here or on the In-world avatar page) and right after a Send (the write path reads
+  again); no polling. A Send first brings the project's side up to date with the config: an edit in the PhysBones
+  only builds the tree again, no Blender export (doc/resonite_link/compare_sync.md)

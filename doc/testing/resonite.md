@@ -214,34 +214,45 @@ the end):
 33. remove the probe slot; Root's other children unchanged
 
 Then the user's check through the app (the task's done-when), on an avatar avipack built (spawned from its package
-or worn):
-34. connect, pick the avatar, Compare: every Dynamic bones row Same (if not, note the rows and fields: a bug in the
-    read or the expected tree)
-35. in the app change one chain's Resonite values (Bones > the chain > Dynamic Bone: Elasticity, Gravity) and turn
-    on one more PhysBone chain the avatar does not have yet; Refresh: the first "Differs" with the two values, the
-    new one "Only in the project"
-36. Sync all: the confirm lists "Change the chain on …" with each value old → new and "Add the chain on …"; Write.
-    The result says all changes were written and read back; the rows are Same
+or worn). Since task 132 Take and Send sit on the Bones page (each chain under its box; Take all / Send all /
+Refresh at the top), the In-world avatar page only connects, picks, compares and shows one count line per module:
+34. connect, pick the avatar, Compare: the In-world avatar page says "Dynamic bones: n same" (if not, note the
+    counts; open → Bones and note the chains that differ: a bug in the read or the expected tree)
+35. → Bones: every Dynamic Bone value has a small blue dot (#00c7ff) after its field (same in the game), the
+    chain says "Same in the game". In the app change one chain's Resonite values (Elasticity, Gravity) and turn on
+    one more PhysBone chain the avatar does not have yet: the changed fields show the game's value in blue next to
+    the app's at once (no read needed); the new chain says "Not in the game: Send adds it"
+36. Send on the changed chain: the confirm under it lists "Change the chain on …" with each value old → new;
+    Write. The result says the change was written and read back; the blue values turn into dots. Send all: the
+    confirm lists "Add the chain on …"; Write; the chain now says "Same in the game"
 37. in Resonite: grab and shake the avatar or wear it and move: the changed chain swings with the new values (lower
     Elasticity: looser), the new chain swings. Inspector: the new `DynamicBoneChain` on the chain's bone, its Bones
     list filled, the drives set, its enum values as an imported chain's
-38. switch a chain to one chain per child (Resonite: one chain per child bone) in the app, Refresh: the old chain
-    "Only in the world" with "the project's chains on its child bones take its place", the new ones "Only in the
-    project"; Sync on one new row: left out ("Sync all replaces it, or remove that chain first"); Sync all: the
-    confirm lists the removal and the adds; after it every row Same and the child chains swing
-39. ignore a bone of a chain in the app: the row "Differs" with "bones: …" and the replace note; Sync: "Replace the
-    chain on …" and "Put <bone> back at its rest pose"; after it the bone hangs at rest and the chain swings
-40. add a `DynamicBoneChain` by hand on some bone in Resonite; Refresh: "Only in the world"; Sync all: it stays.
-    Sync on its row: the confirm says remove; after it it is gone and its bones are back at rest
-41. drive a chain's Elasticity with your own ProtoFlux or a ValueCopy, change Elasticity in the app: the row says
-    "Driven in the world: Elasticity" and Sync leaves it alone
+38. Take: change Elasticity on a chain in Resonite's inspector, Refresh on the Bones page: the game's value shows
+    in blue next to the app's; click it: the app takes it (Ctrl+Z gives the old one back). Change two values in
+    Resonite, Refresh, Take on the chain: both taken in one step (one Ctrl+Z undoes both); with VRChat a target
+    too the Dynamic Bone override opens, ticked. Change a value on two chains, Refresh, Take all: both taken, one
+    Ctrl+Z
+39. switch a chain to one chain per child (Resonite: one chain per child bone) in the app, Refresh: the old chain
+    under "Only in the game" at the end of the chain list, the chain's Send then lists the removal and the adds;
+    after it the child chains swing. Ignore a bone of a chain in the app: Send lists "Replace the chain on …" and
+    "Put <bone> back at its rest pose"; after it the bone hangs at rest and the chain swings
+40. add a `DynamicBoneChain` by hand on some bone in Resonite; Refresh: it is under "Only in the game". Its Take
+    adds a chain to the project with the game's values (greyed with "<bone> is not in the model" for a bone the
+    model lacks); its Send says remove; after it it is gone and its bones are back at rest
+41. drive a chain's Elasticity with your own ProtoFlux or a ValueCopy: "driven" in blue after Elasticity (not
+    clickable); change Elasticity in the app: Send leaves it alone, Take does not take it
 42. the guard: nothing outside the avatar changed (another object in the world, e.g. a mirror's components, the
     same before and after)
 43. save the avatar in Resonite yourself to keep the change (the app never saves); respawn it: the changes are in
-44. note the Resonite and ResoniteLink versions, how long a sync took, and anything that differed in
-    resonite_link/compare_sync.md (task 126)
+44. Meshes & variants (read only): turn a mesh's slot off in Resonite, Refresh: its Visible shows "hidden" in blue;
+    a mesh the world lacks shows "off" in blue after its On; a material with another shader shows a blue diamond
+    after the mesh's name with the details on hover; a mesh only in the world is listed under the table; a toggled
+    mesh says "driven". Nothing there is clickable
+45. note the Resonite and ResoniteLink versions, how long a sync took, and anything that differed in
+    resonite_link/compare_sync.md (tasks 126, 132)
 
-Not done yet: tasks 121 to 126 were built without a Resonite to check against.
+Not done yet: tasks 121 to 126 and 132 were built without a Resonite to check against.
 
 ## takeovers (task 128): checked by hand
 Built without a Resonite to check against; the writer's semantics are tested offline by running the drivers over

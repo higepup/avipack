@@ -3,6 +3,7 @@
 //! (`locales/en/link.ftl`) and uses `avipack-link`; the rest of the app does not know about either.
 
 mod compare;
+mod inline;
 mod picker;
 mod project;
 mod state;
@@ -22,6 +23,7 @@ use crate::state::{AppState, SetupTab};
 use crate::theme;
 use crate::widgets::{self, Section};
 
+pub use inline::Inline;
 pub use state::LinkState;
 use state::{parse_port, remember_port};
 
@@ -33,8 +35,13 @@ pub struct LinkView {
 
 impl LinkView {
     /// Moves the connection along; called every frame by the app.
-    pub fn update(&mut self, ctx: &egui::Context) {
-        self.link.update(ctx);
+    pub fn update(&mut self, ctx: &egui::Context, state: &AppState) {
+        self.link.update(ctx, state);
+    }
+
+    /// The hook the config pages draw the in-game values and Take / Send through (task 132).
+    pub fn inline(&mut self) -> Inline<'_> {
+        Inline::new(&mut self.link)
     }
 }
 
@@ -54,6 +61,7 @@ impl View for LinkView {
         let mut connect = None;
         let mut disconnect = false;
         let mut text = self.link.port_text(state).clone();
+        let mut open = None;
         Section::new(i18n.tr("link-title"))
             .tip(i18n.tr("link-title-hint"))
             .show(ui, |ui| {
@@ -134,7 +142,11 @@ impl View for LinkView {
             if self.link.world.picked.is_some() {
                 summary::show(ui, i18n, &mut self.link.world);
                 ui.add_space(m.section_gap);
-                compare::show(ui, state, &mut self.link.compare, &mut self.link.world);
+                if let Some(tab) =
+                    compare::show(ui, state, &mut self.link.compare, &self.link.world)
+                {
+                    open = Some(tab);
+                }
                 ui.add_space(m.section_gap);
             }
             picker::show(ui, i18n, &mut self.link.world, &session_id);
@@ -155,6 +167,9 @@ impl View for LinkView {
             }
         });
         self.link.port_text = Some(text);
+        if let Some(tab) = open {
+            state.setup_tab = tab;
+        }
         if let Some(port) = connect {
             remember_port(state, port);
             if let Some(c) = self.link.connection.as_mut() {

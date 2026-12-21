@@ -431,3 +431,40 @@ fn meshes_own_active_materials_and_shaders_only() {
         Some(Ty::Bool)
     );
 }
+
+/// Task 132: the module API the Meshes & variants page uses, per mesh by name.
+#[test]
+fn the_in_game_state_of_each_mesh_by_name() {
+    let t = tree(None);
+    let mut world = t.clone();
+    set_active(&mut world, "Model/Body", false);
+    remove_slot(&mut world, "Model/Hat");
+    let mat = "Assets/Materials/Glasses";
+    let shader = world.slot(mat).unwrap().components[0]
+        .key
+        .short_type()
+        .to_owned();
+    retype(&mut world, mat, &shader, "PBS_Metallic");
+    let mut extra = world.slot("Model/Glasses").unwrap().clone();
+    extra.path = "Model/Extra".into();
+    extra.name = "Extra".into();
+    world.slots.push(extra);
+    let mut world = live(world);
+    world.driven.insert(Key {
+        slot: "Model/Glasses".into(),
+        component: None,
+        member: "Active".into(),
+    });
+    let meshes = in_game(&Context {
+        project: &t,
+        world: &world,
+    });
+    let by = |n: &str| meshes.iter().find(|m| m.name == n).unwrap();
+    assert_eq!(by("Body").visible, Some(false));
+    assert!(!by("Body").visible_driven);
+    assert!(by("Body").details.is_empty());
+    assert!(!by("Hat").in_world && by("Hat").visible.is_none());
+    assert!(by("Glasses").visible_driven);
+    assert_eq!(by("Glasses").details.len(), 1);
+    assert!(by("Extra").in_world && !by("Extra").in_project);
+}

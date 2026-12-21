@@ -18,7 +18,8 @@ holds: permissions, protocol, risks).
   own task. Nothing is synced before a module's task adds it. Dynamic bones is the first sync (task 126, the user's
   pick); it also brings the write path every later module uses (plan, guard, one batch, read back and check)
 - **each module secluded.** A module holds its own diff and its own sync, behind the one trait; modules never call
-  each other. Shared, and only these: the connection, one read of the avatar per refresh (every module looks at the
+  each other. Since task 132 each module's rows show on its own page through a module API (doc/resonite_link/compare_sync.md)
+  and a thin adapter in `views/link/inline.rs`; the config views know only their own hook trait. Shared, and only these: the connection, one read of the avatar per refresh (every module looks at the
   same read), matching by slot path, and the guard that limits writes to the picked avatar. Every field belongs to
   exactly one module, so two syncs never write the same thing: e.g. a shape key weight a toggle drives belongs to
   toggles (shape key values skips driven weights), a material's texture slots belong to textures and its other
@@ -67,14 +68,16 @@ a time); no code is copied from it.
 ### what is built (one file per part)
 - [resonite_link/connection.md](resonite_link/connection.md): what tasks 121 and 122 built: the connection, the avatar list
 - [resonite_link/read.md](resonite_link/read.md): what task 123 built: the read of the picked avatar, its sizes and times
-- [resonite_link/compare_sync.md](resonite_link/compare_sync.md): what tasks 124 and 126 built: the comparison, dynamic bones, the first sync and the write path every sync module uses
+- [resonite_link/compare_sync.md](resonite_link/compare_sync.md): what tasks 124, 126 and 132 built: the comparison, dynamic bones, the first sync and the write path every sync module uses, the module API the pages show it through (Take, Send)
 
 ### removing the link
 `avipack-core` does not depend on `avipack-link` (only the app does). The link is the crate `crates/link`, the view
 folder `crates/app/src/views/link/`, `locales/en/link.ftl`, `crates/app/src/ui_tests/link.rs` (and the project
 cache's `link/` folder the comparison exports into); the app's hooks
 are one line each: the dependency in `crates/app/Cargo.toml`, `mod link` / `ViewId::Link` / the `link` field and its
-arm in `views/mod.rs`, `ViewId::Link` in the layout's Avatar setup centre, `views.link.update` in `main.rs`,
+arm in `views/mod.rs`, the `ViewId::Config` arm of `Views::show` that hands the config views the link's hook (task
+132: without it they get none and show no in-game values; `views/config/in_game.rs` is theirs and stays),
+`ViewId::Link` in the layout's Avatar setup centre, `views.link.update` in `main.rs`,
 `mod link` in `ui_tests.rs`, and `SetupTab::Link` (its key, its row in `setup_nav.rs`, its early return in the
 config view). Checked once by hand in task 121: with those removed the workspace builds and its tests pass.
 
@@ -130,8 +133,8 @@ variant is not built for it). `resonite::expected::expected(...)` turns that tre
 ## modules (each its own task, in this order unless decided otherwise)
 | Module | Compares (and owns) | Sync (later) |
 | --- | --- | --- |
-| meshes and materials (task 124) | meshes present, active, material slots and shaders | - |
-| dynamic bones (task 126, the first sync) | chains: values, bones, radius modifiers, their collider lists, drives; the bones' transforms | write values, add chains, replace one whose bones changed, remove a picked one (built) |
+| meshes and materials (task 124) | meshes present, active, material slots and shaders | - (shown read only on Meshes & variants, task 132) |
+| dynamic bones (task 126, the first sync) | chains: values, bones, radius modifiers, their collider lists, drives; the bones' transforms | write values, add chains, replace one whose bones changed, remove a picked one (built); on the Bones page with Take into the project (task 132) |
 | toggles and menu | `Avatar/<name>` variables, drivers, context menu tree | add / change / remove |
 | shape key values | default weights, only those no toggle, slider or cycler drives | write weights |
 | sliders, cyclers | float / int variables and their drivers | add / change / remove |

@@ -106,6 +106,15 @@ pub struct Views {
 }
 
 impl Views {
+    /// Draws a view. The config editors get the live link's hook (task 132: the in-game values on the module
+    /// pages); every other view draws itself.
+    pub fn show(&mut self, id: ViewId, ui: &mut egui::Ui, state: &mut AppState) {
+        match id {
+            ViewId::Config => self.config.show(ui, state, Some(&self.link.inline())),
+            _ => self.get_mut(id).ui(ui, state),
+        }
+    }
+
     pub fn get_mut(&mut self, id: ViewId) -> &mut dyn View {
         match id {
             ViewId::TopBar => &mut self.top_bar,

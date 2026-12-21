@@ -38,8 +38,9 @@ impl LinkState {
         self.connector = Some(connector);
     }
 
-    /// Moves the connection along; runs every frame, whatever page is shown.
-    pub fn update(&mut self, ctx: &egui::Context) {
+    /// Moves the connection, the comparison and a sync along; runs every frame, whatever page is shown (the
+    /// in-game values show on the module pages too, task 132).
+    pub fn update(&mut self, ctx: &egui::Context, state: &AppState) {
         let connection = self.connection.get_or_insert_with(|| {
             let connector = self
                 .connector
@@ -54,7 +55,8 @@ impl LinkState {
         self.world.on_events(&events);
         let completions = connection.take_completions();
         self.world.update(ctx, connection, completions);
-        // Sends what the readers asked for now rather than on the next frame.
+        self.compare.update(ctx, state, &mut self.world);
+        // Sends what the readers (and a sync) asked for now rather than on the next frame.
         connection.update(now);
         if let Some(after) = connection.next_update(now) {
             // While retrying, also once a second for the countdown.

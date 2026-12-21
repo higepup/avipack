@@ -46,7 +46,12 @@ pub struct Palette {
     pub drop_overlay: Color32,
     /// The two squares of the checkerboard behind texture previews.
     pub checker: [Color32; 2],
+    /// A value as it is in the game, next to the app's (the live link, task 132): #00c7ff in both modes.
+    pub in_game: Color32,
 }
+
+/// The in-game values' colour (decided with the user, task 132).
+const IN_GAME: Color32 = Color32::from_rgb(0x00, 0xc7, 0xff);
 
 impl Palette {
     /// The design's colours (doc/mockups/style.css, `.app.tui`).
@@ -69,6 +74,7 @@ impl Palette {
                 Color32::from_rgb(0x5a, 0x5a, 0x5a),
                 Color32::from_rgb(0x3a, 0x3a, 0x3a),
             ],
+            in_game: IN_GAME,
         }
     }
 
@@ -92,6 +98,7 @@ impl Palette {
                 Color32::from_rgb(0xcc, 0xcc, 0xcc),
                 Color32::from_rgb(0xee, 0xee, 0xee),
             ],
+            in_game: IN_GAME,
         }
     }
 }
@@ -337,5 +344,18 @@ impl Theme {
         } else {
             &self.light
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The in-game values' colour is the one decided with the user (task 132), in both modes.
+    #[test]
+    fn in_game_values_are_00c7ff() {
+        let blue = Color32::from_rgb(0x00, 0xc7, 0xff);
+        assert_eq!(Palette::dark().in_game, blue);
+        assert_eq!(Palette::light().in_game, blue);
     }
 }

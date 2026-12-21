@@ -5,7 +5,9 @@
 //! The GLB and the textures come from a Blender export and a repack of their own, into the project cache's
 //! `link` folder (the generation removes its own when it is done). That takes as long as the first half of a
 //! generation, so it is done once and kept while the project stays the same (a fingerprint of the model path, the
-//! derived data and the config); another variant only builds the tree again.
+//! derived data and the config without its PhysBones, which the export and the repack do not read); another
+//! variant or a change in the PhysBones only builds the tree again (task 132: a Send after a Take or an edit on the
+//! Bones page needs no new export).
 //!
 //! **Seam**: the export is behind [`ProjectSource`]; tests use [`GlbSource`], which reads a GLB directly.
 
@@ -41,12 +43,25 @@ pub struct ProjectInput {
 impl ProjectInput {
     /// What decides the project's side: the model, the derived data and the config.
     pub fn fingerprint(&self) -> u64 {
+        Self::hash(&self.model, &self.derived, &self.config)
+    }
+
+    /// What decides the export and the repack: the same without the PhysBones (only the tree reads them).
+    pub fn export_fingerprint(&self) -> u64 {
+        let config = AvatarConfig {
+            physbones: Default::default(),
+            ..self.config.clone()
+        };
+        Self::hash(&self.model, &self.derived, &config)
+    }
+
+    fn hash(model: &Path, derived: &DerivedData, config: &AvatarConfig) -> u64 {
         let mut h = DefaultHasher::new();
-        self.model.hash(&mut h);
-        serde_json::to_string(&self.derived)
+        model.hash(&mut h);
+        serde_json::to_string(derived)
             .unwrap_or_default()
             .hash(&mut h);
-        serde_json::to_string(&self.config)
+        serde_json::to_string(config)
             .unwrap_or_default()
             .hash(&mut h);
         h.finish()
@@ -56,8 +71,8 @@ impl ProjectInput {
 /// What the package writer reads besides the config: the Resonite GLB, the derived data with the texture
 /// assignments applied, the repacked textures.
 pub struct Prepared {
+    /// [`ProjectInput::export_fingerprint`].
     pub fingerprint: u64,
-    pub config: AvatarConfig,
     pub model: glb::Model,
     pub derived: DerivedData,
     pub repack: repack::Repack,
@@ -66,10 +81,10 @@ pub struct Prepared {
 impl Prepared {
     /// The tree of `variant`'s package (`None`: the base avatar); `None` when that variant is not built for
     /// Resonite.
-    pub fn tree(&self, variant: Option<&str>) -> Option<KeyedTree> {
+    pub fn tree(&self, config: &AvatarConfig, variant: Option<&str>) -> Option<KeyedTree> {
         expected::expected(
             &self.model,
-            &self.config,
+            config,
             variant,
             Sources {
                 derived: &self.derived,
@@ -155,8 +170,7 @@ impl ProjectSource for BlenderSource {
         let repack = repack::run(&plan, &dir.join("repack"), Some(cancel), &mut |_| {})
             .map_err(|e| failed(&e))?;
         Ok(Prepared {
-            fingerprint: input.fingerprint(),
-            config: input.config.clone(),
+            fingerprint: input.export_fingerprint(),
             model,
             derived,
             repack,
@@ -173,8 +187,7 @@ impl ProjectSource for GlbSource {
     fn prepare(&self, input: &ProjectInput, _: &Arc<AtomicBool>) -> Result<Prepared, PrepareError> {
         let model = glb::Model::read(&self.0).map_err(|e| PrepareError::Failed(e.to_string()))?;
         Ok(Prepared {
-            fingerprint: input.fingerprint(),
-            config: input.config.clone(),
+            fingerprint: input.export_fingerprint(),
             model,
             derived: input.derived.clone(),
             repack: repack::Repack::default(),
@@ -188,6 +201,8 @@ pub struct Built {
     pub variant: Option<String>,
     /// `None`: the variant is not built for Resonite.
     pub tree: Option<KeyedTree>,
+    /// [`ProjectInput::fingerprint`] of the project it was built from.
+    pub fingerprint: u64,
 }
 
 /// A build running on its own thread.
@@ -208,7 +223,8 @@ impl Building {
         variant: Option<String>,
     ) -> Self {
         let fingerprint = input.fingerprint();
-        let prepared = prepared.filter(|p| p.fingerprint == fingerprint);
+        let export = input.export_fingerprint();
+        let prepared = prepared.filter(|p| p.fingerprint == export);
         let exporting = prepared.is_none();
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = mpsc::channel();
@@ -222,7 +238,8 @@ impl Building {
                     None => source.prepare(&input, &flag).map(Arc::new),
                 };
                 let result = prepared.map(|prepared| Built {
-                    tree: prepared.tree(variant.as_deref()),
+                    tree: prepared.tree(&input.config, variant.as_deref()),
+                    fingerprint,
                     prepared,
                     variant,
                 });

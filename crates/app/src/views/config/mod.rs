@@ -14,6 +14,7 @@ mod collider_gizmo;
 mod colour;
 mod curve_editor;
 mod custom_spaces;
+pub(super) mod in_game;
 mod labels;
 mod list_edit;
 mod material_preview;
@@ -149,6 +150,8 @@ pub(super) struct Ctx<'a> {
     pub open_toggle: std::cell::Cell<Option<usize>>,
     /// The width of a [`split`]'s list (task 100): from the settings, changed by dragging its edge.
     pub list_width: std::cell::Cell<f32>,
+    /// The avatar in the world (task 132): the live link's hook, none without it.
+    pub in_game: Option<&'a dyn in_game::InGame>,
 }
 
 impl Ctx<'_> {
@@ -329,7 +332,19 @@ impl Ctx<'_> {
 
 impl View for ConfigView {
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
-        // The live link's page is its own view (`views::link`).
+        self.show(ui, state, None);
+    }
+}
+
+impl ConfigView {
+    /// The view, with the live link's hook when there is one (task 132; `Views::show`).
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        state: &mut AppState,
+        in_game: Option<&dyn in_game::InGame>,
+    ) {
+        // The live link's page is its own view (the link folder of the views).
         if state.setup_tab == SetupTab::Link {
             return;
         }
@@ -396,6 +411,7 @@ impl View for ConfigView {
                 read_clicked: Default::default(),
                 open_toggle: Default::default(),
                 list_width: std::cell::Cell::new(list_width),
+                in_game,
             };
             let busy = state.job.is_some();
             ui.add_enabled_ui(!busy, |ui| match tab {
@@ -505,6 +521,7 @@ pub(super) fn input_texture_menu(
         read_clicked: Default::default(),
         open_toggle: Default::default(),
         list_width: Default::default(),
+        in_game: None,
     };
     if !texture_menu::active(ui, target) {
         texture_menu::decorate(ui, &c, target);

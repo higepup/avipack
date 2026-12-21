@@ -1,5 +1,5 @@
 # 132 ResoniteLink: sync on each module's page, in-game values next to the app's
-status: todo
+status: done
 depends: 126, 110
 
 ## goal

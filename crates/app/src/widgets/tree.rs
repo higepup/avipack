@@ -66,6 +66,10 @@ pub enum Icon {
     Play,
     /// Two bars: pause.
     Pause,
+    /// An arrow coming down into a tray: take something into the app (the live link's Take, task 132).
+    Take,
+    /// An arrow going up out of a tray: send something out to the game (the live link's Send, task 132).
+    Send,
     /// Nothing: a menu row without a mark (an unticked check row, task 116).
     Blank,
 }
@@ -393,6 +397,29 @@ pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Co
                 let d = vec2(a.cos(), a.sin());
                 painter.line_segment([c + d * 3.6, c + d * 6.0], Stroke::new(1.8, color));
             }
+        }
+        Icon::Take | Icon::Send => {
+            // the tray: an open box at the bottom
+            let tray = vec![
+                c + vec2(-5.5, 1.0),
+                c + vec2(-5.5, 5.0),
+                c + vec2(5.5, 5.0),
+                c + vec2(5.5, 1.0),
+            ];
+            painter.add(Shape::line(tray, s));
+            // the arrow: into the tray (Take) or up out of it (Send)
+            let (tail, tip) = if icon == Icon::Take {
+                (c + vec2(0.0, -6.0), c + vec2(0.0, 2.5))
+            } else {
+                (c + vec2(0.0, 2.5), c + vec2(0.0, -6.0))
+            };
+            painter.line_segment([tail, tip], s);
+            let back = if icon == Icon::Take { -3.0 } else { 3.0 };
+            painter.add(Shape::convex_polygon(
+                vec![tip, tip + vec2(-2.6, back), tip + vec2(2.6, back)],
+                color,
+                Stroke::NONE,
+            ));
         }
         Icon::Blank => {}
     }

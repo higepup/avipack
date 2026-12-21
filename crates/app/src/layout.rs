@@ -188,7 +188,7 @@ impl Layout {
             }
         }
         for id in self.views_in(Region::Overlay, state) {
-            views.get_mut(id).ui(ui, state);
+            views.show(id, ui, state);
         }
     }
 }
@@ -200,7 +200,7 @@ fn region_salt(region: Region) -> String {
 fn draw(ui: &mut egui::Ui, row: bool, ids: &[ViewId], views: &mut Views, state: &mut AppState) {
     let each = |ui: &mut egui::Ui| {
         for id in ids {
-            views.get_mut(*id).ui(ui, state);
+            views.show(*id, ui, state);
         }
     };
     if row {

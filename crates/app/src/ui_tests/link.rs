@@ -419,15 +419,11 @@ fn the_picked_avatar_is_compared_with_the_project() {
     h.set_size(egui::vec2(1100.0, 1000.0));
     h.run_steps(2);
     snapshot(&mut h, "link-compare");
-    assert!(h.query_by_label("Meshes and materials").is_some());
-    assert!(h.query_by_label("3 same").is_some());
-    assert_eq!(h.query_all_by_label("Same").count(), 3);
-    // the standard drives the material slots: listed as driven
-    assert_eq!(
-        h.query_all_by_label("Driven in the world: material 1")
-            .count(),
-        3
-    );
+    // one line per module with a link to its page; the rows show there (task 132)
+    assert!(h.query_by_label("Meshes and materials: 3 same").is_some());
+    assert!(h.query_by_label("→ Meshes").is_some());
+    assert!(h.query_by_label("→ Bones").is_some());
+    assert!(h.query_by_label("Same").is_none());
     // read only
     assert!(
         fake.requests()
@@ -465,22 +461,25 @@ fn the_picked_avatar_is_compared_with_the_project() {
                 != before
     });
     h.run_steps(2);
-    assert!(h.query_by_label("Only in the project").is_some());
-    assert!(h.query_by_label("2 same · 1 only in the project").is_some());
+    assert!(
+        h.query_by_label("Meshes and materials: 2 same · 1 only in the project")
+            .is_some()
+    );
     snapshot(&mut h, "link-compare-changed");
 
     // the variant without the hat: all same again
     pick(&mut h, "Base avatar", "No hat");
     wait_until(&mut h, "the variant's comparison", |h| {
-        compared(h) && h.query_by_label("2 same").is_some()
+        compared(h) && h.query_by_label("Meshes and materials: 2 same").is_some()
     });
-    assert!(h.query_by_label("Only in the project").is_none());
+    assert!(h.query_by_label_contains("only in the project").is_none());
 }
 
-/// Task 126: the dynamic bones synced. The world holds the project's package from before (the tail's chain with
-/// its mapped values); the project now has its own elasticity on the tail and a chain on the right hand. Sync
-/// all: the confirm lists the change and the add, Write sends one batch, the avatar is read again and checked, the
-/// result says so (and that the user saves in Resonite), and the chains compare all same.
+/// Task 126 (on the Bones page since task 132): the dynamic bones synced. The world holds the project's package
+/// from before (the tail's chain with its mapped values); the project now has its own elasticity on the tail and a
+/// chain on the right hand. Send all: the confirm lists the change and the add, Write sends one batch, the avatar
+/// is read again and checked, the result says so (and that the user saves in Resonite), and the chains compare all
+/// same.
 #[test]
 fn dynamic_bones_are_synced_onto_the_avatar() {
     use avipack_core::config::{AvatarConfig, DynamicBoneSettings, PhysBoneChain};
@@ -571,19 +570,19 @@ fn dynamic_bones_are_synced_onto_the_avatar() {
     });
     h.set_size(egui::vec2(1100.0, 1400.0));
     h.run_steps(2);
-    assert!(h.query_by_label("Dynamic bones").is_some());
     assert!(
-        h.query_by_label("1 differ · 1 only in the project")
+        h.query_by_label("Dynamic bones: 1 differ · 1 only in the project")
             .is_some()
     );
-    assert!(
-        h.query_by_label_contains("Elasticity: 150.0000 in the project")
+    // no Sync on the In-world avatar page any more: Send on the Bones page
+    assert!(h.query_by_label("Sync all").is_none());
+    click(&mut h, "→ Bones");
+    assert_eq!(h.state().state.setup_tab, SetupTab::PhysBones);
+    click(&mut h, "Send all");
+    wait_until(&mut h, "the plan", |h| {
+        h.query_by_label("Write to the avatar in Resonite")
             .is_some()
-    );
-    // only the dynamic bones sync: two rows with Sync, one Sync all
-    assert_eq!(h.query_all_by_label("Sync").count(), 2);
-
-    click(&mut h, "Sync all");
+    });
     assert!(
         h.query_by_label("Write to the avatar in Resonite")
             .is_some()
@@ -605,7 +604,11 @@ fn dynamic_bones_are_synced_onto_the_avatar() {
         h.query_by_label("Write to the avatar in Resonite")
             .is_none()
     );
-    click(&mut h, "Sync all");
+    click(&mut h, "Send all");
+    wait_until(&mut h, "the plan", |h| {
+        h.query_by_label("Write to the avatar in Resonite")
+            .is_some()
+    });
     click(&mut h, "Write");
     wait_until(&mut h, "the result", |h| {
         idle(h) && h.state().views.link.link.compare.sync.done.is_some()
@@ -632,11 +635,290 @@ fn dynamic_bones_are_synced_onto_the_avatar() {
     assert_eq!(batches, 1);
     // read again and compared: all same
     wait_until(&mut h, "the comparison after", |h| {
-        h.query_by_label("2 same").is_some()
+        h.query_by_label("In the game: 2 same").is_some()
     });
     click(&mut h, "Close");
     assert!(
         h.query_by_label_contains("were written and read back")
             .is_none()
     );
+}
+
+/// A float as the in-game value shows it (`views/link/inline.rs`).
+fn in_game_number(f: f32) -> String {
+    let s = format!("{f:.4}");
+    s.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+/// Changes a member of the `DynamicBoneChain` on the world's slot named `slot` (anywhere in the world).
+fn set_chain_member(fake: &FakeResonite, slot: &str, member: &str, value: f64) {
+    fn walk(s: &mut serde_json::Value, slot: &str, member: &str, value: f64) -> bool {
+        if s["name"]["value"] == slot
+            && let Some(cs) = s["components"].as_array_mut()
+        {
+            for c in cs {
+                if c["componentType"]
+                    .as_str()
+                    .is_some_and(|t| t.ends_with("DynamicBoneChain"))
+                {
+                    c["members"][member]["value"] = serde_json::json!(value);
+                    return true;
+                }
+            }
+        }
+        s["children"]
+            .as_array_mut()
+            .is_some_and(|cs| cs.iter_mut().any(|c| walk(c, slot, member, value)))
+    }
+    fake.edit_world(|w| assert!(walk(w, slot, member, value), "no chain on {slot}"));
+}
+
+/// Task 132: the in-game values on the Bones page and the Meshes page. The world holds the package from before
+/// (the tail with its mapped values, chains on the left hand and the left toes the project lacks, no Body mesh);
+/// the project has its own elasticity on the tail and a chain on the right hand. The in-game elasticity shows next
+/// to the app's (a dot where the values are the same) and a click takes it (one undo step); Take on the chain
+/// takes all its values (one undo step); Send writes it and the values match after; Take all after a change in
+/// the world; a chain only in the game is taken when its bones are in the model, greyed when not; the Meshes page
+/// shows the Body as off in the game; the In-world avatar page only has the count lines.
+#[test]
+fn in_game_values_are_taken_and_sent_on_the_bones_page() {
+    use avipack_core::config::{
+        AvatarConfig, DynamicBoneSettings, PhysBoneChain, PhysBoneSettings,
+    };
+    use avipack_core::derived::Bone;
+    use avipack_core::resonite::bones::mapped;
+    use avipack_core::resonite::{Sources, expected, glb};
+    use avipack_core::textures::repack::Repack;
+    use avipack_link::fake::{avatar_slot, world_with};
+
+    let chain = |root: &str| PhysBoneChain {
+        root_bone: root.into(),
+        ignored_bones: vec![],
+        kind: Default::default(),
+        origin: Default::default(),
+        settings: Default::default(),
+        colliders: vec![],
+        resonite_per_child: false,
+        dynamic_bone: None,
+        dynamic_bone_off: false,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let glb_path = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../core/tests/fixtures/resonite/avatar/humanoid.glb"
+    ));
+    let tree = |h: &Harness<'_, AvipackApp>, config: &AvatarConfig| {
+        let open = h.state().state.project.as_ref().unwrap();
+        let repack = Repack::default();
+        expected::expected(
+            &glb::Model::read(&glb_path).unwrap(),
+            config,
+            None,
+            Sources {
+                derived: open.derived.as_ref().unwrap(),
+                repack: &repack,
+            },
+        )
+        .unwrap()
+    };
+    let mut before = h
+        .state()
+        .state
+        .project
+        .as_ref()
+        .unwrap()
+        .config
+        .clone()
+        .unwrap();
+    before.physbones.chains = vec![chain("Tail"), chain("Hand.L"), chain("Toes.L")];
+    let mut slot = avatar_slot(&tree(&h, &before));
+    slot["components"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "id": "Fake_Rig", "isReferenceOnly": false,
+            "componentType": "[FrooxEngine]FrooxEngine.BipedRig", "members": {},
+        }));
+    // no Body in the world
+    let model = slot["children"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|c| c["name"]["value"] == "Model")
+        .unwrap();
+    model["children"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|c| c["name"]["value"] != "Body");
+    {
+        let open = h.state_mut().state.project.as_mut().unwrap();
+        let config = open.config.as_mut().unwrap();
+        let mut tail = chain("Tail");
+        tail.dynamic_bone = Some(DynamicBoneSettings {
+            elasticity: 150.0,
+            ..DynamicBoneSettings::default()
+        });
+        config.physbones.chains = vec![tail, chain("Hand.R")];
+    }
+    let fake = FakeResonite::new(41234, session("0.13.1.0"));
+    fake.set_world(world_with(slot));
+    h.state_mut()
+        .views
+        .link
+        .link
+        .compare
+        .use_glb(glb_path.clone());
+    connect(&mut h, &fake);
+    click_nth(&mut h, Role::Button, "Pick", 0);
+    let idle = |h: &Harness<'_, AvipackApp>| {
+        let l = &h.state().views.link.link;
+        !l.world.busy() && l.world.live.is_some() && !l.compare.building()
+    };
+    wait_until(&mut h, "the read", idle);
+    click(&mut h, "Compare");
+    wait_until(&mut h, "the comparison", |h| {
+        idle(h) && h.state().views.link.link.compare.result.is_some()
+    });
+    h.set_size(egui::vec2(1300.0, 1600.0));
+    h.run_steps(2);
+    // the In-world avatar page: only the count lines
+    assert!(
+        h.query_by_label("Dynamic bones: 1 differ · 1 only in the project · 2 only in the game")
+            .is_some()
+    );
+    assert!(h.query_by_label("Sync").is_none());
+    let tail_elasticity = |h: &Harness<'_, AvipackApp>| {
+        h.state()
+            .state
+            .project
+            .as_ref()
+            .unwrap()
+            .config
+            .as_ref()
+            .unwrap()
+            .physbones
+            .chains[0]
+            .dynamic_bone
+            .as_ref()
+            .unwrap()
+            .elasticity
+    };
+
+    // the Bones page: the tail is picked; its in-game elasticity next to the app's, dots where the same
+    click(&mut h, "→ Bones");
+    assert_eq!(h.state().state.setup_tab, SetupTab::PhysBones);
+    let world_e = mapped(&PhysBoneSettings::default()).elasticity;
+    let blue = format!("In the game: {}", in_game_number(world_e));
+    assert!(h.query_by_label(&blue).is_some(), "{blue}");
+    assert!(h.query_all_by_label("Same in the game").count() > 5);
+    snapshot(&mut h, "link-bones-in-game");
+    // a click takes it; undo puts the app's back
+    click(&mut h, &blue);
+    assert_eq!(tail_elasticity(&h), world_e);
+    assert!(h.query_by_label(&blue).is_none());
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(2);
+    assert_eq!(tail_elasticity(&h), 150.0);
+
+    // Take on the chain (the last Take: the list's "Only in the game" ones come first), one undo step
+    let takes = h.query_all(by().label("Take").role(Role::Button)).count();
+    assert_eq!(takes, 3);
+    click_nth(&mut h, Role::Button, "Take", takes - 1);
+    assert_eq!(tail_elasticity(&h), world_e);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(2);
+    assert_eq!(tail_elasticity(&h), 150.0);
+
+    // Send on the chain: the confirm under it, Write, read again: the values match
+    let sends = h.query_all(by().label("Send").role(Role::Button)).count();
+    click_nth(&mut h, Role::Button, "Send", sends - 1);
+    wait_until(&mut h, "the plan", |h| {
+        h.query_by_label("Write to the avatar in Resonite")
+            .is_some()
+    });
+    assert!(h.query_by_label("· Change the chain on Tail").is_some());
+    assert!(h.query_by_label("· Add the chain on Hand.R").is_none());
+    click(&mut h, "Write");
+    wait_until(&mut h, "the result", |h| {
+        idle(h) && h.state().views.link.link.compare.sync.done.is_some()
+    });
+    wait_until(&mut h, "the values after", |h| {
+        h.query_by_label(&blue).is_none()
+            && h.query_by_label("In the game: 1 same · 1 only in the project · 2 only in the game")
+                .is_some()
+    });
+    click(&mut h, "Close");
+
+    // Take all after the world changed (Refresh on the page)
+    std::thread::sleep(Duration::from_millis(20));
+    set_chain_member(&fake, "Tail", "Elasticity", 55.0);
+    click(&mut h, "Refresh");
+    wait_until(&mut h, "the new read", |h| {
+        idle(h) && h.query_by_label("In the game: 55").is_some()
+    });
+    click(&mut h, "Take all");
+    assert_eq!(tail_elasticity(&h), 55.0);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(2);
+    assert_eq!(tail_elasticity(&h), 150.0);
+
+    // only in the game: the left hand's bones are not in the model (greyed), the toes' are (Take adds it)
+    // the model gets the left toes (the sample does not have them), not the left hand
+    {
+        let open = h.state_mut().state.project.as_mut().unwrap();
+        let arm = open
+            .derived
+            .as_mut()
+            .unwrap()
+            .model
+            .as_mut()
+            .unwrap()
+            .armature
+            .as_mut()
+            .unwrap();
+        arm.bones.push(Bone {
+            name: "Toes.L".into(),
+            parent: Some("Hips".into()),
+            head: [0.0; 3],
+            axes: None,
+        });
+    }
+    h.run_steps(2);
+    assert!(h.query_by_label("Only in the game").is_some());
+    let list_takes: Vec<bool> = h
+        .query_all(by().label("Take").role(Role::Button))
+        .take(2)
+        .map(|n| n.accesskit_node().is_disabled())
+        .collect();
+    assert_eq!(
+        list_takes.iter().filter(|d| **d).count(),
+        1,
+        "{list_takes:?}"
+    );
+    let enabled = list_takes.iter().position(|d| !d).unwrap();
+    click_nth(&mut h, Role::Button, "Take", enabled);
+    let chains = &h
+        .state()
+        .state
+        .project
+        .as_ref()
+        .unwrap()
+        .config
+        .as_ref()
+        .unwrap()
+        .physbones
+        .chains;
+    let toes = chains
+        .iter()
+        .find(|c| c.root_bone == "Toes.L")
+        .expect("the toes taken");
+    assert!(toes.dynamic_bone.is_some() && !toes.dynamic_bone_off);
+
+    // the Meshes page: the Body is off in the game
+    h.state_mut().state.setup_tab = SetupTab::Variants;
+    h.run_steps(2);
+    assert!(h.query_by_label("In the game: off").is_some());
+    snapshot(&mut h, "link-meshes-in-game");
 }

@@ -102,3 +102,33 @@ ResoniteLink session only, which is all a sync needs.
   can refuse operations whose JSON contains a text (`refuse_operations_with`)
 - not checked live yet: the batch's answer shape, whether later operations run after a failed one, adds with
   client ids and filled `Bones` (doc/testing/resonite.md, the dynamic bones sync)
+
+## the module API the pages use, and Take (task 132)
+Syncing moved onto each module's page (doc/ui/bones.md, in-game values, Take and Send; doc/ui/meshes.md, the
+in-game state). Each module gives the pages its rows in a form they can show next to the app's values, from the
+same comparison (same order and indices as `Module::compare`):
+- `modules::dynamic_bones::in_game(cx) -> (Vec<InGameChain>, Vec<ProjectOnly>)`: every chain the world has (matched
+  or only in the world: its row, kind, root bone = the row's subject, host slot, per value an `InGame` (`Value` as
+  read, `Driven`, `Missing`), its bones with radius and collide, whether the bone list differs) and every project
+  chain the world lacks (its row and root). A page finds a project chain's world chains by root bone (core's
+  `bones::chain_roots`: one, or one per child)
+- the module knows Resonite's member names and core's fields: `FIELDS` maps each core `DynamicBoneSettings` field
+  by its JSON name (`inertia`, `inertiaForce`, …, `gravity`) to its member (`Inertia`, …; the same 26 as `VALUES`,
+  tested). `InGameChain::value(core)`, `take_field(core, &mut DynamicBoneSettings)`, `take_bone`, and
+  `take(&mut d, bones)` (every value and, while the bone list is the project's, every bone's radius / collide that
+  differs from what the page shows) are the **edit**: the page only applies it (into the system the chain uses for
+  Resonite) and its undo is the config's normal one. `AppValue` / `same` compare an app value with the in-game one
+  with the comparison's equality; a driven or missing value is never taken
+- `modules::meshes::in_game(cx) -> Vec<InGameMesh>`: per mesh by name whether the world and the project have it,
+  whether it shows in the world (slot active and renderer enabled), whether that is driven, and the row's other
+  fields (material slots, materials, shaders, renderer type) as details. Read only
+- the app keeps both with the comparison's result (`views/link/compare.rs`, `Compared`), drawn through
+  `views/link/inline.rs`, which implements the config views' hook (`views/config/in_game.rs`); the config views
+  name no link type (tested). The comparison and a sync step every frame (`LinkState::update`), so the values
+  update whatever page is shown
+- **Send** (`Comparison::request_send`: all, a project chain's root bones, or a world-only chain) first checks the
+  project's side against the config (an edit or a Take on the Bones page changed it), then plans on the current
+  comparison (`Pick::All`, or the rows of those roots) and opens the confirm where it was asked for. Decided here:
+  the export fingerprint leaves the PhysBones out (the export and the repack do not read them), so a PhysBones
+  change only builds the tree again from the kept export, no new Blender run (`ProjectInput::export_fingerprint`)
+

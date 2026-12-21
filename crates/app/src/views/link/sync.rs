@@ -1,5 +1,6 @@
 //! Syncing a module's rows onto the picked avatar (task 126; doc/resonite_link/compare_sync.md, the write path; doc/ui/in_world.md,
-//! task 126): Sync on a row or Sync all plans the writes, a confirm lists exactly what will change, Write
+//! task 126; on the Bones page since task 132, doc/ui/bones.md): Send on a chain or Send all plans the writes (through
+//! [`super::compare::Comparison::request_send`]), a confirm lists exactly what will change, Write
 //! guards and sends the one batch, the avatar is read again and every written value checked, and the result says
 //! what was written and what was not. The comparison runs again on the new read by itself.
 
