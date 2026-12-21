@@ -575,7 +575,8 @@ pub fn build_avatar(
     // a material only a swap shows is made here
     for it in &items {
         for t in &it.targets {
-            if let toggles::Target::Material { material, .. } = t
+            if let toggles::Target::Material { material, .. }
+            | toggles::Target::TakeMaterial { material, .. } = t
                 && !built.materials.contains_key(&Some(material.clone()))
             {
                 let parent = built.builder.materials_slot();
@@ -599,9 +600,9 @@ pub fn build_avatar(
         .iter()
         .flat_map(|it| &it.targets)
         .filter_map(|t| match t {
-            toggles::Target::Key { mesh, key, .. } | toggles::Target::SliderKey { mesh, key } => {
-                Some((mesh.clone(), key.clone()))
-            }
+            toggles::Target::Key { mesh, key, .. }
+            | toggles::Target::SliderKey { mesh, key }
+            | toggles::Target::TakeKey { mesh, key, .. } => Some((mesh.clone(), key.clone())),
             _ => None,
         })
         .collect();
@@ -619,7 +620,8 @@ pub fn build_avatar(
         .flat_map(|it| &it.targets)
         .filter_map(|t| match t {
             toggles::Target::Material { mesh, slot, .. }
-            | toggles::Target::CyclerMaterial { mesh, slot, .. } => Some((mesh.clone(), *slot)),
+            | toggles::Target::CyclerMaterial { mesh, slot, .. }
+            | toggles::Target::TakeMaterial { mesh, slot, .. } => Some((mesh.clone(), *slot)),
             _ => None,
         })
         .collect();

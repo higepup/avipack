@@ -169,6 +169,20 @@ config-slot-empty = empty
 action-mesh = Show / hide mesh
 action-shape-key = Set shape key
 action-material = Swap material
+# Takeovers (task 128): a toggle whose targets win over their own state while it is on.
+config-takeover-add = Add takeover
+config-takeover-default-label = Takeover
+config-takeover-hint = While a takeover is on, what it takes over shows what the takeover says, whatever the toggles, sliders and cyclers there say. Turned off, everything shows its own state again: what was on before is on again. E.g. a bikini that hides the clothes, shows the bikini and sets a shape key.
+config-takeover-takes = Takes over
+config-takeover-takes-hint = Each target and what it gets while the takeover is on: a group of toggles (by their exclusive group) or one toggle forced off or on, a mesh shown or hidden, a shape key at a value, a material in a slot. A forced toggle can still be pressed: it remembers its state and shows it once the takeover is off.
+config-takeover-none = This takeover takes over nothing yet.
+config-takeover-add-target = Add target
+config-takeover-forced = forced
+config-takeover-shown-hint = Ticked: the mesh is shown while the takeover is on. Unticked: it is hidden.
+config-takeover-order = Order
+config-takeover-order-hint = When several takeovers that are on take the same thing, the one higher in this list wins.
+take-group = Group of toggles
+take-toggle = Toggle
 
 ## variants
 config-variants-hint = A variant is the avatar with some meshes decimated or removed. VRChat: a prefab variant of Base; Resonite: its own package.

@@ -19,6 +19,9 @@
 //!
 //! `--quest` adds a Quest variant (task 032) next to `Light`: the same removals, VRChat's mobile Toon Standard
 //! materials, and the textures' Android override; for the import check with `--android`.
+//!
+//! `--takeover` adds a takeover `Bikini` (task 128) that forces Hat on, sets Smile to 1 and hides the Tail mesh, for
+//! the import check with `--build` (doc/testing/unity.md, takeovers).
 
 use std::path::PathBuf;
 
@@ -67,10 +70,12 @@ fn run() -> Result<(), Error> {
     let mut variant = 1u32;
     let mut reference = false;
     let mut with_quest = false;
+    let mut with_takeover = false;
     while let Some(a) = args.next() {
         match a.as_str() {
             "--reference" => reference = true,
             "--quest" => with_quest = true,
+            "--takeover" => with_takeover = true,
             "--variant" => variant = args.next().ok_or("--variant needs a value")?.parse()?,
             _ if out.is_none() => out = Some(PathBuf::from(a)),
             _ => return Err(format!("unexpected argument {a}").into()),
@@ -128,7 +133,7 @@ fn run() -> Result<(), Error> {
     };
     config.textures.output = output.clone();
     if !reference {
-        prefab_config(&mut config, with_quest);
+        prefab_config(&mut config, with_quest, with_takeover);
     }
     let outcome = export::export(
         &blender,
@@ -340,6 +345,7 @@ fn run() -> Result<(), Error> {
             materials: &mats.guids,
             quest_materials: &quest_mats.guids,
             menu_icons: &prefab::add_menu_icons(&mut pkg, &config)?,
+            clip_guids: &std::collections::BTreeMap::new(),
         };
         let made = prefab::add_to_package(&mut pkg, &input)?.ok_or("no prefabs made")?;
         print_warnings("prefabs", &made.warnings);
@@ -358,6 +364,7 @@ fn run() -> Result<(), Error> {
             &pkg.unity_path(&fbx_rel)?,
             None,
             &materials,
+            with_takeover,
         ));
         let light = made.variants.first().ok_or("no variant prefab")?;
         expected_prefabs.push(prefab_expectation(
@@ -366,6 +373,7 @@ fn run() -> Result<(), Error> {
             &base_path,
             Some("Light"),
             &materials,
+            with_takeover,
         ));
         if with_quest {
             let q = made.variants.get(1).ok_or("no Quest variant prefab")?;
@@ -382,6 +390,7 @@ fn run() -> Result<(), Error> {
                 &base_path,
                 Some("Quest"),
                 &materials,
+                with_takeover,
             ));
         }
     }
@@ -431,7 +440,7 @@ fn run() -> Result<(), Error> {
 /// The import check's avatar setup (task 019): the viseme `aa` on Body, the UV-discard toggle on `Blink`, a
 /// slider, a mesh toggle and an exclusive one, a PhysBone on the tail with a collider, a decimated copy of Body and
 /// a variant "Light" that removes Body (the copy takes its place) and the Tail mesh, with the Hat on at start.
-fn prefab_config(config: &mut AvatarConfig, with_quest: bool) {
+fn prefab_config(config: &mut AvatarConfig, with_quest: bool, with_takeover: bool) {
     let key = |key: &str, purpose| ShapeKeyConfig {
         bake: false,
         default_value: 0.0,
@@ -458,6 +467,7 @@ fn prefab_config(config: &mut AvatarConfig, with_quest: bool) {
         exclusive_group: group.into(),
         options: Vec::new(),
         start_option: 0,
+        takeover: None,
         saved: true,
         unity: true,
         resonite: true,
@@ -496,6 +506,30 @@ fn prefab_config(config: &mut AvatarConfig, with_quest: bool) {
             }],
         ),
     ];
+    if with_takeover {
+        use avipack_core::config::{TakeTarget, Takeover};
+        config.toggles.push(Toggle {
+            takeover: Some(Takeover {
+                takes: vec![
+                    TakeTarget::Toggle {
+                        toggle: "Hat".into(),
+                        on: true,
+                    },
+                    TakeTarget::ShapeKey {
+                        mesh: "Body".into(),
+                        key: "Smile".into(),
+                        value: 1.0,
+                    },
+                    TakeTarget::Mesh {
+                        mesh: "Tail".into(),
+                        shown: false,
+                    },
+                ],
+                order: 0,
+            }),
+            ..toggle("Bikini", "", "", Vec::new())
+        });
+    }
     config.clones = vec![MeshClone {
         name: "Body_Light".into(),
         source: "Body".into(),
@@ -558,6 +592,7 @@ fn prefab_expectation(
     source: &str,
     variant: Option<&str>,
     materials: &serde_json::Value,
+    takeover: bool,
 ) -> serde_json::Value {
     // Light and Quest remove Body and the Tail mesh, Light starts with the Hat on, Quest has no UV tile discard
     let light = variant.is_some();
@@ -610,6 +645,13 @@ fn prefab_expectation(
             }}),
         );
     }
+    if takeover {
+        components.push(
+            json!({"object": "Toggles/Takeovers/Bikini", "type": "VF.Model.VRCFury", "properties": {
+                "*.name": "Bikini", "*.hasExitTime": true,
+            }}),
+        );
+    }
     json!({
         "path": path,
         "guid": guid.to_string(),
@@ -621,7 +663,7 @@ fn prefab_expectation(
         "mobile": mobile,
         "components": components,
         "componentCounts": {
-            "VF.Model.VRCFury": if light { 3 } else { 4 },
+            "VF.Model.VRCFury": if light { 3 } else { 4 } + usize::from(takeover),
             "VRC.SDK3.Avatars.Components.VRCAvatarDescriptor": 1,
             "VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone": 1,
         },

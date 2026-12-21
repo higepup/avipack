@@ -31,6 +31,10 @@ pub enum Icon {
     AddToggle,
     /// Add cycler: a cycler with a plus.
     AddCycler,
+    /// A takeover (task 128): a filled switch over an outlined one, on top of it.
+    Takeover,
+    /// Add takeover: a takeover with a plus.
+    AddTakeover,
     // Across the app (added 2026-12-17: "use more icons"): tabs, the setup list, buttons.
     /// A file (a sheet with a folded corner): Inputs, picking files.
     File,
@@ -117,8 +121,27 @@ pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Co
             Stroke::NONE,
         ));
     };
+    // a switch outline behind, a filled switch (its knob cut out) in front of it
+    let takeover = |c: Pos2| {
+        let back = Rect::from_center_size(c + vec2(-1.5, -2.5), vec2(10.0, 6.0));
+        painter.rect_stroke(back, 3.0, s, StrokeKind::Middle);
+        let front = Rect::from_center_size(c + vec2(1.5, 2.0), vec2(10.0, 6.0));
+        painter.rect_filled(front.expand(1.2), 4.2, bg);
+        painter.rect_filled(front, 3.0, color);
+        painter.circle_filled(front.center() + vec2(2.2, 0.0), 1.6, bg);
+    };
     match icon {
         Icon::Folder => folder(c),
+        Icon::Takeover => takeover(c),
+        Icon::AddTakeover => {
+            takeover(c + vec2(-1.5, -1.5));
+            painter.rect_filled(
+                Rect::from_center_size(c + vec2(4.0, 3.5), vec2(7.0, 7.0)),
+                0.0,
+                bg,
+            );
+            plus(c + vec2(4.0, 3.5));
+        }
         Icon::Toggle => switch(c),
         Icon::Slider => {
             painter.line_segment([c + vec2(-6.0, 0.0), c + vec2(6.0, 0.0)], s);

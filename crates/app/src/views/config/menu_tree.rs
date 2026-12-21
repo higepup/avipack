@@ -217,7 +217,7 @@ pub(super) fn item_hidden(config: &AvatarConfig, sections: &Sections, item: Item
 /// it is back once the model has what it acts on again. An action not set up yet (no name) is not missing, and
 /// before the model is read nothing is archived.
 pub(super) fn item_archived(config: &AvatarConfig, sections: &Sections, item: Item) -> bool {
-    use avipack_core::config::{CyclerAction, ToggleAction};
+    use avipack_core::config::{CyclerAction, TakeTarget, ToggleAction};
     let Some(m) = &sections.1 else {
         return false;
     };
@@ -259,6 +259,22 @@ pub(super) fn item_archived(config: &AvatarConfig, sections: &Sections, item: It
                     judge(material_gone(mesh, material), mesh)
                 }
             }));
+            // a takeover's mesh, shape key and material targets (a group or toggle is no model part)
+            v.extend(
+                t.takeover
+                    .iter()
+                    .flat_map(|x| &x.takes)
+                    .filter_map(TakeTarget::action)
+                    .map(|a| match a {
+                        CyclerAction::Mesh { mesh, .. } => judge(mesh_gone(&mesh), &mesh),
+                        CyclerAction::ShapeKey { mesh, key, .. } => {
+                            judge(key_gone(&mesh, &key), &mesh)
+                        }
+                        CyclerAction::Material { mesh, material, .. } => {
+                            judge(material_gone(&mesh, &material), &mesh)
+                        }
+                    }),
+            );
             all(v)
         }
         Item::Key(i) => config
@@ -851,6 +867,7 @@ mod tests {
             exclusive_group: String::new(),
             options: Vec::new(),
             start_option: 0,
+            takeover: None,
             saved: true,
             unity: true,
             resonite: true,

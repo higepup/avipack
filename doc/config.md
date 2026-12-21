@@ -28,6 +28,18 @@ Choices made where the docs left things open (change freely, the schema follows 
   `cyclers` list (the plan's first idea): as a toggle it is in the menu tree, list order, copy / paste, undo,
   renames and variants' label handling with no new plumbing; the writers tell the two apart through
   `targets::ToggleRef::Cycler` (`ToggleRef::of`)
+- **takeovers** (task 128): an entry of `toggles` with `takeover` is a takeover: while it is on, its targets win
+  over their own state (doc/mapping.md, takeovers). `takeover.takes` lists the targets, tagged by `type`: `group`
+  (`group`: an `exclusiveGroup`, `on`: forced on, else off), `toggle` (`toggle`: a label, `on`), `mesh` (`mesh`,
+  `shown`), `shapeKey` (`mesh`, `key`, `value`), `material` (`mesh`, `slot`, `material`); `takeover.order` is its
+  place in the takeovers' order (0 the top; the editor numbers them 0, 1, 2, ... when one is moved; a tie: first
+  in `toggles` wins). It keeps the toggle's label, `menu`, `defaultOn` (its start state, variants' `toggleDefaults`
+  too), `saved` and the platform flags; its `actions`, `options` and `exclusiveGroup` are not used. Left out of the
+  JSON when none, so older files load unchanged. A takeover is a toggle for the same reasons as a cycler (menu tree,
+  order, copy / paste, undo, renames); the writers tell it apart through `targets::ToggleRef::Takeover`.
+  `Toggle::is_plain` is a toggle with actions (neither). Its mesh and material names are renamed with the rest
+  (`config::names`); renaming a toggle on the Toggles page renames it in the `toggle` targets too (as in the
+  variants' `toggleDefaults`)
 - **menu** (task 057): a toggle or slider says where it goes with its `menu` path (`a/b` nests,
   names trimmed, empty names dropped); `menu.top` holds the top menu's name (default: the avatar's name), icon
   (an image file, read only) and colour (`#rrggbb`, `config::parse_rgb`); `menu.submenus` the submenus made in the

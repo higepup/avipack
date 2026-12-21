@@ -52,7 +52,9 @@ pub fn split_path(path: &str) -> Vec<String> {
 /// The submenu path of a toggle or slider: its `menu`, else (a slider) the key's Blender section.
 pub fn toggle_menu(t: &ToggleRef<'_>, derived: &DerivedData) -> Vec<String> {
     let (menu, mesh, key) = match t {
-        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => (&t.menu, None, None),
+        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) | ToggleRef::Takeover(t) => {
+            (&t.menu, None, None)
+        }
         ToggleRef::Slider {
             mesh, key, slider, ..
         } => (&slider.menu, Some(*mesh), Some(*key)),

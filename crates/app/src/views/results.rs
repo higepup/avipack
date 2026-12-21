@@ -107,7 +107,7 @@ pub struct Details {
 /// The label a menu shows for a toggle: its own, else (a slider without one) the key name.
 fn label(t: &ToggleRef<'_>) -> String {
     match t {
-        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => t.label.clone(),
+        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) | ToggleRef::Takeover(t) => t.label.clone(),
         ToggleRef::Slider { key, slider, .. } if slider.label.trim().is_empty() => {
             (*key).to_owned()
         }
@@ -118,7 +118,7 @@ fn label(t: &ToggleRef<'_>) -> String {
 /// The menu a toggle sits in: its own, else (a slider) the key's Blender section.
 fn menu(t: &ToggleRef<'_>, derived: &DerivedData) -> String {
     let (menu, mesh, key) = match t {
-        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => (&t.menu, "", ""),
+        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) | ToggleRef::Takeover(t) => (&t.menu, "", ""),
         ToggleRef::Slider {
             mesh, key, slider, ..
         } => (&slider.menu, *mesh, *key),
@@ -655,7 +655,7 @@ pub fn resonite_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Detail
                         path.push(it.label.clone());
                         ui.label(path.join(" › "));
                         let mut text = match &it.kind {
-                            ItemKind::Toggle { start } => {
+                            ItemKind::Toggle { start } | ItemKind::Takeover { start, .. } => {
                                 start_text(state, false, f32::from(u8::from(*start)))
                             }
                             ItemKind::Slider { start, .. } => start_text(state, true, *start),

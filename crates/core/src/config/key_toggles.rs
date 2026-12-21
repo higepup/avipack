@@ -127,13 +127,14 @@ pub fn new_toggle(mesh: &str, key: &str, section: Option<&str>, toggles: &[Toggl
         }],
         options: Vec::new(),
         start_option: 0,
+        takeover: None,
     }
 }
 
 impl Toggle {
     /// Whether the toggle does nothing but move the shape key `key` of `mesh` (one action, not a cycler).
     pub fn only_moves_key(&self, mesh: &str, key: &str) -> bool {
-        !self.is_cycler()
+        self.is_plain()
             && matches!(self.actions.as_slice(),
                 [ToggleAction::ShapeKey { mesh: m, key: k, .. }] if m == mesh && k == key)
     }

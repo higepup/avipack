@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{AvatarConfig, CyclerAction, PhysBoneChain, ToggleAction};
+use super::{AvatarConfig, CyclerAction, PhysBoneChain, TakeTarget, ToggleAction};
 use crate::derived::{DerivedData, ModelData, Subject, Warning};
 use crate::targets::{ToggleRef, action_mesh};
 
@@ -34,6 +34,14 @@ impl AvatarConfig {
                 actions.peek().is_some() && actions.all(|a| self.mesh_excluded(a.mesh()))
             }
             ToggleRef::Slider { mesh, .. } => self.mesh_excluded(mesh),
+            // a takeover belongs to the meshes it takes; one that takes toggles or nothing to no mesh
+            ToggleRef::Takeover(t) => {
+                let takes = t.takeover.as_ref().map_or(&[][..], |x| &x.takes[..]);
+                !takes.is_empty()
+                    && takes
+                        .iter()
+                        .all(|x| x.mesh().is_some_and(|m| self.mesh_excluded(m)))
+            }
         }
     }
 
@@ -139,7 +147,7 @@ impl AvatarConfig {
         let toggles = self
             .toggles
             .iter()
-            .filter(|t| !t.is_cycler())
+            .filter(|t| t.is_plain())
             .flat_map(|t| &t.actions)
             .filter_map(|a| match a {
                 ToggleAction::Material { mesh, material, .. } => {
@@ -158,7 +166,18 @@ impl AvatarConfig {
                 }
                 _ => None,
             });
-        toggles.chain(options)
+        let takes = self
+            .toggles
+            .iter()
+            .filter_map(|t| t.takeover.as_ref())
+            .flat_map(|t| &t.takes)
+            .filter_map(|a| match a {
+                TakeTarget::Material { mesh, material, .. } => {
+                    Some((mesh.as_str(), material.as_str()))
+                }
+                _ => None,
+            });
+        toggles.chain(options).chain(takes)
     }
 }
 
@@ -212,6 +231,7 @@ mod tests {
             exclusive_group: String::new(),
             options: Vec::new(),
             start_option: 0,
+            takeover: None,
             saved: true,
             unity: true,
             resonite: true,

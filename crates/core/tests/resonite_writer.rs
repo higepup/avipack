@@ -871,6 +871,7 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
         exclusive_group: "hats".into(),
         options: Vec::new(),
         start_option: 0,
+        takeover: None,
         saved: true,
         unity: true,
         resonite: true,
@@ -1781,6 +1782,7 @@ fn a_cycler_steps_its_fields_through_the_options() {
                 ),
             ],
             start_option: 1,
+            takeover: None,
             saved: true,
             unity: true,
             resonite: true,
@@ -1959,6 +1961,7 @@ fn cycler_types_have_the_members_resonite_has() {
                 })
                 .collect(),
             start_option: 0,
+            takeover: None,
             saved: true,
             unity: true,
             resonite: true,
@@ -2682,4 +2685,267 @@ fn the_expected_tree_is_what_the_package_holds() {
     assert_eq!(body.components_of("SkinnedMeshRenderer").count(), 1);
     assert!(light.slot("Model/Body").is_none());
     assert!(light.slot("Model/Body Light").unwrap().active());
+}
+
+// ---------------------------------------------------------------- takeovers (task 128)
+
+/// Every member of the package by ID (`{"ID", "Data"}` documents anywhere, list elements and slot fields too), and
+/// the components with their short type: what [`evaluate`] runs the drivers over.
+struct Live {
+    values: BTreeMap<String, Bson>,
+    components: Vec<(String, Bson)>,
+}
+
+impl Live {
+    fn of(tree: &Tree) -> Self {
+        fn walk(v: &Bson, out: &mut BTreeMap<String, Bson>) {
+            match v {
+                Bson::Object(fields) => {
+                    if let (Some(Bson::String(id)), Some(data)) = (v.get("ID"), v.get("Data")) {
+                        out.insert(id.clone(), data.clone());
+                    }
+                    for (_, x) in fields {
+                        walk(x, out);
+                    }
+                }
+                Bson::Array(items) => items.iter().for_each(|x| walk(x, out)),
+                _ => {}
+            }
+        }
+        let mut values = BTreeMap::new();
+        walk(&tree.root, &mut values);
+        let mut all = Vec::new();
+        slots(&tree.root, "", &mut all);
+        let components = all
+            .iter()
+            .flat_map(|(_, s)| s.at("Components").data().arr().to_vec())
+            .map(|c| (type_name(&tree.types, &c), c.at("Data").clone()))
+            .collect();
+        Live { values, components }
+    }
+
+    /// Runs the drivers (copies, boolean drivers, multiplexers, equality drivers, blendshape drivers) until
+    /// nothing changes.
+    fn evaluate(&mut self) {
+        for _ in 0..32 {
+            let mut writes: Vec<(String, Bson)> = Vec::new();
+            let v = |id: &str| self.values.get(id).cloned().unwrap_or(Bson::Null);
+            for (ty, c) in &self.components {
+                let target = |m: &str| c.at(m).data().str().to_owned();
+                if ty.starts_with("ValueCopy<") {
+                    writes.push((target("Target"), v(target("Source").as_str())));
+                } else if ty.starts_with("BooleanValueDriver<") {
+                    let on = v(id(c.at("State"))) == Bson::Bool(true);
+                    let value = c
+                        .at(if on { "TrueValue" } else { "FalseValue" })
+                        .data()
+                        .clone();
+                    writes.push((target("TargetField"), value));
+                } else if ty.starts_with("ValueMultiplexer<") || ty.starts_with("AssetMultiplexer<")
+                {
+                    let list = if ty.starts_with("Asset") {
+                        "Assets"
+                    } else {
+                        "Values"
+                    };
+                    let Bson::Int32(i) = v(id(c.at("Index"))) else {
+                        panic!("index")
+                    };
+                    let element = &c.at(list).data().arr()[i as usize];
+                    writes.push((target("Target"), v(id(element))));
+                } else if ty == "ValueEqualityDriver<int>" {
+                    let same = v(target("TargetValue").as_str()) == *c.at("Reference").data();
+                    writes.push((target("Target"), Bson::Bool(same)));
+                } else if ty == "DynamicBlendShapeDriver" {
+                    for e in c.at("BlendShapes").data().arr() {
+                        let drive = e.at("_drive").data();
+                        if let Bson::String(d) = drive {
+                            writes.push((d.clone(), v(id(e.at("Value")))));
+                        }
+                    }
+                }
+            }
+            let mut changed = false;
+            for (k, x) in writes {
+                if self.values.get(&k) != Some(&x) {
+                    self.values.insert(k, x);
+                    changed = true;
+                }
+            }
+            if !changed {
+                return;
+            }
+        }
+        panic!("the drivers do not settle");
+    }
+
+    /// Sets a member (a state the menu would flip).
+    fn set(&mut self, member: &str, v: Bson) {
+        self.values.insert(member.to_owned(), v);
+    }
+}
+
+/// A takeover sits in front of the fields it takes (doc/mapping.md, takeovers): off, a field shows what its own
+/// toggle or slider gives; on, the takeover's value; two takeovers on one field follow the takeovers' order; a forced
+/// toggle's targets follow the forced state while its own state is never driven by the takeover.
+#[test]
+fn takeovers_take_over_while_on_and_give_back_while_off() {
+    use avipack_core::config::{TakeTarget, Takeover, Toggle};
+    let dir = tempfile::tempdir().unwrap();
+    let takeover = |label: &str, order: u32, takes: Vec<TakeTarget>| Toggle {
+        label: label.into(),
+        menu: String::new(),
+        default_on: false,
+        exclusive_group: String::new(),
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions: Vec::new(),
+        options: Vec::new(),
+        start_option: 0,
+        takeover: Some(Takeover { takes, order }),
+    };
+    let smile = |value: f32| TakeTarget::ShapeKey {
+        mesh: "Body".into(),
+        key: "Smile".into(),
+        value,
+    };
+    let (pkgs, _) = write_full_with(dir.path(), |c| {
+        // the lower one first in `toggles`: the order decides, not the list
+        c.toggles.push(takeover("Low", 1, vec![smile(0.3)]));
+        c.toggles.push(takeover(
+            "Bikini",
+            0,
+            vec![
+                smile(0.8),
+                TakeTarget::Group {
+                    group: "hats".into(),
+                    on: false,
+                },
+            ],
+        ));
+    });
+    let pkg = &pkgs["Test Avatar.resonitepackage"];
+    let tree = Tree::of(pkg);
+    let comp = |path: &str, ty: &str| component(&tree.slot(path), &tree.types, ty).clone();
+    let state_of = |path: &str| id(comp(path, "ValueField<bool>").at("Value")).to_owned();
+    let bikini = state_of("Test Avatar/Context menu/Bikini");
+    let low = state_of("Test Avatar/Context menu/Low");
+    let smile_toggle = state_of("Test Avatar/Context menu/Face/Smile");
+    let hat = state_of("Test Avatar/Context menu/Clothes/Head/Hat");
+    let body = comp("Test Avatar/Model/Body", "DynamicBlendShapeDriver");
+    let smile_value = body
+        .at("BlendShapes")
+        .data()
+        .arr()
+        .iter()
+        .find(|e| e.at("BlendShapeName").data().str() == "Smile")
+        .map(|e| id(e.at("Value")).to_owned())
+        .unwrap();
+    let hat_active = id(tree.slot("Test Avatar/Model/Hat").at("Active")).to_owned();
+
+    let mut live = Live::of(&tree);
+    let mut check = |bikini_on: bool, low_on: bool, smile_on: bool, smile: f64, hat_shown: bool| {
+        live.set(&bikini, Bson::Bool(bikini_on));
+        live.set(&low, Bson::Bool(low_on));
+        live.set(&smile_toggle, Bson::Bool(smile_on));
+        live.evaluate();
+        let Bson::Double(v) = live.values[&smile_value] else {
+            panic!("smile")
+        };
+        assert!(
+            (v - smile).abs() < 1e-6,
+            "bikini {bikini_on} low {low_on} smile {smile_on}: {v}"
+        );
+        assert_eq!(live.values[&hat_active], Bson::Bool(hat_shown));
+        // the hat's own state stays as its own logic has it (on: it starts on)
+        assert_eq!(live.values[&hat], Bson::Bool(true));
+    };
+    check(false, false, false, 0.0, true);
+    check(false, false, true, 1.0, true);
+    check(true, false, true, 0.8, false);
+    check(false, true, true, 0.3, true);
+    check(true, true, false, 0.8, false);
+    check(false, false, false, 0.0, true);
+
+    // nothing but the hat's own group logic drives its state
+    let all = Live::of(&tree);
+    let drivers: Vec<&str> = all
+        .components
+        .iter()
+        .filter(|(_, c)| {
+            ["Target", "TargetField"].iter().any(|m| {
+                c.get(m)
+                    .is_some_and(|x| x.data() == &Bson::String(hat.clone()))
+            })
+        })
+        .map(|(ty, _)| ty.as_str())
+        .collect();
+    assert!(
+        drivers
+            .iter()
+            .all(|t| *t == "ValueEqualityDriver<int>" || t.starts_with("Button")),
+        "{drivers:?}"
+    );
+}
+
+/// The live comparison's side (`resonite::expected`) sees the takeovers as the writer builds them: the button, its
+/// state and the multiplexers in front of a taken field, every value typed.
+#[test]
+fn the_expected_tree_has_the_takeovers() {
+    use avipack_core::config::{TakeTarget, Takeover, Toggle};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut config, derived, repack) = full_sample(dir.path());
+    config.toggles.push(Toggle {
+        label: "Bikini".into(),
+        menu: String::new(),
+        default_on: true,
+        exclusive_group: String::new(),
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions: Vec::new(),
+        options: Vec::new(),
+        start_option: 0,
+        takeover: Some(Takeover {
+            takes: vec![TakeTarget::Mesh {
+                mesh: "Hat".into(),
+                shown: false,
+            }],
+            order: 0,
+        }),
+    });
+    let model = glb::Model::parse(&sample_glb()).unwrap();
+    let sources = writer::Sources {
+        derived: &derived,
+        repack: &repack,
+    };
+    let k = expected::expected(&model, &config, None, sources).unwrap();
+    let item = k
+        .slot("Context menu/Bikini")
+        .expect("the takeover's button");
+    assert!(item.components_of("ValueField<bool>").next().is_some());
+    assert!(item.components_of("ButtonToggle").next().is_some());
+    let muxes = k
+        .entries()
+        .into_iter()
+        .filter(|(key, _)| {
+            key.slot == "Toggle logic"
+                && key
+                    .component
+                    .as_ref()
+                    .is_some_and(|c| c.short_type() == "ValueMultiplexer<bool>")
+                && key.member == "Target"
+        })
+        .count();
+    assert!(muxes >= 1, "a multiplexer in front of the hat's Active");
+    // it starts on: the hat starts hidden
+    assert!(!k.slot("Model/Hat").unwrap().active());
+    let untyped: Vec<String> = k
+        .entries()
+        .into_iter()
+        .filter(|(_, t)| t.ty.is_none())
+        .map(|(key, _)| key.to_string())
+        .collect();
+    assert!(untyped.is_empty(), "{untyped:?}");
 }

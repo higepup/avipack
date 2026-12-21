@@ -260,6 +260,47 @@ so the types are found by full name, `AddComponent(Type)` adds them, VRChat fiel
 by their serialized names, and VRCFury through its public API (`com.vrcfury.api.FuryComponents.CreateToggle`, then
 `SetMenuPath`, `SetSlider`, `GetActions().AddTurnOn / AddBlendshape`) called by reflection.
 
+## takeovers
+Task 128 (doc/mapping.md, takeovers; code `unity::prefab::takeover`). Read from VRCFury 1.1526.0's sources and
+checked with the import check's `--build` in 2022.3.22 (doc/testing/unity.md, takeovers):
+- **layer order**: VRCFury runs its builders by `FeatureOrder`, then by the component's place in the hierarchy
+  (`FeatureBuilderAction.CompareTo`: order, then service number), and `ToggleBuilder` adds one FX layer per toggle
+  (`fx.NewLayer(name)`, an `Off` state with no motion, the `On` state with the actions' clip). So a toggle lower in
+  the hierarchy gets a later layer. Full Controller runs at `FeatureOrder.FullController`, before the toggles
+  (`Default`), so its layers would come first: not usable for something that has to win over the toggles. The
+  takeovers' toggles are on `Toggles/Takeovers/<label>`, made after every other toggle's object, the lowest in the
+  takeovers' order first. Built: FX layers `Defaults, Clothes/Hat, No tail, Face/Smile, Bikini, LayerToTreeService`
+- **Write Defaults**: VRCFury picks off for the generated avatar (work log "Only managed layers -> OFF counts ()
+  mode (Disabled)": no FX states of its own to count) and gives empty states its `noop` clip
+  (`FixEmptyMotionService`): the takeover's `Off` state writes nothing, so the layers before it decide
+- **the layer-to-tree optimizer** (`LayerToTreeService`, `FeatureOrder.LayerToTree`) merges two-state toggle layers
+  into one direct blend tree layer, added on top of every layer and Write Defaults on (its fields always written).
+  It leaves a layer alone when a later layer animates the same property ("Shares animations with other layers"), and
+  a layer with an exit-time transition ("Contains a transition using exit time"). The takeover's toggle has
+  `hasExitTime: 1` (VRCFury's "Run animation to completion": the on state leaves through an exit time of 1 on its
+  one-frame clip), so it stays a layer; the toggles under it that share its properties stay layers too. Built:
+  `Bikini - Not Optimizing (Contains a transition using exit time)`, `Clothes/Hat - Not Optimizing (Shares
+  animations with other layers: Bikini)`, `Blink - OPTIMIZED`
+- **the clip**: VRCFury sets the rest pose from every action's off state (`RestingStateService.
+  ApplyImplicitRestingStates`: `ObjectToggleAction`'s off is the opposite object state) and throws when two
+  components want different rest values for one property ("VRCFury was told to set the resting pose of a property
+  to two different values"). A takeover hiding a mesh a toggle shows would be exactly that, so the takeover does not
+  use `ObjectToggleAction`; its one action is `AnimationClipAction` (`version: 0`, the action flags, `clip`: a
+  `GuidAnimationClip` like `MaterialAction`'s `mat`, `objRef: {fileID: 7400000, guid: <clip>, type: 2}`), which
+  has no off state. The clip (`Takeovers/<prefab> <label>.anim`, `NativeFormatImporter` with `mainObjectFileID:
+  7400000`; `prefab::clip_meta`) is a text `AnimationClip` (`serializedVersion: 7`, 60 samples per second, not
+  looping, one frame long): float curves `m_IsActive` (class 1) and `blendShape.<key>` (class 137, x 100), PPtr
+  curves `m_Materials.Array.data[<Unity slot>]` (class 137, the material's `.mat`), each with keys at 0 and 1/60,
+  in `m_FloatCurves` / `m_PPtrCurves` and the float ones again in `m_EditorCurves`; `m_ClipBindingConstant` empty
+  (Unity and VRCFury read the curves). Paths start with `/` and the mesh's FBX name: VRCFury resolves a path with a
+  leading `/` from the avatar root (`AnimationBindingUtils.ResolveTarget`), not from the toggle's object, whose
+  ancestors could have a child of the same name. A variant whose clip is the same as one made before (the Base's)
+  uses that one; a variant that puts a clone in a mesh's place gets its own
+  (`Takeovers/<variant prefab> <label>.anim`). The GUIDs come from the package (`Input::clip_guids`, filled by
+  `add_to_package`)
+- not checked: the takeover in VRChat itself (pressing it in game), Unity 6, and an avatar with its own Write
+  Defaults on FX states
+
 ## Poiyomi materials
 - `Material`, `serializedVersion: 8`, `m_Shader: {fileID: 4800000, guid: e9f30272e2d12c945851329f504df73d, type: 3}`
   (`.poiyomi/Poiyomi Toon`, `Packages/com.poiyomi.toon/_PoiyomiShaders/Shaders/10.0/Toon/Poiyomi Toon.shader`),

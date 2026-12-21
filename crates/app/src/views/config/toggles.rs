@@ -11,12 +11,14 @@
 //! Per platform the user can set up the toggles themselves, and per toggle choose the platforms it is built for
 //! (doc/config.md, excluding toggles).
 
+mod takeover;
+
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use avipack_core::config::{
-    AvatarConfig, CyclerAction, CyclerOption, ListOrder, Platform, ShapeKeyPurpose, Toggle,
-    ToggleAction, key_toggles, parse_rgb,
+    AvatarConfig, CyclerAction, CyclerOption, ListOrder, Platform, ShapeKeyPurpose, TakeTarget,
+    Takeover, Toggle, ToggleAction, key_toggles, parse_rgb,
 };
 use eframe::egui::{self, RichText};
 
@@ -72,39 +74,47 @@ pub(super) fn key_name(mesh: &str, key: &str) -> String {
 /// options' actions. Actions not set up yet (no mesh, key or material) have none.
 pub(super) fn details(c: &Ctx, t: &Toggle) -> Vec<Detail> {
     let mut out: Vec<Detail> = Vec::new();
-    let mut add = |name: &str, kind: ActionKind| {
-        if name.is_empty() {
-            return;
-        }
-        let (icon, key) = match kind {
-            ActionKind::Mesh => (Icon::Mesh, "config-detail-mesh"),
-            ActionKind::ShapeKey => (Icon::ShapeKey, "config-detail-shape-key"),
-            ActionKind::Material => (Icon::Material, "config-detail-material"),
-        };
-        if !out.iter().any(|d| d.name == name && d.icon == icon) {
+    let mut push = |name: String, icon: Icon, key: &str| {
+        if !name.is_empty() && !out.iter().any(|d| d.name == name && d.icon == icon) {
             out.push(Detail {
-                name: name.to_owned(),
+                name,
                 icon,
                 kind: c.tr(key),
             });
         }
     };
+    let mesh = (Icon::Mesh, "config-detail-mesh");
+    let shape_key = (Icon::ShapeKey, "config-detail-shape-key");
+    let material = (Icon::Material, "config-detail-material");
+    let mut add = |name: String, (icon, key): (Icon, &str)| push(name, icon, key);
     for a in &t.actions {
         match a {
-            ToggleAction::Mesh { mesh, .. } => add(mesh, ActionKind::Mesh),
-            ToggleAction::ShapeKey { mesh, key, .. } => {
-                add(&key_name(mesh, key), ActionKind::ShapeKey)
-            }
-            ToggleAction::Material { material, .. } => add(material, ActionKind::Material),
+            ToggleAction::Mesh { mesh: m, .. } => add(m.clone(), mesh),
+            ToggleAction::ShapeKey { mesh: m, key, .. } => add(key_name(m, key), shape_key),
+            ToggleAction::Material { material: x, .. } => add(x.clone(), material),
         }
     }
     for a in t.options.iter().flat_map(|o| &o.actions) {
         match a {
-            CyclerAction::Mesh { mesh, .. } => add(mesh, ActionKind::Mesh),
-            CyclerAction::ShapeKey { mesh, key, .. } => {
-                add(&key_name(mesh, key), ActionKind::ShapeKey)
+            CyclerAction::Mesh { mesh: m, .. } => add(m.clone(), mesh),
+            CyclerAction::ShapeKey { mesh: m, key, .. } => add(key_name(m, key), shape_key),
+            CyclerAction::Material { material: x, .. } => add(x.clone(), material),
+        }
+    }
+    // a takeover's targets (task 128): the groups and toggles it forces, the meshes, keys and materials it sets
+    for target in t.takeover.iter().flat_map(|x| &x.takes) {
+        match target {
+            TakeTarget::Group { group, .. } if !group.is_empty() => add(
+                c.tr_args("config-detail-group-name", &[("group", group.clone())]),
+                (Icon::Toggle, "config-detail-group"),
+            ),
+            TakeTarget::Group { .. } => {}
+            TakeTarget::Toggle { toggle, .. } => {
+                add(toggle.clone(), (Icon::Toggle, "config-detail-toggle"))
             }
-            CyclerAction::Material { material, .. } => add(material, ActionKind::Material),
+            TakeTarget::Mesh { mesh: m, .. } => add(m.clone(), mesh),
+            TakeTarget::ShapeKey { mesh: m, key, .. } => add(key_name(m, key), shape_key),
+            TakeTarget::Material { material: x, .. } => add(x.clone(), material),
         }
     }
     out
@@ -197,6 +207,8 @@ enum Act {
     AddToggle,
     /// A new cycler (task 078): a toggle with an empty "Off" option and two more.
     AddCycler,
+    /// A new takeover (task 128): a toggle with `takeover`, nothing taken yet, last in the takeovers' order.
+    AddTakeover,
     AddSubmenu,
     /// Ask before deleting a toggle, shape key toggle or slider (their settings are lost; there is no undo).
     AskDelete(Item),
@@ -380,6 +392,9 @@ impl State {
                     if widgets::link(ui, true, c.tr("config-cycler-add")).clicked() {
                         acts.push(Act::AddCycler);
                     }
+                    if widgets::link(ui, true, c.tr("config-takeover-add")).clicked() {
+                        acts.push(Act::AddTakeover);
+                    }
                     if widgets::link(ui, true, c.tr("config-menu-new-submenu")).clicked() {
                         acts.push(Act::AddSubmenu);
                     }
@@ -413,6 +428,33 @@ impl State {
                         (&mut self.focus_name, &mut self.colour_format),
                         &mut acts,
                     );
+                }
+                Pick::Item(Item::Toggle(i)) if config.toggles[i].is_takeover() => {
+                    let mut at = level.clone();
+                    let lists = takeover::Lists {
+                        labels: &labels,
+                        groups: &groups,
+                        meshes: &meshes,
+                        materials: &materials,
+                    };
+                    if takeover::takeover_ui(
+                        ui,
+                        c,
+                        config,
+                        i,
+                        &lists,
+                        (&levels, &top_name, &mut at),
+                        &mut self.focus_name,
+                    ) {
+                        acts.push(Act::AskDelete(Item::Toggle(i)));
+                    }
+                    if at != level {
+                        acts.push(Act::SetLevel(Item::Toggle(i), at));
+                    }
+                    c.gap(ui);
+                    let width = ui.available_width();
+                    let shown = takeover::preview_toggle(config, &config.toggles[i]);
+                    self.preview.ui(ui, c, &shown, width);
                 }
                 Pick::Item(Item::Toggle(i)) if config.toggles[i].is_cycler() => {
                     let mut at = level.clone();
@@ -469,13 +511,30 @@ impl State {
                 }
             },
         });
-        // A renamed toggle keeps its start states in the variants (they refer to it by label).
-        for (old, t) in labels.iter().zip(&config.toggles) {
-            if *old != t.label && !labels.contains(&t.label) {
-                for v in &mut config.variants {
-                    if let Some(on) = v.toggle_defaults.remove(old) {
-                        v.toggle_defaults.insert(t.label.clone(), on);
-                    }
+        // A renamed toggle keeps its start states in the variants and stays taken by the takeovers that force it
+        // (both refer to it by label).
+        let renamed: Vec<(String, String)> = labels
+            .iter()
+            .zip(&config.toggles)
+            .filter(|(old, t)| **old != t.label && !labels.contains(&t.label))
+            .map(|(old, t)| (old.clone(), t.label.clone()))
+            .collect();
+        for (old, new) in renamed {
+            for v in &mut config.variants {
+                if let Some(on) = v.toggle_defaults.remove(&old) {
+                    v.toggle_defaults.insert(new.clone(), on);
+                }
+            }
+            for target in config
+                .toggles
+                .iter_mut()
+                .filter_map(|t| t.takeover.as_mut())
+                .flat_map(|t| t.takes.iter_mut())
+            {
+                if let TakeTarget::Toggle { toggle, .. } = target
+                    && *toggle == old
+                {
+                    *toggle = new.clone();
                 }
             }
         }
@@ -842,6 +901,7 @@ impl State {
                     exclusive_group: String::new(),
                     options: Vec::new(),
                     start_option: 0,
+                    takeover: None,
                     saved: true,
                     unity: true,
                     resonite: true,
@@ -870,6 +930,38 @@ impl State {
                         })
                         .collect(),
                     start_option: 0,
+                    takeover: None,
+                    saved: true,
+                    unity: true,
+                    resonite: true,
+                    actions: Vec::new(),
+                });
+                self.open_to(level);
+                self.picked = Pick::Item(Item::Toggle(config.toggles.len() - 1));
+            }
+            Act::AddTakeover => {
+                let label = unique_name(&c.tr("config-takeover-default-label"), |n| {
+                    config.toggles.iter().any(|t| t.label == n)
+                });
+                // last in the takeovers' order: a new one wins over none of the others
+                let order = config
+                    .toggles
+                    .iter()
+                    .filter_map(|t| t.takeover.as_ref())
+                    .map(|t| t.order + 1)
+                    .max()
+                    .unwrap_or(0);
+                config.toggles.push(Toggle {
+                    label,
+                    menu: level.to_owned(),
+                    default_on: false,
+                    exclusive_group: String::new(),
+                    options: Vec::new(),
+                    start_option: 0,
+                    takeover: Some(Takeover {
+                        takes: Vec::new(),
+                        order,
+                    }),
                     saved: true,
                     unity: true,
                     resonite: true,
@@ -1101,7 +1193,9 @@ impl TreeCtx<'_, '_> {
             let (salt, icon, text, details) = match item {
                 Item::Toggle(i) => {
                     let t = &self.config.toggles[i];
-                    let icon = if t.is_cycler() {
+                    let icon = if t.is_takeover() {
+                        Icon::Takeover
+                    } else if t.is_cycler() {
                         Icon::Cycler
                     } else {
                         Icon::Toggle
@@ -1276,6 +1370,9 @@ impl TreeCtx<'_, '_> {
         }
         if menu.command(Icon::AddCycler, &c.tr("config-cycler-add"), "", None) {
             out = Some(Act::AddCycler);
+        }
+        if menu.command(Icon::AddTakeover, &c.tr("config-takeover-add"), "", None) {
+            out = Some(Act::AddTakeover);
         }
         out
     }

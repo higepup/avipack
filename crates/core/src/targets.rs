@@ -25,6 +25,8 @@ pub enum ToggleRef<'a> {
     Toggle(&'a Toggle),
     /// A cycler: a toggle with options (`toggles`, task 078).
     Cycler(&'a Toggle),
+    /// A takeover: a toggle with `takeover` (`toggles`, task 128).
+    Takeover(&'a Toggle),
     /// A slider on one shape key (`shapeKeys`).
     Slider {
         mesh: &'a str,
@@ -34,11 +36,22 @@ pub enum ToggleRef<'a> {
 }
 
 impl<'a> ToggleRef<'a> {
-    /// An entry of `toggles`: a cycler when it has options, else a toggle.
+    /// An entry of `toggles`: a takeover when it has `takeover`, a cycler when it has options, else a toggle.
     pub fn of(t: &'a Toggle) -> Self {
-        match t.is_cycler() {
-            true => ToggleRef::Cycler(t),
-            false => ToggleRef::Toggle(t),
+        if t.is_takeover() {
+            ToggleRef::Takeover(t)
+        } else if t.is_cycler() {
+            ToggleRef::Cycler(t)
+        } else {
+            ToggleRef::Toggle(t)
+        }
+    }
+
+    /// The entry of `toggles` behind this, `None` for a slider.
+    pub fn toggle(&self) -> Option<&'a Toggle> {
+        match self {
+            ToggleRef::Toggle(t) | ToggleRef::Cycler(t) | ToggleRef::Takeover(t) => Some(t),
+            ToggleRef::Slider { .. } => None,
         }
     }
 }
@@ -47,7 +60,7 @@ impl ToggleRef<'_> {
     /// The id variants use for start states: the toggle's label, or `<mesh>/<key>` for a slider.
     pub fn id(&self) -> String {
         match self {
-            ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => t.label.clone(),
+            ToggleRef::Toggle(t) | ToggleRef::Cycler(t) | ToggleRef::Takeover(t) => t.label.clone(),
             ToggleRef::Slider { mesh, key, .. } => {
                 format!("{mesh}/{key}")
             }
@@ -57,7 +70,9 @@ impl ToggleRef<'_> {
     /// The toggle's own choice for `platform` (the project decides too, see [`AvatarConfig::builds`]).
     pub fn wants(&self, platform: Platform) -> bool {
         let (unity, resonite) = match self {
-            ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => (t.unity, t.resonite),
+            ToggleRef::Toggle(t) | ToggleRef::Cycler(t) | ToggleRef::Takeover(t) => {
+                (t.unity, t.resonite)
+            }
             ToggleRef::Slider { slider, .. } => (slider.unity, slider.resonite),
         };
         match platform {
@@ -66,11 +81,11 @@ impl ToggleRef<'_> {
         }
     }
 
-    /// The base avatar's start state; `None` for a slider (it has a start value instead) and a cycler (a start
-    /// option).
+    /// The base avatar's start state (a takeover's too); `None` for a slider (it has a start value instead) and a
+    /// cycler (a start option).
     pub fn default_on(&self) -> Option<bool> {
         match self {
-            ToggleRef::Toggle(t) => Some(t.default_on),
+            ToggleRef::Toggle(t) | ToggleRef::Takeover(t) => Some(t.default_on),
             ToggleRef::Slider { .. } | ToggleRef::Cycler(_) => None,
         }
     }
@@ -235,6 +250,17 @@ impl AvatarConfig {
                         driven_keys.insert((m, (*key).to_owned()));
                     }
                 }
+                // a takeover only acts while on, so the keys and slots keep their baked value; a mesh it may show
+                // must stay in the output
+                ToggleRef::Takeover(t) => {
+                    for take in self.takes(t, variant) {
+                        for take in self.forced(&take, variant) {
+                            if let Take::Mesh { mesh, .. } = take {
+                                driven_meshes.insert(mesh);
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -250,8 +276,45 @@ impl AvatarConfig {
             }
             baked.shape_keys.insert(k, value);
         };
+        // left-out takeovers that start on first, highest in the order first: they win over the toggles' start
+        // states (only their mesh, shape key and material targets; a forced toggle keeps its own start state)
+        let mut taken_hidden = BTreeSet::new();
+        for t in self.takeover_rank() {
+            if !t.default_on
+                || !left_out
+                    .iter()
+                    .any(|l| l.toggle().is_some_and(|x| std::ptr::eq(x, t)))
+            {
+                continue;
+            }
+            for take in self.takes(t, variant) {
+                match take {
+                    Take::Mesh { mesh, shown: true } => {
+                        shown.insert(mesh);
+                    }
+                    Take::Mesh { mesh, shown: false } => {
+                        if !shown.contains(&mesh) {
+                            taken_hidden.insert(mesh);
+                        }
+                    }
+                    Take::Key { mesh, key, value } => set_key(&mut baked, mesh, &key, value, false),
+                    Take::Material {
+                        mesh,
+                        slot,
+                        material: Some(material),
+                    } => {
+                        let k = (mesh, slot);
+                        if !driven_slots.contains(&k) {
+                            baked.materials.entry(k).or_insert(material);
+                        }
+                    }
+                    Take::Material { .. } | Take::Toggle { .. } => {}
+                }
+            }
+        }
         for t in &left_out {
             match t {
+                ToggleRef::Takeover(_) => {}
                 ToggleRef::Toggle(t) => {
                     let on = t.default_on;
                     for a in &t.actions {
@@ -344,7 +407,9 @@ impl AvatarConfig {
         }
         baked.removed = hidden
             .into_iter()
-            .filter(|m| !shown.contains(m) && !driven_meshes.contains(m))
+            .filter(|m| !shown.contains(m))
+            .chain(taken_hidden)
+            .filter(|m| !driven_meshes.contains(m))
             .collect();
         baked
     }
@@ -552,6 +617,9 @@ impl Targets {
         warning_platform(warning).is_none_or(|p| self.has(p))
     }
 }
+
+mod takeovers;
+pub use takeovers::Take;
 
 #[cfg(test)]
 mod tests;

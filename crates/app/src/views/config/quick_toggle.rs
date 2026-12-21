@@ -31,7 +31,7 @@ impl Target {
 /// The toggle that does nothing but switch `mesh` on / off (one mesh action, not a cycler), if there is one.
 fn mesh_toggle(config: &AvatarConfig, mesh: &str) -> Option<usize> {
     config.toggles.iter().position(|t| {
-        !t.is_cycler()
+        t.is_plain()
             && matches!(t.actions.as_slice(), [ToggleAction::Mesh { mesh: m, .. }] if m == mesh)
     })
 }
@@ -88,6 +88,7 @@ pub(super) fn new_mesh_toggle(config: &AvatarConfig, mesh: &str) -> Toggle {
         }],
         options: Vec::new(),
         start_option: 0,
+        takeover: None,
     }
 }
 

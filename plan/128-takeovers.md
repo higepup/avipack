@@ -1,5 +1,5 @@
 # 128 takeovers: a toggle that takes over others while it is on
-status: todo
+status: done
 depends: 078, 057, 097
 
 ## goal
@@ -50,6 +50,13 @@ off; turning it off brings back the clothes that were on and the tummy slider's 
 - UI tests: making a takeover, adding each target kind, ordering, the preview
 - checked once in Resonite and in Unity (doc/testing/: how), or the steps written when that can't be done
 - docs updated; schema regenerated; fmt, clippy, workspace tests pass
+
+## outcome
+Built as specified (doc/mapping.md, takeovers; doc/unity_formats.md, takeovers; doc/ui.md, takeovers). Resonite:
+the semantics are tested offline by running the drivers over the package; the in-world check is written down
+(doc/testing/resonite.md, takeovers), not done. Unity: the import check with `--build` ran (layer order, Write
+Defaults off, the optimizer leaving the takeover alone, the clip's paths resolved); pressing it in VRChat is not
+done (doc/testing/unity.md, takeovers).
 
 ## spec
 - [mapping.md](../doc/mapping.md) toggles, cyclers, (new) takeovers; [config.md](../doc/config.md) toggles;

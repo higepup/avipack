@@ -52,6 +52,28 @@ python test/unity2022/import_check.py --project <test project> --package <out>/a
   Thry dialog aside), every toggle in VRCFury's menu, an FX controller, no VRCFury component left (but its
   `VRCFuryTest` mark). It changes the copy only (VRCFury's generated assets)
 
+## takeovers (task 128)
+```
+cargo run -p avipack-core --example unity_test_package -- <out> --takeover
+python test/unity2022/import_check.py --project <test project> --package <out>/avipack-test-v1.unitypackage --expected <out>/avipack-test-v1.expected.json --report takeover.json --clean --build
+```
+- `--takeover` adds a takeover `Bikini` (Hat forced on, Smile at 1, the Tail mesh hidden): `expected.json` wants its
+  VRCFury component on `Toggles/Takeovers/Bikini` with `hasExitTime` on, one more VRCFury component per prefab
+- after the run, VRCFury's build of the copy is in `<copy>/Packages/com.vrcfury.temp/Builds/<avatar>/`: `VRCFury
+  FX.controller` (the layers: the takeover's last but the optimizer's) and `_ work_log.txt` ("Write Defaults
+  Report", "LayerToTree Optimizer": the takeover not optimized, the toggles sharing its properties not either). The
+  report's `builds[].animationLayers` lists the FX layers too
+- found 2026-12-21 (2022.3.22, VRCFury 1.1526.0): FX `[Defaults, Clothes/Hat, No tail, Face/Smile, Bikini,
+  LayerToTreeService]` in the Base, `Bikini` after the toggles in the Light variant too; Write Defaults off; Hat,
+  No tail and Smile "Shares animations with other layers: Bikini" (so the clip's `/Hat`, `/Tail_mesh`,
+  `/Body` paths resolved to the toggles' properties), Bikini "Contains a transition using exit time", Blink
+  optimized. 203/210 checks passed: the 7 failures were the test copy's own (the VRChat SDK's scripts did not
+  compile there, `UnityEngine.UI` missing, and with them Poiyomi's shader), not the package's; a `--sync` of the
+  copy should clear them
+- by hand, in Unity's play mode with the avatar (Gesture Manager or Av3Emulator) or in VRChat: Hat off, Bikini on:
+  the Hat shows, Smile at 100, the tail hidden; Bikini off: all back; Hat on and Bikini on, then Hat off: the Hat
+  still shows until Bikini is off. Not done yet
+
 ## Quest variant (2022.3, Android, batchmode)
 Task 032:
 ```

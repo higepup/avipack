@@ -937,6 +937,30 @@ still sets its key to `ignored`.
 - not done: turning an existing toggle into a cycler (a new cycler and its options are set up by hand); a start
   option per variant
 
+### built (task 128): takeovers
+- **add**: `+ Add takeover` next to `+ Add cycler` under the tree, and in the right-click menu (the takeover icon
+  with a plus). A new takeover is named "Takeover" (numbered when taken), takes nothing, starts off and comes last
+  in the takeovers' order; it is on the picked level like a new toggle
+- **tree row**: the takeover icon (a filled switch over an outlined one, `Icon::Takeover`), its start checkbox under
+  **Default** like a toggle's, and in grey what it takes (task 099 / 102 details): a toggle it forces with the
+  switch icon and its label, a group as "group <name>" with the switch icon, meshes, keys and materials as a
+  toggle's. It moves, copies, pastes, duplicates, deletes and undoes like a toggle
+- **detail** (`views/config/toggles/takeover.rs`): the box (tip: what a takeover does, the bikini example) with
+  Label, Menu, Starts, Made for; the VRChat / Resonite columns (Saved); then **Takes over**: one row per target, the
+  action row of toggles and cyclers with two more kinds: `[ Group of toggles | Toggle | Show / hide mesh | Set shape
+  key | Swap material ]`, then for a group its name (the exclusive groups in use) and `forced [ Off | On ]`, for a
+  toggle its label (toggles with actions only) and `forced [ Off | On ]`, for a mesh the mesh and **Shown**, for a
+  key mesh, key and **Value**, for a material mesh, slot and "shows" material; `×` removes one; `+ Add target` adds
+  a group (the first one in use) as the first target, else a mesh (the last target's). The tip says a forced
+  toggle can still be pressed and remembers its state. Then **Order**: every takeover in the takeovers' order,
+  "1. Bikini", the picked one in the accent colour with `[ ▴ ] [ ▾ ]` to move it (the others are renumbered 0, 1,
+  2, ...); the tip says the higher one wins where two take the same thing. Decided over dragging in the tree: the
+  tree's order is the menu's, the takeovers' order is another one
+- **preview** (task 103): what it takes as a toggle would show it: the meshes it shows or hides, its keys Off (the
+  key's default value) and On (the takeover's value), a forced toggle as its actions at that state
+- renaming a toggle renames it in the takeovers that force it
+- not done: greying out a forced toggle's button (doc/mapping.md, takeovers)
+
 ### built (task 068): the toggles tree's look
 - **rows** (`widgets::tree_row`): `[▾][icon] name (n)`, the note on the right as before (a toggle's action count,
   "shape key", "slider", "top menu"). The picked row is in inverse video **without** the `▸` that `list_item` puts

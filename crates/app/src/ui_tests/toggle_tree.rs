@@ -645,6 +645,7 @@ fn toggle_details_start_in_one_column() {
         }],
         options: Vec::new(),
         start_option: 0,
+        takeover: None,
     };
     cfg.toggles.push(toggle("A", "Hair"));
     cfg.toggles.push(toggle("A much longer name", "Body"));
@@ -711,6 +712,7 @@ fn a_toggle_shows_its_preview() {
         actions,
         options: Vec::new(),
         start_option: 0,
+        takeover: None,
     };
     cfg.toggles.push(toggle(
         "Hair toggle",
@@ -777,6 +779,7 @@ fn toggle_rows_set_their_start_state() {
             }],
             options: Vec::new(),
             start_option: 0,
+            takeover: None,
         });
     }
     h.state_mut().state.set_config(cfg);
@@ -857,6 +860,7 @@ fn toggles_on_what_the_model_lost_are_archived() {
         actions,
         options: Vec::new(),
         start_option: 0,
+        takeover: None,
     };
     let key = |key: &str| ToggleAction::ShapeKey {
         mesh: "Body".into(),
@@ -892,4 +896,123 @@ fn toggles_on_what_the_model_lost_are_archived() {
         cfg.toggles,
         "the settings are kept"
     );
+}
+
+/// Task 128: "Add takeover" makes a takeover that takes nothing; targets of every kind are added (a mesh first,
+/// then the kind picked), the takeovers' order is changed with its arrows, the tree shows its icon and details, and
+/// the preview shows what it takes.
+#[test]
+fn a_takeover_is_added_with_every_target_kind_and_ordered() {
+    use avipack_core::config::TakeTarget;
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    let before = saved_config(&h).toggles.len();
+    click(&mut h, "Add takeover");
+    let c = saved_config(&h);
+    assert_eq!(c.toggles.len(), before + 1);
+    let t = c.toggles.last().unwrap();
+    assert_eq!(t.label, "Takeover");
+    assert!(t.is_takeover() && !t.is_cycler());
+    assert_eq!(t.takeover.as_ref().unwrap().takes, []);
+    assert!(
+        h.query_by_label("This takeover takes over nothing yet.")
+            .is_some()
+    );
+    // five targets, each a mesh at first; then the 2nd to 5th get the other kinds
+    for _ in 0..5 {
+        click(&mut h, "Add target");
+    }
+    let takes = |h: &Harness<'_, AvipackApp>| -> Vec<TakeTarget> {
+        saved_config(h)
+            .toggles
+            .last()
+            .unwrap()
+            .takeover
+            .clone()
+            .unwrap()
+            .takes
+    };
+    assert!(
+        takes(&h)
+            .iter()
+            .all(|t| matches!(t, TakeTarget::Mesh { .. }))
+    );
+    for kind in [
+        "Group of toggles",
+        "Toggle",
+        "Set shape key",
+        "Swap material",
+    ] {
+        pick_nth(&mut h, "Show / hide mesh", 1, kind);
+    }
+    let kinds: Vec<&str> = takes(&h)
+        .iter()
+        .map(|t| match t {
+            TakeTarget::Group { .. } => "group",
+            TakeTarget::Toggle { .. } => "toggle",
+            TakeTarget::Mesh { .. } => "mesh",
+            TakeTarget::ShapeKey { .. } => "key",
+            TakeTarget::Material { .. } => "material",
+        })
+        .collect();
+    assert_eq!(kinds, ["mesh", "group", "toggle", "key", "material"]);
+    // the toggle target: the guessed Jacket toggle, forced on
+    pick_nth(&mut h, "Choose…", 1, "Jacket");
+    click_nth(&mut h, Role::RadioButton, "On", 2);
+    assert!(takes(&h).iter().any(|t| matches!(
+        t,
+        TakeTarget::Toggle { toggle, on: true } if toggle == "Jacket"
+    )));
+    snapshot(&mut h, "128-takeover");
+    // the tree row: the takeover's icon and what it takes in grey
+    let row = h.get(by().label("Takeover").role(Role::Button));
+    let description = row
+        .accesskit_node()
+        .description()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(description.contains("Jacket (toggle)"), "{description}");
+
+    // a second takeover comes last in the order; its ▴ puts it first
+    click(&mut h, "Add takeover");
+    let order = |h: &Harness<'_, AvipackApp>| -> Vec<String> {
+        saved_config(h)
+            .takeover_rank()
+            .iter()
+            .map(|t| t.label.clone())
+            .collect()
+    };
+    assert_eq!(order(&h), ["Takeover", "Takeover 2"]);
+    let ups = h
+        .query_all(by().label("Move up").role(Role::Button))
+        .count();
+    click_nth(&mut h, Role::Button, "Move up", ups - 1);
+    assert_eq!(order(&h), ["Takeover 2", "Takeover"]);
+
+    // the preview: a takeover that shows Hair and moves Jacket_off has Off and On views
+    let mut cfg = saved_config(&h);
+    let t = cfg
+        .toggles
+        .iter_mut()
+        .find(|t| t.label == "Takeover 2")
+        .unwrap();
+    t.takeover.as_mut().unwrap().takes = vec![
+        TakeTarget::Mesh {
+            mesh: "Hair".into(),
+            shown: true,
+        },
+        TakeTarget::ShapeKey {
+            mesh: "Body".into(),
+            key: "Jacket_off".into(),
+            value: 1.0,
+        },
+    ];
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    tree_row(&mut h, "Takeover 2");
+    h.run_steps(2);
+    assert!(h.query_by_label("Preview of Takeover 2, Off").is_some());
+    assert!(h.query_by_label("Preview of Takeover 2, On").is_some());
+    let [off, on] = h.state().views.config.toggle_preview_meshes();
+    assert_ne!(off, on, "the key moves between Off and On");
 }
