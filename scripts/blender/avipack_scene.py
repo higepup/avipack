@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Shared helpers for the app's Blender scripts (derive.py, export.py). Written next to the script into the run's
 work folder; avipack_bootstrap.py puts that folder on sys.path, so a script can `import avipack_scene`."""
+import re
+
 import bpy
 
 
@@ -47,3 +49,41 @@ def ordered_bones(arm):
         out.append(b)
         stack.extend(reversed(list(b.children)))
     return out
+
+
+SIDE_WORD = re.compile(r"(?:^|[^a-z])(l|left|r|right)(?:[^a-z]|$)")
+SIDE_GLUED = re.compile(r"^(left|right)[a-z]|[a-z](left|right)$")
+
+
+def bone_side(name):
+    """+1 for a bone of the character's left (`Hand.L`, `LeftArm`, `arm_left`), -1 for the right, 0 for none."""
+    low = name.lower()
+    m = SIDE_WORD.search(low)
+    word = m.group(1) if m else None
+    if word is None:
+        g = SIDE_GLUED.search(low)
+        word = (g.group(1) or g.group(2)) if g else None
+    if word is None and len(name) > 1 and name[-2].islower() and name[-1] in "LR":
+        word = name[-1].lower()
+    if word in ("l", "left"):
+        return 1
+    if word in ("r", "right"):
+        return -1
+    return 0
+
+
+def faces_backwards(arm, arm_world):
+    """The character faces +Y: its left-side bones are at -X on average (facing -Y, the left is at +X). Only when
+    both sides have bones and they are clearly apart."""
+    left, right = [], []
+    for b in arm.data.bones:
+        s = bone_side(b.name)
+        x = (arm_world @ b.head_local).x
+        if s > 0:
+            left.append(x)
+        elif s < 0:
+            right.append(x)
+    if not left or not right:
+        return False
+    gap = sum(left) / len(left) - sum(right) / len(right)
+    return gap < -1e-3

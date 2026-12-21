@@ -8,6 +8,13 @@ A .blend is opened by the runner (on the command line); FBX / glTF / GLB are imp
 Nothing is ever saved. Returns {"model": ModelData, "warnings": [Warning, ...], "scene": <scene read>} in the shape of the Rust types
 (avipack_core::derived), camelCase.
 
+The model's "glb" (task 134) says what the export's Resonite GLB makes of it, so the live comparison can build the
+package tree without exporting: whether the export turns the model around, each bone's rest rotation once the
+armature's transform is baked in, and per mesh whether it is skinned, the material slots with faces after the
+modifiers (one glTF primitive each), the morph target names (Blender's glTF exporter leaves out muted keys and keys
+relative to themselves) and whether a vertex of its faces has no bone weight (the exporter then adds a
+neutral_bone).
+
 Picked for export: the main armature (the one deforming the most vertices, then the one with the most humanoid
 bone names) and every mesh deformed by it or parented to it (directly or through other objects), hidden ones
 included. Everything else is listed in skippedObjects with a reason.
@@ -22,7 +29,7 @@ import bpy
 from mathutils import Matrix
 
 import avipack_wireframe
-from avipack_scene import load, ordered_bones, triangles
+from avipack_scene import faces_backwards, load, ordered_bones, triangles
 
 EPS = 1e-6
 HELPER_COLLECTIONS = {"glTF_not_exported"}
@@ -104,6 +111,62 @@ def shape_keys(me):
         out.append({"name": k.name, "separator": separator, "section": section,
                     "movesVertices": moves_vertices(k, ref)})
     return out
+
+
+def held_by_bone(o, arm):
+    """Whether a bone of `arm` holds o (bone parent of o or of one of its ancestors), as the export sees it."""
+    p = o
+    while p.parent is not None:
+        if p.parent == arm and p.parent_type == "BONE" and p.parent_bone:
+            return True
+        p = p.parent
+    return False
+
+
+def glb_mesh(o, arm, depsgraph):
+    """What the Resonite GLB makes of mesh object o (see the module doc)."""
+    deformed = arm is not None and arm in deforming_armatures(o)
+    skinned = deformed or (arm is not None and held_by_bone(o, arm))
+    out = {"skinned": skinned, "slots": [], "targets": [], "unweighted": False}
+    keys = o.data.shape_keys
+    if keys is not None:
+        out["targets"] = [k.name for k in keys.key_blocks if k != k.relative_key and not k.mute]
+    ev = o.evaluated_get(depsgraph)
+    me = ev.to_mesh()
+    try:
+        count = len(o.material_slots)
+        indices = [0] * len(me.polygons)
+        me.polygons.foreach_get("material_index", indices)
+        out["slots"] = sorted({min(i, count - 1) if count else 0 for i in indices})
+        if deformed:
+            corners = [0] * len(me.loops)
+            me.loops.foreach_get("vertex_index", corners)
+            bones = {b.name for b in arm.data.bones}
+            weighted = [g.name in bones for g in o.vertex_groups]
+            verts = me.vertices
+            for i in set(corners):
+                if not any(g.weight > 0.0 and g.group < len(weighted) and weighted[g.group]
+                           for g in verts[i].groups):
+                    out["unweighted"] = True
+                    break
+    finally:
+        ev.to_mesh_clear()
+    return out
+
+
+def bone_rests(arm, matrix):
+    """Each bone's rest rotation once `matrix` is baked into the armature as the export does it (quaternion x, y, z,
+    w): a copy of the armature data is transformed and read, the scene is not changed."""
+    data = arm.data.copy()
+    try:
+        data.transform(matrix)
+        out = {}
+        for b in data.bones:
+            q = b.matrix_local.to_quaternion()
+            out[b.name] = [round(float(c), 7) for c in (q.x, q.y, q.z, q.w)]
+        return out
+    finally:
+        bpy.data.armatures.remove(data)
 
 
 def render_method(m):
@@ -280,6 +343,13 @@ def main(args):
              "head": [round(float(c), 6) for c in (mw @ b.head_local)], "axes": axes(b)}
             for b in ordered_bones(main_arm)]}
 
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    glb = {"turned": False, "rest": {},
+           "meshes": {o.name: glb_mesh(o, main_arm, depsgraph) for o in picked_objects}}
+    if main_arm is not None:
+        glb["turned"] = faces_backwards(main_arm, mw)
+        glb["rest"] = bone_rests(main_arm, mw)
+
     # The material preview (task 049): last, since it evaluates the scene.
     if args.get("preview"):
         scale = Matrix.Scale(scene.unit_settings.scale_length or 1.0, 4)
@@ -287,7 +357,8 @@ def main(args):
 
     return {
         "model": {"kind": kind, "armature": armature, "meshes": out_meshes,
-                  "materials": list(materials.values()), "skippedObjects": skipped, "collections": collections},
+                  "materials": list(materials.values()), "skippedObjects": skipped, "collections": collections,
+                  "glb": glb},
         "warnings": warnings,
         "scene": scene.name,
     }

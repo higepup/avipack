@@ -4,12 +4,13 @@
 //! module's own page ([`super::inline`]: the Bones page, Meshes & variants), with Take and Send; this box keeps one
 //! line of counts per module with a link to its page. A Send ([`Comparison::request_send`]) first brings the
 //! project's side up to date with the config (an edit or a Take on the Bones page), then plans ([`super::sync`]).
+//! The project's side comes from the read data alone (task 134): no Blender export.
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::SystemTime;
 
 use avipack_core::resonite::expected::KeyedTree;
+use avipack_core::resonite::glb;
 use avipack_i18n::{FluentArgs, Localizer};
 use avipack_link::compare::{Context, FieldName, ModuleResult, RowKind, Shown, compare_all};
 use avipack_link::modules::dynamic_bones::{self, InGameChain, ProjectOnly};
@@ -17,9 +18,7 @@ use avipack_link::modules::meshes::{self, InGameMesh};
 use avipack_link::write::Pick;
 use eframe::egui::{self, RichText};
 
-use super::project::{
-    BlenderSource, Building, PrepareError, Prepared, ProjectInput, ProjectSource,
-};
+use super::project::{Building, ProjectError, ProjectInput, remove_old_link_folder};
 use super::sync::{Action, Syncs};
 use super::world::{LiveRead, World};
 use crate::state::{AppState, SetupTab};
@@ -62,8 +61,8 @@ pub enum SendWhat {
     WorldOnly { slot: String, root: String },
 }
 
+#[derive(Default)]
 pub struct Comparison {
-    source: Arc<dyn ProjectSource>,
     /// The variant compared with (`None`: the base avatar).
     pub variant: Option<String>,
     /// The user asked for a comparison; from then on each new read is compared too.
@@ -72,12 +71,13 @@ pub struct Comparison {
     recheck: bool,
     /// The read the last check was for.
     checked_read: Option<SystemTime>,
-    prepared: Option<Arc<Prepared>>,
     tree: Option<ProjectTree>,
+    /// A GLB used instead of the stand-in (UI tests).
+    model: Option<Arc<glb::Model>>,
     versions: u64,
     building: Option<Building>,
     pub result: Option<Compared>,
-    pub error: Option<PrepareError>,
+    pub error: Option<ProjectError>,
     /// The sync of a module's rows (task 126).
     pub sync: Syncs,
     /// A Send waiting for the project's side to be current (task 132).
@@ -86,56 +86,17 @@ pub struct Comparison {
     pub sent_from: Option<SendWhat>,
 }
 
-impl Default for Comparison {
-    fn default() -> Self {
-        Self {
-            source: Arc::new(BlenderSource),
-            variant: None,
-            active: false,
-            recheck: false,
-            checked_read: None,
-            prepared: None,
-            tree: None,
-            versions: 0,
-            building: None,
-            result: None,
-            error: None,
-            sync: Syncs::default(),
-            send: None,
-            sent_from: None,
-        }
-    }
-}
-
-impl Drop for Comparison {
-    fn drop(&mut self) {
-        self.cancel();
-    }
-}
-
 impl Comparison {
-    /// Reads the GLB at `path` as it is for the project's side from now on, instead of exporting the model (UI
-    /// tests: no Blender).
+    /// Builds the project's side from the GLB at `path` as it is from now on, instead of the stand-in (UI tests: a
+    /// project whose derived data is made up).
     #[cfg(test)]
-    pub fn use_glb(&mut self, path: std::path::PathBuf) {
-        self.source = Arc::new(super::project::GlbSource(path));
-        self.prepared = None;
+    pub fn use_glb(&mut self, path: &std::path::Path) {
+        self.model = Some(Arc::new(glb::Model::read(path).expect("a GLB")));
         self.tree = None;
     }
 
     pub fn building(&self) -> bool {
         self.building.is_some()
-    }
-
-    /// While the project's side is built: whether it exports the model first.
-    pub fn building_exporting(&self) -> Option<bool> {
-        self.building.as_ref().map(|b| b.exporting)
-    }
-
-    fn cancel(&mut self) {
-        if let Some(b) = self.building.take() {
-            b.cancel.store(true, Ordering::Relaxed);
-        }
     }
 
     /// The current result, while it is of the last read.
@@ -236,7 +197,6 @@ impl Comparison {
                         tree: built.tree.map(Arc::new),
                         version: self.versions,
                     });
-                    self.prepared = Some(built.prepared);
                     self.error = None;
                 }
                 Err(e) => {
@@ -259,7 +219,7 @@ impl Comparison {
             self.recheck = false;
             self.checked_read = Some(live.at);
             let Some(input) = project_input(state) else {
-                self.error = Some(PrepareError::NotRead);
+                self.error = Some(ProjectError::NotRead);
                 self.active = false;
                 self.send = None;
                 return;
@@ -272,10 +232,9 @@ impl Comparison {
             if !current {
                 self.building = Some(Building::start(
                     ctx,
-                    self.source.clone(),
                     input,
-                    self.prepared.clone(),
                     self.variant.clone(),
+                    self.model.clone(),
                 ));
                 return;
             }
@@ -308,16 +267,15 @@ impl Comparison {
     }
 }
 
-/// The project as it is now.
+/// The project as it is now. Deletes the comparison's export folder of older versions on the way.
 fn project_input(state: &AppState) -> Option<ProjectInput> {
     let open = state.project.as_ref()?;
-    let storage = state.storage.as_ref()?;
+    if let Some(storage) = state.storage.as_ref() {
+        remove_old_link_folder(&storage.project_cache_dir(open.project.id()));
+    }
     Some(ProjectInput {
-        model: open.inputs.model.clone()?,
         derived: open.derived.clone()?,
         config: open.config.clone()?,
-        cache_dir: storage.project_cache_dir(open.project.id()),
-        blender: state.settings.blender_path.clone(),
     })
 }
 
@@ -416,18 +374,18 @@ pub fn show(
                     c.recheck = true;
                     c.error = None;
                 }
-                if let Some(b) = &c.building {
-                    ui.label(RichText::new(i18n.tr(building_key(b.exporting))).color(p.muted));
+                if c.building.is_some() {
+                    ui.label(RichText::new(i18n.tr(BUILDING)).color(p.muted));
                 }
             });
             match &c.error {
-                Some(PrepareError::NotRead) => {
+                Some(ProjectError::NotRead) => {
                     ui.label(RichText::new(i18n.tr("link-compare-not-read")).color(p.warning));
                 }
-                Some(PrepareError::NoBlender) => {
-                    ui.label(RichText::new(i18n.tr("link-compare-no-blender")).color(p.warning));
+                Some(ProjectError::Stale) => {
+                    ui.label(RichText::new(i18n.tr("link-compare-stale")).color(p.warning));
                 }
-                Some(PrepareError::Failed(e)) => {
+                Some(ProjectError::Failed(e)) => {
                     let mut a = FluentArgs::new();
                     a.set("error", e.as_str());
                     ui.label(
@@ -462,13 +420,7 @@ pub fn show(
 }
 
 /// What the line says while the project's side is built.
-pub(super) fn building_key(exporting: bool) -> &'static str {
-    if exporting {
-        "link-compare-exporting"
-    } else {
-        "link-compare-building"
-    }
-}
+pub(super) const BUILDING: &str = "link-compare-building";
 
 /// The page a module's rows show on (task 132).
 fn module_page(id: &str) -> Option<(SetupTab, &'static str)> {

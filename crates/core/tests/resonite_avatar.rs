@@ -306,6 +306,7 @@ fn armature(model: &glb::Model) -> Armature {
 fn derived(model: &glb::Model) -> DerivedData {
     DerivedData {
         model: Some(ModelData {
+            glb: None,
             kind: ModelKind::Glb,
             armature: Some(armature(model)),
             meshes: Vec::new(),

@@ -16,7 +16,7 @@ use avipack_link::modules::dynamic_bones::{
 use avipack_link::modules::meshes::InGameMesh;
 use eframe::egui::{self, RichText};
 
-use super::compare::{Compared, SendWhat, building_key, counts_text, field_text, shown_text};
+use super::compare::{BUILDING, Compared, SendWhat, counts_text, field_text, shown_text};
 use super::state::LinkState;
 use super::sync::Action;
 use crate::theme;
@@ -78,10 +78,8 @@ impl<'a> Inline<'a> {
             return;
         }
         let p = theme::palette(ui);
-        if link.compare.send_waiting()
-            && let Some(exporting) = link.compare.building_exporting()
-        {
-            ui.label(RichText::new(i18n.tr(building_key(exporting))).color(p.muted));
+        if link.compare.send_waiting() && link.compare.building() {
+            ui.label(RichText::new(i18n.tr(BUILDING)).color(p.muted));
         }
         let avatar = link
             .world

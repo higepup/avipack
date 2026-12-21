@@ -44,7 +44,7 @@ import bpy
 from mathutils import Matrix
 
 from avipack_additional import bind as bind_additional, binding as additional_binding, load_all
-from avipack_scene import import_file, load, ordered_bones, triangles
+from avipack_scene import faces_backwards, import_file, load, ordered_bones, triangles
 from avipack_uv_discard import build as build_uv_discard, strip as strip_uv_discard, tile_counts
 
 EPS = 1e-5
@@ -128,44 +128,6 @@ def flip_normals(me):
         f.normal_flip()
     bm.to_mesh(me)
     bm.free()
-
-
-SIDE_WORD = re.compile(r"(?:^|[^a-z])(l|left|r|right)(?:[^a-z]|$)")
-SIDE_GLUED = re.compile(r"^(left|right)[a-z]|[a-z](left|right)$")
-
-
-def bone_side(name):
-    """+1 for a bone of the character's left (`Hand.L`, `LeftArm`, `arm_left`), -1 for the right, 0 for none."""
-    low = name.lower()
-    m = SIDE_WORD.search(low)
-    word = m.group(1) if m else None
-    if word is None:
-        g = SIDE_GLUED.search(low)
-        word = (g.group(1) or g.group(2)) if g else None
-    if word is None and len(name) > 1 and name[-2].islower() and name[-1] in "LR":
-        word = name[-1].lower()
-    if word in ("l", "left"):
-        return 1
-    if word in ("r", "right"):
-        return -1
-    return 0
-
-
-def faces_backwards(arm, arm_world):
-    """The character faces +Y: its left-side bones are at -X on average (facing -Y, the left is at +X). Only when
-    both sides have bones and they are clearly apart."""
-    left, right = [], []
-    for b in arm.data.bones:
-        s = bone_side(b.name)
-        x = (arm_world @ b.head_local).x
-        if s > 0:
-            left.append(x)
-        elif s < 0:
-            right.append(x)
-    if not left or not right:
-        return False
-    gap = sum(left) / len(left) - sum(right) / len(right)
-    return gap < -1e-3
 
 
 def normalise(arm, meshes, warnings, loaded=(), owner=None):

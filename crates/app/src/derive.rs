@@ -459,6 +459,7 @@ fn stub_additional(set: &InputSet, records: &Inputs, derived: &mut DerivedData) 
                 offset: a.settings.offset,
                 scene: None,
                 data: ModelData {
+                    glb: None,
                     kind: ModelKind::Fbx,
                     armature,
                     meshes: vec![Mesh {

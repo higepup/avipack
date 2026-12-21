@@ -333,6 +333,7 @@ fn wrong_parent_of_a_required_bone() {
 
 fn model(armature: Option<Armature>) -> ModelData {
     ModelData {
+        glb: None,
         kind: ModelKind::Blend,
         armature,
         meshes: Vec::new(),

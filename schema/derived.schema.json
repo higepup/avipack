@@ -726,6 +726,73 @@
         "triangles"
       ]
     },
+    "GlbMesh": {
+      "description": "One mesh in the Resonite GLB.",
+      "type": "object",
+      "properties": {
+        "skinned": {
+          "description": "The export skins it to the main armature (deformed by it, or held by a bone).",
+          "type": "boolean",
+          "default": false
+        },
+        "slots": {
+          "description": "The material slots that have faces after the modifiers, in slot order: one glTF primitive each (an index\npast the slots, or of an empty slot, is a primitive without a material).",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        "targets": {
+          "description": "The morph target names: the shape keys but the reference, keys relative to themselves and muted keys.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "unweighted": {
+          "description": "A vertex of its faces has no weight for any bone (the glTF exporter then adds a `neutral_bone`).",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "GlbShape": {
+      "description": "The parts of the Resonite GLB the package tree reads besides the names (task 134, doc/resonite_link.md, the\nproject's side): enough to build the tree without exporting.",
+      "type": "object",
+      "properties": {
+        "meshes": {
+          "description": "Per mesh (object name) what its GLB mesh holds.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/GlbMesh"
+          },
+          "default": {}
+        },
+        "rest": {
+          "description": "Per bone its rest rotation once the armature's transform is baked in (Blender's `matrix_local` after\nnormalising, without the turn-around), quaternion `x, y, z, w` in Blender axes.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "maxItems": 4,
+            "minItems": 4
+          },
+          "default": {}
+        },
+        "turned": {
+          "description": "The export turns the model around the up axis (it faces +Y: its left-side bones are at -X).",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
     "ImageFormat": {
       "description": "Image file format.",
       "type": "string",
@@ -1052,6 +1119,17 @@
           "items": {
             "$ref": "#/$defs/ModelCollection"
           }
+        },
+        "glb": {
+          "description": "What the export's Resonite GLB makes of the model (task 134: the live comparison's stand-in for the GLB).\nNone from a read before it: such a model is read again.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GlbShape"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "kind": {
           "description": "Kind of model input.",

@@ -332,6 +332,7 @@ fn for_model_reads_main_and_additional_files() {
             offset: [0.0; 3],
             scene: None,
             data: ModelData {
+                glb: None,
                 kind: ModelKind::Fbx,
                 armature: None,
                 meshes: vec![],

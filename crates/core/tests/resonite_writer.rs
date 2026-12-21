@@ -958,6 +958,7 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
     };
     let derived = DerivedData {
         model: Some(ModelData {
+            glb: None,
             meshes: vec![
                 mesh(
                     "Body",

@@ -70,6 +70,7 @@ fn setup() -> Setup {
     let previous = DerivedData {
         app_version: APP_VERSION.into(),
         model: Some(ModelData {
+            glb: Some(Default::default()),
             kind: ModelKind::Blend,
             armature: None,
             meshes: vec![],
@@ -282,6 +283,7 @@ fn unchanged_additional_models_are_merged_again_without_blender() {
         triangles: 1,
     };
     let main = ModelData {
+        glb: Some(Default::default()),
         kind: ModelKind::Blend,
         armature: Some(Armature {
             name: "Armature".into(),
@@ -296,6 +298,7 @@ fn unchanged_additional_models_are_merged_again_without_blender() {
     let hair_path = s.textures.parent().unwrap().join("hair.fbx");
     fs::write(&hair_path, b"not really an fbx").unwrap();
     let hair = ModelData {
+        glb: Some(Default::default()),
         kind: ModelKind::Fbx,
         armature: Some(Armature {
             name: "Rig".into(),
@@ -411,10 +414,25 @@ fn a_missing_material_preview_reads_the_model_again() {
 }
 
 /// Task 051: a material preview of an older format (edges only, no faces for the textured view) counts as missing:
-/// the unchanged model is read again.
+/// the unchanged model is read again. So does model data read before the GLB's shape (task 134).
 #[test]
 fn an_old_material_preview_reads_the_model_again() {
-    let s = setup();
+    let mut s = setup();
+    let reads_blender = |req: &Request| {
+        let steps = std::cell::RefCell::new(Vec::new());
+        let result = derive::run(req, &Arc::new(AtomicBool::new(false)), &mut |_, st| {
+            steps.borrow_mut().push(st)
+        });
+        result.is_err()
+            && steps
+                .borrow()
+                .iter()
+                .any(|st| matches!(st, Step::FindingBlender))
+    };
+    let previous = s.req.previous.clone();
+    s.req.previous.as_mut().unwrap().model.as_mut().unwrap().glb = None;
+    assert!(reads_blender(&s.req));
+    s.req.previous = previous;
     let model = s.req.model.clone().unwrap();
     let preview = wireframe::file_path(
         &s.req.cache_dir,
@@ -425,17 +443,7 @@ fn an_old_material_preview_reads_the_model_again() {
     old.extend_from_slice(&1u32.to_le_bytes());
     old.extend_from_slice(&0u32.to_le_bytes());
     fs::write(&preview, old).unwrap();
-    let steps = std::cell::RefCell::new(Vec::new());
-    let result = derive::run(&s.req, &Arc::new(AtomicBool::new(false)), &mut |_, st| {
-        steps.borrow_mut().push(st)
-    });
-    assert!(result.is_err());
-    assert!(
-        steps
-            .borrow()
-            .iter()
-            .any(|st| matches!(st, Step::FindingBlender))
-    );
+    assert!(reads_blender(&s.req));
 }
 
 fn read_too(d: &DerivedData) -> Vec<String> {
@@ -582,6 +590,7 @@ fn kept_additional_models_are_merged_again() {
         offset: [0.0; 3],
         scene: None,
         data: ModelData {
+            glb: Some(Default::default()),
             kind: ModelKind::Fbx,
             armature: None,
             meshes: vec![mesh("Hair")],

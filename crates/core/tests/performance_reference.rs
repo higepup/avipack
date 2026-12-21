@@ -129,6 +129,7 @@ fn inputs(perf: &Value) -> (DerivedData, AvatarConfig) {
     let ing = ingest(&[&textures]);
     let derived = DerivedData {
         model: Some(ModelData {
+            glb: None,
             kind: ModelKind::Fbx,
             armature: Some(Armature {
                 added_bones: Default::default(),

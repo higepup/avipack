@@ -44,6 +44,7 @@ fn setup(dir: &Path, files: &[(&str, DynamicImage)], materials: &[(&str, bool)])
     let ing = crate::textures::ingest(&[&input]);
     DerivedData {
         model: Some(ModelData {
+            glb: None,
             kind: ModelKind::Blend,
             armature: None,
             meshes: materials

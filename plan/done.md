@@ -126,3 +126,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 131 | [docs: config.md split by area](131-config-split.md) | docs | 130, 129 |
 | 132 | [ResoniteLink: sync on each module's page, in-game values next to the app's](132-sync-on-module-pages.md) | link | 126, 110 |
 | 133 | [tests: fewer, merged, only what can break; planned test runs](133-test-cleanup.md) | testing | 132 |
+| 134 | [ResoniteLink: compare from the read data, no Blender export](134-compare-without-export.md) | link | 124, 132 |

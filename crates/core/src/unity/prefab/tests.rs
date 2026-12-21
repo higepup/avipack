@@ -113,6 +113,7 @@ fn body_keys() -> Vec<&'static str> {
 fn derived() -> DerivedData {
     DerivedData {
         model: Some(ModelData {
+            glb: None,
             kind: ModelKind::Blend,
             armature: Some(Armature {
                 added_bones: Default::default(),

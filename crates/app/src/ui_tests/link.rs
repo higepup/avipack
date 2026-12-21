@@ -400,7 +400,6 @@ fn the_picked_avatar_is_compared_with_the_project() {
     }
     let fake = FakeResonite::new(41234, session("0.13.1.0"));
     fake.set_world(world_with(slot));
-    h.state_mut().views.link.link.compare.use_glb(glb_path);
     connect(&mut h, &fake);
     click_nth(&mut h, Role::Button, "Pick", 0);
     let reads = |h: &Harness<'_, AvipackApp>| {
@@ -413,6 +412,17 @@ fn the_picked_avatar_is_compared_with_the_project() {
         let c = &h.state().views.link.link.compare;
         !c.building() && c.result.is_some()
     };
+    // the sample was read without what the comparison needs (as by a version before task 134)
+    click(&mut h, "Compare");
+    wait_until(&mut h, "the stale read", |h| {
+        h.state().views.link.link.compare.error.is_some()
+    });
+    h.run_steps(2);
+    assert!(
+        h.query_by_label_contains("Read files again (Inputs tab)")
+            .is_some()
+    );
+    h.state_mut().views.link.link.compare.use_glb(&glb_path);
     click(&mut h, "Compare");
     wait_until(&mut h, "the comparison", compared);
     // tall enough to show the comparison below the read
@@ -551,12 +561,7 @@ fn dynamic_bones_are_synced_onto_the_avatar() {
     }
     let fake = FakeResonite::new(41234, session("0.13.1.0"));
     fake.set_world(world_with(slot));
-    h.state_mut()
-        .views
-        .link
-        .link
-        .compare
-        .use_glb(glb_path.clone());
+    h.state_mut().views.link.link.compare.use_glb(&glb_path);
     connect(&mut h, &fake);
     click_nth(&mut h, Role::Button, "Pick", 0);
     let idle = |h: &Harness<'_, AvipackApp>| {
@@ -764,12 +769,7 @@ fn in_game_values_are_taken_and_sent_on_the_bones_page() {
     }
     let fake = FakeResonite::new(41234, session("0.13.1.0"));
     fake.set_world(world_with(slot));
-    h.state_mut()
-        .views
-        .link
-        .link
-        .compare
-        .use_glb(glb_path.clone());
+    h.state_mut().views.link.link.compare.use_glb(&glb_path);
     connect(&mut h, &fake);
     click_nth(&mut h, Role::Button, "Pick", 0);
     let idle = |h: &Harness<'_, AvipackApp>| {

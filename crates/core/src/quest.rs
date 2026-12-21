@@ -120,6 +120,7 @@ mod tests {
 
     fn model() -> ModelData {
         ModelData {
+            glb: None,
             kind: ModelKind::Blend,
             armature: None,
             meshes: vec![mesh("Body", 30_000), mesh("Hat", 10_000), mesh("Tiny", 0)],

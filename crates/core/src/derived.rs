@@ -124,6 +124,46 @@ pub struct ModelData {
     /// A `.blend`'s collections in the active scene (task 071), parents before children; empty for the other kinds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub collections: Vec<ModelCollection>,
+    /// What the export's Resonite GLB makes of the model (task 134: the live comparison's stand-in for the GLB).
+    /// None from a read before it: such a model is read again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glb: Option<GlbShape>,
+}
+
+/// The parts of the Resonite GLB the package tree reads besides the names (task 134, doc/resonite_link.md, the
+/// project's side): enough to build the tree without exporting.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GlbShape {
+    /// The export turns the model around the up axis (it faces +Y: its left-side bones are at -X).
+    #[serde(default)]
+    pub turned: bool,
+    /// Per bone its rest rotation once the armature's transform is baked in (Blender's `matrix_local` after
+    /// normalising, without the turn-around), quaternion `x, y, z, w` in Blender axes.
+    #[serde(default)]
+    pub rest: BTreeMap<String, [f32; 4]>,
+    /// Per mesh (object name) what its GLB mesh holds.
+    #[serde(default)]
+    pub meshes: BTreeMap<String, GlbMesh>,
+}
+
+/// One mesh in the Resonite GLB.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GlbMesh {
+    /// The export skins it to the main armature (deformed by it, or held by a bone).
+    #[serde(default)]
+    pub skinned: bool,
+    /// The material slots that have faces after the modifiers, in slot order: one glTF primitive each (an index
+    /// past the slots, or of an empty slot, is a primitive without a material).
+    #[serde(default)]
+    pub slots: Vec<u32>,
+    /// The morph target names: the shape keys but the reference, keys relative to themselves and muted keys.
+    #[serde(default)]
+    pub targets: Vec<String>,
+    /// A vertex of its faces has no weight for any bone (the glTF exporter then adds a `neutral_bone`).
+    #[serde(default)]
+    pub unweighted: bool,
 }
 
 /// A collection of a `.blend`'s active scene (task 071, doc/generation/model_file.md, derive).

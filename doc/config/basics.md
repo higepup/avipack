@@ -31,6 +31,19 @@ Choices made where the docs left things open (change freely, the schema follows 
   that name something the read took away are listed (`warn-read-settings-orphaned`) and show as no longer in the
   model as before. A mesh renamed in the user's own model is not guessed: it is one gone and one new
 
+## the GLB's shape in derived.json
+- **`model.glb`** (task 134, `derived::GlbShape`): what the export's Resonite GLB makes of the model, so the live
+  comparison builds the package tree without exporting (doc/resonite_link.md, the project's side): `turned` (the
+  export turns the model around: it faces +Y), `rest` (bone -> its rest rotation once the armature's transform is
+  baked in, a quaternion `x, y, z, w` in Blender axes, without the turn; exact, unlike the rounded `axes`, also for
+  an unevenly scaled armature) and `meshes` (object name -> `skinned`, `slots`: the material slots with faces after
+  the modifiers, `targets`: the morph target names, `unweighted`: a vertex of its faces without any bone weight).
+  The derive script writes it (doc/generation/model_file.md, what is derived); each additional model has its own,
+  and the merge makes the merged model's (meshes renamed, the binding's skinning, added bones with the piece's
+  rest). Left out of files from before: such a model is read again on the next read, and is "stale" for the link
+  until then. Decided over the preview file: a few hundred bytes of structure, needed without the preview's
+  megabytes, and kept with the model data it belongs to
+
 ## derived warnings
 - derived warnings hold a Fluent key, its arguments and the thing they are about, never display text
 

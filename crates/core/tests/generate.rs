@@ -277,6 +277,7 @@ fn cancelled_before_start() {
     let tmp = tempfile::tempdir().unwrap();
     let derived = avipack_core::derived::DerivedData {
         model: Some(avipack_core::derived::ModelData {
+            glb: None,
             kind: avipack_core::derived::ModelKind::Blend,
             armature: None,
             meshes: Vec::new(),

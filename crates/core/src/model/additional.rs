@@ -33,7 +33,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
 use crate::derived::{
-    AdditionalModel, Armature, AttachMode, Bone, Mesh, ModelData, Severity, Subject, Warning,
+    AdditionalModel, Armature, AttachMode, Bone, GlbMesh, GlbShape, Mesh, ModelData, Severity,
+    Subject, Warning,
 };
 use crate::unity::meta::{Finger, HumanBone, HumanoidMap, Side, humanoid_bones, map_humanoid};
 
@@ -654,7 +655,47 @@ pub fn merge(main: &ModelData, additional: &mut [AdditionalModel]) -> (ModelData
             model.meshes.insert(mesh.name.clone(), new);
         }
     }
+    merged.glb = merged_glb(main, &merged, additional);
     (merged, warnings)
+}
+
+/// The merged model's [`GlbShape`] (task 134), as the export binds the additional models: their meshes take the
+/// merged names, an added bone keeps the piece's rest rotation, and a mesh is skinned when its own armature
+/// deforms it or a bone holds it (full weight), else when the piece is attached to a bone (full weight); with full
+/// weight no vertex is left without one. Without the main armature nothing is skinned. None when a model was read
+/// before task 134.
+fn merged_glb(
+    main: &ModelData,
+    merged: &ModelData,
+    additional: &[AdditionalModel],
+) -> Option<GlbShape> {
+    let mut glb = main.glb.clone()?;
+    let rigged = merged.armature.is_some();
+    for model in additional {
+        let own = model.data.glb.as_ref()?;
+        for (bone, new) in &model.bones {
+            if model.added_bones.contains(bone)
+                && let Some(rest) = own.rest.get(bone)
+            {
+                glb.rest.insert(new.clone(), *rest);
+            }
+        }
+        for (mesh, new) in &model.meshes {
+            let Some(g) = own.meshes.get(mesh) else {
+                continue;
+            };
+            let full_weight = !g.skinned && model.attached_to.is_some();
+            glb.meshes.insert(
+                new.clone(),
+                GlbMesh {
+                    skinned: rigged && (g.skinned || full_weight),
+                    unweighted: rigged && g.unweighted && !full_weight,
+                    ..g.clone()
+                },
+            );
+        }
+    }
+    Some(glb)
 }
 
 /// The additional model a merged mesh comes from, with its name in that file; none for a mesh of the main model.

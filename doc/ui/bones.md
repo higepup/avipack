@@ -132,5 +132,5 @@ picked and compared (In-world avatar > Compare), and only for Resonite's Dynamic
   "<bone> is not in the model" when a bone is missing) and `[ ⇧ Send ]` (removes it from the avatar; its box under
   the row)
 - the values update on Refresh (here or on the In-world avatar page) and right after a Send (the write path reads
-  again); no polling. A Send first brings the project's side up to date with the config: an edit in the PhysBones
-  only builds the tree again, no Blender export (doc/resonite_link/compare_sync.md)
+  again); no polling. A Send first brings the project's side up to date with the config: the tree is built again
+  from the read data, no Blender export (doc/resonite_link/compare_sync.md)

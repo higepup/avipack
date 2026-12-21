@@ -338,6 +338,7 @@ fn derive_request(fake: &Fake, spp: &Path) -> Request {
     let previous = DerivedData {
         app_version: avipack_core::derive::APP_VERSION.into(),
         model: Some(ModelData {
+            glb: Some(Default::default()),
             kind: ModelKind::Blend,
             armature: None,
             meshes: vec![],

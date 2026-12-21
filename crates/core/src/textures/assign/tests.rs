@@ -73,6 +73,7 @@ fn derived(meshes: Vec<Mesh>, sets: Vec<TextureSet>) -> DerivedData {
     }
     DerivedData {
         model: Some(ModelData {
+            glb: None,
             kind: ModelKind::Blend,
             armature: None,
             meshes,

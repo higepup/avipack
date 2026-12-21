@@ -39,6 +39,8 @@ mod resonite_blender;
 mod resonite_check;
 #[path = "resonite_reference.rs"]
 mod resonite_reference;
+#[path = "resonite_stand_in.rs"]
+mod resonite_stand_in;
 #[path = "resonite_writer.rs"]
 mod resonite_writer;
 #[path = "unity2022_import.rs"]

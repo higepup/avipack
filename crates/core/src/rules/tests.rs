@@ -81,6 +81,7 @@ fn rig(extra: &[(&str, &str)]) -> Armature {
 
 fn model(armature: Option<Armature>, meshes: Vec<Mesh>) -> ModelData {
     ModelData {
+        glb: None,
         kind: ModelKind::Blend,
         armature,
         meshes,

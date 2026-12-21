@@ -658,6 +658,7 @@ mod tests {
             triangles: 12,
         };
         ModelData {
+            glb: None,
             kind: ModelKind::Blend,
             armature: Some(Armature {
                 added_bones: Default::default(),

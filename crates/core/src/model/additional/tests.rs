@@ -43,6 +43,7 @@ fn armature(name: &str, bones: Vec<Bone>) -> Armature {
 
 fn model(arm: Option<Armature>, meshes: Vec<Mesh>, materials: &[&str]) -> ModelData {
     ModelData {
+        glb: None,
         kind: ModelKind::Fbx,
         armature: arm,
         meshes,

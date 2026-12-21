@@ -311,6 +311,8 @@ pub fn run(
         // read with other collections than picked now: read again (task 071)
         let unchanged =
             unchanged && collections::same_picks(&model.collections, &req.model_collections);
+        // read before the GLB's shape was derived (task 134): read again
+        let unchanged = unchanged && model.glb.is_some();
         (unchanged && Some(model.kind) == model_kind).then(|| (model.clone(), prev))
     });
     let model_read = reuse.is_none();
@@ -603,6 +605,7 @@ fn additional_models(
                     m.path == path_text
                         && Some(m.data.kind) == kind
                         && collections::same_picks(&m.data.collections, &add.collections)
+                        && m.data.glb.is_some()
                 })
             });
         let fraction = 0.15 + i as f32 * share;
@@ -1036,7 +1039,9 @@ fn read_plan(
         .as_ref()
         .or(prev.model.as_ref())
         .is_some_and(|m| {
-            Some(m.kind) == kind && collections::same_picks(&m.collections, &req.model_collections)
+            Some(m.kind) == kind
+                && collections::same_picks(&m.collections, &req.model_collections)
+                && m.glb.is_some()
         })
         && recorded(&path)
         && preview_current(&path);
@@ -1050,6 +1055,7 @@ fn read_plan(
             m.path == text
                 && Some(m.data.kind) == kind
                 && collections::same_picks(&m.data.collections, &add.collections)
+                && m.data.glb.is_some()
         }) && recorded(&path)
             && preview_current(&path);
         plan.consider(path, keep);

@@ -110,8 +110,8 @@ The UI is split so the layout and the look can be redone later without touching 
   nothing of it. UI tests swap in the fake (`LinkState::use_connector`). `world.rs` holds the avatar list, the
   picked avatar and its last read and drives one reader at a time over the connection each frame; the read
   avatar is built on a thread of its own (`picker.rs`, `summary.rs` draw them). `compare.rs` (task 124) compares
-  the last read with the project's side, which `project.rs` builds on a thread of its own (its own Blender export
-  into the project cache's `link/`, behind `ProjectSource`; UI tests read a GLB as it is). `sync.rs` (task 126)
+  the last read with the project's side, which `project.rs` builds on a thread of its own from the read data
+  (core's `resonite::stand_in`, task 134: no export; UI tests give a GLB instead, `Comparison::use_glb`). `sync.rs` (task 126)
   plans a module's sync on the shown comparison, shows the confirm, guards and hands the batch to `world.rs` (which
   sends it as one more op, then reads the avatar again), checks the read after it and shows the report. Since
   task 132 the comparison and a sync step every frame (`LinkState::update(ctx, state)`), the rows show on the

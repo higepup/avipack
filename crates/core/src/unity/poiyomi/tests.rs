@@ -363,6 +363,7 @@ fn material(name: &str, double_sided: bool, render_method: RenderMethod) -> Mate
 fn derived(meshes: Vec<Mesh>, materials: Vec<Material>) -> DerivedData {
     DerivedData {
         model: Some(ModelData {
+            glb: None,
             kind: ModelKind::Blend,
             armature: None,
             meshes,

@@ -9,7 +9,9 @@ Part of the live link docs ([resonite_link.md](../resonite_link.md), which holds
   key, both values as `Shown`), the fields that are driven in the world, a note (Fluent key) for not comparable.
   `Counts` per module. Strings are the app's (`locales/en/link.ftl`: `link-field-*`, `link-module-<id>`, the notes)
 - **value equality** (`same_value`): types must match where both are known (`float4` is not `floatQ`); floats within
-  1e-4, relative above 1 (Resonite prints a float's largest value, an empty bounding box, with fewer digits);
+  1e-4, relative above 1 (Resonite prints a float's largest value, an empty bounding box, with fewer digits); a
+  rotation (`floatQ`, also in an array) equal to its negation, which turns the same way (task 134: a half turn, as of
+  a leg bone pointing down, has `w` near 0, and whether Blender writes `q` or `-q` is float noise);
   named parts (a bounding box's `Min` / `Max`) in any order (ResoniteLink's objects have none); references by
   their target's key; `empty` and curves never the same
 - **driven fields are not compared**: a key in `LiveAvatar::driven` is listed on its row as driven, not as a
@@ -33,12 +35,13 @@ Part of the live link docs ([resonite_link.md](../resonite_link.md), which holds
 - `fake::avatar_slot(tree)` / `world_with(slot)`: a keyed tree (the writer's own, from `expected`) as the slot JSON
   ResoniteLink sends, ids `Fake_<n>`; read back it gives the same tree value for value (tested), so tests load the
   fake with exactly what a package would bring in
-- the app (`views/link/compare.rs`, `project.rs`): the project's side needs the Resonite GLB and the repacked
-  textures, and the generation removes its own when done, so the link exports and repacks into
-  `<project cache>/link` itself (headless Blender, the Resonite target only) on a thread of its own, then builds
-  `expected` for the variant. Kept while a fingerprint of the model path, the derived data and the config stays the
-  same; another variant only builds the tree again. Behind `ProjectSource` (`BlenderSource`; tests read the GLB
-  as it is). Compare starts it; after that every new read (Refresh) checks the fingerprint and compares again
+- the app (`views/link/compare.rs`, `project.rs`): the project's side is built from the read data alone
+  (`resonite::stand_in::Project`, task 134; doc/resonite_link.md, the project's side) on a thread of its own, in
+  milliseconds: no Blender export, no repack (until task 134 the link exported and repacked into
+  `<project cache>/link`, which an older project still has: it is deleted). Built again when a fingerprint of the
+  derived data and the config changes, or for another variant. A read from before task 134 shows "Read files again"
+  (warning colour) instead. Compare starts it; after that every new read (Refresh) checks the fingerprint and
+  compares again. UI tests whose derived data is made up give a GLB to build from instead (`Comparison::use_glb`)
 
 ## dynamic bones, the first sync, and the write path (task 126)
 The write path (`write`), shared by every later sync module; a module adds only its `plan` on the `Module` trait
@@ -128,7 +131,6 @@ same comparison (same order and indices as `Module::compare`):
   update whatever page is shown
 - **Send** (`Comparison::request_send`: all, a project chain's root bones, or a world-only chain) first checks the
   project's side against the config (an edit or a Take on the Bones page changed it), then plans on the current
-  comparison (`Pick::All`, or the rows of those roots) and opens the confirm where it was asked for. Decided here:
-  the export fingerprint leaves the PhysBones out (the export and the repack do not read them), so a PhysBones
-  change only builds the tree again from the kept export, no new Blender run (`ProjectInput::export_fingerprint`)
+  comparison (`Pick::All`, or the rows of those roots) and opens the confirm where it was asked for. (Task 132
+  kept the export across a PhysBones change; since task 134 there is no export, the tree is simply built again)
 

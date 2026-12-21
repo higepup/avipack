@@ -242,6 +242,7 @@ mod tests {
         };
         DerivedData {
             model: Some(ModelData {
+                glb: None,
                 kind: ModelKind::Blend,
                 armature: Some(Armature {
                     name: "Armature".into(),
@@ -265,6 +266,7 @@ mod tests {
                 offset: [0.0; 3],
                 scene: None,
                 data: ModelData {
+                    glb: None,
                     kind: ModelKind::Fbx,
                     armature: None,
                     meshes: vec![],

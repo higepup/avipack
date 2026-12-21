@@ -206,6 +206,7 @@ mod tests {
 
     fn model_of(meshes: Vec<Mesh>) -> ModelData {
         ModelData {
+            glb: None,
             kind: ModelKind::Blend,
             armature: None,
             meshes,

@@ -52,15 +52,16 @@ Part of the UI docs ([index](../ui.md)): the In-world avatar page: connecting, t
   box: `Variant [ Base avatar ▾ ]` (the base avatar and every variant built for Resonite; greyed while the
   project's side is built) and `[ Compare ]` (primary; greyed until a read is in and while anything is read or
   built). Before the first Compare a muted line says to pick the variant the avatar was made from and that the
-  first time exports the model in Blender
-- while the project's side is built: "Exporting the model in Blender for the comparison…" (the first time and
-  after the project changed) or "Building the project's side…" (another variant, or only the PhysBones changed).
-  Errors in the warning colour: Blender not found, "The project's side could not be built: <why>"; "This variant
-  is not built for Resonite."
+  comparison is made from what was read, nothing exported (task 134)
+- while the project's side is built (a blink: it comes from the read data, task 134): "Building the project's
+  side…". In the warning colour: "Read the inputs first (Inputs tab): …" when nothing was read, "Read files again
+  (Inputs tab): the files were read by an older version, without what the comparison needs." for a read from
+  before task 134, "The project's side could not be built: <why>"; muted: "This variant is not built for
+  Resonite."
 - the result: one muted line per module with its counts (only the kinds that occur) and a link to the page its
   rows show on: "Dynamic bones: 2 differ · 1 only in the game → Bones", "Meshes and materials: 3 same → Meshes".
   No rows and no Sync buttons here any more (task 132; the old box is in doc/history/ui_in_world.md)
 - after Compare, each new read (Refresh, here or on the Bones page) is compared again at once; the project's side
-  is built again only when the model, the derived data or the config changed, or for another variant
+  is built again only when the derived data or the config changed, or for another variant
 - the texts that said the page only reads say nothing is written until the user presses Send on a module's page
   and confirms (the title box's ⓘ, the avatar list's ⓘ, the comparison's ⓘ, the last condition)

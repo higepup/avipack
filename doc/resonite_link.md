@@ -130,6 +130,32 @@ variant is not built for it). `resonite::expected::expected(...)` turns that tre
   setup, the standard and custom spaces); a new member the writer adds that the shape does not decide fails them
   and goes into the table. `empty` (outputs) and curves are not shown by ResoniteLink and never compared
 
+**From the read data, no export** (task 134, `resonite::stand_in`): the link builds this tree without Blender. The
+writer reads from the export's GLB only the skeleton nodes (name, children, rest transform) and per mesh its name,
+the material of each primitive, its joints and morph target names, plus the MeshX for `StaticMesh.URL`. The
+stand-in is a `glb::Model` with exactly those parts and empty meshes, made from `derived.json`: the model's `glb`
+(doc/config/basics.md, the GLB's shape: the turn-around, each bone's exact rest rotation, per mesh skinned, the
+slots with faces, the morph targets, unweighted vertices) and the config (the export's mesh list with the clones,
+baked keys left out). `stand_in::Project` adds the derived data with the texture assignments applied and the
+repack **plan** as a repack with no files: shaders and texture slots as the package has them, no texture is read
+or written. What Blender's glTF exporter does that it mirrors is in `stand_in.rs` and plan/134. A model read before
+task 134 has no `glb`: the link says "Read files again", and the next read reads it (doc/generation/model_file.md,
+unchanged model).
+- **left out of the comparison by design**: `StaticMesh.URL` (the geometry's hash; ResoniteLink can't read mesh
+  data either) and, until a textures module needs them, what the texture files decide: the `Assets/Textures` slots,
+  the materials' texture references and what depends on the pixels (a material's blend / alpha mode from the base
+  colour's alpha, `Alpha::of_file`). Material types (the shader, double-sided) are right
+- a test (`crates/core/tests/resonite_stand_in.rs`, and the additional models' export in `blender_additional.rs`)
+  builds the tree from the stand-in and from the real export's GLB for Blender's test models (the rigged `.blend`
+  with bone-parented, plain-child, hidden, excluded and decimated meshes, a decimated and an exact clone, a baked
+  key and a variant; the same scene as FBX and GLB; a model facing +Y; names, same-material, empty and missing
+  slots, muted and self-relative keys, unweighted vertices; the humanoid with four additional models) and finds
+  them equal key for key, value for value (floats within 1e-4, a rotation equal to its negation: see compare_sync.md,
+  value equality), `StaticMesh.URL` excluded. Not covered: a mesh with no faces (taken to have no glTF mesh), a
+  modifier the export leaves out because it changes the vertex count for a key, a decimation that removes every
+  face of a material, an armature scaled unevenly (the rest rotations follow Blender's own transform, so it
+  should hold, untested)
+
 ## modules (each its own task, in this order unless decided otherwise)
 | Module | Compares (and owns) | Sync (later) |
 | --- | --- | --- |

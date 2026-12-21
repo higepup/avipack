@@ -346,6 +346,13 @@ fn additional_models_are_merged_bound_and_exported() {
             .any(|w| w.severity == Severity::Error),
         "the re-import check found differences"
     );
+    // the live comparison's stand-in builds the same tree from the read data (task 134)
+    crate::resonite_stand_in::assert_same(
+        "additional models",
+        &derived,
+        &config,
+        &exported.file(Target::Resonite).unwrap().path,
+    );
     let weights = |name: &str| {
         exported
             .exported

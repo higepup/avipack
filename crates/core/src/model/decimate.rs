@@ -194,6 +194,7 @@ mod tests {
 
     fn derived() -> ModelData {
         ModelData {
+            glb: None,
             kind: ModelKind::Blend,
             armature: None,
             meshes: vec![mesh("Body"), mesh("Hair"), mesh("Excluded")],

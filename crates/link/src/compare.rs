@@ -5,7 +5,7 @@
 //! chosen variant's package would contain, the world's side the picked avatar as read ([`LiveAvatar`]). Each
 //! module looks at both and gives rows; modules never call each other and each owns its own fields.
 
-use avipack_core::resonite::expected::{Key, KeyedTree, Typed, Val};
+use avipack_core::resonite::expected::{Key, KeyedTree, Ty, Typed, Val};
 
 use crate::live::LiveAvatar;
 use crate::write::{IdAlloc, Pick, Plan};
@@ -274,23 +274,37 @@ pub const EPSILON: f64 = 1e-4;
 
 /// Whether two values are the same for the comparison. References compare by their target's key (both sides
 /// key by slot path, so a package avipack built lines up). Types must match where both are known (a `float4` is
-/// not a `floatQ`); `empty` and curves are never the same (callers show them as not comparable).
+/// not a `floatQ`); `empty` and curves are never the same (callers show them as not comparable). A rotation
+/// (`floatQ`, also in an array) is the same as its negation, which turns the same way (task 134: a half turn, as
+/// of a leg bone pointing down, has `w` near 0, and its sign is float noise).
 pub fn same_value(a: &Typed, b: &Typed) -> bool {
     if let (Some(ta), Some(tb)) = (&a.ty, &b.ty)
         && (!ta.comparable() || !tb.comparable() || ta != tb)
     {
         return false;
     }
-    same_val(&a.value, &b.value)
+    let rotation = [&a.ty, &b.ty].into_iter().flatten().any(is_rotation);
+    same_val(&a.value, &b.value, rotation)
 }
 
-fn same_val(a: &Val, b: &Val) -> bool {
+/// `floatQ`, `floatQ?`, `floatQ[]`.
+fn is_rotation(ty: &Ty) -> bool {
+    match ty {
+        Ty::FloatQ => true,
+        Ty::Nullable(t) | Ty::Array(t) => is_rotation(t),
+        _ => false,
+    }
+}
+
+fn same_val(a: &Val, b: &Val, rotation: bool) -> bool {
     // relative past 1, so a float's largest value (an empty bounding box) printed by Resonite still matches
     let close = |p: &f64, q: &f64| (p - q).abs() <= EPSILON * p.abs().max(q.abs()).max(1.0);
     match (a, b) {
         (Val::Float(x), Val::Float(y)) => close(x, y),
         (Val::Floats(x), Val::Floats(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| close(p, q))
+            x.len() == y.len()
+                && (x.iter().zip(y).all(|(p, q)| close(p, q))
+                    || rotation && x.iter().zip(y).all(|(p, q)| close(p, &-q)))
         }
         (Val::Color(x, px), Val::Color(y, py)) => {
             px == py && x.iter().zip(y).all(|(p, q)| close(p, q))
@@ -298,8 +312,10 @@ fn same_val(a: &Val, b: &Val) -> bool {
         // named parts in any order (ResoniteLink's JSON objects have none)
         (Val::Struct(x), Val::Struct(y)) => {
             x.len() == y.len()
-                && x.iter()
-                    .all(|(kx, vx)| y.iter().any(|(ky, vy)| kx == ky && same_val(vx, vy)))
+                && x.iter().all(|(kx, vx)| {
+                    y.iter()
+                        .any(|(ky, vy)| kx == ky && same_val(vx, vy, rotation))
+                })
         }
         _ => a == b,
     }
@@ -364,6 +380,11 @@ mod tests {
         let q = t(Ty::FloatQ, Val::Floats(vec![0.0, 0.0, 0.0, 1.0]));
         let f4 = t(Ty::Float4, Val::Floats(vec![0.0, 0.0, 0.0, 1.0]));
         assert!(!same_value(&q, &f4));
+        // a rotation and its negation turn the same way; four floats that are no rotation don't
+        let half = |x: f64| t(Ty::FloatQ, Val::Floats(vec![x, 0.0, 1e-8, 0.0]));
+        assert!(same_value(&half(1.0), &half(-1.0)));
+        let neg4 = t(Ty::Float4, Val::Floats(vec![-0.0, -0.0, -0.0, -1.0]));
+        assert!(!same_value(&f4, &neg4));
         let e = t(Ty::Empty, Val::Null);
         assert!(!same_value(&e, &e));
         // an untyped side compares by value

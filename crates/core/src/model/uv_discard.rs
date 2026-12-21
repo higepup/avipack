@@ -366,6 +366,7 @@ mod tests {
 
     fn derived(meshes: Vec<Mesh>) -> ModelData {
         ModelData {
+            glb: None,
             kind: ModelKind::Blend,
             armature: None,
             meshes,

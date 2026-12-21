@@ -1416,6 +1416,7 @@ mod tests {
             triangles,
         };
         let model = ModelData {
+            glb: None,
             kind: ModelKind::Blend,
             armature: None,
             meshes: vec![mesh("Body", 40_000)],

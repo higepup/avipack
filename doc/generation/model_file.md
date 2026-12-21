@@ -68,3 +68,12 @@ Part of the generation docs ([index](../generation.md)): the Blender derive and 
 ## we derive information from blender:
 - meshnames, their material slots, index, name
     - this can be used for telling which texture belongs where, atleast for guessing
+- the Resonite GLB's shape (task 134, `model.glb`, doc/config/basics.md): `derive.py` works out what the export and
+  Blender's glTF exporter will make of the model, without exporting: whether `normalise` turns it around
+  (`faces_backwards`, shared with `export.py` through `avipack_scene.py`), each bone's rest rotation from a copy of
+  the armature data transformed like the export does it (removed again), and per picked mesh: skinned (deformed by
+  the main armature or held by a bone), the material slots its evaluated faces use (modifiers as in the viewport; a
+  slot index past the last counts as the last; no slots: one primitive without a material), the morph targets
+  (every key but the reference, keys relative to themselves and muted keys) and, for a deformed mesh, whether a
+  vertex of its faces has no positive weight in a group named after a bone (the exporter then adds `neutral_bone`).
+  A plain read of an unchanged model from before (no `glb`) runs Blender again, like a missing preview file

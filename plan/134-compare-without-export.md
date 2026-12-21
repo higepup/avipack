@@ -1,5 +1,5 @@
 # 134 ResoniteLink: compare from the read data, no Blender export
-status: todo
+status: done
 depends: 124, 132
 
 ## goal
@@ -66,3 +66,30 @@ derived data. What Blender's glTF exporter does with the export's settings (seen
   "we derive information from blender"; [generation/material_preview.md](../doc/generation/material_preview.md)
   "reuse"
 - [config/basics.md](../doc/config/basics.md) (derived data, schema)
+
+## result (2026-12-21)
+- **stand-in approach**: a `glb::Model` (core `resonite::stand_in::model`), so the writer's `build` / `build_avatar`
+  / `expected` run unchanged; `stand_in::Project` bundles it with the derived data (assignments applied) and the
+  repack plan as a repack without files. The app's `project.rs` builds it on a thread (milliseconds); the
+  `ProjectSource` / `BlenderSource` / `GlbSource` seam, the export fingerprint and the `<project cache>/link`
+  export and repack are gone (an old `link/` folder is deleted). UI tests with made-up derived data give a GLB
+  instead (`Comparison::use_glb`)
+- **read data**: `model.glb` in `derived.json` (`GlbShape`: `turned`, `rest`, `meshes` with `skinned`, `slots`,
+  `targets`, `unweighted`), written by `derive.py`, merged for additional models by `model::additional::merge`.
+  The preview file is unchanged; instead a model without `glb` counts as not reusable (plain read, "read again"
+  plan), so old caches are read again. Schema updated
+- **bone rotations**: derive transforms a copy of the armature data by the armature's world matrix as the export
+  does and reads each bone's `matrix_local` as a quaternion (7 digits); the stand-in applies the turn-around, makes
+  child rotations relative to the parent and gives root bones the Y-up axis change, then the GLB reader's X mirror
+- **textures**: out of the comparison; shaders and texture slots from the repack plan, no file read or written
+- **clones**: from `decimate::plan(..).exported` (the export's own list), each with its source's GLB shape; baked
+  keys removed from the source and its clones
+- **equality test**: `crates/core/tests/resonite_stand_in.rs` (rigged `.blend` / FBX / GLB, backwards, the new
+  `make_stand_in_model.py` scene) and the additional models' export in `blender_additional.rs`: equal key for key
+  and value for value. **Excluded**: `StaticMesh.URL` (geometry hash) only; textures don't occur in these models
+  (left out by design, above). A rotation counts as equal to its negation: half turns (leg bones pointing down) came
+  out as `q` from Blender and `-q` from the stand-in with `w` = 0, both the same rotation; the comparison's
+  `same_value` now treats `floatQ` that way too (link test), so a bone's Rotation compares right whichever sign
+- **Compare start**: before, a headless Blender export plus a repack (0.7 to 0.9 s on the tiny test models in a
+  debug build, tens of seconds on a real avatar with textures); after, the stand-in's tree in 2 to 8 ms for those
+  models and 43 ms for the humanoid with four additional models (debug build)
