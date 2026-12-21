@@ -21,6 +21,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 032 | [quest variants (low priority)](032-quest-variants.md) | later | 019 |
 | 039 | [resonite avatar face: voice, visemes, eyes, face tracking](039-resonite-avatar-face.md) | resonite | 038 |
 | 092 | [avatar standard and custom spaces: check the variables in Resonite](092-standard-live-check.md) | testing | 088, 089, 029, 094 |
+| 132 | [ResoniteLink: sync on each module's page, in-game values next to the app's](132-sync-on-module-pages.md) | link | 126, 110 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
