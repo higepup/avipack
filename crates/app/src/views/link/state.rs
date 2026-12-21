@@ -10,6 +10,7 @@ use avipack_link::socket::{Connector, WsConnector};
 use eframe::egui;
 
 use super::compare::Comparison;
+use super::refresh::{Item, Marker, Refresher};
 use super::world::World;
 use crate::state::AppState;
 
@@ -28,6 +29,8 @@ pub struct LinkState {
     pub world: World,
     /// The comparison of the picked avatar with the project.
     pub compare: Comparison,
+    /// The targeted re-reads of what the pages show (task 136).
+    pub refresh: Refresher,
 }
 
 impl LinkState {
@@ -50,11 +53,13 @@ impl LinkState {
             Connection::new(connector, Arc::new(move || ctx.request_repaint()))
         });
         let now = Instant::now();
+        self.refresh.frame();
         connection.update(now);
         let events = connection.take_events();
         self.world.on_events(&events);
         let completions = connection.take_completions();
         self.world.update(ctx, connection, completions);
+        self.refresh.after_world(&mut self.world);
         self.compare.update(ctx, state, &mut self.world);
         // Sends what the readers (and a sync) asked for now rather than on the next frame.
         connection.update(now);
@@ -62,6 +67,20 @@ impl LinkState {
             // While retrying, also once a second for the countdown.
             ctx.request_repaint_after(after.min(Duration::from_secs(1)));
         }
+    }
+
+    /// A page draws `item` (task 136): on a new showing its ids are read again (see [`Refresher::show`]).
+    pub fn show_item(&mut self, ctx: &egui::Context, item: Item) {
+        if self.refresh.show(item, &mut self.world, &self.compare) {
+            ctx.request_repaint();
+            // the marker shows once the re-read takes a while
+            ctx.request_repaint_after(super::refresh::MARKER_DELAY);
+        }
+    }
+
+    /// What `item`'s marker says now.
+    pub fn marker(&self, item: &Item) -> Option<Marker> {
+        self.refresh.marker(item, &self.world)
     }
 
     /// The session's unique id, while connected and known.

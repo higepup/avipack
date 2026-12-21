@@ -3,7 +3,8 @@ Part of the live link docs ([resonite_link.md](../resonite_link.md), which holds
 
 ## the comparison (task 124)
 - `compare`: `Module` (`id`, `owns(key, tree)`, `compare(cx)`; task 126 adds the sync on the same trait; task 135
-  `evidence` and `pins`), `compare::modules()` lists every module in page order, `compare_all(project, live)` matches
+  `evidence` and `pins`; task 136 `ids_for(cx, row)`, the world ids a targeted re-read of a row reads:
+  doc/resonite_link/read.md), `compare::modules()` lists every module in page order, `compare_all(project, live)` matches
   the read to the project (`align`, task 135, below) and runs them on it. `Context` holds the project's tree, the
   aligned read and the `Matching` (`Context::of(project, &aligned)`). A
   module gives `Row`s: kind (`Same`, `Differs`, `OnlyInProject`, `OnlyInWorld`, `NotComparable`), the subject (the

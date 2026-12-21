@@ -20,7 +20,8 @@ use avipack_core::resonite::expected::{Key, KeyedComponent, KeyedSlot, KeyedTree
 use crate::compare::{
     Context, FieldDiff, FieldName, Module, Row, RowKind, Shown, same_value, show,
 };
-use crate::live::{LiveAvatar, OUTSIDE, OutsideAsset};
+use crate::live::{LiveAvatar, OUTSIDE, OutsideAsset, Target};
+use crate::write::Ids;
 
 /// The renderer types that make a slot a mesh.
 const RENDERERS: &[&str] = &["SkinnedMeshRenderer", "MeshRenderer"];
@@ -275,6 +276,40 @@ impl Module for Meshes {
                     })
             }
         }
+    }
+
+    /// A mesh's slot, its renderer and the materials it uses (task 136), as the read has them.
+    fn ids_for(&self, cx: &Context<'_>, row: usize) -> Vec<Target> {
+        let rows = self.compare(cx);
+        let Some(r) = rows.get(row).filter(|r| r.kind != RowKind::OnlyInProject) else {
+            return Vec::new();
+        };
+        let Some(slot) = cx.world.tree.slot(&r.slot) else {
+            return Vec::new();
+        };
+        let ids = Ids::of(cx.world);
+        let mut out = Vec::new();
+        let key = |component: Option<&KeyedComponent>| Key {
+            slot: slot.path.clone(),
+            component: component.map(|c| c.key.clone()),
+            member: String::new(),
+        };
+        out.extend(ids.id(&key(None)).map(|i| Target::Slot(i.to_owned())));
+        if let Some(rc) = renderer(slot) {
+            out.extend(
+                ids.id(&key(Some(rc)))
+                    .map(|i| Target::Component(i.to_owned())),
+            );
+            for (m, t) in &rc.members {
+                if m.starts_with("Materials[")
+                    && let Val::Ref(k) = &t.value
+                    && let Some(i) = ids.id(k)
+                {
+                    out.push(Target::Component(i.to_owned()));
+                }
+            }
+        }
+        out
     }
 
     /// A mesh's material names and renderer (task 135): they survive a renamed path.

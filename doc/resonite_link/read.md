@@ -1,5 +1,5 @@
 # Reading the picked avatar
-Part of the live link docs ([resonite_link.md](../resonite_link.md), which holds the rules, conditions, layers, reading, matching, the project's side and the modules): what task 123 built: the read of the picked avatar, its sizes and times.
+Part of the live link docs ([resonite_link.md](../resonite_link.md), which holds the rules, conditions, layers, reading, matching, the project's side and the modules): what task 123 built: the read of the picked avatar, its sizes and times; what task 136 added: the targeted re-read of what a page shows.
 
 ## reading the picked avatar (task 123)
 - `live::AvatarReader` (sans-I/O): `getSlot(<picked>, -1, true)`; "not found" ends it as `ReadError::Gone` (the
@@ -53,3 +53,39 @@ Part of the live link docs ([resonite_link.md](../resonite_link.md), which holds
 - sizes on the test world (the fake): avipack's standing humanoid 1 request for the avatar (its assets are on its
   own slots), about 620 KB with the first read's definitions; the worn Avatar Creator avatar 3 (the avatar, its
   `<name> - Assets` slot, `Root` for a shared texture). Real numbers: to be noted at the live check
+
+## the targeted re-read of what a page shows (task 136)
+Asked for by the user (2026-12-21): values a page shows next to the app's must be fresh from Resonite when the page
+shows them (on the Bones page with one breast chain open, opening the other re-reads the other's values).
+ResoniteLink has no change subscription (only request / response; upstream ResoniteLink #63 and #133 are open), so
+this is a read when shown, not observing; no polling (the user's choice).
+- **what counts as showing** (`views/link/refresh.rs`): an item drawn this frame and not the frame before (the app
+  starts a frame before the pages draw). Items: the chain open on the Bones page (by its Resonite root bones: picked
+  in the list, or the page opened with it picked), the meshes table of the compared variant (Meshes & variants
+  opened), the count lines on the In-world avatar page (every module's items). The chains under "Only in the game"
+  are not opened items: they are read again with the In-world counts or a Refresh
+- **the reuse window**: 2 s (`refresh::WINDOW`): an item shown again within 2 s of its last re-read, or of the last
+  full read (a full read counts for every item), keeps the values it has. Nothing is re-read while a full read, a
+  sync (planned or under way), a Send waiting for the project's side or the project's side being built is under
+  way; the item counts as shown all the same
+- **what is read**: the modules say which world ids an item needs, `Module::ids_for(cx, row)` (doc/resonite_link/compare_sync.md):
+  dynamic bones the matched chain's `DynamicBoneChain` and the slots of the bones it lists (their `Position` /
+  `Rotation`); meshes a mesh's slot (`Active`), its renderer and the material components it uses (outside the
+  avatar too). One item's ids go out in one `dataModelOperationBatch` of `getComponent` and `getSlot` (depth 0, no
+  component data) operations (`live::PatchReader`, sans-I/O, duplicates dropped); one item after another
+- **the patch** (`LiveAvatar::patched`): what came back replaces those keys in the last read by id: a slot's own
+  fields, a component's members (its member ids anew, a list may have grown), inside the avatar or an outside
+  asset; then the driven values are marked again from the drive paths the read kept (`LiveAvatar::drive_paths`).
+  Every other key, the ids and so the matching stay; the comparison runs again on the patched read (matching
+  included, so it stays the same), without looking at the project again (only a new full read does that,
+  `LiveRead::full_at`). A sync checks its write against the next full read, never a patched one
+- **falls back to a full read** when an id answers "not found" (`PatchError::Gone`), or what came back no longer
+  fits the read (`PatchError::Changed`): a renamed slot (its path would change), a component of another type, a
+  reference to something the read does not hold (a material swapped for one not read), or the wearer away (the
+  away indicator's swap is undone by a full read only)
+- **markers** next to the item (doc/ui/bones.md, doc/ui/meshes.md): muted "reading…" while a re-read runs longer
+  than 300 ms (a quick one does not flash); on a failure (Resonite's error, a timeout, the connection dropped) the
+  old values stay and "not read again" in the warning colour shows, Resonite's words on hover, until the item's
+  next re-read or a full read
+- the fake answers `getSlot` / `getComponent` inside a batch as on their own. Not checked live yet: whether
+  Resonite's batch takes reads (doc/testing/resonite.md, the live link)

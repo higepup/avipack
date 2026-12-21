@@ -1179,3 +1179,199 @@ fn renamed_paths_still_match_with_a_score_and_take_links_instead_of_adding() {
     h.run_steps(2);
     assert!(h.state().views.link.link.compare.links.is_empty());
 }
+
+/// The id of the `DynamicBoneChain` on the world's slot named `slot`.
+fn chain_id(fake: &FakeResonite, slot: &str) -> String {
+    fn walk(s: &serde_json::Value, slot: &str) -> Option<String> {
+        if s["name"]["value"] == slot {
+            for c in s["components"].as_array()? {
+                if c["componentType"]
+                    .as_str()
+                    .is_some_and(|t| t.ends_with("DynamicBoneChain"))
+                {
+                    return c["id"].as_str().map(str::to_owned);
+                }
+            }
+        }
+        s["children"].as_array()?.iter().find_map(|c| walk(c, slot))
+    }
+    walk(&fake.world(), slot).unwrap_or_else(|| panic!("no chain on {slot}"))
+}
+
+/// Task 136: opening a chain on the Bones page reads that chain again, in one batch of its own ids: a value changed
+/// in Resonite shows; opened again within the window it is not read again; a failed re-read keeps the values with a
+/// warning; a gone id reads the whole avatar again; a slow one shows "reading…".
+#[test]
+fn opening_a_chain_reads_its_values_again() {
+    use avipack_core::config::PhysBoneChain;
+    use avipack_core::resonite::{Sources, expected, glb};
+    use avipack_core::textures::repack::Repack;
+    use avipack_link::fake::{avatar_slot, world_with};
+    use avipack_link::protocol::Request;
+
+    let chain = |root: &str| PhysBoneChain {
+        root_bone: root.into(),
+        ignored_bones: vec![],
+        kind: Default::default(),
+        origin: Default::default(),
+        settings: Default::default(),
+        colliders: vec![],
+        resonite_per_child: false,
+        // the Dynamic Bone override open: its in-game values show
+        dynamic_bone: Some(avipack_core::config::DynamicBoneSettings::default()),
+        dynamic_bone_off: false,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let glb_path = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../core/tests/fixtures/resonite/avatar/humanoid.glb"
+    ));
+    {
+        let open = h.state_mut().state.project.as_mut().unwrap();
+        open.config.as_mut().unwrap().physbones.chains = vec![chain("Tail"), chain("Hand.L")];
+    }
+    let tree = {
+        let open = h.state().state.project.as_ref().unwrap();
+        let repack = Repack::default();
+        expected::expected(
+            &glb::Model::read(&glb_path).unwrap(),
+            open.config.as_ref().unwrap(),
+            None,
+            Sources {
+                derived: open.derived.as_ref().unwrap(),
+                repack: &repack,
+            },
+        )
+        .unwrap()
+    };
+    let mut slot = avatar_slot(&tree);
+    slot["components"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "id": "Fake_Rig", "isReferenceOnly": false,
+            "componentType": "[FrooxEngine]FrooxEngine.BipedRig", "members": {},
+        }));
+    let fake = FakeResonite::new(41234, session("0.13.1.0"));
+    fake.set_world(world_with(slot));
+    h.state_mut().views.link.link.compare.use_glb(&glb_path);
+    connect(&mut h, &fake);
+    click_nth(&mut h, Role::Button, "Pick", 0);
+    let idle = |h: &Harness<'_, AvipackApp>| {
+        let l = &h.state().views.link.link;
+        !l.world.busy()
+            && !l.world.rereading_any()
+            && l.world.live.is_some()
+            && !l.compare.building()
+            && l.compare.current(&l.world).is_some()
+    };
+    wait_until(&mut h, "the read", |h| {
+        let l = &h.state().views.link.link;
+        !l.world.busy() && l.world.live.is_some()
+    });
+    click(&mut h, "Compare");
+    wait_until(&mut h, "the comparison", idle);
+    h.set_size(egui::vec2(1300.0, 1600.0));
+    h.run_steps(2);
+    let set_window = |h: &mut Harness<'_, AvipackApp>, w: Duration| {
+        h.state_mut().views.link.link.refresh.window = Some(w);
+    };
+    let open_chain = |h: &mut Harness<'_, AvipackApp>, name: &str| {
+        h.get_all(by().label(name).predicate(|n| n.role() != Role::Label))
+            .next()
+            .unwrap_or_else(|| panic!("no row {name}"))
+            .click_accesskit();
+        h.run_steps(2);
+    };
+    let full_at = |h: &Harness<'_, AvipackApp>| {
+        h.state()
+            .views
+            .link
+            .link
+            .world
+            .live
+            .as_ref()
+            .unwrap()
+            .full_at
+    };
+
+    // every showing reads again; the left hand's elasticity changed in Resonite
+    set_window(&mut h, Duration::ZERO);
+    set_chain_member(&fake, "Hand.L", "Elasticity", 66.0);
+    let first = full_at(&h);
+    click(&mut h, "→ Bones");
+    wait_until(&mut h, "the tail read again", idle);
+    let n0 = fake.request_log().len();
+    open_chain(&mut h, "Hand.L");
+    wait_until(&mut h, "the left hand's value", |h| {
+        idle(h) && h.query_by_label("In the game: 66").is_some()
+    });
+    let log = fake.request_log();
+    assert_eq!(log.len(), n0 + 1, "{:?}", &log[n0..]);
+    let Request::DataModelOperationBatch { operations } = &log[n0] else {
+        panic!("{:?}", log[n0]);
+    };
+    let bones = {
+        let l = &h.state().views.link.link;
+        let r = l.compare.current(&l.world).unwrap();
+        r.chains
+            .iter()
+            .find(|c| c.root == "Hand.L")
+            .unwrap()
+            .bones
+            .len()
+    };
+    assert_eq!(operations.len(), 1 + bones);
+    assert_eq!(operations[0]["$type"], "getComponent");
+    assert_eq!(
+        operations[0]["componentId"],
+        chain_id(&fake, "Hand.L").as_str()
+    );
+    assert_eq!(full_at(&h), first, "no full read");
+    snapshot(&mut h, "link-bones-reread");
+
+    // within the window: switching back and forth reads nothing
+    set_window(&mut h, Duration::from_secs(600));
+    let n1 = fake.request_log().len();
+    open_chain(&mut h, "Tail");
+    open_chain(&mut h, "Hand.L");
+    h.run_steps(4);
+    assert_eq!(fake.request_log().len(), n1);
+    assert!(h.query_by_label("In the game: 66").is_some());
+
+    // a failed re-read: the values stay, with a warning
+    set_window(&mut h, Duration::ZERO);
+    fake.set_failing(Some("Something broke."));
+    set_chain_member(&fake, "Hand.L", "Elasticity", 44.0);
+    open_chain(&mut h, "Tail");
+    open_chain(&mut h, "Hand.L");
+    wait_until(&mut h, "the warning", |h| {
+        idle(h) && h.query_by_label("not read again").is_some()
+    });
+    assert!(h.query_by_label("In the game: 66").is_some());
+    fake.set_failing(None);
+
+    // a gone id: the whole avatar is read again (and the warning goes)
+    fake.set_gone(&chain_id(&fake, "Hand.L"));
+    open_chain(&mut h, "Tail");
+    open_chain(&mut h, "Hand.L");
+    wait_until(&mut h, "the full read", |h| idle(h) && full_at(h) != first);
+    assert!(
+        fake.request_log()
+            .iter()
+            .any(|r| matches!(r, Request::GetSlot { depth: -1, .. }))
+    );
+    wait_until(&mut h, "the new value", |h| {
+        h.query_by_label("In the game: 44").is_some()
+    });
+    assert!(h.query_by_label("not read again").is_none());
+
+    // a slow re-read shows "reading…"
+    fake.set_answering(false);
+    open_chain(&mut h, "Tail");
+    std::thread::sleep(Duration::from_millis(350));
+    h.run_steps(2);
+    assert!(h.query_by_label("reading…").is_some());
+}

@@ -1051,3 +1051,89 @@ fn a_manual_link_overrides_the_match() {
     );
     assert_eq!(c[0].1, 100);
 }
+
+/// Task 136: showing a chain re-reads only its `DynamicBoneChain` and the bone slots it lists, in one batch; what
+/// changed in the world there shows, what changed elsewhere waits for a full read; the driven bones stay marked. A
+/// gone id asks for a full read, a failed one keeps the read as it was.
+#[test]
+fn a_targeted_reread_reads_only_the_chains_ids_and_patches_the_read() {
+    use crate::live::{PatchError, PatchReader, Target};
+    let project = tree(&config(
+        vec![with_elasticity(chain("Tail"), 150.0), chain("Hand.L")],
+        vec![],
+    ));
+    let mut w = World::of(&tree(&config(vec![chain("Tail"), chain("Hand.L")], vec![])));
+    let live = w.read();
+    let aligned = align(&project, &live, &[], &modules());
+    let cx = Context::of(&project, &aligned);
+    let (chains, _) = in_game(&cx);
+    let tail = chains.iter().find(|c| c.root == "Tail").unwrap();
+    let targets = DynamicBones.ids_for(&cx, tail.row);
+    let bones = tail.bones.len();
+    assert!(bones > 1);
+    assert_eq!(targets.len(), 1 + bones, "{targets:?}");
+    assert!(matches!(targets[0], Target::Component(_)));
+    assert!(targets[1..].iter().all(|t| matches!(t, Target::Slot(_))));
+    let elasticity = |l: &LiveAvatar, root: &str| {
+        let aligned = align(&project, l, &[], &modules());
+        let (chains, _) = in_game(&Context::of(&project, &aligned));
+        match chains
+            .iter()
+            .find(|c| c.root == root)
+            .unwrap()
+            .value("elasticity")
+        {
+            Some(InGame::Value(t)) => t.value.clone(),
+            v => panic!("{v:?}"),
+        }
+    };
+    let set = |w: &World, path: &str, e: f64| {
+        w.edit_slot(path, |s| {
+            for c in s["components"].as_array_mut().unwrap() {
+                if c["componentType"].as_str().unwrap().ends_with(CHAIN) {
+                    c["members"]["Elasticity"]["value"] = e.into();
+                }
+            }
+        })
+    };
+    // changed in Resonite: the tail's elasticity and the left hand's
+    set(&w, TAIL, 55.0);
+    set(&w, HAND_L, 77.0);
+    let before = w.fake.request_log().len();
+    let mut reader = PatchReader::new(targets.clone());
+    assert_eq!(run(&mut reader, &mut w.c), 1);
+    let log = w.fake.request_log();
+    assert_eq!(log.len(), before + 1);
+    let Request::DataModelOperationBatch { operations } = &log[before] else {
+        panic!("{:?}", log[before]);
+    };
+    assert_eq!(operations.len(), targets.len());
+    assert_eq!(operations[0]["$type"], "getComponent");
+    assert!(operations[1..].iter().all(|o| o["$type"] == "getSlot"));
+    let patches = reader.into_result().unwrap().unwrap();
+    let patched = live.patched(&patches).unwrap();
+    assert_eq!(elasticity(&patched, "Tail"), Val::Float(55.0));
+    // the left hand was not shown: its value is the last read's
+    assert_eq!(elasticity(&patched, "Hand.L"), elasticity(&live, "Hand.L"));
+    assert_eq!(patched.driven, live.driven);
+    assert_eq!(patched.ids.len(), live.ids.len());
+    // a full read agrees for the tail
+    assert_eq!(elasticity(&w.read(), "Tail"), Val::Float(55.0));
+
+    // a gone id: a full read
+    let Target::Component(chain_id) = &targets[0] else {
+        unreachable!()
+    };
+    w.fake.set_gone(chain_id);
+    let mut reader = PatchReader::new(targets.clone());
+    run(&mut reader, &mut w.c);
+    assert_eq!(reader.into_result().unwrap(), Err(PatchError::Gone));
+    // a failed read: nothing to patch with
+    let (fake, mut c) = (w.fake.clone(), w.c);
+    fake.set_failing(Some("Something broke."));
+    let mut reader = PatchReader::new(targets);
+    run(&mut reader, &mut c);
+    assert!(
+        matches!(reader.into_result().unwrap(), Err(PatchError::Failed(e)) if e.contains("Something broke")),
+    );
+}

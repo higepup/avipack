@@ -16,12 +16,14 @@ use avipack_link::compare::{
     Aligned, Context, FieldName, Link, ModuleResult, RowKind, Shown, align, compare, links_for,
     modules,
 };
+use avipack_link::live::Target;
 use avipack_link::modules::dynamic_bones::{self, InGameChain, ProjectOnly};
 use avipack_link::modules::meshes::{self, InGameMesh};
 use avipack_link::write::Pick;
 use eframe::egui::{self, RichText};
 
 use super::project::{Building, ProjectError, ProjectInput, remove_old_link_folder};
+use super::refresh::Item;
 use super::sync::{Action, Syncs};
 use super::world::{LiveRead, World};
 use crate::state::{AppState, SetupTab};
@@ -174,6 +176,53 @@ impl Comparison {
         .collect()
     }
 
+    /// The world ids behind an item a page shows (task 136): what its targeted re-read reads, from the modules
+    /// (`Module::ids_for`) on the current comparison. Empty without one.
+    pub fn targets(&self, item: &Item, world: &World) -> Vec<Target> {
+        let Some(r) = self.current(world) else {
+            return Vec::new();
+        };
+        let cx = Context::of(&r.project, &r.aligned);
+        let rows_of = |id: &str| -> Vec<usize> {
+            r.modules
+                .iter()
+                .find(|m| m.id == id)
+                .map(|m| {
+                    m.rows
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, row)| row.kind != RowKind::OnlyInProject)
+                        .map(|(i, _)| i)
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let picked: Vec<(&'static str, Vec<usize>)> = match item {
+            Item::Chain(roots) => vec![(
+                "dynamic_bones",
+                r.chains
+                    .iter()
+                    .filter(|c| c.kind != RowKind::OnlyInWorld && roots.contains(&c.root))
+                    .map(|c| c.row)
+                    .collect(),
+            )],
+            Item::Meshes => vec![("meshes", rows_of("meshes"))],
+            Item::All => modules()
+                .iter()
+                .map(|m| (m.id(), rows_of(m.id())))
+                .collect(),
+        };
+        let mut out = Vec::new();
+        for (id, rows) in picked {
+            if let Some(m) = avipack_link::compare::module(id) {
+                for row in rows {
+                    out.extend(m.ids_for(&cx, row));
+                }
+            }
+        }
+        out
+    }
+
     /// Whether a Send waits for the project's side.
     pub fn send_waiting(&self) -> bool {
         self.send.is_some()
@@ -200,7 +249,8 @@ impl Comparison {
             self.send = None;
             return;
         };
-        if result.read_at != live.at || result.tree_version != t.version {
+        // a targeted re-read under way changes the read the plan would be made on (task 136)
+        if result.read_at != live.at || result.tree_version != t.version || world.rereading_any() {
             return;
         }
         let what = self.send.take().expect("checked above");
@@ -282,12 +332,13 @@ impl Comparison {
         if !self.active || self.building.is_some() {
             return;
         }
-        if self.checked_read != Some(live.at) {
+        // a new full read looks at the project again; a targeted re-read (task 136) only compares again
+        if self.checked_read != Some(live.full_at) {
             self.recheck = true;
         }
         if self.recheck {
             self.recheck = false;
-            self.checked_read = Some(live.at);
+            self.checked_read = Some(live.full_at);
             let Some(input) = project_input(state) else {
                 self.error = Some(ProjectError::NotRead);
                 self.active = false;

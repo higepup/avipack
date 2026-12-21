@@ -1,5 +1,5 @@
 # 136 ResoniteLink: refresh the synced fields a page shows when it shows them
-status: todo
+status: done
 depends: 132, 135
 
 ## goal
@@ -41,3 +41,21 @@ from Resonite. ResoniteLink has no change subscription (only request / response;
 - [compare_sync.md](../doc/resonite_link/compare_sync.md) "the comparison", "the module API the pages use, and Take"
 - [ui/bones.md](../doc/ui/bones.md) "in-game values, Take and Send"; [ui/meshes.md](../doc/ui/meshes.md) "the
   in-game state"
+
+## result (2026-12-21)
+- **link crate**: `Module::ids_for(cx, row)` (dynamic bones: the chain component and its bone slots; meshes: the
+  slot, renderer and used materials); `live/patch.rs`: `PatchReader` (one `dataModelOperationBatch` of
+  `getComponent` / `getSlot` depth 0), `LiveAvatar::patched` (by id, member ids anew, driven marked again from the
+  read's `drive_paths`), `PatchError::{Gone, Changed, Failed}`; the fake answers reads inside a batch
+- **app**: `views/link/refresh.rs` (`Item`, `Refresher`: what counts as showing, the window, the markers);
+  `World::reread` (one item after another, after any full read, sync write or list read; a full read covers the
+  queued ones); `LiveRead::full_at` (the project's side is looked at again and a sync's write is checked only on a
+  full read); a Send waits while a re-read is under way
+- **decisions taken here**: the reuse window is 2 s from the item's last re-read or the last full read (a full read
+  counts for every item); "showing" is drawn this frame and not the last one; items are the open chain (by its
+  Resonite root bones), the compared variant's meshes table, the In-world count lines (every module's items); the
+  "reading…" marker waits 300 ms so a quick re-read does not flash; "not read again" without a ⚠ (the UI font has
+  no such glyph); nothing is re-read while a full read, a sync, a waiting Send or the project's side build is under
+  way; a renamed slot, a changed component type, a reference to something not read and the wearer away fall back to
+  a full read, like "not found"
+- not checked live: whether Resonite's batch takes reads (doc/testing/resonite.md, steps 46-48)

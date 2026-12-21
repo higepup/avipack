@@ -93,6 +93,11 @@ has no sync: turning a mesh on needs a new import), in `Palette::in_game` (#00c7
   hover ("shader of material 1: XiexeToonMaterial in the project, PBS_Metallic in the world")
 - under the table: muted "Only in the game: <names>" for meshes only the world has
 - nothing is clickable: no Take / Send on this page
+- fresh when shown (task 136): showing the compared variant's table (opening Meshes & variants) re-reads every
+  mesh's slot, renderer and materials from Resonite and compares again, unless they were read within 2 s (a
+  Refresh counts; doc/resonite_link/read.md, the targeted re-read). After the counts line under the table: muted
+  "reading…" while that takes longer than 300 ms, "not read again" (warning colour, Resonite's words on hover) when
+  it failed; the old state stays
 ## match scores and Match with… (task 135)
 - under the table, muted, before "Only in the game": "In the game: 3 same · 1 only in the project · 95 % matched"
   (the meshes module's counts and match score; hover: what the number means)

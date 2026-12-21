@@ -17,6 +17,7 @@ use avipack_link::modules::meshes::InGameMesh;
 use eframe::egui::{self, RichText};
 
 use super::compare::{BUILDING, Compared, SendWhat, counts_text, field_text, shown_text};
+use super::refresh::{Item, Marker};
 use super::state::LinkState;
 use super::sync::Action;
 use crate::theme;
@@ -100,6 +101,24 @@ impl<'a> Inline<'a> {
             }
             compare.act(a, world);
         }
+    }
+}
+
+/// An item's re-read marker (task 136): "reading…" while a slow one runs, a warning when the last one failed.
+pub(super) fn reread_marker(ui: &mut egui::Ui, i18n: &Localizer, marker: Option<Marker>) {
+    let p = theme::palette(ui);
+    match marker {
+        Some(Marker::Reading) => {
+            ui.label(RichText::new(i18n.tr("link-reread-reading")).color(p.muted))
+                .on_hover_text(i18n.tr("link-reread-reading-hint"));
+        }
+        Some(Marker::Failed(e)) => {
+            let mut a = FluentArgs::new();
+            a.set("error", e);
+            ui.label(RichText::new(i18n.tr("link-reread-failed")).color(p.warning))
+                .on_hover_text(i18n.tr_args("link-reread-failed-hint", &a));
+        }
+        None => {}
     }
 }
 
@@ -391,6 +410,9 @@ impl InGame for Inline<'_> {
     ) -> bool {
         // this chain's box is drawn here, not at the top
         *self.roots.borrow_mut() = chain.roots.to_vec();
+        // fresh values when the chain is opened (task 136)
+        let item = Item::Chain(chain.roots.to_vec());
+        self.link.borrow_mut().show_item(ui.ctx(), item.clone());
         let Some((matched, kinds_differ)) = self.matched(chain.roots, |m| {
             (!m.is_empty(), m.iter().any(|c| c.kind != RowKind::Same))
         }) else {
@@ -467,6 +489,7 @@ impl InGame for Inline<'_> {
             if let Some(pr) = project_row {
                 self.match_with(ui, i18n, BONES, pr);
             }
+            reread_marker(ui, i18n, self.link.borrow().marker(&item));
         });
         self.sync_box(ui, i18n, &SendWhat::Roots(chain.roots.to_vec()));
         take
@@ -705,11 +728,16 @@ impl InGame for Inline<'_> {
         }) else {
             return;
         };
+        // fresh values when the table is shown (task 136)
+        self.link.borrow_mut().show_item(ui.ctx(), Item::Meshes);
         let p = theme::palette(ui);
         let mut a = FluentArgs::new();
         a.set("counts", counts);
-        ui.label(RichText::new(i18n.tr_args("link-meshes-in-game", &a)).color(p.muted))
-            .on_hover_text(i18n.tr("link-matched-hint"));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(i18n.tr_args("link-meshes-in-game", &a)).color(p.muted))
+                .on_hover_text(i18n.tr("link-matched-hint"));
+            reread_marker(ui, i18n, self.link.borrow().marker(&Item::Meshes));
+        });
     }
 
     fn meshes_only_in_game(&self, ui: &mut egui::Ui, i18n: &Localizer, variant: Option<&str>) {

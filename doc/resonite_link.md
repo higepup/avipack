@@ -20,7 +20,7 @@ holds: permissions, protocol, risks).
 - **each module secluded.** A module holds its own diff and its own sync, behind the one trait; modules never call
   each other. Since task 132 each module's rows show on its own page through a module API (doc/resonite_link/compare_sync.md)
   and a thin adapter in `views/link/inline.rs`; the config views know only their own hook trait. Shared, and only these: the connection, one read of the avatar per refresh (every module looks at the
-  same read), the matching of slots (task 135: one matcher, each module adds its evidence), and the guard that limits writes to the picked avatar. Every field belongs to
+  same read; task 136: a page showing an item re-reads only the ids its module names, `Module::ids_for`, into that read), the matching of slots (task 135: one matcher, each module adds its evidence), and the guard that limits writes to the picked avatar. Every field belongs to
   exactly one module, so two syncs never write the same thing: e.g. a shape key weight a toggle drives belongs to
   toggles (shape key values skips driven weights), a material's texture slots belong to textures and its other
   values to materials. The owner of each kind of field is listed in the module table below
@@ -54,7 +54,7 @@ holds: permissions, protocol, risks).
 | `step` | sans-I/O readers (one request at a time) and the driver that runs one over the connection |
 | `avatars` | listing the avatars in the world and the picked one |
 | `drives` | which members drive what they point at, from Resonite's definitions, cached per connection |
-| `live` | the read avatar in core's keyed form (`avipack_core::resonite::expected`): slots, components, members, the outside assets it references, the driven keys; refresh |
+| `live` | the read avatar in core's keyed form (`avipack_core::resonite::expected`): slots, components, members, the outside assets it references, the driven keys; refresh; the targeted re-read of the ids behind what a page shows, put into the read by id (`live/patch.rs`, task 136) |
 | `compare` | the comparison: the slot matching (`compare/matching.rs`, task 135), rows per module (same, differs, only in the project, only in the world, not comparable) with their match scores |
 | `write` | the write path every sync uses (task 126): plan, guard, one batch, read again and check, the report |
 | `modules::<area>` | one per area: its own compare and (dynamic bones on) its own sync |
@@ -67,7 +67,7 @@ a time); no code is copied from it.
 
 ### what is built (one file per part)
 - [resonite_link/connection.md](resonite_link/connection.md): what tasks 121 and 122 built: the connection, the avatar list
-- [resonite_link/read.md](resonite_link/read.md): what task 123 built: the read of the picked avatar, its sizes and times
+- [resonite_link/read.md](resonite_link/read.md): what task 123 built: the read of the picked avatar, its sizes and times; the targeted re-read of what a page shows (task 136)
 - [resonite_link/compare_sync.md](resonite_link/compare_sync.md): what tasks 124, 126, 132 and 135 built: the comparison, dynamic bones, the first sync and the write path every sync module uses, the module API the pages show it through (Take, Send), matching after renames
 
 ### removing the link

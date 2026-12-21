@@ -30,7 +30,9 @@ struct Pending {
 struct Running {
     module: &'static str,
     plan: Plan,
-    read_at: SystemTime,
+    /// The full read the write was planned on: the read after it is the next full one (task 136: a targeted
+    /// re-read is not it).
+    full_at: SystemTime,
     outcome: Option<BatchOutcome>,
 }
 
@@ -92,7 +94,7 @@ impl Syncs {
             return;
         };
         let report = match &world.live {
-            Some(live) if live.at != r.read_at => {
+            Some(live) if live.full_at != r.full_at => {
                 let expects: Vec<_> = r.plan.expects.iter().map(|(_, e)| e.clone()).collect();
                 let checked = write::check::check(&expects, &live.avatar);
                 write::report(&r.plan, outcome, Some(&checked))
@@ -154,11 +156,12 @@ impl Syncs {
                         });
                     }
                     Ok(()) => {
+                        let full_at = live.full_at;
                         world.send(p.plan.op_list());
                         self.running = Some(Running {
                             module: p.module,
                             plan: p.plan,
-                            read_at: p.read_at,
+                            full_at,
                             outcome: None,
                         });
                     }

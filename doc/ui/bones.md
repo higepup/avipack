@@ -131,8 +131,13 @@ picked and compared (In-world avatar > Compare), and only for Resonite's Dynamic
   the bones under it the world's chain does not list left out, its values as the Resonite system's; greyed with
   "<bone> is not in the model" when a bone is missing) and `[ ⇧ Send ]` (removes it from the avatar; its box under
   the row)
-- the values update on Refresh (here or on the In-world avatar page) and right after a Send (the write path reads
-  again); no polling. A Send first brings the project's side up to date with the config: the tree is built again
+- the values update on Refresh (here or on the In-world avatar page), right after a Send (the write path reads
+  again) and, since task 136, whenever a chain is opened: picking a chain in the list (or opening the page with it
+  picked) re-reads just that chain's `DynamicBoneChain` and bone slots from Resonite and compares again; opened
+  again within 2 s of its last read (a Refresh counts) it keeps its values (doc/resonite_link/read.md, the targeted
+  re-read). After the chain's state (and score): muted "reading…" while that takes longer than 300 ms; "not read
+  again" in the warning colour when it failed (the old values stay; hover: Resonite's words, Refresh reads the
+  whole avatar). No polling. A Send first brings the project's side up to date with the config: the tree is built again
   from the read data, no Blender export (doc/resonite_link/compare_sync.md)
 ## match scores and Match with… (task 135)
 Decided with the user 2026-12-21 (doc/resonite_link.md, matching for the comparison): chains are found after a

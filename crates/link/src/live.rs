@@ -30,6 +30,9 @@ use crate::protocol::{Component, Request, Response, Slot, is_type};
 use crate::queue::LinkError;
 use crate::step::{Reader, Step};
 
+mod patch;
+pub use patch::{Patch, PatchError, PatchReader, Target};
+
 /// The most requests for assets outside the avatar in one read.
 pub const MAX_OUTSIDE_REQUESTS: usize = 200;
 const ASSET_PROVIDER: &str = "[FrooxEngine]FrooxEngine.IAssetProvider<";
@@ -128,6 +131,9 @@ pub struct LiveAvatar {
     pub ids: HashMap<String, Key>,
     pub hints: Hints,
     pub stats: ReadStats,
+    /// The drive paths of every component type of the avatar (`None`: Resonite gave no definition), as the read
+    /// had them: a targeted re-read ([`patch`]) marks the driven values again with them.
+    pub drive_paths: HashMap<String, Option<Vec<String>>>,
 }
 
 impl LiveAvatar {
@@ -1103,20 +1109,7 @@ impl Collected {
                     member: String::new(),
                 },
             );
-            for (live, name) in SLOT_FIELDS {
-                if let Some(id) =
-                    slot_field(slot, live).and_then(|f| f["id"].as_str().map(str::to_owned))
-                {
-                    ids.insert(
-                        id,
-                        Key {
-                            slot: path.clone(),
-                            component: None,
-                            member: (*name).to_owned(),
-                        },
-                    );
-                }
-            }
+            slot_field_ids(slot, path, &mut ids);
             let comps: Vec<&Component> = slot.components.iter().collect();
             placed_slots.push(place(path, &comps, &mut ids));
         }
@@ -1195,32 +1188,11 @@ impl Collected {
         let mut unresolved: Vec<(Key, String)> = Vec::new();
         let mut slots = Vec::with_capacity(order.len());
         for ((slot, path, parent), placed) in order.iter().zip(&placed_slots) {
-            let mut fields = Vec::new();
-            for (live, name) in SLOT_FIELDS {
-                let Some(f) = slot_field(slot, live) else {
-                    continue;
-                };
-                let ty = match *name {
-                    "Name" | "Tag" => Ty::String,
-                    "Active" => Ty::Bool,
-                    "Position" | "Scale" => Ty::Float3,
-                    "Rotation" => Ty::FloatQ,
-                    _ => Ty::Long,
-                };
-                let value = coerce(Some(&ty), f.get("value").map_or(Val::Null, val_of));
-                fields.push((
-                    (*name).to_owned(),
-                    Typed {
-                        ty: Some(ty),
-                        value,
-                    },
-                ));
-            }
             slots.push(KeyedSlot {
                 path: path.clone(),
                 name: slot.name().to_owned(),
                 parent: parent.clone(),
-                fields,
+                fields: slot_fields(slot),
                 components: placed
                     .iter()
                     .map(|p| keyed_component(p, &ids, &mut unresolved))
@@ -1252,25 +1224,7 @@ impl Collected {
             .collect();
 
         // driven values: what the avatar's drive members point at
-        let mut driven = BTreeSet::new();
-        for s in &tree.slots {
-            for c in &s.components {
-                match self.drive_paths.get(&c.key.ty).cloned().flatten() {
-                    None => {
-                        hints.without_drive_info.insert(c.key.ty.clone());
-                    }
-                    Some(patterns) => {
-                        for (path, t) in &c.members {
-                            if let Val::Ref(k) = &t.value
-                                && patterns.iter().any(|p| matches_path(path, p))
-                            {
-                                driven.insert(k.clone());
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        let driven = driven_of(&tree, &self.drive_paths, &mut hints.without_drive_info);
 
         LiveAvatar {
             root_id: self.root_id,
@@ -1280,6 +1234,78 @@ impl Collected {
             ids,
             hints,
             stats: self.stats,
+            drive_paths: self.drive_paths,
+        }
+    }
+}
+
+/// The keys the avatar's drive members point at, by the drive paths of each component type; a type without them
+/// goes into `without`.
+fn driven_of(
+    tree: &KeyedTree,
+    drive_paths: &HashMap<String, Option<Vec<String>>>,
+    without: &mut BTreeSet<String>,
+) -> BTreeSet<Key> {
+    let mut driven = BTreeSet::new();
+    for s in &tree.slots {
+        for c in &s.components {
+            match drive_paths.get(&c.key.ty).cloned().flatten() {
+                None => {
+                    without.insert(c.key.ty.clone());
+                }
+                Some(patterns) => {
+                    for (path, t) in &c.members {
+                        if let Val::Ref(k) = &t.value
+                            && patterns.iter().any(|p| matches_path(path, p))
+                        {
+                            driven.insert(k.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    driven
+}
+
+/// A slot's own fields in the keyed tree's form (`Name`, `Active`, `Position`, …).
+fn slot_fields(slot: &Slot) -> Vec<(String, Typed)> {
+    let mut fields = Vec::new();
+    for (live, name) in SLOT_FIELDS {
+        let Some(f) = slot_field(slot, live) else {
+            continue;
+        };
+        let ty = match *name {
+            "Name" | "Tag" => Ty::String,
+            "Active" => Ty::Bool,
+            "Position" | "Scale" => Ty::Float3,
+            "Rotation" => Ty::FloatQ,
+            _ => Ty::Long,
+        };
+        let value = coerce(Some(&ty), f.get("value").map_or(Val::Null, val_of));
+        fields.push((
+            (*name).to_owned(),
+            Typed {
+                ty: Some(ty),
+                value,
+            },
+        ));
+    }
+    fields
+}
+
+/// Notes the ids of a slot's own fields, keyed under the slot `path`.
+fn slot_field_ids(slot: &Slot, path: &str, ids: &mut HashMap<String, Key>) {
+    for (live, name) in SLOT_FIELDS {
+        if let Some(id) = slot_field(slot, live).and_then(|f| f["id"].as_str().map(str::to_owned)) {
+            ids.insert(
+                id,
+                Key {
+                    slot: path.to_owned(),
+                    component: None,
+                    member: (*name).to_owned(),
+                },
+            );
         }
     }
 }

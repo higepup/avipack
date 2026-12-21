@@ -64,6 +64,7 @@ fn live(tree: KeyedTree) -> LiveAvatar {
         ids: HashMap::new(),
         hints: Hints::default(),
         stats: ReadStats::default(),
+        drive_paths: HashMap::new(),
     }
 }
 
@@ -476,4 +477,53 @@ fn the_in_game_state_of_each_mesh_by_name() {
     assert!(by("Glasses").visible_driven);
     assert_eq!(by("Glasses").details.len(), 1);
     assert!(by("Extra").in_world && !by("Extra").in_project);
+}
+
+/// Task 136: a mesh's targeted re-read reads its slot, its renderer and its materials; the hat switched off in
+/// Resonite shows off after it; a renamed slot asks for a full read.
+#[test]
+fn a_meshs_targeted_reread_reads_its_slot_renderer_and_materials() {
+    use crate::live::{PatchError, PatchReader, Target};
+    let project = tree(None);
+    let (fake, mut c, _, world) = through_the_fake(&project);
+    let aligned = crate::compare::align(&project, &world, &[], &modules());
+    let cx = Context::of(&project, &aligned);
+    let rows = Meshes.compare(&cx);
+    let hat = rows.iter().position(|r| r.slot == "Model/Hat").unwrap();
+    let targets = Meshes.ids_for(&cx, hat);
+    assert!(matches!(targets[0], Target::Slot(_)));
+    assert!(matches!(targets[1], Target::Component(_)));
+    let materials = slot_count(renderer(world.tree.slot("Model/Hat").unwrap()).unwrap());
+    assert_eq!(targets.len(), 2 + materials, "{targets:?}");
+    let off = |w: &mut serde_json::Value, field: &str, v: serde_json::Value| {
+        fn find<'a>(s: &'a mut serde_json::Value, name: &str) -> Option<&'a mut serde_json::Value> {
+            if s["name"]["value"] == name {
+                return Some(s);
+            }
+            s["children"]
+                .as_array_mut()?
+                .iter_mut()
+                .find_map(|c| find(c, name))
+        }
+        let model = find(w, "Model").unwrap();
+        find(model, "Hat").unwrap()[field]["value"] = v;
+    };
+    fake.edit_world(|w| off(w, "isActive", false.into()));
+    let mut reader = PatchReader::new(targets.clone());
+    run(&mut reader, &mut c);
+    let patched = world
+        .patched(&reader.into_result().unwrap().unwrap())
+        .unwrap();
+    let aligned = crate::compare::align(&project, &patched, &[], &modules());
+    let meshes = in_game(&Context::of(&project, &aligned));
+    let hat_now = meshes.iter().find(|m| m.name == "Hat").unwrap();
+    assert_eq!(hat_now.visible, Some(false));
+    // renamed in Resonite: the paths no longer fit, a full read
+    fake.edit_world(|w| off(w, "name", "Cap".into()));
+    let mut reader = PatchReader::new(targets);
+    run(&mut reader, &mut c);
+    assert_eq!(
+        world.patched(&reader.into_result().unwrap().unwrap()),
+        Err(PatchError::Changed)
+    );
 }

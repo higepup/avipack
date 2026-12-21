@@ -7,7 +7,7 @@
 
 use avipack_core::resonite::expected::{Key, KeyedSlot, KeyedTree, Ty, Typed, Val};
 
-use crate::live::LiveAvatar;
+use crate::live::{LiveAvatar, Target};
 use crate::write::{IdAlloc, Pick, Plan};
 
 mod matching;
@@ -243,6 +243,13 @@ pub trait Module: Sync {
     /// the write path). Nothing is sent here.
     fn plan(&self, _cx: &Context<'_>, _pick: &Pick, _ids: &mut IdAlloc) -> Plan {
         Plan::default()
+    }
+
+    /// What a targeted re-read of `row` (one of [`Module::compare`]'s rows for `cx`) reads when a page starts
+    /// showing it (task 136): the world ids behind it, from the read's ids. Empty for a row only in the project,
+    /// and by default.
+    fn ids_for(&self, _cx: &Context<'_>, _row: usize) -> Vec<Target> {
+        Vec::new()
     }
 
     /// What the module knows about a slot that survives a rename, for the matcher ([`align`]): names of things

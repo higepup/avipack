@@ -64,5 +64,8 @@ Part of the UI docs ([index](../ui.md)): the In-world avatar page: connecting, t
   No rows and no Sync buttons here any more (task 132; the old box is in doc/history/ui_in_world.md)
 - after Compare, each new read (Refresh, here or on the Bones page) is compared again at once; the project's side
   is built again only when the derived data or the config changed, or for another variant
+- fresh when shown (task 136): showing the count lines re-reads every module's items behind them (the matched ids,
+  doc/resonite_link/read.md, the targeted re-read) unless read within 2 s; under the lines "reading…" while slow,
+  "not read again" (warning colour) when it failed
 - the texts that said the page only reads say nothing is written until the user presses Send on a module's page
   and confirms (the title box's ⓘ, the avatar list's ⓘ, the comparison's ⓘ, the last condition)

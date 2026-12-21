@@ -6,6 +6,7 @@ mod compare;
 mod inline;
 mod picker;
 mod project;
+mod refresh;
 mod state;
 mod summary;
 mod sync;
@@ -146,6 +147,11 @@ impl View for LinkView {
                     compare::show(ui, state, &mut self.link.compare, &self.link.world)
                 {
                     open = Some(tab);
+                }
+                // fresh counts when the page shows them (task 136)
+                if self.link.compare.current(&self.link.world).is_some() {
+                    self.link.show_item(ui.ctx(), refresh::Item::All);
+                    inline::reread_marker(ui, i18n, self.link.marker(&refresh::Item::All));
                 }
                 ui.add_space(m.section_gap);
             }

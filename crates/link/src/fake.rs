@@ -76,6 +76,52 @@ struct Inner {
     refuse: Vec<(String, String)>,
 }
 
+impl Inner {
+    /// The answer to a `getSlot` or `getComponent` with message id `id` (on its own or inside a batch).
+    fn read(&self, request: &Request, id: &str) -> Response {
+        let i = self;
+        let kind = request.response_kind();
+        match request {
+            Request::GetSlot {
+                slot_id,
+                depth,
+                include_component_data,
+            } => match find_slot(&i.world, slot_id).filter(|_| !i.gone.contains(slot_id)) {
+                Some(slot) => {
+                    let mut body = Map::new();
+                    body.insert("depth".into(), Value::from(*depth));
+                    body.insert("data".into(), cut(slot, *depth, *include_component_data));
+                    Response::ok(kind, id, body)
+                }
+                None => {
+                    let mut r =
+                        Response::failed(kind, id, &format!("Slot with ID '{slot_id}' not found."));
+                    r.body.insert("depth".into(), Value::from(*depth));
+                    r.body.insert("data".into(), Value::Null);
+                    r
+                }
+            },
+            Request::GetComponent { component_id } => {
+                match find_component(&i.world, component_id)
+                    .filter(|_| !i.gone.contains(component_id))
+                {
+                    Some(c) => {
+                        let mut body = Map::new();
+                        body.insert("data".into(), c.clone());
+                        Response::ok(kind, id, body)
+                    }
+                    None => Response::failed(
+                        kind,
+                        id,
+                        &format!("Component with ID '{component_id}' not found."),
+                    ),
+                }
+            }
+            _ => Response::failed(kind, id, "not a read"),
+        }
+    }
+}
+
 /// Component and sync object definitions by type.
 type Definitions = (BTreeMap<String, Value>, BTreeMap<String, Value>);
 
@@ -249,58 +295,35 @@ impl FakeResonite {
         if let Request::DataModelOperationBatch { .. } = &request {
             // the operations as sent, with their message ids
             let ops = value["operations"].as_array().cloned().unwrap_or_default();
-            let responses = batch::Apply {
-                world: &mut i.world,
-                next_id: &mut i.next_id,
-                gone: &i.gone,
-                refuse: &i.refuse,
-            }
-            .run(&ops);
+            // reads inside a batch (task 136) answer as on their own; the rest is applied in order
+            let responses = ops
+                .iter()
+                .map(|op| {
+                    let source = op["messageId"].as_str().unwrap_or("");
+                    match Request::from_value(op) {
+                        Some(r @ (Request::GetSlot { .. } | Request::GetComponent { .. })) => {
+                            serde_json::from_str(&i.read(&r, source).to_json())
+                                .expect("a response is JSON")
+                        }
+                        _ => batch::Apply {
+                            world: &mut i.world,
+                            next_id: &mut i.next_id,
+                            gone: &i.gone,
+                            refuse: &i.refuse,
+                        }
+                        .run(std::slice::from_ref(op))
+                        .remove(0),
+                    }
+                })
+                .collect();
             i.definitions = None;
             let mut body = Map::new();
             body.insert("responses".into(), Value::Array(responses));
             return Some(Response::ok(kind, &id, body).to_json());
         }
         let r = match &request {
+            Request::GetSlot { .. } | Request::GetComponent { .. } => i.read(&request, &id),
             Request::RequestSessionData => Response::ok(kind, &id, i.session.to_body()),
-            Request::GetSlot {
-                slot_id,
-                depth,
-                include_component_data,
-            } => match find_slot(&i.world, slot_id).filter(|_| !i.gone.contains(slot_id)) {
-                Some(slot) => {
-                    let mut body = Map::new();
-                    body.insert("depth".into(), Value::from(*depth));
-                    body.insert("data".into(), cut(slot, *depth, *include_component_data));
-                    Response::ok(kind, &id, body)
-                }
-                None => {
-                    let mut r = Response::failed(
-                        kind,
-                        &id,
-                        &format!("Slot with ID '{slot_id}' not found."),
-                    );
-                    r.body.insert("depth".into(), Value::from(*depth));
-                    r.body.insert("data".into(), Value::Null);
-                    r
-                }
-            },
-            Request::GetComponent { component_id } => {
-                match find_component(&i.world, component_id)
-                    .filter(|_| !i.gone.contains(component_id))
-                {
-                    Some(c) => {
-                        let mut body = Map::new();
-                        body.insert("data".into(), c.clone());
-                        Response::ok(kind, &id, body)
-                    }
-                    None => Response::failed(
-                        kind,
-                        &id,
-                        &format!("Component with ID '{component_id}' not found."),
-                    ),
-                }
-            }
             Request::GetComponentDefinition { component_type } => {
                 let defs = i.definitions.get_or_insert_with(|| definitions(&i.world));
                 match defs.0.get(component_type).cloned() {

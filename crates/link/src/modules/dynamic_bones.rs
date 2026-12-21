@@ -33,7 +33,7 @@ use avipack_core::resonite::expected::{Key, KeyedComponent, KeyedSlot, KeyedTree
 use crate::compare::{
     Context, FieldDiff, FieldName, Module, Note, Row, RowKind, Shown, same_value, show,
 };
-use crate::live::LiveAvatar;
+use crate::live::{LiveAvatar, Target};
 use crate::write::{
     Change, ChangeKind, Expect, IdAlloc, Ids, Members, Op, Pick, Plan, W, members_of,
 };
@@ -861,6 +861,27 @@ impl Module for DynamicBones {
 
     fn compare(&self, cx: &Context<'_>) -> Vec<Row> {
         self.pairs(cx).into_iter().map(|p| p.row).collect()
+    }
+
+    /// A chain's `DynamicBoneChain` and the bone slots it lists (task 136), as the read has them.
+    fn ids_for(&self, cx: &Context<'_>, row: usize) -> Vec<Target> {
+        let pairs = self.pairs(cx);
+        let Some(w) = pairs.get(row).and_then(|p| p.world.as_ref()) else {
+            return Vec::new();
+        };
+        let ids = Ids::of(cx.world);
+        let mut out: Vec<Target> = ids
+            .id(&w.key())
+            .map(|i| Target::Component(i.to_owned()))
+            .into_iter()
+            .collect();
+        out.extend(
+            w.bone_paths()
+                .iter()
+                .filter_map(|b| ids.id(&slot_key(b)))
+                .map(|i| Target::Slot(i.to_owned())),
+        );
+        out
     }
 
     /// A chain host's bone names (task 135): they survive a renamed path.

@@ -251,6 +251,14 @@ Refresh at the top), the In-world avatar page only connects, picks, compares and
     mesh says "driven". Nothing there is clickable
 45. note the Resonite and ResoniteLink versions, how long a sync took, and anything that differed in
     resonite_link/compare_sync.md (tasks 126, 132)
+46. fresh when shown (task 136): with two chains (e.g. both breasts), open one on the Bones page, change the other's
+    Elasticity in Resonite's inspector, wait 2 s, open the other in the app: its new value shows in blue without a
+    Refresh. Does Resonite's `dataModelOperationBatch` take `getComponent` / `getSlot` operations (the answer has a
+    `componentData` / `slotData` per operation)? If not, note Resonite's error (the chain shows "not read again")
+47. open the first chain again at once: nothing is read (no "reading…"); remove the second chain's component in
+    Resonite, open it after 2 s: the whole avatar is read again and the chain is under "Only in the project"
+48. Meshes & variants: switch a mesh's slot off in Resonite, wait 2 s, open the page: it shows "hidden" without a
+    Refresh
 
 Not done yet: tasks 121 to 126 and 132 were built without a Resonite to check against.
 

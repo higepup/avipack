@@ -1,8 +1,10 @@
 //! What the live link knows of the user's world (doc/resonite_link.md): the avatar list, the picked avatar and
 //! its last read. Requests go through the connection's queue one at a time, driven each frame; the socket does
 //! the waiting on its own thread, and building the read avatar runs on a thread of its own, so the window never
-//! waits for Resonite.
+//! waits for Resonite. A page that starts showing an item asks for a targeted re-read of it (task 136,
+//! [`World::reread`]): one batch of reads, put into the last read by id ([`LiveAvatar::patched`]).
 
+use std::collections::VecDeque;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -10,12 +12,16 @@ use avipack_link::avatars::{
     AvatarFinder, AvatarList, FoundAvatar, PickState, Picked, check_picked,
 };
 use avipack_link::drives::Definitions;
-use avipack_link::live::{AvatarReader, LiveAvatar, ReadError, Structure, Summary};
+use avipack_link::live::{
+    AvatarReader, LiveAvatar, PatchError, PatchReader, ReadError, Structure, Summary, Target,
+};
 use avipack_link::queue::Completion;
 use avipack_link::step::{Driver, Reader};
 use avipack_link::write::{BatchOutcome, BatchSender, Op as WriteOp};
 use avipack_link::{Connection, Event};
 use eframe::egui;
+
+use super::refresh::Item;
 
 /// What is being read right now.
 enum Op {
@@ -25,6 +31,19 @@ enum Op {
     Build(Receiver<LiveAvatar>, Instant),
     /// A sync's one batch (task 126); the avatar is read again after it.
     Write(Box<BatchSender>),
+    /// A targeted re-read of what a page started showing (task 136).
+    Patch(Box<PatchReader>, Item, Instant),
+}
+
+/// How a targeted re-read ended.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reread {
+    /// Its values are in the read.
+    Done,
+    /// It asked for a full read (an id gone, the avatar changed), or one was asked for anyway.
+    Full,
+    /// It failed: the old values stay (Resonite's words, a timeout, the connection dropped).
+    Failed(String),
 }
 
 /// The last read of the picked avatar.
@@ -33,7 +52,10 @@ pub struct LiveRead {
     pub summary: Summary,
     /// From the first request to the built value.
     pub took: Duration,
+    /// When it came in; a targeted re-read makes a new one ([`World::reread`]).
     pub at: SystemTime,
+    /// When the full read it is made from came in (kept by a targeted re-read).
+    pub full_at: SystemTime,
 }
 
 #[derive(Default)]
@@ -66,6 +88,10 @@ pub struct World {
     write_wanted: Option<Vec<WriteOp>>,
     /// The answer to the last batch sent, until the sync takes it.
     written: Option<BatchOutcome>,
+    /// Targeted re-reads asked for (task 136), one item each, read one after another.
+    rereads: VecDeque<(Item, Vec<Target>)>,
+    /// How the targeted re-reads ended, until [`World::take_reread`].
+    reread_done: Vec<(Item, Reread)>,
 }
 
 impl World {
@@ -89,6 +115,32 @@ impl World {
     pub fn send(&mut self, ops: Vec<WriteOp>) {
         self.written = None;
         self.write_wanted = Some(ops);
+    }
+
+    /// Re-reads `targets` (the ids behind `item`) as soon as nothing else is read, and puts them into the last
+    /// read (task 136). A full read asked for meanwhile covers it.
+    pub fn reread(&mut self, item: Item, targets: Vec<Target>) {
+        if self.live.is_none() || targets.is_empty() {
+            return;
+        }
+        self.rereads.retain(|(i, _)| *i != item);
+        self.rereads.push_back((item, targets));
+    }
+
+    /// Whether a targeted re-read of `item` is asked for or under way.
+    pub fn rereading(&self, item: &Item) -> bool {
+        matches!(&self.op, Some((Op::Patch(_, i, _), _)) if i == item)
+            || self.rereads.iter().any(|(i, _)| i == item)
+    }
+
+    /// Whether any targeted re-read is asked for or under way.
+    pub fn rereading_any(&self) -> bool {
+        !self.rereads.is_empty() || matches!(self.op, Some((Op::Patch(..), _)))
+    }
+
+    /// How the targeted re-reads ended since the last call.
+    pub fn take_reread(&mut self) -> Vec<(Item, Reread)> {
+        std::mem::take(&mut self.reread_done)
     }
 
     /// The answer to the last batch, once (the read after it follows).
@@ -141,6 +193,7 @@ impl World {
         self.read_error = None;
         self.read_wanted = false;
         self.write_wanted = None;
+        self.rereads.clear();
     }
 
     /// Takes the connection's events: every new connection reads the list again and asks definitions anew; a
@@ -187,6 +240,10 @@ impl World {
                 self.op = Some((Op::List(Box::default()), Driver::new()));
             } else if self.read_wanted {
                 self.read_wanted = false;
+                // the full read covers every targeted one
+                for (item, _) in self.rereads.drain(..) {
+                    self.reread_done.push((item, Reread::Full));
+                }
                 if let Some(p) = &self.picked {
                     let reader = AvatarReader::new(
                         &p.slot_id,
@@ -195,6 +252,13 @@ impl World {
                     );
                     self.op = Some((Op::Read(Box::new(reader), Instant::now()), Driver::new()));
                 }
+            } else if self.live.is_some()
+                && let Some((item, targets)) = self.rereads.pop_front()
+            {
+                self.op = Some((
+                    Op::Patch(Box::new(PatchReader::new(targets)), item, Instant::now()),
+                    Driver::new(),
+                ));
             }
         }
         let Some((op, driver)) = self.op.as_mut() else {
@@ -204,15 +268,18 @@ impl World {
             Op::List(f) => f.as_mut(),
             Op::Read(r, _) => r.as_mut(),
             Op::Write(w) => w.as_mut(),
+            Op::Patch(p, ..) => p.as_mut(),
             Op::Build(rx, started) => {
                 match rx.try_recv() {
                     Ok(avatar) => {
                         let summary = Summary::of(&avatar);
+                        let at = SystemTime::now();
                         self.live = Some(LiveRead {
                             avatar,
                             summary,
                             took: started.elapsed(),
-                            at: SystemTime::now(),
+                            at,
+                            full_at: at,
                         });
                         self.read_error = None;
                         self.op = None;
@@ -239,7 +306,35 @@ impl World {
                 self.written = sender.into_outcome();
                 self.read_wanted = self.picked.is_some();
             }
+            Op::Patch(reader, item, started) => {
+                let outcome = self.patched(*reader, started);
+                self.reread_done.push((item, outcome));
+            }
             Op::Build(..) => {}
+        }
+    }
+
+    /// Puts a targeted re-read into the last read; a gone id or a read it no longer fits asks for a full read.
+    fn patched(&mut self, reader: PatchReader, started: Instant) -> Reread {
+        let result = reader
+            .into_result()
+            .unwrap_or_else(|| Err(PatchError::Failed("no answer".into())));
+        let Some(live) = self.live.as_mut() else {
+            return Reread::Full;
+        };
+        match result.and_then(|patches| live.avatar.patched(&patches)) {
+            Ok(avatar) => {
+                live.summary = Summary::of(&avatar);
+                live.avatar = avatar;
+                live.took = started.elapsed();
+                live.at = SystemTime::now().max(live.at + Duration::from_nanos(1));
+                Reread::Done
+            }
+            Err(PatchError::Failed(e)) => Reread::Failed(e),
+            Err(PatchError::Gone | PatchError::Changed) => {
+                self.refresh_read();
+                Reread::Full
+            }
         }
     }
 

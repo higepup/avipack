@@ -270,6 +270,7 @@ mod tests {
             ids,
             hints: Default::default(),
             stats: Default::default(),
+            drive_paths: Default::default(),
         }
     }
 
