@@ -135,6 +135,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 125 | [projects in a folder next to the model, or a folder you pick](125-project-folder.md) | rules | 085 |
 | 126 | [ResoniteLink: sync dynamic bones (the first sync module)](126-resonitelink-dynamic-bones.md) | link | 124 |
 | 127 | [one slot picker for new slots and targets: colour, slot, path below](127-slot-picker.md) | ui | 094, 109 |
+| 128 | [takeovers: a toggle that takes over others while it is on](128-takeovers.md) | rules | 078, 057, 097 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
