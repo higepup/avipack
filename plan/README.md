@@ -136,6 +136,7 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 126 | [ResoniteLink: sync dynamic bones (the first sync module)](126-resonitelink-dynamic-bones.md) | link | 124 |
 | 127 | [one slot picker for new slots and targets: colour, slot, path below](127-slot-picker.md) | ui | 094, 109 |
 | 128 | [takeovers: a toggle that takes over others while it is on](128-takeovers.md) | rules | 078, 057, 097 |
+| 129 | [textures: smart compression, the format shown and changeable](129-smart-compression.md) | textures | 080, 104, 020 |
 
 ## first steps
 001 first, then 002 / 003 / 004 / 016 / 021 / 030 / 031 can all start in parallel.
