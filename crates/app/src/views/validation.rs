@@ -13,7 +13,7 @@ use crate::state::AppState;
 use crate::theme::{self, Palette};
 use crate::widgets::{self, Section};
 
-/// The Statistics tab (doc/ui.md, design: validation): one box per variant, the base first, with its meshes (the
+/// The Statistics tab (doc/ui/statistics_build.md, design: validation): one box per variant, the base first, with its meshes (the
 /// ones not in it greyed and struck through) and per platform what it comes out as; then per material where its
 /// textures come from and which texture slots of each platform's shader they fill (`textures::repack::plan`).
 /// VRChat gets the performance rank estimate (`avipack_core::performance`) and the stat that sets it. Numbers that

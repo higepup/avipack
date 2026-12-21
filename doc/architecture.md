@@ -27,7 +27,7 @@ Other folders:
   ResoniteLink, doc/testing/resonite.md)
 - `crates/core/examples/`: dev tools for those workflows (`unity_test_package`, `unity_project_read`, `resonite_test_package`, `resonite_package_dump`), and `dance_clips` (BVH files to `assets/animations/`)
 - `assets/animations/`: the Bones preview's dance clips (`.avclip`, embedded with `include_bytes!` by
-  `model::wireframe::clip`; format in doc/generation.md, dance clips); their own terms in `NOTICE.md`, not MIT
+  `model::wireframe::clip`; format in doc/generation/material_preview.md, dance clips); their own terms in `NOTICE.md`, not MIT
 - `references/`: example code only, not shipped
 - `.github/workflows/`: CI (`ci.yml`) and release builds (`release.yml`); `.github/release/`: the packaging script, cargo-about config and helper scripts they run (doc/release.md)
 - `doc/`, `plan/`: specification and tasks
@@ -55,11 +55,11 @@ The UI is split so the layout and the look can be redone later without touching 
   `Palette` of colours with a meaning (accent, success, warning, error, muted) per mode, and `Metrics`
   (spacing, side panel width, zoom). `Theme::apply` writes them into egui's style. Views never use colour
   or size literals: egui's style, or `theme.palette(ui).warning` etc. The style is egui's default for now.
-- `widgets.rs`: the controls of the TUI look (doc/ui.md, design), drawn by hand on egui: buttons, checkbox,
+- `widgets.rs`: the controls of the TUI look (doc/ui/shell.md, design), drawn by hand on egui: buttons, checkbox,
   joined choices (drag to paint a column, `painting` while it runs), dropdown, slider, section box, tip, tag,
   badge, chip, list item (its layout is a function the UI tests call: `list_row_layout`), icon button
   (`[ ▴ ]` with a spoken label), text field; `widgets/tree.rs`: tree rows, right-click menu rows with icons, the
-  hand-drawn icons and the drop marks of a dragged row (task 068 / 069). `widgets/slot_picker.rs`: the slot picker `[colour][slot] / [path]` every place that picks a new slot or a target uses (task 127, doc/ui.md). Each reports its role, label and value to AccessKit with the plain
+  hand-drawn icons and the drop marks of a dragged row (task 068 / 069). `widgets/slot_picker.rs`: the slot picker `[colour][slot] / [path]` every place that picks a new slot or a target uses (task 127, doc/ui/resonite_pages.md). Each reports its role, label and value to AccessKit with the plain
   text (no brackets), which the UI tests use. Colours and sizes come from the theme, which `Theme::apply` stores in the egui context (`theme::palette`, `theme::metrics`)
 - `layout.rs`: which view goes in which region (top bar, tab bar, bottom bar, left, right, centre, the messages
   drawer under the centre, a floating window shown while the view is in `AppState::open_windows`, or the overlay
@@ -101,7 +101,7 @@ The UI is split so the layout and the look can be redone later without touching 
   crate needs them, then move to `avipack-core`.
 - Keys passed to `Message::new` are checked by a test in `jobs.rs`; keys chosen at run time (warning codes,
   subjects) by tests next to their use.
-- `views/link/`: the live link's page (task 121, doc/resonite_link.md) with its own state (`LinkState`: the
+- `views/link/`: the live link's page (task 121, doc/resonite_link/connection.md) with its own state (`LinkState`: the
   `avipack_link::Connection`, made on the first frame with egui's repaint as its wake callback; the port field) and
   strings (`locales/en/link.ftl`). `AvipackApp::frame` calls `views.link.update` every frame, so the connection
   reads its socket and retries whatever page is shown; the page itself is drawn only while `SetupTab::Link` is picked.

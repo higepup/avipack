@@ -1,4 +1,4 @@
-//! Meshes and materials (task 124; doc/resonite_link.md, modules): which meshes the avatar has, whether each is
+//! Meshes and materials (task 124; doc/resonite_link/compare_sync.md, modules): which meshes the avatar has, whether each is
 //! active, its material slots and each material's shader.
 //!
 //! A mesh is a slot with a `SkinnedMeshRenderer` or `MeshRenderer`, matched by slot path. Per mesh: the slot's

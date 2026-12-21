@@ -19,4 +19,4 @@ and the standard page reads shorter: "New slot", "Avatar root", and Target texts
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: built (task 093); doc/config.md: Resonite avatar standard
+- doc/ui/resonite_pages.md: task 093; doc/config.md: Resonite avatar standard

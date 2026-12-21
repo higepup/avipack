@@ -1,4 +1,4 @@
-//! The size and format of each written texture (doc/config.md, textures; doc/generation.md, texture repacking;
+//! The size and format of each written texture (doc/config.md, textures; doc/generation/textures.md, texture repacking;
 //! task 080).
 //!
 //! A texture here is an output file of the repacking ([`super::repack::Plan::files`]), named by its file name. Its

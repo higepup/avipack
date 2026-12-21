@@ -1,4 +1,4 @@
-//! The menu colour field's formats (task 070, doc/ui.md): HEX (the default), RGB and HSV, switched next to the
+//! The menu colour field's formats (task 070, doc/ui/toggle_editor.md): HEX (the default), RGB and HSV, switched next to the
 //! field. Whatever is typed is stored as `#rrggbb` (`avatar.json` keeps one format, `config::parse_rgb`).
 
 /// How the colour field shows and reads a colour.

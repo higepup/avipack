@@ -1,4 +1,4 @@
-//! The controls of the TUI look (doc/ui.md, design), drawn by hand on top of egui:
+//! The controls of the TUI look (doc/ui/shell.md, design), drawn by hand on top of egui:
 //! - [`button`] `[ text ]`, [`primary`] (filled), [`ghost`] (plain text), [`link`] (accent, `+ Add …`),
 //!   [`close_button`] (`✕`)
 //! - [`checkbox`]: a square box, filled inside when on; drag down a column of them to paint the new value
@@ -307,7 +307,7 @@ pub fn close_button(ui: &mut Ui, label: &str) -> Response {
 // ---------------------------------------------------------------- checkbox
 
 /// A tab (role Tab): an icon and its text, the current one in inverse video, a frame while focused. The project's
-/// tabs (doc/ui.md).
+/// tabs (doc/ui/shell.md).
 pub fn tab_icon(ui: &mut Ui, text: &str, icon: Option<Icon>, current: bool) -> Response {
     let p = theme::palette(ui);
     let galley = ui.painter().layout_no_wrap(
@@ -383,7 +383,7 @@ pub fn checkbox_enabled(
         .as_ref()
         .map_or(m.row_height, |g| g.size().y.max(m.row_height));
     // Drag too: pressing a box and dragging up or down paints its new value over the boxes with the same label in
-    // the same column (doc/ui.md, drag to paint), like the joined choices of [`seg`].
+    // the same column (doc/ui/shell.md, drag to paint), like the joined choices of [`seg`].
     let sense = if enabled {
         Sense::click_and_drag()
     } else {
@@ -535,7 +535,7 @@ fn seg_row<R>(ui: &mut Ui, parts: impl FnOnce(&mut Ui, &Palette) -> R) -> R {
 
 /// A row of joined choices `[ a │ b │ c ]`, the current one in inverse video. Returns true when it changed.
 ///
-/// Drag to paint (doc/ui.md, tables): pressing a part and dragging up or down sets the same part in every row of
+/// Drag to paint (doc/ui/shell.md, tables): pressing a part and dragging up or down sets the same part in every row of
 /// the column the pointer passes over. The rows that take part are the [`seg`]s with the same parts (texts) whose
 /// `[` starts at the same x, drawn in the visible area; a part disabled in a row is skipped there. While a paint
 /// runs [`painting`] is true, so a caller can hold back saving until it ends.
@@ -1645,7 +1645,7 @@ const ROW_GAP: f32 = 10.0;
 /// A note gets less room than this many of its characters: it is left out instead of shown as `x…`.
 const NOTE_MIN_CHARS: f32 = 4.0;
 
-/// The layout of a [`list_item`] `width` wide. The text takes the space it needs (doc/ui.md, lists); the note
+/// The layout of a [`list_item`] `width` wide. The text takes the space it needs (doc/ui/shell.md, lists); the note
 /// gets what is left on the right of the text's last line, elided, or nothing.
 pub fn list_row_layout(
     ctx: &egui::Context,

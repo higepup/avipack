@@ -28,4 +28,4 @@ colliders show faintly. Two checkboxes show or hide the colliders and the picked
 - docs updated; fmt, clippy, workspace tests pass
 
 ## spec
-- [ui.md](../doc/ui.md) "built (task 119)", "built (task 081)"; [mapping.md](../doc/mapping.md) dynamic bones
+- [ui/bones_preview.md](../doc/ui/bones_preview.md) task 119, task 081; [mapping.md](../doc/mapping.md) dynamic bones

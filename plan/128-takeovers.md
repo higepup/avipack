@@ -52,7 +52,7 @@ off; turning it off brings back the clothes that were on and the tummy slider's 
 - docs updated; schema regenerated; fmt, clippy, workspace tests pass
 
 ## outcome
-Built as specified (doc/mapping.md, takeovers; doc/unity_formats.md, takeovers; doc/ui.md, takeovers). Resonite:
+Built as specified (doc/mapping.md, takeovers; doc/unity_formats.md, takeovers; doc/ui/toggle_editor.md, takeovers). Resonite:
 the semantics are tested offline by running the drivers over the package; the in-world check is written down
 (doc/testing/resonite.md, takeovers), not done. Unity: the import check with `--build` ran (layer order, Write
 Defaults off, the optimizer leaving the takeover alone, the clip's paths resolved); pressing it in VRChat is not

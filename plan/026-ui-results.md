@@ -13,4 +13,4 @@ Show what will come out, how well the app matched things, and what went wrong.
 - a full run from inputs to packages works from the UI
 
 ## spec
-- doc/ui.md: dependencies, result
+- doc/ui/statistics_build.md: dependencies, result

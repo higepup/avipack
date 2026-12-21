@@ -22,5 +22,5 @@ When no texture set or file matches a material by name, pick the closest one by 
 - the UI shows word matches as "check this" (UI test of the match text)
 
 ## spec
-- doc/generation.md: image gathering (assignment, word matching)
+- doc/generation/textures.md: image gathering (assignment, word matching)
 - doc/ui.md: match quality in plain words

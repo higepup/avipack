@@ -1,0 +1,159 @@
+# Toggles page: the tree
+Part of the UI docs ([index](../ui.md)): the toggles' menu as a tree, its look, editing it like a file tree (copy, paste, drag, undo), several picked, the details after a name, the Starts column, archived toggles.
+
+Earlier: the kind icons at a row's end (task 097), replaced by the grey details: [history](../history/ui_toggles.md).
+
+## the Toggles page (task 037)
+- **toggles**: the "set up toggles myself" switches stay above the list (not in the mockups); the list is the
+  menu as a tree since task 057 (task 057 below)
+
+## the toggles' menu as a tree (task 057)
+- **the list is the menu** (`views/config/toggles.rs`, the tree logic in `views/config/menu_tree.rs` with unit
+  tests): the top menu first (its name, "top menu"), its entries, then each submenu indented under its parent with
+  a `▸` / `▾` to close / open it (the top is always open) and its own entries. Entries are the toggles (in the
+  user's list order; since 2026-12-16 a toggle on one shape key is one of them), then the sliders of Shape keys
+  ("slider"); toggles come before the submenus of the same level. The submenus are `menu.submenus` plus every path
+  a toggle or slider names, with their parents (`menu_tree::levels`, parents first); a slider with no menu of its
+  own is in its key's Blender section's submenu, as the writers place it
+- **pick a level**: the top, a submenu, or an entry (an entry's level is its own). "Add toggle" and "New submenu"
+  under the tree add on the picked level (hover says which); a new submenu is named "Submenu" ("Submenu 2" when
+  taken), stored in `menu.submenus` and picked, ready to rename. `[ ▴ ] [ ▾ ]` move the picked toggle among the
+  toggles of its own level (display order only, as before)
+- **top menu** (picked first): Name (placeholder: the avatar's name, which is the default), Icon (thumbnail, the path,
+  `[ Browse… ]` with a PNG / JPG filter, ✕ to remove, "missing" when the file is gone), Colour (egui's colour
+  swatch opens the picker, the `#rrggbb` text beside it, ✕ back to the default, an error line for text that is no
+  colour). Stored in `menu.top`
+- **submenu**: Name, In (the level it is in: a dropdown of the top and every submenu not inside it), Icon, Colour
+  (stored in its `menu.submenus` entry, made when first set), Delete in the box's title line. The name is applied on
+  Enter, when the field loses the keyboard, or by `[ Rename ]`, never per key typed: renaming per keystroke would
+  merge with every submenu whose name the typing passes through ("Ha" on the way to "Hair"). A `/` in the name makes
+  nested submenus (typing a path is still possible here). Renaming or moving (In) rewrites the path start of every
+  toggle, slider and submenu inside it (`menu_tree::move_level`); onto a name that is there
+  already the two merge, and the field says so in the warning colour before it is applied ("Outfit is here already:
+  renaming merges the two submenus."); the merged entry keeps the first look and takes the other's icon / colour
+  where it has none. Delete moves its entries and submenus up into its parent (`menu_tree::delete_level`, no
+  question: nothing is lost, and a submenu named like one in the parent merges with it)
+- **toggle**: as before, but Menu is a dropdown of the levels ("Example (top)", "Outfits / Winter", with a search
+  field) instead of free text; the shape key editor keeps its free-text Menu field. A slider picked in the tree
+  shows its label and Menu dropdown (since task 058 all its settings). Putting a slider whose key is in a Blender
+  section on the top stores the menu `/` (doc/config.md, toggles), on its own section an empty menu
+- no undo: the app has no undo; every edit is saved at once as in the other editors (`AppState::set_config`).
+  Since task 069 the Toggles part has its own undo (task 069 below)
+- plural forms: `Ctx::tr_count` passes `$count` as a number, so `[one]` matches ("1 action", "1 entry"; with the
+  count as text Fluent always took the other form, "1 actions")
+- no mockup was made: the tree follows the list / detail layout of the other parts
+
+## shape key toggles are ordinary toggles (2026-12-16)
+- before, picking Toggle for a shape key (and the default rules' guess) stored the toggle on the key, a second kind
+  of toggle with its own tree icon, editor and copy rules. Now it is a toggle in `toggles` with one shape key action
+  (doc/config.md, shape key purposes): the Toggles page lists, edits, copies, moves and deletes it like any other
+  (switch icon, "n actions", actions can be added). Shape keys still shows it on the key's row (Made for, Saved,
+  Hide faces) and in the box under the table; both edit that same toggle
+- its values come from the key's name: the last "on" / "off" word, at any separator or camelCase (`Jacket_off`,
+  `ShirtOff`, `Hat On`); "off": off 1, on 0, starts on
+- an older `avatar.json` is converted when the project opens (labels and Blender sections kept, variants' start
+  states follow)
+
+## the toggles tree's look (task 068)
+- **rows** (`widgets::tree_row`): `[▾][icon] name (n)`, the note on the right as before (a toggle's action count,
+  "shape key", "slider", "top menu"). The picked row is in inverse video **without** the `▸` that `list_item` puts
+  in front of the current row: in the tree `▸` / `▾` are only a submenu's open / close arrow (bug fixed
+  2026-12-06: a picked submenu read as `▸ Submenu`, like a closed one). The other lists (variants, PhysBones,
+  colliders, the setup list) keep `list_item` with its `▸`
+- **count**: a submenu (and the top menu) says what is in it, its entries and submenus, as `(n)` right after its
+  name (`Submenu (1)`) instead of the note "1 entry" / "0 entries". For screen readers the row's label stays the name,
+  its value is `(n)`
+- **icons** (`widgets::Icon`, drawn as lines by `widgets::paint_icon`: the bundled Hack font has no such glyphs): a
+  folder for the top menu and every submenu, a switch for a toggle (one on a shape key too since 2026-12-16; the
+  diamond it had before is gone), a bar with its knob for a slider. Drawn in the row's text colour (on the accent when
+  picked)
+- **icons across the app** (decided 2026-12-17, "use more icons"): the same line-drawn set, in the text colour
+  of what they are on. Project tabs: a file (Inputs), three sliders (Avatar setup), a bar chart (Statistics), a box
+  (Build). The setup list: a wire cube (Meshes & variants), a diamond with a dot (Shape keys, Blender's shape key
+  mark), a switch (Toggles), a bone (PhysBones), a picture (Textures), a head and shoulders (Resonite; the list is
+  18 px wider for them). Buttons carry one inside their brackets (`widgets::button_icon`, `primary_icon`,
+  `ghost_icon`, `danger_icon`): read / read again two arrows in a circle, picking a model or file a file, texture
+  files a picture, a folder (choose / open) a folder, Build packages a box, Settings a gear, delete a bin. Section
+  titles have one where the box is about one kind of thing (`Section::icon`): meshes, textures, packages, the
+  variant / avatar boxes, menus (folder), actions (switch), cycler options, PhysBone chains, a shape key's details.
+  Small things (`+ Add …` links, `✕`, `[ ▴ ]`) keep their glyphs
+
+## the toggles tree edited like a file tree (task 069)
+- **right-click** a row: it is picked, and a menu (`widgets::command_row`: icon, text, the key on the right) has
+  Copy, Paste, Duplicate, Delete, then New submenu and Add toggle. Copy, Duplicate and Delete are greyed for the top
+  menu, Copy and Duplicate for a slider, Paste while nothing was copied, each with the reason on hover
+- **keys** (while no text field has the keyboard, no dropdown is open and no question is shown; as in task 058):
+  Delete, Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y (Cmd on macOS). The window sends Ctrl+C / Ctrl+V as
+  copy / paste events (with the clipboard's text), so both those and the plain keys are read
+- **copy** (`menu_tree::Clip`): a toggle, or a submenu with everything in it (its look, the submenus inside, the
+  toggles in the user's order). It is kept in the Toggles part and also put on the system clipboard as JSON marked
+  `avipack-menu`, so a paste in another window or project works and Ctrl+V reaches the app even when the clipboard
+  held no text before. Pasted text that is no such JSON pastes what was copied here. A toggle on one shape key is
+  copied like any toggle (it is one since 2026-12-16); a **slider can't be copied** (a slider is the key's purpose; there is no slider action)
+  and is left out of a copied submenu
+- **paste** goes into the picked submenu or the top menu (last there), or right after the picked toggle in the
+  user's list order (after a picked slider: last among its level's toggles, which come first).
+  **Duplicate** puts the copy right after the original: a toggle in the list order, a submenu after the original
+  (and what is in it) in `menu.submenus`. Copies get free names: a number the name ends in is dropped first, so a
+  copy of "Hat 2" is "Hat 3", not "Hat 2 2" (`menu_tree::copy_name`); a pasted submenu likewise. The copy is picked.
+  Variant start states are not copied (a copy starts as its toggle says)
+- **drag and drop**: press a row (not the top menu) and drag. On an entry's row the upper half drops before it, the
+  lower half after it; on a submenu's row the upper third drops before it (in its parent), the rest into it (last);
+  on the top menu's row into the top. An accent line shows before / after, an accent outline into; the dragged
+  row is greyed and its name follows the pointer. A toggle dropped next to a toggle takes that place in the list
+  order; sliders follow the shape keys' order, so for them only the level changes. A submenu
+  dropped next to a submenu takes that place among its siblings (the siblings then get `menu.submenus` entries, so
+  their order can be stored); it never goes into itself or a submenu inside it, and a level that has its name
+  already gets it numbered (dragging never merges, unlike renaming). Let go elsewhere: nothing changes
+- **undo** (`toggles::State`): the config before each change made in the Toggles part (the tree and the picked
+  entry's settings), at most 200 steps; Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y walk them. Typing in one field, and anything
+  done while the pointer is held (a drag, a slider), is one step. A change made anywhere else (another part, reading
+  the files again, the targets) makes the history start again, so an undo never takes back something that wasn't
+  done here. Not saved; undo in other parts is not part of this. The delete question stays (task 058, [toggle_editor.md](toggle_editor.md))
+
+## several toggles picked and moved together (task 101)
+- in the toggles tree Ctrl+click (Cmd on macOS) adds an entry to the ones picked together or takes it away;
+  Shift+click picks the entries from the picked one to the clicked one, in the order the tree shows them. Picked
+  together they have a light background (the last one clicked is the picked one, in inverse video, its settings
+  on the right); under the tree "n picked · drag one to move them all". A plain click picks one again, as do
+  Escape and picking a submenu
+- dragging one of them moves them all: in the tree's order, the first where it is dropped, each next one after
+  the one before (into a submenu: all of them there). They can't be dropped onto one of themselves. One undo step.
+  The drag shows `Name +n` by the pointer
+- submenus aren't picked together; the other commands (copy, delete, ...) still act on the picked one only. Adding
+  or deleting entries, undo and redo end the selection
+
+## what a toggle changes, in grey after its name (tasks 097, 099, 102)
+- a toggles tree row reads `toggle icon · name · details`: the toggle's icon (switch, ring for a cycler, slider),
+  its label, then in grey what it changes, each as `type-icon name`: the mesh icon (wire cube) and the mesh it shows
+  or hides, the shape key diamond and the key it moves as `mesh.key` (`Body.Smile`), the material icon (a ball with
+  a shine, `Icon::Material`) and the material it puts in a slot. One per action, the same one once; a cycler's from
+  its options' actions; a slider shows its key. An action not set up yet adds nothing. No "n actions" count
+- (task 102) the details of every row start in one column, in every submenu: right after the longest entry name
+  with its indent (`toggles::detail_column`), so the icons line up and the names start together. The column goes
+  no further right than leaves the details 45% of the tree's width (`widgets::tree_detail_column`); a name that
+  would run into it is cut with `…`. Widening the side list (task 100) shows more
+- what doesn't fit after the column is left out with `+n` after the last one shown, the last one cut with `…`; the
+  whole name and list on hover. Screen readers get them as the row's description: `Hair (mesh), Body.Smile (shape
+  key)` (`toggles::details`, `widgets::Detail`)
+
+## each toggle's Starts in the tree (task 106)
+- every toggle row of the toggles tree ends in its start checkbox (ticked: on when the avatar loads; the same value
+  as Starts in its settings; task 111 made it a checkbox, was `[ Off | On ]`), under a muted **Default** heading
+  over the column, every box at the same x; a cycler (its start is an option) and a slider have none. The tree keeps
+  that width on the right (`toggles::starts_width`); the name and details fit in the rest. A box has no visible
+  label (so all of them paint together) and is read out as "<toggle> starts on"
+- a click flips one toggle; pressing a box and dragging up or down paints its new value over every row passed (the
+  checkboxes' drag to paint, task 059), one undo step and one save for the whole drag
+
+## toggles on what the model lost are archived (task 107)
+- a toggle, cycler or slider whose actions act on a mesh, shape key or material that is no longer in the model, and
+  on nothing else that is (the rest only on meshes that are Off), is archived: left out of the toggles tree like an
+  entry on Off meshes (a submenu only archived entries make is not shown, moves pass over them), its settings kept
+  in `avatar.json`. It is back, unchanged, once the model has what it acts on again (`menu_tree::item_archived`)
+- an action not set up yet (no mesh or key picked) is not missing, and nothing is archived before the model is read.
+  A toggle that still acts on something in the model stays, its missing names marked "(not in the model)"
+- under the tree "2 entries archived ⓘ" (the hover says why and that the settings are kept), next to the count of
+  entries hidden for Off meshes, which no longer counts archived ones
+- out: the outputs are unchanged (what they do with a missing name is as before); other parts keep their own
+  "no longer in the model" handling

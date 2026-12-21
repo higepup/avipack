@@ -1,4 +1,4 @@
-//! Right-click menus that assign textures (doc/ui.md, textures: right-click menus). A texture file, a texture set
+//! Right-click menus that assign textures (doc/ui/textures.md, textures: right-click menus). A texture file, a texture set
 //! or a group of them (a `.spp` or folder input), a material row or a map slot is a target: right-click it, or
 //! focus it and press the menu key or Shift+F10, and a menu asks for what is missing (material, map role, file)
 //! one step at a time, with "◂ Back" to the step before. Arrow keys / Tab move between the rows, Enter picks,

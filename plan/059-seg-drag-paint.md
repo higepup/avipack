@@ -21,5 +21,5 @@ joined choice `[ Full │ Decimated │ Off ]` and dragging up or down the colum
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: built (task 059)
+- doc/ui/shell.md: task 059
 - doc/architecture.md: widgets

@@ -10,7 +10,7 @@ use crate::widgets::{self, MenuEntry};
 
 /// The top bar: the app's name, the project menu (rename, reset the setup, move or show the project folder, close,
 /// delete), the platforms the
-/// project is made for ("Make for", doc/ui.md: platforms), a found update and Settings.
+/// project is made for ("Make for", doc/ui/shell.md: platforms), a found update and Settings.
 #[derive(Default)]
 pub struct TopBar;
 

@@ -28,4 +28,4 @@ file sent to someone, who opens it in the app. Asked for by the user.
 
 ## spec
 - doc/storage.md: project file, rules
-- doc/ui.md: built (task 085)
+- doc/ui.md: task 085

@@ -1,5 +1,5 @@
 //! Installed versions of the packages the generated `.unitypackage` depends on, and the comparison with the
-//! versions the app is built against (doc/app_control.md, Unity row; doc/ui.md, dependencies).
+//! versions the app is built against (doc/app_control.md, Unity row; doc/ui/statistics_build.md, dependencies).
 //!
 //! Sources, best first: the package's own `package.json` (in `Packages/<name>/`, `Library/PackageCache/<name>@*/`
 //! or a folder in `Assets/`), the VRChat Creator Companion's `Packages/vpm-manifest.json`, Unity's

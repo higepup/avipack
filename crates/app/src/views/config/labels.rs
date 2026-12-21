@@ -52,7 +52,7 @@ pub const SHADERS: [(ResoniteShader, &str); 3] = [
     (ResoniteShader::PbsSpecular, "shader-pbs-specular"),
 ];
 
-/// Without height: such maps are left out (doc/generation.md, height maps).
+/// Without height: such maps are left out (doc/generation/textures.md, height maps).
 pub const ROLES: [(TextureRole, &str); 13] = [
     (TextureRole::BaseColor, "role-base-color"),
     (TextureRole::Opacity, "role-opacity"),

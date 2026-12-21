@@ -20,4 +20,4 @@ again glides; F frames the focused part.
 - docs updated; fmt, clippy, workspace tests pass
 
 ## spec
-- [ui.md](../doc/ui.md) "built (task 118)", "built (task 049)"
+- [ui/previews.md](../doc/ui/previews.md) task 118, task 049

@@ -14,7 +14,7 @@ Match texture sets and files to the model's materials, with a confidence the UI 
 - every texture and every material ends up either matched or in a warning
 
 ## spec
-- doc/generation.md: image gathering
+- doc/generation/textures.md: image gathering
 - doc/specification.md: user story (warnings)
 
 ## progress

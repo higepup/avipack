@@ -19,4 +19,4 @@ of the Avatar setup list, indented under Resonite.
 - `cargo test`, `cargo clippy --all-targets`, `cargo fmt` clean
 
 ## spec
-- doc/ui.md: Resonite's pages in the setup list; setup list
+- doc/ui/resonite_pages.md: Resonite's pages in the setup list; setup list

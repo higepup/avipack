@@ -19,4 +19,4 @@ A picked toggle shows a preview: the meshes it shows or hides, or for a shape ke
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/generation.md: material preview; doc/ui.md: previews, the toggles tree
+- doc/generation/material_preview.md: material preview; doc/ui.md: previews, the toggles tree

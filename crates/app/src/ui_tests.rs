@@ -3902,7 +3902,7 @@ fn mesh_preview_shows_the_picked_mesh_and_what_a_variant_keeps() {
     snapshot(&mut h, "mesh-preview-narrow");
 }
 
-/// A mesh that is Off is left out of every preview at once (doc/ui.md, previews leave Off meshes out): the whole
+/// A mesh that is Off is left out of every preview at once (doc/ui/previews.md, previews leave Off meshes out): the whole
 /// avatar, the faint model, the Textures and PhysBones previews' wireframe; picked, it still shows on its own.
 #[test]
 fn off_meshes_are_left_out_of_the_previews() {

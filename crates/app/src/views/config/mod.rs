@@ -1,4 +1,4 @@
-//! The Avatar setup editors (doc/ui.md, config and design): every field of `avatar.json`, one part per entry of
+//! The Avatar setup editors (doc/ui/shell.md, config and design): every field of `avatar.json`, one part per entry of
 //! the setup list on the left ([`crate::state::SetupTab`]).
 //!
 //! Each frame the view edits a copy of the config; when the copy differs it goes back through
@@ -6,7 +6,7 @@
 //! sets) come from the derived data; a name in the config that the model no longer has stays selected and is
 //! marked as missing, so nothing the user set is dropped silently.
 //!
-//! What only one platform uses is shown only while the project is built for it ([`Ctx::targets`], doc/ui.md,
+//! What only one platform uses is shown only while the project is built for it ([`Ctx::targets`], doc/ui/shell.md,
 //! config): the Resonite part, slider steps and face tracking for Resonite; UV tile discard and saved parameters for
 //! Unity (visemes and eyelids are used by both). Platform-specific settings sit in their own column per platform.
 
@@ -76,7 +76,7 @@ impl ConfigView {
         self.variants.preview_triangles()
     }
 
-    /// The triangles of the meshes the mesh preview's whole avatar keeps (doc/ui.md, previews leave Off meshes out).
+    /// The triangles of the meshes the mesh preview's whole avatar keeps (doc/ui/previews.md, previews leave Off meshes out).
     pub fn mesh_preview_kept_triangles(&self) -> usize {
         self.variants.preview_kept_triangles()
     }
@@ -137,7 +137,7 @@ pub(super) struct Ctx<'a> {
     pub project_name: String,
     /// The previews' wireframes (task 049, task 062, task 081); only read for the Textures, Meshes & variants,
     /// Toggles (task 103), PhysBones and Avatar Standards (task 094: a new slot's placement) parts, none
-    /// while the cache has none. Without the meshes that are Off (doc/ui.md, previews leave Off meshes out).
+    /// while the cache has none. Without the meshes that are Off (doc/ui/previews.md, previews leave Off meshes out).
     pub wireframe: Option<Arc<ModelWireframe>>,
     /// The same with every mesh, Off ones included: the mesh preview shows a picked Off mesh on its own.
     pub all_meshes: Option<Arc<ModelWireframe>>,
@@ -176,7 +176,7 @@ impl Ctx<'_> {
     }
 
     /// Changes whenever the meshes that are Off do: part of the previews' content keys, as their faint model and
-    /// whole avatar leave those meshes out (doc/ui.md, previews leave Off meshes out).
+    /// whole avatar leave those meshes out (doc/ui/previews.md, previews leave Off meshes out).
     pub fn off_key(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -205,7 +205,7 @@ impl Ctx<'_> {
     }
 
     /// Whether a mesh or mesh copy is Off in Meshes & variants (or a copy of one that is): what only belongs to it
-    /// is hidden in the other parts, its settings kept (task 072, doc/ui.md, config).
+    /// is hidden in the other parts, its settings kept (task 072, doc/ui/meshes.md, config).
     pub fn mesh_off(&self, mesh: &str) -> bool {
         self.setup.mesh_excluded(mesh)
     }
@@ -414,7 +414,7 @@ impl View for ConfigView {
         // The Base's "Made for" is the project's targets: switched through the state (it saves and marks inputs).
         let wanted = config.targets;
         config.targets = original.targets;
-        // A drag to paint over choices (doc/ui.md, tables) is saved once, when the button is let go.
+        // A drag to paint over choices (doc/ui/shell.md, tables) is saved once, when the button is let go.
         if widgets::painting(ui.ctx()) {
             state.hold_config(config);
         } else {
@@ -708,7 +708,7 @@ pub(super) fn can_move(order: &[usize], index: Option<usize>) -> (bool, bool) {
     }
 }
 
-/// Moves the picked entry of a list (doc/ui.md, lists): `[ ▴ ] [ ▾ ]` under the list, and Alt+↑ / Alt+↓ while no
+/// Moves the picked entry of a list (doc/ui/shell.md, lists): `[ ▴ ] [ ▾ ]` under the list, and Alt+↑ / Alt+↓ while no
 /// text field has the keyboard. Returns `Some(down)` when the entry is to move. The order is display only
 /// ([`avipack_core::config::ListOrder`]).
 pub(super) fn move_buttons(ui: &mut egui::Ui, c: &Ctx, (up, down): (bool, bool)) -> Option<bool> {

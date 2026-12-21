@@ -30,4 +30,4 @@ keeps it.
 - docs updated; fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: built (task 116); doc/unity_formats.md: PhysBone; doc/config.md: physbones (curves)
+- doc/ui/bones.md: task 116; doc/unity_formats.md: PhysBone; doc/config.md: physbones (curves)

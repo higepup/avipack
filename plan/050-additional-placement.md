@@ -24,6 +24,6 @@ can see where it sits on the avatar while moving it. The Additional models box h
 - `tests/blender_additional.rs` (with Blender): an offset moves the exported piece
 
 ## spec
-- doc/generation.md: additional models
+- doc/generation/additional_models.md: additional models
 - doc/storage.md: project files (`inputs.json`)
-- doc/ui.md: built (task 050)
+- doc/ui/inputs.md: task 050

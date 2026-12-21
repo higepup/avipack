@@ -11,7 +11,7 @@ use crate::state::AppState;
 use crate::theme::{self, Palette};
 use crate::widgets::{self, Section};
 
-/// The Build tab (doc/ui.md, built 026): the output folder, the files a build writes (the ones already there
+/// The Build tab (doc/ui/statistics_build.md, task 026): the output folder, the files a build writes (the ones already there
 /// marked), "Build packages", and the last build's result (files, sizes, warnings).
 #[derive(Default)]
 pub struct Build {

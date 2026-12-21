@@ -36,5 +36,5 @@ in the UI task 040.
 ## spec
 - doc/resonite_avatar.md
 - doc/mapping.md: avatar setup
-- doc/generation.md: avatar setup
+- doc/generation/build.md: avatar setup
 - doc/resonite_package.md

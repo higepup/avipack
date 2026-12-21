@@ -30,4 +30,4 @@ at the chain start, and the Radius curve becomes the per-bone radius modifiers; 
 - docs updated; fmt, clippy, workspace tests pass
 
 ## spec
-- doc/config.md: physbones; doc/mapping.md: physbones; doc/ui.md: built (task 110)
+- doc/config.md: physbones; doc/mapping.md: physbones; doc/ui/bones.md: task 110

@@ -100,7 +100,7 @@ impl AvatarConfig {
         let mut value: serde_json::Value = serde_json::from_str(json)?;
         key_toggles::migrate(&mut value, section);
         let mut config: Self = versioned::from_value(value, FORMAT_VERSION)?;
-        // height maps are not used for now (doc/generation.md, height maps)
+        // height maps are not used for now (doc/generation/textures.md, height maps)
         for a in config.textures.assignments.values_mut() {
             a.maps.remove(&crate::derived::TextureRole::Height);
         }
@@ -2215,7 +2215,7 @@ pub enum SlotRef {
 /// ([`AvatarStandard::placement`]).
 pub const DEFAULT_PLACEMENT_SLOT: &str = "Variables";
 
-/// What a slot picker picks (task 127; doc/ui.md, the slot picker): a slot of the avatar, a path below it and the
+/// What a slot picker picks (task 127; doc/ui/resonite_pages.md, the slot picker): a slot of the avatar, a path below it and the
 /// colour of the slot the path ends in. Every slot of the path that is not there is made when the package is
 /// written (once: pickers naming the same path share it); the last one's name gets the colour as Resonite's rich
 /// text tag (`<color=#rrggbb>Name</color>`), the ones along the way plain names.

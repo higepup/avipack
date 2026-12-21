@@ -1,4 +1,4 @@
-//! The live link to Resonite (doc/resonite_link.md; doc/ui.md, "built (task 121)" and on): the page "In-world
+//! The live link to Resonite (doc/resonite_link.md; doc/ui/in_world.md, task 121 and on): the page "In-world
 //! avatar" under Platforms > Resonite in the setup list. It has its own state ([`state::LinkState`]) and strings
 //! (`locales/en/link.ftl`) and uses `avipack-link`; the rest of the app does not know about either.
 

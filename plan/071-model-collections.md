@@ -43,6 +43,6 @@ the app reads; the rest is left out of derive, export and the previews as if it 
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/generation.md: derive (which objects are read), additional models
+- doc/generation/model_file.md: derive (which objects are read), additional models
 - doc/storage.md: `inputs.json`
-- doc/ui.md: user input section, built (task 060): one input read again
+- doc/ui/inputs.md: user input section, task 060: one input read again

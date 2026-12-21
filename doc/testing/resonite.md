@@ -158,7 +158,7 @@ The read of the picked avatar (task 123):
     or switch the desktop window away) and Refresh: "The wearer was away…", materials count unchanged
 14. pick an Avatar Creator avatar and a model that is not set up; delete the picked one in Resonite and Refresh:
     the gone note, the list again
-15. note the times and sizes in resonite_link.md ("built (task 123)", sizes) and any definition answer that does not
+15. note the times and sizes in resonite_link/read.md (task 123, sizes) and any definition answer that does not
     have the shape the code expects (`drives.rs`: `members`, `$type`, `type.type`, `elementDefinition`)
 
 The comparison with the project (task 124), on an avatar avipack built:
@@ -239,7 +239,7 @@ or worn):
     same before and after)
 43. save the avatar in Resonite yourself to keep the change (the app never saves); respawn it: the changes are in
 44. note the Resonite and ResoniteLink versions, how long a sync took, and anything that differed in
-    resonite_link.md ("built (task 126)")
+    resonite_link/compare_sync.md (task 126)
 
 Not done yet: tasks 121 to 126 were built without a Resonite to check against.
 

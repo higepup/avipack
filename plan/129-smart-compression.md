@@ -83,7 +83,7 @@ Uncompressed) leaves the format to Unity's automatic choice and Resonite always 
   clippy, workspace tests pass
 
 ## spec
-- [config.md](../doc/config.md) textures, size and format; [ui.md](../doc/ui.md) built (task 080): Texture size /
+- [config.md](../doc/config.md) textures, size and format; [ui/textures.md](../doc/ui/textures.md) task 080: Texture size /
   format; [app_control.md](../doc/app_control.md) `.meta` import settings, textures; [generation.md](../doc/generation.md)
   texture repacking, performance rank texture memory; [resonite_package.md](../doc/resonite_package.md) StaticTexture2D
 - sources for the facts: Unity `TextureImporterFormat` docs / UnityCsReference `TextureImporterEnums.cs`;

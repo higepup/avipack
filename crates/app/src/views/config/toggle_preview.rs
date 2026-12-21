@@ -1,4 +1,4 @@
-//! The toggle preview (task 103, doc/ui.md): under a toggle's settings on the Toggles page, what the toggle changes on
+//! The toggle preview (task 103, doc/ui/toggle_editor.md): under a toggle's settings on the Toggles page, what the toggle changes on
 //! the faint model. A toggle that only shows or hides meshes has one view with those meshes in the accent colour. A
 //! toggle that moves shape keys has two views side by side, Off and On: each key's mesh with the key at its off and
 //! its on value, the edges the key moves in the accent colour, and the meshes the toggle shows in that state.

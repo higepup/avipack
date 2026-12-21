@@ -4,7 +4,7 @@
 //! English (`en`) is the fallback for strings a language doesn't have. The language can be switched at runtime
 //! with [`Localizer::set_language`].
 //!
-//! Rules (see doc/ui.md):
+//! Rules (see doc/ui/shell.md, language):
 //! - call [`Localizer::tr`] / [`Localizer::tr_args`] with the key as a string literal, so the key test
 //!   (`tests/keys.rs`) can find it in the source;
 //! - the app's name is never typed into a `.ftl` file: every message gets it as the `{ $app }` variable,

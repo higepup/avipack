@@ -31,6 +31,6 @@ even when its file changed since. Today "Read files again" reads whatever change
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/generation.md: blender -> model file (what is skipped when unchanged), additional models
+- doc/generation/model_file.md: blender -> model file (what is skipped when unchanged), additional models
 - doc/storage.md: `inputs.json`
-- doc/ui.md: user input section
+- doc/ui/inputs.md: user input section

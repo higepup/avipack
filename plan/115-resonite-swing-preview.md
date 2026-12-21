@@ -19,4 +19,4 @@ so the settings can be judged. VRChat is not simulated.
 - docs updated; fmt, clippy, workspace tests pass
 
 ## spec
-- [ui.md](../doc/ui.md) "built (task 115)"
+- [ui/bones_preview.md](../doc/ui/bones_preview.md) task 115

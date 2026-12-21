@@ -15,5 +15,5 @@ Let a project be built for Unity only, Resonite only or both, and let the user l
 
 ## spec
 - doc/config.md: targets, excluding toggles
-- doc/ui.md: config
+- doc/ui/shell.md: config
 - doc/mapping.md: toggles

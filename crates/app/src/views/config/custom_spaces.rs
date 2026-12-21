@@ -1,4 +1,4 @@
-//! Custom spaces on the Avatar Standards page (task 089; doc/ui.md, custom spaces; doc/resonite_avatar.md, custom
+//! Custom spaces on the Avatar Standards page (task 089; doc/ui/resonite_pages.md, custom spaces; doc/resonite_avatar.md, custom
 //! spaces beside the standard): the user's own dynamic variable spaces and their variables, after the proposals.
 
 use avipack_core::config::{AvatarConfig, CustomSpace, CustomValue, CustomVariable, SlotRef};

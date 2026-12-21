@@ -21,7 +21,7 @@ pub enum W {
     /// `{"$type": "reference", "targetId": …}`; `None` writes null.
     Ref(Option<String>),
     /// `{"$type": "list", "elements": […]}`: each element with the id of the element it is written over, or
-    /// none (set in place at its position, or added past the end; doc/resonite_link.md, writing lists).
+    /// none (set in place at its position, or added past the end; doc/resonite_link/compare_sync.md, writing lists).
     List(Vec<(Option<String>, W)>),
     /// `{"$type": "syncObject", "members": {…}}` (a `Bones` entry, `GravitySpace`).
     Object(Members),

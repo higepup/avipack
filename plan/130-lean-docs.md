@@ -1,5 +1,5 @@
 # 130 docs: smaller pieces so agents read only what a task needs
-status: todo
+status: done
 depends: 126, 128
 
 ## goal
@@ -56,3 +56,26 @@ it does not clash with their doc edits.
 - [AGENTS.md](../AGENTS.md); [plan/README.md](README.md) how tasks work, overview; [ui.md](../doc/ui.md) all;
   [architecture.md](../doc/architecture.md) the parts on docs and structure; [generation.md](../doc/generation.md)
   and [config.md](../doc/config.md) headings only, for the split
+
+## result (2026-12-21)
+Sizes before -> after (bytes):
+
+| file | before | after |
+| --- | --- | --- |
+| doc/ui.md | 143 365 | 3 634 (index) |
+| doc/ui/ (15 area files) | - | largest shell.md 21 172; then previews.md 14 872, toggles.md 14 861, resonite_pages.md 14 638 |
+| doc/history/ (3 files) | - | 3 499 |
+| doc/generation.md | 62 519 | 1 336 (index); largest part generation/model_file.md 17 757 |
+| doc/resonite_link.md | 33 675 | 12 958; parts in doc/resonite_link/ (largest compare_sync.md 10 112) |
+| plan/README.md (loaded every session) | 13 736 | 2 198 (open tasks); done / dropped in plan/done.md 12 204 |
+| AGENTS.md (loaded every session) | 2 887 | 3 601 |
+
+- moved to doc/history/: task 085's project file (replaced by task 125's project folder), task 097's kind icons
+  at a row's end (replaced by the grey details of 099 / 102), task 087's first Avatar Standards table with editable
+  names (replaced by 088 / 093). A verbatim duplicate of the task 096 section and a pointer line ("build: see task
+  026 below") were dropped. Every other line of the old ui.md, generation.md and resonite_link.md is in the new
+  files word for word, apart from 14 cross-references pointed at their new place; every old ui.md heading has a
+  home (an anchor map was used to fix links).
+- "built (task N)" headings became "<what> (task N)"; the area files describe the current state.
+- config.md was not split: its data model (32 KB) is one list without headings, no clean split: task 131.
+- token use: not measured here; measure on the next task's subagent (compare with the ~200k per task noted above).

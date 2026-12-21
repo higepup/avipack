@@ -1,4 +1,4 @@
-//! What the build comes out as, below the variant boxes of the Statistics tab (doc/ui.md: result, dependencies;
+//! What the build comes out as, below the variant boxes of the Statistics tab (doc/ui/statistics_build.md: result, dependencies;
 //! task 026): the meshes before and after the export, the Unity prefab's hierarchy with its components and
 //! toggles, the Resonite package's menu, dynamic bones and shaders, and the Unity packages the output is built
 //! against. Everything is worked out once per revision and config ([`Details`]), not per frame.

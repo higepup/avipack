@@ -130,7 +130,7 @@ python test/unity2022/performance_check.py [--copy <project copy>]
   (size, format, mipmaps, `Profiler.GetRuntimeMemorySizeLong`) the estimate is built from
 - writes `crates/core/tests/fixtures/unity2022-reference/performance.json`; rerun it after rebuilding the
   reference avatar, or when the SDK or Poiyomi version changes (then also update
-  `performance::POIYOMI_DEFAULT_TEXTURE_BYTES`, doc/generation.md, performance rank)
+  `performance::POIYOMI_DEFAULT_TEXTURE_BYTES`, doc/generation/build.md, performance rank)
 
 ## unity 6 (batchmode)
 Task 027: the same script and report, with `--unity-version`:

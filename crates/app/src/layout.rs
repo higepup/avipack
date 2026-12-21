@@ -1,7 +1,7 @@
 //! Where each view goes. Rearranging the screen means editing [`Layout::default`] only; views do not
 //! know where they are placed.
 //!
-//! The screens (doc/ui.md, design): without a project the start screen; with one the top bar, the tab bar and
+//! The screens (doc/ui/shell.md, design): without a project the start screen; with one the top bar, the tab bar and
 //! one tab's views, the messages drawer at the bottom, and a bar under it only while a step runs.
 
 use eframe::egui;

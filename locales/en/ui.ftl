@@ -1,4 +1,4 @@
-# The layout and screens of the designed UI (doc/ui.md, design): start screen, project menu, tabs, setup list,
+# The layout and screens of the designed UI (doc/ui/shell.md, design): start screen, project menu, tabs, setup list,
 # Validation and Build, and the editors' new parts.
 
 ## start screen
@@ -272,7 +272,7 @@ config-use-for = Use for…
 config-texture-single-files = Single files
 config-texture-role-unknown = use unknown
 
-## right-click menus of textures, texture sets and materials (doc/ui.md, textures: right-click menus)
+## right-click menus of textures, texture sets and materials (doc/ui/textures.md, textures: right-click menus)
 texture-menu-hint = Right-click (or Shift+F10) to assign
 texture-menu-back = ◂ Back
 texture-menu-use-file = Use { $name } for
@@ -289,7 +289,7 @@ texture-menu-set-map = Set a single map…
 config-advanced = Advanced
 config-shader = Shader
 
-## how a material's textures were matched (doc/ui.md, design: plain words)
+## how a material's textures were matched (doc/ui/textures.md, design: plain words)
 match-set-in = { $set } in { $source }
 match-loose-files = single files
 match-nothing = no textures found

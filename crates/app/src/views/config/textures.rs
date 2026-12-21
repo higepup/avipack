@@ -1,4 +1,4 @@
-//! Texture assignment per material and the texture output settings (doc/config.md; doc/ui.md, design: textures).
+//! Texture assignment per material and the texture output settings (doc/config.md; doc/ui/textures.md, design: textures).
 //! Per material: its textures as thumbnails, Automatic (with what was matched, in plain words), Chosen (a texture set
 //! and / or single maps by role) or None. Then the files no material uses, the size and format of the textures in
 //! use ([`super::texture_sizes`], task 080) and the Advanced section. Textures, sets and materials also have right-click menus ([`super::texture_menu`]);
@@ -144,7 +144,7 @@ impl Tone {
     }
 }
 
-/// Where a material's textures come from, in plain words (doc/ui.md, design: "Body in Example.spp · same name",
+/// Where a material's textures come from, in plain words (doc/ui/textures.md, design: "Body in Example.spp · same name",
 /// "Hair_1 · similar name, check this"), how it reads, and an explanation for the ⓘ.
 pub fn match_text(
     i18n: &Localizer,

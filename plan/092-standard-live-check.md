@@ -18,7 +18,7 @@ writes, the variables hold what they name, and toggles still work with the meshe
 - in: the proposals set up in task 094: `Booper` on a new slot (under a bone and under the head proxy) and
   `MenuToggles` on a slot; `Color.*` hold the colour typed. A new slot placed in the preview (Avatar Standards,
   Place in preview) sits where the preview showed it, turned as shown, in Resonite: under the root, a bone and a
-  hand proxy (the preview turns a proxy's slot approximately, doc/ui.md, task 094)
+  hand proxy (the preview turns a proxy's slot approximately, doc/ui/resonite_pages.md, task 094)
 - out: `IsAway` (needs ProtoFlux)
 
 ## done when

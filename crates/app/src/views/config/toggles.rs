@@ -1225,7 +1225,7 @@ impl TreeCtx<'_, '_> {
                 ui.add_space(Self::INDENT * menu_tree::depth(path) as f32 + 14.0);
                 let pick = Pick::Item(item);
                 // the Starts switch on the right (not for a cycler or slider): every one at the same x, so a drag
-                // paints them (doc/ui.md, toggles tree)
+                // paints them (doc/ui/toggles.md, toggles tree)
                 let starts = match item {
                     Item::Toggle(i) if !self.config.toggles[i].is_cycler() => Some(i),
                     _ => None,
@@ -2025,7 +2025,7 @@ fn platform_columns(ui: &mut egui::Ui, c: &Ctx, toggle: &mut Toggle) {
     }
 }
 
-/// The picked cycler (task 078; doc/ui.md, cyclers): label, menu, the option it starts with, the platforms, and
+/// The picked cycler (task 078; doc/ui/toggle_editor.md, cyclers): label, menu, the option it starts with, the platforms, and
 /// its options, each with a name and what it sets. Returns true when it is to be deleted.
 #[allow(clippy::too_many_arguments)]
 fn cycler_ui(

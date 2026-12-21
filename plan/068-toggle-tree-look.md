@@ -21,4 +21,4 @@ arrow, never as the mark of the picked row.
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: built (task 068)
+- doc/ui/toggles.md: task 068

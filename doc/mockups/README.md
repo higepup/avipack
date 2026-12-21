@@ -1,7 +1,7 @@
 # UI mockups
-HTML mockups of the planned UI design (doc/ui.md, design). Not shipped; open `index.html` in a browser.
+HTML mockups of the planned UI design (doc/ui/shell.md, design). Not shipped; open `index.html` in a browser.
 `?tab=<screen>` opens a given screen, e.g. `index.html?tab=toggles`. Only the TUI look is drawn (the app's look,
-doc/ui.md, design); a browser opens the scripts only over HTTP (`python -m http.server` in this folder).
+doc/ui/shell.md, design); a browser opens the scripts only over HTTP (`python -m http.server` in this folder).
 
 | File | Holds |
 | --- | --- |

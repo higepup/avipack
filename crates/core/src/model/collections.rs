@@ -1,4 +1,4 @@
-//! Which collections of a `.blend` are read (task 071, doc/generation.md, derive).
+//! Which collections of a `.blend` are read (task 071, doc/generation/model_file.md, derive).
 //!
 //! The derive script reports the active scene's collection tree ([`ModelCollection`]) and reads only the objects
 //! that sit directly in the scene's own collection or in at least one picked collection. A collection is picked by

@@ -31,5 +31,5 @@ Validation numbers and the previews use.
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/config.md: textures; doc/generation.md: texture repacking, performance rank; doc/ui.md: textures;
+- doc/config.md: textures; doc/generation/textures.md: texture repacking, performance rank; doc/ui/textures.md: textures;
   doc/app_control.md: `.meta` import settings

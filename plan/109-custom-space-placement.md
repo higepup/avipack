@@ -17,4 +17,4 @@ A custom space's variables can be put where the user picks, as a standard box's:
 - docs updated; fmt, clippy, workspace tests pass
 
 ## spec
-- doc/resonite_avatar.md: custom spaces; doc/config.md; doc/ui.md: built (task 089)
+- doc/resonite_avatar.md: custom spaces; doc/config.md; doc/ui/resonite_pages.md: task 089

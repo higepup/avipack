@@ -1,4 +1,4 @@
-//! Meshes & variants in one part (doc/ui.md, design): Base first, then the variants. The data model stays as it is
+//! Meshes & variants in one part (doc/ui/meshes.md, design): Base first, then the variants. The data model stays as it is
 //! (doc/config.md, variants), the editor maps onto it:
 //! - Base: each mesh is Full, Decimated (the mesh's own `decimation`), Hidden (in the avatar, starting off) or Off
 //!   (`excludedMeshes`: not part of the avatar at all)

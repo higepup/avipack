@@ -1,5 +1,5 @@
 //! Reading a Substance 3D Painter project: its texture sets, channels and textures (doc/app_control.md, Painter
-//! row; doc/generation.md, image gathering).
+//! row; doc/generation/textures.md, image gathering).
 //!
 //! [`export`] works in a [`PainterSession`] (the app's own Painter): it opens a copy of the `.spp`, lists the
 //! texture sets with [`INSPECT_SCRIPT`], exports them with the app's own presets ([`preset::plan`]) through

@@ -1,7 +1,7 @@
 //! Shape key purposes (doc/config.md, shape keys), as one table grouped by mesh and Blender section: key, purpose
 //! (with the viseme / eyelid, used by both platforms), the platforms it is made for, the value it loads at (task
 //! 075, both platforms) with its Bake switch (task 086), then a column per platform
-//! with what only that platform uses (doc/ui.md, design: VRChat saved, hide faces; Resonite slider step and face
+//! with what only that platform uses (doc/ui/shell.md, design: VRChat saved, hide faces; Resonite slider step and face
 //! tracking expression). Below the table the label, menu and values of the slider picked in it.
 //!
 //! Picking "Toggle" makes an ordinary toggle in `toggles` with one shape key action (`config::key_toggles`), named

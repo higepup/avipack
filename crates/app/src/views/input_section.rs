@@ -16,7 +16,7 @@ use crate::state::{AppState, PlacedModel, Placement};
 use crate::theme::{self, Palette};
 use crate::widgets::{self, Dropdown, MenuEntry, Section, SegItem, Slider};
 
-/// The Inputs tab (doc/ui.md, user input section): model (required), additional models (task 043), textures,
+/// The Inputs tab (doc/ui/inputs.md, user input section): model (required), additional models (task 043), textures,
 /// Unity project (one line, only when the project is built for Unity), and "Read files again". Files can also be dropped anywhere on the window (see
 /// `main.rs`). With additional models, their placement preview (task 050) is a column on the right of a wide page,
 /// else under the Additional models box.
@@ -1074,7 +1074,7 @@ fn placement_box(
                     clicked.set(true);
                 }
             };
-            // the meshes that are Off are not in the wires (doc/ui.md, previews leave Off meshes out): a model
+            // the meshes that are Off are not in the wires (doc/ui/previews.md, previews leave Off meshes out): a model
             // can have none left
             let main = shown
                 .placement

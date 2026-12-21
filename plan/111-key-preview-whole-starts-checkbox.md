@@ -17,4 +17,4 @@ thinned to 20 000), and the toggles tree's `[ Off | On ]` start switch is a chec
 - doc/generation.md and doc/ui.md updated; fmt, clippy, workspace tests pass
 
 ## spec
-- doc/generation.md: material preview, shape keys; doc/ui.md: built (task 106)
+- doc/generation/material_preview.md: material preview, shape keys; doc/ui/toggles.md: task 106

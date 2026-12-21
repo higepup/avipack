@@ -6,7 +6,7 @@ use crate::state::AppState;
 use crate::theme;
 use crate::widgets;
 
-/// The running step with its progress and a Cancel button. Shown only while a step runs (doc/ui.md, design): the
+/// The running step with its progress and a Cancel button. Shown only while a step runs (doc/ui/shell.md, design): the
 /// job's title, which file of how many it is at (when it goes through files), and a bar with what it is doing (the
 /// current file) that takes the rest of the line, Cancel at the right.
 #[derive(Default)]

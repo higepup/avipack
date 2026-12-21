@@ -25,5 +25,5 @@ of the model a mesh is and what the Base or a variant keeps, without opening the
 - `cargo build --all-targets` and `cargo test` pass
 
 ## spec
-- doc/ui.md: built (task 062): mesh preview
-- doc/generation.md: material preview (the wireframe file's meshes)
+- doc/ui/previews.md: task 062: mesh preview
+- doc/generation/material_preview.md: material preview (the wireframe file's meshes)

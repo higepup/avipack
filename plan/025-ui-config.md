@@ -13,5 +13,5 @@ Let the user edit everything in the config.
 - every config field from 003 is editable and saved
 
 ## spec
-- doc/ui.md: config
+- doc/ui/shell.md: config
 - doc/config.md

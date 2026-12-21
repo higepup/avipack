@@ -19,4 +19,4 @@ lines take the weight paint of the bones at exactly that depth, grey to #ffd700.
 - docs updated; fmt, clippy, workspace tests pass
 
 ## spec
-- [ui.md](../doc/ui.md) "built (task 114)"; [generation.md](../doc/generation.md) material preview, bone weights
+- [ui/bones_preview.md](../doc/ui/bones_preview.md) task 114; [generation.md](../doc/generation.md) material preview, bone weights

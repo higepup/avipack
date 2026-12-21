@@ -14,6 +14,6 @@ Read any model input (.blend, FBX, glTF, GLB) through headless Blender and fill 
 - a .blend is never saved (hash before/after)
 
 ## spec
-- doc/generation.md: blender -> model file
+- doc/generation/model_file.md: blender -> model file
 - doc/app_control.md: Blender and FBX/glTF rows
 - references/blender/derive.py

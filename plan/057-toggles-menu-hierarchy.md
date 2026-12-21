@@ -26,5 +26,5 @@ makes submenus in a hierarchy, names them, and adds toggles on the level picked 
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: built (task 057)
+- doc/ui/toggles.md: task 057
 - doc/config.md: toggles (menu)

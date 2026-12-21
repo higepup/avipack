@@ -31,6 +31,6 @@ main bones instead of getting a second set of bones.
 - `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace -j 2`
 
 ## spec
-- [generation.md, additional models](../doc/generation.md#additional-models-task-043) (bones named differently)
+- [generation.md, additional models](../doc/generation/additional_models.md#additional-models-task-043) (bones named differently)
 - [config.md, data model](../doc/config.md#data-model)
-- [ui.md, built (task 044)](../doc/ui.md#built-task-044)
+- [ui.md, task 044](../doc/ui/inputs.md#additional-models-bones-matched-through-the-humanoid-rig-task-044)

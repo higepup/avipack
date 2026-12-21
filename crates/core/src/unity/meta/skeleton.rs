@@ -5,7 +5,7 @@
 //! a valid avatar with a broken T-pose (checked in Unity 2022.3, task 028). So the list holds the model root, the
 //! armature and every bone, each with its local transform as Unity imports it from the FBX.
 //!
-//! How Unity sees the exported FBX (doc/generation.md, export; checked against the transforms Unity reported):
+//! How Unity sees the exported FBX (doc/generation/model_file.md, export; checked against the transforms Unity reported):
 //! - the model root is named after the file; the skeleton names it `<file name>(Clone)`, like Unity's own
 //! - the armature object gets the FBX exporter's axis conversion (Blender Z up / -Y forward to Y up / -Z forward:
 //!   -90° about X) on top of its world matrix

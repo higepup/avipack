@@ -324,14 +324,14 @@ fn move_settings(
 }
 
 /// The last status message (a failed save, a refused file). Warnings and errors show in the messages bar (or on
-/// the start screen); info is not shown (doc/ui.md: no "done" or "saved" text).
+/// the start screen); info is not shown (doc/ui/shell.md: no "done" or "saved" text).
 #[derive(Clone, Debug)]
 pub struct Status {
     pub severity: Severity,
     pub message: Message,
 }
 
-/// The tabs of an open project (doc/ui.md, design: layout).
+/// The tabs of an open project (doc/ui/shell.md, design: layout).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ProjectTab {
     #[default]
@@ -369,7 +369,7 @@ pub enum SetupTab {
     PhysBones,
     Textures,
     /// One of Resonite's pages, listed indented under the "Resonite" heading under "Platforms"; only while the
-    /// project is built for Resonite (doc/ui.md, Resonite's pages in the setup list).
+    /// project is built for Resonite (doc/ui/resonite_pages.md, Resonite's pages in the setup list).
     Resonite(ResonitePage),
     /// The live link to Resonite (doc/resonite_link.md), listed last under Resonite; drawn by `views::link`.
     Link,
@@ -442,7 +442,7 @@ impl SetupTab {
 pub enum Dialog {
     /// Rename the open project (and its avatar), with the name typed so far.
     Rename(String),
-    /// Put every setting back to what the app guessed (doc/ui.md: "Reset avatar setup…").
+    /// Put every setting back to what the app guessed (doc/ui/shell.md: "Reset avatar setup…").
     Reset,
     /// Delete the open project.
     Delete,
@@ -534,7 +534,7 @@ pub struct AppState {
     pub setup_tab: SetupTab,
     /// The messages drawer at the bottom is open.
     pub messages_open: bool,
-    /// Which kinds of messages the drawer lists (not saved: every start shows them all, doc/ui.md, warnings).
+    /// Which kinds of messages the drawer lists (not saved: every start shows them all, doc/ui/messages.md, warnings).
     pub messages_filter: MessageFilter,
     /// The project menu's dialog that is open.
     pub dialog: Option<Dialog>,
@@ -550,7 +550,7 @@ pub struct AppState {
         u64,
         Option<Arc<avipack_core::model::wireframe::ModelWireframe>>,
     )>,
-    /// [`Self::wireframe`] without the meshes that are Off (doc/ui.md, previews leave Off meshes out), made for this
+    /// [`Self::wireframe`] without the meshes that are Off (doc/ui/previews.md, previews leave Off meshes out), made for this
     /// revision and these Off meshes.
     shown_wireframe: Option<(
         u64,
@@ -1320,7 +1320,7 @@ impl AppState {
     }
 
     /// Replaces an additional model's file, keeping its mode, bone and place (task 045); the new file is read on the
-    /// next derive. The config is left as it is, like when the main model is replaced (doc/ui.md, built (task 045)).
+    /// next derive. The config is left as it is, like when the main model is replaced (doc/ui/inputs.md, task 045).
     pub fn change_additional(&mut self, old: &Path, new: PathBuf) {
         if self.job.is_some() {
             return;
@@ -1381,7 +1381,7 @@ impl AppState {
         w
     }
 
-    /// [`Self::model_wireframe`] without the meshes that are Off in Meshes & variants (doc/ui.md, previews leave
+    /// [`Self::model_wireframe`] without the meshes that are Off in Meshes & variants (doc/ui/previews.md, previews leave
     /// Off meshes out), what the previews draw. Made again when the revision or the Off meshes change, so turning a
     /// mesh Off or On shows at once; the same `Arc` while none is Off.
     pub fn shown_wireframe(
@@ -1410,7 +1410,7 @@ impl AppState {
     }
 
     /// The placement preview's wireframes of the open project's models (task 050): each file alone, not moved,
-    /// as the last derive wrote it, without the meshes that are Off (doc/ui.md, previews leave Off meshes out).
+    /// as the last derive wrote it, without the meshes that are Off (doc/ui/previews.md, previews leave Off meshes out).
     /// Read again when the revision, an input's hash (a changed file) or the Off meshes change.
     pub fn placement_wireframes(&mut self) -> Option<Arc<Placement>> {
         let open = self.project.as_ref()?;
@@ -1850,7 +1850,7 @@ impl AppState {
     }
 
     /// Takes the config like [`Self::set_config`] but doesn't save it yet: the next `set_config` does (with the
-    /// same config or another). Used while a drag to paint runs, so the whole drag is one save (doc/ui.md, tables).
+    /// same config or another). Used while a drag to paint runs, so the whole drag is one save (doc/ui/shell.md, tables).
     pub fn hold_config(&mut self, config: AvatarConfig) {
         let Some(open) = &mut self.project else {
             return;

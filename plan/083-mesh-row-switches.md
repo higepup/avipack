@@ -25,4 +25,4 @@ whether the others matter at all.
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: Meshes & variants; doc/config.md: decimation, variants
+- doc/ui/meshes.md: Meshes & variants; doc/config.md: decimation, variants

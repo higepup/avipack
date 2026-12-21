@@ -3,7 +3,7 @@ status: done
 depends: 025, 033, 034
 
 ## goal
-Build the designed UI (doc/ui.md, design; mockups in doc/mockups/) into the egui app: the new layout, the TUI look
+Build the designed UI (doc/ui/shell.md, design; mockups in doc/mockups/) into the egui app: the new layout, the TUI look
 and the reworked editors, on the existing data model and core code.
 
 ## scope
@@ -31,7 +31,7 @@ and the reworked editors, on the existing data model and core code.
 - `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` pass
 
 ## spec
-- doc/ui.md: design (and the earlier sections it replaces)
+- doc/ui/shell.md: design (and the earlier sections it replaces)
 - doc/mockups/README.md
 - doc/architecture.md: UI
 - doc/config.md: variants, targets

@@ -1,0 +1,218 @@
+# Shell and layout
+Part of the UI docs ([index](../ui.md)): language, design decisions, the TUI look, start screen, top bar and project menu, the project folder, tabs, setup list, list / detail lists, the resizable side list, sortable tables, drag to paint, "Read files" buttons, the avatar setup editors in general and the platform targets.
+
+Earlier: the project file of task 085, replaced by the project folder: [history](../history/ui_shell.md).
+
+## language
+- every visible string comes from a translation file (Fluent `.ftl`, `locales/<lang>/`), never a literal in code; this includes warnings, errors and the names of derived things the app explains
+- the language can be switched in the settings without restarting; English is the only language for now and the fallback for missing strings
+- layouts must allow longer text (other languages can be 30-50% longer) and non-Latin scripts (CJK fonts)
+
+## design decisions
+Mockups: [mockups/](../mockups/README.md) (`doc/mockups/index.html`, TUI look only; brought in line with what 037 built
+on 2026-11-29: toggles' "set up toggles myself", the collider editor, Build, Settings and the Painter / reset dialogs). Built into the app in task 037; what was
+built and where it differs from the mockups is under "the app as built from the mockups (task 037)" below and in the other area files. Decided:
+- **layout**: no project column; projects on a start screen (cards) and in a project menu in the top bar. The open
+  project has four tabs: Inputs, Avatar setup, Statistics, Build. No Next / Back buttons; only real actions (e.g. "Read
+  files again"). Avatar setup lists its parts (Meshes, Shape keys, Toggles, Variants, PhysBones, Textures; Resonite
+  under Platforms) down the left, so longer translated names fit
+- **platforms**: "Make for" with VRChat and Resonite chips in the top bar (clickable, off = outlined and struck
+  through). No platform logos: neither VRChat nor Resonite clearly allows their use in a third-party app (Resonite
+  calls its icon files protected property); revisit only with written permission
+- **platform-specific settings** sit in their own column (or box) per platform, after the shared ones. Shape keys:
+  key, purpose, a VRChat | Resonite switch, then a VRChat column and a Resonite column with what only that platform
+  uses (saved, hide faces / slider step, face tracking expression); a platform that doesn't apply is greyed out in
+  the switch. The viseme / eyelid is part of the purpose (both platforms use it, task 040)
+- **warnings**: a tab or list entry shows a badge only for warnings that can be fixed there, counted where the fix
+  is (an unused texture counts under Textures, not Inputs). Messages fold into a drawer at the bottom with counts per
+  kind. The bottom bar only shows while a step runs: its title, which file of how many it is at ("3/12", when it goes
+  through files: checking inputs, models, Painter projects, texture files), a bar across the rest of the line with
+  what it is doing (the current file), Cancel at the right; no "done" or "saved" text
+- **less text**: no page headings that repeat the tab, no welcome text; explanations are ⓘ info circles with the
+  text on hover. Statuses that are results stay visible ("✓ read · 4 meshes")
+- **look**: "compact": neutral greys (no blue tint), purple accent `#a259f0`, 12.5 px text, small spacing, 3 px
+  corners, sections split by lines (no raised islands). The friendly (large, round) and combined (compact with
+  islands) looks are dropped. **Decided (2026-11-29): the app uses the TUI look**, built on compact's colours and
+  spacing (mockup `look=tui`): monospace, boxed sections with the title in a plain gap of the top line, `[ … ]`
+  buttons and dropdowns, larger square checkboxes filled inside when on, inverse video for the current tab / choice,
+  square sliders with a plain fill. Where the TUI look and the control notes below differ (round checkboxes,
+  outline-free fields), the TUI look wins. It is only a look: a real terminal app is not planned (no gain where
+  the app is slow, Blender, Painter, and it would lose thumbnails and file drops)
+- a slider being typed into keeps its size and padding; only its inside becomes a text field. A slider without a
+  label inside centres its value; with one, label left and value right. TUI dropdowns: `[ name    ▾ ]`
+- **controls** like Blender: flat filled fields without outlines; checkboxes are filled circles (grey off, accent
+  on); a choice of one among a few is a row of joined buttons; the VRChat | Resonite switch looks the same but each
+  half switches on its own; sliders fill with the accent, can be dragged and clicked to type (egui `DragValue`)
+- labels sit next to their values (no stretched rows); tables are only as wide as their content
+- texture previews: checkerboard while loading and behind transparency
+- the setup list indents its entries under their group headings (Avatar, Platforms)
+- "Start over" moves to the project menu (top left) as "Reset avatar setup…": puts every setting back to what the app
+  guessed from the files
+- an "Advanced" section holds what most people don't need (now: also writing the FBX and PNG files next to the
+  packages)
+
+## the avatar setup editors (tasks 025, 034)
+- targets: Unity (VRChat) and Resonite, as two switches at the top of the project (at least one on); a target that is off hides its editors, result views and warnings everywhere
+- toggles: per toggle / slider the platforms it is built for, and per platform a switch "set up toggles myself" that leaves them all out (doc/config.md)
+
+Targets (task 034, moved in 037): the target switches are the "Make for" chips in the top bar (`views/top_bar.rs`);
+the last one that is on can't be turned off (and the Base's "Made for" in Meshes & variants is the same switch). Chosen before the first derive, they are saved in an
+`avatar.json` that holds nothing but the targets; such a file counts as no config yet, so the first derive still
+fills it from the default rules (keeping the targets). Unity off: the Unity project input is hidden but kept (not
+read, its `inputs.json` record unchanged, so it comes back when Unity is turned on; switching Unity with a Unity
+project given marks the inputs as changed), a Unity project dropped meanwhile is refused; the editors hide UV tile
+discard and saved parameters (visemes and eyelids stay: Resonite uses them too, task 040).
+Resonite off: no Resonite entry in the setup list, no slider step, no face tracking purpose (a key that has it keeps
+it), no plane-collider note. Per toggle / slider a "Made for"
+VRChat | Resonite switch with one part per target (greyed out where the user sets up that platform's toggles) and a
+note where it is left out; variants offer only the targets that are on and mark start states of toggles not built
+for them. Statistics and the result views (026) follow the same rule (`OpenProject::targets`)
+- show the config that the user can edit
+- the meshes picked for export, with a checkbox per mesh to exclude it
+- texture output: max size (default 2048) and format, per texture or for all (task 080, Texture size / format)
+- per slider: the step size used for the resonite cycling value (default 0.1 over 0-1, see mapping.md)
+- Resonite: buttons per context menu (`resonite.menuPageSize`, default 8, a slider 3-16 in the Resonite part; the back button counts, see mapping.md)
+
+The editors (task 025, `crates/app/src/views/config/`):
+- shown once the inputs were read. A project without `avatar.json` gets it from the default rules (config.md) right
+  after its first derive (and the Avatar setup tab opens); reading the inputs again never changes the config.
+  "Reset avatar setup…" in the project menu (asks once more) replaces it with the default rules' guess. What the rules point out is listed with the warnings (not stored)
+- every change is saved to `avatar.json` at once (no save button)
+- an `avatar.json` that can't be read (a broken hand edit) is never overwritten: the editors are off and the error
+  is shown, with a button that replaces it with the default rules' guess
+- one part per entry of the setup list (task 037 layout, see the design decisions above): Meshes & variants, Shape keys, Toggles,
+  PhysBones, Textures, and Resonite under Platforms
+- choices come from the derived data. A name in the config the inputs no longer have stays selected and is shown
+  as "not in the model"; settings for meshes / keys / materials that are gone are listed with a remove button
+- renaming a toggle or collider carries its references along (variant start states, chain colliders); editing a
+  chain marks it as the user's (`origin: user`)
+- groups start closed (task 033): the shape key groups (mesh and section) and a chain's bones past the first few.
+  Opening hundreds of rows at once made the first try slow; a shape key filter opens the groups with matches
+- unique names (toggle labels, variants, copies, colliders) are checked in place, an error line under the field; the
+  file is still saved
+
+## the app as built from the mockups (task 037)
+Code: `crates/app/src` (doc/architecture.md, UI). Every mockup screen has its counterpart; the UI tests drive them and
+can render them (`AVIPACK_UI_SNAPSHOTS`).
+- **look**: the TUI look in `theme.rs` (colours of the mockup's `.app.tui`, one monospace size, square corners, hard
+  menu shadows) and `widgets.rs`, which draws the controls by hand: `[ … ]` buttons, the filled main button, square
+  checkboxes, joined choices `[ a │ b ]` (also the VRChat | Resonite switch, each part on its own: on in inverse
+  video, off plain, a part that doesn't apply greyed and struck through with the reason on hover and never filled,
+  since it is not made for that platform whatever its own flag holds; the flag is kept for when it applies again.
+  Fixed 2026-12-01: a greyed part whose flag was on was drawn in a dim filled box, which read as "on" for a Quest
+  variant's Resonite), `[ name ▾ ]`
+  dropdowns with a boxed menu (a search field above 12 entries: fuzzy since task 084, the letters typed in that order
+  but not necessarily side by side, words typed apart in any order, case ignored, best matches first, no group
+  headings while searching; the Shape keys filter matches the same way; group headings, notes such as which key already has a
+  viseme, greyed entries with the reason on hover; keyboard, added 2026-12-16: Up / Down on the focused field opens
+  the menu, in the open menu Up / Down move an outlined marked row that starts on the current value, skips greyed rows
+  and headings and wraps around, Home / End without a search field, Enter picks, Escape closes, and after Enter or
+  Escape the field keeps the focus; a mouse pick leaves it, so keys such as the Toggles tree's Delete go on working), the slider (drag, or click to type; it keeps its size while typed
+  in), sections with the title in their top line, ⓘ tips, tags, badges, chips. The bundled font (Hack) has no ✓, ✕,
+  ＋ or ⓘ: the app writes `√` and `+`, and draws ✕ and ⓘ. A light variant of the colours exists for a light OS theme
+- **start screen**: a "New avatar" card (a project named "New avatar", renamed from the project menu) and one card
+  per project: name, model file and number of texture inputs, when it was last read, its platforms. Dropping a model
+  file on the start screen starts a project named after the file. A project whose folder is gone: "Not found" and
+  where it was, with Locate… and Remove (task 125, below)
+- **top bar**: app name, the project menu (Rename…, Reset avatar setup…, the project folder's entries (task 125,
+  below), Close project, Delete project…; Rename, Reset and Delete with a dialog), the "Make for" chips, Settings (a window). Renaming the project also renames the avatar
+  (`config.name`: Unity folder, package names), so there is no separate avatar name field any more
+- **tabs**: Inputs, Avatar setup (badge), Statistics (was Validation, renamed 2026-12-19 with a bar-chart icon,
+  `Icon::Chart`; task 112), Build, current in inverse video. A project that has a setup
+  opens on Avatar setup, a new one on Inputs; the first read switches to Avatar setup
+- **setup list**: Avatar (Meshes & variants, Shape keys, Toggles, PhysBones, Textures) and Platforms (Resonite, with
+  its pages indented under it, task 091, and last "In-world avatar", the live link, task 121); badges count warnings (not notes, the last build's included) by where they
+  are fixed (`views/setup_nav.rs`, `fix_tab`: assignment and repack warnings under Textures, viseme / UV discard ones
+  under Shape keys, PhysBone rules under PhysBones, decimation and copy export warnings under Meshes & variants, the
+  Resonite writer's as in task 091); the Avatar setup tab's badge is their sum
+- **lists** (list / detail split: variants, toggles, PhysBone chains and colliders; 2026-12-01): a row's name is
+  never cut. The name takes the space it needs (wrapping onto a second line when it is wider than the row) and the
+  dim note on the right ("under Head", "2 actions", a triangle count) gets what is left, elided with `…`, or is left
+  out when less than four characters fit; then the row shows "name · note" on hover, and screen readers always get
+  the note as the row's description (`widgets::list_row_layout`). Before, the note was drawn at full width and the
+  name clipped under it ("Breast.R" read as "Breast.F" next to "under Breast-root"). The list is 240 px wide (was
+  210) so the usual "under <bone>" notes fit whole.
+  Entries can be put in the user's own order: `[ ▴ ] [ ▾ ]` under the list move the picked entry (greyed at the
+  edges; hover says the shortcut), and Alt+↑ / Alt+↓ do the same while no text field has the keyboard. Rows keep
+  their keyboard focus when they move (ids follow the entry); plain ↑ / ↓ move the focus between rows as in egui.
+  Buttons rather than drag and drop: they fit the TUI look and work from the keyboard and screen readers. Reordered:
+  toggles, variants (the Base stays first; the Statistics tab's variant boxes and a variant's toggle start states follow the
+  order), PhysBone chains and colliders (each its own order, one pair of buttons for the picked entry). Not
+  reordered: shape keys and meshes (model order, grouped by mesh / section), texture materials (model order), mesh
+  copies (made by the variants editor, not listed). The order is display only (doc/config.md, list order)
+- **not shown any more** (037): "done" / "saved" / "cancelled" status messages (kept in `AppState::status`, not drawn), the
+  welcome text, the separate mesh copies editor (copies are made by the variants editor)
+
+## the project folder (task 125)
+A project is a folder `<name>.avipack`, by default next to the model (doc/storage.md, project folder).
+- **project menu**: "Move next to the model…" (greyed with the reason when there is no model or the folder is there
+  already), "Move project folder…" (a folder picker; the project folder goes inside the picked folder), "Show
+  project folder" (the folder's name as the note; opens it). Both moves ask first ("Move the project folder?", Move /
+  Cancel). Rename renames the folder; a name whose folder is taken is refused in the status line
+- **start screen**: "Open project…" under the cards (a file picker for `project.json` in a project folder, or an old
+  `.avipack.json`); dropping a project folder, its `project.json` or an old project file opens it (never an input).
+  A card whose folder is not found shows "Not found" (hover: where it was) with "Locate…" (pick its `project.json`)
+  and "Remove"
+- **dialogs** (modal, like the project menu's): an old project with a model, when it opens: "Keep this project in a
+  folder of its own?" with Next to the model / Pick a folder… / Not now; a folder the project folder can't go into
+  (read-only, an input folder, inside a Unity project): the reason, "Use <folder>" for the Unity project's parent,
+  Pick a folder… / Not now; inputs found by neither path: the list, "Locate…" (pick a folder to search) / Not now
+- **messages**: the folder moved (info), inputs found again / none found, a project that can't be opened, a located
+  folder that is another project, an old linked project file that is gone or broken
+- the Delete dialog says the project folder is deleted with it, for a project folder
+
+## the side list is resizable (tasks 100, 105)
+- the list on the left of Meshes & variants, Toggles and PhysBones (`config::split`) has a handle on its right edge:
+  dragged (resize cursor, an accent line while hovered or dragged) it makes the list wider or narrower, between
+  180 points and 720 (at most 70% of the page); Left / Right move it by 16 while the handle has the focus; a
+  double-click puts the usual width back. Saved in the settings once the button is let go, per project and per
+  page (task 105, `sideListWidths`: project id -> page key -> width), so each project's Toggles list keeps its own
+  width; a page never dragged has the usual width
+
+## tables sorted by a click on a column's header (task 098)
+- a left click on a sortable column's header sorts the table by it ascending, the next click descending, the next
+  puts the rows back in their own order (the model's). A click on another column's header starts it at ascending.
+  The sorted column's name is in the text colour with an accent `▴` / `▾` triangle in the gap after it (drawn,
+  not text, so the column never changes width); the others look as before (muted). Reported as column headers
+  with their sort direction. Per table, kept while the app runs, not saved (`views/config/sort.rs`)
+- text is compared without case and with numbers by value (`Hair 2` before `Hair 10`); equal values keep their own
+  order
+- which columns: only those the table doesn't edit, so rows don't move while the user drags a slider or paints
+  switches (tables: drag to paint, below)
+    - Meshes & variants, the Base's and a variant's meshes: Mesh, Triangles
+    - Shape keys: Shape key, within each mesh / section group (the groups stay in model order)
+    - Textures, sizes per texture: Texture, Used by, Source size, Memory (VRChat). A size or format picked moves its
+      row once when the table is sorted by memory
+- not (yet): the lists edited like a file tree (Toggles, PhysBones), which have their own order the user moves rows
+  in; the results and validation tables
+
+## tables: drag to paint the joined choices (task 059)
+- **drag to paint**: in a table, pressing a part of a joined choice (`[ Full │ Decimated │ Off ]`) and dragging up or
+  down sets every row the pointer passes over to that part, like painting; letting go ends it. The part first pressed
+  is painted (and set at once in its own row); a plain click works as before. Done in the shared widget
+  (`widgets::seg`), so every table with joined choices has it
+- the rows that take part are the joined choices with the same parts whose `[` starts at the same x (one column of
+  one table), in the visible part of the list. A part disabled in a row is skipped there. Rows between two frames'
+  pointer positions are painted too, so a fast drag doesn't leave gaps
+- one save per drag: while the button is down the config view holds the change (`AppState::hold_config`, shown but
+  not written) and saves `avatar.json` when it is let go. No undo (the app has none)
+- the flag switches (`seg_toggles`, VRChat | Resonite) don't paint: each part flips on its own, there is no one value
+  to paint. Their parts sense drags too, so a press on them no longer scrolls the list
+- **checkboxes paint too** (added 2026-12-17, asked for with Bake): pressing a checkbox flips it at once (its
+  release is no second flip; a keyboard or screen reader click flips it as before), and dragging up or down sets
+  every checkbox with the same label in the same column the pointer passes over to that new value (Bake, Saved,
+  Hide faces...). Greyed-out boxes are skipped. Done in `widgets::checkbox` with the joined choices' paint
+  (`paint_target`), so `painting` and the one save per drag apply too
+
+## "Read files" where it is asked for (task 052)
+- a message that asks to read the files (again) has the button beside it: `views::read_files_button`, "Read files"
+  before the first read and "Read files again" after (`derive-run` / `derive-run-again`), disabled while they can't
+  be read (a job running, no model). It starts the same derive as the Inputs tab's button
+- where: the material preview's placeholders "No preview yet…" and "No faces to fill yet…", the placement preview's
+  "No preview yet…" and "<file> was not read yet…", the Build tab beside "The inputs changed: read the files again
+  first." / "Read the files first.", the line "Read the inputs first: …" of Avatar setup, Statistics and Build
+  (`views::not_read`), and the drawer's rows whose warning says to read the inputs again
+  (`messages::READ_AGAIN`: a file open in Blender or Painter, Painter skipped, a mesh gone from the model), left
+  of `copy`
+- not in tooltips (the offset's ⓘ, a missing name's hover): a tooltip can't hold a button; the Inputs tab's button
+  is the one for those

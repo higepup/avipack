@@ -18,4 +18,4 @@ drag over the switches paints them all. The toggle preview takes the rest of the
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: built (task 106), built (task 103)
+- doc/ui/toggles.md: task 106, task 103

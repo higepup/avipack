@@ -22,4 +22,4 @@ faces; computing that may lag, so it is a switch of the preview that starts on t
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: Meshes & variants, mesh preview (task 062); doc/generation.md: material preview, decimation
+- doc/ui/meshes.md: Meshes & variants, mesh preview (task 062); doc/generation/material_preview.md: material preview, decimation

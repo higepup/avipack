@@ -1,0 +1,160 @@
+# Resonite's pages
+Part of the UI docs ([index](../ui.md)): Platforms > Resonite: the pages in the setup list, Avatar / First person / Materials / Menu, Avatar Standards, custom spaces, placing a new slot, the slot picker.
+
+Earlier: Avatar Standards with editable names (task 087): [history](../history/ui_resonite_pages.md).
+
+## Avatar, blink keys, first person (task 040)
+- **Platforms > Resonite** (`views/config/resonite.rs`; since task 087 on pages of their own, see below), before the
+  shader parts:
+    - Avatar: what was found for the setup (humanoid bones, eye bones, visemes "n of 15", face tracking keys; "not
+      found" for the humanoid in the warning colour with the reason on hover), "Avatar protection" and "Eyes look
+      around" (both on by default)
+    - Blink keys: Blink (both eyes), Blink left, Blink right, each a dropdown over every shape key ("mesh / key",
+      None). Picking one sets that key's eyelid purpose and unassigns the key that had it (the same purpose
+      VRChat uses)
+    - First person: per mesh that is not Off, Auto | Hide | Show (Auto: the rule, hidden when weighted to the head
+      bone). Copies follow their mesh and are not listed; settings for meshes that are gone are listed with a remove
+      button
+
+## Resonite's pages in the setup list (task 091)
+- decided with the user (2026-12-18): the row of tabs at the top of Platforms > Resonite is gone. Resonite's pages
+  are entries of the setup list, indented under Resonite: Avatar, First person, Materials, Menu, Avatar Standards
+  (`SetupTab::Resonite(ResonitePage)`, `state.rs`). Resonite itself is a heading (never shown selected) that opens
+  its first page; the selected page is the setup list's selection (`state.setup_tab`), kept while the app runs like
+  the other entries
+- badges: a warning counts on the entry where it is fixed (`fix_tab`), Resonite's heading shows the sum of its
+  pages' badges. Badges count what the last build said too (as the messages drawer shows it), so the writers'
+  warnings have badges: the Resonite writer's count where their setup is made, a toggle's (material swap, driven
+  twice, key missing, menu icons) under Toggles, a chain's or collider's under PhysBones, an unreadable texture under
+  Textures, and "no humanoid" on Resonite's Avatar page
+- icons: the app's existing ones, no new icons (the user, 2026-12-18): Resonite keeps `Avatar`; Avatar `Bone` (rig,
+  IK, proxies, eye look), First person `Mesh` (which meshes the wearer sees), Materials `Image`, Menu `Folder` (the
+  toggles tree's menu mark), Avatar Standards `Setup`
+- Resonite off: no Resonite heading and no Resonite pages in the list; an open Resonite page falls back to the first
+  entry (Meshes & variants)
+
+## Resonite's pages (task 087)
+- **pages** (a row of tabs until task 091, now setup list entries, task 091 above): **Avatar** (what was found, protection,
+  eye look, the blink keys), **First person**, **Materials** (the shader for all and per material), **Menu** (buttons
+  per menu), **Avatar Standards**
+- the Materials ⓘ says what the drivers do and what they cost: a slot a toggle swaps is left to the toggle, and the
+  grey look of an away wearer can't replace slots that follow the variables
+
+## Avatar Standards lists every variable (task 088)
+- the box "Resonite avatar standard" (master switch, "n variables written") stays first. Then a heading per section
+  with an ⓘ: **Filled when worn** (The wearer), **Armature** (Bones, Body parts, Proxies, Tool anchors, Colliders),
+  **Avatar** (Avatar, Materials, Meshes, Shape keys, Voice, Menu); a box per context as before ("Write these", read
+  out as "Write these: <context>"; more than 12 rows start closed). A context with nothing is not shown, except Shape
+  keys (its picker)
+- the table: `☑ | Avatar/<name> | Type | Status | Target` (task 093: the name is fixed text, "Points at" is now
+  "Target"). The checkbox only on switched rows (on by default or
+  off until switched on); a value row or a never-written row has none and is read out by its variable. Status:
+  "Written" (green), "Off" (muted), "Needs a value" (warning), "Not written" (muted) with an ⓘ saying why. Points
+  at: what the variable holds, or the field that sets it: Base / Base.Variant a text field, `Material.<n>.Away` a
+  dropdown of the package's materials (None), `Menu` colorX the top menu's colour as `#rrggbb` (the same value as the
+  toggles tree's menu), `Blendshape.<key>` "The key's weight, on every mesh that has it" and a Remove button. A never-written row shows its name muted, no field
+- Shape keys: a dropdown "Add a shape key" (searchable) of the free keys (no toggle, slider, cycler or face purpose
+  moves them, so no visemes); each picked key is a row
+- the Type column: each type in Resonite's type colour (resonite_avatar.md, type colours), always written out
+- **Proposals**: a closed box at the end (`▸`), "n variables"; open, a table `Variable | Type | Status | Proposal`,
+  every row "Not written, a proposal". Custom spaces (task 089) follow it
+
+## Avatar Standards: fixed names, a slot per box (tasks 093, 108)
+- decided with the user (2026-12-18): the standard's variable names can't be edited, that is the point of the
+  standard; the name is plain text. Instead each context box has "Add to [ ... ]" under "Write these": **Each on its
+  part** (default: a bone's variable on the bone, a material's on its slot), **A new slot** (a name field follows,
+  `Variables` at first; made under the root, boxes naming the same slot share it) or any slot of the avatar (the
+  custom spaces' slot list: root, Systems, the context menu, proxies, meshes, bones). Read out as "Add to:
+  <context>". The variables still point at their parts; the material drivers stay on the meshes
+- (task 108, decided 2026-12-19) **New slot** is the default and first in the list (`Variables`, left out of the
+  project file while unchanged); **Each on its part** is written as `{"type":"own"}`. Renamed: "A new slot" ->
+  "New slot", "The avatar's root" -> "Avatar root" (also in the custom spaces' slot list). The Target column says
+  what a variable points at in a few words ("Blendshape (shared)", "Head proxy - viseme analyser", "Lip sync -
+  strength", "Wearer (when worn)")
+- the last column is "Target"
+- no Status column (the user): the first column says it. A switched row has its checkbox (hover: Written / Off); a
+  row that needs a value has a warning `!` (hover: fill in its field under Target); a row that can't be written has
+  a muted `–` read out as "Not supported" (hover: why); a value row that is written a green `√`. The proposals'
+  table drops the column too (every proposal is not written). Custom space variables the same: `√`, or `!` with the
+  problem on hover, in the first column
+
+## variables set up in the Target column, a new slot placed in a preview (task 094)
+- asked for by the user (2026-12-18): every variable that can be set up has its field where it is listed, under
+  Target
+- **colours** (`colorX`: the menu colour, `Color.Primary` / `.Secondary` / `.Tertiary`, a custom space's colour):
+  a `#rrggbb` text field and egui's colour button beside it (`colour::hex_field`), both editing the same text; the
+  field is in the warning colour while it holds no colour, empty is unset (the picker then starts white). Read out
+  as "<variable> value" and "<variable> value picker"
+- **slots** (`Booper`, `MenuToggles`): a dropdown "Not set" / "A new slot" / the avatar's slots (the custom spaces'
+  list). A new slot shows the slot picker (task 127, below; its path starts as the variable's name), the
+  position sliders (`X cm` ..., ±50 cm dragged, 10 m typed) and rotation sliders (`X °` ...), and **Place in
+  preview**. A custom space's `Slot (new)` has the same fields and button
+- **Proposals**: the box (still closed at first) has "Write these" and "Add to" like the contexts, then the table
+  `mark | Variable | Type | Target` in the wiki's order: the writable ones as the other rows (`!` until set, `√`
+  once written), the rest a muted `–` read out as "Not supported", the reason on hover, and the proposal's name
+  under Target. A value row that is set while its context is off shows a muted `·` ("Off"; it showed `√` before)
+- **placement window** ("Place <name>", `views/config/slot_preview.rs`): a floating window (egui `Window`, one at
+  a time, closed by its `×` or **Done**) over the page. At the top `[ Move | Rotate ]`, the look switch
+  `[ Wireframe | Solid | Texture ]` and an ⓘ; then the whole avatar in the previews' view (`wire_view`, 520 x 440,
+  every material's edges in grey, or the faces; framed on the model and the slot), the new slot drawn at its
+  position and rotation: a thin grey line from its parent, its own axes short, and the handles. **Move**: an arrow
+  per axis of the parent (X red, Y green, Z blue; the palette's error, success and info colours) with a square tip;
+  a drag along it moves the slot along that axis only. **Rotate**: three rings, each about the axis its Euler angle
+  turns about (Y the parent's Y, X the Y-turned X, Z the slot's own Z; the angles apply Z, X, then Y), so a drag on
+  a ring changes that angle only; angles stay within -180..180. The dragged handle is in the accent colour. A drag
+  elsewhere turns the view as in every preview (Shift+drag moves it, scroll zooms). Under the view the slot picker
+  (task 127) and the same position / rotation sliders: typing and dragging edit the same numbers. Screen readers get
+  "Placement of <name>" with the view's angles and the slot's position and rotation as its value
+- **frames** (decided): the numbers are Resonite's, in the parent's space; the preview maps them with the parent's
+  frame: a bone's own axes with X mirrored (the PhysBones preview's rule), the root's for the root, Systems, the
+  menu and a mesh (Resonite's X the avatar's right, Y up, Z forward). A proxy is drawn at its bone with the root's
+  axes: right for the head, hips and chest proxies, while the hand proxies are turned to the hand in the package, so
+  a slot under one is placed rightly but turned approximately (to check in task 092)
+- the Avatar Standards page now reads the preview's wireframe like the Textures page (only while it is shown)
+
+## custom spaces (task 089)
+- after the proposals, a box **Custom spaces** with an ⓘ (what a space is for), "n spaces", "No custom space. Add
+  one when a system you wear needs it." while there is none, and **Add a space** (named `AvatarExt`, then
+  `AvatarExt2`, ...)
+- a box per space, "Space <name>" with a red **Remove the space** and "n variables": the name field ("Space name";
+  a problem in warning colour after it: no name, taken, `Avatar` is the standard's), then (task 109) "Add to
+  [ New slot ▾ ] Variables" as a standard box has, then a table
+  `Variable | Type | Value / points at | Status`: `<space>/` and the name field (what the character rule writes,
+  muted, when it differs), a dropdown of its Resonite type, each shown in its type colour (task 093: `Slot`,
+  `Slot (new)`, `bool`, `float`, `int`, `string`, `colorX`, `SkinnedMeshRenderer`, `IAssetProvider<Material>`;
+  changing it starts the value afresh), the field for it, "Written" or why not, and **Remove**. Then **Add a variable** (`Variable`,
+  `Variable2`, ...; a slot, the root)
+- the fields: a slot is a searchable dropdown of the avatar's slots (the root, Systems, the context menu, then the
+  proxies, meshes and bones under headings; proxies only with the avatar setup); a new slot is the slot picker (task
+  127, below; its path starts as the variable's name), then three sliders `X cm` / `Y cm` / `Z cm` (drag ±50 cm, typed up to 10 m) and three `X °` / `Y °` / `Z °`;
+  a number and a whole number a slider labelled Value; text and colour a text field (`#rrggbb`, warning colour while
+  it is none); a renderer and a material a dropdown of the package's meshes / materials
+
+## one slot picker for new slots and targets (task 127)
+- asked for by the user (2026-12-21): every place that picks where a NEW slot goes, or a TARGET something is added
+  to (variables, components), uses one control, `widgets::SlotPicker` (`widgets/slot_picker.rs`;
+  `views/config/custom_spaces.rs::pick_slot` gives it the avatar's slot list and the texts). A slot that is only
+  referenced (a custom `Slot` variable, `Booper` / `MenuToggles` pointing at a slot of the avatar, the toggles'
+  mesh dropdowns) keeps the plain dropdown. Future fields: ask the user which one they get
+- **the control**: `[■][ Avatar root ▾ ] / [ path ]`
+  - **colour**: a square in the colour of the slot the picker makes, crossed while it has none (the default); a
+    click opens egui's colour picker and **No colour**. Written as Resonite's rich text tag on that slot's name,
+    `<color=#rrggbb>Name</color>` (checked on wiki.resonite.com/Text_formatting, 2026-12-21: `<color=…>` takes
+    `#rrggbbaa` with the alpha optional, `#rgb` and colour names; the app writes `#rrggbb`). Only the slot the path
+    ends in is coloured; the ones made along the way get plain names. Shown only while the picker makes a slot:
+    always for a new slot, for a target while its path is not empty
+  - **slot**: the searchable dropdown of the avatar's slots (root, Systems, the context menu, proxies, meshes,
+    bones), the avatar root by default
+  - **path**: the slots below the picked one, `/` between levels; each that is not there is made when the package
+    is written (once: pickers naming the same path share it). No prefix field (dropped by the user: the dropdown
+    already says where the path starts)
+  - under the row: for a **new slot** an error while the path is empty ("A new slot needs a name: type it after the
+    slash"; the field's line in the warning colour; nothing is written: the box's variables, the slot variable or
+    the custom variable say "needs a name"); for a **target** an info note while the result is the avatar root
+    ("Components are better not added to the avatar root: …")
+  - read out as "<what> colour" (value `#rrggbb` or "No colour") and "<what> path"; the dropdown by its value
+- **where**: a standard box's and a custom space's **Add to** (`[ New slot | Each on its part | A slot of the avatar ]`
+  then the picker: New slot as a new slot, `Variables` under the root by default and left out of the project file
+  while unchanged; A slot of the avatar as a target, the avatar root until another is picked); `Booper` /
+  `MenuToggles` on **New slot** and a custom space's `Slot (new)` (a new slot, the path the variable's name at
+  first); the placement window under the view

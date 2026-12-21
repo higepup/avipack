@@ -1,4 +1,4 @@
-//! Additional models (task 043, doc/generation.md, additional models): more model files merged into the main one,
+//! Additional models (task 043, doc/generation/additional_models.md, additional models): more model files merged into the main one,
 //! so their meshes are ordinary meshes everywhere (config, rules, writers).
 //!
 //! Each additional model is read by Blender like the main model (`derive.py`, its own names). [`merge`] then

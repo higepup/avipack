@@ -14,7 +14,7 @@ A Quest (Android) variant type: mobile materials, heavier decimation, Quest limi
 
 ## spec
 - doc/distribution.md: later / low priority
-- doc/config.md: Quest variants; doc/unity_formats.md: Quest materials; doc/generation.md: performance rank;
+- doc/config.md: Quest variants; doc/unity_formats.md: Quest materials; doc/generation/build.md: performance rank;
   doc/app_control.md: import settings (Android override); doc/testing/unity.md: Quest variant
 
 ## progress (2026-12-01)

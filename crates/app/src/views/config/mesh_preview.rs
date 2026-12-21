@@ -1,4 +1,4 @@
-//! The mesh preview (task 062, doc/ui.md, mesh preview): the preview of the Textures page ([`super::material_preview`])
+//! The mesh preview (task 062, doc/ui/previews.md, mesh preview): the preview of the Textures page ([`super::material_preview`])
 //! on the Meshes & variants page. It shows the picked mesh on the faint model, or the whole avatar as the Base or the
 //! picked variant has it: the meshes it keeps, the picked one in the accent colour, the ones it leaves out faint.
 //!
@@ -8,7 +8,7 @@
 //!
 //! [`ModelWireframe::meshes`]: avipack_core::model::wireframe::ModelWireframe::meshes
 //!
-//! Meshes that are Off are not drawn (doc/ui.md, previews leave Off meshes out): not kept, and not in the faint
+//! Meshes that are Off are not drawn (doc/ui/previews.md, previews leave Off meshes out): not kept, and not in the faint
 //! model behind ([`Ctx::wireframe`] is without them); a picked Off mesh still shows on its own in the Mesh view.
 //!
 //! The Decimated switch (task 079, off at first) shows the meshes the Base or the variant decimates with their faces

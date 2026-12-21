@@ -21,4 +21,4 @@ Right-click keeps opening the texture menu (task 042).
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: textures; doc/architecture.md: UI structure, jobs
+- doc/ui/textures.md: textures; doc/architecture.md: UI structure, jobs

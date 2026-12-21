@@ -1,4 +1,4 @@
-//! The material preview (task 049, doc/ui.md, material preview): the part of the model a material is on, as a
+//! The material preview (task 049, doc/ui/previews.md, material preview): the part of the model a material is on, as a
 //! purple wireframe in a small 3D view, so a material without a telling name can still be recognised.
 //!
 //! The edges come from the derive step ([`avipack_core::model::wireframe`]); the rest of the model is drawn faintly

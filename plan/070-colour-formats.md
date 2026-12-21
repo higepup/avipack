@@ -19,4 +19,4 @@ field; the placeholder shows how to write the chosen format, and HEX works with 
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: built (task 070)
+- doc/ui/toggle_editor.md: task 070

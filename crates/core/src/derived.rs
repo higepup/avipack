@@ -43,7 +43,7 @@ pub struct DerivedData {
     /// Every exported mesh (clones included) with its counts after the modifiers and decimation, from the last
     /// generation (`avipack_core::generate`); empty until one ran.
     pub exported_meshes: Vec<ExportedMeshCount>,
-    /// Additional models (task 043, doc/generation.md, additional models), merged into [`Self::model`]: how each
+    /// Additional models (task 043, doc/generation/additional_models.md, additional models), merged into [`Self::model`]: how each
     /// was read and how its names map into the merged model. Empty without any (left out of the file).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub additional_models: Vec<AdditionalModel>,
@@ -126,7 +126,7 @@ pub struct ModelData {
     pub collections: Vec<ModelCollection>,
 }
 
-/// A collection of a `.blend`'s active scene (task 071, doc/generation.md, derive).
+/// A collection of a `.blend`'s active scene (task 071, doc/generation/model_file.md, derive).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCollection {
@@ -149,7 +149,7 @@ pub struct ModelCollection {
     pub picked: bool,
 }
 
-/// A mesh the export decimated, or a clone (doc/generation.md, decimation).
+/// A mesh the export decimated, or a clone (doc/generation/model_file.md, decimation).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MeshDecimation {

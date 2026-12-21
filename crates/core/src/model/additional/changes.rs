@@ -1,4 +1,4 @@
-//! What a read changed in the merge of the additional models (task 061, doc/generation.md). The merge runs again
+//! What a read changed in the merge of the additional models (task 061, doc/generation/additional_models.md). The merge runs again
 //! on every read, from the main model alone: when the main model changed, the same rules can give an additional
 //! model's mesh, material or bone another merged name (a clash that went away or appeared), or a bone that was the
 //! main armature's bone is now added (or the other way round). Settings are stored under the merged names, so the

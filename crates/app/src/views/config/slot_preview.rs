@@ -1,4 +1,4 @@
-//! The placement of a new slot (task 094, doc/ui.md, a new slot placed in a preview): a window with the whole
+//! The placement of a new slot (task 094, doc/ui/resonite_pages.md, a new slot placed in a preview): a window with the whole
 //! avatar ([`wire_view`], as the other previews), the new slot drawn at its position and rotation, and handles to
 //! move it along its parent's axes or turn it about its rotation's axes. The numbers stay editable under the view.
 //!

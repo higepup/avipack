@@ -1,4 +1,4 @@
-//! The picked takeover on the Toggles page (task 128; doc/ui.md, takeovers): its label, menu, start state and
+//! The picked takeover on the Toggles page (task 128; doc/ui/toggle_editor.md, takeovers): its label, menu, start state and
 //! platforms like a toggle's, then what it takes over (each target with what it gets while the takeover is on) and
 //! the takeovers' order.
 

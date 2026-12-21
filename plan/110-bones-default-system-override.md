@@ -29,4 +29,4 @@ its checkbox. The PhysBone section covers the component's fields; the page is re
 - doc/config.md, doc/mapping.md, doc/ui.md updated; fmt, clippy, workspace tests pass
 
 ## spec
-- doc/config.md: physbones, default system and overrides; doc/mapping.md: physbones; doc/ui.md: built (task 110)
+- doc/config.md: physbones, default system and overrides; doc/mapping.md: physbones; doc/ui/bones.md: task 110

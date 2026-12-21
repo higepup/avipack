@@ -1,4 +1,4 @@
-//! The Bones preview (task 081, doc/ui.md, Bones preview): the model and the bones, the picked chain's bones (or the
+//! The Bones preview (task 081, doc/ui/bones_preview.md, Bones preview): the model and the bones, the picked chain's bones (or the
 //! picked collider's bone) in the accent colour with dots on the bones' heads, and its colliders as Unity or
 //! Resonite gets them (`[ VRChat | Resonite ]`, only when the project is built for both): a capsule as a capsule or
 //! as Resonite's row of spheres, a plane only for Unity. The lines come from

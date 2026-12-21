@@ -1,4 +1,4 @@
-//! Dynamic bones (task 126; doc/resonite_link.md, modules; doc/mapping.md, physbones -> resonite dynamic bones):
+//! Dynamic bones (task 126; doc/resonite_link/compare_sync.md, modules; doc/mapping.md, physbones -> resonite dynamic bones):
 //! the first module that syncs. Compares the avatar's `DynamicBoneChain`s with the project's and writes the
 //! differences after the user confirms.
 //!

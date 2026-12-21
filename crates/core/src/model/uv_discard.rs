@@ -1,4 +1,4 @@
-//! The `UVDiscard` UV layer for Poiyomi UV tile discard (doc/generation.md, UV discard layer).
+//! The `UVDiscard` UV layer for Poiyomi UV tile discard (doc/generation/model_file.md, UV discard layer).
 //!
 //! A toggle's shape key action with `uvDiscard` hides
 //! the faces that key moves with Poiyomi's UV tile discard: every such key gets its own UDIM tile in an extra UV

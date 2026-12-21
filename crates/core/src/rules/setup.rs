@@ -1,4 +1,4 @@
-//! What the Avatar Descriptor gets outside the config (doc/generation.md, avatar setup): eye bones for eye
+//! What the Avatar Descriptor gets outside the config (doc/generation/build.md, avatar setup): eye bones for eye
 //! look, the view position, the face mesh for lip sync and eyelids. Nothing to configure; recomputed from the
 //! derived data whenever needed.
 //!

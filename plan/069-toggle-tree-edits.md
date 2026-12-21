@@ -24,4 +24,4 @@ keys do the same, and Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo the edits mad
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: built (task 069)
+- doc/ui/toggles.md: task 069

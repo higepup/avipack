@@ -18,4 +18,4 @@ the whole model, and the whole model with every material's texture, so the user 
   material; snapshots
 
 ## spec
-- doc/ui.md: built (task 049): material preview (whole avatar)
+- doc/ui/previews.md: task 049: material preview (whole avatar)

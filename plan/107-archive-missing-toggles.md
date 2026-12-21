@@ -19,4 +19,4 @@ the toggles tree with a count, its settings kept, back as before once the model 
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: built (task 107), built (task 072)
+- doc/ui/toggles.md: task 107, task 072

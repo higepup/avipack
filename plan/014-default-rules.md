@@ -15,4 +15,4 @@ Fill a first config from the derived data, before the user edits anything.
 
 ## spec
 - doc/config.md: default rules
-- doc/generation.md: avatar setup
+- doc/generation/build.md: avatar setup

@@ -22,5 +22,5 @@ wireframe, so the user sees whether the texture assigned fits the part.
 - a UI test: the switch, a textured material, one without a texture; snapshots
 
 ## spec
-- doc/generation.md: material preview
-- doc/ui.md: built (task 049): material preview (texture)
+- doc/generation/material_preview.md: material preview
+- doc/ui/previews.md: task 049: material preview (texture)

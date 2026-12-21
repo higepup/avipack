@@ -32,4 +32,4 @@ materials only it uses. Its settings are kept: turning the mesh on again shows e
 
 ## spec
 - doc/config.md: data model, meshes that are Off
-- doc/ui.md: built (task 072)
+- doc/ui/meshes.md: task 072

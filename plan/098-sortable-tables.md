@@ -21,5 +21,5 @@ table's own order.
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: tables (drag to paint, task 059), texture sizes (task 080)
+- doc/ui/shell.md: tables (drag to paint, task 059), texture sizes (task 080)
 - doc/architecture.md: UI structure

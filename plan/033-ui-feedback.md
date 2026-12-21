@@ -27,7 +27,7 @@ remove things instead of showing / hiding them, and a Painter run the user knows
 - `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --all --check` pass
 
 ## spec
-- doc/ui.md: warnings, config, texture thumbnails, Painter notice
+- doc/ui/messages.md: warnings, config, texture thumbnails, Painter notice
 - doc/config.md: variants
 - doc/app_control.md: Painter session, Unity prefab variants
 - doc/mapping.md: variants in Resonite

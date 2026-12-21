@@ -15,7 +15,7 @@ pub struct Settings {
     pub blender_path: Option<PathBuf>,
     /// Substance 3D Painter executable; `None` = auto-detect (task 004).
     pub painter_path: Option<PathBuf>,
-    /// Never start Substance 3D Painter: `.spp` inputs are skipped with an info warning (doc/ui.md, Painter).
+    /// Never start Substance 3D Painter: `.spp` inputs are skipped with an info warning (doc/ui/settings.md, Painter).
     pub never_launch_painter: bool,
     /// Tell the user before Painter opens, with the choice to skip the `.spp` files for that run.
     pub ask_before_painter: bool,

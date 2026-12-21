@@ -1,6 +1,6 @@
 //! Look of the app: the only place with colours, spacing and sizes.
 //!
-//! The app uses the "TUI" look of the design (doc/ui.md, design): monospace text, boxed sections with the title in
+//! The app uses the "TUI" look of the design (doc/ui/shell.md, design): monospace text, boxed sections with the title in
 //! the top line, `[ … ]` buttons and dropdowns, square checkboxes, inverse video for the current tab or choice,
 //! square corners, the purple accent. The custom controls that draw it are in [`crate::widgets`]; they read the
 //! colours from the [`Palette`] this module stores in the egui context ([`Theme::apply`]).

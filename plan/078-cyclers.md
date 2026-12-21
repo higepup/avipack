@@ -50,4 +50,4 @@ Resonite can't do (one driver per field, `warn-resonite-driven-twice`).
 
 ## spec
 - doc/mapping.md: cyclers, toggles, sliders; doc/config.md: cyclers, shape keys; doc/unity_formats.md (VRCFury
-  toggles, exclusive tags); doc/resonite_package.md (reference package); doc/ui.md: toggles tree
+  toggles, exclusive tags); doc/resonite_package.md (reference package); doc/ui/toggles.md: toggles tree

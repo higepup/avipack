@@ -1,4 +1,4 @@
-//! The slot picker (task 127, doc/ui.md, the slot picker): `[colour][slot ▾] / [path]`, the one control for every
+//! The slot picker (task 127, doc/ui/resonite_pages.md, the slot picker): `[colour][slot ▾] / [path]`, the one control for every
 //! place that picks where a NEW slot goes or a TARGET something is added to. A slot only referenced keeps the plain
 //! [`Dropdown`].
 //!

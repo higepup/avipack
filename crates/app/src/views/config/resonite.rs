@@ -1,4 +1,4 @@
-//! Resonite settings, one page per entry under Resonite in the setup list (doc/ui.md, Resonite's pages in the
+//! Resonite settings, one page per entry under Resonite in the setup list (doc/ui/resonite_pages.md, Resonite's pages in the
 //! setup list): the avatar setup (doc/resonite_avatar.md, task 040: what the app found for it, avatar protection,
 //! eye look and the blink keys), which meshes are hidden in first person, the material shader for all materials and
 //! per material (doc/mapping.md, materials), the context menu's page size (doc/mapping.md, toggles), and the avatar

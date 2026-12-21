@@ -1,4 +1,4 @@
-//! The colliders' handles in the Bones preview (task 119, doc/ui.md, collider gizmos): drawn by the app on the
+//! The colliders' handles in the Bones preview (task 119, doc/ui/bones_preview.md, collider gizmos): drawn by the app on the
 //! view's painter as the new slot's handles are ([`super::slot_preview`]), all in [`COLLIDER_COLOR`].
 //!
 //! Each editable collider shown has a centre handle. One of them is the active collider (the picked collider; in a

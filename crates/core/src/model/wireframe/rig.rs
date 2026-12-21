@@ -1,4 +1,4 @@
-//! The PhysBones preview's lines (task 081, doc/ui.md, PhysBones preview): the bones and the colliders, as Unity or
+//! The PhysBones preview's lines (task 081, doc/ui/bones_preview.md, PhysBones preview): the bones and the colliders, as Unity or
 //! Resonite gets them, in the material preview's space (world, metres, Blender axes) so they draw over its model.
 //!
 //! A bone's frame is its rest axes from the derive ([`Bone::axes`]: X, Y along the bone; Z = X × Y). Both targets

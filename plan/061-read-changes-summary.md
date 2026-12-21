@@ -25,6 +25,6 @@ the other way round, an attach bone is gone.
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/generation.md: additional models (name clashes, bones)
+- doc/generation/additional_models.md: additional models (name clashes, bones)
 - doc/config.md
 - doc/ui.md: messages

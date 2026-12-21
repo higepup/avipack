@@ -25,6 +25,6 @@ the entry's settings (mode, bone) or its place in the list.
 - `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace -j 2`
 
 ## spec
-- [ui.md, built (task 045)](../doc/ui.md#built-task-045)
-- [generation.md, additional models](../doc/generation.md#additional-models-task-043)
+- [ui.md, task 045](../doc/ui/inputs.md#additional-models-change-the-file-task-045)
+- [generation.md, additional models](../doc/generation/additional_models.md#additional-models-task-043)
 - [storage.md, what goes where](../doc/storage.md#what-goes-where)

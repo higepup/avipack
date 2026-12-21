@@ -17,4 +17,4 @@ to go to the Inputs tab.
 - a UI test finds and clicks the button in each of these places and the inputs are read
 
 ## spec
-- doc/ui.md: built (task 052)
+- doc/ui/shell.md: task 052

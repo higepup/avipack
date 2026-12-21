@@ -13,10 +13,10 @@ Estimate VRChat's Avatar Performance Ranking (PC) per variant.
 - the estimate matches the SDK's own ranking for a test avatar
 
 ## spec
-- doc/ui.md: result
+- doc/ui/statistics_build.md: result
 
 ## result
-- `avipack_core::performance` (doc/generation.md, performance rank), shown on the Validation tab (doc/ui.md)
+- `avipack_core::performance` (doc/generation/build.md, performance rank), shown on the Validation tab (doc/ui.md)
 - checked against the SDK 3.10.6's own stats for the reference avatar (base Medium, variant Good; every stat and
   rating equal, texture memory within 0.01 MB): `tests/performance_reference.rs`, fixture from
   `test/unity2022/performance_check.py`

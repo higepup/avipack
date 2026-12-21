@@ -28,5 +28,5 @@ default rules guessed; the delete button sits next to the name, and the tree ans
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: built (task 057), built (task 058)
+- doc/ui/toggles.md: task 057, task 058
 - doc/config.md: data model (shape key purposes, menu)

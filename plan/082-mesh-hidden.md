@@ -23,4 +23,4 @@ So the toggles' start states can be set from the meshes table.
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: Meshes & variants; doc/config.md: toggles, variants, excluding toggles
+- doc/ui/meshes.md: Meshes & variants; doc/config.md: toggles, variants, excluding toggles

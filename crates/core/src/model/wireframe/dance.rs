@@ -1,4 +1,4 @@
-//! The Bones preview's dances (task 117, doc/ui.md, Bones preview): slow procedural dances played on the avatar's
+//! The Bones preview's dances (task 117, doc/ui/bones_preview.md, Bones preview): slow procedural dances played on the avatar's
 //! humanoid bones, and the model's lines moved with them by their bone weights, so a chain's settings can be judged
 //! on a moving avatar.
 //!

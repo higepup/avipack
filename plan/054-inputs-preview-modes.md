@@ -18,4 +18,4 @@ with each material's base colour texture, so the user sees how an additional mod
   kept across tabs, an old preview file asks to read the files again; the material preview's Solid; snapshots
 
 ## spec
-- doc/ui.md: built (task 054): Wireframe, Solid and Texture in both previews
+- doc/ui/previews.md: task 054: Wireframe, Solid and Texture in both previews

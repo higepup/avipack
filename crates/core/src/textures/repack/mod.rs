@@ -1,4 +1,4 @@
-//! Repacking the matched maps into the textures each target shader reads (doc/generation.md, texture repacking).
+//! Repacking the matched maps into the textures each target shader reads (doc/generation/textures.md, texture repacking).
 //!
 //! - [`plan`] (pure): from the texture assignment (with the user's overrides, [`super::assign::assign`]) and the
 //!   config, which files are needed: per material and target shader the slots it fills ([`MaterialTextures`])

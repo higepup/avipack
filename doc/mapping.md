@@ -27,7 +27,7 @@ menu. Rules: config.md (variants).
 ## physbones -> resonite dynamic bones
 One VRChat PhysBone (one chain root) becomes one `DynamicBoneChain` on the same root bone (or one per child, below), with `Bones` filled in chain order (ignored bones left out). Resonite scales differ from PhysBone's 0-1 values; defaults are shown so the formulas land near them for mid values.
 
-The same chains can be synced onto an avatar already in the world through the live link (task 126; doc/resonite_link.md, built (task 126)): values written, chains added, replaced or removed, without a new import.
+The same chains can be synced onto an avatar already in the world through the live link (task 126; doc/resonite_link/compare_sync.md, task 126): values written, chains added, replaced or removed, without a new import.
 
 | PhysBone (Simplified integration) | DynamicBoneChain field (Resonite default) | Formula / note |
 | --- | --- | --- |
@@ -320,10 +320,10 @@ Texture fields per shader:
 | occlusion | OcclusionMap | OcclusionMap | OcclusionMap |
 | outline mask | OutlineMask (Outline style, width, colour) | - | - |
 | shadow ramp mask | ShadowRampMask | - | - |
-| height | - | - (not used for now: generation.md, height maps) | - |
+| height | - | - (not used for now: generation/textures.md, height maps) | - |
 
 Textures are `StaticTexture2D` providers; normal maps set `IsNormalMap = true`. The packed layouts of these files (which
-channel holds what, PBS Specular's conversion from metallic) are in generation.md, texture repacking. Normal maps are
+channel holds what, PBS Specular's conversion from metallic) are in generation/textures.md, texture repacking. Normal maps are
 OpenGL (Y+), as in Unity.
 
 Built (task 023, `avipack_core::resonite::materials`):

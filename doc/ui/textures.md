@@ -1,0 +1,87 @@
+# Textures page
+Part of the UI docs ([index](../ui.md)): thumbnails and the lightbox, the texture match text, texture size / format, right-click assignment, unused files.
+
+## texture thumbnails
+- a small preview wherever textures are listed: texture file inputs, the maps the automatic match uses per
+  material, the maps of a user override
+- decoded and shrunk off the UI thread (`avipack_core::textures::ingest::thumbnail`, also PSD and EXR, EXR clamped
+  as stored), kept per path and size as egui textures; a checkerboard while loading and behind transparency, a
+  crossed-out box with the error on hover when the file can't be read. After a derive each file is checked again (size, modification time) and
+  decoded again when it changed
+- larger 2D previews (task 074), every thumbnail: hovering shows the path and the texture up to 192 points on its
+  longer side (`Metrics::texture_preview_size`) in the tooltip, next to any text the place adds (role and file in
+  the Textures table). A left-click (or Enter / Space while focused) on a clickable thumbnail (Textures table,
+  single maps, Unused files, Inputs tab) opens the **lightbox**: a modal over the dimmed app with the file name,
+  its size in pixels (`16 × 16 px`) and role when the derived data knows it, a close button, and the texture as
+  large as 90 % of the window allows (aspect kept, small ones enlarged) on the checkerboard. Escape, a click
+  outside or the close button closes it. A right-click keeps opening the texture menu (task 042). The larger
+  images come from the same cache, decoded off the UI thread at the next power of two of the shown size (64 to
+  4096 px), so a resize or a second look decodes nothing again; the checkerboard with "Loading preview…" shows
+  meanwhile
+
+## texture match text (design)
+- texture match text in plain words: "Body in Example.spp · same name", "Hair_1 · similar name, check this",
+  "single files · only some words match, check this" (word matching, task 046); no
+  percentages. The names compared are the material's (from the model) and the texture set's (Painter texture set, or
+  a file name without its role suffix: `Body_BaseColor.png` -> `Body`)
+
+## textures (task 037)
+- **textures**: a material's "Chosen" starts from the set that was found; "Single maps (n)…" opens its maps editor in
+  the table. Unused files are the loose texture files no material uses (with "Use for…" when their role is known),
+  in a box that opens with its `▸` (task 073).
+  VRChat max size: 512 / 1024 / 2048 / 4096 as joined choices plus a dropdown with every Unity size (moved into
+  Texture size / format by task 080, below)
+
+## Texture size / format (task 080)
+- a section of the Textures page under the unused files (`views/config/texture_sizes.rs`), for every target (it was
+  "Max size" for Unity only): "Max size for all" (512 / 1024 / 2048 / 4096 joined, a dropdown with every size) and
+  "Format for all" (Compressed / High quality / Uncompressed; High quality only when VRChat is a target), then a table
+  of the textures the avatar uses: the files the repacking writes (`textures::size::used`, the same plan the output
+  and the estimate use), not the input files, so a packed map is one row and a texture used by several materials is
+  one row. A texture only materials of Off meshes use is not listed (the hidden-entries note counts it)
+- per row: a small thumbnail of its first source, a checkbox with the file name, the materials using it, the source
+  size, the max size (a dropdown: "For all (2048 px)" then every size), the size it is written at (accent colour when
+  it is scaled down), the format (dropdown: "For all (Compressed)" then the formats) and, with VRChat a target, its
+  memory in VRChat (PC) as the performance rank counts it ("≈0.17 MB"). "For all" removes the row's own value
+- mass edit: "Select all" and the row checkboxes select rows; with a selection, "n selected:", "Set the size…" and
+  "Set the format…" (the same entries, applied to every selected row at once, "For all" resets them) and "Clear the
+  selection". The selection is the view's (by file name), not saved; rows that disappear leave it
+- under the table "3 textures · ≈0.67 MB in VRChat (PC)": the rows' memory, without Poiyomi's own textures (they
+  are in the Statistics tab's number). The Statistics tab's VRChat box shows the texture memory on its own row ("Texture memory"),
+  so the effect of an edit is seen there too
+- the previews (material, whole avatar, Meshes & variants, Inputs placement) load a base colour no larger than its
+  file's max size (Unity's file when both targets have one; at most 1024 as before), so a texture set to 256 px
+  looks as blurry as it will
+
+## textures by right-click (task 042)
+- **right-click menus** (`views/config/texture_menu.rs`): a texture is assigned by right-clicking it. Targets: a
+  material's name (mode Automatic / No textures, its texture sets, the loose files, "Set a single map…"), a
+  material's map thumbnails in the table and in its single maps ("<file> for <material> as" the roles, "Another
+  material…", "Another file as <role>…"), the set named by an automatic match ("Use set <set> for" the materials),
+  the unused files' thumbnails and names, and on the Inputs tab each texture input (an image: the file; a `.spp`:
+  its texture sets; a folder: the sets and loose files read from it; only once the inputs are read). The menu asks
+  for what is missing one step at a time (material, then role, or role, then file) in the same popup, with
+  "◂ Back"; it is measured again on each step. Rows are the dropdown's rows (`widgets::menu_row`): the current
+  choice in inverse video (a file's own role, the role a map is shown for, the material's mode or set), notes on the
+  right (the file each role of the material uses now, a material's current set)
+- **keyboard and screen readers**: every target is focusable (outlined while focused); the menu key or Shift+F10
+  opens the menu under the target with the focus on the current choice (else the first row); ↑ / ↓ / Tab move,
+  Enter picks, Escape closes, and the focus goes back to the target. Targets carry "Right-click (or Shift+F10) to
+  assign" on hover and as their accessibility description; a menu row's note is its description
+- **one write path**: a pick writes what the controls write, through the same functions (`textures::choose_mode`,
+  `use_set`, `use_map`): a set or a map on a material that is not Chosen first makes it Chosen as the choice does
+  (starting from the set that was found), then sets the set / adds the map. "Use for…" on an unused file goes the
+  same way (it used to leave the set empty). A map set from a menu opens that material's single maps, so the
+  controls show it at once. The UI tests compare the saved config with what the dropdowns save
+- **every loaded texture in the source dropdown** (fixed 2026-12-01): a Chosen material's source dropdown listed only
+  texture sets, so loose files the ingest could not group (no role suffix it knows, e.g. `body_2D_View.png`,
+  `Mane_..._BaseMap_sRGB.png`) were only reachable from a single map's file dropdown. The dropdown (and the material's
+  right-click menu) now ends with "Single files": every loose file with the role its name suggests ("use unknown"
+  when none). A file is not a set, so picking one adds it as a single map (its role, base colour when unknown) and
+  opens the single maps to change the role; the grouping itself is unchanged (generation/textures.md, image gathering)
+
+## Unused files (task 073)
+- Textures, **Unused files**: a [`Section::collapsible`] box, closed by default (a one-line box: `▸ Unused files ⓘ 3`);
+  the count of unused files is in the warning colour. Closed, its rows (thumbnails, names, "Use for…") are not drawn
+  at all, so a project with many loose files costs nothing until it is opened. Open or closed is kept for the
+  session (`textures::State`), not saved

@@ -14,5 +14,5 @@ Read loose texture files and folders and work out what each one is.
 - unknown files are listed as warnings, not dropped silently
 
 ## spec
-- doc/generation.md: image gathering
+- doc/generation/textures.md: image gathering
 - doc/config.md: textures

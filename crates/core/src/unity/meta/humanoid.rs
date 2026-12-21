@@ -1,4 +1,4 @@
-//! Humanoid bone mapping from bone names (doc/generation.md, avatar setup).
+//! Humanoid bone mapping from bone names (doc/generation/build.md, avatar setup).
 //!
 //! Each Unity human bone is looked up by name: the side (`L`/`Left`/`R`/`Right` as a separate part, a prefix
 //! or a suffix) and common prefixes (`mixamorig:`, `J_Bip_C_`, `ValveBiped.Bip01_`, `DEF-`) are removed, the

@@ -1,4 +1,4 @@
-//! The material preview's wireframes (task 049, doc/generation.md, material preview; doc/storage.md, cache).
+//! The material preview's wireframes (task 049, doc/generation/material_preview.md, material preview; doc/storage.md, cache).
 //!
 //! The derive script writes, per model file, the edges of the faces each material is on: world space, metres,
 //! Blender axes (Z up, the character facing -Y), the meshes picked for export with their modifiers except the
@@ -460,7 +460,7 @@ impl MaterialWire {
 }
 
 impl Wireframe {
-    /// Without the meshes `off` picks (a mesh that is Off in Meshes & variants, doc/ui.md, previews leave Off
+    /// Without the meshes `off` picks (a mesh that is Off in Meshes & variants, doc/ui/previews.md, previews leave Off
     /// meshes out). A material from a file before version 3 says nothing of its meshes and stays whole.
     pub fn without_meshes(&self, off: impl Fn(&str) -> bool) -> Wireframe {
         Wireframe {
@@ -936,7 +936,7 @@ impl ModelWireframe {
             .collect()
     }
 
-    /// The model without the meshes `off` picks, the faint context made again from what is left (doc/ui.md,
+    /// The model without the meshes `off` picks, the faint context made again from what is left (doc/ui/previews.md,
     /// previews leave Off meshes out). `model` places a material from a file before version 3, as in [`Self::meshes`].
     pub fn without_meshes(
         &self,

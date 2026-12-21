@@ -23,4 +23,4 @@ Small polish of Avatar setup from the user's feedback:
 - fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: textures, the note of hidden entries (task 072)
+- doc/ui/textures.md: textures, the note of hidden entries (task 072)

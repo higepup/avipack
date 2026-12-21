@@ -28,7 +28,7 @@ bone names (clothing) or attached to one bone (hair, props), and use their meshe
 - `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace -j 2`
 
 ## spec
-- [generation.md, additional models](../doc/generation.md#additional-models-task-043)
+- [generation.md, additional models](../doc/generation/additional_models.md#additional-models-task-043)
 - [storage.md, what goes where](../doc/storage.md#what-goes-where)
 - [config.md, data model](../doc/config.md#data-model)
-- [ui.md, built (task 043)](../doc/ui.md#built-task-043)
+- [ui.md, task 043](../doc/ui/inputs.md#additional-models-task-043)

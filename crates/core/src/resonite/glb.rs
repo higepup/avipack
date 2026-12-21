@@ -1,4 +1,4 @@
-//! Reads the Resonite GLB of the Blender export (doc/generation.md, export) into Resonite's space.
+//! Reads the Resonite GLB of the Blender export (doc/generation/model_file.md, export) into Resonite's space.
 //!
 //! Only what Blender's glTF exporter writes for the app's settings is read: one scene, triangle primitives
 //! (`POSITION`, `NORMAL`, `TEXCOORD_n`, `COLOR_0`, `JOINTS_0`, `WEIGHTS_0`), morph targets with `POSITION` / `NORMAL` deltas

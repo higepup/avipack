@@ -26,5 +26,5 @@ the key is used for something.
 
 ## spec
 - doc/config.md: shape keys, bake
-- doc/generation.md: blender -> model file, baked shape keys
+- doc/generation/model_file.md: blender -> model file, baked shape keys
 - doc/ui.md: Bake

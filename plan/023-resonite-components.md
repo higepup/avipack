@@ -15,4 +15,4 @@ Fill the package with materials, toggles, sliders and dynamic bones; one package
 
 ## spec
 - doc/mapping.md
-- doc/generation.md: avatar setup
+- doc/generation/build.md: avatar setup

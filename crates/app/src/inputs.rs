@@ -1,4 +1,4 @@
-//! The user's inputs for one project (doc/ui.md, user input section): one model file (required), any number of
+//! The user's inputs for one project (doc/ui/inputs.md, user input section): one model file (required), any number of
 //! additional models (task 043), texture inputs (`.spp`, image files, folders) and an optional Unity project folder.
 //!
 //! The selection is stored in the project's `inputs.json` ([`Inputs`]). A record with an empty hash has not

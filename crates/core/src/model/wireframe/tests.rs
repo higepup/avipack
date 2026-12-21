@@ -547,7 +547,7 @@ fn a_model_shows_the_meshes_asked_for() {
     assert!(w.meshes(None, |_| true).is_empty());
 }
 
-/// The previews leave meshes that are Off out (doc/ui.md, previews leave Off meshes out): their edges, faces and the
+/// The previews leave meshes that are Off out (doc/ui/previews.md, previews leave Off meshes out): their edges, faces and the
 /// faint context.
 #[test]
 fn off_meshes_are_left_out() {

@@ -13,7 +13,7 @@ use crate::state::AppState;
 use crate::theme;
 use crate::widgets;
 
-/// The messages drawer at the bottom (doc/ui.md, design: warnings): one bar with a filter switch per kind (errors,
+/// The messages drawer at the bottom (doc/ui/shell.md, design: warnings): one bar with a filter switch per kind (errors,
 /// warnings, notes: the dot and the count; a kind switched off is hidden from the list) and the last status
 /// message; opened, the list. It lists the warnings and errors of the last derive, and what the default rules
 /// pointed out when they filled the config. Their text comes from Fluent: each warning's `code` is the key.

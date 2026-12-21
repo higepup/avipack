@@ -15,4 +15,4 @@ Write the textures each target shader needs from the matched maps.
 ## spec
 - doc/mapping.md: materials
 - doc/config.md: textures
-- built: doc/generation.md, texture repacking
+- built: doc/generation/textures.md, texture repacking

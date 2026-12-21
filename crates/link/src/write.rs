@@ -1,4 +1,4 @@
-//! The write path every sync module uses (task 126; doc/resonite_link.md, "the write path"):
+//! The write path every sync module uses (task 126; doc/resonite_link/compare_sync.md, "the write path"):
 //!
 //! 1. [`plan`]: the module plans every operation of a sync from the comparison and the read, with what the
 //!    confirm lists ([`Change`]) and what the check after it expects ([`Expect`]); rows that can't be synced are

@@ -1,4 +1,4 @@
-//! The "Texture size / format" section of the Textures page (task 080; doc/ui.md, textures): the max size and format
+//! The "Texture size / format" section of the Textures page (task 080; doc/ui/textures.md, textures): the max size and format
 //! for all, then a table of the textures the avatar uses (the files the repacking writes,
 //! [`avipack_core::textures::size::used`]) with each one's source size, max size, the size it is written at, its
 //! format and its memory in VRChat. Rows are selected with their checkbox (or all at once) and the selection's size

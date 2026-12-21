@@ -21,5 +21,5 @@ weight note is in the warning colour.
 - docs updated; fmt, clippy, workspace tests pass
 
 ## spec
-- [ui.md](../doc/ui.md) "built (task 117)", "built (task 115)"; [generation.md](../doc/generation.md) material
+- [ui/bones_preview.md](../doc/ui/bones_preview.md) task 117, task 115; [generation.md](../doc/generation.md) material
   preview, size

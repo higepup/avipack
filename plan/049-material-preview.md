@@ -31,6 +31,6 @@ Show, next to the texture assignment, the part of the model each material is on 
   counts, world bounds; modifiers applied but not the armature
 
 ## spec
-- doc/generation.md: material preview
+- doc/generation/material_preview.md: material preview
 - doc/storage.md: cache
-- doc/ui.md: built (task 049): material preview
+- doc/ui/previews.md: task 049: material preview

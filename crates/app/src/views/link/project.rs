@@ -1,4 +1,4 @@
-//! The project's side of the comparison (task 124; doc/resonite_link.md, the project's side): the tree the chosen
+//! The project's side of the comparison (task 124; doc/resonite_link/compare_sync.md, the project's side): the tree the chosen
 //! variant's package would contain, built with core's `resonite::expected` from the Resonite GLB and the repacked
 //! textures, nothing written into the output folder.
 //!

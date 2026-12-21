@@ -184,7 +184,7 @@ fn file_name(path: &std::path::Path) -> String {
     )
 }
 
-/// Shows the status message when it is a warning or an error (info is not shown: doc/ui.md, no "done" text),
+/// Shows the status message when it is a warning or an error (info is not shown: doc/ui/shell.md, no "done" text),
 /// with a button that dismisses it.
 /// The "Read files" button (`derive-run`, or `derive-run-again` once read) wherever a message asks the user to read
 /// the inputs (again): the preview placeholders, the Build tab, the drawer's rows. Disabled while they can't be

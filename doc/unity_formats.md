@@ -339,7 +339,7 @@ Code: `avipack_core::unity::poiyomi` (`materials`, `PoiyomiMaterial::to_yaml`, `
 (`crates/core/tests/fixtures/poiyomi-10.0.31`) and the written values against Unity's own Body / Hat / Glasses.
 - one `.mat` per material a slot of an exported mesh holds or a toggle swaps in, at `Materials/<name>.mat`
   (file-system safe, unique ignoring case; `m_Name` is that file name, as Unity keeps it), `.meta`
-  `NativeFormatImporter`; its textures (the repacking result, generation.md) at `Textures/<file>` with their
+  `NativeFormatImporter`; its textures (the repacking result, generation/textures.md) at `Textures/<file>` with their
   TextureImporter `.meta`. GUIDs are the package's (derived, or the Unity project's for the same path)
 - written: the header and lists as Unity writes them, `m_ValidKeywords` (only the app's, sorted), the preset's
   render queue and `RenderType`, `m_TexEnvs` of the filled slots (scale 1, offset 0), `m_Floats` sorted, no
@@ -350,7 +350,7 @@ Code: `avipack_core::unity::poiyomi` (`materials`, `PoiyomiMaterial::to_yaml`, `
 - sections turned on by their slot: packed metallic map -> `_MochieBRDF` 1 + `MOCHIE_PBR`, and
   `_MochieMetallicMultiplier` 1 (its default 0 multiplies the map away; the smoothness multiplier is already 1);
   emission map -> `_EnableEmission` 1 + `_EMISSION`, `_EmissionStrength` 1 (default 0); parallax
-  stays off (no height maps for now: generation.md); outline mask -> `_EnableOutlines` 1
+  stays off (no height maps for now: generation/textures.md); outline mask -> `_EnableOutlines` 1
   (width and colour defaults); AO map -> keyword `PROP_LIGHTINGAOMAPS` (its property is a `TextureKeyword`, and
   unlike the other `PROP_*` keywords the shader samples it only with the keyword, also unlocked). The packed
   map's channel defaults (R metallic, G smoothness, B reflection, A specular) and AO's R strength 1 match the

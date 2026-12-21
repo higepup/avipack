@@ -16,4 +16,4 @@ with a bar-chart icon instead of the tick.
 - docs updated; fmt, clippy, workspace tests pass
 
 ## spec
-- doc/ui.md: design, tabs
+- doc/ui/shell.md: design, tabs

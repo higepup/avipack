@@ -1,4 +1,4 @@
-//! The toggles' menu as a tree (task 057, doc/ui.md): the levels (the top menu and its submenus) and what sits on
+//! The toggles' menu as a tree (task 057, doc/ui/toggles.md): the levels (the top menu and its submenus) and what sits on
 //! each, worked out from the config's `menu` paths, and the edits the Toggles part makes on them (new submenu,
 //! rename, delete, move an entry to another level). Pure functions over [`AvatarConfig`], unit tested below.
 //!

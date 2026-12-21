@@ -1,4 +1,4 @@
-//! Fuzzy search for the app's search fields (task 084, doc/ui.md, search): what is typed matches when its letters
+//! Fuzzy search for the app's search fields (task 084, doc/ui/shell.md, search): what is typed matches when its letters
 //! appear in that order, not necessarily side by side (`hatof` finds `hat_off`, `vrcaa` finds `vrc.v_aa`). Words
 //! typed apart (separated by spaces) each have to match, in any order. Case is ignored. A better match scores
 //! higher: letters side by side, at the start of a word (after `_ - . / space`, or a capital after a small letter)

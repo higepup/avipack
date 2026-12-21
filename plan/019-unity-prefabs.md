@@ -15,7 +15,7 @@ Write the Base prefab and the variant prefabs as finished Unity YAML.
 
 ## spec
 - doc/app_control.md: Unity row
-- doc/generation.md: avatar setup
+- doc/generation/build.md: avatar setup
 - doc/mapping.md: toggles, sliders
 
 ## notes

@@ -1,6 +1,6 @@
-//! The Bones preview's simulation (task 115, doc/ui.md, Bones preview): a Resonite dynamic bone chain simulated
+//! The Bones preview's simulation (task 115, doc/ui/bones_preview.md, Bones preview): a Resonite dynamic bone chain simulated
 //! while the avatar stands or dances ([`super::dance`], task 117), so its settings can be judged by eye. Only Resonite's chains are simulated: VRChat's
-//! PhysBones are not (doc/ui.md says why).
+//! PhysBones are not (doc/ui/bones_preview.md says why).
 //!
 //! The step follows how Resonite's `DynamicBoneChain` behaves (studied from the game's own build, written here from
 //! scratch): bones in order parents first; the root follows the avatar; every other bone is carried along by

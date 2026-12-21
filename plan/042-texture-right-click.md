@@ -24,7 +24,7 @@ dropdown).
 - `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace -j 2` pass
 
 ## spec
-- [ui.md, built (task 042)](../doc/ui.md#built-task-042-textures-by-right-click)
+- [ui.md, task 042](../doc/ui/textures.md#textures-by-right-click-task-042)
 - [config.md, data model](../doc/config.md) (texture overrides)
-- [generation.md, image gathering](../doc/generation.md#image-gathering)
+- [generation.md, image gathering](../doc/generation/textures.md#image-gathering)
 - [architecture.md, UI](../doc/architecture.md#ui)

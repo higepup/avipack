@@ -1,5 +1,5 @@
-//! The Bones preview's motion-capture dance clips (task 120, doc/ui.md, Bones preview; the format and the
-//! retargeting in doc/generation.md, dance clips).
+//! The Bones preview's motion-capture dance clips (task 120, doc/ui/bones_preview.md, Bones preview; the format and the
+//! retargeting in doc/generation/material_preview.md, dance clips).
 //!
 //! A clip holds, at a fixed frame rate, a rotation per humanoid bone and the hips' shift. Each rotation is the
 //! bone's **world** turn from the source's rest pose (rest to posed, the rest pose's world axes, Blender's: X the

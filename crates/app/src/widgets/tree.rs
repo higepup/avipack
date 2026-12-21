@@ -1,4 +1,4 @@
-//! The rows of a tree (the toggles' menu, doc/ui.md, built (task 068)) and the hand-drawn icons they and their
+//! The rows of a tree (the toggles' menu, doc/ui/toggles.md, task 068) and the hand-drawn icons they and their
 //! right-click menu use. The bundled font has no such glyphs, so the icons are lines and shapes, drawn in the row's
 //! text colour.
 

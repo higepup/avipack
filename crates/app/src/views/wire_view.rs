@@ -1,5 +1,5 @@
 //! A wireframe in a small 3D view, shared by the material preview (task 049, Avatar setup › Textures) and the
-//! placement preview of additional models (task 050, Inputs); doc/ui.md.
+//! placement preview of additional models (task 050, Inputs); doc/ui/previews.md, doc/ui/inputs.md.
 //!
 //! The edges come from the derive step ([`avipack_core::model::wireframe`]) as layers, each in its colour and moved
 //! by its offset. Drawn with egui's painter (no GPU callback): every edge is a thin quad of one mesh, its

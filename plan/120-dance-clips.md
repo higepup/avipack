@@ -25,5 +25,5 @@ avatar, so a chain can be judged on natural movement.
 - NOTICE.md, distribution.md (license), README credit; docs updated; fmt, clippy, workspace tests pass
 
 ## spec
-- [ui.md](../doc/ui.md) "built (task 120)", "built (task 117)"; [generation.md](../doc/generation.md) material
+- [ui/bones_preview.md](../doc/ui/bones_preview.md) task 120, task 117; [generation.md](../doc/generation.md) material
   preview, dance clips; [distribution.md](../doc/distribution.md) license

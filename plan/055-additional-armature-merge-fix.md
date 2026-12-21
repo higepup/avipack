@@ -33,6 +33,6 @@ added as a second leg chain under the hips, and the tail's own `Hips` became a s
 - `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace -j 2`
 
 ## spec
-- [generation.md, additional models](../doc/generation.md#additional-models-task-043) (one skeleton, children follow;
+- [generation.md, additional models](../doc/generation/additional_models.md#additional-models-task-043) (one skeleton, children follow;
   attached to a bone)
 - [config.md, data model](../doc/config.md#data-model), default rules (physbones)

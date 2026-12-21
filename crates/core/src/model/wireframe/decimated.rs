@@ -1,4 +1,4 @@
-//! A mesh's preview faces as they look after decimation (task 079, doc/generation.md, material preview: decimated).
+//! A mesh's preview faces as they look after decimation (task 079, doc/generation/material_preview.md, material preview: decimated).
 //!
 //! The export decimates in Blender (collapse decimation, [`crate::model::decimate`]); running Blender again for each
 //! ratio the user tries would take seconds. The preview instead simplifies its own faces in the app with

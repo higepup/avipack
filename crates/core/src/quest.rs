@@ -25,7 +25,7 @@ impl AvatarConfig {
 
 /// Makes variant `index` a Quest variant (Unity only) and decimates what it keeps to about [`TRIANGLE_TARGET`]
 /// triangles: each mesh it keeps (after the Base's own decimation) is removed and a copy `<mesh>_<variant>` with
-/// the same share of triangles shown in its place, as the variants editor makes them (doc/ui.md, meshes & variants);
+/// the same share of triangles shown in its place, as the variants editor makes them (doc/ui/meshes.md, meshes & variants);
 /// every other variant removes the new copies. Copies the variant already shows count towards the target but are
 /// left as they are. Nothing is decimated when the variant is already under the target.
 pub fn apply_preset(config: &mut AvatarConfig, model: &ModelData, index: usize) {

@@ -9,7 +9,7 @@ use crate::theme;
 use crate::widgets;
 
 /// The list of the Avatar setup's parts on its left, grouped under "Avatar" and "Platforms", each with a badge
-/// for the warnings that can be fixed there (doc/ui.md, design: warnings). Resonite's pages are entries indented
+/// for the warnings that can be fixed there (doc/ui/shell.md, design: warnings). Resonite's pages are entries indented
 /// under a "Resonite" heading that opens the first of them and shows their badges' sum (task 091).
 #[derive(Default)]
 pub struct SetupNav;

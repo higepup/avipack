@@ -1,5 +1,5 @@
 //! VRChat Avatar Performance Rank estimate, PC (task 020) and mobile for Quest variants (task 032;
-//! doc/generation.md, performance rank).
+//! doc/generation/build.md, performance rank).
 //!
 //! Pure Rust on the derived data, the config and the texture repacking plan: what the Unity prefab of the base
 //! avatar or a variant will hold (every mesh and copy in its hierarchy, disabled ones included, as the SDK counts
@@ -586,7 +586,7 @@ pub(crate) fn images_by_path(derived: &DerivedData) -> BTreeMap<&str, &TextureIm
     out
 }
 
-/// GPU memory of one written file as Unity imports it (doc/generation.md, performance rank): the size it is written
+/// GPU memory of one written file as Unity imports it (doc/generation/build.md, performance rank): the size it is written
 /// at (the largest source's, scaled down to the max size, `textures::size::fit`), each side to the nearest power
 /// of two (`nPOTScale: ToNearest`), scaled down to the max size, full mip chain. Compressed: 4 x 4 blocks of 8
 /// bytes (DXT1: no alpha) or 16 bytes (DXT5: alpha used, normal maps); high quality: BC7, 16 bytes a block;

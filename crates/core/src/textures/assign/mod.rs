@@ -1,4 +1,4 @@
-//! Texture assignment: which texture set and maps feed each material (doc/generation.md, image gathering;
+//! Texture assignment: which texture set and maps feed each material (doc/generation/textures.md, image gathering;
 //! doc/config.md, texture assignment).
 //!
 //! Pure functions over [`DerivedData`]; nothing is read from disk. Two parts:

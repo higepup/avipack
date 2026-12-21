@@ -19,5 +19,5 @@ key of an action sets the label to that name, so the user doesn't have to type i
 - a UI test drives it: mesh pick, shape key pick, numbered default, taken name, typed label kept
 
 ## spec
-- doc/ui.md: config editors, toggle label from its action
+- doc/ui/shell.md: config editors, toggle label from its action
 - doc/config.md: toggles

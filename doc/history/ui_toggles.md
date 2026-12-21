@@ -1,0 +1,12 @@
+# history: toggles (UI)
+What the UI once had and replaced; not read by default. The current state is in [ui/toggles.md](../ui/toggles.md).
+
+## what a toggle changes, as icons at the row's end (task 097; replaced by the grey details of tasks 099 / 102)
+- a toggle's row (a cycler's too, and a shape key slider's) keeps its icon on the left (switch, ring, slider) and
+  gets muted icons at its right end, after the note, for what it changes: a wire cube for meshes shown or hidden,
+  the shape key diamond for keys moved, a ball with a shine (`Icon::Material`) for materials swapped. Each kind
+  once, in that order, so they form a column down the tree; a cycler's come from its options' actions
+  (`toggles::kind_icons`). Submenus have none
+- the kinds' names ("Shows or hides meshes", ...) are in the row's accessibility description after the note, and on
+  hover over the icons (`widgets::tree_row`'s `kinds`)
+

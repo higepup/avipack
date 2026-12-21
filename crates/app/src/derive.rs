@@ -114,7 +114,7 @@ impl Deriver for CoreDeriver {
     }
 }
 
-/// The notice before Painter opens (doc/ui.md, Painter): in its own window, on a copy, closes by itself.
+/// The notice before Painter opens (doc/ui/settings.md, Painter): in its own window, on a copy, closes by itself.
 pub fn painter_question(files: &[PathBuf]) -> Question {
     let names: Vec<String> = files.iter().map(|p| file_name(p)).collect();
     Question {
