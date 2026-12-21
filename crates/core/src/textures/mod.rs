@@ -1,4 +1,4 @@
-//! Texture inputs (doc/generation/textures.md, image gathering; doc/config.md, textures).
+//! Texture inputs (doc/generation/textures.md, image gathering; doc/config/textures.md, textures).
 //!
 //! - [`ingest`]: reads loose texture files and folders and works out what each file is (role from the file
 //!   name, colour space, alpha use, single-colour detection, texture-set name guess)

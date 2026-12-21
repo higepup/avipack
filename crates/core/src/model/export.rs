@@ -123,7 +123,7 @@ impl Target {
         }
     }
 
-    /// The files the project's targets need (a target that is off gets none, doc/config.md, targets).
+    /// The files the project's targets need (a target that is off gets none, doc/config/targets_variants.md, targets).
     pub fn for_config(config: &AvatarConfig) -> Vec<Self> {
         config.targets.platforms().map(Self::of).collect()
     }

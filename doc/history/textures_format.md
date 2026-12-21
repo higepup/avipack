@@ -1,6 +1,6 @@
 # history: texture format (task 080)
 What the texture output once had and replaced; not read by default. The current state is in
-[config.md](../config.md), textures, size and compression.
+[config/textures.md](../config/textures.md), textures, size and compression.
 
 ## the format (task 080; replaced by the compression intents in task 129)
 - **format** per texture and for all (`format` / `formatPerTexture`): compressed (default: Unity "Normal quality"
@@ -11,4 +11,4 @@ What the texture output once had and replaced; not read by default. The current 
 - the Textures page showed "Format for all" (Compressed / High quality / Uncompressed joined) and per row "For all
   (Compressed)" then the formats, without the concrete format
 - a project saved then still loads: its values read as "Compressed (as before)" / "High quality (as before)" /
-  Uncompressed and give the same output until the user picks an intent (config.md, textures, old projects)
+  Uncompressed and give the same output until the user picks an intent (doc/config/textures.md, textures, old projects)

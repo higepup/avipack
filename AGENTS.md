@@ -16,7 +16,7 @@ tokens on every later step. Decisions made while working go into these docs; rep
 | [doc/app_control.md](doc/app_control.md) | driving Blender or Painter (tool discovery, script contract, Painter session and export), the Unity project reader, `.unitypackage` / GUIDs, `.meta` import settings, prefab variants |
 | [doc/storage.md](doc/storage.md) | app folders, project files (`project.json`, `avatar.json`, `derived.json`, `inputs.json`), cache, output folder, writing files |
 | [doc/generation.md](doc/generation.md) (index of doc/generation/) | derive and export in Blender, decimation, UV discard, additional models, the preview file, texture ingest / assignment / repacking, performance rank, avatar setup, the generation step |
-| [doc/config.md](doc/config.md) | the data model (`config`, `derived`, schemas), targets and toggle exclusion, variants, default rules (shape keys, PhysBones, textures) |
+| [doc/config.md](doc/config.md) (index of doc/config/) | the data model (`config`, `derived`, schemas): one file per area (basics and list order, toggles / cyclers / takeovers / menu, targets and toggle exclusion / meshes / variants / Quest, PhysBones, textures, Resonite settings), default rules (shape keys, PhysBones) |
 | [doc/mapping.md](doc/mapping.md) | converting VRChat features for Resonite: dynamic bones, toggles, sliders, menus, materials, meshes, avatar setup |
 | [doc/unity_formats.md](doc/unity_formats.md) | writing Unity YAML: file ids, prefabs and variants, VRChat / VRCFury components, Poiyomi materials |
 | [doc/resonite_package.md](doc/resonite_package.md) | the `.resonitepackage` container, BRSON, MeshX, the Resonite writer |

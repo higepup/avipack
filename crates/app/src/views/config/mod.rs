@@ -595,7 +595,7 @@ pub(super) fn seg_choice<T: PartialEq + Clone>(
     widgets::seg(ui, current, &items)
 }
 
-/// The VRChat | Resonite switch of a toggle, slider or variant (doc/config.md, excluding toggles): one part per
+/// The VRChat | Resonite switch of a toggle, slider or variant (doc/config/targets_variants.md, excluding toggles): one part per
 /// target that is on, each switching on its own. A part is greyed out where the user sets up that platform's
 /// toggles themselves (`own`), or with `na` (a reason) where the platform doesn't apply.
 pub(super) fn made_for(

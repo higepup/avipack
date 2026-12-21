@@ -22,7 +22,7 @@ Details, fields and what is still to check: [resonite_avatar.md](resonite_avatar
 One `.resonitepackage` for the base avatar and one per variant built for Resonite. A mesh or clone the variant removes is not in the package at
 all (no slot, no MeshX data, no materials used only by it); a kept clone whose source is removed takes the source's
 place (shown at start, driven by the source's toggles). Toggles that only act on removed meshes are left out of the
-menu. Rules: config.md (variants).
+menu. Rules: config/targets_variants.md (variants).
 
 ## physbones -> resonite dynamic bones
 One VRChat PhysBone (one chain root) becomes one `DynamicBoneChain` on the same root bone (or one per child, below), with `Bones` filled in chain order (ignored bones left out). Resonite scales differ from PhysBone's 0-1 values; defaults are shown so the formulas land near them for mid values.
@@ -47,7 +47,7 @@ The same chains can be synced onto an avatar already in the world through the li
 | Gravity Falloff, Immobile, limits (angle, hinge, polar), posing | none | dropped; warning in the UI |
 
 Task 110: the table gives `resonite::bones::mapped`, the values a chain gets in Resonite unless it has its own
-(`dynamicBone`, doc/config.md, default system and overrides); every other `DynamicBoneChain` field then has the
+(`dynamicBone`, doc/config/physbones.md, default system and overrides); every other `DynamicBoneChain` field then has the
 component's default. A collider's spheres are `mapped_spheres` (below) unless it has its own (`resoniteSpheres`;
 a plane with spheres of its own is written, without the warning). The PhysBones preview draws the same spheres.
 VRChat's PhysBone fields the table doesn't name (gravity falloff, immobile, limits, squish, posing, ...) have no
@@ -86,7 +86,7 @@ Built (task 023, `avipack_core::resonite::bones`; starting values, to tune in Re
   chains
 
 ## toggles
-Toggles and sliders excluded for a platform (doc/config.md, excluding toggles) are not converted: only their start state is baked in.
+Toggles and sliders excluded for a platform (doc/config/targets_variants.md, excluding toggles) are not converted: only their start state is baked in.
 
 In Unity every toggle and slider is a VRCFury Toggle component on an object of its own, under a `Toggles` object in the avatar's root that is nested like the menu (doc/unity_formats.md, the writer) (VRCFury builds the animator, menu and parameters, and compresses parameters, so the 256-bit limit is not our problem).
 
@@ -106,7 +106,7 @@ Built (task 023, `avipack_core::resonite::toggles`), following the reference pac
   `RootContextMenuItem`) and `Toggle logic` under the package root. A toggle's `menu` (`a/b` nests) is a submenu:
   a child slot with `ContextMenuItemSource` + `ContextMenuSubmenu`; a slider without a menu uses the key's Blender
   section. Label: the toggle's, else (a slider without one) the key name. A toggle on a single shape key is an
-  ordinary toggle (config.md, shape key purposes)
+  ordinary toggle (config/toggles.md, shape key purposes)
 - state `ValueField<bool>` on the item slot (no dynamic variables yet), `ButtonToggle` on it
 - one target per action: a driver in `Toggle logic` and a `ValueCopy<bool>` from the state to the driver's `State`
   (the reference's way; `ValueMultiDriver` is not used). Mesh: `BooleanValueDriver<bool>` on the slot's `Active`
@@ -144,7 +144,7 @@ Built (task 023, `avipack_core::resonite::toggles`), following the reference pac
   the hat off), the swap switches the material, the colours follow the state
 
 ## menus
-Task 056; the config is `menu` (doc/config.md, menu), shared code in `avipack_core::menu`.
+Task 056; the config is `menu` (doc/config/toggles.md, menu), shared code in `avipack_core::menu`.
 
 - **paths nest on both platforms**: a toggle's `menu` is a path, `appearance/accessories/toggle1`-style paths make
   nested submenus (`appearance` > `accessories`, the toggle inside). Unity: the VRCFury toggle's name is the path
@@ -204,13 +204,13 @@ Task 078 (decided 2026-12-10). A cycler is one menu entry with named options, ea
 values, mesh on/off, material swaps). It is the answer to several toggles wanting the same shape key: Resonite allows
 one driver per field, so the toggles writer keeps the first and warns (`warn-resonite-driven-twice`); a cycler drives
 each field once, from one index, with a value per option. In the config it is a toggle with `options`
-(doc/config.md, cyclers).
+(doc/config/toggles.md, cyclers).
 - **fields** (`AvatarConfig::cycler_fields`, `targets::CyclerField`): every mesh, (mesh, key) and (mesh, slot) any
   option sets, in first-use order, with each option's value. An option that doesn't set one that another option
   sets takes the opposite of what the others set (decided 2026-12-17: options are mostly made to show things, so
   a mesh one option shows is hidden in the others, and a key the others raise above 0 is at 0, one they set to 0
   at 1; `key_toggles::opposite_value`). When the options that set it don't agree (one shows, another hides; one
-  raises the key, another sets 0), a shape key takes its default value (doc/config.md, shape keys, task 075), a
+  raises the key, another sets 0), a shape key takes its default value (doc/config/default_rules.md, shape keys, task 075), a
   mesh its start state (as the model has it). A material slot takes its own material. In a variant, actions on a removed mesh act on the clone in its
   place or do nothing; every option keeps its place, so the indices stay the same. A material the model doesn't
   have leaves that option on the slot's own (`warn-resonite-material-swap`)
@@ -244,7 +244,7 @@ each field once, from one index, with a value per option. In the config it is a 
 Task 128 (decided with the user 2026-12-21, "like a mixing desk's solo but customizable"). A takeover is a menu
 toggle with its own targets that apply only while it is on and win over the targets' own state; off, every target
 shows its own state again (what it is now, not a reset). In the config it is a toggle with `takeover`
-(doc/config.md, takeovers). Example: "Bikini" shows the bikini mesh, sets "Chubby tummy" to 1 and forces the toggles
+(doc/config/toggles.md, takeovers). Example: "Bikini" shows the bikini mesh, sets "Chubby tummy" to 1 and forces the toggles
 of the exclusive group `clothes` off; turned off, the clothes that were on are on again and the tummy slider shows
 its own value.
 - **targets** (`AvatarConfig::takes`, `targets::Take`): a group of toggles (each toggle with actions whose
@@ -349,4 +349,4 @@ Built (task 023, `avipack_core::resonite::materials`):
 ## mesh
 Per mesh slot in the package:
 - `StaticMesh` (URL to the MeshX asset)
-- `SkinnedMeshRenderer`: `Mesh` -> the StaticMesh, `Materials` -> the material providers in slot order, `Bones` -> the bone slots in the mesh's bone-index order, `BlendShapeWeights` (one float per blendshape, in mesh order, no names; a key's default value from Shape keys is its start weight, task 075, doc/config.md)
+- `SkinnedMeshRenderer`: `Mesh` -> the StaticMesh, `Materials` -> the material providers in slot order, `Bones` -> the bone slots in the mesh's bone-index order, `BlendShapeWeights` (one float per blendshape, in mesh order, no names; a key's default value from Shape keys is its start weight, task 075, doc/config/default_rules.md)

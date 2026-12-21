@@ -1576,7 +1576,7 @@ fn menu_item_count_matches_the_package() {
     assert_eq!(writer::toggles::menu_items(&own, &derived, None), 0);
 }
 
-/// The editors' list order is display only (doc/config.md, list order): the packages don't change with it.
+/// The editors' list order is display only (doc/config/basics.md, list order): the packages don't change with it.
 #[test]
 fn the_list_order_changes_nothing() {
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());

@@ -273,4 +273,4 @@ Built without a Resonite to check against; the writer's members are tested offli
    download, the same look apart from crunch's loss
 4. High quality: `BC7_LZMA`, normal map `BC3nm_LZMA`; Uncompressed: `Uncompressed` on, no `PreferredFormat`
 5. an old project (saved before task 129): `PreferredFormat` empty and `CrunchCompressed` on, as before
-6. note the Resonite version and the result here (doc/config.md, textures, "not checked in Resonite yet")
+6. note the Resonite version and the result here (doc/config/textures.md, textures, "not checked in Resonite yet")

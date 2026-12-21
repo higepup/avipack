@@ -35,4 +35,4 @@ added as a second leg chain under the hips, and the tail's own `Hips` became a s
 ## spec
 - [generation.md, additional models](../doc/generation/additional_models.md#additional-models-task-043) (one skeleton, children follow;
   attached to a bone)
-- [config.md, data model](../doc/config.md#data-model), default rules (physbones)
+- [config/basics.md, additional models in derived.json](../doc/config/basics.md#additional-models-in-derivedjson), [config/default_rules.md](../doc/config/default_rules.md) (physbones)

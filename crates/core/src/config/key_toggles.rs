@@ -1,4 +1,4 @@
-//! Toggles on a single shape key (doc/config.md, shape key toggles). They are ordinary [`Toggle`]s in `toggles`
+//! Toggles on a single shape key (doc/config/toggles.md, shape key toggles). They are ordinary [`Toggle`]s in `toggles`
 //! with one shape key action, like any other toggle; the key's purpose only says it is moved by a toggle
 //! ([`ShapeKeyPurpose::Toggle`]). Here: what a key's name says about its toggle (label, which way round), making
 //! that toggle, finding it again, and reading files from before (when the toggle was set right on the key).

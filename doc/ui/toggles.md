@@ -36,7 +36,7 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
 - **toggle**: as before, but Menu is a dropdown of the levels ("Example (top)", "Outfits / Winter", with a search
   field) instead of free text; the shape key editor keeps its free-text Menu field. A slider picked in the tree
   shows its label and Menu dropdown (since task 058 all its settings). Putting a slider whose key is in a Blender
-  section on the top stores the menu `/` (doc/config.md, toggles), on its own section an empty menu
+  section on the top stores the menu `/` (doc/config/toggles.md, toggles), on its own section an empty menu
 - no undo: the app has no undo; every edit is saved at once as in the other editors (`AppState::set_config`).
   Since task 069 the Toggles part has its own undo (task 069 below)
 - plural forms: `Ctx::tr_count` passes `$count` as a number, so `[one]` matches ("1 action", "1 entry"; with the
@@ -46,7 +46,7 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
 ## shape key toggles are ordinary toggles (2026-12-16)
 - before, picking Toggle for a shape key (and the default rules' guess) stored the toggle on the key, a second kind
   of toggle with its own tree icon, editor and copy rules. Now it is a toggle in `toggles` with one shape key action
-  (doc/config.md, shape key purposes): the Toggles page lists, edits, copies, moves and deletes it like any other
+  (doc/config/toggles.md, shape key purposes): the Toggles page lists, edits, copies, moves and deletes it like any other
   (switch icon, "n actions", actions can be added). Shape keys still shows it on the key's row (Made for, Saved,
   Hide faces) and in the box under the table; both edit that same toggle
 - its values come from the key's name: the last "on" / "off" word, at any separator or camelCase (`Jacket_off`,

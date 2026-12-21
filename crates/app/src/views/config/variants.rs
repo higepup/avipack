@@ -1,5 +1,5 @@
 //! Meshes & variants in one part (doc/ui/meshes.md, design): Base first, then the variants. The data model stays as it is
-//! (doc/config.md, variants), the editor maps onto it:
+//! (doc/config/targets_variants.md, variants), the editor maps onto it:
 //! - Base: each mesh is Full, Decimated (the mesh's own `decimation`), Hidden (in the avatar, starting off) or Off
 //!   (`excludedMeshes`: not part of the avatar at all)
 //! - a variant: each mesh is Unchanged, Decimated (the variant removes the mesh and keeps a decimated mesh copy of it,
@@ -635,7 +635,7 @@ impl State {
         shown: Option<&str>,
         preview_under: bool,
     ) {
-        // The variants in the user's order, after the Base (display only, doc/config.md, list order).
+        // The variants in the user's order, after the Base (display only, doc/config/basics.md, list order).
         let order = ListOrder::resolve(&config.list_order.variants, config.variants.len());
         let mut pick = None;
         let mut add = false;

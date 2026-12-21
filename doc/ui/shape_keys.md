@@ -4,7 +4,7 @@ Part of the UI docs ([index](../ui.md)): the shape keys table, purposes (visemes
 ## shape keys (task 037)
 - **shape keys**: one table grouped by mesh and section, columns VRChat / Resonite only for targets that are on;
   clicking a key's name shows its label, menu, start and values under the table (a key that becomes a toggle or a
-  slider is picked automatically). Picking Toggle makes an ordinary toggle (2026-12-16; doc/config.md, shape key
+  slider is picked automatically). Picking Toggle makes an ordinary toggle (2026-12-16; doc/config/toggles.md, shape key
   purposes), the same one the Toggles page lists and edits: its row here edits the toggle's Made for, Saved and
   Hide faces, the box under the table its label (must be unique), menu (free text), start and off / on values,
   with a tip that it is also on the Toggles page. A key moved only by toggles that do more (or by none) shows which
@@ -24,7 +24,7 @@ Part of the UI docs ([index](../ui.md)): the shape keys table, purposes (visemes
   (untranslated, as Resonite shows them; picked from the key's name when it matches the default rule, else the
   first). The rules' notes on visemes, eyelid keys and eye bones are shown for Resonite-only projects too
 - **shape key value** (task 075): a "Value" column after "Made for", shared by both platforms (a tip on the header):
-  a narrow 0-1 slider per key (drag, or click to type), the weight the key loads at (`defaultValue`, doc/config.md).
+  a narrow 0-1 slider per key (drag, or click to type), the weight the key loads at (`defaultValue`, doc/config/default_rules.md).
   Greyed out for a key that is a toggle or slider itself, with a hover saying its own start value decides (set
   below the table); a key another toggle drives keeps the control, the tip says the toggle overrides it
 - **Bake** (task 086): a "Bake" checkbox next to each key's value, with a tip (built into the mesh at that value,

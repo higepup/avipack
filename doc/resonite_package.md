@@ -261,7 +261,7 @@ writer's warnings (`warn-resonite-*`, `locales/en/resonite.ftl`, Resonite-only i
 - **materials**: one per material, the shader from `resonite.materialShaders` / `resonite.shader` (the repack
   result's when it has the material). Textures: one `StaticTexture2D` per repacked file (shared files once), named
   after the file, `sRGB` for colour layouts (`Layout::srgb`), else `Linear`, `IsNormalMap` for the normal map, PNG
-  bytes unchanged. Compression from the file's intent (task 129, `textures::size::resonite_format`; doc/config.md,
+  bytes unchanged. Compression from the file's intent (task 129, `textures::size::resonite_format`; doc/config/textures.md,
   textures): `PreferredFormat` the concrete format (`BC1_LZMA`, `BC3_LZMA`, `BC3nm_LZMA`, `BC7_LZMA`; with crunch
   `BC1_Crunched`, `BC3_Crunched`, `BC3nm_Crunched`), `CrunchCompressed` only when crunched (task 080 crunched every
   texture), `Uncompressed` for Uncompressed (then `PreferredFormat` null and `CrunchCompressed` on, as before). An

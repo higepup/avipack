@@ -1140,7 +1140,7 @@
       ]
     },
     "ListOrder": {
-      "description": "The order the config editors list things in, as positions in the config's own lists (`toggles`, `variants`,\n`physbones.chains`, `physbones.colliders`). Display only: generation reads those lists in their stored order\n(which sets the menu order, component order...), so moving an entry in the editor changes nothing in the\npackages (doc/config.md, list order). An empty list is the stored order; positions out of range or repeated\nare skipped and entries not named follow in stored order, so a hand-edited list never fails to load.",
+      "description": "The order the config editors list things in, as positions in the config's own lists (`toggles`, `variants`,\n`physbones.chains`, `physbones.colliders`). Display only: generation reads those lists in their stored order\n(which sets the menu order, component order...), so moving an entry in the editor changes nothing in the\npackages (doc/config/basics.md, list order). An empty list is the stored order; positions out of range or repeated\nare skipped and entries not named follow in stored order, so a hand-edited list never fails to load.",
       "type": "object",
       "properties": {
         "chains": {
@@ -1183,7 +1183,7 @@
       "additionalProperties": false
     },
     "MenuConfig": {
-      "description": "The toggles' menu (doc/config.md, menu). Toggles and sliders say where they go with their `menu` path (`a/b`\nnests); this holds what a path alone can't: the top menu's look and submenus with a look of their own or no\ntoggles yet.",
+      "description": "The toggles' menu (doc/config/toggles.md, menu). Toggles and sliders say where they go with their `menu` path (`a/b`\nnests); this holds what a path alone can't: the top menu's look and submenus with a look of their own or no\ntoggles yet.",
       "type": "object",
       "properties": {
         "submenus": {
@@ -2154,7 +2154,7 @@
               "const": "slider"
             },
             "unity": {
-              "description": "Built for Unity; left out there, the key stays at its start value (doc/config.md, excluding toggles).",
+              "description": "Built for Unity; left out there, the key stays at its start value (doc/config/targets_variants.md, excluding toggles).",
               "type": "boolean",
               "default": true
             }
@@ -2527,7 +2527,7 @@
       ]
     },
     "Takeover": {
-      "description": "What a takeover takes over while it is on (task 128; doc/config.md, takeovers).",
+      "description": "What a takeover takes over while it is on (task 128; doc/config/toggles.md, takeovers).",
       "type": "object",
       "properties": {
         "order": {
@@ -2579,7 +2579,7 @@
       ]
     },
     "Targets": {
-      "description": "The platforms the project is built for (doc/config.md, targets): Unity, Resonite or both (the default), never\nneither; a file with both off is refused when read. A target that is off generates nothing and skips what only\nit needs.",
+      "description": "The platforms the project is built for (doc/config/targets_variants.md, targets): Unity, Resonite or both (the default), never\nneither; a file with both off is refused when read. A target that is off generates nothing and skips what only\nit needs.",
       "type": "object",
       "properties": {
         "resonite": {
@@ -2767,7 +2767,7 @@
       "additionalProperties": false
     },
     "TextureQuality": {
-      "description": "How a texture is compressed (task 129): one intent for both platforms, each writer turns it into its own\nconcrete format by what the texture holds ([`crate::textures::size::unity_format`],\n[`crate::textures::size::resonite_format`]; doc/config.md, textures). Android (Quest variants) always gets\nASTC 6x6.",
+      "description": "How a texture is compressed (task 129): one intent for both platforms, each writer turns it into its own\nconcrete format by what the texture holds ([`crate::textures::size::unity_format`],\n[`crate::textures::size::resonite_format`]; doc/config/textures.md, textures). Android (Quest variants) always gets\nASTC 6x6.",
       "oneOf": [
         {
           "description": "Best for performance with the least loss, by role: DXT1 / BC1, DXT5 / BC3 with alpha, DXT5nm / BC3nm for\nnormal maps, BC4 for single-channel masks in Unity.",
@@ -2871,7 +2871,7 @@
           ]
         },
         "unity": {
-          "description": "Built for Unity; left out there, its start state is kept (doc/config.md, excluding toggles).",
+          "description": "Built for Unity; left out there, its start state is kept (doc/config/targets_variants.md, excluding toggles).",
           "type": "boolean",
           "default": true
         }
@@ -2992,7 +2992,7 @@
           "type": "string"
         },
         "quest": {
-          "description": "A Quest (Android) variant: Unity only, VRChat's mobile materials instead of Poiyomi, ranked against\nVRChat's mobile limits (doc/config.md, Quest variants).",
+          "description": "A Quest (Android) variant: Unity only, VRChat's mobile materials instead of Poiyomi, ranked against\nVRChat's mobile limits (doc/config/targets_variants.md, Quest variants).",
           "type": "boolean",
           "default": false
         },

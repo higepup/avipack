@@ -1153,7 +1153,7 @@ fn a_quest_variant_sets_the_mobile_materials() {
     );
 }
 
-/// The editors' list order is display only (doc/config.md, list order): the prefabs don't change with it.
+/// The editors' list order is display only (doc/config/basics.md, list order): the prefabs don't change with it.
 #[test]
 fn the_list_order_changes_nothing() {
     let c = config();

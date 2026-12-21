@@ -1,4 +1,4 @@
-//! Takeovers (task 128; doc/config.md, takeovers; doc/mapping.md, takeovers): what a takeover takes in the base
+//! Takeovers (task 128; doc/config/toggles.md, takeovers; doc/mapping.md, takeovers): what a takeover takes in the base
 //! avatar or a variant, and the takeovers' order. Shared by both writers and the UI.
 
 use std::collections::BTreeSet;

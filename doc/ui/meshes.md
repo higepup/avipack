@@ -56,7 +56,7 @@ Part of the UI docs ([index](../ui.md)): the Base and variants, On / Off, Full /
 
 ## meshes that are Off hide their setup (task 072)
 - a mesh set to Off in Meshes & variants (the Base) hides what only belongs to it in the other parts; its settings
-  stay in `avatar.json` and show again, unchanged, when it is turned on (rules in doc/config.md, meshes that are Off)
+  stay in `avatar.json` and show again, unchanged, when it is turned on (rules in doc/config/targets_variants.md, meshes that are Off)
 - Shape keys: the mesh's groups are left out; its visemes and eyelids no longer mark other keys' choices as taken.
   Toggles: entries that only act on Off meshes are left out of the tree (a submenu only they make is not shown);
   moving an entry up or down passes over them. In a toggle that is shown, an action on an Off mesh keeps its mesh

@@ -123,3 +123,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 128 | [takeovers: a toggle that takes over others while it is on](128-takeovers.md) | rules | 078, 057, 097 |
 | 129 | [textures: smart compression, the format shown and changeable](129-smart-compression.md) | textures | 080, 104, 020 |
 | 130 | [docs: smaller pieces so agents read only what a task needs](130-lean-docs.md) | docs | 126, 128 |
+| 131 | [docs: config.md split by area](131-config-split.md) | docs | 130, 129 |

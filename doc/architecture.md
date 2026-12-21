@@ -18,7 +18,7 @@ UI crates depend on libraries, never the other way round.
 Other folders:
 - `locales/<lang>/*.ftl`: translations, embedded at build time by `crates/i18n/build.rs` (a new language is a new folder, no code change)
 - `scripts/blender/`: Python scripts run in Blender, GPL-2.0-or-later (own `LICENSE`); the rest of the repo is MIT
-- `schema/`: JSON schemas of `avatar.json` / `derived.json`, generated from the `avipack-core` types (doc/config.md, data model)
+- `schema/`: JSON schemas of `avatar.json` / `derived.json`, generated from the `avipack-core` types (doc/config/basics.md, data model)
 - `scripts/painter/`: Python scripts run in Substance Painter, MIT
 - scripts are embedded with `include_str!` and written to the run's work folder; both folders hold an `avipack_bootstrap.py` wrapper (doc/app_control.md, running scripts)
 - `test/`: dev test workflows, not shipped (doc/testing/unity.md): `test/unity/` (Unity editor check script, the

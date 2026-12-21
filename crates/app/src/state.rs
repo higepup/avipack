@@ -1206,7 +1206,7 @@ impl AppState {
         let mut unity_off = Vec::new();
         let no_unity = !open.targets().has(Platform::Unity);
         for path in &paths {
-            // A Unity project is only read for Unity (doc/config.md, targets).
+            // A Unity project is only read for Unity (doc/config/targets_variants.md, targets).
             let as_role = role.or_else(|| crate::inputs::classify(path));
             if no_unity && as_role == Some(Role::UnityProject) {
                 unity_off.push(path.display().to_string());
@@ -1788,7 +1788,7 @@ impl AppState {
 
     // ------------------------------------------------------------ targets
 
-    /// Turns a target platform on or off (doc/config.md, targets); turning off the last one is ignored. Saved in
+    /// Turns a target platform on or off (doc/config/targets_variants.md, targets); turning off the last one is ignored. Saved in
     /// `avatar.json`; before the first derive, in a file that holds only the targets. When a Unity project is
     /// given, switching Unity changes what the derive reads, so the inputs are marked as changed.
     pub fn set_target(&mut self, platform: Platform, on: bool) {
@@ -1862,7 +1862,7 @@ impl AppState {
         open.config_unsaved = true;
     }
 
-    /// Replaces the config with what the default rules guess from the derived data (doc/config.md, default
+    /// Replaces the config with what the default rules guess from the derived data (doc/config/default_rules.md, default
     /// rules) and saves it, keeping the targets and the "set up toggles myself" switches. Also used after the
     /// first derive, when there is no `avatar.json` yet.
     pub fn fill_config_from_defaults(&mut self) {

@@ -1,8 +1,8 @@
-//! PhysBone chains and colliders (doc/config.md, physbones; doc/mapping.md for Resonite), as a list and the
+//! PhysBone chains and colliders (doc/config/physbones.md, physbones; doc/mapping.md for Resonite), as a list and the
 //! picked chain or collider. A chain shows where its root bone sits (the path down from the top bone, its parent
 //! highlighted), its Type (picking one sets the movement values to that type's defaults) and Detect, which puts the
 //! type and every value back to the app's guess. Editing a chain marks it as the user's (`origin: user`). Both
-//! lists can be put in the user's order (display only: `listOrder`, doc/config.md).
+//! lists can be put in the user's order (display only: `listOrder`, doc/config/basics.md).
 //! A row's right-click menu (also the menu key / Shift+F10) and the keys (while no text field has the keyboard)
 //! copy and paste settings, duplicate and delete the chain or collider; Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo
 //! what was changed here (task 077, [`list_edit`], shared with the toggles tree).
@@ -284,7 +284,7 @@ impl State {
             Picked::Collider(i) if i >= pb.colliders.len() => self.picked = Picked::None,
             _ => {}
         }
-        // Both lists in the user's order (display only, doc/config.md, list order).
+        // Both lists in the user's order (display only, doc/config/basics.md, list order).
         let mut chain_order = ListOrder::resolve(&order.chains, pb.chains.len());
         chain_order.retain(|i| !chain_off[*i]);
         let collider_order = ListOrder::resolve(&order.colliders, pb.colliders.len());

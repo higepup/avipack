@@ -1,5 +1,5 @@
 //! Default rules: the first config the app guesses from the derived data, before the user edits anything
-//! (doc/config.md, default rules; doc/generation/build.md, avatar setup).
+//! (doc/config/default_rules.md, default rules; doc/generation/build.md, avatar setup).
 //!
 //! Pure functions over [`DerivedData`]; nothing is read from disk and no tool runs. Everything guessed here is
 //! shown in the UI and can be changed there. The parts:

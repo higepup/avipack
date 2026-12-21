@@ -1,4 +1,4 @@
-//! The toggles' menu as both writers build it (task 056; doc/config.md, menu; doc/mapping.md, menus).
+//! The toggles' menu as both writers build it (task 056; doc/config/toggles.md, menu; doc/mapping.md, menus).
 //!
 //! Toggles and sliders say where they go with their `menu` path (`a/b` nests; a shape key toggle without one uses
 //! its key's Blender section). [`MenuConfig`] adds the top menu's look (name, icon, colour) and submenus with a

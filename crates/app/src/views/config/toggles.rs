@@ -1,4 +1,4 @@
-//! Toggles with several targets, mesh on/off or material swaps, and their exclusive groups (doc/config.md), as a
+//! Toggles with several targets, mesh on/off or material swaps, and their exclusive groups (doc/config/toggles.md), as a
 //! menu tree (task 057, [`menu_tree`]: the top menu, submenus, and on each level its toggles and shape key toggles /
 //! sliders) and the picked entry's settings: the top menu's or a submenu's name, icon and colour, or a toggle.
 //! Toggles and sliders on a single shape key (often guessed by the default rules) are stored on the key; the tree
@@ -9,7 +9,7 @@
 //! menu with the same commands, and rows are dragged to move them (into and out of submenus, before and after
 //! other rows). Undo covers every change made here; a change made elsewhere starts the history again.
 //! Per platform the user can set up the toggles themselves, and per toggle choose the platforms it is built for
-//! (doc/config.md, excluding toggles).
+//! (doc/config/targets_variants.md, excluding toggles).
 
 mod takeover;
 
@@ -1783,7 +1783,7 @@ const DEFAULT_SWATCH: [u8; 3] = [0x80, 0x80, 0x80];
 /// Puts the keyboard in `r` when F2 asked for it.
 /// Deletes toggle `i`. A toggle on one shape key (often one the default rules guessed) sets its key to Ignored
 /// when no other toggle moves it, so the key no longer says "Toggle" and a "Reset avatar setup…" is needed to bring
-/// the guess back (doc/config.md).
+/// the guess back (doc/config/toggles.md).
 fn delete_toggle(config: &mut AvatarConfig, i: usize) {
     let key = match config.toggles[i].actions.as_slice() {
         [ToggleAction::ShapeKey { mesh, key, .. }]
@@ -2389,7 +2389,7 @@ fn actions_ui(
                         }
                         if name_dropdown(ui, c, "key", key, &c.shape_key_names(mesh), w) {
                             picked = Some(key.clone());
-                            // "… off" in the key's name: at 1 while off (doc/config.md, default rules)
+                            // "… off" in the key's name: at 1 while off (doc/config/default_rules.md, default rules)
                             (*off_value, *on_value, _) = key_toggles::values_for(key);
                         }
                         widgets::off_on_sliders(

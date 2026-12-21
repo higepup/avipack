@@ -1,4 +1,4 @@
-//! Quest (Android) variants (task 032; doc/config.md, Quest variants).
+//! Quest (Android) variants (task 032; doc/config/targets_variants.md, Quest variants).
 //!
 //! A variant with `quest` on is built for Unity only, as a prefab variant of the same Base in the same package,
 //! with VRChat's mobile materials (`unity::quest`) on every renderer slot and ranked against VRChat's mobile limits

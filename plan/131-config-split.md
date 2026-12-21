@@ -1,5 +1,5 @@
 # 131 docs: config.md split by area
-status: todo
+status: done
 depends: 130, 129 (it edits config.md textures)
 
 ## goal
@@ -23,3 +23,20 @@ task reads only the part it needs.
 ## spec
 - [AGENTS.md](../AGENTS.md); [plan/README.md](README.md) how tasks work; [config.md](../doc/config.md) all;
   task [130](130-lean-docs.md) for how the other splits were done
+
+## result (2026-12-21)
+Sizes before -> after (bytes): doc/config.md 48 136 -> 1 936 (index); doc/config/: targets_variants.md 9 204,
+textures.md 8 685, default_rules.md 8 224, toggles.md 8 095, resonite.md 5 922, basics.md 4 742, physbones.md
+4 239; doc/history/config.md 839.
+
+- the data model bullets got area headings and went to basics, toggles, targets_variants, physbones, textures and
+  resonite; the default rules' shape keys and PhysBones to default_rules.md, its textures part to textures.md
+  (default rules). The two **menu** bullets (tasks 056 and 057) stay side by side in toggles.md
+- moved to doc/history/config.md: five history-only clauses ("was Start over", Resonite once getting the full
+  texture size, three task 080 notes in the compression rules). Every other non-empty line of the old config.md is
+  in the new files word for word (a script compared them; only the two old headings `# data model` and
+  `## textures` were replaced by the area headings)
+- prose names inside the area files stay doc-relative, as in doc/ui/ and doc/generation/
+- links: 95 references in doc/, crates/ comments (and the generated schema descriptions) and the open plan tasks
+  point at the area file; three done tasks' `config.md#data-model` anchors fixed; the link check is clean
+

@@ -167,7 +167,7 @@ impl View for Statistics {
             ));
         }
         let plan = &self.plan.as_ref().expect("made above").2;
-        // In the order the variants editor lists them (display only, doc/config.md, list order).
+        // In the order the variants editor lists them (display only, doc/config/basics.md, list order).
         let order = ListOrder::resolve(&config.list_order.variants, config.variants.len());
         let variants: Vec<Option<&Variant>> = std::iter::once(None)
             .chain(order.iter().map(|i| Some(&config.variants[*i])))

@@ -1,4 +1,4 @@
-//! What belongs only to meshes that are Off in Meshes & variants (`excludedMeshes`, task 072, doc/config.md,
+//! What belongs only to meshes that are Off in Meshes & variants (`excludedMeshes`, task 072, doc/config/targets_variants.md,
 //! excluded meshes). Turning a mesh off keeps every setting made for it: its shape keys, the toggles and sliders
 //! that only act on it, the materials only it uses and the PhysBone chains that only move it stay in `avatar.json`.
 //! The editors hide them and the outputs leave them out; turning the mesh on again shows them as they were.

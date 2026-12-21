@@ -4,7 +4,7 @@ Part of the generation docs ([index](../generation.md)): clothing and hair from 
 ## additional models (task 043)
 More model files (.blend, FBX, glTF, GLB) merged into the main model, so clothing or hair kept in its own file is part
 of the avatar. Code: `avipack_core::model::additional` (`merge`, pure Rust), `scripts/blender/avipack_additional.py`
-(the export's part); inputs in `inputs.json` (storage.md), the result in `derived.json` (config.md, data model).
+(the export's part); inputs in `inputs.json` (storage.md), the result in `derived.json` (doc/config/basics.md, data model).
 - **two modes**, chosen per file (Inputs tab): **follows the armature** (`armatureLinked`, the default: clothing
   rigged to bones named like the main armature's) and **attached to a bone** (`parented`: hair, props, anything that
   moves with one bone). The main model always defines the armature and the humanoid mapping
@@ -46,7 +46,7 @@ of the avatar. Code: `avipack_core::model::additional` (`merge`, pure Rust), `sc
   `warn-read-renamed`, info), bones that were the main armature's and are now added (`warn-read-bones-now-added`,
   warning: what was set on the main bone no longer moves them) or the other way round
   (`warn-read-bones-now-matched`, info). A shared bone that now maps to another main bone is no rename: settings on
-  it are the main bone's. The settings follow a rename (config.md, names); these messages come first in the list
+  it are the main bone's. The settings follow a rename (doc/config/basics.md, names); these messages come first in the list
 - **the merged model**: the main model's meshes, materials and bones first, then each file's in input order; added
   bones are listed in `armature.addedBones` (bone -> file), which the humanoid mapping leaves out. From there on the
   meshes are ordinary meshes: shape key rules, toggles, PhysBones, textures, decimation and copies, variants, the

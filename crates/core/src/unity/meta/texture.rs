@@ -1,4 +1,4 @@
-//! TextureImporter settings of the output textures (doc/config.md, textures).
+//! TextureImporter settings of the output textures (doc/config/textures.md, textures).
 
 use crate::config::{TextureOutput, TextureQuality};
 use crate::derived::TextureRole;

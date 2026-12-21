@@ -1,4 +1,4 @@
-//! The flattened composite image of a Photoshop `.psd` file. Layers are not read (doc/config.md, textures).
+//! The flattened composite image of a Photoshop `.psd` file. Layers are not read (doc/config/textures.md, textures).
 //!
 //! Supports grayscale and RGB at 8, 16 and 32 bits per channel, raw or RLE (PackBits) compressed: what
 //! Photoshop writes when "maximize compatibility" is on (the default). A fourth (RGB) or second (gray)

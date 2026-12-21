@@ -22,7 +22,7 @@ its eyelids, eye look from the eye bones, and face tracking where the shape keys
 
 ## spec
 - doc/resonite_avatar.md: proxies, bones (eyes), meshes
-- doc/config.md: default rules, shape keys
+- doc/config/default_rules.md: default rules, shape keys
 - doc/mapping.md: avatar setup
 
 ## progress

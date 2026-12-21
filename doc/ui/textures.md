@@ -37,7 +37,7 @@ Part of the UI docs ([index](../ui.md)): thumbnails and the lightbox, the textur
   "Max size" for Unity only): "Max size for all" (512 / 1024 / 2048 / 4096 joined, a dropdown with every size),
   "Compression for all" (Auto / Small / Balanced / High quality / Uncompressed joined, task 129; for every target,
   High quality too; "Compressed (as before)" / "High quality (as before)" added only while an old project's value
-  uses them, doc/config.md, textures) and the checkbox "Crunch for smaller downloads" (`crunch`), then a table
+  uses them, doc/config/textures.md, textures) and the checkbox "Crunch for smaller downloads" (`crunch`), then a table
   of the textures the avatar uses: the files the repacking writes (`textures::size::used`, the same plan the output
   and the estimate use), not the input files, so a packed map is one row and a texture used by several materials is
   one row. A texture only materials of Off meshes use is not listed (the hidden-entries note counts it)

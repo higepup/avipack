@@ -138,7 +138,7 @@ pub struct Planned<'a> {
 }
 
 /// The packages `config` gets: the base avatar, then each variant built for Resonite. None when Resonite is not
-/// a target (doc/config.md, targets).
+/// a target (doc/config/targets_variants.md, targets).
 pub fn plan(config: &AvatarConfig) -> Vec<Planned<'_>> {
     if !config.targets.has(Platform::Resonite) {
         return Vec::new();
@@ -413,7 +413,7 @@ pub struct AvatarParts {
     pub viseme_strengths: Vec<String>,
 }
 
-/// Builds one package: every mesh of `model` that the variant keeps (doc/config.md, variants), the bones, the
+/// Builds one package: every mesh of `model` that the variant keeps (doc/config/targets_variants.md, variants), the bones, the
 /// renderers. A clone is active when it is shown at start ([`AvatarConfig::clone_shown`]); shape key values a
 /// left-out toggle bakes in are the renderer's start weights.
 pub fn build(

@@ -1,5 +1,5 @@
 //! Texture assignment: which texture set and maps feed each material (doc/generation/textures.md, image gathering;
-//! doc/config.md, texture assignment).
+//! doc/config/textures.md, texture assignment).
 //!
 //! Pure functions over [`DerivedData`]; nothing is read from disk. Two parts:
 //! - [`resolve_channel_roles`]: gives the raw Painter channel maps (`Channel_userN`, role none) a role from the

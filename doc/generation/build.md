@@ -45,7 +45,7 @@ Quest variant (task 032, below).
   swaps at start counts the swapped material), each file once, as Unity imports it (`.meta`, 017): the size it is
   written at (the largest source map's, scaled down to the file's max size), each side to the nearest power of two
   (`nPOTScale` ToNearest), scaled to the max size, full mip chain; at the bits a pixel of the file's concrete Unity
-  format (task 129, `textures::size::unity_format`, doc/config.md, textures): DXT1 / BC4 4 (8 bytes per 4 x 4
+  format (task 129, `textures::size::unity_format`, doc/config/textures.md, textures): DXT1 / BC4 4 (8 bytes per 4 x 4
   block), DXT5 / BC5 / BC7 8 (16 bytes a block), RGBA32 32 (4 bytes a pixel; an estimate, not checked against the
   SDK); crunched counts as its uncrunched format (the GPU memory is the same). The role and alpha come from the
   plan (`performance::alpha_used`): a base colour's alpha is used with an opacity map or a base colour whose alpha
@@ -75,7 +75,7 @@ Quest variant (task 032, below).
 
 ## avatar setup
 - unity: the avatar descriptor is set up automatically, nothing for the user to configure:
-    - visemes from shape key names (config.md, default rules), lip sync and eyelids on the face mesh
+    - visemes from shape key names (doc/config/default_rules.md, default rules), lip sync and eyelids on the face mesh
     - eye look from the eye bones of the humanoid mapping (none when the rig doesn't map)
     - view position from the head / eye position (`avipack_core::rules::avatar_setup`, recomputed, not stored):
       between the eye bones' heads, 3 cm x scale forward (-Y in Blender); without eyes the head bone's head 8 cm

@@ -1,4 +1,4 @@
-//! The size and format of each written texture (doc/config.md, textures; doc/generation/textures.md, texture repacking;
+//! The size and format of each written texture (doc/config/textures.md, textures; doc/generation/textures.md, texture repacking;
 //! task 080).
 //!
 //! A texture here is an output file of the repacking ([`super::repack::Plan::files`]), named by its file name. Its
@@ -55,7 +55,7 @@ pub fn quality(output: &TextureOutput, file_name: &str) -> TextureQuality {
         .unwrap_or(output.compression)
 }
 
-/// What a texture holds, as far as its compression goes (task 129; the role column of doc/config.md, textures).
+/// What a texture holds, as far as its compression goes (task 129; the role column of doc/config/textures.md, textures).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TextureUse {
     /// A colour map (base colour, PBS Specular's albedo and specular map); `alpha`: its alpha channel is used.
@@ -261,7 +261,7 @@ fn block(use_: TextureUse) -> Gpu {
     }
 }
 
-/// The Unity format of a texture of `use_` at `quality` (doc/config.md, textures: the role table).
+/// The Unity format of a texture of `use_` at `quality` (doc/config/textures.md, textures: the role table).
 pub fn unity_format(quality: TextureQuality, crunch: bool, use_: TextureUse) -> UnityFormat {
     let compression = quality.unity_compression();
     let crunched = crunches(quality, crunch);
@@ -301,7 +301,7 @@ pub fn unity_format(quality: TextureQuality, crunch: bool, use_: TextureUse) -> 
     }
 }
 
-/// The Resonite format of a texture of `use_` at `quality` (doc/config.md, textures: the role table). Single
+/// The Resonite format of a texture of `use_` at `quality` (doc/config/textures.md, textures: the role table). Single
 /// channel masks are BC1 (most Resonite shaders can't read a red-only texture), normal maps BC3nm (no BC5).
 pub fn resonite_format(quality: TextureQuality, crunch: bool, use_: TextureUse) -> ResoniteFormat {
     let crunched = crunches(quality, crunch);

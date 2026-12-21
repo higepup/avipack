@@ -63,7 +63,7 @@ Part of the generation docs ([index](../generation.md)): the Blender derive and 
     - collapse decimation in edit mode (`bpy.ops.mesh.decimate`), not the Decimate modifier: in edit mode the shape keys are vertex layers of the BMesh, so each collapse interpolates them like vertex groups and UVs. The keys keep names, order and settings and move the same region (a vertex merged from moved and unmoved ones moves partly); the collapse follows the reference shape. Ratio = share of triangles kept (Blender's collapse ratio); no symmetry, no vertex-group weighting
     - before collapsing, boundary vertices that coincide in the reference shape **and every shape key** are welded (glTF and some FBX files split vertices at seams and sharp edges; the collapse would tear those open). Vertices that only touch in the reference shape (lips) and vertices inside a surface (duplicated double-sided shells) stay apart, and no weld that would remove a face is done. After collapsing, vertices and edges without a face are removed (FBX would keep them, glTF drops them)
     - triangle counts before (after the modifiers) and after for every decimated mesh and every clone: `Outcome::decimation`, stored as `decimation` in `derived.json` (`MeshDecimation`); the re-import check compares each clone with its source's derived data (shape keys, UV layers, materials)
-- targets (doc/config.md): the export writes only the files of the targets that are on (`export::Target::for_config`); the UV discard layer only with Unity
+- targets (doc/config/targets_variants.md): the export writes only the files of the targets that are on (`export::Target::for_config`); the UV discard layer only with Unity
 
 ## we derive information from blender:
 - meshnames, their material slots, index, name

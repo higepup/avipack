@@ -4,7 +4,7 @@
 //!
 //! A path is the submenu's names from the top, joined by `/`; the top menu is the empty path. Toggles say where
 //! they go with their `menu`; a shape key toggle or slider with an empty `menu` goes in its Blender section, so its
-//! level is that section (doc/config.md, shape keys), and one placed at the top while it has a section stores `/`
+//! level is that section (doc/config/default_rules.md, shape keys), and one placed at the top while it has a section stores `/`
 //! (a path with no names: the top level).
 //!
 //! Task 069 adds what the tree's right-click menu, keys and drag and drop do: copy an entry or a submenu ([`Clip`]),
@@ -463,7 +463,7 @@ fn dedupe(config: &mut AvatarConfig) {
 }
 
 /// Moves toggle `index` one place up or down among the toggles on its own level, in the editor's list order
-/// (display only, doc/config.md, list order). Returns whether it moved.
+/// (display only, doc/config/basics.md, list order). Returns whether it moved.
 pub(super) fn shift_in_level(
     config: &mut AvatarConfig,
     sections: &Sections,

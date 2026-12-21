@@ -1,0 +1,58 @@
+# data model: Resonite settings
+Part of the config docs; index: [config.md](../config.md).
+
+## shader and context menu
+- Resonite shader: one for all materials plus per-material overrides
+- Resonite context menu: `resonite.menuPageSize`, the most buttons one menu shows, its back button included (default 8, at least 3; doc/mapping.md, toggles)
+
+## avatar setup
+- Resonite avatar setup (task 040, resonite_avatar.md): `resonite.avatarProtection` (default on: `SimpleAvatarProtection` on the root and every mesh, off: none), `resonite.eyeLook` (default on: the eye pivots and `EyeRotationDriver` when the eye bones map; off: neither, the eye bones stay where they are, blinking stays while there are blink keys, no Eye Manager without them), `resonite.firstPerson` (mesh -> `hide` / `show`; a mesh not listed follows the rule, listed in the head's first person override when weighted to the head bone or a bone below it; a copy not listed follows its source, `AvatarConfig::first_person`; `hide` lists a mesh, which only hides what is weighted to the head). The blink keys are the eyelid purposes (`blink`, `blinkLeft`, `blinkRight`). Fields left out (older files) take the defaults; no format change
+
+## avatar standard
+- Resonite avatar standard (task 087, resonite_avatar.md, avatar standard): `resonite.standard` with `enabled` (the
+  whole standard), one switch per context (`avatar`: `Root`, `Name`, `Systems`; `materials`; `renderers`; `bones`;
+  `bodyNodes`; `menu`), all on by default; `off` (variables switched off one by one, by their default name without
+  `Avatar/`) and `names` (default name -> the name written; since task 093 read and ignored, never written: the
+  standard's names are fixed). Task 093: `placement` (context id as the switches are named -> `{"type":"slot",
+  "slot":<SlotRef>}`, `{"type":"newSlot","name":...}` or `{"type":"own"}` (each on its part); since task 108 a
+  context not listed puts its variables on a new slot `Variables` under the root, `config::DEFAULT_PLACEMENT_SLOT`).
+  Left out of the JSON while it is the default (`AvatarStandard::is_default`); older files get the defaults, so a
+  package written again gets the standard. `AvatarStandard::off()` is the package as before task 087
+  - task 088 (resonite_avatar.md, the standard page): more contexts, all on by default: `user` (`User`, `HasUser`,
+    `Voice`, `EyeData`, `MouthData`), `blendshapes`, `proxies`, `anchors`, `colliders`, `voice` (`VisemeAnalyzer*`,
+    `Volume`); `on` (variables that are off until switched on: the user ones, `Renderers`, `Visible`,
+    `Renderer.<mesh>.Enabled`, by default name); values `base`, `baseVariant` (text, empty: not written),
+    `awayMaterials` (material -> the away material), `blendshapeKeys` (shape key names). The menu colour is
+    `menu.top.color` (shared with the toggles tree's menu). `off`, `on` and `names` are keyed by `Entry::id`: the
+    default name, `Menu#colorX` / `Menu#Sprite` for the menu's colour and icon. Every new field is left out of the
+    JSON while empty / default; older files load unchanged
+  - task 094 (resonite_avatar.md, the standard page: proposals set up): the context `proposals` (on by default);
+    `slots` (`Booper` / `MenuToggles` -> a `SlotTarget`, tagged by `type`: `slot` (`slot`: a `SlotRef`) or `newSlot`
+    (`name`, empty: the variable's; `parent` a `SlotRef`; `position` metres; `rotation` Euler degrees, as a custom
+    space's new slot; since task 127 a slot picker's `slot`, `suffix`, `color`, below)) and `colors` (`Color.Primary` / `.Secondary` / `.Tertiary` -> `#rrggbb`). Unset (not in the
+    map, or an empty colour) is not written; both are left out of the JSON while empty
+
+## custom spaces
+- Resonite custom spaces (task 089, resonite_avatar.md, custom spaces): `resonite.customSpaces`, a list of
+  `CustomSpace` (`name`, `variables`, and since task 109 `placement`: a `Placement` as the standard's, left out
+  while it is the default new slot `Variables`), none by default and left out of the JSON while empty. A `CustomVariable` has
+  a `name` and a `value` (`CustomValue`, tagged by `type`): `slot` (`slot`: a `SlotRef`), `newSlot` (`parent`,
+  `position` metres, `rotation` Euler degrees), `bool`, `float`, `int`, `text`, `color` (`value`, `#rrggbb`),
+  `renderer` (`mesh`), `material` (`material`). `SlotRef` is tagged by `type`: `root`, `systems`, `menu`, `proxy`
+  (`node`, a `BodyNode` name), `mesh` (`mesh`), `bone` (`bone`). Names are kept as typed and cleaned by the
+  standard's rule when written
+
+## slot picker
+- the slot picker (task 127, ui/resonite_pages.md; resonite_avatar.md, where the variables go): `SlotPick` (`slot`: a `SlotRef`,
+  the root when left out; `suffix`: the path below it, `/` between levels, left out while empty; `color`:
+  `#rrggbb`, left out while none) in every place that picks a new slot or a target:
+  - `Placement` (a standard box's or custom space's): `{"type":"own"}`, `{"type":"slot", …SlotPick}` (a target: the
+    suffix may be empty) or `{"type":"newSlot", …SlotPick}` (a new slot: the suffix is required, its last part the
+    new slot's name). Default `Placement::default_new_slot()`: root + `Variables`
+  - `SlotTarget::NewSlot` and `CustomValue::NewSlot`: `slot`, `suffix`, `color` beside `position` / `rotation`
+  - older files read unchanged: `{"type":"slot","slot":…}` is that slot with no path, `{"type":"newSlot","name":
+    N}` the root + `N` (`name` is read as `suffix`), a slot variable's `parent` / `name` and a custom new slot's
+    `parent` are read as `slot` / `suffix`; a new slot read with no path gets the variable's name (what an empty
+    name, or a custom new slot, meant before), also when a newer file holds an empty path
+  - helpers: `config::suffix_parts` (the path's names, trimmed, empty parts dropped), `colored_name` (the
+    `<color=#rrggbb>` tag), `plain_name` (a name without its tags, how a path finds a slot that is there)

@@ -99,7 +99,7 @@ Part of the UI docs ([index](../ui.md)): the inputs (model, additional models, t
 ## what a read changed (task 061)
 - after a read, the messages about what it changed in the merge with the additional models come first in the drawer:
   renames, bones now added or now matched, settings moved to a new name, settings that name something gone (texts
-  in `locales/en/model.ftl`, `warn-read-*`; rules in generation/additional_models.md, what a read changed, and config.md, names).
+  in `locales/en/model.ftl`, `warn-read-*`; rules in generation/additional_models.md, what a read changed, and doc/config/basics.md, names).
   They are kept with the derived data until the next read, so they can be looked at later
 - no dialog: a read changes nothing the user has to answer; the moves are done and listed, the rest is in the
   editors as "no longer in the model" as before

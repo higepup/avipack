@@ -1934,7 +1934,7 @@ fn first_person(item: &Item) -> BTreeSet<String> {
         .collect()
 }
 
-/// The Resonite avatar settings (task 040, doc/config.md): each one changes the written package.
+/// The Resonite avatar settings (task 040, doc/config/resonite.md): each one changes the written package.
 #[test]
 fn avatar_settings_change_the_package() {
     let dir = tempfile::tempdir().unwrap();

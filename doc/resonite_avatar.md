@@ -130,7 +130,7 @@ These are not part of the avatar setup, but they differ in how they are built:
 
 ## what needs a new user setting
 Nothing is required: every part above has a default the app can derive. Settings worth offering (task 040; built,
-fields in doc/config.md, Resonite avatar setup, UI in doc/ui/resonite_pages.md, task 040):
+fields in doc/config/resonite.md, Resonite avatar setup, UI in doc/ui/resonite_pages.md, task 040):
 - avatar protection on / off (default on)
 - which meshes hide in first person, per mesh Auto / Hide / Show (Auto, the rule: a mesh with any vertex weighted to
   the head bone or a bone below it is listed in the head's `RenderTransformOverride`. Scaling the head bone to
@@ -243,7 +243,7 @@ What the package gets for voice, lip sync, eyes and face tracking, compared with
     - `EyeLinearDriver`: the config's eyelids. `blinkLeft` and `blinkRight` both set: one entry per eye (`Left`,
       `Right`); else `blink`: one `Combined` entry (the creator's); else whichever side there is. `ClosedState` 1.
       Lower lids are not used
-- **face tracking**: per mesh with `expression` keys (doc/config.md) an `AvatarExpressionDriver` after the away
+- **face tracking**: per mesh with `expression` keys (doc/config/toggles.md) an `AvatarExpressionDriver` after the away
   indicator, one `ExpressionDrivers` entry per key: `Target` the key's weight, `Expression` Resonite's name. The
   creator's reference has none (its model has no face tracking keys), so members and values come from the Resonite
   wiki (Component:AvatarExpressionDriver, 2026-05; the `AvatarExpression` names from its table, which is longer than
@@ -264,7 +264,7 @@ What the package gets for voice, lip sync, eyes and face tracking, compared with
 The community's avatar standard (https://wiki.resonite.com/Avatar_standard, read 2026-12-17; a proposal page, no
 version, nothing marked required) names the avatar's parts as dynamic variables `Avatar/<name>`, so systems and
 tools find them on any avatar that follows it. The package gets the parts the app knows without user input; code
-`resonite::standard`, settings in doc/config.md, UI in doc/ui/resonite_pages.md (task 087):
+`resonite::standard`, settings in doc/config/resonite.md, UI in doc/ui/resonite_pages.md (task 087):
 - **space**: a `DynamicVariableSpace` `SpaceName` `Avatar`, `OnlyDirectBinding` false, on the root, after the avatar
   setup's components (the wiki's tip to put it first only shortens look-ups). Every variable names it
   (`Avatar/...`), as the standard asks
@@ -294,7 +294,7 @@ tools find them on any avatar that follows it. The package gets the parts the ap
   alone, and picks per context the slot its variables are added to: a new slot under the root (default since task
   108, named `Variables` unless renamed; shared by boxes naming it), each on its part, or a slot of the avatar. A variable component works anywhere inside
   the space, so where it sits changes nothing for the systems reading it
-- **where the variables go** (task 127, the slot picker; config.md, ui/resonite_pages.md): a new slot and a slot of the avatar are
+- **where the variables go** (task 127, the slot picker; config/resonite.md, ui/resonite_pages.md): a new slot and a slot of the avatar are
   a slot picker's slot, path and colour (`custom::placement_slot`, `path_slot`). Each slot of the path is looked up
   among the children by its name without rich text tags (`config::plain_name`) and made when missing, so pickers
   naming the same path share it; the slot the path ends in gets the colour as `<color=#rrggbb>Name</color>` when it
@@ -383,7 +383,7 @@ are proposals.
 ## the standard page (task 088, built)
 `resonite::standard::entries` lists every variable of the standard with a `Status` (written / off / needs a value /
 not written with a `Reason`), for the writer and the page alike. Sections and contexts (each context its own switch,
-doc/config.md): **filled when worn** (`User`), **armature** (`Bones`, `BodyNodes`, `Proxies`, `Anchors`,
+doc/config/resonite.md): **filled when worn** (`User`), **armature** (`Bones`, `BodyNodes`, `Proxies`, `Anchors`,
 `Colliders`), **avatar** (`Avatar`, `Materials`, `Renderers`, `Blendshapes`, `Voice`, `Menu`); the proposals
 (`standard::PROPOSALS`, the wiki's Booper, MenuToggles, renderer spatial variables, user variable expansion, material
 name list, colours, fonts) are listed only. The avatar setup records what the variables point at
@@ -453,7 +453,7 @@ button's `Color` (`Built::menu_color`). Without the avatar setup (no humanoid) t
 - **not checked in Resonite yet** (Resonite was not installed where task 088 ran): task 092
 
 ## custom spaces (task 089, built)
-Code `resonite::custom` (writer and checks), config `resonite.customSpaces` (doc/config.md), UI doc/ui/resonite_pages.md. Written
+Code `resonite::custom` (writer and checks), config `resonite.customSpaces` (doc/config/resonite.md), UI doc/ui/resonite_pages.md. Written
 after the standard (`build_avatar`), whether the standard is on or not:
 - per space a `DynamicVariableSpace` on the root (`SpaceName` the cleaned name, `OnlyDirectBinding` false), in the
   config's order, after the standard's space. Variables are `<space>/<name>`, `OverrideOnLink` false

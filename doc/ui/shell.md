@@ -53,7 +53,7 @@ built and where it differs from the mockups is under "the app as built from the 
 
 ## the avatar setup editors (tasks 025, 034)
 - targets: Unity (VRChat) and Resonite, as two switches at the top of the project (at least one on); a target that is off hides its editors, result views and warnings everywhere
-- toggles: per toggle / slider the platforms it is built for, and per platform a switch "set up toggles myself" that leaves them all out (doc/config.md)
+- toggles: per toggle / slider the platforms it is built for, and per platform a switch "set up toggles myself" that leaves them all out (doc/config/targets_variants.md)
 
 Targets (task 034, moved in 037): the target switches are the "Make for" chips in the top bar (`views/top_bar.rs`);
 the last one that is on can't be turned off (and the Base's "Made for" in Meshes & variants is the same switch). Chosen before the first derive, they are saved in an
@@ -74,7 +74,7 @@ for them. Statistics and the result views (026) follow the same rule (`OpenProje
 - Resonite: buttons per context menu (`resonite.menuPageSize`, default 8, a slider 3-16 in the Resonite part; the back button counts, see mapping.md)
 
 The editors (task 025, `crates/app/src/views/config/`):
-- shown once the inputs were read. A project without `avatar.json` gets it from the default rules (config.md) right
+- shown once the inputs were read. A project without `avatar.json` gets it from the default rules (doc/config/default_rules.md) right
   after its first derive (and the Avatar setup tab opens); reading the inputs again never changes the config.
   "Reset avatar setup…" in the project menu (asks once more) replaces it with the default rules' guess. What the rules point out is listed with the warnings (not stored)
 - every change is saved to `avatar.json` at once (no save button)
@@ -139,7 +139,7 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   toggles, variants (the Base stays first; the Statistics tab's variant boxes and a variant's toggle start states follow the
   order), PhysBone chains and colliders (each its own order, one pair of buttons for the picked entry). Not
   reordered: shape keys and meshes (model order, grouped by mesh / section), texture materials (model order), mesh
-  copies (made by the variants editor, not listed). The order is display only (doc/config.md, list order)
+  copies (made by the variants editor, not listed). The order is display only (doc/config/basics.md, list order)
 - **not shown any more** (037): "done" / "saved" / "cancelled" status messages (kept in `AppState::status`, not drawn), the
   welcome text, the separate mesh copies editor (copies are made by the variants editor)
 

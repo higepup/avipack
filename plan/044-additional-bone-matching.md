@@ -32,5 +32,5 @@ main bones instead of getting a second set of bones.
 
 ## spec
 - [generation.md, additional models](../doc/generation/additional_models.md#additional-models-task-043) (bones named differently)
-- [config.md, data model](../doc/config.md#data-model)
+- [config/basics.md, additional models in derived.json](../doc/config/basics.md#additional-models-in-derivedjson)
 - [ui.md, task 044](../doc/ui/inputs.md#additional-models-bones-matched-through-the-humanoid-rig-task-044)

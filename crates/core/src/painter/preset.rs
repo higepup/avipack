@@ -143,7 +143,7 @@ fn virt(name: &str, src: &str, dest: &str) -> Value {
     json!({"destChannel": dest, "srcChannel": src, "srcMapType": "virtualMap", "srcMapName": name})
 }
 
-/// PNG bit depth for a channel format: 8 for 8-bit channels, else 16 (the cap, doc/config.md, textures).
+/// PNG bit depth for a channel format: 8 for 8-bit channels, else 16 (the cap, doc/config/textures.md, textures).
 fn depth(format: &str) -> u8 {
     if format.contains("16") || format.contains("32") {
         16

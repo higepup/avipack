@@ -127,7 +127,7 @@ impl AvatarConfig {
 
 // ---------------------------------------------------------------- menu
 
-/// The toggles' menu (doc/config.md, menu). Toggles and sliders say where they go with their `menu` path (`a/b`
+/// The toggles' menu (doc/config/toggles.md, menu). Toggles and sliders say where they go with their `menu` path (`a/b`
 /// nests); this holds what a path alone can't: the top menu's look and submenus with a look of their own or no
 /// toggles yet.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -208,7 +208,7 @@ pub fn parse_rgb(color: &str) -> Option<[u8; 3]> {
 /// The order the config editors list things in, as positions in the config's own lists (`toggles`, `variants`,
 /// `physbones.chains`, `physbones.colliders`). Display only: generation reads those lists in their stored order
 /// (which sets the menu order, component order...), so moving an entry in the editor changes nothing in the
-/// packages (doc/config.md, list order). An empty list is the stored order; positions out of range or repeated
+/// packages (doc/config/basics.md, list order). An empty list is the stored order; positions out of range or repeated
 /// are skipped and entries not named follow in stored order, so a hand-edited list never fails to load.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
@@ -352,7 +352,7 @@ impl PlatformFlags {
     }
 }
 
-/// The platforms the project is built for (doc/config.md, targets): Unity, Resonite or both (the default), never
+/// The platforms the project is built for (doc/config/targets_variants.md, targets): Unity, Resonite or both (the default), never
 /// neither; a file with both off is refused when read. A target that is off generates nothing and skips what only
 /// it needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -773,7 +773,7 @@ pub struct Slider {
     pub resonite_step: f32,
     /// Keep the value across worlds and avatar changes (VRChat saved parameter).
     pub saved: bool,
-    /// Built for Unity; left out there, the key stays at its start value (doc/config.md, excluding toggles).
+    /// Built for Unity; left out there, the key stays at its start value (doc/config/targets_variants.md, excluding toggles).
     pub unity: bool,
     /// Built for Resonite; left out there, the key stays at its start value.
     pub resonite: bool,
@@ -813,7 +813,7 @@ pub struct Toggle {
     /// Keep the state across worlds and avatar changes (VRChat saved parameter).
     #[serde(default = "yes")]
     pub saved: bool,
-    /// Built for Unity; left out there, its start state is kept (doc/config.md, excluding toggles).
+    /// Built for Unity; left out there, its start state is kept (doc/config/targets_variants.md, excluding toggles).
     #[serde(default = "yes")]
     pub unity: bool,
     /// Built for Resonite; left out there, its start state is kept.
@@ -932,7 +932,7 @@ impl CyclerAction {
     }
 }
 
-/// What a takeover takes over while it is on (task 128; doc/config.md, takeovers).
+/// What a takeover takes over while it is on (task 128; doc/config/toggles.md, takeovers).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Takeover {
@@ -1129,7 +1129,7 @@ pub struct Variant {
     #[serde(default = "yes")]
     pub resonite: bool,
     /// A Quest (Android) variant: Unity only, VRChat's mobile materials instead of Poiyomi, ranked against
-    /// VRChat's mobile limits (doc/config.md, Quest variants).
+    /// VRChat's mobile limits (doc/config/targets_variants.md, Quest variants).
     #[serde(default)]
     pub quest: bool,
 }
@@ -2086,7 +2086,7 @@ impl From<TextureOutputFile> for TextureOutput {
 
 /// How a texture is compressed (task 129): one intent for both platforms, each writer turns it into its own
 /// concrete format by what the texture holds ([`crate::textures::size::unity_format`],
-/// [`crate::textures::size::resonite_format`]; doc/config.md, textures). Android (Quest variants) always gets
+/// [`crate::textures::size::resonite_format`]; doc/config/textures.md, textures). Android (Quest variants) always gets
 /// ASTC 6x6.
 #[derive(
     Debug,

@@ -1,4 +1,4 @@
-//! PhysBone chains (doc/config.md, default rules, physbones).
+//! PhysBone chains (doc/config/default_rules.md, default rules, physbones).
 //!
 //! 1. The Unity project's avatar was matched: its PhysBones and colliders are taken over as they are (chains
 //!    whose root bone is not in the model are dropped with a warning; a chain of kind `other` gets the kind

@@ -1,4 +1,4 @@
-//! Shape key purposes (doc/config.md, default rules, shape keys).
+//! Shape key purposes (doc/config/default_rules.md, default rules, shape keys).
 //!
 //! - visemes and eyelid shapes are only taken from one mesh, the face mesh: the mesh with the most distinct
 //!   viseme and eyelid matches (the first on a tie). The Avatar Descriptor reads them from a single renderer.
@@ -122,7 +122,7 @@ pub fn eyelid_match(name: &str) -> Option<(Eyelid, u8)> {
 /// Face tracking shape key names (ARKit and Unified Expressions, squashed: lower case, without `_ . -` and spaces)
 /// and the Resonite expression that drives each. Eye and brow keys have no Resonite expression (the eyes are the
 /// Eye Manager's); keys whose movement has no clear Resonite counterpart (`mouthFunnel`, `mouthClose`) are left
-/// out. Starting values, tune by testing (doc/config.md, default rules, face tracking).
+/// out. Starting values, tune by testing (doc/config/default_rules.md, default rules, face tracking).
 const EXPRESSION_NAMES: &[(&str, FaceExpression)] = {
     use FaceExpression as F;
     &[

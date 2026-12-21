@@ -30,5 +30,5 @@ bone names (clothing) or attached to one bone (hair, props), and use their meshe
 ## spec
 - [generation.md, additional models](../doc/generation/additional_models.md#additional-models-task-043)
 - [storage.md, what goes where](../doc/storage.md#what-goes-where)
-- [config.md, data model](../doc/config.md#data-model)
+- [config/basics.md, additional models in derived.json](../doc/config/basics.md#additional-models-in-derivedjson)
 - [ui.md, task 043](../doc/ui/inputs.md#additional-models-task-043)

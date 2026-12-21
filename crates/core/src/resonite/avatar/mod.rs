@@ -430,7 +430,7 @@ pub fn missing(
     out
 }
 
-/// The user's choices for the avatar setup (doc/config.md, Resonite).
+/// The user's choices for the avatar setup (doc/config/resonite.md, Resonite).
 struct Settings {
     /// `SimpleAvatarProtection` on the root and every mesh.
     protection: bool,

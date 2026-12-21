@@ -1,4 +1,4 @@
-//! What each platform gets from the config (doc/config.md: targets, excluding toggles). The one place the
+//! What each platform gets from the config (doc/config/targets_variants.md: targets, excluding toggles). The one place the
 //! writers (Unity prefabs, task 019; Resonite components, task 023), the UI and the warnings list ask:
 //! - which platforms are built ([`Targets`] in the config) and which variants each gets
 //!   ([`AvatarConfig::builds_variant`])

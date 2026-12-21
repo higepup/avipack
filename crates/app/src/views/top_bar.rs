@@ -124,7 +124,7 @@ fn project_menu(ui: &mut egui::Ui, state: &mut AppState) {
     }
 }
 
-/// "Make for": one chip per platform, at least one on (doc/config.md, targets).
+/// "Make for": one chip per platform, at least one on (doc/config/targets_variants.md, targets).
 fn targets(ui: &mut egui::Ui, state: &mut AppState) {
     let Some(open) = &state.project else {
         return;
