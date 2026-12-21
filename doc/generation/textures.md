@@ -46,7 +46,8 @@ Code: `avipack_core::textures::repack` (`plan`, `run`; pixel rules in `repack/pi
   `<material>_<layout>.png` (file-system safe, unique; these are the names `unityMaxSizePerTexture` keys on).
   The same layout from the same source maps is one file, shared by every material and shader using it (Poiyomi's
   `_MainTex` and Xiexe's `MainTexture` are one file). The result lists every file (size, channels, bit depth,
-  alpha use) and per material / shader the slots and their file; 017 / 018 / 023 read it
+  alpha use) and per material / shader the slots and their file; 017 / 018 / 023 read it. A file's layout and alpha use also pick its compression on each platform (task
+  129, `textures::size::TextureUse::of`; the role table in doc/config.md, textures)
 - slots and layouts (Poiyomi Toon 10.0.31 property names, checked in its `Poiyomi Toon.shader`; Resonite fields from
   mapping.md):
 

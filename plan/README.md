@@ -21,7 +21,6 @@ Tasks in the same group with their dependencies done can run in parallel.
 | 032 | [quest variants (low priority)](032-quest-variants.md) | later | 019 |
 | 039 | [resonite avatar face: voice, visemes, eyes, face tracking](039-resonite-avatar-face.md) | resonite | 038 |
 | 092 | [avatar standard and custom spaces: check the variables in Resonite](092-standard-live-check.md) | testing | 088, 089, 029, 094 |
-| 129 | [textures: smart compression, the format shown and changeable](129-smart-compression.md) | textures | 080, 104, 020 |
 | 131 | [docs: config.md split by area](131-config-split.md) | docs | 130, 129 |
 
 ## first steps

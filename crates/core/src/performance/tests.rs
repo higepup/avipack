@@ -379,12 +379,18 @@ fn texture_memory_counts_each_file_of_the_kept_materials_once() {
         small,
         v - compressed_bytes(1024, 1024, 2048, 16) + compressed_bytes(512, 512, 2048, 16)
     );
-    // the format per file and for all (task 080): uncompressed is 4 bytes a pixel, high quality BC7
-    c.textures.output.format_per_texture.insert(
+    // crunched (Small, or the crunch option) counts as its uncrunched format: the same memory (task 129)
+    c.textures.output.compression = crate::config::TextureQuality::Small;
+    let crunched = estimate(&d, &c, &plan, Some(&no_hat))
+        .get(Stat::TextureMemory)
+        .value;
+    assert_eq!(crunched, small);
+    // the compression per file and for all (tasks 080, 129): uncompressed is 4 bytes a pixel, high quality BC7
+    c.textures.output.compression_per_texture.insert(
         "Body_BaseColor.png".to_owned(),
-        crate::config::TextureFormat::Uncompressed,
+        crate::config::TextureQuality::Uncompressed,
     );
-    c.textures.output.format = crate::config::TextureFormat::HighQuality;
+    c.textures.output.compression = crate::config::TextureQuality::HighQuality;
     let formats = estimate(&d, &c, &plan, Some(&no_hat))
         .get(Stat::TextureMemory)
         .value;
@@ -401,16 +407,16 @@ fn texture_memory_counts_each_file_of_the_kept_materials_once() {
         .find(|u| u.file_name == "Body_BaseColor.png")
         .unwrap();
     assert_eq!(body.output_size, (512, 512));
-    assert!(body.own_size && body.own_format);
+    assert!(body.own_size && body.own_quality);
     assert_eq!(body.vram, Some(uncompressed_bytes(512, 512, 2048, 4)));
     let emission = used
         .iter()
         .find(|u| u.file_name == "Body_Emission.png")
         .unwrap();
     assert_eq!(emission.materials, ["Body", "Hat"]);
-    assert!(!emission.own_size && !emission.own_format);
-    c.textures.output.format_per_texture.clear();
-    c.textures.output.format = crate::config::TextureFormat::Compressed;
+    assert!(!emission.own_size && !emission.own_quality);
+    c.textures.output.compression_per_texture.clear();
+    c.textures.output.compression = crate::config::TextureQuality::Auto;
 
     // a left-out toggle that swaps Body's slot to Hat at start keeps Hat's textures in the variant
     c.own_toggles.unity = true;

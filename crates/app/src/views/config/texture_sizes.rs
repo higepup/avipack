@@ -1,15 +1,16 @@
-//! The "Texture size / format" section of the Textures page (task 080; doc/ui/textures.md, textures): the max size and format
-//! for all, then a table of the textures the avatar uses (the files the repacking writes,
-//! [`avipack_core::textures::size::used`]) with each one's source size, max size, the size it is written at, its
-//! format and its memory in VRChat. Rows are selected with their checkbox (or all at once) and the selection's size
-//! and format set together; a row's "For all" goes back to the value for all. The totals follow every edit, and so
-//! does everything else that reads the config (repacking, the performance estimate, Statistics, the previews).
+//! The "Texture size / format" section of the Textures page (tasks 080, 129; doc/ui/textures.md): the max size and
+//! compression for all (and the crunch option), then a table of the textures the avatar uses (the files the
+//! repacking writes, [`avipack_core::textures::size::used`]) with each one's source size, max size, the size it is
+//! written at, its compression with the concrete format each platform uses in parentheses, and its memory in
+//! VRChat. Rows are selected with their checkbox (or all at once) and the selection's size and compression set
+//! together; a row's "For all" goes back to the value for all. The totals follow every edit, and so does everything
+//! else that reads the config (repacking, the performance estimate, Statistics, the previews).
 
 use std::collections::BTreeSet;
 
-use avipack_core::config::{AvatarConfig, TextureFormat};
+use avipack_core::config::{AvatarConfig, Platform, TextureOutput, TextureQuality};
 use avipack_core::textures::repack::{self, Plan};
-use avipack_core::textures::size::{self, UsedTexture};
+use avipack_core::textures::size::{self, Gpu, UsedTexture};
 use eframe::egui::{self, RichText};
 
 use super::{Ctx, seg_choice, sort};
@@ -18,11 +19,21 @@ use crate::widgets::{self, Dropdown, MenuEntry, Section, SegItem};
 /// The sizes offered as joined buttons for all textures.
 const COMMON_SIZES: [u32; 4] = [512, 1024, 2048, 4096];
 
-/// The formats with their Fluent keys.
-const FORMATS: [(TextureFormat, &str); 3] = [
-    (TextureFormat::Compressed, "texture-format-compressed"),
-    (TextureFormat::HighQuality, "texture-format-high-quality"),
-    (TextureFormat::Uncompressed, "texture-format-uncompressed"),
+/// The compression intents with their Fluent keys (task 129).
+const QUALITIES: [(TextureQuality, &str); 7] = [
+    (TextureQuality::Auto, "texture-quality-auto"),
+    (TextureQuality::Small, "texture-quality-small"),
+    (TextureQuality::Balanced, "texture-quality-balanced"),
+    (TextureQuality::HighQuality, "texture-quality-high"),
+    (TextureQuality::Uncompressed, "texture-quality-uncompressed"),
+    (
+        TextureQuality::CompressedAsBefore,
+        "texture-quality-compressed-as-before",
+    ),
+    (
+        TextureQuality::HighQualityAsBefore,
+        "texture-quality-high-as-before",
+    ),
 ];
 
 /// What a row's (or the selection's) size / format dropdown sets: a value of its own, or back to the value for all.
@@ -61,11 +72,70 @@ fn dims((w, h): (u32, u32)) -> String {
     }
 }
 
-fn format_key(f: TextureFormat) -> &'static str {
-    FORMATS
+fn quality_key(q: TextureQuality) -> &'static str {
+    QUALITIES
         .iter()
-        .find(|(x, _)| *x == f)
-        .map_or("texture-format-compressed", |(_, k)| k)
+        .find(|(x, _)| *x == q)
+        .map_or("texture-quality-auto", |(_, k)| k)
+}
+
+/// The intents offered: the five picks, and the legacy ones while some texture uses them.
+fn offered(out: &TextureOutput) -> Vec<(TextureQuality, &'static str)> {
+    QUALITIES
+        .iter()
+        .copied()
+        .filter(|(q, _)| !q.is_legacy() || out.has_legacy())
+        .collect()
+}
+
+/// A format's name with "crunched" when it is.
+fn crunched(c: &Ctx, name: String, crunched: bool) -> String {
+    if crunched {
+        c.tr_args("texture-format-crunched", &[("format", name)])
+    } else {
+        name
+    }
+}
+
+/// The concrete compression of `q` for a texture of `row`'s use, on the platforms that use it: one name when they
+/// agree ("DXT1 / BC1"), else both ("Unity BC4 · Resonite BC1"); a texture of one platform shows only its format.
+pub fn concrete(c: &Ctx, q: TextureQuality, crunch: bool, row: &UsedTexture) -> String {
+    let unity = row
+        .platforms
+        .contains(&Platform::Unity)
+        .then(|| size::unity_format(q, crunch, row.usage));
+    let resonite = row
+        .platforms
+        .contains(&Platform::Resonite)
+        .then(|| size::resonite_format(q, crunch, row.usage));
+    // Resonite's uncompressed textures keep the crunch flag; it does nothing there
+    let res = resonite.map(|r| (r.gpu, r.crunched && !r.uncompressed));
+    let unity_name = unity.map(|u| crunched(c, u.gpu.unity_name().to_owned(), u.crunched));
+    let resonite_name = res.map(|(gpu, cr)| match gpu {
+        Some(g) => crunched(c, g.resonite_name().to_owned(), cr),
+        None => c.tr("texture-format-resonite-automatic"),
+    });
+    match (unity, res, unity_name, resonite_name) {
+        (Some(u), Some((Some(g), cr)), _, _) if u.gpu == g && u.crunched == cr => {
+            crunched(c, Gpu::name(g), cr)
+        }
+        (_, _, Some(u), Some(r)) => {
+            c.tr_args("texture-format-platforms", &[("unity", u), ("resonite", r)])
+        }
+        (_, _, Some(n), None) | (_, _, None, Some(n)) => n,
+        (_, _, None, None) => String::new(),
+    }
+}
+
+/// "Auto (DXT1 / BC1)": the intent with the concrete compression for `row`.
+fn with_format(c: &Ctx, q: TextureQuality, crunch: bool, row: &UsedTexture) -> String {
+    c.tr_args(
+        "texture-format-with",
+        &[
+            ("name", c.tr(quality_key(q))),
+            ("format", concrete(c, q, crunch, row)),
+        ],
+    )
 }
 
 impl State {
@@ -95,11 +165,7 @@ impl State {
         let hidden = all_rows.len() - rows.len();
         self.selected
             .retain(|f| rows.iter().any(|r| r.file_name == *f));
-        let formats: Vec<(TextureFormat, &str)> = FORMATS
-            .iter()
-            .copied()
-            .filter(|(f, _)| c.unity() || *f != TextureFormat::HighQuality)
-            .collect();
+        let formats = offered(&config.textures.output);
         Section::new(c.tr("config-texture-sizes"))
             .icon(crate::widgets::Icon::Image)
             .tip(c.tr("config-texture-sizes-hint"))
@@ -115,16 +181,14 @@ impl State {
                         c.label(ui, "config-format-all")
                             .on_hover_text(c.tr("config-format-hint"));
                         ui.horizontal(|ui| {
-                            // a Resonite-only project has no high quality: it shows as compressed
-                            let mut f = if c.unity() {
-                                out.format
-                            } else {
-                                out.format.on(avipack_core::config::Platform::Resonite)
-                            };
-                            if seg_choice(ui, c, &mut f, &formats) {
-                                out.format = f;
-                            }
+                            seg_choice(ui, c, &mut out.compression, &formats);
                             widgets::tip(ui, c.tr("config-format-hint"));
+                        });
+                        ui.end_row();
+                        ui.label("");
+                        ui.horizontal(|ui| {
+                            widgets::checkbox(ui, &mut out.crunch, c.tr("config-texture-crunch"));
+                            widgets::tip(ui, c.tr("config-texture-crunch-hint"));
                         });
                         ui.end_row();
                     });
@@ -147,7 +211,7 @@ impl State {
         c: &Ctx,
         config: &mut AvatarConfig,
         rows: &[&UsedTexture],
-        formats: &[(TextureFormat, &str)],
+        formats: &[(TextureQuality, &str)],
     ) {
         let out = &mut config.textures.output;
         ui.horizontal_wrapped(|ui| {
@@ -184,12 +248,12 @@ impl State {
             {
                 size::set_max_size(out, files.iter().map(String::as_str), p.own());
             }
-            let mut format_pick: Option<Pick<TextureFormat>> = None;
+            let mut format_pick: Option<Pick<TextureQuality>> = None;
             let mut entries = vec![MenuEntry::item(
                 Some(Pick::All),
                 c.tr_args(
                     "config-texture-for-all",
-                    &[("value", c.tr(format_key(out.format)))],
+                    &[("value", c.tr(quality_key(out.compression)))],
                 ),
             )];
             entries.extend(
@@ -202,7 +266,7 @@ impl State {
                 .show(ui, &mut format_pick, &entries)
                 && let Some(p) = format_pick
             {
-                size::set_format(out, files.iter().map(String::as_str), p.own());
+                size::set_quality(out, files.iter().map(String::as_str), p.own());
             }
             if widgets::link(ui, true, c.tr("config-texture-clear-selection")).clicked() {
                 self.selected.clear();
@@ -216,7 +280,7 @@ impl State {
         c: &Ctx,
         config: &mut AvatarConfig,
         rows: &[&UsedTexture],
-        formats: &[(TextureFormat, &str)],
+        formats: &[(TextureQuality, &str)],
     ) {
         let out = &mut config.textures.output;
         egui::Grid::new("texture-sizes")
@@ -318,30 +382,28 @@ impl State {
                         text
                     });
                     ui.push_id((name, "format"), |ui| {
-                        let mut pick = if r.own_format {
-                            Pick::Own(r.format)
+                        let mut pick = if r.own_quality {
+                            Pick::Own(r.quality)
                         } else {
                             Pick::All
                         };
                         let all = c.tr_args(
-                            "config-texture-for-all",
-                            &[("value", c.tr(format_key(out.format)))],
+                            "config-texture-format-for-all",
+                            &[("value", with_format(c, out.compression, out.crunch, r))],
                         );
                         let mut entries = vec![MenuEntry::item(Pick::All, all.clone())];
-                        entries.extend(
-                            formats
-                                .iter()
-                                .map(|(f, k)| MenuEntry::item(Pick::Own(*f), c.tr(k))),
-                        );
+                        entries.extend(formats.iter().map(|(q, _)| {
+                            MenuEntry::item(Pick::Own(*q), with_format(c, *q, out.crunch, r))
+                        }));
                         let shown = match pick {
                             Pick::All => all,
-                            Pick::Own(f) => c.tr(format_key(f)),
+                            Pick::Own(q) => with_format(c, q, out.crunch, r),
                         };
                         if Dropdown::new("format", shown)
-                            .width(170.0)
+                            .width(260.0)
                             .show(ui, &mut pick, &entries)
                         {
-                            size::set_format(out, [name.as_str()], pick.own());
+                            size::set_quality(out, [name.as_str()], pick.own());
                         }
                     });
                     if c.unity() {

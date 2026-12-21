@@ -127,6 +127,17 @@ fn run() -> Result<(), Error> {
     output
         .max_size_per_texture
         .insert("Body_Mask.png".into(), 512);
+    if !reference {
+        // task 129: a few intents besides Auto, so the import check sees each kind of Standalone override
+        use avipack_core::config::TextureQuality;
+        for (file, q) in [
+            ("Body_Normal.png", TextureQuality::HighQuality),
+            ("Hat_Emission.png", TextureQuality::HighQuality),
+            ("Hat_BaseColor.png", TextureQuality::Small),
+        ] {
+            output.compression_per_texture.insert(file.into(), q);
+        }
+    }
     let mut config = AvatarConfig {
         name: avatar.to_owned(),
         ..Default::default()
@@ -682,6 +693,19 @@ fn texture_expectation(path: String, guid: UnityGuid, t: &TextureImport) -> serd
         "streamingMipmaps": true,
         "crunchedCompression": false,
         "isReadable": false,
+        // task 129: the format of the Standalone override, as Unity names it (TextureImporterFormat / TextureFormat)
+        "standalone": t.format.forced.then(|| json!({
+            "format": match t.format.code() {
+                10 => "DXT1",
+                12 => "DXT5",
+                25 => "BC7",
+                26 => "BC4",
+                27 => "BC5",
+                28 => "DXT1Crunched",
+                29 => "DXT5Crunched",
+                _ => "RGBA32",
+            },
+        })),
         "android": t.android_max_size.map(|size| json!({
             "maxTextureSize": size,
             "format": "ASTC_6x6",

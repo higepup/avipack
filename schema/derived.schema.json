@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "additionalModels": {
-      "description": "Additional models (task 043, doc/generation.md, additional models), merged into [`Self::model`]: how each\nwas read and how its names map into the merged model. Empty without any (left out of the file).",
+      "description": "Additional models (task 043, doc/generation/additional_models.md, additional models), merged into [`Self::model`]: how each\nwas read and how its names map into the merged model. Empty without any (left out of the file).",
       "type": "array",
       "items": {
         "$ref": "#/$defs/AdditionalModel"
@@ -945,7 +945,7 @@
       ]
     },
     "MeshDecimation": {
-      "description": "A mesh the export decimated, or a clone (doc/generation.md, decimation).",
+      "description": "A mesh the export decimated, or a clone (doc/generation/model_file.md, decimation).",
       "type": "object",
       "properties": {
         "mesh": {
@@ -986,7 +986,7 @@
       ]
     },
     "ModelCollection": {
-      "description": "A collection of a `.blend`'s active scene (task 071, doc/generation.md, derive).",
+      "description": "A collection of a `.blend`'s active scene (task 071, doc/generation/model_file.md, derive).",
       "type": "object",
       "properties": {
         "armatures": {

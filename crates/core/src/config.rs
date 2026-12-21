@@ -1965,22 +1965,28 @@ pub struct TextureAssignment {
     pub none: bool,
 }
 
-/// Texture output settings. The size and format of each written texture (an output file of the repacking, by its
-/// file name): its own value when it has one, else the value for all ([`crate::textures::size`]).
+/// Texture output settings. The size and compression of each written texture (an output file of the repacking, by
+/// its file name): its own value when it has one, else the value for all ([`crate::textures::size`]).
+///
+/// Read through [`TextureOutputFile`]: a file saved before task 129 has task 080's `format` / `formatPerTexture`
+/// (or neither) instead of `compression` / `compressionPerTexture`; those read as the legacy intents
+/// ([`TextureQuality::CompressedAsBefore`], [`TextureQuality::HighQualityAsBefore`]), so old projects give the
+/// same output until the user picks an intent. Saved with the new keys only.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", from = "TextureOutputFile")]
 pub struct TextureOutput {
     /// Max size of every texture, in pixels (its longer side; a larger texture is scaled down when it is written,
     /// for every target, and Unity imports it at this max size). Read from `unityMaxSize` too (before task 080).
-    #[serde(alias = "unityMaxSize")]
     pub max_size: u32,
     /// Per-texture max sizes: output file name -> max size. Read from `unityMaxSizePerTexture` too.
-    #[serde(alias = "unityMaxSizePerTexture")]
     pub max_size_per_texture: BTreeMap<String, u32>,
-    /// Format of every texture on the GPU.
-    pub format: TextureFormat,
-    /// Per-texture formats: output file name -> format.
-    pub format_per_texture: BTreeMap<String, TextureFormat>,
+    /// Compression (quality intent) of every texture; each writer turns it into its own format (task 129).
+    pub compression: TextureQuality,
+    /// Per-texture compression: output file name -> intent.
+    pub compression_per_texture: BTreeMap<String, TextureQuality>,
+    /// Crunch the textures of the intents that allow it (Auto, Balanced; Small always crunches): Unity's crunched
+    /// formats, Resonite's `*_Crunched` formats. Smaller downloads, same GPU memory, some loss.
+    pub crunch: bool,
     /// Also write the loose PNG textures (and FBX) to the output folder.
     pub write_loose_files: bool,
     /// Unity import max size of every texture when the project is built for Android (Quest variants): the
@@ -1993,15 +1999,167 @@ impl Default for TextureOutput {
         Self {
             max_size: 2048,
             max_size_per_texture: BTreeMap::new(),
-            format: TextureFormat::default(),
-            format_per_texture: BTreeMap::new(),
+            compression: TextureQuality::default(),
+            compression_per_texture: BTreeMap::new(),
+            crunch: false,
             write_loose_files: false,
             quest_max_size: 1024,
         }
     }
 }
 
-/// How a texture is stored on the GPU (task 080). Android (Quest variants) always gets ASTC 6x6.
+impl TextureOutput {
+    /// Whether the value for all or a texture's own value is a legacy intent (an old project not changed yet).
+    pub fn has_legacy(&self) -> bool {
+        self.compression.is_legacy() || self.compression_per_texture.values().any(|q| q.is_legacy())
+    }
+}
+
+/// [`TextureOutput`] as a file holds it: the keys of every version (task 080's `format` / `formatPerTexture`, the
+/// size keys from before task 080).
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct TextureOutputFile {
+    /// [`TextureOutput::max_size`].
+    #[serde(alias = "unityMaxSize")]
+    pub max_size: u32,
+    /// [`TextureOutput::max_size_per_texture`].
+    #[serde(alias = "unityMaxSizePerTexture")]
+    pub max_size_per_texture: BTreeMap<String, u32>,
+    /// Task 129's intent for all; when missing the file is older and `format` is read as a legacy intent.
+    pub compression: Option<TextureQuality>,
+    /// [`TextureOutput::compression_per_texture`].
+    pub compression_per_texture: Option<BTreeMap<String, TextureQuality>>,
+    /// [`TextureOutput::crunch`].
+    pub crunch: bool,
+    /// Task 080's format for all (read only).
+    pub format: Option<TextureFormat>,
+    /// Task 080's per-texture formats (read only).
+    pub format_per_texture: BTreeMap<String, TextureFormat>,
+    /// [`TextureOutput::write_loose_files`].
+    pub write_loose_files: bool,
+    /// [`TextureOutput::quest_max_size`].
+    pub quest_max_size: u32,
+}
+
+impl Default for TextureOutputFile {
+    fn default() -> Self {
+        let d = TextureOutput::default();
+        Self {
+            max_size: d.max_size,
+            max_size_per_texture: BTreeMap::new(),
+            compression: None,
+            compression_per_texture: None,
+            crunch: false,
+            format: None,
+            format_per_texture: BTreeMap::new(),
+            write_loose_files: d.write_loose_files,
+            quest_max_size: d.quest_max_size,
+        }
+    }
+}
+
+impl From<TextureOutputFile> for TextureOutput {
+    fn from(f: TextureOutputFile) -> Self {
+        let (compression, compression_per_texture) = match f.compression {
+            Some(c) => (c, f.compression_per_texture.unwrap_or_default()),
+            // saved before task 129: task 080's formats as the legacy intents
+            None => (
+                f.format.unwrap_or_default().legacy(),
+                f.format_per_texture
+                    .into_iter()
+                    .map(|(k, v)| (k, v.legacy()))
+                    .collect(),
+            ),
+        };
+        Self {
+            max_size: f.max_size,
+            max_size_per_texture: f.max_size_per_texture,
+            compression,
+            compression_per_texture,
+            crunch: f.crunch,
+            write_loose_files: f.write_loose_files,
+            quest_max_size: f.quest_max_size,
+        }
+    }
+}
+
+/// How a texture is compressed (task 129): one intent for both platforms, each writer turns it into its own
+/// concrete format by what the texture holds ([`crate::textures::size::unity_format`],
+/// [`crate::textures::size::resonite_format`]; doc/config.md, textures). Android (Quest variants) always gets
+/// ASTC 6x6.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Default,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum TextureQuality {
+    /// Best for performance with the least loss, by role: DXT1 / BC1, DXT5 / BC3 with alpha, DXT5nm / BC3nm for
+    /// normal maps, BC4 for single-channel masks in Unity.
+    #[default]
+    Auto,
+    /// Auto's block formats, always crunched (smaller download, same GPU memory).
+    Small,
+    /// The same as Auto.
+    Balanced,
+    /// BC7 (BC5 for normal maps in Unity; Resonite BC3nm): twice the memory of DXT1, much less loss.
+    HighQuality,
+    /// Not compressed: Unity "None" (RGBA 32 bit), Resonite `Uncompressed`.
+    Uncompressed,
+    /// Task 080's "Compressed" from an old project: Unity "Normal quality" with its automatic format, Resonite's
+    /// automatic format, crunched.
+    CompressedAsBefore,
+    /// Task 080's "High quality" from an old project: Unity "High quality" with its automatic format, Resonite as
+    /// [`TextureQuality::CompressedAsBefore`].
+    HighQualityAsBefore,
+}
+
+impl TextureQuality {
+    /// The intents a user picks, in the order the UI offers them (the legacy ones only show while used).
+    pub const PICKS: [TextureQuality; 5] = [
+        TextureQuality::Auto,
+        TextureQuality::Small,
+        TextureQuality::Balanced,
+        TextureQuality::HighQuality,
+        TextureQuality::Uncompressed,
+    ];
+
+    /// The legacy intents, in the order the UI shows them.
+    pub const LEGACY: [TextureQuality; 2] = [
+        TextureQuality::CompressedAsBefore,
+        TextureQuality::HighQualityAsBefore,
+    ];
+
+    /// Read from an old project, kept until the user picks an intent.
+    pub fn is_legacy(self) -> bool {
+        matches!(
+            self,
+            TextureQuality::CompressedAsBefore | TextureQuality::HighQualityAsBefore
+        )
+    }
+
+    /// Unity's `textureCompression` of the default platform entry (`TextureImporterCompression`: 0 none, 1 normal
+    /// quality, 2 high quality), as before task 129.
+    pub fn unity_compression(self) -> u8 {
+        match self {
+            TextureQuality::Uncompressed => 0,
+            TextureQuality::HighQuality | TextureQuality::HighQualityAsBefore => 2,
+            _ => 1,
+        }
+    }
+}
+
+/// Task 080's texture format, only read from files saved before task 129 (`format` / `formatPerTexture`).
 #[derive(
     Debug,
     Clone,
@@ -2018,42 +2176,22 @@ impl Default for TextureOutput {
 )]
 #[serde(rename_all = "camelCase")]
 pub enum TextureFormat {
-    /// Block compressed: Unity "Normal quality" (DXT1, DXT5 with alpha), Resonite's default compression.
+    /// Unity "Normal quality", Resonite's default compression.
     #[default]
     Compressed,
-    /// Unity "High quality" (BC7, twice the memory of DXT1); Resonite has no such choice and compresses as usual.
+    /// Unity "High quality".
     HighQuality,
-    /// Not compressed: Unity "None" (RGBA 32 bit, 4 bytes a pixel), Resonite `Uncompressed`.
+    /// Not compressed.
     Uncompressed,
 }
 
 impl TextureFormat {
-    /// Every format, in the order the UI offers them.
-    pub const ALL: [TextureFormat; 3] = [
-        TextureFormat::Compressed,
-        TextureFormat::HighQuality,
-        TextureFormat::Uncompressed,
-    ];
-
-    /// Unity's `textureCompression` (`TextureImporterCompression`: 0 none, 1 normal quality, 2 high quality).
-    pub fn unity_compression(self) -> u8 {
+    /// The intent it reads as.
+    pub fn legacy(self) -> TextureQuality {
         match self {
-            TextureFormat::Compressed => 1,
-            TextureFormat::HighQuality => 2,
-            TextureFormat::Uncompressed => 0,
-        }
-    }
-
-    /// Resonite's `StaticTexture2D.Uncompressed`.
-    pub fn resonite_uncompressed(self) -> bool {
-        self == TextureFormat::Uncompressed
-    }
-
-    /// The format as `platform` stores it: Resonite has no high quality, so that is compressed there.
-    pub fn on(self, platform: Platform) -> TextureFormat {
-        match (self, platform) {
-            (TextureFormat::HighQuality, Platform::Resonite) => TextureFormat::Compressed,
-            (f, _) => f,
+            TextureFormat::Compressed => TextureQuality::CompressedAsBefore,
+            TextureFormat::HighQuality => TextureQuality::HighQualityAsBefore,
+            TextureFormat::Uncompressed => TextureQuality::Uncompressed,
         }
     }
 }

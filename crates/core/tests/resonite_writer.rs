@@ -9,8 +9,8 @@ use std::io::Cursor;
 use std::path::PathBuf;
 
 use avipack_core::config::{
-    AvatarConfig, MeshClone, ShapeKeyConfig, ShapeKeyPurpose, Slider, Targets, TextureFormat,
-    Variant,
+    AvatarConfig, MeshClone, ShapeKeyConfig, ShapeKeyPurpose, Slider, Targets, TextureOutput,
+    TextureQuality, Variant,
 };
 use avipack_core::derived::DerivedData;
 use avipack_core::resonite::package::RecordInfo;
@@ -1155,36 +1155,80 @@ fn components_follow_the_reference_package() {
     );
 }
 
-/// A texture's format reaches its `StaticTexture2D` (task 080): uncompressed, or compressed as before.
-#[test]
-fn texture_format_reaches_resonite() {
+/// The texture compression reaches each `StaticTexture2D` (tasks 080, 129): `PreferredFormat`, `CrunchCompressed`,
+/// `Uncompressed`. Returns per texture name (PreferredFormat, CrunchCompressed, Uncompressed).
+fn texture_settings(
+    change: impl FnOnce(&mut AvatarConfig),
+) -> BTreeMap<String, (Bson, bool, bool)> {
     let dir = tempfile::tempdir().unwrap();
-    let (pkgs, _) = write_full_with(dir.path(), |c| {
-        c.textures.output.format = TextureFormat::HighQuality;
-        c.textures
-            .output
-            .format_per_texture
-            .insert("Skin_Normal.png".into(), TextureFormat::Uncompressed);
-    });
+    let (pkgs, _) = write_full_with(dir.path(), change);
     let pkg = &pkgs["Test Avatar.resonitepackage"];
     let tree = Tree::of(pkg);
-    let tex = |name: &str| {
-        component(
+    let mut out = BTreeMap::new();
+    for name in [
+        "Skin_BaseColor",
+        "Skin_Normal",
+        "Skin_MetallicGloss",
+        "Skin_OutlineMask",
+    ] {
+        let t = component(
             &tree.slot(&format!("Test Avatar/Assets/Textures/{name}")),
             &tree.types,
             "StaticTexture2D",
         )
-        .clone()
-    };
-    assert_eq!(
-        tex("Skin_Normal").at("Uncompressed").data(),
-        &Bson::Bool(true)
-    );
-    // high quality is Unity's: Resonite compresses as usual
-    assert_eq!(
-        tex("Skin_BaseColor").at("Uncompressed").data(),
-        &Bson::Bool(false)
-    );
+        .clone();
+        let flag = |m: &str| t.at(m).data() == &Bson::Bool(true);
+        out.insert(
+            name.to_owned(),
+            (
+                t.at("PreferredFormat").data().clone(),
+                flag("CrunchCompressed"),
+                flag("Uncompressed"),
+            ),
+        );
+    }
+    out
+}
+
+#[test]
+fn texture_compression_reaches_resonite() {
+    let s = |v: &str| Bson::String(v.to_owned());
+    // Auto: LZMA by role (the repack result says the base colour's alpha is used, MetallicGloss's not)
+    let auto = texture_settings(|c| c.textures.output.compression = TextureQuality::Auto);
+    assert_eq!(auto["Skin_BaseColor"], (s("BC3_LZMA"), false, false));
+    assert_eq!(auto["Skin_Normal"], (s("BC3nm_LZMA"), false, false));
+    assert_eq!(auto["Skin_MetallicGloss"], (s("BC1_LZMA"), false, false));
+    assert_eq!(auto["Skin_OutlineMask"], (s("BC1_LZMA"), false, false));
+    // crunch for all
+    let crunch = texture_settings(|c| c.textures.output.crunch = true);
+    assert_eq!(crunch["Skin_BaseColor"], (s("BC3_Crunched"), true, false));
+    assert_eq!(crunch["Skin_Normal"], (s("BC3nm_Crunched"), true, false));
+    // high quality (offered on Resonite too): BC7, normal maps BC3nm
+    let hq = texture_settings(|c| {
+        c.textures.output.compression = TextureQuality::HighQuality;
+        c.textures.output.crunch = true;
+        c.textures
+            .output
+            .compression_per_texture
+            .insert("Skin_OutlineMask.png".into(), TextureQuality::Uncompressed);
+    });
+    assert_eq!(hq["Skin_BaseColor"], (s("BC7_LZMA"), false, false));
+    assert_eq!(hq["Skin_Normal"], (s("BC3nm_LZMA"), false, false));
+    assert_eq!(hq["Skin_OutlineMask"], (Bson::Null, true, true));
+    // old projects: as before task 129 (no PreferredFormat, crunched; uncompressed as before)
+    for legacy in [
+        r#"{"format": "compressed"}"#,
+        r#"{"format": "highQuality"}"#,
+        r#"{}"#,
+        r#"{"format": "uncompressed"}"#,
+    ] {
+        let output: TextureOutput = serde_json::from_str(legacy).unwrap();
+        let old = texture_settings(|c| c.textures.output = output);
+        let uncompressed = legacy.contains("uncompressed");
+        for (name, v) in &old {
+            assert_eq!(v, &(Bson::Null, true, uncompressed), "{legacy} {name}");
+        }
+    }
 }
 
 /// References point at what they should, by ID.

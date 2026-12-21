@@ -9,7 +9,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::config::TextureFormat;
 use crate::config::{AvatarConfig, Platform, Variant};
 use crate::derived::{DerivedData, Mesh, TextureImage, TextureRole};
 use crate::textures::repack::{FileJob, Layout, Plan, Shader};
@@ -475,7 +474,12 @@ fn texture_memory(
                     f,
                     &images,
                     size::max_size(output, &f.file_name),
-                    size::format(output, &f.file_name),
+                    size::unity_format(
+                        size::quality(output, &f.file_name),
+                        output.crunch,
+                        size::TextureUse::of(f.layout, alpha_used(f, &images)),
+                    )
+                    .gpu,
                 )
             })
             .sum::<u64>()
@@ -586,29 +590,33 @@ pub(crate) fn images_by_path(derived: &DerivedData) -> BTreeMap<&str, &TextureIm
     out
 }
 
-/// GPU memory of one written file as Unity imports it (doc/generation/build.md, performance rank): the size it is written
-/// at (the largest source's, scaled down to the max size, `textures::size::fit`), each side to the nearest power
-/// of two (`nPOTScale: ToNearest`), scaled down to the max size, full mip chain. Compressed: 4 x 4 blocks of 8
-/// bytes (DXT1: no alpha) or 16 bytes (DXT5: alpha used, normal maps); high quality: BC7, 16 bytes a block;
-/// uncompressed: RGBA 32 bit, 4 bytes a pixel.
+/// GPU memory of one written file as Unity imports it (doc/generation/build.md, performance rank): the size it is
+/// written at (the largest source's, scaled down to the max size, `textures::size::fit`), each side to the nearest
+/// power of two (`nPOTScale: ToNearest`), scaled down to the max size, full mip chain, at the bits a pixel of its
+/// Unity format (`textures::size::unity_format`, task 129): 4 x 4 blocks of 8 bytes (DXT1, BC4) or 16 bytes (DXT5,
+/// BC5, BC7), or RGBA 32 bit, 4 bytes a pixel. Crunched counts as its uncrunched format.
 pub(crate) fn file_memory(
     file: &FileJob,
     images: &BTreeMap<&str, &TextureImage>,
     max_size: u32,
-    format: TextureFormat,
+    gpu: size::Gpu,
 ) -> u64 {
     let (w, h) = file_size(file, images);
     if w == 0 || h == 0 {
         return 0;
     }
     let (w, h) = size::fit(w, h, max_size);
-    match format {
-        TextureFormat::Compressed => {}
-        TextureFormat::HighQuality => return compressed_bytes(w, h, max_size, 16),
-        TextureFormat::Uncompressed => return uncompressed_bytes(w, h, max_size, 4),
+    match gpu.bits_per_pixel() {
+        32 => uncompressed_bytes(w, h, max_size, 4),
+        bpp => compressed_bytes(w, h, max_size, bpp * 2),
     }
-    let alpha = match file.layout {
-        Layout::Normal => true,
+}
+
+/// Whether a written file's alpha channel is used, as the estimate decides it from the source images (the writers
+/// see the written pixels): a base colour with an opacity map or a base colour whose alpha is used; the metallic /
+/// specular maps (smoothness in A). Poiyomi's packed map has A at 1 everywhere, which Unity drops.
+pub(crate) fn alpha_used(file: &FileJob, images: &BTreeMap<&str, &TextureImage>) -> bool {
+    match file.layout {
         Layout::BaseColor | Layout::BaseColorSpecular => {
             file.sources.contains_key(&TextureRole::Opacity)
                 || file
@@ -617,14 +625,14 @@ pub(crate) fn file_memory(
                     .and_then(|p| images.get(p.as_str()))
                     .is_some_and(|i| i.alpha_used)
         }
-        // A is 1 everywhere: Unity drops an unused alpha channel
-        Layout::PoiyomiPacked => false,
         Layout::MetallicGloss | Layout::SpecularGloss => true,
-        Layout::Emission | Layout::Occlusion | Layout::OutlineMask | Layout::ShadowRampMask => {
-            false
-        }
-    };
-    compressed_bytes(w, h, max_size, if alpha { 16 } else { 8 })
+        Layout::Normal
+        | Layout::PoiyomiPacked
+        | Layout::Emission
+        | Layout::Occlusion
+        | Layout::OutlineMask
+        | Layout::ShadowRampMask => false,
+    }
 }
 
 /// Bytes of an uncompressed texture (`pixel_bytes` a pixel) with every mip level, after Unity's power-of-two and

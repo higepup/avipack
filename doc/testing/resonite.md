@@ -259,3 +259,18 @@ the written package (`takeovers_take_over_while_on_and_give_back_while_off`, `re
 6. Inspect `Toggle logic`: the multiplexers in front of each field, none of them driving a toggle's own state
    `ValueField<bool>`; no "driven twice" field
 7. note the Resonite version and the result here (mapping.md, takeovers, "not checked in Resonite yet")
+
+## texture compression (task 129): checked by hand
+Built without a Resonite to check against; the writer's members are tested offline
+(`texture_compression_reaches_resonite`, `resonite_writer`). Once in Resonite:
+1. a project with textures (a base colour with alpha, one without, a normal map, an occlusion or outline mask),
+   compression Auto, crunch off. Build, drop the base package into a world you host
+2. Inspect each `StaticTexture2D` under `Assets/Textures`: `PreferredFormat` as the Textures page's parentheses
+   say (`BC3_LZMA` / `BC1_LZMA` / `BC3nm_LZMA` with `IsNormalMap` / `BC1_LZMA` for the mask), `CrunchCompressed`
+   off; the asset's inspector (or the texture's info) shows the format it loaded as. The textures look right on the
+   avatar (the normal map shades, the mask still masks)
+3. again with crunch on: `BC1_Crunched` / `BC3_Crunched` / `BC3nm_Crunched`, `CrunchCompressed` on, a smaller
+   download, the same look apart from crunch's loss
+4. High quality: `BC7_LZMA`, normal map `BC3nm_LZMA`; Uncompressed: `Uncompressed` on, no `PreferredFormat`
+5. an old project (saved before task 129): `PreferredFormat` empty and `CrunchCompressed` on, as before
+6. note the Resonite version and the result here (doc/config.md, textures, "not checked in Resonite yet")

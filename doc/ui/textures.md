@@ -34,17 +34,24 @@ Part of the UI docs ([index](../ui.md)): thumbnails and the lightbox, the textur
 
 ## Texture size / format (task 080)
 - a section of the Textures page under the unused files (`views/config/texture_sizes.rs`), for every target (it was
-  "Max size" for Unity only): "Max size for all" (512 / 1024 / 2048 / 4096 joined, a dropdown with every size) and
-  "Format for all" (Compressed / High quality / Uncompressed; High quality only when VRChat is a target), then a table
+  "Max size" for Unity only): "Max size for all" (512 / 1024 / 2048 / 4096 joined, a dropdown with every size),
+  "Compression for all" (Auto / Small / Balanced / High quality / Uncompressed joined, task 129; for every target,
+  High quality too; "Compressed (as before)" / "High quality (as before)" added only while an old project's value
+  uses them, doc/config.md, textures) and the checkbox "Crunch for smaller downloads" (`crunch`), then a table
   of the textures the avatar uses: the files the repacking writes (`textures::size::used`, the same plan the output
   and the estimate use), not the input files, so a packed map is one row and a texture used by several materials is
   one row. A texture only materials of Off meshes use is not listed (the hidden-entries note counts it)
 - per row: a small thumbnail of its first source, a checkbox with the file name, the materials using it, the source
   size, the max size (a dropdown: "For all (2048 px)" then every size), the size it is written at (accent colour when
-  it is scaled down), the format (dropdown: "For all (Compressed)" then the formats) and, with VRChat a target, its
+  it is scaled down), the compression (dropdown, task 129: "For all: Auto (DXT1 / BC1)" then every intent offered,
+  each with the concrete format this texture gets in parentheses: one name when both platforms agree ("High
+  quality (BC7)", "Auto (DXT1 / BC1)": DXT1 and BC1 are one format), both where they differ ("Auto (Unity BC4 ·
+  Resonite BC1)"), only its own platform's for a texture only one platform uses or a one-platform project ("Auto
+  (DXT1)"); crunched adds "crunched", an old project's Resonite side reads "automatic, crunched";
+  `views/config/texture_sizes.rs::concrete`) and, with VRChat a target, its
   memory in VRChat (PC) as the performance rank counts it ("≈0.17 MB"). "For all" removes the row's own value
 - mass edit: "Select all" and the row checkboxes select rows; with a selection, "n selected:", "Set the size…" and
-  "Set the format…" (the same entries, applied to every selected row at once, "For all" resets them) and "Clear the
+  "Set the compression…" (the same entries, the intents without a format since the rows differ, applied to every selected row at once, "For all" resets them) and "Clear the
   selection". The selection is the view's (by file name), not saved; rows that disappear leave it
 - under the table "3 textures · ≈0.67 MB in VRChat (PC)": the rows' memory, without Poiyomi's own textures (they
   are in the Statistics tab's number). The Statistics tab's VRChat box shows the texture memory on its own row ("Texture memory"),

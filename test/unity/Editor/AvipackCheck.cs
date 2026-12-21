@@ -374,6 +374,7 @@ namespace AvipackCheck
             var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             var p = ti.GetDefaultPlatformTextureSettings();
             var android = ti.GetPlatformTextureSettings("Android");
+            var standalone = ti.GetPlatformTextureSettings("Standalone");
             return Obj(
                 "path", path, "guid", guid,
                 "importer", Obj(
@@ -394,7 +395,9 @@ namespace AvipackCheck
                     "defaultPlatform", Obj("maxTextureSize", p.maxTextureSize, "format", p.format.ToString(),
                         "textureCompression", p.textureCompression.ToString(), "overridden", p.overridden),
                     "android", Obj("maxTextureSize", android.maxTextureSize, "format", android.format.ToString(),
-                        "overridden", android.overridden)),
+                        "overridden", android.overridden),
+                    "standalone", Obj("maxTextureSize", standalone.maxTextureSize, "format", standalone.format.ToString(),
+                        "crunchedCompression", standalone.crunchedCompression, "overridden", standalone.overridden)),
                 "texture", tex == null ? null : Obj(
                     "width", tex.width, "height", tex.height, "format", tex.format.ToString(),
                     "graphicsFormat", tex.graphicsFormat.ToString(), "mipmapCount", tex.mipmapCount));

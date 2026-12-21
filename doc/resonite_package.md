@@ -165,7 +165,9 @@ defaults, is not known yet: task 022 checks a reduced record against Resonite (t
 
 ### assets
 - textures: `StaticTexture2D.URL` = `@packdb:///<sha256>` of the PNG; colour space in `PreferredProfile`
-  (`sRGB` / `Linear`), `IsNormalMap`, wrap modes, `Uncompressed`, `CrunchCompressed`, mip settings as members
+  (`sRGB` / `Linear`), `IsNormalMap`, wrap modes, `Uncompressed`, `CrunchCompressed`, mip settings as members;
+  `PreferredFormat` (a nullable `TextureCompression`, written as its name, `BC1_LZMA`) replaces Resonite's
+  automatic format (task 129)
 - meshes: `StaticMesh.URL` = `@packdb:///<sha256>` of a MeshX file (below)
 - the materials point to the texture components (`MainTexture`, `NormalMap`, …) and the shaders (`_regular`,
   `_outline`, `_shader`) are non-persistent, so a material is just its component
@@ -259,7 +261,11 @@ writer's warnings (`warn-resonite-*`, `locales/en/resonite.ftl`, Resonite-only i
 - **materials**: one per material, the shader from `resonite.materialShaders` / `resonite.shader` (the repack
   result's when it has the material). Textures: one `StaticTexture2D` per repacked file (shared files once), named
   after the file, `sRGB` for colour layouts (`Layout::srgb`), else `Linear`, `IsNormalMap` for the normal map, PNG
-  bytes unchanged. Xiexe's `ShadowRamp`: the reference points it at Resonite's default ramp, a component in the
+  bytes unchanged. Compression from the file's intent (task 129, `textures::size::resonite_format`; doc/config.md,
+  textures): `PreferredFormat` the concrete format (`BC1_LZMA`, `BC3_LZMA`, `BC3nm_LZMA`, `BC7_LZMA`; with crunch
+  `BC1_Crunched`, `BC3_Crunched`, `BC3nm_Crunched`), `CrunchCompressed` only when crunched (task 080 crunched every
+  texture), `Uncompressed` for Uncompressed (then `PreferredFormat` null and `CrunchCompressed` on, as before). An
+  old project's legacy intents write `PreferredFormat` null and `CrunchCompressed` on, as before. Xiexe's `ShadowRamp`: the reference points it at Resonite's default ramp, a component in the
   top-level `Assets` list holding a texture Resonite made; the writer makes its own similar ramp
   (`materials::shadow_ramp_png`, 256 x 16 gray, dark half 0.5, soft edge, up to white; clamped, uncompressed) as a
   slot under `Assets/Textures`, so no Resonite asset is shipped

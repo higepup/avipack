@@ -44,10 +44,14 @@ Quest variant (task 032, below).
 - texture memory: the files of the Poiyomi slots of the materials on the prefab's renderers (a slot a left-out toggle
   swaps at start counts the swapped material), each file once, as Unity imports it (`.meta`, 017): the size it is
   written at (the largest source map's, scaled down to the file's max size), each side to the nearest power of two
-  (`nPOTScale` ToNearest), scaled to the max size, full mip chain; by the file's format (task 080): compressed is
-  DXT5 (16 bytes per 4 x 4 block) for normal maps and base colour with alpha used, DXT1 (8 bytes) for the rest (an
-  alpha that is 1 everywhere, as in Poiyomi's packed map, is dropped), high quality BC7 (16 bytes a block),
-  uncompressed 4 bytes a pixel (RGBA 32 bit; an estimate, not checked against the SDK). Plus `POIYOMI_DEFAULT_TEXTURE_BYTES`
+  (`nPOTScale` ToNearest), scaled to the max size, full mip chain; at the bits a pixel of the file's concrete Unity
+  format (task 129, `textures::size::unity_format`, doc/config.md, textures): DXT1 / BC4 4 (8 bytes per 4 x 4
+  block), DXT5 / BC5 / BC7 8 (16 bytes a block), RGBA32 32 (4 bytes a pixel; an estimate, not checked against the
+  SDK); crunched counts as its uncrunched format (the GPU memory is the same). The role and alpha come from the
+  plan (`performance::alpha_used`): a base colour's alpha is used with an opacity map or a base colour whose alpha
+  is used, the metallic / specular maps always (smoothness in A), Poiyomi's packed map never (its alpha is 1
+  everywhere, which Unity drops). An old project's intents count as before (Compressed DXT1 / DXT5, High quality
+  BC7), the same numbers Auto gives. Plus `POIYOMI_DEFAULT_TEXTURE_BYTES`
   (5 046 864 bytes, ~4.8 MB): Poiyomi Toon 10.0.31's default textures (text glyphs 1024 x 1024 RGBA32, LUTs, ramps,
   distortion maps), on every Poiyomi material and counted once; measured, so re-measure with a new Poiyomi version
 - marked as estimates (`≈` in the UI): texture memory, PhysBone transforms and collision checks (rules that matched

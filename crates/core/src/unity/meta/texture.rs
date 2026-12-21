@@ -1,6 +1,6 @@
 //! TextureImporter settings of the output textures (doc/config.md, textures).
 
-use crate::config::{TextureFormat, TextureOutput};
+use crate::config::{TextureOutput, TextureQuality};
 use crate::derived::TextureRole;
 use crate::textures::size;
 use crate::unity::Meta;
@@ -46,8 +46,9 @@ pub struct TextureImport {
     /// The alpha channel is transparency (a base colour map whose alpha is used): Unity then fills the colour of
     /// transparent pixels from their neighbours, so mipmaps don't get dark edges.
     pub alpha_is_transparency: bool,
-    /// Compression on every platform but Android (task 080).
-    pub format: TextureFormat,
+    /// Compression on every platform but Android (task 129): the default platform entry's `textureCompression`
+    /// and, when forced, a `Standalone` override with the format.
+    pub format: size::UnityFormat,
     /// Max size on Android (Quest variants, doc/app_control.md, import settings): an Android platform override
     /// with this size and ASTC 6x6; none = no override (Unity's defaults, the same as every platform).
     pub android_max_size: Option<u32>,
@@ -67,7 +68,11 @@ impl TextureImport {
             kind,
             max_size: size::max_size(output, file_name),
             alpha_is_transparency: kind == TextureKind::Color && alpha_used,
-            format: size::format(output, file_name),
+            format: size::unity_format(
+                size::quality(output, file_name),
+                output.crunch,
+                size::TextureUse::of_role(role, alpha_used),
+            ),
             android_max_size: None,
         }
     }
@@ -88,7 +93,12 @@ pub fn menu_icon_meta(config: &crate::config::AvatarConfig) -> Meta {
         kind: TextureKind::Color,
         max_size: crate::menu::ICON_MAX_SIZE,
         alpha_is_transparency: true,
-        format: TextureFormat::Compressed,
+        // as before task 129: Normal quality, Unity's automatic format
+        format: size::unity_format(
+            TextureQuality::CompressedAsBefore,
+            false,
+            size::TextureUse::Color { alpha: true },
+        ),
         android_max_size: None,
     };
     if config.builds_quest() {
@@ -108,8 +118,9 @@ pub fn android_max_size(output: &TextureOutput, max_size: u32) -> u32 {
 /// The `.meta` importer settings of a texture.
 ///
 /// Mipmaps on with streaming (the VRChat SDK asks for streaming mipmaps on avatar textures), compression from
-/// [`TextureImport::format`] ("Normal quality" by default, "High quality" or none) with Unity's automatic format
-/// per platform, no crunch, not readable, wrap repeat, bilinear filter.
+/// [`TextureImport::format`]: the default platform entry's "Normal quality", "High quality" or none with Unity's
+/// automatic format, and for a forced format (task 129) a `Standalone` override with it (crunched with
+/// `crunchedCompression`); not readable, wrap repeat, bilinear filter.
 /// With [`TextureImport::android_max_size`] an Android override follows the default platform: that size, ASTC 6x6
 /// (VRChat's usual choice for Quest; Unity's automatic format would depend on the project's Android settings).
 pub fn texture_meta(t: &TextureImport) -> Meta {
@@ -117,7 +128,29 @@ pub fn texture_meta(t: &TextureImport) -> Meta {
     let texture_type = u8::from(t.kind == TextureKind::Normal);
     let alpha_transparency = u8::from(t.alpha_is_transparency);
     let max = t.max_size;
-    let compression = t.format.unity_compression();
+    let compression = t.format.compression;
+    let standalone = if t.format.forced {
+        let code = t.format.code();
+        let crunched = u8::from(t.format.crunched);
+        format!(
+            "  - serializedVersion: 3
+    buildTarget: Standalone
+    maxTextureSize: {max}
+    resizeAlgorithm: 0
+    textureFormat: {code}
+    textureCompression: {compression}
+    compressionQuality: 50
+    crunchedCompression: {crunched}
+    allowsAlphaSplitting: 0
+    overridden: 1
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+"
+        )
+    } else {
+        String::new()
+    };
     let android = t.android_max_size.map_or(String::new(), |size| {
         format!(
             "  - serializedVersion: 3
@@ -217,7 +250,7 @@ pub fn texture_meta(t: &TextureImport) -> Meta {
     ignorePlatformSupport: 0
     androidETC2FallbackOverride: 0
     forceMaximumCompressionQuality_BC6H_BC7: 0
-{android}  spriteSheet:
+{standalone}{android}  spriteSheet:
     serializedVersion: 2
     sprites: []
     outline: []

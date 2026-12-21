@@ -1,5 +1,5 @@
 # 129 textures: smart compression, the format shown and changeable
-status: todo
+status: done
 depends: 080, 104, 020
 
 ## goal

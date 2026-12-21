@@ -182,11 +182,12 @@ fn full_config() -> AvatarConfig {
             output: TextureOutput {
                 max_size: 1024,
                 max_size_per_texture: BTreeMap::from([("Body_BaseMap.png".into(), 4096)]),
-                format: TextureFormat::HighQuality,
-                format_per_texture: BTreeMap::from([(
+                compression: TextureQuality::HighQuality,
+                compression_per_texture: BTreeMap::from([(
                     "Body_Normal.png".into(),
-                    TextureFormat::Uncompressed,
+                    TextureQuality::Uncompressed,
                 )]),
+                crunch: true,
                 write_loose_files: true,
                 quest_max_size: 1024,
             },
@@ -598,12 +599,56 @@ fn version_is_checked() {
     ));
 }
 
+/// Task 129: a config saved before it reads task 080's formats (or none) as the legacy intents, and is saved with
+/// the new keys only; the legacy intents survive a save.
+#[test]
+fn old_texture_formats_read_as_legacy_intents() {
+    let read = |output: &str| {
+        let json = format!(r#"{{"formatVersion": 1, "textures": {{"output": {output}}}}}"#);
+        AvatarConfig::from_json(&json).unwrap()
+    };
+    let c = read(r#"{"maxSize": 1024}"#);
+    assert_eq!(
+        c.textures.output.compression,
+        TextureQuality::CompressedAsBefore
+    );
+    let c = read(
+        r#"{"format": "highQuality", "formatPerTexture": {"a.png": "uncompressed", "b.png": "compressed"}}"#,
+    );
+    let out = &c.textures.output;
+    assert_eq!(out.compression, TextureQuality::HighQualityAsBefore);
+    assert_eq!(
+        out.compression_per_texture["a.png"],
+        TextureQuality::Uncompressed
+    );
+    assert_eq!(
+        out.compression_per_texture["b.png"],
+        TextureQuality::CompressedAsBefore
+    );
+    assert!(out.has_legacy());
+    let saved = c.to_json();
+    assert!(!saved.contains(r#""format""#) && !saved.contains("formatPerTexture"));
+    assert!(saved.contains(r#""compression": "highQualityAsBefore""#));
+    assert_eq!(AvatarConfig::from_json(&saved).unwrap(), c);
+    // the new keys win; a new project starts at Auto
+    let c = read(r#"{"compression": "small", "format": "uncompressed"}"#);
+    assert_eq!(c.textures.output.compression, TextureQuality::Small);
+    assert!(c.textures.output.compression_per_texture.is_empty());
+    assert_eq!(
+        AvatarConfig::default().textures.output.compression,
+        TextureQuality::Auto
+    );
+    assert!(!AvatarConfig::default().textures.output.has_legacy());
+}
+
 #[test]
 fn json_uses_camel_case_and_type_tags() {
     let json = full_config().to_json();
     assert!(json.contains(r#""formatVersion": 1"#));
     assert!(json.contains(r#""maxSize": 1024"#));
-    assert!(json.contains(r#""format": "highQuality""#));
+    assert!(json.contains(r#""compression": "highQuality""#));
+    assert!(json.contains(r#""crunch": true"#));
+    assert!(!json.contains(r#""format""#));
     assert!(json.contains(r#""type": "viseme""#));
     assert!(json.contains(r#""viseme": "aa""#));
     assert!(json.contains(r#""eyelid": "blinkLeft""#));

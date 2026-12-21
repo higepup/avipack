@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use avipack_core::config::{
     AvatarConfig, ChainOrigin, Decimation, Eyelid, FaceExpression, FirstPerson, Platform,
-    ResoniteShader, ShapeKeyPurpose, Targets, TextureAssignment, TextureFormat, Toggle,
+    ResoniteShader, ShapeKeyPurpose, Targets, TextureAssignment, TextureQuality, Toggle,
     ToggleAction, Viseme,
 };
 use avipack_core::derived::TextureRole;
@@ -1626,9 +1626,9 @@ fn a_resonite_only_project_hides_unity() {
     assert!(h.query_by_label(unity_notice).is_none());
     assert!(h.query_by_label_contains("of the 15 visemes").is_some());
     assert!(h.query_all_by_label("Mesh: Body").count() >= 1); // the rest stays
-    // the size is for every target (task 080); high quality is VRChat's only
+    // the size is for every target (task 080); high quality too (task 129: Resonite's BC7)
     assert!(h.query_by_label("Max size for all").is_some());
-    assert!(h.query_by_label("High quality").is_none());
+    assert!(h.query_by_label("High quality").is_some());
     assert!(has_setup(&h, "Resonite"));
     // The last platform that is on stays on.
     assert!(
@@ -5564,14 +5564,20 @@ fn texture_sizes_edit_one_row_and_many() {
     checkbox_nth(&mut h, "Skin_Normal.png", 0);
     checkbox_nth(&mut h, "Cloth_BaseColor.png", 0);
     assert!(h.query_by_label("2 selected:").is_some());
-    pick(&mut h, "Set the format…", "Uncompressed");
+    pick(&mut h, "Set the compression…", "Uncompressed");
     pick(&mut h, "Set the size…", "1024 px");
     let out = saved_config(&h).textures.output;
     for file in ["Skin_Normal.png", "Cloth_BaseColor.png"] {
-        assert_eq!(out.format_per_texture[file], TextureFormat::Uncompressed);
+        assert_eq!(
+            out.compression_per_texture[file],
+            TextureQuality::Uncompressed
+        );
         assert_eq!(out.max_size_per_texture[file], 1024);
     }
-    assert!(!out.format_per_texture.contains_key("Skin_BaseColor.png"));
+    assert!(
+        !out.compression_per_texture
+            .contains_key("Skin_BaseColor.png")
+    );
     assert_eq!(out.max_size_per_texture["Skin_BaseColor.png"], 256);
     // uncompressed takes more memory: the totals and Statistics follow
     let totals_many = label_with(&h, "in VRChat (PC)");
@@ -5601,10 +5607,10 @@ fn texture_sizes_edit_one_row_and_many() {
     checkbox_nth(&mut h, "Select all", 0);
     assert!(h.query_by_label("3 selected:").is_some());
     pick(&mut h, "Set the size…", "For all (2048 px)");
-    pick(&mut h, "Set the format…", "For all (Compressed)");
+    pick(&mut h, "Set the compression…", "For all (Auto)");
     let out = saved_config(&h).textures.output;
     assert!(out.max_size_per_texture.is_empty());
-    assert!(out.format_per_texture.is_empty());
+    assert!(out.compression_per_texture.is_empty());
     assert_eq!(label_with(&h, "in VRChat (PC)"), totals_before);
     // and the value for all moves every row
     choose(&mut h, "512", 0);
@@ -5615,6 +5621,124 @@ fn texture_sizes_edit_one_row_and_many() {
             .count(),
         3
     );
+}
+
+/// Task 129: each row's compression shows the concrete format in parentheses (one name when both platforms agree,
+/// both when they differ, only its own on a one-platform project), for all and per texture; the crunch option and
+/// mass edit; an old project's legacy entries show while used and are replaced by a pick.
+#[test]
+fn texture_compression_shows_the_concrete_format() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = sizes_project(dir.path());
+    setup(&mut h, "Textures");
+    h.set_size(egui::vec2(1800.0, 1200.0));
+    h.run_steps(2);
+    let combo = |h: &Harness<'_, AvipackApp>, v: &str| {
+        h.query_all(by().role(Role::ComboBox).value(v)).count()
+    };
+    // both platforms agree: one name; every row follows the value for all
+    assert_eq!(
+        combo(&h, "For all: Auto (DXT1 / BC1)"),
+        2,
+        "the base colours"
+    );
+    assert_eq!(
+        combo(&h, "For all: Auto (DXT5nm / BC3nm)"),
+        1,
+        "the normal map"
+    );
+    // the normal map at high quality: the platforms differ
+    pick(
+        &mut h,
+        "For all: Auto (DXT5nm / BC3nm)",
+        "High quality (Unity BC5 · Resonite BC3nm)",
+    );
+    let out = saved_config(&h).textures.output;
+    assert_eq!(
+        out.compression_per_texture["Skin_Normal.png"],
+        TextureQuality::HighQuality
+    );
+    assert_eq!(combo(&h, "High quality (Unity BC5 · Resonite BC3nm)"), 1);
+    // the value for all: Small crunches, and the rows show it
+    choose(&mut h, "Small", 0);
+    assert_eq!(
+        saved_config(&h).textures.output.compression,
+        TextureQuality::Small
+    );
+    assert_eq!(combo(&h, "For all: Small (DXT1 / BC1 crunched)"), 2);
+    choose(&mut h, "Auto", 0);
+    // crunch for all
+    checkbox_nth(&mut h, "Crunch for smaller downloads", 0);
+    assert!(saved_config(&h).textures.output.crunch);
+    assert_eq!(combo(&h, "For all: Auto (DXT1 / BC1 crunched)"), 2);
+    checkbox_nth(&mut h, "Crunch for smaller downloads", 0);
+    // mass edit
+    checkbox_nth(&mut h, "Select all", 0);
+    pick(&mut h, "Set the compression…", "Balanced");
+    let out = saved_config(&h).textures.output;
+    assert_eq!(out.compression_per_texture.len(), 3);
+    assert!(
+        out.compression_per_texture
+            .values()
+            .all(|q| *q == TextureQuality::Balanced)
+    );
+    assert_eq!(combo(&h, "Balanced (DXT1 / BC1)"), 2);
+    pick(&mut h, "Set the compression…", "For all (Auto)");
+    assert!(
+        saved_config(&h)
+            .textures
+            .output
+            .compression_per_texture
+            .is_empty()
+    );
+    checkbox_nth(&mut h, "Select all", 0);
+    // a Unity-only project shows only Unity's format
+    checkbox_nth(&mut h, "Resonite", 0);
+    assert_eq!(saved_config(&h).targets, Targets::only(Platform::Unity));
+    setup(&mut h, "Textures");
+    assert_eq!(combo(&h, "For all: Auto (DXT1)"), 2);
+    checkbox_nth(&mut h, "Resonite", 0);
+    setup(&mut h, "Textures");
+
+    // an old project (task 080's formats): the legacy entries show while used
+    {
+        let state = &mut h.state_mut().state;
+        let open = state.project.as_mut().unwrap();
+        let cfg = open.config.as_mut().unwrap();
+        cfg.textures.output =
+            serde_json::from_str(r#"{"formatPerTexture": {"Skin_Normal.png": "highQuality"}}"#)
+                .unwrap();
+        state.revision += 1;
+    }
+    h.run_steps(3);
+    assert!(
+        h.query_by_label("Compressed (as before)").is_some(),
+        "in the value for all"
+    );
+    assert_eq!(
+        combo(
+            &h,
+            "High quality (as before) (Unity BC5 · Resonite automatic, crunched)"
+        ),
+        1
+    );
+    assert_eq!(
+        combo(
+            &h,
+            "For all: Compressed (as before) (Unity DXT1 · Resonite automatic, crunched)"
+        ),
+        2
+    );
+    // picking intents replaces them, and they are no longer offered
+    choose(&mut h, "Auto", 0);
+    pick(
+        &mut h,
+        "High quality (as before) (Unity BC5 · Resonite automatic, crunched)",
+        "For all: Auto (DXT5nm / BC3nm)",
+    );
+    let out = saved_config(&h).textures.output;
+    assert!(!out.has_legacy());
+    assert!(h.query_by_label("Compressed (as before)").is_none());
 }
 
 /// Task 082: Hidden on Meshes & variants keeps the mesh in the avatar and starts its toggle off, in the Base or a

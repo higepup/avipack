@@ -181,8 +181,12 @@ pub struct TextureOptions {
     pub normal_map: bool,
     /// Clamp instead of repeat (a ramp).
     pub clamp: bool,
-    /// Keep it uncompressed (a ramp).
+    /// Keep it uncompressed (a ramp, or the user's choice).
     pub uncompressed: bool,
+    /// `PreferredFormat` (a `TextureCompression` name); `None`: Resonite's automatic choice.
+    pub preferred_format: Option<&'static str>,
+    /// `CrunchCompressed`.
+    pub crunch: bool,
 }
 
 /// The tree being built and its assets; task 023 adds to it.
@@ -246,6 +250,8 @@ impl PackageBuilder {
                 normal_map,
                 clamp: false,
                 uncompressed: false,
+                preferred_format: None,
+                crunch: true,
             },
         )
     }
@@ -264,7 +270,10 @@ impl PackageBuilder {
             .value("Uncompressed", o.uncompressed)
             .value("DirectLoad", false)
             .value("ForceExactVariant", false)
-            .value("PreferredFormat", Value::Null)
+            .value(
+                "PreferredFormat",
+                o.preferred_format.map_or(Value::Null, Value::from),
+            )
             .value(
                 "PreferredProfile",
                 match profile {
@@ -277,7 +286,7 @@ impl PackageBuilder {
             .value("WrapModeU", wrap)
             .value("WrapModeV", wrap)
             .value("PowerOfTwoAlignThreshold", 0.05f32)
-            .value("CrunchCompressed", true)
+            .value("CrunchCompressed", o.crunch)
             .value("MinSize", Value::Null)
             .value("MaxSize", Value::Null)
             .value("MipMaps", true)

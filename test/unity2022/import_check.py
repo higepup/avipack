@@ -402,6 +402,15 @@ def checks(report, expected, previous):
             tex = t.get("texture") or {}
             check(f"texture {os.path.basename(et['path'])} size <= max",
                   max(tex.get("width", 0), tex.get("height", 0)) <= et["maxTextureSize"], tex)
+            if et.get("standalone"):
+                # task 129: the format forced through the Standalone override, and on PC the texture as imported
+                es, got = et["standalone"], imp.get("standalone") or {}
+                check(f"texture {os.path.basename(et['path'])} standalone override",
+                      got.get("overridden") is True and got.get("format") == es["format"]
+                      and got.get("maxTextureSize") == et["maxTextureSize"], {"expected": es, "got": got})
+                if report.get("buildTarget", "").startswith("Standalone"):
+                    check(f"texture {os.path.basename(et['path'])} standalone import",
+                          tex.get("format") == es["format"], {"expected": es["format"], "got": tex.get("format")})
             if et.get("android"):
                 # Quest variants (task 032): the Android override, and on Android the texture as imported
                 ea, got = et["android"], imp.get("android") or {}

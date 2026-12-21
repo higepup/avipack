@@ -13,6 +13,7 @@ use super::{ColorProfile, Materials, PackageBuilder, TextureOptions, codes, colo
 use crate::config::{AvatarConfig, Platform};
 use crate::derived::{DerivedData, RenderMethod, Severity, Subject, Warning};
 use crate::textures::repack::{Layout, Repack, Shader, Slot};
+use crate::textures::size;
 
 /// How a material blends (doc/mapping.md, materials).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,7 +128,12 @@ impl<'a> RepackMaterials<'a> {
             Some(f) => match std::fs::read(&f.path) {
                 Ok(png) => {
                     let name = file.strip_suffix(".png").unwrap_or(file);
-                    let format = crate::textures::size::format(&self.config.textures.output, file);
+                    let output = &self.config.textures.output;
+                    let format = size::resonite_format(
+                        size::quality(output, file),
+                        output.crunch,
+                        size::TextureUse::of(f.layout, f.alpha_used),
+                    );
                     Some(b.texture_with(
                         name,
                         png,
@@ -139,7 +145,9 @@ impl<'a> RepackMaterials<'a> {
                             },
                             normal_map: f.layout == Layout::Normal,
                             clamp: false,
-                            uncompressed: format.resonite_uncompressed(),
+                            uncompressed: format.uncompressed,
+                            preferred_format: format.preferred(),
+                            crunch: format.crunched,
                         },
                     ))
                 }
@@ -179,6 +187,8 @@ impl<'a> RepackMaterials<'a> {
                 normal_map: false,
                 clamp: true,
                 uncompressed: true,
+                preferred_format: None,
+                crunch: true,
             },
         );
         self.ramp = Some(id.clone());

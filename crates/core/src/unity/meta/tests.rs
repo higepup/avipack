@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use serde_yaml::Value;
 
 use super::*;
-use crate::config::{TextureFormat, TextureOutput};
+use crate::config::{TextureOutput, TextureQuality};
 use crate::derived::{Armature, Bone, ModelData, ModelKind, Severity, TextureRole, Warning};
 use crate::unity::{AvatarPackage, Meta, read_package};
 
@@ -442,9 +442,16 @@ fn generic_and_no_rig() {
     assert_eq!(yaml(&meta)["ModelImporter"]["animationType"], 0);
 }
 
+/// The texture output of a project saved before task 129 (no `compression`, no `format`): the legacy intent.
+fn legacy_output() -> TextureOutput {
+    serde_json::from_str("{}").unwrap()
+}
+
 #[test]
 fn texture_metas() {
-    let out = TextureOutput::default();
+    // an old project's settings give the `.meta` of before task 129 (the golden files)
+    let out = legacy_output();
+    assert_eq!(out.compression, TextureQuality::CompressedAsBefore);
     let base = TextureImport::new(TextureRole::BaseColor, "Body_BaseMap.png", &out, true);
     assert_eq!(
         base,
@@ -452,7 +459,11 @@ fn texture_metas() {
             kind: TextureKind::Color,
             max_size: 2048,
             alpha_is_transparency: true,
-            format: TextureFormat::Compressed,
+            format: crate::textures::size::unity_format(
+                TextureQuality::CompressedAsBefore,
+                false,
+                crate::textures::size::TextureUse::Color { alpha: true },
+            ),
             android_max_size: None,
         }
     );
@@ -487,7 +498,7 @@ fn texture_metas() {
 
 #[test]
 fn android_override_for_quest() {
-    let mut out = TextureOutput::default();
+    let mut out = legacy_output();
     let base = TextureImport::new(TextureRole::BaseColor, "Body_BaseMap.png", &out, true);
     // no override without Quest variants
     let y = yaml(&texture_meta(&base));
@@ -549,23 +560,99 @@ fn max_sizes() {
 }
 
 #[test]
-fn formats_set_the_compression() {
-    let mut out = TextureOutput {
-        format: TextureFormat::HighQuality,
-        ..Default::default()
-    };
-    out.format_per_texture
-        .insert("raw.png".into(), TextureFormat::Uncompressed);
+fn legacy_formats_set_the_compression() {
+    let out: TextureOutput = serde_json::from_str(
+        r#"{"format": "highQuality", "formatPerTexture": {"raw.png": "uncompressed"}}"#,
+    )
+    .unwrap();
     let compression = |file: &str| {
         let t = TextureImport::new(TextureRole::BaseColor, file, &out, false).with_android(&out);
         let y = yaml(&texture_meta(&t));
         let p = &y["TextureImporter"]["platformSettings"];
-        // Android stays ASTC 6x6, normal quality
+        // no Standalone override; Android stays ASTC 6x6, normal quality
+        assert_eq!(p.as_sequence().unwrap().len(), 2);
+        assert_eq!(p[1]["buildTarget"], "Android");
         assert_eq!(p[1]["textureCompression"], 1);
         p[0]["textureCompression"].as_u64().unwrap()
     };
     assert_eq!(compression("a.png"), 2);
     assert_eq!(compression("raw.png"), 0);
+}
+
+/// The default platform entry and the `Standalone` override (`None` without one) of a texture's `.meta`.
+fn standalone(t: &TextureImport) -> (Value, Option<Value>) {
+    let y = yaml(&texture_meta(t));
+    let p = y["TextureImporter"]["platformSettings"]
+        .as_sequence()
+        .unwrap()
+        .clone();
+    let s = p.iter().find(|e| e["buildTarget"] == "Standalone").cloned();
+    (p[0].clone(), s)
+}
+
+#[test]
+fn intents_force_the_format_through_a_standalone_override() {
+    let mut out = TextureOutput::default();
+    out.compression_per_texture
+        .insert("hq.png".into(), TextureQuality::HighQuality);
+    out.compression_per_texture
+        .insert("raw.png".into(), TextureQuality::Uncompressed);
+    out.compression_per_texture
+        .insert("small.png".into(), TextureQuality::Small);
+    let check = |role, file: &str, alpha, code: u64, compression: u64, crunched: u64| {
+        let t = TextureImport::new(role, file, &out, alpha);
+        let (default, s) = standalone(&t);
+        // the default platform keeps the settings of before
+        assert_eq!(default["textureFormat"], -1, "{file}");
+        assert_eq!(default["textureCompression"], compression, "{file}");
+        assert_eq!(default["overridden"], 0);
+        let s = s.expect("a Standalone override");
+        assert_eq!(s["serializedVersion"], 3);
+        assert_eq!(s["overridden"], 1);
+        assert_eq!(s["maxTextureSize"], 2048);
+        assert_eq!(s["textureFormat"], code, "{file} {role:?}");
+        assert_eq!(s["textureCompression"], compression);
+        assert_eq!(s["crunchedCompression"], crunched, "{file}");
+    };
+    // Auto by role
+    check(TextureRole::BaseColor, "a.png", false, 10, 1, 0);
+    check(TextureRole::BaseColor, "a.png", true, 12, 1, 0);
+    check(TextureRole::Normal, "a.png", false, 12, 1, 0);
+    check(TextureRole::Occlusion, "a.png", false, 26, 1, 0);
+    check(TextureRole::MetallicSmoothness, "a.png", false, 10, 1, 0);
+    check(TextureRole::MetallicSmoothness, "a.png", true, 12, 1, 0);
+    check(TextureRole::Emission, "a.png", false, 10, 1, 0);
+    // high quality: BC7, BC5 for normal maps
+    check(TextureRole::BaseColor, "hq.png", false, 25, 2, 0);
+    check(TextureRole::Normal, "hq.png", false, 27, 2, 0);
+    // Small: crunched
+    check(TextureRole::BaseColor, "small.png", false, 28, 1, 1);
+    check(TextureRole::BaseColor, "small.png", true, 29, 1, 1);
+    check(TextureRole::Occlusion, "small.png", false, 26, 1, 0);
+    // uncompressed: no override, as before
+    let raw = TextureImport::new(TextureRole::BaseColor, "raw.png", &out, false);
+    let (default, s) = standalone(&raw);
+    assert!(s.is_none());
+    assert_eq!(default["textureCompression"], 0);
+    // the crunch option for all
+    let mut crunch = out.clone();
+    crunch.crunch = true;
+    let t = TextureImport::new(TextureRole::Normal, "a.png", &crunch, false);
+    assert_eq!(standalone(&t).1.unwrap()["textureFormat"], 29);
+    let t = TextureImport::new(TextureRole::BaseColor, "hq.png", &crunch, false);
+    assert_eq!(standalone(&t).1.unwrap()["textureFormat"], 25);
+    // with Quest variants: default, Standalone, Android
+    let quest = TextureImport::new(TextureRole::BaseColor, "a.png", &out, false).with_android(&out);
+    let y = yaml(&texture_meta(&quest));
+    let p = y["TextureImporter"]["platformSettings"]
+        .as_sequence()
+        .unwrap();
+    let targets: Vec<&str> = p
+        .iter()
+        .map(|e| e["buildTarget"].as_str().unwrap())
+        .collect();
+    assert_eq!(targets, ["DefaultTexturePlatform", "Standalone", "Android"]);
+    assert_eq!(p[2]["textureFormat"], 50);
 }
 
 #[test]

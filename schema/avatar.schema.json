@@ -98,8 +98,9 @@
       "default": {
         "assignments": {},
         "output": {
-          "format": "compressed",
-          "formatPerTexture": {},
+          "compression": "auto",
+          "compressionPerTexture": {},
+          "crunch": false,
           "maxSize": 2048,
           "maxSizePerTexture": {},
           "questMaxSize": 1024,
@@ -2649,8 +2650,9 @@
           "description": "Output settings.",
           "$ref": "#/$defs/TextureOutput",
           "default": {
-            "format": "compressed",
-            "formatPerTexture": {},
+            "compression": "auto",
+            "compressionPerTexture": {},
+            "crunch": false,
             "maxSize": 2048,
             "maxSizePerTexture": {},
             "questMaxSize": 1024,
@@ -2661,36 +2663,71 @@
       "additionalProperties": false
     },
     "TextureFormat": {
-      "description": "How a texture is stored on the GPU (task 080). Android (Quest variants) always gets ASTC 6x6.",
+      "description": "Task 080's texture format, only read from files saved before task 129 (`format` / `formatPerTexture`).",
       "oneOf": [
         {
-          "description": "Block compressed: Unity \"Normal quality\" (DXT1, DXT5 with alpha), Resonite's default compression.",
+          "description": "Unity \"Normal quality\", Resonite's default compression.",
           "type": "string",
           "const": "compressed"
         },
         {
-          "description": "Unity \"High quality\" (BC7, twice the memory of DXT1); Resonite has no such choice and compresses as usual.",
+          "description": "Unity \"High quality\".",
           "type": "string",
           "const": "highQuality"
         },
         {
-          "description": "Not compressed: Unity \"None\" (RGBA 32 bit, 4 bytes a pixel), Resonite `Uncompressed`.",
+          "description": "Not compressed.",
           "type": "string",
           "const": "uncompressed"
         }
       ]
     },
     "TextureOutput": {
-      "description": "Texture output settings. The size and format of each written texture (an output file of the repacking, by its\nfile name): its own value when it has one, else the value for all ([`crate::textures::size`]).",
+      "description": "Texture output settings. The size and compression of each written texture (an output file of the repacking, by\nits file name): its own value when it has one, else the value for all ([`crate::textures::size`]).\n\nRead through [`TextureOutputFile`]: a file saved before task 129 has task 080's `format` / `formatPerTexture`\n(or neither) instead of `compression` / `compressionPerTexture`; those read as the legacy intents\n([`TextureQuality::CompressedAsBefore`], [`TextureQuality::HighQualityAsBefore`]), so old projects give the\nsame output until the user picks an intent. Saved with the new keys only.",
       "type": "object",
       "properties": {
+        "compression": {
+          "description": "Task 129's intent for all; when missing the file is older and `format` is read as a legacy intent.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextureQuality"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "compressionPerTexture": {
+          "description": "[`TextureOutput::compression_per_texture`].",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "$ref": "#/$defs/TextureQuality"
+          },
+          "default": null
+        },
+        "crunch": {
+          "description": "[`TextureOutput::crunch`].",
+          "type": "boolean",
+          "default": false
+        },
         "format": {
-          "description": "Format of every texture on the GPU.",
-          "$ref": "#/$defs/TextureFormat",
-          "default": "compressed"
+          "description": "Task 080's format for all (read only).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextureFormat"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "formatPerTexture": {
-          "description": "Per-texture formats: output file name -> format.",
+          "description": "Task 080's per-texture formats (read only).",
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/TextureFormat"
@@ -2698,14 +2735,14 @@
           "default": {}
         },
         "maxSize": {
-          "description": "Max size of every texture, in pixels (its longer side; a larger texture is scaled down when it is written,\nfor every target, and Unity imports it at this max size). Read from `unityMaxSize` too (before task 080).",
+          "description": "[`TextureOutput::max_size`].",
           "type": "integer",
           "format": "uint32",
           "default": 2048,
           "minimum": 0
         },
         "maxSizePerTexture": {
-          "description": "Per-texture max sizes: output file name -> max size. Read from `unityMaxSizePerTexture` too.",
+          "description": "[`TextureOutput::max_size_per_texture`].",
           "type": "object",
           "additionalProperties": {
             "type": "integer",
@@ -2715,19 +2752,59 @@
           "default": {}
         },
         "questMaxSize": {
-          "description": "Unity import max size of every texture when the project is built for Android (Quest variants): the\ntextures' Android override, written only when a Quest variant is built.",
+          "description": "[`TextureOutput::quest_max_size`].",
           "type": "integer",
           "format": "uint32",
           "default": 1024,
           "minimum": 0
         },
         "writeLooseFiles": {
-          "description": "Also write the loose PNG textures (and FBX) to the output folder.",
+          "description": "[`TextureOutput::write_loose_files`].",
           "type": "boolean",
           "default": false
         }
       },
       "additionalProperties": false
+    },
+    "TextureQuality": {
+      "description": "How a texture is compressed (task 129): one intent for both platforms, each writer turns it into its own\nconcrete format by what the texture holds ([`crate::textures::size::unity_format`],\n[`crate::textures::size::resonite_format`]; doc/config.md, textures). Android (Quest variants) always gets\nASTC 6x6.",
+      "oneOf": [
+        {
+          "description": "Best for performance with the least loss, by role: DXT1 / BC1, DXT5 / BC3 with alpha, DXT5nm / BC3nm for\nnormal maps, BC4 for single-channel masks in Unity.",
+          "type": "string",
+          "const": "auto"
+        },
+        {
+          "description": "Auto's block formats, always crunched (smaller download, same GPU memory).",
+          "type": "string",
+          "const": "small"
+        },
+        {
+          "description": "The same as Auto.",
+          "type": "string",
+          "const": "balanced"
+        },
+        {
+          "description": "BC7 (BC5 for normal maps in Unity; Resonite BC3nm): twice the memory of DXT1, much less loss.",
+          "type": "string",
+          "const": "highQuality"
+        },
+        {
+          "description": "Not compressed: Unity \"None\" (RGBA 32 bit), Resonite `Uncompressed`.",
+          "type": "string",
+          "const": "uncompressed"
+        },
+        {
+          "description": "Task 080's \"Compressed\" from an old project: Unity \"Normal quality\" with its automatic format, Resonite's\nautomatic format, crunched.",
+          "type": "string",
+          "const": "compressedAsBefore"
+        },
+        {
+          "description": "Task 080's \"High quality\" from an old project: Unity \"High quality\" with its automatic format, Resonite as\n[`TextureQuality::CompressedAsBefore`].",
+          "type": "string",
+          "const": "highQualityAsBefore"
+        }
+      ]
     },
     "Toggle": {
       "description": "A toggle with any number of targets.",
