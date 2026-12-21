@@ -201,9 +201,9 @@ fn full_config() -> AvatarConfig {
                 off: BTreeSet::from(["Renderer.Glasses".into()]),
                 placement: BTreeMap::from([(
                     "bones".into(),
-                    avipack_core::config::Placement::NewSlot {
-                        name: "Variables".into(),
-                    },
+                    avipack_core::config::Placement::NewSlot(avipack_core::config::SlotPick::root(
+                        "Variables",
+                    )),
                 )]),
                 ..Default::default()
             },
@@ -214,9 +214,11 @@ fn full_config() -> AvatarConfig {
                     avipack_core::config::CustomVariable {
                         name: "Attach.Wrist".into(),
                         value: avipack_core::config::CustomValue::NewSlot {
-                            parent: avipack_core::config::SlotRef::Bone {
+                            slot: avipack_core::config::SlotRef::Bone {
                                 bone: "Hips".into(),
                             },
+                            suffix: "Attach/Wrist".into(),
+                            color: Some("#ff8000".into()),
                             position: [0.0, 0.1, 0.0],
                             rotation: [0.0, 90.0, 0.0],
                         },
@@ -438,6 +440,97 @@ fn minimal_config_gets_defaults() {
     .unwrap();
     assert!(config.resonite.avatar_protection && config.resonite.eye_look);
     assert!(config.resonite.first_person.is_empty());
+}
+
+/// Task 127: the places that pick a new slot or a target read files written before the slot picker unchanged: a
+/// slot is the slot with no path below it, a new slot by name a path below the root, a standard slot variable's or
+/// a custom variable's new slot its parent with the old name (or the variable's) as its path.
+#[test]
+fn older_slot_places_read_into_the_slot_picker() {
+    let config = AvatarConfig::from_json(
+        r#"{"formatVersion": 1, "resonite": {
+            "standard": {
+                "placement": {
+                    "bones": {"type": "newSlot", "name": "Bone Vars"},
+                    "user": {"type": "slot", "slot": {"type": "systems"}},
+                    "menu": {"type": "own"}
+                },
+                "slots": {
+                    "Booper": {"type": "newSlot", "parent": {"type": "bone", "bone": "Head"},
+                               "position": [0, 0.1, 0]},
+                    "MenuToggles": {"type": "newSlot", "name": "Toggles", "parent": {"type": "root"}}
+                }
+            },
+            "customSpaces": [{
+                "name": "AvatarExt",
+                "placement": {"type": "newSlot", "name": "Ext"},
+                "variables": [{"name": "Attach.Wrist", "value":
+                    {"type": "newSlot", "parent": {"type": "bone", "bone": "Hand"}, "rotation": [0, 90, 0]}}]
+            }]
+        }}"#,
+    )
+    .unwrap();
+    let s = &config.resonite.standard;
+    assert_eq!(
+        s.placement["bones"],
+        Placement::NewSlot(SlotPick::root("Bone Vars"))
+    );
+    assert_eq!(
+        s.placement["user"],
+        Placement::Slot(SlotPick {
+            slot: SlotRef::Systems,
+            ..Default::default()
+        })
+    );
+    assert_eq!(s.placement["menu"], Placement::Own);
+    assert_eq!(
+        s.slots["Booper"],
+        SlotTarget::NewSlot {
+            slot: SlotRef::Bone {
+                bone: "Head".into()
+            },
+            suffix: "Booper".into(),
+            color: None,
+            position: [0.0, 0.1, 0.0],
+            rotation: [0.0; 3],
+        }
+    );
+    assert!(matches!(
+        &s.slots["MenuToggles"],
+        SlotTarget::NewSlot { slot: SlotRef::Root, suffix, .. } if suffix == "Toggles"
+    ));
+    let space = &config.resonite.custom_spaces[0];
+    assert_eq!(
+        space.placement,
+        Some(Placement::NewSlot(SlotPick::root("Ext")))
+    );
+    assert_eq!(
+        space.variables[0].value,
+        CustomValue::NewSlot {
+            slot: SlotRef::Bone {
+                bone: "Hand".into()
+            },
+            suffix: "Attach.Wrist".into(),
+            color: None,
+            position: [0.0; 3],
+            rotation: [0.0, 90.0, 0.0],
+        }
+    );
+    // written in the new form, read back the same
+    let again = AvatarConfig::from_json(&config.to_json()).unwrap();
+    assert_eq!(again.resonite, config.resonite);
+    let json = config.to_json();
+    assert!(json.contains(r#""suffix": "Bone Vars""#), "{json}");
+    assert!(!json.contains(r#""parent""#), "{json}");
+    // the colour as Resonite's rich text tag; a path found by the name without it
+    assert_eq!(
+        colored_name("Vars", Some("#FF8000")),
+        "<color=#ff8000>Vars</color>"
+    );
+    assert_eq!(colored_name("Vars", Some("orange")), "Vars");
+    assert_eq!(colored_name("Vars", None), "Vars");
+    assert_eq!(plain_name("<color=#ff8000>Vars</color>"), "Vars");
+    assert_eq!(suffix_parts(" a / b /"), ["a", "b"]);
 }
 
 #[test]

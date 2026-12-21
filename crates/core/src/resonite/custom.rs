@@ -5,7 +5,8 @@
 //! ```text
 //! <avatar>            DynamicVariableSpace "<space>" per space; value variables (DynamicValueVariable<T>)
 //!   <slot>            DynamicReferenceVariable<Slot> on the slot a variable names
-//!     <new slot>      a new slot (the variable's name) at its position and rotation, its Slot variable on it
+//!     <path>/<new>    a new slot (the picker's path below the slot) at its position and rotation, its Slot
+//!                     variable on it
 //!   Model/<mesh>      DynamicReferenceVariable<SkinnedMeshRenderer>
 //!   Assets/Materials  DynamicReferenceVariable<IAssetProvider<Material>> on the material's slot
 //! ```
@@ -19,8 +20,8 @@ use super::bson::Value;
 use super::record::{SlotId, Tree};
 use super::standard::{self, Found};
 use crate::config::{
-    AvatarConfig, CustomSpace, CustomValue, DEFAULT_PLACEMENT_SLOT, Placement, SlotRef, SlotTarget,
-    parse_rgb,
+    AvatarConfig, CustomSpace, CustomValue, Placement, SlotRef, SlotTarget, colored_name,
+    parse_rgb, plain_name, suffix_parts,
 };
 
 /// Why a space or variable is not written.
@@ -37,6 +38,9 @@ pub enum Problem {
     Missing,
     /// A colour that is not `#rrggbb`.
     BadColor,
+    /// A new slot (the space's placement, or a variable's slot) without a name: its picker's path is empty (task
+    /// 127).
+    NoSlotName,
 }
 
 /// What [`check`] found for one variable.
@@ -98,6 +102,9 @@ pub fn check(spaces: &[CustomSpace], found: &Found) -> Vec<SpaceCheck> {
                 Some(Problem::StandardSpace)
             } else if !space_names.insert(name.clone()) {
                 Some(Problem::Duplicate)
+            } else if matches!(&s.placement, Some(Placement::NewSlot(p)) if suffix_parts(&p.suffix).is_empty())
+            {
+                Some(Problem::NoSlotName)
             } else {
                 None
             };
@@ -110,7 +117,7 @@ pub fn check(spaces: &[CustomSpace], found: &Found) -> Vec<SpaceCheck> {
                     let type_name = type_name(&v.value);
                     let missing = match &v.value {
                         CustomValue::Slot { slot } => !has_slot(found, slot),
-                        CustomValue::NewSlot { parent, .. } => !has_slot(found, parent),
+                        CustomValue::NewSlot { slot, .. } => !has_slot(found, slot),
                         CustomValue::Renderer { mesh } => !found.meshes.contains(mesh),
                         CustomValue::Material { material } => {
                             !found.materials.contains(&Some(material.clone()))
@@ -121,6 +128,9 @@ pub fn check(spaces: &[CustomSpace], found: &Found) -> Vec<SpaceCheck> {
                         Some(Problem::NoName)
                     } else if !taken.insert((name.clone(), type_name)) {
                         Some(Problem::Duplicate)
+                    } else if matches!(&v.value, CustomValue::NewSlot { suffix, .. } if suffix_parts(suffix).is_empty())
+                    {
+                        Some(Problem::NoSlotName)
                     } else if missing {
                         Some(Problem::Missing)
                     } else if matches!(&v.value, CustomValue::Color { value } if parse_rgb(value).is_none())
@@ -177,58 +187,94 @@ pub(super) fn slot_of(built: &mut Built, r: &SlotRef) -> Option<SlotId> {
     }
 }
 
-/// The slot a [`Placement`] puts variables on: `None` for each on its part. A new slot is a child of the root by
-/// that name, made once and shared by every box and space naming it; an empty name is each on its part.
-pub(super) fn placement_slot(built: &mut Built, p: &Placement) -> Option<SlotId> {
-    match p {
-        Placement::Own => None,
-        Placement::Slot { slot } => slot_of(built, slot),
-        Placement::NewSlot { name } => {
-            let name = name.trim();
-            if name.is_empty() {
-                return None;
+/// The slot a picker's path ends in below `base` (task 127): each part a child found by its name without rich text
+/// tags, or made when missing (a plain name; the last part's name coloured `color`). Made once: pickers naming the
+/// same path share it. Returns the slot and whether the last part was made here; `base` for an empty path.
+pub(super) fn path_slot(
+    built: &mut Built,
+    base: SlotId,
+    suffix: &str,
+    color: Option<&str>,
+) -> (SlotId, bool) {
+    let tree = &mut built.builder.tree;
+    let parts = suffix_parts(suffix);
+    let mut at = base;
+    let mut made = false;
+    for (i, part) in parts.iter().enumerate() {
+        let found = tree
+            .children(at)
+            .into_iter()
+            .find(|s| plain_name(tree.name(*s)) == *part);
+        (at, made) = match found {
+            Some(s) => (s, false),
+            None => {
+                let name = if i + 1 == parts.len() {
+                    colored_name(part, color)
+                } else {
+                    (*part).to_owned()
+                };
+                (tree.add_slot(at, &name), true)
             }
-            let tree = &mut built.builder.tree;
-            let root = tree.root();
-            let found = tree
-                .children(root)
-                .into_iter()
-                .find(|s| tree.name(*s) == name);
-            Some(found.unwrap_or_else(|| tree.add_slot(root, name)))
-        }
+        };
     }
+    (at, made)
 }
 
-/// Whether `found` has what a [`SlotTarget`] needs: the slot, or a new slot's parent.
+/// The slot a [`Placement`] puts variables on: `None` for each on its part, for a new slot without a name (the
+/// caller reports it) and for a slot that is not in the package. A path below the slot is made once and shared by
+/// every box and space naming it ([`path_slot`]).
+pub(super) fn placement_slot(built: &mut Built, p: &Placement) -> Option<SlotId> {
+    let pick = match p {
+        Placement::Own => return None,
+        Placement::NewSlot(pick) if suffix_parts(&pick.suffix).is_empty() => return None,
+        Placement::Slot(pick) | Placement::NewSlot(pick) => pick,
+    };
+    let base = slot_of(built, &pick.slot)?;
+    Some(path_slot(built, base, &pick.suffix, pick.color.as_deref()).0)
+}
+
+/// Whether `found` has what a [`SlotTarget`] needs: the slot, or the slot a new slot's path starts from.
 pub(super) fn has_target(found: &Found, t: &SlotTarget) -> bool {
     match t {
-        SlotTarget::Slot { slot } => has_slot(found, slot),
-        SlotTarget::NewSlot { parent, .. } => has_slot(found, parent),
+        SlotTarget::Slot { slot } | SlotTarget::NewSlot { slot, .. } => has_slot(found, slot),
     }
 }
 
-/// The slot a [`SlotTarget`] names in a built package: the slot, or a new slot made under the parent at its
-/// position and rotation, named `name` (cleaned), else `default_name`.
-pub(super) fn target_slot(built: &mut Built, t: &SlotTarget, default_name: &str) -> Option<SlotId> {
+/// A new slot at the end of `suffix` below `slot`, at its position and rotation when it is made here (a slot that
+/// is there already keeps its own); `None` when the path is empty or the slot is not in the package.
+pub(super) fn new_slot(
+    built: &mut Built,
+    slot: &SlotRef,
+    suffix: &str,
+    color: Option<&str>,
+    position: [f32; 3],
+    rotation: [f32; 3],
+) -> Option<SlotId> {
+    if suffix_parts(suffix).is_empty() {
+        return None;
+    }
+    let base = slot_of(built, slot)?;
+    let (s, made) = path_slot(built, base, suffix, color);
+    if made {
+        built
+            .builder
+            .tree
+            .set_transform(s, position, euler(rotation), [1.0; 3]);
+    }
+    Some(s)
+}
+
+/// The slot a [`SlotTarget`] names in a built package: the slot, or a new slot ([`new_slot`]).
+pub(super) fn target_slot(built: &mut Built, t: &SlotTarget) -> Option<SlotId> {
     match t {
         SlotTarget::Slot { slot } => slot_of(built, slot),
         SlotTarget::NewSlot {
-            name,
-            parent,
+            slot,
+            suffix,
+            color,
             position,
             rotation,
-        } => {
-            let p = slot_of(built, parent)?;
-            let name = if name.trim().is_empty() {
-                default_name.to_owned()
-            } else {
-                standard::clean(name)
-            };
-            let tree = &mut built.builder.tree;
-            let s = tree.add_slot(p, &name);
-            tree.set_transform(s, *position, euler(*rotation), [1.0; 3]);
-            Some(s)
-        }
+        } => new_slot(built, slot, suffix, color.as_deref(), *position, *rotation),
     }
 }
 
@@ -272,9 +318,7 @@ pub fn add(built: &mut Built, config: &AvatarConfig, derived: &crate::derived::D
         let placement = space
             .placement
             .clone()
-            .unwrap_or_else(|| Placement::NewSlot {
-                name: DEFAULT_PLACEMENT_SLOT.to_owned(),
-            });
+            .unwrap_or_else(Placement::default_new_slot);
         // no empty new slot for a space with nothing written
         let place = if c.variables.iter().any(|v| v.problem.is_none()) {
             placement_slot(built, &placement)
@@ -315,15 +359,16 @@ pub fn add(built: &mut Built, config: &AvatarConfig, derived: &crate::derived::D
                     }
                 }
                 CustomValue::NewSlot {
-                    parent,
+                    slot,
+                    suffix,
+                    color,
                     position,
                     rotation,
                 } => {
-                    if let Some(p) = slot_of(built, parent) {
-                        let tree = &mut built.builder.tree;
-                        let s = tree.add_slot(p, &vc.name);
-                        tree.set_transform(s, *position, euler(*rotation), [1.0; 3]);
-                        let id = tree.fields(s).id.clone();
+                    if let Some(s) =
+                        new_slot(built, slot, suffix, color.as_deref(), *position, *rotation)
+                    {
+                        let id = built.builder.tree.fields(s).id.clone();
                         reference(built, s, SLOT, &id);
                     }
                 }

@@ -487,11 +487,14 @@
           ]
         },
         {
-          "description": "A new empty slot under `parent`, named after the variable, at a position (metres) and rotation (degrees,\nEuler X Y Z) in the parent's space: an attachment point.",
+          "description": "A new empty slot (task 127: a slot picker's new slot): `suffix` below `slot`, its last part the new slot's\nname (coloured `color`), at a position (metres) and rotation (degrees, Euler X Y Z) in the picked slot's\nspace: an attachment point. Before task 127 the slot was `parent` and the name the variable's.",
           "type": "object",
           "properties": {
-            "parent": {
-              "$ref": "#/$defs/SlotRef"
+            "color": {
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "position": {
               "type": "array",
@@ -521,6 +524,15 @@
               "maxItems": 3,
               "minItems": 3
             },
+            "slot": {
+              "$ref": "#/$defs/SlotRef",
+              "default": {
+                "type": "root"
+              }
+            },
+            "suffix": {
+              "type": "string"
+            },
             "type": {
               "type": "string",
               "const": "newSlot"
@@ -528,8 +540,7 @@
           },
           "additionalProperties": false,
           "required": [
-            "type",
-            "parent"
+            "type"
           ]
         },
         {
@@ -1808,7 +1819,7 @@
       "additionalProperties": false
     },
     "Placement": {
-      "description": "Where a context's standard variables are added ([`AvatarStandard::placement`]; task 093).",
+      "description": "Where a context's standard variables are added ([`AvatarStandard::placement`]; task 093), picked with the slot\npicker since task 127.",
       "oneOf": [
         {
           "description": "Each on the part it points at (a bone's on the bone).",
@@ -1825,11 +1836,26 @@
           ]
         },
         {
-          "description": "On a slot of the avatar.",
+          "description": "On a slot of the avatar, or a path below it (a target: the path may be empty).",
           "type": "object",
           "properties": {
+            "color": {
+              "description": "`#rrggbb`: the colour of the slot the path ends in; none: a plain name.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "slot": {
-              "$ref": "#/$defs/SlotRef"
+              "description": "The slot of the avatar (the avatar root when left out).",
+              "$ref": "#/$defs/SlotRef",
+              "default": {
+                "type": "root"
+              }
+            },
+            "suffix": {
+              "description": "The path below it, `/` between the levels; empty: the slot itself. Read from `name` too, a new slot's\nname under the root before task 127.",
+              "type": "string"
             },
             "type": {
               "type": "string",
@@ -1838,15 +1864,29 @@
           },
           "additionalProperties": false,
           "required": [
-            "type",
-            "slot"
+            "type"
           ]
         },
         {
-          "description": "On a new slot under the root with this name; contexts that name the same slot share it.",
+          "description": "On a new slot: the path below the picked slot, its last part the new slot's name (required); pickers that\nname the same path share it. Before task 127 `{\"name\": ...}`, a slot under the root.",
           "type": "object",
           "properties": {
-            "name": {
+            "color": {
+              "description": "`#rrggbb`: the colour of the slot the path ends in; none: a plain name.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "slot": {
+              "description": "The slot of the avatar (the avatar root when left out).",
+              "$ref": "#/$defs/SlotRef",
+              "default": {
+                "type": "root"
+              }
+            },
+            "suffix": {
+              "description": "The path below it, `/` between the levels; empty: the slot itself. Read from `name` too, a new slot's\nname under the root before task 127.",
               "type": "string"
             },
             "type": {
@@ -1856,8 +1896,7 @@
           },
           "additionalProperties": false,
           "required": [
-            "type",
-            "name"
+            "type"
           ]
         }
       ]
@@ -2268,15 +2307,14 @@
           ]
         },
         {
-          "description": "A new empty slot under `parent`, at a position (metres) and rotation (degrees, Euler X Y Z) in the parent's\nspace; named `name` (empty: the variable's name).",
+          "description": "A new empty slot (task 127: a slot picker's new slot): `suffix` below `slot`, its last part the new slot's\nname (coloured `color`), at a position (metres) and rotation (degrees, Euler X Y Z) in the picked slot's\nspace. Before task 127 `name` (empty: the variable's) under `parent`.",
           "type": "object",
           "properties": {
-            "name": {
-              "type": "string",
-              "default": ""
-            },
-            "parent": {
-              "$ref": "#/$defs/SlotRef"
+            "color": {
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "position": {
               "type": "array",
@@ -2306,6 +2344,15 @@
               "maxItems": 3,
               "minItems": 3
             },
+            "slot": {
+              "$ref": "#/$defs/SlotRef",
+              "default": {
+                "type": "root"
+              }
+            },
+            "suffix": {
+              "type": "string"
+            },
             "type": {
               "type": "string",
               "const": "newSlot"
@@ -2313,8 +2360,7 @@
           },
           "additionalProperties": false,
           "required": [
-            "type",
-            "parent"
+            "type"
           ]
         }
       ]

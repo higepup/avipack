@@ -1006,6 +1006,22 @@ mod tests {
         assert_eq!(child_paths("", ["a/b", "x[1]"]), ["a\\/b", "x\\[1]"]);
     }
 
+    /// Task 127: a slot a picker coloured is keyed by the name Resonite stores, tag included (its `/` escaped).
+    #[test]
+    fn a_coloured_slot_is_keyed_by_its_stored_name() {
+        let mut t = Tree::new("Avatar");
+        let name = crate::config::colored_name("Vars", Some("#00ff00"));
+        let _ = t.add_slot(t.root(), &name);
+        let k = keyed(&t);
+        let s = k
+            .slot("<color=#00ff00>Vars<\\/color>")
+            .expect("keyed by the stored name");
+        assert_eq!(
+            s.field("Name").map(|f| &f.value),
+            Some(&Val::Text("<color=#00ff00>Vars</color>".into()))
+        );
+    }
+
     #[test]
     fn references_are_keys_and_values_typed() {
         let k = keyed(&small_tree());

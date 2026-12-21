@@ -591,8 +591,8 @@ sendable (doc/storage.md, project file).
   changing it starts the value afresh), the field for it, "Written" or why not, and **Remove**. Then **Add a variable** (`Variable`,
   `Variable2`, ...; a slot, the root)
 - the fields: a slot is a searchable dropdown of the avatar's slots (the root, Systems, the context menu, then the
-  proxies, meshes and bones under headings; proxies only with the avatar setup); a new slot is "Under" that dropdown,
-  then three sliders `X cm` / `Y cm` / `Z cm` (drag ±50 cm, typed up to 10 m) and three `X °` / `Y °` / `Z °`;
+  proxies, meshes and bones under headings; proxies only with the avatar setup); a new slot is the slot picker (task
+  127, below; its path starts as the variable's name), then three sliders `X cm` / `Y cm` / `Z cm` (drag ±50 cm, typed up to 10 m) and three `X °` / `Y °` / `Z °`;
   a number and a whole number a slider labelled Value; text and colour a text field (`#rrggbb`, warning colour while
   it is none); a renderer and a material a dropdown of the package's meshes / materials
 
@@ -1406,7 +1406,7 @@ Asked for 2026-12-20: real dance clips (motion capture), not only the procedural
   field is in the warning colour while it holds no colour, empty is unset (the picker then starts white). Read out
   as "<variable> value" and "<variable> value picker"
 - **slots** (`Booper`, `MenuToggles`): a dropdown "Not set" / "A new slot" / the avatar's slots (the custom spaces'
-  list). A new slot shows its Name (empty: the variable's name, shown as the hint), "Under" (the slot list), the
+  list). A new slot shows the slot picker (task 127, below; its path starts as the variable's name), the
   position sliders (`X cm` ..., ±50 cm dragged, 10 m typed) and rotation sliders (`X °` ...), and **Place in
   preview**. A custom space's `Slot (new)` has the same fields and button
 - **Proposals**: the box (still closed at first) has "Write these" and "Add to" like the contexts, then the table
@@ -1422,8 +1422,8 @@ Asked for 2026-12-20: real dance clips (motion capture), not only the procedural
   a drag along it moves the slot along that axis only. **Rotate**: three rings, each about the axis its Euler angle
   turns about (Y the parent's Y, X the Y-turned X, Z the slot's own Z; the angles apply Z, X, then Y), so a drag on
   a ring changes that angle only; angles stay within -180..180. The dragged handle is in the accent colour. A drag
-  elsewhere turns the view as in every preview (Shift+drag moves it, scroll zooms). Under the view the "Under"
-  dropdown and the same position / rotation sliders: typing and dragging edit the same numbers. Screen readers get
+  elsewhere turns the view as in every preview (Shift+drag moves it, scroll zooms). Under the view the slot picker
+  (task 127) and the same position / rotation sliders: typing and dragging edit the same numbers. Screen readers get
   "Placement of <name>" with the view's angles and the slot's position and rotation as its value
 - **frames** (decided): the numbers are Resonite's, in the parent's space; the preview maps them with the parent's
   frame: a bone's own axes with X mirrored (the PhysBones preview's rule), the root's for the root, Systems, the
@@ -1431,3 +1431,32 @@ Asked for 2026-12-20: real dance clips (motion capture), not only the procedural
   axes: right for the head, hips and chest proxies, while the hand proxies are turned to the hand in the package, so
   a slot under one is placed rightly but turned approximately (to check in task 092)
 - the Avatar Standards page now reads the preview's wireframe like the Textures page (only while it is shown)
+
+### built (task 127): one slot picker for new slots and targets
+- asked for by the user (2026-12-21): every place that picks where a NEW slot goes, or a TARGET something is added
+  to (variables, components), uses one control, `widgets::SlotPicker` (`widgets/slot_picker.rs`;
+  `views/config/custom_spaces.rs::pick_slot` gives it the avatar's slot list and the texts). A slot that is only
+  referenced (a custom `Slot` variable, `Booper` / `MenuToggles` pointing at a slot of the avatar, the toggles'
+  mesh dropdowns) keeps the plain dropdown. Future fields: ask the user which one they get
+- **the control**: `[■][ Avatar root ▾ ] / [ path ]`
+  - **colour**: a square in the colour of the slot the picker makes, crossed while it has none (the default); a
+    click opens egui's colour picker and **No colour**. Written as Resonite's rich text tag on that slot's name,
+    `<color=#rrggbb>Name</color>` (checked on wiki.resonite.com/Text_formatting, 2026-12-21: `<color=…>` takes
+    `#rrggbbaa` with the alpha optional, `#rgb` and colour names; the app writes `#rrggbb`). Only the slot the path
+    ends in is coloured; the ones made along the way get plain names. Shown only while the picker makes a slot:
+    always for a new slot, for a target while its path is not empty
+  - **slot**: the searchable dropdown of the avatar's slots (root, Systems, the context menu, proxies, meshes,
+    bones), the avatar root by default
+  - **path**: the slots below the picked one, `/` between levels; each that is not there is made when the package
+    is written (once: pickers naming the same path share it). No prefix field (dropped by the user: the dropdown
+    already says where the path starts)
+  - under the row: for a **new slot** an error while the path is empty ("A new slot needs a name: type it after the
+    slash"; the field's line in the warning colour; nothing is written: the box's variables, the slot variable or
+    the custom variable say "needs a name"); for a **target** an info note while the result is the avatar root
+    ("Components are better not added to the avatar root: …")
+  - read out as "<what> colour" (value `#rrggbb` or "No colour") and "<what> path"; the dropdown by its value
+- **where**: a standard box's and a custom space's **Add to** (`[ New slot | Each on its part | A slot of the avatar ]`
+  then the picker: New slot as a new slot, `Variables` under the root by default and left out of the project file
+  while unchanged; A slot of the avatar as a target, the avatar root until another is picked); `Booper` /
+  `MenuToggles` on **New slot** and a custom space's `Slot (new)` (a new slot, the path the variable's name at
+  first); the placement window under the view

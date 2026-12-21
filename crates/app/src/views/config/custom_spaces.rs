@@ -8,7 +8,9 @@ use eframe::egui::{self, RichText};
 
 use super::Ctx;
 use super::resonite::type_color;
-use crate::widgets::{self, Dropdown, MenuEntry, Section, Slider};
+use crate::widgets::{
+    self, Dropdown, MenuEntry, Section, Slider, SlotPickKind, SlotPicker, SlotPickerText,
+};
 
 /// A variable's row asks for this after drawing.
 #[derive(Default)]
@@ -73,7 +75,9 @@ fn fresh(h: Holds, found: &Found) -> CustomValue {
             slot: SlotRef::Root,
         },
         Holds::NewSlot => CustomValue::NewSlot {
-            parent: SlotRef::Root,
+            slot: SlotRef::Root,
+            suffix: String::new(),
+            color: None,
             position: [0.0; 3],
             rotation: [0.0; 3],
         },
@@ -109,6 +113,7 @@ fn problem_key(p: Problem) -> &'static str {
         Problem::StandardSpace => "custom-problem-standard-space",
         Problem::Missing => "custom-problem-missing",
         Problem::BadColor => "custom-problem-bad-color",
+        Problem::NoSlotName => "custom-problem-no-slot-name",
     }
 }
 
@@ -173,6 +178,46 @@ pub(super) fn slot_entries(c: &Ctx, found: &Found) -> Vec<MenuEntry<SlotRef>> {
         );
     }
     e
+}
+
+/// The slot picker (task 127, `widgets::SlotPicker`) on a slot of the avatar, the path below it and its colour:
+/// where a new slot goes (`kind` new slot) or what variables are added to (target). `label` names it for screen
+/// readers. Returns whether anything changed.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn pick_slot(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    found: &Found,
+    id: impl egui::AsIdSalt,
+    kind: SlotPickKind,
+    label: &str,
+    slot: &mut SlotRef,
+    suffix: &mut String,
+    color: &mut Option<String>,
+) -> bool {
+    let entries = slot_entries(c, found);
+    let text = SlotPickerText {
+        label: label.to_owned(),
+        color: c.tr("slot-picker-color"),
+        no_color: c.tr("slot-picker-no-color"),
+        path: c.tr("slot-picker-path"),
+        path_hint: c.tr(match kind {
+            SlotPickKind::NewSlot => "slot-picker-path-hint-new",
+            SlotPickKind::Target => "slot-picker-path-hint-target",
+        }),
+        path_required: c.tr("slot-picker-path-required"),
+        root_note: c.tr("slot-picker-root-note"),
+        search_hint: c.tr("config-search"),
+    };
+    SlotPicker::new(
+        id,
+        kind,
+        &entries,
+        slot_text(c, slot),
+        &SlotRef::Root,
+        &text,
+    )
+    .show(ui, slot, suffix, color)
 }
 
 /// A label read out as `name` (the fields after it are labelled by it), shown empty.
@@ -377,10 +422,14 @@ fn variable_row(
         && h != holds(&v.value)
     {
         v.value = fresh(h, found);
+        // a new slot is named after the variable until its path is changed (task 127)
+        if let CustomValue::NewSlot { suffix, .. } = &mut v.value {
+            *suffix = v.name.trim().to_owned();
+        }
     }
     // the value or what it points at
     let place = ui
-        .vertical(|ui| value_editor(ui, c, &mut v.value, found))
+        .vertical(|ui| value_editor(ui, c, &v.name, &mut v.value, found))
         .inner;
     RowOut {
         remove: widgets::button(ui, c.tr("custom-variable-remove")).clicked(),
@@ -388,8 +437,15 @@ fn variable_row(
     }
 }
 
-/// The field for what a variable holds; whether a new slot's "Place in preview" was clicked.
-fn value_editor(ui: &mut egui::Ui, c: &Ctx, value: &mut CustomValue, found: &Found) -> bool {
+/// The field for what a variable holds (`name`: the variable's, naming its slot picker); whether a new slot's
+/// "Place in preview" was clicked.
+fn value_editor(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    name: &str,
+    value: &mut CustomValue,
+    found: &Found,
+) -> bool {
     let mut place = false;
     let slot_picker = |ui: &mut egui::Ui, id: &str, r: &mut SlotRef| {
         let shown = slot_text(c, r);
@@ -412,14 +468,24 @@ fn value_editor(ui: &mut egui::Ui, c: &Ctx, value: &mut CustomValue, found: &Fou
     match value {
         CustomValue::Slot { slot } => slot_picker(ui, "slot", slot),
         CustomValue::NewSlot {
-            parent,
+            slot,
+            suffix,
+            color,
             position,
             rotation,
         } => {
-            ui.horizontal(|ui| {
-                c.muted(ui, c.tr("custom-new-slot-under"));
-                slot_picker(ui, "parent", parent);
-            });
+            // where the new slot goes (task 127): a slot of the avatar and the path below it
+            pick_slot(
+                ui,
+                c,
+                found,
+                "new-slot",
+                SlotPickKind::NewSlot,
+                name,
+                slot,
+                suffix,
+                color,
+            );
             super::slot_preview::position_fields(ui, c, position, rotation);
             place = widgets::button(ui, c.tr("slot-place-open")).clicked();
         }

@@ -1015,10 +1015,11 @@ fn config_with_every_variable() -> AvatarConfig {
     s.slots.insert(
         "Booper".into(),
         avipack_core::config::SlotTarget::NewSlot {
-            name: String::new(),
-            parent: SlotRef::Proxy {
+            slot: SlotRef::Proxy {
                 node: "Head".into(),
             },
+            suffix: "Booper".into(),
+            color: None,
             position: [0.0, 0.0, 0.1],
             rotation: [0.0; 3],
         },
@@ -1071,7 +1072,9 @@ fn custom_spaces(model: &glb::Model) -> Vec<CustomSpace> {
             var(
                 "Attach.Hip",
                 CustomValue::NewSlot {
-                    parent: SlotRef::Bone { bone: hips },
+                    slot: SlotRef::Bone { bone: hips },
+                    suffix: "Attach.Hip".into(),
+                    color: None,
                     position: [0.0, 0.1, 0.0],
                     rotation: [0.0, 90.0, 0.0],
                 },
@@ -1193,9 +1196,10 @@ fn a_custom_space_puts_its_variables_where_picked() {
         .count();
     assert_eq!(spaces, 1, "the space on the root");
 
-    let item = write(Some(Placement::Slot {
+    let item = write(Some(Placement::Slot(avipack_core::config::SlotPick {
         slot: SlotRef::Systems,
-    }));
+        ..Default::default()
+    })));
     let glow = variables(&item, "AvatarExt/Glow");
     assert!(glow[0].0.ends_with("/Systems"), "{}", glow[0].0);
     assert!(!item.slots.iter().any(|(p, _)| p.ends_with("/Variables")));

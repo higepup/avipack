@@ -294,6 +294,14 @@ tools find them on any avatar that follows it. The package gets the parts the ap
   alone, and picks per context the slot its variables are added to: a new slot under the root (default since task
   108, named `Variables` unless renamed; shared by boxes naming it), each on its part, or a slot of the avatar. A variable component works anywhere inside
   the space, so where it sits changes nothing for the systems reading it
+- **where the variables go** (task 127, the slot picker; config.md, ui.md): a new slot and a slot of the avatar are
+  a slot picker's slot, path and colour (`custom::placement_slot`, `path_slot`). Each slot of the path is looked up
+  among the children by its name without rich text tags (`config::plain_name`) and made when missing, so pickers
+  naming the same path share it; the slot the path ends in gets the colour as `<color=#rrggbb>Name</color>` when it
+  is made here (the slots along the way plain names; a slot that is there already keeps its name). A new slot with
+  an empty path is not written: the box's variables are "not written" (`Reason::NoSlotName`), a custom space with
+  such a placement `Problem::NoSlotName`. A target with an empty path is the picked slot itself; a missing slot
+  (a mesh that is Off, a bone) puts the variables on their parts as before
 - **not written by task 087** (need Resonite to fill them on equip, user input, or are proposals): `User`,
   `HasUser`, `Voice`, `EyeData`, `MouthData`, `IsAway`, `Base`, `Visible`, `Renderer.<mesh>.Enabled`,
   `Blendshape.<name>`, `Proxy.*`, `Anchor.*`, `VisemeAnalyzer.*`, colours, fonts, the booper. Task 088 writes most
@@ -430,9 +438,10 @@ button's `Color` (`Built::menu_color`). Without the avatar setup (no humanoid) t
   (`the_standard_points_at_the_avatar_setup`; `every_reference_resolves` with every variable on)
 - **proposals set up** (task 094): the proposals that need only a slot or a colour are written once set, like the
   standard's value variables, in their own context `Proposals` (its switch and "Add to" as the others):
-  `Booper` and `MenuToggles` (`Slot`; a slot of the avatar, or a new slot: an empty slot under a `SlotRef` at its
-  position and rotation, named as typed (cleaned) or after the variable; the variable on it, as a custom space's
-  new slot) and `Color.Primary` / `.Secondary` / `.Tertiary` (`DynamicValueVariable<colorX>` on the root, sRGB, alpha
+  `Booper` and `MenuToggles` (`Slot`; a slot of the avatar, or a new slot: since task 127 the slot picker's path
+  below a `SlotRef`, the slot it ends in at its position and rotation when made here, named by the path's last part
+  (the variable's name at first; an empty path is not written, `Reason::NoSlotName`); the variable on it, as a
+  custom space's new slot) and `Color.Primary` / `.Secondary` / `.Tertiary` (`DynamicValueVariable<colorX>` on the root, sRGB, alpha
   1). Unset they need a value ("not written"); a slot that is not in the package or a colour that is not
   `#rrggbb` is not written, with the reason. Still **not supported**, with the reason on the page (`Proposal::never`):
   `IsBooped` (the booper's button, a component the app doesn't make), the fonts (assets the app doesn't read), the
@@ -454,9 +463,11 @@ after the standard (`build_avatar`), whether the standard is on or not:
   root, so every variable finds it; the variables still point at what they name (`custom::placement_slot`)
 - **a slot**: `DynamicReferenceVariable<Slot>` on the slot it names (`SlotRef`: the root, the `Systems` slot (made
   when the standard didn't make it), the context menu, a proxy of the avatar setup by `BodyNode` name, a mesh, a
-  bone). **A new slot**: an empty slot under one of those, named after the variable (cleaned), at its position
+  bone). **A new slot**: the slot picker's path below one of those (task 127; the variable's name at first, an
+  empty path not written), the slot it ends in made at its position
   (metres) and rotation (Euler degrees X Y Z, applied Z, then X, then Y: Unity's order, `custom::euler`; that
-  Resonite's inspector shows the same angles is **to check**) in the parent's space, its `Slot` variable on it
+  Resonite's inspector shows the same angles is **to check**) in the parent's space (a slot that is there already
+  keeps its own), its `Slot` variable on it
 - **a value**: `DynamicValueVariable<T>` on the root, `T` `bool`, `float`, `int`, `string` or `colorX` (the colour
   as `#rrggbb`, sRGB, alpha 1)
 - **a renderer**: `DynamicReferenceVariable<SkinnedMeshRenderer>` on the mesh slot; **a material**:

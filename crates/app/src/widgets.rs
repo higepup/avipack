@@ -13,11 +13,15 @@
 //! - [`filter_chip`] (a coloured dot and a count that switch a kind of message on and off), [`chevron`] (`▸` / `▾`)
 //! - [`tree_row`] (icon, name and `(n)`, no `▸` on the picked row), [`command_row`] (a right-click menu row with
 //!   an icon and its key), [`Icon`], [`paint_drop`] (where a dragged row lands): `widgets/tree.rs`
+//! - [`SlotPicker`]: `[colour][slot ▾] / [path]`, where a new slot goes or what things are added to (task 127):
+//!   `widgets/slot_picker.rs`
 //!
 //! Every control reports its role, label and value to AccessKit (screen readers and the kittest UI tests), with
 //! the plain text as label (no brackets or glyphs). Colours and sizes come from the theme ([`crate::theme`]).
 
+mod slot_picker;
 mod tree;
+pub use slot_picker::{SlotPickKind, SlotPicker, SlotPickerText};
 pub use tree::{
     Detail, DropMark, ICON_WIDTH, Icon, TreeRowState, command_row, icon_link, paint_drop,
     paint_icon, tree_detail_column, tree_row, tree_row_text_end,
