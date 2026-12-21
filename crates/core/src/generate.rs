@@ -468,6 +468,7 @@ pub fn unity_package(
         materials: &mats.guids,
         quest_materials: &quest.guids,
         menu_icons: &menu_icons,
+        clip_guids: &std::collections::BTreeMap::new(),
     };
     if let Some(made) = prefab::add_to_package(&mut pkg, &input)? {
         warnings.extend(made.warnings);

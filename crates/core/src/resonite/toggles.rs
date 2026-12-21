@@ -39,7 +39,7 @@ use super::record::SlotId;
 use super::{Built, codes, color, warning};
 use crate::config::{AvatarConfig, MenuConfig, Platform, ToggleAction, Variant};
 use crate::derived::{DerivedData, Severity, Subject, Warning};
-use crate::targets::{CyclerField, ToggleRef, action_mesh};
+use crate::targets::{CyclerField, Take, ToggleRef, action_mesh};
 
 /// The context menu's slot under the root.
 pub const MENU_SLOT: &str = "Context menu";
@@ -81,6 +81,22 @@ pub enum Target {
         slot: usize,
         materials: Vec<Option<String>>,
     },
+    /// A takeover's toggle (by label), forced on or off while the takeover is on.
+    TakeToggle { toggle: String, on: bool },
+    /// A takeover's mesh, shown or hidden while the takeover is on.
+    TakeActive { mesh: String, shown: bool },
+    /// A takeover's shape key, at `value` while the takeover is on.
+    TakeKey {
+        mesh: String,
+        key: String,
+        value: f32,
+    },
+    /// A takeover's material slot, showing `material` while the takeover is on.
+    TakeMaterial {
+        mesh: String,
+        slot: usize,
+        material: String,
+    },
 }
 
 /// A menu item's kind and start state.
@@ -97,6 +113,11 @@ pub enum ItemKind {
     Cycler {
         start: usize,
         options: Vec<String>,
+    },
+    /// A takeover: its start state and its place in the takeovers' order (0 the highest, wins over the others).
+    Takeover {
+        start: bool,
+        rank: usize,
     },
 }
 
@@ -139,6 +160,7 @@ pub fn resolve(
         .as_ref()
         .map(|m| m.materials.iter().map(|x| x.name.as_str()).collect())
         .unwrap_or_default();
+    let rank = config.takeover_rank();
     for t in config.built_toggles(Platform::Resonite) {
         let start_on = config.starts_on(t, variant, Platform::Resonite);
         let label = toggle_label(&t);
@@ -353,6 +375,71 @@ pub fn resolve(
                     options: t.options.iter().map(|o| o.name.clone()).collect(),
                 }
             }
+            // a takeover claims nothing: it sits in front of whatever drives the field (doc/mapping.md, takeovers)
+            ToggleRef::Takeover(tk) => {
+                for take in config.takes(tk, variant) {
+                    match take {
+                        Take::Toggle { toggle, on } => {
+                            targets.push(Target::TakeToggle { toggle, on })
+                        }
+                        Take::Mesh { mesh, shown } => {
+                            if meshes.has_mesh(&mesh) {
+                                targets.push(Target::TakeActive { mesh, shown });
+                            }
+                        }
+                        Take::Key { mesh, key, value } => {
+                            if !meshes.has_mesh(&mesh) {
+                                continue;
+                            }
+                            if meshes.has_key(&mesh, &key) {
+                                targets.push(Target::TakeKey { mesh, key, value });
+                            } else {
+                                let mut w = toggle_warning(
+                                    codes::KEY_MISSING,
+                                    &[("mesh", &mesh), ("key", &key)],
+                                    Severity::Warning,
+                                );
+                                w.subject = Some(Subject::ShapeKey { mesh, key });
+                                warnings.push(w);
+                            }
+                        }
+                        Take::Material {
+                            mesh,
+                            slot,
+                            material: Some(material),
+                        } => {
+                            if !meshes.has_mesh(&mesh) {
+                                continue;
+                            }
+                            let slot_no = slot.to_string();
+                            let slot = slot as usize;
+                            if slot >= meshes.material_slots(&mesh)
+                                || !model_materials.contains(material.as_str())
+                            {
+                                warnings.push(toggle_warning(
+                                    codes::MATERIAL_SWAP,
+                                    &[("mesh", &mesh), ("slot", &slot_no), ("material", &material)],
+                                    Severity::Warning,
+                                ));
+                            } else {
+                                targets.push(Target::TakeMaterial {
+                                    mesh,
+                                    slot,
+                                    material,
+                                });
+                            }
+                        }
+                        Take::Material { material: None, .. } => {}
+                    }
+                }
+                ItemKind::Takeover {
+                    start: start_on.unwrap_or(false),
+                    rank: rank
+                        .iter()
+                        .position(|x| std::ptr::eq(*x, tk))
+                        .unwrap_or(usize::MAX),
+                }
+            }
             ToggleRef::Slider { mesh, key, slider } => {
                 for m in config.acted_on(mesh, variant) {
                     if meshes.has_mesh(&m) {
@@ -380,6 +467,20 @@ pub fn resolve(
             group,
         });
     }
+    // a takeover's toggle that is not in the menu has nothing to force; a takeover left with nothing is not either
+    let toggle_items: BTreeSet<String> = items
+        .iter()
+        .filter(|it| matches!(it.kind, ItemKind::Toggle { .. }))
+        .map(|it| it.label.clone())
+        .collect();
+    for it in &mut items {
+        if matches!(it.kind, ItemKind::Takeover { .. }) {
+            it.targets.retain(
+                |t| !matches!(t, Target::TakeToggle { toggle, .. } if !toggle_items.contains(toggle)),
+            );
+        }
+    }
+    items.retain(|it| !it.targets.is_empty());
     // in an exclusive group only the first item that starts on does
     let mut on_groups = BTreeSet::new();
     for it in &mut items {
@@ -396,7 +497,7 @@ pub fn resolve(
 /// The label a menu item shows: the toggle's label, else (a slider without one) the key name.
 fn toggle_label(t: &ToggleRef<'_>) -> String {
     match t {
-        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) => t.label.clone(),
+        ToggleRef::Toggle(t) | ToggleRef::Cycler(t) | ToggleRef::Takeover(t) => t.label.clone(),
         ToggleRef::Slider { key, slider, .. } if slider.label.trim().is_empty() => {
             (*key).to_owned()
         }
@@ -721,6 +822,37 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
             }
         }
     }
+    // a key only takeovers take gets a driver entry too, starting at the weight the renderer has
+    for it in items {
+        for t in &it.targets {
+            let Target::TakeKey { mesh, key, .. } = t else {
+                continue;
+            };
+            if keys_per_mesh
+                .iter()
+                .any(|(m, keys)| m == mesh && keys.iter().any(|(k, _)| k == key))
+            {
+                continue;
+            }
+            let start = built
+                .meshes
+                .iter()
+                .find(|m| &m.name == mesh)
+                .and_then(|m| {
+                    let i = m.blendshapes.iter().position(|s| s == key)?;
+                    let w = m.renderer.elements("BlendShapeWeights").get(i)?;
+                    match built.builder.tree.value(w)? {
+                        Value::Double(v) => Some(*v as f32),
+                        _ => None,
+                    }
+                })
+                .unwrap_or_default();
+            match keys_per_mesh.iter_mut().find(|(m, _)| m == mesh) {
+                Some((_, keys)) => keys.push((key.clone(), start)),
+                None => keys_per_mesh.push((mesh.clone(), vec![(key.clone(), start)])),
+            }
+        }
+    }
     // (mesh, key) -> the driver element's Value member
     let mut key_value: BTreeMap<(String, String), String> = BTreeMap::new();
     for (mesh, keys) in &keys_per_mesh {
@@ -832,10 +964,24 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
         group_field.insert(g, id);
     }
 
+    let layer = takeover_layer(built, items, &item_slots, logic, &key_value);
+    let tree = &mut built.builder.tree;
+    let redirect = |id: &str| -> String {
+        layer
+            .redirect
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| id.to_owned())
+    };
+
     for (i, it) in items.iter().enumerate() {
         let slot = item_slots[&i];
         match &it.kind {
+            ItemKind::Takeover { .. } => {}
             ItemKind::Toggle { start } => {
+                // the targets follow the toggle's state, or the state a takeover forces while it is on
+                let forced = layer.forced.get(it.label.as_str());
+                let target_start = forced.map_or(*start, |f| f.start);
                 let item_color = menu_source(
                     tree,
                     slot,
@@ -898,13 +1044,18 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                     };
                     value_copy(tree, logic, "bool", &state, &set_state);
                 }
+                if let Some(f) = forced {
+                    value_copy(tree, logic, "bool", &state, &f.own);
+                }
+                let start = &target_start;
+                let follows = forced.map_or(state.clone(), |f| f.effective.clone());
                 for t in &it.targets {
                     let driver_state = match t {
                         Target::Active { mesh, on } => {
                             let Some(m) = built.meshes.iter().find(|m| &m.name == mesh) else {
                                 continue;
                             };
-                            let active = tree.fields(m.slot).active.clone();
+                            let active = redirect(&tree.fields(m.slot).active);
                             tree.set_active(m.slot, *start == *on);
                             let mut c = tree.component(logic, "BooleanValueDriver<bool>");
                             c.value("State", *start)
@@ -917,9 +1068,10 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                             let Some(value) = key_value.get(&(mesh.clone(), key.clone())) else {
                                 continue;
                             };
+                            let value = redirect(value);
                             let mut c = tree.component(logic, "BooleanValueDriver<float>");
                             c.value("State", *start)
-                                .reference("TargetField", Some(value))
+                                .reference("TargetField", Some(&value))
                                 .value("FalseValue", *off)
                                 .value("TrueValue", *on);
                             c.finish().member("State").unwrap_or_default().to_owned()
@@ -939,12 +1091,13 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                             ) else {
                                 continue;
                             };
+                            let element = redirect(element);
                             let index_member = {
                                 let mut c = tree.component(
                                     logic,
                                     "AssetMultiplexer<[FrooxEngine]FrooxEngine.Material>",
                                 );
-                                c.reference("Target", Some(element))
+                                c.reference("Target", Some(&element))
                                     .value("Index", i32::from(*start))
                                     .list(
                                         "Assets",
@@ -962,12 +1115,9 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                                 .value("TrueValue", 1);
                             c.finish().member("State").unwrap_or_default().to_owned()
                         }
-                        Target::SliderKey { .. }
-                        | Target::CyclerActive { .. }
-                        | Target::CyclerKey { .. }
-                        | Target::CyclerMaterial { .. } => continue,
+                        _ => continue,
                     };
-                    value_copy(tree, logic, "bool", &state, &driver_state);
+                    value_copy(tree, logic, "bool", &follows, &driver_state);
                 }
             }
             ItemKind::Slider { start, step } => {
@@ -991,7 +1141,7 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                     if let Target::SliderKey { mesh, key } = t
                         && let Some(value) = key_value.get(&(mesh.clone(), key.clone()))
                     {
-                        value_copy(tree, logic, "float", &state, value);
+                        value_copy(tree, logic, "float", &state, &redirect(value));
                     }
                 }
             }
@@ -1039,7 +1189,7 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                             let Some(m) = built.meshes.iter().find(|m| &m.name == mesh) else {
                                 continue;
                             };
-                            let active = tree.fields(m.slot).active.clone();
+                            let active = redirect(&tree.fields(m.slot).active);
                             // left unset (the options don't agree, `CyclerField`): the mesh's start state
                             let own = tree.active(m.slot);
                             let values: Vec<bool> =
@@ -1062,7 +1212,7 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                                 tree,
                                 logic,
                                 "ValueMultiplexer<float>",
-                                value,
+                                &redirect(value),
                                 start,
                                 values.iter().map(|v| Value::float(*v)).collect(),
                             )
@@ -1096,7 +1246,7 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                                 tree,
                                 logic,
                                 "AssetMultiplexer<[FrooxEngine]FrooxEngine.Material>",
-                                element,
+                                &redirect(element),
                                 start,
                                 assets,
                             )
@@ -1108,7 +1258,288 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
             }
         }
     }
+    // a takeover that starts on shows its value from the start
+    for start in layer.starts {
+        match start {
+            LayerStart::Active(slot, v) => tree.set_active(slot, v),
+            LayerStart::Value(ids, v) => {
+                for id in ids {
+                    tree.set_value(&id, v.clone());
+                }
+            }
+        }
+    }
     built.menu_color = menu_color;
+}
+
+/// A toggle a takeover forces: its targets follow `effective` (a `ValueField<bool>` the takeovers' multiplexers
+/// drive) instead of its state, and its state is copied into `own` (the innermost multiplexer's first value).
+struct Forced {
+    own: String,
+    effective: String,
+    /// What the targets show at the start (a takeover that starts on forces them).
+    start: bool,
+}
+
+/// A start value a takeover that starts on puts on a field.
+enum LayerStart {
+    Active(SlotId, bool),
+    /// The members (the field, a shape key's renderer weight) and the value.
+    Value(Vec<String>, Value),
+}
+
+/// What [`takeover_layer`] built.
+#[derive(Default)]
+struct Layer {
+    /// A field a takeover takes -> the member its own driver drives instead (the innermost multiplexer's first
+    /// value).
+    redirect: BTreeMap<String, String>,
+    /// Toggles a takeover forces, by label.
+    forced: BTreeMap<String, Forced>,
+    starts: Vec<LayerStart>,
+}
+
+/// A field a takeover takes.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Field {
+    Active(String),
+    Key(String, String),
+    Material(String, usize),
+    Toggle(String),
+}
+
+/// The takeovers (doc/mapping.md, takeovers): each takeover item's menu button and state, and in front of every
+/// field one takes a chain of multiplexers, one per takeover, the highest in the order outermost: each drives the
+/// next one's first value with its own value while its takeover is off and with the takeover's value while on.
+/// The innermost first value is what the field's own driver (toggle, slider, cycler) drives, or its start value
+/// when nothing else drives it, so the field keeps one driver and its own state is never written.
+fn takeover_layer(
+    built: &mut Built,
+    items: &[Item],
+    item_slots: &BTreeMap<usize, SlotId>,
+    logic: SlotId,
+    key_value: &BTreeMap<(String, String), String>,
+) -> Layer {
+    let mut layer = Layer::default();
+    let tree = &mut built.builder.tree;
+    // the takeovers' buttons: a state flipped by a ButtonToggle, green while on, red while off
+    let mut states: BTreeMap<usize, (String, bool)> = BTreeMap::new();
+    for (i, it) in items.iter().enumerate() {
+        let ItemKind::Takeover { start, .. } = it.kind else {
+            continue;
+        };
+        let slot = item_slots[&i];
+        let item_color = menu_source(
+            tree,
+            slot,
+            &it.label,
+            if start { ON_COLOR } else { OFF_COLOR },
+        )
+        .member("Color")
+        .unwrap_or_default()
+        .to_owned();
+        let state = {
+            let mut c = tree.component(slot, "ValueField<bool>");
+            c.value("Value", start);
+            c.finish().member("Value").unwrap_or_default().to_owned()
+        };
+        {
+            let mut c = tree.component(slot, "ButtonToggle");
+            c.reference("TargetValue", Some(&state));
+            c.finish();
+        }
+        let color_state = {
+            let mut c = tree.component(slot, "BooleanValueDriver<colorX>");
+            c.value("State", start)
+                .reference("TargetField", Some(&item_color))
+                .value("FalseValue", color(OFF_COLOR))
+                .value("TrueValue", color(ON_COLOR));
+            c.finish().member("State").unwrap_or_default().to_owned()
+        };
+        value_copy(tree, slot, "bool", &state, &color_state);
+        states.insert(i, (state, start));
+    }
+    // per field: (rank, item, value while on)
+    let mut fields: BTreeMap<Field, Vec<(usize, usize, Value)>> = BTreeMap::new();
+    for (i, it) in items.iter().enumerate() {
+        let ItemKind::Takeover { rank, .. } = it.kind else {
+            continue;
+        };
+        for t in &it.targets {
+            let (field, value) = match t {
+                Target::TakeToggle { toggle, on } => {
+                    (Field::Toggle(toggle.clone()), Value::from(*on))
+                }
+                Target::TakeActive { mesh, shown } => {
+                    (Field::Active(mesh.clone()), Value::from(*shown))
+                }
+                Target::TakeKey { mesh, key, value } => {
+                    (Field::Key(mesh.clone(), key.clone()), Value::float(*value))
+                }
+                Target::TakeMaterial {
+                    mesh,
+                    slot,
+                    material,
+                } => {
+                    let Some(id) = built.materials.get(&Some(material.clone())) else {
+                        continue;
+                    };
+                    (
+                        Field::Material(mesh.clone(), *slot),
+                        Value::reference(Some(id)),
+                    )
+                }
+                _ => continue,
+            };
+            fields.entry(field).or_default().push((rank, i, value));
+        }
+    }
+    for (field, mut takes) in fields {
+        takes.sort_by_key(|(rank, i, _)| (*rank, *i));
+        // the real field, the multiplexer type, the field's own value now, its start members
+        let (real, ty, own, start_ids, slot) = match &field {
+            Field::Active(mesh) => {
+                let Some(m) = built.meshes.iter().find(|m| &m.name == mesh) else {
+                    continue;
+                };
+                let active = tree.fields(m.slot).active.clone();
+                (
+                    active,
+                    "ValueMultiplexer<bool>",
+                    Value::from(tree.active(m.slot)),
+                    Vec::new(),
+                    Some(m.slot),
+                )
+            }
+            Field::Key(mesh, key) => {
+                let (Some(value), Some(m)) = (
+                    key_value.get(&(mesh.clone(), key.clone())),
+                    built.meshes.iter().find(|m| &m.name == mesh),
+                ) else {
+                    continue;
+                };
+                let weight = m
+                    .blendshapes
+                    .iter()
+                    .position(|s| s == key)
+                    .and_then(|i| m.renderer.elements("BlendShapeWeights").get(i))
+                    .cloned();
+                let own = tree.value(value).cloned().unwrap_or(Value::float(0.0));
+                let mut ids = vec![value.clone()];
+                ids.extend(weight);
+                (value.clone(), "ValueMultiplexer<float>", own, ids, None)
+            }
+            Field::Material(mesh, slot) => {
+                let Some(m) = built.meshes.iter().find(|m| &m.name == mesh) else {
+                    continue;
+                };
+                let (Some(element), Some(own)) = (
+                    m.renderer.elements("Materials").get(*slot),
+                    m.materials.get(*slot).and_then(|n| built.materials.get(n)),
+                ) else {
+                    continue;
+                };
+                (
+                    element.clone(),
+                    "AssetMultiplexer<[FrooxEngine]FrooxEngine.Material>",
+                    Value::reference(Some(own)),
+                    vec![element.clone()],
+                    None,
+                )
+            }
+            Field::Toggle(label) => {
+                let Some(start) = items.iter().find_map(|it| match it.kind {
+                    ItemKind::Toggle { start } if it.label == *label => Some(start),
+                    _ => None,
+                }) else {
+                    continue;
+                };
+                let mut c = tree.component(logic, "ValueField<bool>");
+                c.value("Value", start);
+                let id = c.finish().member("Value").unwrap_or_default().to_owned();
+                (
+                    id,
+                    "ValueMultiplexer<bool>",
+                    Value::from(start),
+                    Vec::new(),
+                    None,
+                )
+            }
+        };
+        // what the field shows at the start: the highest takeover that starts on, else its own value
+        let start = takes
+            .iter()
+            .find(|(_, i, _)| states.get(i).is_some_and(|(_, on)| *on))
+            .map(|(_, _, v)| v.clone());
+        let mut target = real.clone();
+        for (_, i, value) in &takes {
+            let Some((state, on)) = states.get(i) else {
+                continue;
+            };
+            let (index, first) = {
+                let mut c = tree.component(logic, ty);
+                c.reference("Target", Some(&target))
+                    .value("Index", i32::from(*on));
+                if ty.starts_with("AssetMultiplexer") {
+                    c.list("Assets", vec![own.clone(), value.clone()]);
+                } else {
+                    c.list("Values", vec![own.clone(), value.clone()])
+                        .value("AllowWriteBack", false);
+                }
+                let ids = c.finish();
+                (
+                    ids.member("Index").unwrap_or_default().to_owned(),
+                    ids.elements(if ty.starts_with("AssetMultiplexer") {
+                        "Assets"
+                    } else {
+                        "Values"
+                    })
+                    .first()
+                    .cloned()
+                    .unwrap_or_default(),
+                )
+            };
+            let driver = {
+                let mut c = tree.component(logic, "BooleanValueDriver<int>");
+                c.value("State", *on)
+                    .reference("TargetField", Some(&index))
+                    .value("FalseValue", 0)
+                    .value("TrueValue", 1);
+                c.finish().member("State").unwrap_or_default().to_owned()
+            };
+            value_copy(tree, logic, "bool", state, &driver);
+            target = first;
+        }
+        match &field {
+            Field::Toggle(label) => {
+                let start = match (&start, &own) {
+                    (Some(Value::Bool(v)), _) | (None, Value::Bool(v)) => *v,
+                    _ => false,
+                };
+                tree.set_value(&real, start);
+                layer.forced.insert(
+                    label.clone(),
+                    Forced {
+                        own: target,
+                        effective: real,
+                        start,
+                    },
+                );
+            }
+            _ => {
+                if let Some(v) = start {
+                    match (slot, &v) {
+                        (Some(slot), Value::Bool(on)) => {
+                            layer.starts.push(LayerStart::Active(slot, *on));
+                        }
+                        _ => layer.starts.push(LayerStart::Value(start_ids, v)),
+                    }
+                }
+                layer.redirect.insert(real, target);
+            }
+        }
+    }
+    layer
 }
 
 /// The label a cycler's menu item shows while `option` is the current one.

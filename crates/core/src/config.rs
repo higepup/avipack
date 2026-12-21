@@ -830,12 +830,27 @@ pub struct Toggle {
     /// of the file when 0.
     #[serde(default, skip_serializing_if = "is_zero_index")]
     pub start_option: usize,
+    /// A toggle with this is a takeover (task 128; doc/mapping.md, takeovers): while it is on, what it takes wins
+    /// over the targets' own state; off, every target shows its own state again. Its `actions`, `options` and
+    /// `exclusiveGroup` are not used. Left out of the file when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takeover: Option<Takeover>,
 }
 
 impl Toggle {
-    /// Whether this toggle is a cycler (it has options).
+    /// Whether this toggle is a cycler (it has options and is not a takeover).
     pub fn is_cycler(&self) -> bool {
-        !self.options.is_empty()
+        !self.options.is_empty() && self.takeover.is_none()
+    }
+
+    /// Whether this toggle is a takeover.
+    pub fn is_takeover(&self) -> bool {
+        self.takeover.is_some()
+    }
+
+    /// Whether this is a toggle with actions: neither a cycler nor a takeover.
+    pub fn is_plain(&self) -> bool {
+        !self.is_cycler() && !self.is_takeover()
     }
 
     /// A cycler's start option, clamped to its options (0 when there are none).
@@ -913,6 +928,107 @@ impl CyclerAction {
             CyclerAction::Mesh { mesh, .. }
             | CyclerAction::ShapeKey { mesh, .. }
             | CyclerAction::Material { mesh, .. } => mesh,
+        }
+    }
+}
+
+/// What a takeover takes over while it is on (task 128; doc/config.md, takeovers).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Takeover {
+    /// Its targets, each with what it gets while the takeover is on.
+    #[serde(default)]
+    pub takes: Vec<TakeTarget>,
+    /// Its place in the takeovers' order: 0 is the top. Where several takeovers that are on take the same
+    /// target, the one higher in the order (the lower number; on a tie, the one first in `toggles`) wins.
+    #[serde(default)]
+    pub order: u32,
+}
+
+/// One target of a [`Takeover`] and what it gets while the takeover is on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum TakeTarget {
+    /// Every toggle of an exclusive group, forced off or on.
+    Group {
+        /// The toggles' `exclusiveGroup`.
+        group: String,
+        /// Whether they are forced on (else off).
+        on: bool,
+    },
+    /// One toggle as a whole, forced off or on.
+    Toggle {
+        /// The toggle's label.
+        toggle: String,
+        /// Whether it is forced on (else off).
+        on: bool,
+    },
+    /// A mesh object shown or hidden.
+    Mesh {
+        /// Mesh (or clone) name.
+        mesh: String,
+        /// Whether the mesh is shown.
+        shown: bool,
+    },
+    /// A shape key at a value.
+    ShapeKey {
+        /// Mesh the key is on.
+        mesh: String,
+        /// Shape key name.
+        key: String,
+        /// Key value (0 to 1).
+        #[schemars(range(min = 0.0, max = 1.0))]
+        value: f32,
+    },
+    /// A material in one slot.
+    Material {
+        /// Mesh name.
+        mesh: String,
+        /// Material slot index.
+        slot: u32,
+        /// Material shown.
+        material: String,
+    },
+}
+
+impl TakeTarget {
+    /// The action this target is, for a mesh, shape key or material target; `None` for a group or toggle.
+    pub fn action(&self) -> Option<CyclerAction> {
+        Some(match self {
+            TakeTarget::Mesh { mesh, shown } => CyclerAction::Mesh {
+                mesh: mesh.clone(),
+                shown: *shown,
+            },
+            TakeTarget::ShapeKey { mesh, key, value } => CyclerAction::ShapeKey {
+                mesh: mesh.clone(),
+                key: key.clone(),
+                value: *value,
+            },
+            TakeTarget::Material {
+                mesh,
+                slot,
+                material,
+            } => CyclerAction::Material {
+                mesh: mesh.clone(),
+                slot: *slot,
+                material: material.clone(),
+            },
+            TakeTarget::Group { .. } | TakeTarget::Toggle { .. } => return None,
+        })
+    }
+
+    /// The mesh a mesh, shape key or material target is on.
+    pub fn mesh(&self) -> Option<&str> {
+        match self {
+            TakeTarget::Mesh { mesh, .. }
+            | TakeTarget::ShapeKey { mesh, .. }
+            | TakeTarget::Material { mesh, .. } => Some(mesh),
+            TakeTarget::Group { .. } | TakeTarget::Toggle { .. } => None,
         }
     }
 }

@@ -32,8 +32,11 @@
 //! them.
 
 mod components;
+mod takeover;
 #[cfg(test)]
 mod tests;
+
+pub use takeover::{TAKEOVERS_FOLDER, TakeoverClip, clip_meta};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -73,6 +76,9 @@ pub struct Prefab {
 pub struct Prefabs {
     pub base: Prefab,
     pub variants: Vec<Prefab>,
+    /// The takeovers' clips (task 128): one per takeover and prefab, a variant's only where it differs from the
+    /// Base's.
+    pub clips: Vec<TakeoverClip>,
     pub warnings: Vec<Warning>,
 }
 
@@ -91,6 +97,9 @@ pub struct Input<'a> {
     /// Menu icon file (as `menu` names it) -> its texture's GUID ([`add_menu_icons`]); an icon not in it is left
     /// out.
     pub menu_icons: &'a BTreeMap<String, UnityGuid>,
+    /// A takeover clip's path -> its GUID ([`add_to_package`] fills it from the package); a path not in it gets
+    /// [`UnityGuid::for_avatar_asset`] of the avatar's name.
+    pub clip_guids: &'a BTreeMap<String, UnityGuid>,
 }
 
 /// Warning codes (`locales/en/unity.ftl`).
@@ -135,8 +144,16 @@ pub fn prefabs(input: &Input<'_>, base_guid: UnityGuid) -> Option<Prefabs> {
     }
     let cx = Cx::new(input, model);
     let mut warnings = Vec::new();
-    let base_state = cx.state(None, &mut warnings);
     let base_name = base_name(input.config);
+    let clip_guid = |path: &str| {
+        input
+            .clip_guids
+            .get(path)
+            .copied()
+            .unwrap_or_else(|| UnityGuid::for_avatar_asset(&input.config.name, path))
+    };
+    let mut clips: Vec<TakeoverClip> = Vec::new();
+    let base_state = cx.state(None, &mut warnings, &base_name, &clip_guid, &mut clips);
     let base_path = base_path(input.config);
     let base = Prefab {
         variant: None,
@@ -155,11 +172,11 @@ pub fn prefabs(input: &Input<'_>, base_guid: UnityGuid) -> Option<Prefabs> {
             });
         }
         let mut ignored = Vec::new();
-        let state = cx.state(Some(v), &mut ignored);
         let name = unique_name(
             &format!("{base_name} {}", fsutil::safe_file_name(&v.name)),
             &mut taken,
         );
+        let state = cx.state(Some(v), &mut ignored, &name, &clip_guid, &mut clips);
         variants.push(Prefab {
             variant: Some(v.name.clone()),
             path: format!("{name}.prefab"),
@@ -169,6 +186,7 @@ pub fn prefabs(input: &Input<'_>, base_guid: UnityGuid) -> Option<Prefabs> {
     Some(Prefabs {
         base,
         variants,
+        clips,
         warnings,
     })
 }
@@ -211,11 +229,25 @@ pub fn add_to_package(
     input: &Input<'_>,
 ) -> Result<Option<Prefabs>, PackageError> {
     let base_guid = pkg.guid(&base_path(input.config))?;
-    let Some(made) = prefabs(input, base_guid) else {
+    // the takeovers' clips get the package's GUIDs (an existing project's, else the avatar's own rule)
+    let mut clip_guids = BTreeMap::new();
+    if let Some(made) = prefabs(input, base_guid) {
+        for c in &made.clips {
+            clip_guids.insert(c.path.clone(), pkg.guid(&c.path)?);
+        }
+    }
+    let input = Input {
+        clip_guids: &clip_guids,
+        ..*input
+    };
+    let Some(made) = prefabs(&input, base_guid) else {
         return Ok(None);
     };
     for p in std::iter::once(&made.base).chain(&made.variants) {
         pkg.add_asset(&p.path, p.yaml.clone(), prefab_meta())?;
+    }
+    for c in &made.clips {
+        pkg.add_asset(&c.path, c.yaml.clone(), clip_meta())?;
     }
     Ok(Some(made))
 }
@@ -474,7 +506,14 @@ impl<'a> Cx<'a> {
             .collect()
     }
 
-    fn state(&self, variant: Option<&Variant>, warnings: &mut Vec<Warning>) -> State {
+    fn state(
+        &self,
+        variant: Option<&Variant>,
+        warnings: &mut Vec<Warning>,
+        prefab: &str,
+        clip_guid: &dyn Fn(&str) -> UnityGuid,
+        clips: &mut Vec<TakeoverClip>,
+    ) -> State {
         let config = self.config;
         let removed = config.removed_for(Platform::Unity, variant);
         let present: BTreeSet<String> = self
@@ -585,6 +624,8 @@ impl<'a> Cx<'a> {
                         }
                     }
                 }
+                // a takeover sets nothing at rest
+                ToggleRef::Takeover(_) => {}
             }
         }
         let baked = config.baked(Platform::Unity, variant);
@@ -709,6 +750,9 @@ impl<'a> Cx<'a> {
             objects: Vec::new(),
         };
         for t in &built {
+            if let ToggleRef::Takeover(_) = t {
+                continue;
+            }
             if let ToggleRef::Cycler(c) = t {
                 for (i, toggle) in self
                     .cycler_toggles(c, variant, &present)
@@ -740,6 +784,39 @@ impl<'a> Cx<'a> {
             };
             components.push(Component {
                 owner: objects.toggle(&toggle, &key),
+                key,
+                data: Data::Toggle(toggle),
+            });
+        }
+        // the takeovers after every other toggle, the lowest in their order first (doc/mapping.md, takeovers)
+        for t in self.unity_takeovers() {
+            let Some((toggle, clip)) =
+                self.takeover_toggle(t, variant, &present, prefab, clip_guid)
+            else {
+                warnings.push(Warning {
+                    severity: Severity::Warning,
+                    code: codes::TOGGLE_EMPTY.into(),
+                    args: BTreeMap::from([("toggle".to_owned(), t.label.clone())]),
+                    subject: None,
+                });
+                continue;
+            };
+            // a clip the same as one made before (the Base's, in a variant) is used again
+            let toggle = match clips.iter().find(|c| c.yaml == clip.yaml) {
+                Some(same) => VrcToggle {
+                    actions: vec![Action::Clip {
+                        guid: clip_guid(&same.path),
+                    }],
+                    ..toggle
+                },
+                None => {
+                    clips.push(clip);
+                    toggle
+                }
+            };
+            let key = format!("takeover\0{}", t.label);
+            components.push(Component {
+                owner: objects.takeover(&toggle, &key),
                 key,
                 data: Data::Toggle(toggle),
             });
@@ -857,6 +934,8 @@ impl<'a> Cx<'a> {
         let (label, menu, saved, slider, default_on, default_slider, exclusive) = match t {
             // built by `cycler_toggles`
             ToggleRef::Cycler(_) => unreachable!("a cycler is built as one toggle per option"),
+            // built by `takeover_toggle`
+            ToggleRef::Takeover(_) => unreachable!("a takeover is built by takeover_toggle"),
             ToggleRef::Toggle(toggle) => {
                 for a in &toggle.actions {
                     match a {
@@ -941,6 +1020,7 @@ impl<'a> Cx<'a> {
             default_slider,
             exclusive,
             exclusive_off_state: false,
+            exit_time: false,
             actions,
         }
     }
@@ -1037,6 +1117,7 @@ impl<'a> Cx<'a> {
                     default_slider: 0.0,
                     exclusive: Some(format!("cycler {}", t.label.replace(',', " "))),
                     exclusive_off_state: i == start,
+                    exit_time: false,
                     actions,
                 }
             })

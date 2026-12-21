@@ -184,3 +184,20 @@ The comparison with the project (task 124), on an avatar avipack built:
     its URL (`resdb:///<sha256>`, `local://…`)? Note the `StaticMesh.URL` the read shows (resonite_link.md)
 
 Not done yet: tasks 121 to 124 were built without a Resonite to check against.
+
+## takeovers (task 128): checked by hand
+Built without a Resonite to check against; the writer's semantics are tested offline by running the drivers over
+the written package (`takeovers_take_over_while_on_and_give_back_while_off`, `resonite_writer`). Once in Resonite:
+1. a project with two toggles of one exclusive group `clothes` (Shirt shows a Shirt mesh and swaps a material,
+   Pants shows a Pants mesh), a slider on a key (Tummy), and two takeovers: **Bikini** (order 1: the group
+   `clothes` forced off, a Bikini mesh shown, Tummy at 1) and **Top** (order 0: Tummy at 0.5). Build, drop the base
+   package into a world you host
+2. Shirt on, Tummy slider at 0.2; Bikini on: Shirt and Pants hidden, the Bikini shown, the material back to its
+   own, Tummy at 1; Shirt's button stays green (its own state)
+3. while Bikini is on, press Pants: it goes green (its own state), nothing shows; Bikini off: Pants shows (the group
+   made Shirt off), Tummy back at 0.2
+4. Bikini and Top on: Tummy at 0.5 (Top is higher); Top off: 1; both off: the slider's own value
+5. a takeover that starts on: the package shows its values when it loads
+6. Inspect `Toggle logic`: the multiplexers in front of each field, none of them driving a toggle's own state
+   `ValueField<bool>`; no "driven twice" field
+7. note the Resonite version and the result here (mapping.md, takeovers, "not checked in Resonite yet")

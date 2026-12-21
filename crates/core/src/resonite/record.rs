@@ -278,6 +278,32 @@ impl Tree {
         false
     }
 
+    /// The value (`Data`) of the component member or list element with ID `id`; `None` when no such member is in
+    /// the tree.
+    pub fn value(&self, id: &str) -> Option<&Value> {
+        fn find<'a>(doc: &'a Doc, id: &str) -> Option<&'a Doc> {
+            if doc
+                .get("ID")
+                .is_some_and(|x| matches!(x, Value::String(s) if s == id))
+            {
+                return Some(doc);
+            }
+            doc.0.iter().find_map(|(_, v)| match v {
+                Value::Document(d) => find(d, id),
+                Value::Array(items) => items.iter().find_map(|x| match x {
+                    Value::Document(d) => find(d, id),
+                    _ => None,
+                }),
+                _ => None,
+            })
+        }
+        self.slots
+            .iter()
+            .flat_map(|s| &s.components)
+            .find_map(|c| find(&c.data, id))
+            .and_then(|d| d.get("Data"))
+    }
+
     pub fn set_transform(
         &mut self,
         slot: SlotId,

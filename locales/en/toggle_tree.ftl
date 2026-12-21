@@ -25,5 +25,8 @@ config-cmd-add-toggle-exists = { $name } has a toggle already: { $toggle }.
 config-detail-mesh = mesh
 config-detail-shape-key = shape key
 config-detail-material = material
+config-detail-toggle = toggle
+config-detail-group = group of toggles
+config-detail-group-name = group { $group }
 # Entries picked together in the toggles tree (task 101).
 config-toggles-selected = { $count } picked · drag one to move them all

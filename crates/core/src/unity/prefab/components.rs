@@ -129,6 +129,10 @@ pub(crate) struct VrcToggle {
     /// VRCFury's "exclusive off state": on whenever every other toggle of its exclusive tag is off (a cycler's
     /// start option, task 078).
     pub exclusive_off_state: bool,
+    /// `hasExitTime`: set on a takeover's toggle (task 128), which keeps VRCFury's direct blend tree optimizer from
+    /// merging its layer into the tree on top of every layer (the takeover must stay a layer of its own, after the
+    /// toggles').
+    pub exit_time: bool,
     pub actions: Vec<Action>,
 }
 
@@ -154,7 +158,12 @@ pub(crate) enum Action {
         property: String,
         value: f32,
     },
+    /// `AnimationClipAction`: play an animation clip of the package (a takeover's, task 128).
+    Clip { guid: UnityGuid },
 }
+
+/// The fileID of an `AnimationClip` in its `.anim` asset.
+pub(crate) const CLIP_FILE_ID: i64 = 7400000;
 
 type Refs<'r> = dyn FnMut(&Target) -> String + 'r;
 
@@ -523,7 +532,7 @@ fn toggle(t: &VrcToggle, r: &mut Refs<'_>, rid: i64) -> String {
         "        saved: {}\n        slider: {}\n        sliderBitWidthOverride: 0\n        sliderInactiveAtZero: 0\n        \
          securityEnabled: 0\n        defaultOn: {}\n        includeInRest: 0\n        exclusiveOffState: {}\n        \
          enableExclusiveTag: {enable_tag}\n        exclusiveTag: {tag}\n        resetPhysbones: []\n        \
-         hasExitTime: 0\n        enableIcon: 0\n        icon:\n          version: 1\n          fileID: 0\n          \
+         hasExitTime: {}\n        enableIcon: 0\n        icon:\n          version: 1\n          fileID: 0\n          \
          guid: \n          id: \n          objRef: {{fileID: 0}}\n        enableDriveGlobalParam: 0\n        \
          driveGlobalParam: \n        separateLocal: 0\n        localState:\n          actions: []\n        \
          hasTransition: 0\n        transitionStateIn:\n          actions: []\n        transitionStateOut:\n          \
@@ -536,6 +545,7 @@ fn toggle(t: &VrcToggle, r: &mut Refs<'_>, rid: i64) -> String {
         bool01(t.slider),
         bool01(t.default_on),
         bool01(t.exclusive_off_state),
+        bool01(t.exit_time),
         num(t.default_slider),
     );
     for (i, a) in t.actions.iter().enumerate() {
@@ -568,6 +578,14 @@ fn toggle(t: &VrcToggle, r: &mut Refs<'_>, rid: i64) -> String {
                      version: 1\n          fileID: 0\n          guid: \n          id: \n          objRef: {{fileID: \
                      {MATERIAL_FILE_ID}, guid: {guid}, type: 2}}\n",
                     r(&Target::Renderer(mesh.clone()))
+                ),
+            ),
+            Action::Clip { guid } => (
+                "AnimationClipAction",
+                0,
+                format!(
+                    "        clip:\n          version: 1\n          fileID: 0\n          guid: \n          id: \n          \
+                     objRef: {{fileID: {CLIP_FILE_ID}, guid: {guid}, type: 2}}\n"
                 ),
             ),
             Action::Property {

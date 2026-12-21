@@ -214,7 +214,8 @@ each field once, from one index, with a value per option. In the config it is a 
   have leaves that option on the slot's own (`warn-resonite-material-swap`)
 - **order and claims**: cyclers are in `toggles`, so in config order with the toggles and before the shape keys'
   toggles and sliders. A cycler claims its fields like a toggle: whoever comes first drives the field, a later
-  toggle, slider or cycler on it is left out there with `warn-resonite-driven-twice`
+  toggle, slider or cycler on it is left out there with `warn-resonite-driven-twice`. A takeover claims nothing: it sits in front
+  of the one driver (takeovers below)
 - **Resonite** (`resonite::toggles`): the item slot has `ContextMenuItemSource` (blue, labelled `<label>: <option>`),
   `ValueField<int>` (the option, the start option at first), `ButtonValueShift<int>` (Delta 1, Min 0, Max options - 1,
   WrapAround, so each press goes to the next and after the last back to the first), `ValueMultiplexer<string>` on
@@ -236,6 +237,64 @@ each field once, from one index, with a value per option. In the config it is a 
   start state (`AvatarConfig::baked`), so what it doesn't set is the opposite of what the other options set
 - a cycler has no on / off start state: variants don't set its start (`toggleDefaults` ignores it; a per-variant
   start option is left for later), and it starts with `startOption` everywhere
+
+## takeovers
+Task 128 (decided with the user 2026-12-21, "like a mixing desk's solo but customizable"). A takeover is a menu
+toggle with its own targets that apply only while it is on and win over the targets' own state; off, every target
+shows its own state again (what it is now, not a reset). In the config it is a toggle with `takeover`
+(doc/config.md, takeovers). Example: "Bikini" shows the bikini mesh, sets "Chubby tummy" to 1 and forces the toggles
+of the exclusive group `clothes` off; turned off, the clothes that were on are on again and the tummy slider shows
+its own value.
+- **targets** (`AvatarConfig::takes`, `targets::Take`): a group of toggles (each toggle with actions whose
+  `exclusiveGroup` it names) or one toggle, forced off or on; a mesh shown or hidden; a shape key at a value; a
+  material in a slot. Meshes through `acted_on` (a removed mesh's clone in a variant, or nothing). A field taken
+  twice by one takeover keeps the first; a cycler or another takeover can't be forced
+- **wins over** toggles, sliders and cyclers on the same field, and their own state is never written: a forced
+  toggle flipped while the takeover is on changes its own state (the menu shows it), stays forced, and shows that
+  state once the takeover is off. Neither platform greys a forced button out: VRChat's expression menu has no
+  disabled state, and Resonite's `ContextMenuItemSource.ButtonEnabled` would also stop the press the user may want
+  (the remembered state); not done
+- **several takeovers on one field**: the one higher in the takeovers' order wins (`order`, lower first; a tie: the
+  one first in `toggles`; `AvatarConfig::takeover_rank`). Not "the last turned on" (more machinery on both
+  platforms, harder to predict)
+- **a takeover's own value beats a toggle it forces** on the same field: a takeover that forces Shirt off and shows
+  the Shirt mesh shows it (Resonite: the mesh's multiplexers sit in front of Shirt's drivers; Unity: the clip writes
+  its own value first and leaves out the forced toggle's on that field)
+- **start state, variants, platforms** as a toggle's: `defaultOn`, a variant's `toggleDefaults`, `unity` /
+  `resonite`. Left out of a platform, a takeover that starts on bakes its mesh, shape key and material targets
+  like a left-out toggle's start state, over the toggles' (`AvatarConfig::baked`: left-out takeovers first, highest
+  first); the toggles it forces keep their own baked start state. A built takeover keeps the meshes it may show in
+  the output (they are not removed for being hidden at start by a left-out toggle)
+- **Resonite** (`resonite::toggles`, `takeover_layer`): the takeover's item is a toggle item (`ContextMenuItemSource`,
+  `ValueField<bool>` state, `ButtonToggle`, red / green colour driver). It claims nothing: the field keeps its one
+  driver (toggles, claims above), and the takeover layer sits in front of it. Per field a takeover takes, one
+  `ValueMultiplexer<T>` per takeover in `Toggle logic` (`AssetMultiplexer<Material>` for a material slot), the
+  highest takeover outermost: it drives the field (the slot's `Active`, the key's `DynamicBlendShapeDriver` value,
+  the renderer's `Materials` element) with `Values` = [what's inside, the takeover's value]; its `Index` from a
+  `BooleanValueDriver<int>` (0 / 1) with a `ValueCopy<bool>` from the takeover's state. The next takeover's
+  multiplexer drives the first one's `Values[0]`, and so on; the innermost `Values[0]` is what the field's own driver
+  (toggle, slider, cycler) drives instead of the field, or the field's start value when nothing else drives it (a
+  key only takeovers take still gets its `DynamicBlendShapeDriver` entry, at the renderer's weight). A forced toggle
+  gets an "effective" `ValueField<bool>` in `Toggle logic` with the same chain in front of it: its targets' drivers
+  copy from that field instead of the state, the state is copied into the innermost `Values[0]`; the state itself
+  (its button, its group's `ValueEqualityDriver`, its colour) stays the toggle's own. A takeover that starts on
+  shows its values from the start (the slot's `Active`, the key's value and weight, the material). Only types the
+  writer had already; the semantics are tested by running the drivers over the written package
+  (`takeovers_take_over_while_on_and_give_back_while_off`); not checked in Resonite yet (doc/testing/resonite.md,
+  takeovers)
+- **Unity** (`unity::prefab::takeover`, doc/unity_formats.md, takeovers): one VRCFury Toggle per takeover (its menu
+  button and saved parameter as any toggle's), on `Toggles/Takeovers/<label>` after every other toggle's object, the
+  lowest in the order first: VRCFury builds one FX layer per toggle in component order (`FeatureOrder.Default`, then
+  the component's place in the hierarchy), so the takeovers' layers come after the toggles' and sliders', and a
+  higher takeover's after a lower one's. Its one action is an `AnimationClipAction` with a clip of the package
+  (`Takeovers/<prefab> <label>.anim`) that sets its targets (a forced toggle as its actions at that state, the slot's
+  own material for a swap forced off); while off the layer's state plays nothing. That works with Write Defaults
+  off, which VRCFury picks for an avatar without FX states of its own (its "Write Defaults Report": "Only managed
+  layers -> OFF"): an empty state leaves the field to the layers before it. An avatar whose own controllers make
+  VRCFury pick Write Defaults on would have the takeover's off state write the defaults over the toggles: not
+  handled (the generated avatar has none). Why a clip and an exit time: doc/unity_formats.md, takeovers. Saved
+  parameters untouched; in VRChat's menu a takeover comes after the other entries of its menu (its object is in
+  `Takeovers`)
 
 ## materials
 One material per slot in both platforms. The Resonite shader is chosen by the user, per material or for all.

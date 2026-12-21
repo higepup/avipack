@@ -15,6 +15,7 @@ fn toggle(label: &str, default_on: bool, actions: Vec<ToggleAction>) -> Toggle {
         exclusive_group: String::new(),
         options: Vec::new(),
         start_option: 0,
+        takeover: None,
         saved: true,
         unity: true,
         resonite: true,

@@ -2339,6 +2339,168 @@
       },
       "additionalProperties": false
     },
+    "TakeTarget": {
+      "description": "One target of a [`Takeover`] and what it gets while the takeover is on.",
+      "oneOf": [
+        {
+          "description": "Every toggle of an exclusive group, forced off or on.",
+          "type": "object",
+          "properties": {
+            "group": {
+              "description": "The toggles' `exclusiveGroup`.",
+              "type": "string"
+            },
+            "on": {
+              "description": "Whether they are forced on (else off).",
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "group"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "group",
+            "on"
+          ]
+        },
+        {
+          "description": "One toggle as a whole, forced off or on.",
+          "type": "object",
+          "properties": {
+            "on": {
+              "description": "Whether it is forced on (else off).",
+              "type": "boolean"
+            },
+            "toggle": {
+              "description": "The toggle's label.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "toggle"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "toggle",
+            "on"
+          ]
+        },
+        {
+          "description": "A mesh object shown or hidden.",
+          "type": "object",
+          "properties": {
+            "mesh": {
+              "description": "Mesh (or clone) name.",
+              "type": "string"
+            },
+            "shown": {
+              "description": "Whether the mesh is shown.",
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "mesh"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "mesh",
+            "shown"
+          ]
+        },
+        {
+          "description": "A shape key at a value.",
+          "type": "object",
+          "properties": {
+            "key": {
+              "description": "Shape key name.",
+              "type": "string"
+            },
+            "mesh": {
+              "description": "Mesh the key is on.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "shapeKey"
+            },
+            "value": {
+              "description": "Key value (0 to 1).",
+              "type": "number",
+              "format": "float",
+              "maximum": 1.0,
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "mesh",
+            "key",
+            "value"
+          ]
+        },
+        {
+          "description": "A material in one slot.",
+          "type": "object",
+          "properties": {
+            "material": {
+              "description": "Material shown.",
+              "type": "string"
+            },
+            "mesh": {
+              "description": "Mesh name.",
+              "type": "string"
+            },
+            "slot": {
+              "description": "Material slot index.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "material"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "mesh",
+            "slot",
+            "material"
+          ]
+        }
+      ]
+    },
+    "Takeover": {
+      "description": "What a takeover takes over while it is on (task 128; doc/config.md, takeovers).",
+      "type": "object",
+      "properties": {
+        "order": {
+          "description": "Its place in the takeovers' order: 0 is the top. Where several takeovers that are on take the same\ntarget, the one higher in the order (the lower number; on a tie, the one first in `toggles`) wins.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "takes": {
+          "description": "Its targets, each with what it gets while the takeover is on.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TakeTarget"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "TangentMode": {
       "description": "How one side of a [`CurveKey`] gets its slope (Unity's tangent modes, task 116).",
       "oneOf": [
@@ -2573,6 +2735,17 @@
           "type": "integer",
           "format": "uint",
           "minimum": 0
+        },
+        "takeover": {
+          "description": "A toggle with this is a takeover (task 128; doc/mapping.md, takeovers): while it is on, what it takes wins\nover the targets' own state; off, every target shows its own state again. Its `actions`, `options` and\n`exclusiveGroup` are not used. Left out of the file when none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Takeover"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "unity": {
           "description": "Built for Unity; left out there, its start state is kept (doc/config.md, excluding toggles).",

@@ -69,7 +69,7 @@ fn mesh_toggles(config: &AvatarConfig, mesh: &str) -> Vec<(usize, bool)> {
         .toggles
         .iter()
         .enumerate()
-        .filter(|(_, t)| !t.is_cycler())
+        .filter(|(_, t)| t.is_plain())
         .filter_map(|(i, t)| {
             t.actions.iter().find_map(|a| match a {
                 ToggleAction::Mesh { mesh: m, on } if m == mesh => Some((i, *on)),
@@ -1422,6 +1422,7 @@ mod tests {
             exclusive_group: String::new(),
             options: Vec::new(),
             start_option: 0,
+            takeover: None,
             saved: true,
             unity: true,
             resonite: true,

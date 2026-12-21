@@ -420,7 +420,7 @@ fn hidden_while_off(config: &AvatarConfig, mesh: &str, key: &str) -> bool {
                     if m == mesh && k == key && *off_value > 0.0)
             }),
             // a cycler has no UV tile discard
-            ToggleRef::Slider { .. } | ToggleRef::Cycler(_) => false,
+            ToggleRef::Slider { .. } | ToggleRef::Cycler(_) | ToggleRef::Takeover(_) => false,
         }
     })
 }

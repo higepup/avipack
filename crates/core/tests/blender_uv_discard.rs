@@ -118,6 +118,7 @@ fn config() -> AvatarConfig {
                 exclusive_group: String::new(),
                 options: Vec::new(),
                 start_option: 0,
+                takeover: None,
                 saved: true,
                 unity: true,
                 resonite: true,

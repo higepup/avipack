@@ -192,6 +192,7 @@ fn config() -> AvatarConfig {
                 exclusive_group: String::new(),
                 options: Vec::new(),
                 start_option: 0,
+                takeover: None,
                 saved: true,
                 unity: true,
                 resonite: true,
@@ -221,6 +222,7 @@ fn config() -> AvatarConfig {
                 exclusive_group: "Face".into(),
                 options: Vec::new(),
                 start_option: 0,
+                takeover: None,
                 saved: false,
                 unity: true,
                 resonite: true,
@@ -398,6 +400,7 @@ fn make_exported(
         materials: &materials,
         quest_materials: quest,
         menu_icons,
+        clip_guids: &BTreeMap::new(),
     };
     let prefabs = prefabs(&input, guid(2)).unwrap();
     let names = unity_names(d.model.as_ref().unwrap(), c);
@@ -1391,6 +1394,7 @@ fn nothing_without_unity() {
         materials: &materials,
         quest_materials: &BTreeMap::new(),
         menu_icons: &BTreeMap::new(),
+        clip_guids: &BTreeMap::new(),
     };
     assert!(prefabs(&input, guid(2)).is_none());
 }
@@ -1507,6 +1511,7 @@ fn an_additional_models_meshes_are_ordinary_meshes() {
         exclusive_group: String::new(),
         options: Vec::new(),
         start_option: 0,
+        takeover: None,
         saved: true,
         unity: true,
         resonite: true,
@@ -1857,6 +1862,7 @@ fn a_cycler_is_a_submenu_of_exclusive_toggles() {
             ),
         ],
         start_option: 1,
+        takeover: None,
         saved: true,
         unity: true,
         resonite: true,
@@ -1949,4 +1955,154 @@ fn a_cycler_is_a_submenu_of_exclusive_toggles() {
         mods[&(fbx("GameObject", "Glasses"), "m_IsActive".into())].0,
         "0"
     );
+}
+
+/// Takeovers (task 128): a VRCFury toggle each, after every other toggle (in `Toggles/Takeovers`, the lowest in the
+/// takeovers' order first, so the highest gets the last layer), with an exit time (no direct blend tree) and one
+/// clip that sets what it takes: a forced toggle as its actions at that state, its own values first.
+#[test]
+fn takeovers_come_after_the_toggles_and_play_their_clip() {
+    use crate::config::{TakeTarget, Takeover};
+    let mut c = config();
+    let takeover = |label: &str, order: u32, takes: Vec<TakeTarget>| Toggle {
+        label: label.into(),
+        menu: String::new(),
+        default_on: false,
+        exclusive_group: String::new(),
+        options: Vec::new(),
+        start_option: 0,
+        takeover: Some(Takeover { takes, order }),
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions: Vec::new(),
+    };
+    // Bikini first in the list but higher in the order: it comes last
+    c.toggles.insert(
+        0,
+        takeover(
+            "Bikini",
+            0,
+            vec![
+                TakeTarget::Toggle {
+                    toggle: "Hat".into(),
+                    on: false,
+                },
+                TakeTarget::ShapeKey {
+                    mesh: "Body".into(),
+                    key: "Smile".into(),
+                    value: 0.8,
+                },
+            ],
+        ),
+    );
+    c.toggles.push(takeover(
+        "Low",
+        1,
+        vec![TakeTarget::Mesh {
+            mesh: "Glasses".into(),
+            shown: false,
+        }],
+    ));
+    let m = make(&derived(), &c);
+    let features = vrcfury_features(&m.prefabs.base.yaml);
+    let toggles: Vec<&Yaml> = features
+        .iter()
+        .filter(|(class, _)| class == "Toggle")
+        .map(|(_, d)| d)
+        .collect();
+    let names: Vec<&str> = toggles
+        .iter()
+        .map(|d| d["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names[names.len() - 2..], ["Low", "Bikini"], "{names:?}");
+    for d in &toggles {
+        let takeover = ["Low", "Bikini"].contains(&d["name"].as_str().unwrap());
+        assert_eq!(d["hasExitTime"].as_i64(), Some(i64::from(takeover)));
+    }
+    let objects = hierarchy(&parse(&m.prefabs.base.yaml));
+    assert!(objects.contains_key("Toggles/Takeovers/Bikini"));
+    assert!(objects.contains_key("Toggles/Takeovers/Low"));
+
+    // Bikini's one action plays its clip
+    let f = parse(&m.prefabs.base.yaml);
+    let bikini = f
+        .docs
+        .iter()
+        .filter(|d| d.class_id == 114 && script_id(d) == VRCFURY_SCRIPT.file_id)
+        .map(|d| d.body["references"]["RefIds"].as_vec().unwrap().clone())
+        .find(|r| r[0]["data"]["name"].as_str() == Some("Bikini"))
+        .unwrap();
+    assert_eq!(bikini.len(), 2);
+    assert_eq!(
+        bikini[1]["type"]["class"].as_str(),
+        Some("AnimationClipAction")
+    );
+    let guid = bikini[1]["data"]["clip"]["objRef"]["guid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let clip = m
+        .prefabs
+        .clips
+        .iter()
+        .find(|x| x.path == "Takeovers/AvipackReference Bikini.anim")
+        .expect("Bikini's clip");
+    assert_eq!(
+        UnityGuid::for_avatar_asset("AvipackReference", &clip.path).to_string(),
+        guid
+    );
+    let clip_file = parse(&clip.yaml);
+    let y = &clip_file.docs[0].body;
+    let floats: Vec<(String, String, f64)> = y["m_FloatCurves"]
+        .as_vec()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            let v = &c["curve"]["m_Curve"][0]["value"];
+            (
+                c["path"].as_str().unwrap().to_owned(),
+                c["attribute"].as_str().unwrap().to_owned(),
+                v.as_f64().or(v.as_i64().map(|i| i as f64)).unwrap(),
+            )
+        })
+        .collect();
+    // its own Smile (80) wins over the forced-off Hat's (0); the Hat hidden
+    assert_eq!(
+        floats,
+        [
+            ("/Body".to_owned(), "blendShape.Smile".to_owned(), 80.0),
+            ("/Hat".to_owned(), "m_IsActive".to_owned(), 0.0),
+        ]
+    );
+    // the forced-off Hat's material swap: the slot's own material (Skin) in Unity's slot 1
+    let pptr = &y["m_PPtrCurves"][0];
+    assert_eq!(
+        pptr["attribute"].as_str(),
+        Some("m_Materials.Array.data[1]")
+    );
+    assert_eq!(
+        pptr["curve"][0]["value"]["guid"].as_str(),
+        Some(guid_of_material("Skin").as_str())
+    );
+    // the Light variant puts Body_Light in Body's place: Bikini gets a clip of its own there, Low's is the Base's
+    let paths: Vec<&str> = m.prefabs.clips.iter().map(|x| x.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "Takeovers/AvipackReference Low.anim",
+            "Takeovers/AvipackReference Bikini.anim",
+            "Takeovers/AvipackReference Light Bikini.anim",
+        ]
+    );
+    assert!(m.prefabs.clips[2].yaml.contains("path: \"/Body_Light\""));
+}
+
+/// The GUID the tests give a material ([`make_exported`]).
+fn guid_of_material(name: &str) -> String {
+    let i = ["Body", "Skin", "Hat", "Glasses", "HatGold"]
+        .iter()
+        .position(|n| *n == name)
+        .unwrap();
+    guid(10 + i as u8).to_string()
 }

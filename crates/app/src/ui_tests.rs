@@ -5287,6 +5287,7 @@ fn an_off_mesh_hides_its_setup_and_keeps_it() {
         exclusive_group: String::new(),
         options: Vec::new(),
         start_option: 0,
+        takeover: None,
         saved: true,
         unity: true,
         resonite: true,
@@ -5730,6 +5731,7 @@ fn a_mesh_toggle_icon_opens_its_toggle() {
             .collect(),
         options: Vec::new(),
         start_option: 0,
+        takeover: None,
     };
     cfg.toggles
         .push(toggle("Outfit", "Clothes/Tops", &["Body", "Hair"]));
@@ -5781,6 +5783,7 @@ fn toggle_rows_show_what_they_change() {
         actions,
         options: Vec::new(),
         start_option: 0,
+        takeover: None,
     };
     let mesh = |m: &str| ToggleAction::Mesh {
         mesh: m.into(),

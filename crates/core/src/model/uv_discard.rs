@@ -113,7 +113,7 @@ fn wanted(config: &AvatarConfig) -> Vec<(String, String)> {
         }
     };
     // a cycler has no UV tile discard
-    for t in config.toggles.iter().filter(|t| !t.is_cycler()) {
+    for t in config.toggles.iter().filter(|t| t.is_plain()) {
         for a in &t.actions {
             if let ToggleAction::ShapeKey {
                 mesh,
@@ -420,6 +420,7 @@ mod tests {
                     exclusive_group: String::new(),
                     options: Vec::new(),
                     start_option: 0,
+                    takeover: None,
                     saved: true,
                     unity: true,
                     resonite: true,
