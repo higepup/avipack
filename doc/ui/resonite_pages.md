@@ -85,6 +85,8 @@ Asked for by the user (2026-12-22). Earlier: [history](../history/ui_resonite_pa
   "New slot", "The avatar's root" -> "Avatar root" (also in the custom spaces' slot list). The Target column says
   what a variable points at in a few words ("Blendshape (shared)", "Head proxy - viseme analyser", "Lip sync -
   strength", "Wearer (when worn)")
+- a Target that is only text (what the variable points at, nothing to change) is muted, as the `Avatar/` prefix; one
+  with a control (field, dropdown, slot picker) keeps its look (task 145)
 - the last column is "Target"
 - no Status column (the user): the first column says it. A switched row has its checkbox (hover: Written / Off); a
   row whose optional value is not set has a muted `–` read out as "Needs a value" (hover: fill in its field under

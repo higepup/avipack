@@ -990,7 +990,7 @@ fn entry_row(
         }
         Key::Blendshape(k) => {
             ui.horizontal(|ui| {
-                ui.label(c.tr("standard-target-blendshape"));
+                c.muted(ui, c.tr("standard-target-blendshape"));
                 if widgets::button(ui, c.tr("standard-blendshape-remove")).clicked() {
                     config.resonite.standard.blendshape_keys.remove(k);
                 }
@@ -1035,7 +1035,8 @@ fn entry_row(
             }
         }
         key => {
-            ui.label(target_text(c, key));
+            // only text: nothing to change here
+            c.muted(ui, target_text(c, key));
         }
     }
 }
