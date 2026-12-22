@@ -253,21 +253,37 @@ pub(crate) fn decode(
 /// A small RGBA 8-bit preview of an image file for the UI: at most `max_edge` pixels on its longer side, aspect
 /// kept, never enlarged. Float images (EXR) are clamped to 0-1 as stored. Errors are English technical text.
 pub fn thumbnail(path: &Path, max_edge: u32) -> Result<image::RgbaImage, String> {
-    thumbnail_sized(path, max_edge).map(|(image, _)| image)
+    thumbnail_sized(path, max_edge).map(|t| t.image)
 }
 
-/// [`thumbnail`] with the size of the image in the file (width, height), for a preview that names it.
-pub fn thumbnail_sized(path: &Path, max_edge: u32) -> Result<(image::RgbaImage, [u32; 2]), String> {
+/// A [`thumbnail`] and what a preview says about its file.
+pub struct Thumbnail {
+    /// The stored channel values: colours are neither multiplied by alpha nor weighted by it when shrunk, so they
+    /// survive under a transparent pixel.
+    pub image: image::RgbaImage,
+    /// Width and height of the image in the file.
+    pub source: [u32; 2],
+    /// Whether the file has an alpha channel (`image` always has one).
+    pub alpha: bool,
+}
+
+/// [`thumbnail`] with the size and channels of the image in the file.
+pub fn thumbnail_sized(path: &Path, max_edge: u32) -> Result<Thumbnail, String> {
     let format = format_of(path).ok_or_else(|| "not a supported image".to_owned())?;
     let (image, _) = decode(path, format)?;
     let source = [image.width(), image.height()];
+    let alpha = image.color().has_alpha();
     let edge = max_edge.max(1);
     let image = if image.width() > edge || image.height() > edge {
         image.thumbnail(edge, edge)
     } else {
         image
     };
-    Ok((image.to_rgba8(), source))
+    Ok(Thumbnail {
+        image: image.into_rgba8(),
+        source,
+        alpha,
+    })
 }
 
 /// Decode one image and analyse its pixels.

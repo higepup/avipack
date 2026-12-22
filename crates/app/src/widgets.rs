@@ -546,8 +546,17 @@ fn wrap_seg<'a>(ui: &mut Ui, texts: impl Iterator<Item = &'a str>) {
     if !ui.layout().main_wrap() {
         return;
     }
+    if ui.available_size_before_wrap().x < seg_width(ui, texts)
+        && ui.cursor().left() > ui.max_rect().left() + 1.0
+    {
+        ui.end_row();
+    }
+}
+
+/// How wide the joined choices with these `texts` ([`seg`]) are.
+pub fn seg_width<'a>(ui: &Ui, texts: impl Iterator<Item = &'a str>) -> f32 {
     let f = font(ui);
-    let width: f32 = texts
+    texts
         .map(|t| {
             let g = ui
                 .painter()
@@ -555,11 +564,7 @@ fn wrap_seg<'a>(ui: &mut Ui, texts: impl Iterator<Item = &'a str>) {
             g.size().x + 13.0
         })
         .sum::<f32>()
-        + 2.0 * ui.fonts_mut(|x| x.glyph_width(&f, '['));
-    if ui.available_size_before_wrap().x < width && ui.cursor().left() > ui.max_rect().left() + 1.0
-    {
-        ui.end_row();
-    }
+        + 2.0 * ui.fonts_mut(|x| x.glyph_width(&f, '['))
 }
 
 /// Draws `[ … ]` around the parts drawn by `parts`, with a line between them.

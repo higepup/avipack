@@ -3554,6 +3554,105 @@ fn texture_thumbnails_preview_on_hover_and_open_the_lightbox() {
     assert!(!open(&h));
 }
 
+/// Task 149: the lightbox's channel switch.
+#[test]
+fn the_lightbox_switches_channels() {
+    use crate::thumbnails::Channels;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, paths) = textures_project(dir.path());
+    // A metallic + smoothness map with smoothness 0 on its left half, and a file without alpha.
+    let [no_alpha, map] = [paths[3].clone(), paths[4].clone()];
+    image::RgbaImage::from_fn(64, 64, |x, y| {
+        let alpha = if x < 32 { 0 } else { 200 };
+        image::Rgba([(x * 4) as u8, (y * 4) as u8, 90, alpha])
+    })
+    .save(&map)
+    .unwrap();
+    image::RgbImage::from_pixel(16, 16, image::Rgb([200, 100, 50]))
+        .save(&no_alpha)
+        .unwrap();
+    setup(&mut h, "Textures");
+    click(&mut h, "Show the unused files");
+    let shown =
+        |h: &Harness<'_, AvipackApp>| crate::thumbnails::lightbox(&h.ctx).map(|l| l.channels);
+    let part = |name: &'static str| by().label(name).role(Role::RadioButton);
+    let open = |h: &mut Harness<'_, AvipackApp>, path: &str| {
+        let thumb = || by().label(path).role(Role::Image);
+        step_until(h, "thumbnail loaded", |h| h.query(thumb()).is_some());
+        h.get(thumb()).click();
+        h.run_steps(2);
+        let name = Path::new(path).file_name().unwrap().to_str().unwrap();
+        let preview = format!("Preview of {name}");
+        step_until(h, "lightbox image", |h| {
+            h.query_by_label(&preview).is_some()
+        });
+        h.run_steps(2);
+    };
+
+    open(&mut h, &map);
+    assert_eq!(shown(&h), Some(Channels::Rgba));
+    snapshot(&mut h, "lightbox-rgba");
+    for (name, channels) in [("RGB", Channels::Rgb), ("A", Channels::A)] {
+        h.get(part(name)).click();
+        h.run_steps(2);
+        assert_eq!(shown(&h), Some(channels), "still open, switched");
+        // the conversion runs on a worker
+        std::thread::sleep(Duration::from_millis(200));
+        h.run_steps(2);
+        snapshot(&mut h, &format!("lightbox-{}", name.to_lowercase()));
+    }
+    // By keyboard, and Escape closes with the switch focused.
+    h.get(part("G")).focus();
+    h.run_steps(1);
+    h.key_press(egui::Key::Space);
+    h.run_steps(2);
+    assert_eq!(shown(&h), Some(Channels::G));
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert_eq!(shown(&h), None);
+
+    // Opened again it starts at RGBA; in a narrow window the whole switch stays inside.
+    open(&mut h, &map);
+    assert_eq!(shown(&h), Some(Channels::Rgba));
+    for width in [640.0, 480.0, 320.0] {
+        h.set_size(egui::vec2(width, 500.0));
+        h.run_steps(4);
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 500.0));
+        for name in ["RGBA", "A"] {
+            let rect = h.get(part(name)).rect();
+            assert!(window.contains_rect(rect), "{name} at {width}: {rect:?}");
+        }
+        let close = h.get_by_label("Close the preview").rect();
+        assert!(window.contains_rect(close), "close at {width}: {close:?}");
+        snapshot(&mut h, &format!("lightbox-{width}"));
+    }
+    h.set_size(egui::vec2(1100.0, 760.0));
+    h.run_steps(4);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+
+    // Without an alpha channel A can't be picked, and says why.
+    open(&mut h, &no_alpha);
+    h.get(part("A")).click();
+    h.run_steps(2);
+    assert_eq!(shown(&h), Some(Channels::Rgba));
+    let at = h.get(part("A")).rect().center();
+    h.hover_at(at);
+    step_until(&mut h, "hint", |h| {
+        h.query_by_label("This file has no alpha channel.")
+            .is_some()
+    });
+    snapshot(&mut h, "lightbox-no-alpha");
+    // the window is no wider than the picture
+    let name = Path::new(&no_alpha).file_name().unwrap().to_str().unwrap();
+    let picture = h.get(by().label(&format!("Preview of {name}"))).rect();
+    let close = h.get_by_label("Close the preview").rect();
+    assert!(
+        (close.right() - picture.right()).abs() < 4.0,
+        "{close:?} {picture:?}"
+    );
+}
+
 #[test]
 fn a_new_toggle_is_named_after_its_action() {
     let dir = tempfile::tempdir().unwrap();

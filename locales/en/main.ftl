@@ -163,6 +163,13 @@ thumbnail-error = { $file } could not be read: { $detail }
 thumbnail-preview = Preview of { $file }
 thumbnail-size = { $width } × { $height } px
 lightbox-close = Close the preview
+lightbox-channels-rgba = RGBA
+lightbox-channels-rgb = RGB
+lightbox-channels-r = R
+lightbox-channels-g = G
+lightbox-channels-b = B
+lightbox-channels-a = A
+lightbox-no-alpha-hint = This file has no alpha channel.
 
 ## Painter
 settings-painter-never = Never open Substance 3D Painter

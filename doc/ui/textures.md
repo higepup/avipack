@@ -20,6 +20,16 @@ Part of the UI docs ([index](../ui.md)): thumbnails and the lightbox, the textur
   images come from the same cache, decoded off the UI thread at the next power of two of the shown size (64 to
   4096 px), so a resize or a second look decodes nothing again; the checkerboard with "Loading preview…" shows
   meanwhile
+- channels in the lightbox (task 149): `[ RGBA | RGB | R | G | B | A ]` beside the title, under it when the window is
+  too narrow. Every texture is drawn the same way and has the same switch, whatever its role; it starts at RGBA each
+  time the lightbox opens. RGBA: colours with transparency on the checkerboard, as in the thumbnails. RGB: colours
+  solid, alpha ignored. One letter: that channel as solid grey, 0 black, full white. The values are the stored ones,
+  without colour conversion. A is disabled, with the reason on hover, for a file without an alpha channel.
+  Why: a map can keep data in alpha (smoothness), and alpha 0 hides its colours in RGBA
+  - the shrunk pixels are kept only while the lightbox is open, so a switch converts them off the UI thread and
+    decodes nothing; only when the large image was still cached from an earlier look, the first switch decodes the
+    file once more. Thumbnails and the hover preview have no switch
+  - the window is as wide as the picture, or as the title or switch over it when that is wider (the picture centred)
 
 ## texture match text (design)
 - texture match text in plain words: how it matched first, then what (task 139): "same name · Body in
