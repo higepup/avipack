@@ -23,7 +23,7 @@ pub const ORGANIZATION: &str = "org-undecided";
 
 /// Link to the GitHub repository the updater reads releases from. The owner and repo are taken from it
 /// ([`github_owner`], [`github_repo`]).
-pub const GITHUB_URL: &str = "https://github.com/higepup/avipack";
+pub const GITHUB_URL: &str = "https://github.com/xolopup/avipack";
 
 /// Identifiers the app had before a rename, newest first. Their storage folders are moved once on start.
 pub const PREVIOUS_IDENTIFIERS: &[&str] = &[];

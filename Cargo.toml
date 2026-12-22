@@ -6,7 +6,7 @@ members = ["crates/*"]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-repository = "https://github.com/higepup/avipack"
+repository = "https://github.com/xolopup/avipack"
 publish = false
 
 [workspace.lints.rust]
