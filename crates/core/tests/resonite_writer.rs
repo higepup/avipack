@@ -1078,15 +1078,6 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
     (config, derived, repack)
 }
 
-/// Every context's standard variables on the parts they point at, as before a new slot was the default: the tests
-/// that look for a variable on its part.
-fn each_on_its_part(s: &mut avipack_core::config::AvatarStandard) {
-    for ctx in avipack_core::resonite::standard::Context::ALL {
-        s.placement
-            .insert(ctx.id().to_owned(), avipack_core::config::Placement::Own);
-    }
-}
-
 fn write_full(dir: &std::path::Path) -> (BTreeMap<String, resonite::Package>, Vec<String>) {
     write_full_with(dir, |_| {})
 }
@@ -1097,7 +1088,6 @@ fn write_full_with(
     change: impl FnOnce(&mut AvatarConfig),
 ) -> (BTreeMap<String, resonite::Package>, Vec<String>) {
     let (mut config, derived, repack) = full_sample(dir);
-    each_on_its_part(&mut config.resonite.standard);
     change(&mut config);
     let glb_path = dir.join("avatar.glb");
     std::fs::write(&glb_path, sample_glb()).unwrap();
@@ -2076,62 +2066,55 @@ fn components_of<'a>(slot: &'a Bson, types: &[Bson], ty: &str) -> Vec<(String, &
         .collect()
 }
 
-/// The avatar standard (task 087): the `Avatar` space, the variables on the parts they name, and the renderers'
-/// material slots driven by the material variables (but not the slot a toggle swaps).
+/// The dynamic variable component of a type starting with `ty` named `name` on `slot`.
+fn named(types: &[Bson], slot: &Bson, ty: &str, name: &str) -> Bson {
+    components_of(slot, types, ty)
+        .into_iter()
+        .map(|(_, c)| c.clone())
+        .find(|c| c.at("VariableName").data().str() == name)
+        .unwrap_or_else(|| panic!("no {ty} {name}"))
+}
+
+/// The avatar standard (task 087): the `Avatar` space, the variables (on the default new slot) pointing at the parts
+/// they name, and the renderers' material slots driven by the material variables (but not the slot a toggle swaps).
 #[test]
 fn the_avatar_standard_exposes_the_parts_and_drives_the_materials() {
     let dir = tempfile::tempdir().unwrap();
     let (pkgs, _) = write_full(dir.path());
     let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
-    let var = |path: &str, ty: &str| {
-        let slot = tree.slot(path);
-        let found = components_of(&slot, &tree.types, ty);
-        assert_eq!(found.len(), 1, "{ty} on {path}");
-        let c = found[0].1.clone();
-        (c.at("VariableName").data().str().to_owned(), c)
+    let vars = tree.slot("Test Avatar/Variables");
+    let reference = |ty: &str, name: &str| {
+        let c = named(&tree.types, &vars, ty, name);
+        c.at("Reference").data().str().to_owned()
     };
     let root = tree.slot("Test Avatar");
     let space = component(&root, &tree.types, "DynamicVariableSpace");
     assert_eq!(space.at("SpaceName").data().str(), "Avatar");
     assert_eq!(space.at("OnlyDirectBinding").data(), &Bson::Bool(false));
     let slot_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.Slot>";
-    let (name, c) = var("Test Avatar", slot_var);
-    assert_eq!(name, "Avatar/Root");
-    assert_eq!(c.at("Reference").data().str(), id(&root));
-    let (name, c) = var("Test Avatar", "DynamicField<string>");
-    assert_eq!(name, "Avatar/Name");
+    // a humanoid bone has its own variable and its body node's
+    for (name, path) in [
+        ("Avatar/Root", "Test Avatar"),
+        ("Avatar/Systems", "Test Avatar/Systems"),
+        ("Avatar/Menu", "Test Avatar/Context menu"),
+        ("Avatar/Bone.Hips", "Test Avatar/Model/Armature/Hips"),
+    ] {
+        assert_eq!(reference(slot_var, name), id(&tree.slot(path)), "{name}");
+    }
+    let c = named(&tree.types, &vars, "DynamicField<string>", "Avatar/Name");
     assert_eq!(c.at("TargetField").data().str(), id(root.at("Name")));
-    let (name, _) = var("Test Avatar/Systems", slot_var);
-    assert_eq!(name, "Avatar/Systems");
-    let (name, _) = var("Test Avatar/Context menu", slot_var);
-    assert_eq!(name, "Avatar/Menu");
-    // a bone has its own variable and, when humanoid, its body node's
-    let hips = tree.slot("Test Avatar/Model/Armature/Hips");
-    let names: Vec<String> = components_of(&hips, &tree.types, slot_var)
-        .iter()
-        .map(|(_, c)| c.at("VariableName").data().str().to_owned())
-        .collect();
-    assert!(names.contains(&"Avatar/Bone.Hips".to_owned()), "{names:?}");
 
-    // materials: a variable on each material's slot
     let mat_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.IAssetProvider";
     let skin_slot = tree.slot("Test Avatar/Assets/Materials/Skin");
     let skin = component(&skin_slot, &tree.types, "XiexeToonMaterial");
-    let (name, c) = var("Test Avatar/Assets/Materials/Skin", mat_var);
-    assert_eq!(name, "Avatar/Material.Skin");
-    assert_eq!(c.at("Reference").data().str(), id(skin));
-    let (name, _) = var("Test Avatar/Assets/Materials/Cloth", mat_var);
-    assert_eq!(name, "Avatar/Material.Cloth");
+    assert_eq!(reference(mat_var, "Avatar/Material.Skin"), id(skin));
+    reference(mat_var, "Avatar/Material.Cloth");
 
     // Body: slot 0 is swapped by a toggle (no driver), slot 1 (Cloth) follows its variable
     let body = tree.slot("Test Avatar/Model/Body");
     let smr = component(&body, &tree.types, "SkinnedMeshRenderer");
-    let (name, c) = var(
-        "Test Avatar/Model/Body",
-        "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.SkinnedMeshRenderer>",
-    );
-    assert_eq!(name, "Avatar/Renderer.Body");
-    assert_eq!(c.at("Reference").data().str(), id(smr));
+    let renderer_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.SkinnedMeshRenderer>";
+    assert_eq!(reference(renderer_var, "Avatar/Renderer.Body"), id(smr));
     let elements = smr.at("Materials").data().arr();
     let drivers = components_of(&body, &tree.types, "DynamicReferenceVariableDriver<");
     assert_eq!(drivers.len(), 1);
@@ -2209,14 +2192,13 @@ fn single_variables_can_be_switched_off_and_keep_their_names() {
     });
     let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
     let mat_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.IAssetProvider";
-    let cloth = tree.slot("Test Avatar/Assets/Materials/Cloth");
-    assert!(components_of(&cloth, &tree.types, mat_var).is_empty());
-    let skin = tree.slot("Test Avatar/Assets/Materials/Skin");
-    let vars = components_of(&skin, &tree.types, mat_var);
-    assert_eq!(
-        vars[0].1.at("VariableName").data().str(),
-        "Avatar/Material.Skin"
-    );
+    let vars = tree.slot("Test Avatar/Variables");
+    let names: Vec<&str> = components_of(&vars, &tree.types, mat_var)
+        .iter()
+        .map(|(_, c)| c.at("VariableName").data().str())
+        .collect();
+    assert!(names.contains(&"Avatar/Material.Skin"), "{names:?}");
+    assert!(!names.contains(&"Avatar/Material.Cloth"), "{names:?}");
     // Body's Cloth slot has no variable to follow
     let body = tree.slot("Test Avatar/Model/Body");
     assert!(components_of(&body, &tree.types, "DynamicReferenceVariableDriver<").is_empty());
@@ -2227,7 +2209,7 @@ fn single_variables_can_be_switched_off_and_keep_their_names() {
 #[test]
 fn the_standard_variables_go_on_a_new_slot_by_default() {
     let dir = tempfile::tempdir().unwrap();
-    let (pkgs, _) = write_full_with(dir.path(), |c| c.resonite.standard.placement.clear());
+    let (pkgs, _) = write_full(dir.path());
     let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
     let paths = tree.paths();
     assert_eq!(
@@ -2258,25 +2240,30 @@ fn the_standard_variables_go_on_a_new_slot_by_default() {
 }
 
 /// Task 093: a box's variables go on the slot picked for it: two boxes naming the same new slot share one slot
-/// under the root, a box can use a slot of the avatar, and the variables still point at their parts. The
+/// under the root, a box can use a new slot below another one, and the variables still point at their parts. The
 /// material drivers stay on the meshes.
 #[test]
 fn a_box_puts_its_variables_on_the_slot_picked() {
-    use avipack_core::config::{Placement, SlotPick};
+    use avipack_core::config::{SlotPick, SlotRef};
     let dir = tempfile::tempdir().unwrap();
     let (pkgs, _) = write_full_with(dir.path(), |c| {
         let p = &mut c.resonite.standard.placement;
-        let new = || Placement::NewSlot(SlotPick::root("Variables"));
-        p.insert("bones".into(), new());
-        p.insert("renderers".into(), new());
-        p.insert("materials".into(), Placement::Slot(SlotPick::default()));
+        p.insert("bones".into(), SlotPick::root("Parts"));
+        p.insert("renderers".into(), SlotPick::root("Parts"));
+        p.insert(
+            "materials".into(),
+            SlotPick {
+                slot: SlotRef::Systems,
+                ..SlotPick::root("Materials")
+            },
+        );
     });
     let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
     let paths = tree.paths();
     assert_eq!(
         paths
             .iter()
-            .filter(|p| p.as_str() == "Test Avatar/Variables")
+            .filter(|p| p.as_str() == "Test Avatar/Parts")
             .count(),
         1,
         "one shared slot"
@@ -2293,7 +2280,7 @@ fn a_box_puts_its_variables_on_the_slot_picked() {
             .collect()
     };
     let slot_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.Slot>";
-    let vars = tree.slot("Test Avatar/Variables");
+    let vars = tree.slot("Test Avatar/Parts");
     let hips = tree.slot("Test Avatar/Model/Armature/Hips");
     let on_vars = names(&vars, slot_var);
     assert!(
@@ -2314,13 +2301,16 @@ fn a_box_puts_its_variables_on_the_slot_picked() {
             .contains(&("Avatar/Renderer.Body".to_owned(), id(smr).to_owned()))
     );
     assert!(names(&body, renderer_var).is_empty());
-    // materials on the root; the drivers still on the mesh
+    // materials below Systems; the drivers still on the mesh
     let mat_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.IAssetProvider";
-    let root = tree.slot("Test Avatar");
-    let on_root: Vec<String> = names(&root, mat_var).into_iter().map(|(n, _)| n).collect();
+    let systems = tree.slot("Test Avatar/Systems/Materials");
+    let on_systems: Vec<String> = names(&systems, mat_var)
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
     assert!(
-        on_root.contains(&"Avatar/Material.Skin".to_owned()),
-        "{on_root:?}"
+        on_systems.contains(&"Avatar/Material.Skin".to_owned()),
+        "{on_systems:?}"
     );
     let skin = tree.slot("Test Avatar/Assets/Materials/Skin");
     assert!(components_of(&skin, &tree.types, mat_var).is_empty());
@@ -2330,26 +2320,21 @@ fn a_box_puts_its_variables_on_the_slot_picked() {
     );
 }
 
-/// Task 127: a slot picker's path is made once (a new slot and a target naming the same path share its slots), the
+/// Task 127: a slot picker's path is made once (two boxes naming the same path share its slots), the
 /// colour lands in the name of the slot the path ends in (the ones along the way stay plain), and a new slot
 /// without a name writes nothing: its box's variables are left out.
 #[test]
 fn slot_picker_paths_are_made_once_and_coloured() {
-    use avipack_core::config::{Placement, SlotPick, SlotRef, SlotTarget};
+    use avipack_core::config::{SlotPick, SlotRef, SlotTarget};
     let dir = tempfile::tempdir().unwrap();
     let (pkgs, _) = write_full_with(dir.path(), |c| {
         let s = &mut c.resonite.standard;
-        s.placement.insert(
-            "bones".into(),
-            Placement::NewSlot(SlotPick::root("Systems Group/Vars")),
-        );
-        s.placement.insert(
-            "renderers".into(),
-            Placement::Slot(SlotPick::root(" Systems Group / Vars ")),
-        );
-        // a new slot without a name: its variables are not written
         s.placement
-            .insert("materials".into(), Placement::NewSlot(SlotPick::root("")));
+            .insert("bones".into(), SlotPick::root("Systems Group/Vars"));
+        s.placement
+            .insert("renderers".into(), SlotPick::root(" Systems Group / Vars "));
+        // a new slot without a name: its variables are not written
+        s.placement.insert("materials".into(), SlotPick::root(""));
         s.slots.insert(
             "Booper".into(),
             SlotTarget::NewSlot {
@@ -2389,8 +2374,6 @@ fn slot_picker_paths_are_made_once_and_coloured() {
         vars.contains(&"Avatar/Renderer.Body".to_owned()),
         "{vars:?}"
     );
-    let boop = names(&tree.slot("Test Avatar/Systems Group/<color=#ff8000>Boop</color>"));
-    assert_eq!(boop, ["Avatar/Booper"]);
     let all: Vec<String> = paths.iter().flat_map(|p| names(&tree.slot(p))).collect();
     assert!(
         !all.iter().any(|n| n.starts_with("Avatar/Material.")),
@@ -2423,13 +2406,8 @@ fn switched_and_value_variables_are_written() {
             .extend(["Sparse", "Smile"].map(String::from));
     });
     let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
-    let named = |slot: &Bson, ty: &str, name: &str| -> Bson {
-        components_of(slot, &tree.types, ty)
-            .into_iter()
-            .map(|(_, c)| c.clone())
-            .find(|c| c.at("VariableName").data().str() == name)
-            .unwrap_or_else(|| panic!("no {ty} {name}"))
-    };
+    let vars = tree.slot("Test Avatar/Variables");
+    let named = |ty: &str, name: &str| named(&tree.types, &vars, ty, name);
     // every mesh under Model/Renderers; the slot's Active is Visible
     let renderers = tree.slot("Test Avatar/Model/Renderers");
     let paths = tree.paths();
@@ -2441,12 +2419,11 @@ fn switched_and_value_variables_are_written() {
         assert!(!paths.contains(&format!("Test Avatar/Model/{m}")), "{m}");
     }
     let r = named(
-        &renderers,
         "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.Slot>",
         "Avatar/Renderers",
     );
     assert_eq!(r.at("Reference").data().str(), id(&renderers));
-    let v = named(&renderers, "DynamicField<bool>", "Avatar/Visible");
+    let v = named("DynamicField<bool>", "Avatar/Visible");
     assert_eq!(v.at("TargetField").data().str(), id(renderers.at("Active")));
     // the hat toggle still drives the hat slot's Active
     let hat = tree.slot("Test Avatar/Model/Renderers/Hat");
@@ -2463,49 +2440,51 @@ fn switched_and_value_variables_are_written() {
     // Renderer.Body.Enabled
     let body = tree.slot("Test Avatar/Model/Renderers/Body");
     let smr = component(&body, &tree.types, "SkinnedMeshRenderer");
-    let e = named(&body, "DynamicField<bool>", "Avatar/Renderer.Body.Enabled");
+    let e = named("DynamicField<bool>", "Avatar/Renderer.Body.Enabled");
     assert_eq!(e.at("TargetField").data().str(), id(smr.at("Enabled")));
-    // Base and Base.Variant on the root, trimmed
-    let root = tree.slot("Test Avatar");
-    let base = named(&root, "DynamicValueVariable<string>", "Avatar/Base");
+    // Base and Base.Variant, trimmed
+    let base = named("DynamicValueVariable<string>", "Avatar/Base");
     assert_eq!(base.at("Value").data().str(), "Base A");
-    let variant = named(&root, "DynamicValueVariable<string>", "Avatar/Base.Variant");
+    let variant = named("DynamicValueVariable<string>", "Avatar/Base.Variant");
     assert_eq!(variant.at("Value").data().str(), "Variant B");
     // Skin's away material is Cloth
-    let skin = tree.slot("Test Avatar/Assets/Materials/Skin");
-    let cloth = tree.slot("Test Avatar/Assets/Materials/Cloth");
     let mat_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.IAssetProvider";
-    let cloth_material = named(&cloth, mat_var, "Avatar/Material.Cloth");
-    let away = named(&skin, mat_var, "Avatar/Material.Skin.Away");
+    let cloth_material = named(mat_var, "Avatar/Material.Cloth");
+    let away = named(mat_var, "Avatar/Material.Skin.Away");
     assert_eq!(
         away.at("Reference").data().str(),
         cloth_material.at("Reference").data().str()
     );
-    // Sparse's weight is tied; Smile (a toggle moves it) is not
+    // Sparse's weight is tied on every mesh that has it; Smile (a toggle moves it) is not
     let weights = smr.at("BlendShapeWeights").data().arr();
-    let fields: Vec<Bson> = components_of(&body, &tree.types, "DynamicField<float>")
+    let fields: Vec<Bson> = components_of(&vars, &tree.types, "DynamicField<float>")
         .into_iter()
         .map(|(_, c)| c.clone())
+        .filter(|c| {
+            let name = c.at("VariableName").data().str();
+            name.starts_with("Avatar/Blendshape.")
+        })
         .collect();
-    assert_eq!(fields.len(), 1);
-    assert_eq!(
-        fields[0].at("VariableName").data().str(),
-        "Avatar/Blendshape.Sparse"
-    );
     assert!(
-        weights
+        fields
             .iter()
-            .any(|w| id(w) == fields[0].at("TargetField").data().str())
+            .all(|c| c.at("VariableName").data().str() == "Avatar/Blendshape.Sparse"),
+        "{fields:?}"
     );
+    let of_body = fields.iter().filter(|c| {
+        let target = c.at("TargetField").data().str();
+        weights.iter().any(|w| id(w) == target)
+    });
+    assert_eq!(of_body.count(), 1);
     // the menu's colour
     let menu = tree.slot("Test Avatar/Context menu");
     let source = component(&menu, &tree.types, "ContextMenuItemSource");
-    let color = named(&root, "DynamicField<colorX>", "Avatar/Menu");
+    let color = named("DynamicField<colorX>", "Avatar/Menu");
     assert_eq!(color.at("TargetField").data().str(), id(source.at("Color")));
 }
 
 /// Task 094: the proposals that need only a slot or a colour are written once set: `Booper` on a new slot under a
-/// bone at its pose, `MenuToggles` on the menu, `Color.*` as `colorX` values on the root.
+/// bone at its pose, `MenuToggles` on the menu, `Color.*` as `colorX` values.
 #[test]
 fn proposals_with_a_slot_or_a_colour_are_written() {
     use avipack_core::config::{SlotRef, SlotTarget};
@@ -2535,21 +2514,16 @@ fn proposals_with_a_slot_or_a_colour_are_written() {
     });
     let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
     let paths = tree.paths();
-    let named = |slot: &Bson, ty: &str, name: &str| -> Bson {
-        components_of(slot, &tree.types, ty)
-            .into_iter()
-            .map(|(_, c)| c.clone())
-            .find(|c| c.at("VariableName").data().str() == name)
-            .unwrap_or_else(|| panic!("no {ty} {name}"))
-    };
+    let vars = tree.slot("Test Avatar/Variables");
+    let named = |ty: &str, name: &str| named(&tree.types, &vars, ty, name);
     let slot_var = "DynamicReferenceVariable<[FrooxEngine]FrooxEngine.Slot>";
-    // the booper: a new slot under the bone, at its position and rotation, its variable on it
+    // the booper: a new slot under the bone, at its position and rotation
     let boop_path = paths
         .iter()
         .find(|p| p.ends_with("/Spine/Nose Boop"))
         .expect("the booper's new slot under the bone");
     let boop = tree.slot(boop_path);
-    let v = named(&boop, slot_var, "Avatar/Booper");
+    let v = named(slot_var, "Avatar/Booper");
     assert_eq!(v.at("Reference").data().str(), id(&boop));
     let pos: Vec<f64> = f64s(boop.at("Position").data());
     assert!(
@@ -2568,15 +2542,10 @@ fn proposals_with_a_slot_or_a_colour_are_written() {
     );
     // MenuToggles on the context menu
     let menu = tree.slot("Test Avatar/Context menu");
-    let v = named(&menu, slot_var, "Avatar/MenuToggles");
+    let v = named(slot_var, "Avatar/MenuToggles");
     assert_eq!(v.at("Reference").data().str(), id(&menu));
-    // the colours on the root; Secondary is unset
-    let root = tree.slot("Test Avatar");
-    let primary = named(
-        &root,
-        "DynamicValueVariable<colorX>",
-        "Avatar/Color.Primary",
-    );
+    // the colours; Secondary is unset
+    let primary = named("DynamicValueVariable<colorX>", "Avatar/Color.Primary");
     let c: Vec<f64> = primary.at("Value").data().arr()[..4]
         .iter()
         .map(num)
@@ -2588,12 +2557,8 @@ fn proposals_with_a_slot_or_a_colour_are_written() {
             && c[3] == 1.0,
         "{c:?}"
     );
-    named(
-        &root,
-        "DynamicValueVariable<colorX>",
-        "Avatar/Color.Tertiary",
-    );
-    let names: Vec<String> = components_of(&root, &tree.types, "DynamicValueVariable<colorX>")
+    named("DynamicValueVariable<colorX>", "Avatar/Color.Tertiary");
+    let names: Vec<String> = components_of(&vars, &tree.types, "DynamicValueVariable<colorX>")
         .into_iter()
         .map(|(_, c)| c.at("VariableName").data().str().to_owned())
         .collect();
@@ -2655,8 +2620,7 @@ fn no_custom_space_by_default() {
 
 /// The project's side of the live comparison (doc/resonite_link.md): the full sample's expected tree per package.
 fn expected_trees(dir: &std::path::Path) -> Vec<(Option<String>, expected::KeyedTree)> {
-    let (mut config, derived, repack) = full_sample(dir);
-    each_on_its_part(&mut config.resonite.standard);
+    let (config, derived, repack) = full_sample(dir);
     let model = glb::Model::parse(&sample_glb()).unwrap();
     let sources = writer::Sources {
         derived: &derived,

@@ -3,7 +3,7 @@
 //! placement window. A new slot needs a name; the avatar root with no name gets a warning triangle.
 
 use super::*;
-use avipack_core::config::{CustomValue, Placement, SlotPick, SlotRef, SlotTarget};
+use avipack_core::config::{CustomValue, SlotPick, SlotRef, SlotTarget};
 
 const REQUIRED: &str = "A new slot needs a name: type it after the slash";
 const ROOT_WARNING: &str = "Avatar Root is not recommended as a target";
@@ -52,15 +52,12 @@ fn slot_pickers_place_new_slots_and_targets() {
     assert!(has(&h, REQUIRED), "an empty name is an error on the field");
     assert!(has(&h, ROOT_WARNING));
     assert!(!colour_enabled(&h, "Add to: Meshes colour"));
-    assert_eq!(
-        standard(&h).placement["renderers"],
-        Placement::NewSlot(SlotPick::root(""))
-    );
+    assert_eq!(standard(&h).placement["renderers"], SlotPick::root(""));
     type_into(&mut h, path, "Systems Group/Meshes");
     assert!(!has(&h, REQUIRED));
     assert_eq!(
         standard(&h).placement["renderers"],
-        Placement::NewSlot(SlotPick::root("Systems Group/Meshes"))
+        SlotPick::root("Systems Group/Meshes")
     );
     // no colour yet (egui's colour picker opens from the square; its copy button's glyph is not in the test fonts)
     assert!(
@@ -73,24 +70,21 @@ fn slot_pickers_place_new_slots_and_targets() {
         .is_some()
     );
 
-    // a target (a slot of the avatar) starts named too; the bare avatar root gets the triangle and no colour
-    let last = h
-        .query_all(by().role(Role::ComboBox).value("New slot"))
-        .count()
-        - 1;
-    pick_nth(&mut h, "New slot", last, "A slot of the avatar");
-    assert_eq!(
-        standard(&h).placement["proposals"],
-        Placement::Slot(SlotPick::root("Variables"))
-    );
-    assert!(!has(&h, ROOT_WARNING));
     let name = "Add to: Proposals slot name";
     let field = |h: &Harness<'_, AvipackApp>| h.get(by().role(Role::TextInput).label(name)).rect();
     let before = field(&h);
+    // no kind of place to pick first: the slot dropdown is the row's only one
+    let row = |h: &Harness<'_, AvipackApp>| {
+        h.query_all(by().role(Role::ComboBox))
+            .filter(|n| n.rect().y_range().contains(before.center().y))
+            .map(|n| n.accesskit_node().value())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(row(&h), [Some("Avatar root".to_owned())]);
     clear(&mut h, name);
     type_into(&mut h, name, " / ");
     assert!(has(&h, ROOT_WARNING), "only spaces and slashes are no name");
-    assert!(!has(&h, REQUIRED), "a target may be the slot itself");
+    assert!(has(&h, REQUIRED));
     assert!(!colour_enabled(&h, "Add to: Proposals colour"));
     assert_eq!(field(&h), before, "nothing moves");
     snapshot(&mut h, "slot-picker-wide");
@@ -105,20 +99,14 @@ fn slot_pickers_place_new_slots_and_targets() {
     h.set_size(egui::vec2(1700.0, 1400.0));
     h.run_steps(3);
     clear(&mut h, name);
-    let last = h
-        .query_all(by().role(Role::ComboBox).value("Avatar root"))
-        .count()
-        - 1;
-    pick_nth(&mut h, "Avatar root", last, "Systems slot");
-    assert!(!has(&h, ROOT_WARNING), "another slot itself is fine");
-    pick(&mut h, "Systems slot", "Avatar root");
     type_into(&mut h, name, "Boxes");
-    assert!(!has(&h, ROOT_WARNING));
+    assert!(!has(&h, ROOT_WARNING) && !has(&h, REQUIRED));
     assert!(colour_enabled(&h, "Add to: Proposals colour"));
-    assert_eq!(
-        standard(&h).placement["proposals"],
-        Placement::Slot(SlotPick::root("Boxes"))
-    );
+    assert_eq!(standard(&h).placement["proposals"], SlotPick::root("Boxes"));
+    // back to the default: left out of the project file
+    clear(&mut h, name);
+    type_into(&mut h, name, "Variables");
+    assert!(!standard(&h).placement.contains_key("proposals"));
 
     // the standard's slot variable on a new slot: named after the variable, the name required
     pick_nth(&mut h, "Not set", 0, "New slot");
@@ -157,6 +145,16 @@ fn slot_pickers_place_new_slots_and_targets() {
     click(&mut h, "Add a variable");
     open_part(&mut h, "All");
     snapshot(&mut h, "custom-space-variables");
+    h.set_size(egui::vec2(480.0, 1400.0));
+    h.run_steps(3);
+    let row = h.get(
+        by().role(Role::TextInput)
+            .label("Add to: AvatarExt slot name"),
+    );
+    assert!(row.rect().right() < 460.0, "{:?}", row.rect());
+    snapshot(&mut h, "custom-space-480");
+    h.set_size(egui::vec2(1700.0, 1400.0));
+    h.run_steps(3);
     // the placement window edits it with the same picker
     let n = h
         .query_all(by().label("Place in preview").role(Role::Button))
@@ -188,13 +186,10 @@ fn named_colours_are_picked_from_the_popup() {
     for part in ["The wearer", "Bones", "Body parts", "Meshes", "Proposals"] {
         open_part(&mut h, part);
     }
-    let colour = |h: &Harness<'_, AvipackApp>, context: &str| match &saved_config(h)
-        .resonite
-        .standard
-        .placement[context]
-    {
-        Placement::NewSlot(p) => p.color.clone(),
-        other => panic!("not a new slot: {other:?}"),
+    let colour = |h: &Harness<'_, AvipackApp>, context: &str| {
+        saved_config(h).resonite.standard.placement[context]
+            .color
+            .clone()
     };
 
     type_into(&mut h, "Add to: Meshes slot name", " Group/Meshes");

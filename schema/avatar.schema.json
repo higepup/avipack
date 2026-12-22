@@ -237,10 +237,10 @@
           "uniqueItems": true
         },
         "placement": {
-          "description": "Context (`user`, `bones`, `bodyNodes`, ... as the switches above are named) -> the slot its variables are\nadded to; a context not listed puts them on a new slot [`DEFAULT_PLACEMENT_SLOT`] under the root.",
+          "description": "Context (`user`, `bones`, `bodyNodes`, ... as the switches above are named) -> the new slot its\nvariables are added to (the path's last part is its name, required); a context not listed puts them on\n[`DEFAULT_PLACEMENT_SLOT`] under the root.",
           "type": "object",
           "additionalProperties": {
-            "$ref": "#/$defs/Placement"
+            "$ref": "#/$defs/SlotPick"
           }
         },
         "proposals": {
@@ -460,10 +460,10 @@
           "default": ""
         },
         "placement": {
-          "description": "Where its variables are added (task 109), as a standard box's; none: a new slot\n[`DEFAULT_PLACEMENT_SLOT`] under the root. The space itself is on the root, so every variable finds it.",
+          "description": "The new slot its variables are added to (task 109), as a standard box's; none: [`DEFAULT_PLACEMENT_SLOT`]\nunder the root. The space itself is on the root, so every variable finds it.",
           "anyOf": [
             {
-              "$ref": "#/$defs/Placement"
+              "$ref": "#/$defs/SlotPick"
             },
             {
               "type": "null"
@@ -1832,89 +1832,6 @@
         }
       },
       "additionalProperties": false
-    },
-    "Placement": {
-      "description": "Where a context's standard variables are added ([`AvatarStandard::placement`]; task 093), picked with the slot\npicker since task 127.",
-      "oneOf": [
-        {
-          "description": "Each on the part it points at (a bone's on the bone).",
-          "type": "object",
-          "properties": {
-            "type": {
-              "type": "string",
-              "const": "own"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "type"
-          ]
-        },
-        {
-          "description": "On a slot of the avatar, or a path below it (a target: the path may be empty).",
-          "type": "object",
-          "properties": {
-            "color": {
-              "description": "The colour of the slot the path ends in: one of Resonite's names (`purple`, `hero.cyan`;\n[`crate::colors::NAMED_COLORS`]) or `#rrggbb`; none: a plain name.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "slot": {
-              "description": "The slot of the avatar (the avatar root when left out).",
-              "$ref": "#/$defs/SlotRef",
-              "default": {
-                "type": "root"
-              }
-            },
-            "suffix": {
-              "description": "The path below it, `/` between the levels; empty: the slot itself. Read from `name` too, a new slot's\nname under the root before task 127.",
-              "type": "string"
-            },
-            "type": {
-              "type": "string",
-              "const": "slot"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "type"
-          ]
-        },
-        {
-          "description": "On a new slot: the path below the picked slot, its last part the new slot's name (required); pickers that\nname the same path share it. Before task 127 `{\"name\": ...}`, a slot under the root.",
-          "type": "object",
-          "properties": {
-            "color": {
-              "description": "The colour of the slot the path ends in: one of Resonite's names (`purple`, `hero.cyan`;\n[`crate::colors::NAMED_COLORS`]) or `#rrggbb`; none: a plain name.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "slot": {
-              "description": "The slot of the avatar (the avatar root when left out).",
-              "$ref": "#/$defs/SlotRef",
-              "default": {
-                "type": "root"
-              }
-            },
-            "suffix": {
-              "description": "The path below it, `/` between the levels; empty: the slot itself. Read from `name` too, a new slot's\nname under the root before task 127.",
-              "type": "string"
-            },
-            "type": {
-              "type": "string",
-              "const": "newSlot"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "type"
-          ]
-        }
-      ]
     },
     "ResoniteConfig": {
       "description": "Resonite-only settings.",

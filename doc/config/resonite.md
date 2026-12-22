@@ -14,9 +14,9 @@ Part of the config docs; index: [config.md](../config.md).
   whole standard), one switch per context (`avatar`: `Root`, `Name`, `Systems`; `materials`; `renderers`; `bones`;
   `bodyNodes`; `menu`), all on by default; `off` (variables switched off one by one, by their default name without
   `Avatar/`) and `names` (default name -> the name written; since task 093 read and ignored, never written: the
-  standard's names are fixed). Task 093: `placement` (context id as the switches are named -> `{"type":"slot",
-  "slot":<SlotRef>}`, `{"type":"newSlot","name":...}` or `{"type":"own"}` (each on its part); since task 108 a
-  context not listed puts its variables on a new slot `Variables` under the root, `config::DEFAULT_PLACEMENT_SLOT`).
+  standard's names are fixed). `placement` (context id as the switches are named -> the new slot its
+  variables are added to, a `SlotPick`, below); a context not listed puts them on a new slot `Variables` under the
+  root (`config::default_placement`).
   Left out of the JSON while it is the default (`AvatarStandard::is_default`); older files get the defaults, so a
   package written again gets the standard. `AvatarStandard::off()` is the package as before task 087
   - task 088 (resonite_avatar.md, the standard page): more contexts, all on by default: `user` (`User`, `HasUser`,
@@ -35,7 +35,7 @@ Part of the config docs; index: [config.md](../config.md).
 
 ## custom spaces
 - Resonite custom spaces (task 089, resonite_avatar.md, custom spaces): `resonite.customSpaces`, a list of
-  `CustomSpace` (`name`, `variables`, and since task 109 `placement`: a `Placement` as the standard's, left out
+  `CustomSpace` (`name`, `variables`, and since task 109 `placement`: a `SlotPick` as the standard's, left out
   while it is the default new slot `Variables`), none by default and left out of the JSON while empty. A `CustomVariable` has
   a `name` and a `value` (`CustomValue`, tagged by `type`): `slot` (`slot`: a `SlotRef`), `newSlot` (`parent`,
   `position` metres, `rotation` Euler degrees), `bool`, `float`, `int`, `text`, `color` (`value`, `#rrggbb`),
@@ -64,12 +64,13 @@ Part of the config docs; index: [config.md](../config.md).
   anything else is no colour) in every place that picks a new slot or a target:
   - the UI calls `suffix` the name and fills it in at first; root with no suffix still reads and builds (a target), the
     picker warns about it (task 145)
-  - `Placement` (a standard box's or custom space's): `{"type":"own"}`, `{"type":"slot", …SlotPick}` (a target: the
-    suffix may be empty) or `{"type":"newSlot", …SlotPick}` (a new slot: the suffix is required, its last part the
-    new slot's name). Default `Placement::default_new_slot()`: root + `Variables`
+  - `placement` (a standard box's or custom space's): always a new slot (task 157), a plain `SlotPick`; the suffix is
+    required, its last part the new slot's name. Default `config::default_placement()`: root + `Variables`
+  - a `placement` of an older file has a `type` (read by `PlacementFile`, never written): `own` is the default, so
+    dropped; `slot` keeps its slot, suffix and colour, with the suffix `Variables` when it has none; `newSlot` is
+    read as it is, also with an empty suffix (a name being typed: the page says it is required)
   - `SlotTarget::NewSlot` and `CustomValue::NewSlot`: `slot`, `suffix`, `color` beside `position` / `rotation`
-  - older files read unchanged: `{"type":"slot","slot":…}` is that slot with no path, `{"type":"newSlot","name":
-    N}` the root + `N` (`name` is read as `suffix`), a slot variable's `parent` / `name` and a custom new slot's
+  - files from before task 127 read too: a placement `{"type":"newSlot","name":N}` is the root + `N` (`name` is read as `suffix`), a slot variable's `parent` / `name` and a custom new slot's
     `parent` are read as `slot` / `suffix`; a new slot read with no path gets the variable's name (what an empty
     name, or a custom new slot, meant before), also when a newer file holds an empty path
   - helpers: `config::suffix_parts` (the path's names, trimmed, empty parts dropped), `colored_name` (the

@@ -10,9 +10,9 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use avipack_core::config::{
-    AvatarConfig, AvatarStandard, CustomValue, DEFAULT_PLACEMENT_SLOT, Eyelid, FirstPerson,
-    Placement, ResoniteConfig, ResoniteShader, ShapeKeyConfig, ShapeKeyPurpose, SlotPick, SlotRef,
-    SlotTarget, suffix_parts,
+    AvatarConfig, AvatarStandard, CustomValue, Eyelid, FirstPerson, ResoniteConfig, ResoniteShader,
+    ShapeKeyConfig, ShapeKeyPurpose, SlotPick, SlotRef, SlotTarget, default_placement,
+    suffix_parts,
 };
 use avipack_core::resonite::standard::{
     self, Context, Entry, Key, Reason, Section as StdSection, Status, Switch,
@@ -661,17 +661,6 @@ fn edit_of<'a>(config: &'a mut AvatarConfig, t: &Target) -> Option<Edit<'a>> {
     }
 }
 
-/// The choice of where a context's variables are added (task 093; picked with the slot picker since task 127).
-#[derive(Clone, Copy, PartialEq)]
-enum Place {
-    /// Each on the part it points at.
-    Own,
-    /// A new slot: a path below a slot of the avatar.
-    New,
-    /// A slot of the avatar, or a path below it.
-    Slot,
-}
-
 /// "Add to [ ... ]" of a standard context: [`add_to_picker`] on its entry in `placement`.
 fn placement_picker(
     ui: &mut egui::Ui,
@@ -694,55 +683,31 @@ fn placement_picker(
     }
 }
 
-/// "Add to [ ... ]": where a box's or custom space's variables are added: a new slot (the default, `Variables`
-/// under the root), each on its part, or a slot of the avatar; a new slot and a slot are picked with the slot picker
-/// (task 127: a new slot needs a name, a slot may have one). `stored` is what the project file holds: `None` is the
-/// default ([`Placement::default_new_slot`]), and coming back to it leaves the file. `title` names the box for
-/// screen readers ("Add to: <title>"). Returns whether `stored` changed.
+/// "Add to [colour] [ slot ▾ ] / [ name ]": the new slot a box's or custom space's variables are added to (task 157),
+/// picked with the slot picker; it needs a name. `stored` is what the project file holds: `None` is the default
+/// ([`default_placement`]), and coming back to it leaves the file. `title` names the box for screen readers
+/// ("Add to: <title>"). Returns whether `stored` changed.
 pub(super) fn add_to_picker(
     ui: &mut egui::Ui,
     c: &Ctx,
     id: impl std::hash::Hash + std::fmt::Debug + Copy,
-    stored: &mut Option<Placement>,
+    stored: &mut Option<SlotPick>,
     title: &str,
     lists: &Made,
 ) -> bool {
-    let placement = stored.clone().unwrap_or_else(Placement::default_new_slot);
-    let mut current = match &placement {
-        Placement::Own => Place::Own,
-        Placement::NewSlot(_) => Place::New,
-        Placement::Slot(_) => Place::Slot,
-    };
-    let text = |p: Place| match p {
-        Place::Own => c.tr("standard-place-own"),
-        Place::New => c.tr("standard-place-new"),
-        Place::Slot => c.tr("standard-place-slot"),
-    };
-    // a new slot first: it is the default
-    let entries: Vec<MenuEntry<Place>> = [Place::New, Place::Own, Place::Slot]
-        .into_iter()
-        .map(|p| MenuEntry::item(p, text(p)))
-        .collect();
+    let mut now = stored.clone().unwrap_or_else(default_placement);
     let label = format!("{}: {}", c.tr("standard-place"), title);
-    let mut changed = false;
-    let mut now = None;
-    // the picker, below in a narrow window: whether it changed what is picked
-    let pick = |ui: &mut egui::Ui, now: &mut Placement| {
-        let (kind, pick) = match now {
-            Placement::Own => return false,
-            Placement::NewSlot(p) => (SlotPickKind::NewSlot, p),
-            Placement::Slot(p) => (SlotPickKind::Target, p),
-        };
+    let mut pick = |ui: &mut egui::Ui| {
         super::custom_spaces::pick_slot_of(
             ui,
             c,
             &lists.slots,
             ("place-slot", id),
-            kind,
+            SlotPickKind::NewSlot,
             &label,
-            &mut pick.slot,
-            &mut pick.suffix,
-            &mut pick.color,
+            &mut now.slot,
+            &mut now.suffix,
+            &mut now.color,
         )
     };
     let mut picked = false;
@@ -750,37 +715,20 @@ pub(super) fn add_to_picker(
     ui.horizontal(|ui| {
         let l = ui.label(c.tr("standard-place"));
         l.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &label));
-        if Dropdown::new(id, text(current))
-            .width(150.0)
-            .show(ui, &mut current, &entries)
-        {
-            *stored = match current {
-                Place::Own => Some(Placement::Own),
-                // the default: left out of the project file
-                Place::New => None,
-                // a named slot: the bare avatar root is not a good target (task 145)
-                Place::Slot => Some(Placement::Slot(SlotPick::root(DEFAULT_PLACEMENT_SLOT))),
-            };
-            changed = true;
-        }
-        widgets::tip(ui, c.tr("standard-place-hint"));
-        let now = now.insert(stored.clone().unwrap_or_else(Placement::default_new_slot));
+        l.on_hover_hint(c.tr("standard-place-hint"));
+        // the picker, on a row of its own in a narrow window
         below = !widgets::slot_picker_fits(ui);
         if !below {
-            picked = pick(ui, now);
+            picked = pick(ui);
         }
     });
-    if let Some(mut now) = now {
-        if below {
-            picked = pick(ui, &mut now);
-        }
-        if picked {
-            // the default new slot is the default: left out of the project file
-            *stored = (now != Placement::default_new_slot()).then_some(now);
-            changed = true;
-        }
+    if below {
+        picked = pick(ui);
     }
-    changed
+    if picked {
+        *stored = (now != default_placement()).then_some(now);
+    }
+    picked
 }
 
 /// The shape keys to add as `Blendshape.<key>`: the free ones (no toggle, slider, cycler or face driver moves

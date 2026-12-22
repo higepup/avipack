@@ -738,15 +738,8 @@ standard-target-strength = Lip sync - strength
 standard-target-volume = Voice - loudness
 standard-target-blendshape = Blendshape (shared)
 standard-place = Add to
-standard-place-own = Each on its part
 standard-place-new = New slot
-standard-place-slot = A slot of the avatar
-standard-place-hint =
-    The slot these variables are added to. Their names stay the standard's either way.
-
-    - New slot (the default): made where you pick it, Variables under the avatar root unless you change it. Boxes that name the same slot share it.
-    - Each on its part: on the slot it points at, a bone's on the bone, a material's on the material's slot.
-    - A slot of the avatar: on that slot, or on one you name below it.
+standard-place-hint = The new slot these variables go on, made below the slot picked here. Boxes and custom spaces that name the same slot share it.
 slot-picker-color = colour
 slot-picker-no-color = No colour
 slot-picker-color-disabled = The colour is for the named slot: type a name first

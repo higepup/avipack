@@ -199,15 +199,13 @@ fn full_config() -> AvatarConfig {
                 off: BTreeSet::from(["Renderer.Glasses".into()]),
                 placement: BTreeMap::from([(
                     "bones".into(),
-                    avipack_core::config::Placement::NewSlot(avipack_core::config::SlotPick::root(
-                        "Variables",
-                    )),
+                    avipack_core::config::SlotPick::root("Bones"),
                 )]),
                 ..Default::default()
             },
             custom_spaces: vec![avipack_core::config::CustomSpace {
                 name: "AvatarExt".into(),
-                placement: Some(avipack_core::config::Placement::Own),
+                placement: Some(avipack_core::config::SlotPick::root("Ext")),
                 variables: vec![
                     avipack_core::config::CustomVariable {
                         name: "Attach.Wrist".into(),
@@ -468,6 +466,62 @@ fn asset_slots_are_left_out_while_default() {
     assert_eq!(again.resonite.assets, config.resonite.assets);
 }
 
+/// Task 157: a placement is always a new slot. "Each on its part" of older files is the default one (not listed), a
+/// slot of the avatar keeps its slot, name and colour and is named `Variables` without a name; the new form has no
+/// `type`.
+#[test]
+fn older_placements_read_as_new_slots() {
+    let read = |placement: serde_json::Value| {
+        let json = serde_json::json!({"formatVersion": 1, "resonite": {
+            "standard": {"placement": {"bones": placement}, "base": "Base"},
+            "customSpaces": [{"name": "Ext", "placement": placement}]
+        }});
+        let config = AvatarConfig::from_json(&json.to_string()).unwrap();
+        assert_eq!(config.resonite.standard.base, "Base");
+        let bones = config.resonite.standard.placement.get("bones").cloned();
+        assert_eq!(config.resonite.custom_spaces[0].placement, bones);
+        // written in the new form, which reads the same
+        let written = config.to_json();
+        assert_eq!(AvatarConfig::from_json(&written).unwrap(), config);
+        let written: serde_json::Value = serde_json::from_str(&written).unwrap();
+        let written = &written["resonite"]["customSpaces"][0]["placement"];
+        assert!(written.get("type").is_none(), "{written}");
+        bones
+    };
+    let systems = |suffix: &str, color: Option<&str>| {
+        Some(SlotPick {
+            slot: SlotRef::Systems,
+            suffix: suffix.into(),
+            color: color.map(str::to_owned),
+        })
+    };
+    assert_eq!(read(serde_json::json!({"type": "own"})), None);
+    let slot = serde_json::json!({"type": "systems"});
+    assert_eq!(
+        read(serde_json::json!({"type": "slot", "slot": slot})),
+        systems("Variables", None)
+    );
+    assert_eq!(
+        read(serde_json::json!({"type": "slot", "slot": slot, "suffix": " / ", "color": "purple"})),
+        systems("Variables", Some("purple"))
+    );
+    assert_eq!(
+        read(
+            serde_json::json!({"type": "slot", "slot": slot, "suffix": "A/B", "color": "#ff8000"})
+        ),
+        systems("A/B", Some("#ff8000"))
+    );
+    assert_eq!(
+        read(serde_json::json!({"type": "newSlot", "slot": slot, "suffix": "A"})),
+        systems("A", None)
+    );
+    // a name being typed stays empty: the page says it is required
+    assert_eq!(
+        read(serde_json::json!({"type": "newSlot"})),
+        Some(SlotPick::root(""))
+    );
+}
+
 /// Task 127: the places that pick a new slot or a target read files written before the slot picker unchanged: a
 /// slot is the slot with no path below it, a new slot by name a path below the root, a standard slot variable's or
 /// a custom variable's new slot its parent with the old name (or the variable's) as its path.
@@ -477,9 +531,7 @@ fn older_slot_places_read_into_the_slot_picker() {
         r#"{"formatVersion": 1, "resonite": {
             "standard": {
                 "placement": {
-                    "bones": {"type": "newSlot", "name": "Bone Vars"},
-                    "user": {"type": "slot", "slot": {"type": "systems"}},
-                    "menu": {"type": "own"}
+                    "bones": {"type": "newSlot", "name": "Bone Vars"}
                 },
                 "slots": {
                     "Booper": {"type": "newSlot", "parent": {"type": "bone", "bone": "Head"},
@@ -497,18 +549,7 @@ fn older_slot_places_read_into_the_slot_picker() {
     )
     .unwrap();
     let s = &config.resonite.standard;
-    assert_eq!(
-        s.placement["bones"],
-        Placement::NewSlot(SlotPick::root("Bone Vars"))
-    );
-    assert_eq!(
-        s.placement["user"],
-        Placement::Slot(SlotPick {
-            slot: SlotRef::Systems,
-            ..Default::default()
-        })
-    );
-    assert_eq!(s.placement["menu"], Placement::Own);
+    assert_eq!(s.placement["bones"], SlotPick::root("Bone Vars"));
     assert_eq!(
         s.slots["Booper"],
         SlotTarget::NewSlot {
@@ -526,10 +567,7 @@ fn older_slot_places_read_into_the_slot_picker() {
         SlotTarget::NewSlot { slot: SlotRef::Root, suffix, .. } if suffix == "Toggles"
     ));
     let space = &config.resonite.custom_spaces[0];
-    assert_eq!(
-        space.placement,
-        Some(Placement::NewSlot(SlotPick::root("Ext")))
-    );
+    assert_eq!(space.placement, Some(SlotPick::root("Ext")));
     assert_eq!(
         space.variables[0].value,
         CustomValue::NewSlot {

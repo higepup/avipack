@@ -59,7 +59,6 @@ fn long_hints_stay_inside_the_window() {
         "physbone-preview-hint",
         "mesh-preview-hint",
         "slot-place-hint",
-        "standard-place-hint",
         "link-title-hint",
         "config-format-hint",
         "assets-hint",

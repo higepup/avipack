@@ -39,3 +39,11 @@ What the UI once had and replaced; not read by default. The current state is in 
 - "A slot of the avatar" started on the avatar root with an empty path; under the row an info note said "Components are
   better not added to the avatar root: pick a slot or type a path below it"
 - the ⓘ of "Add to" was after the picker
+
+## "Add to" with a kind of place first (tasks 093, 108, 109, 127; replaced by task 157)
+- the row was `Add to [ New slot ▾ ] ⓘ [colour][ slot ▾ ] / [ name ]`. The first dropdown had **New slot** (the default
+  since task 108), **Each on its part** (the default before: a bone's variable on the bone, a material's on its slot;
+  written as `{"type":"own"}`, no picker) and **A slot of the avatar** (a target: `{"type":"slot"}`, the name could be
+  empty for the slot itself)
+- the user (2026-12-22): "remove the first option picker. it should always be a new slot." The ⓘ became the label's
+  hover. How older files read: [config/resonite.md](../config/resonite.md), slot picker

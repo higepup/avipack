@@ -32,7 +32,7 @@ use super::avatar::members;
 use super::bson::Value;
 use super::record::{ComponentIds, M, SlotId, Tree};
 use crate::config::{
-    AvatarConfig, AvatarStandard, CyclerAction, Placement, ShapeKeyPurpose, ToggleAction, parse_rgb,
+    AvatarConfig, AvatarStandard, CyclerAction, ShapeKeyPurpose, SlotPick, ToggleAction, parse_rgb,
 };
 use crate::derived::DerivedData;
 use crate::unity::meta::map_humanoid;
@@ -187,19 +187,19 @@ impl Context {
         }
     }
 
-    /// Where the context's variables are added: the project's choice, else a new slot
-    /// [`DEFAULT_PLACEMENT_SLOT`](crate::config::DEFAULT_PLACEMENT_SLOT) under the root.
-    pub fn placement(self, s: &AvatarStandard) -> Placement {
+    /// The new slot the context's variables are added to: the project's choice, else
+    /// [`default_placement`](crate::config::default_placement).
+    pub fn placement(self, s: &AvatarStandard) -> SlotPick {
         s.placement
             .get(self.id())
             .cloned()
-            .unwrap_or_else(Placement::default_new_slot)
+            .unwrap_or_else(crate::config::default_placement)
     }
 
     /// Whether its variables go on a new slot without a name (an empty path in its picker, task 127): they are
     /// not written.
     fn unnamed_slot(self, s: &AvatarStandard) -> bool {
-        matches!(self.placement(s), Placement::NewSlot(p) if crate::config::suffix_parts(&p.suffix).is_empty())
+        crate::config::suffix_parts(&self.placement(s).suffix).is_empty()
     }
 
     /// Whether its variables point at the avatar setup's parts (none without it).

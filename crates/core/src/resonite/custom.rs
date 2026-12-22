@@ -20,8 +20,8 @@ use super::bson::Value;
 use super::record::{SlotId, Tree};
 use super::standard::{self, Found};
 use crate::config::{
-    AvatarConfig, CustomSpace, CustomValue, Placement, SlotRef, SlotTarget, colored_name,
-    parse_rgb, plain_name, suffix_parts,
+    AvatarConfig, CustomSpace, CustomValue, SlotPick, SlotRef, SlotTarget, colored_name,
+    default_placement, parse_rgb, plain_name, suffix_parts,
 };
 
 /// Why a space or variable is not written.
@@ -102,7 +102,7 @@ pub fn check(spaces: &[CustomSpace], found: &Found) -> Vec<SpaceCheck> {
                 Some(Problem::StandardSpace)
             } else if !space_names.insert(name.clone()) {
                 Some(Problem::Duplicate)
-            } else if matches!(&s.placement, Some(Placement::NewSlot(p)) if suffix_parts(&p.suffix).is_empty())
+            } else if matches!(&s.placement, Some(p) if suffix_parts(&p.suffix).is_empty())
             {
                 Some(Problem::NoSlotName)
             } else {
@@ -231,15 +231,13 @@ pub(super) fn path_slot(
     (at, made)
 }
 
-/// The slot a [`Placement`] puts variables on: `None` for each on its part, for a new slot without a name (the
-/// caller reports it) and for a slot that is not in the package. A path below the slot is made once and shared by
-/// every box and space naming it ([`path_slot`]).
-pub(super) fn placement_slot(built: &mut Built, p: &Placement) -> Option<SlotId> {
-    let pick = match p {
-        Placement::Own => return None,
-        Placement::NewSlot(pick) if suffix_parts(&pick.suffix).is_empty() => return None,
-        Placement::Slot(pick) | Placement::NewSlot(pick) => pick,
-    };
+/// The new slot a placement puts variables on: `None` without a name (the caller reports it) and below a slot that is
+/// not in the package (they go on their parts). Made once and shared by every box and space naming it
+/// ([`path_slot`]).
+pub(super) fn placement_slot(built: &mut Built, pick: &SlotPick) -> Option<SlotId> {
+    if suffix_parts(&pick.suffix).is_empty() {
+        return None;
+    }
     let base = slot_of(built, &pick.slot)?;
     let tree = &mut built.builder.tree;
     Some(path_slot(tree, base, &pick.suffix, pick.color.as_deref()).0)
@@ -326,11 +324,8 @@ pub fn add(built: &mut Built, config: &AvatarConfig, derived: &crate::derived::D
                 .value("OnlyDirectBinding", false);
             comp.finish();
         }
-        // where its variables go (task 109); none: values on the root, references on their parts
-        let placement = space
-            .placement
-            .clone()
-            .unwrap_or_else(Placement::default_new_slot);
+        // where its variables go (task 109)
+        let placement = space.placement.clone().unwrap_or_else(default_placement);
         // no empty new slot for a space with nothing written
         let place = if c.variables.iter().any(|v| v.problem.is_none()) {
             placement_slot(built, &placement)

@@ -989,21 +989,11 @@ pub(crate) fn assert_references_resolve(ours: &Item) {
     assert!(missing.is_empty(), "{missing:?}");
 }
 
-/// Every context's standard variables on the parts they point at, as before a new slot was the default: the tests
-/// that look for a variable on its part.
-fn each_on_its_part(s: &mut avipack_core::config::AvatarStandard) {
-    for ctx in avipack_core::resonite::standard::Context::ALL {
-        s.placement
-            .insert(ctx.id().to_owned(), avipack_core::config::Placement::Own);
-    }
-}
-
 /// [`config`] with the avatar standard on and every variable switched on or given a value (task 088).
 pub(crate) fn config_with_every_variable() -> AvatarConfig {
     let mut config = config();
     let s = &mut config.resonite.standard;
     *s = Default::default();
-    each_on_its_part(s);
     s.on.extend(
         [
             "User",
@@ -1055,8 +1045,7 @@ fn custom_spaces(model: &glb::Model) -> Vec<CustomSpace> {
     };
     vec![CustomSpace {
         name: "AvatarExt".into(),
-        // each on its part: the tests look for the variables there
-        placement: Some(avipack_core::config::Placement::Own),
+        placement: None,
         variables: vec![
             var(
                 "Root",
@@ -1114,7 +1103,8 @@ fn custom_spaces(model: &glb::Model) -> Vec<CustomSpace> {
     }]
 }
 
-/// Task 089: a custom space is a `DynamicVariableSpace` of its own on the root, each variable on what it names.
+/// Task 089: a custom space is a `DynamicVariableSpace` of its own on the root, each variable pointing at what it
+/// names.
 #[test]
 fn custom_spaces_are_written() {
     let dir = tempfile::tempdir().unwrap();
@@ -1136,21 +1126,20 @@ fn custom_spaces_are_written() {
         v.into_iter().next().unwrap()
     };
     let target = |name: &str| item.target(one(name).2.at("Reference"));
-    assert_eq!(one("Root").0, item.slots[0].0);
+    assert_eq!(
+        one("Root").2.at("Reference").data().str(),
+        id(&item.slots[0].1)
+    );
     assert_eq!(target("Head"), "Head Proxy");
     assert_eq!(target("Tools"), "Systems");
-    // the new slot: under the bone, at its pose, its variable on it
-    let (path, _, v) = one("Attach.Hip");
-    assert!(path.ends_with("/Attach.Hip"), "{path}");
-    assert_eq!(item.target(v.at("Reference")), "Attach.Hip");
+    // the new slot: under the bone, at its pose
+    assert_eq!(target("Attach.Hip"), "Attach.Hip");
     let s = item.slot("Attach.Hip");
     assert!(close(&floats(s.at("Position")), &[0.0, 0.1, 0.0], 1e-6));
     let h = std::f32::consts::FRAC_1_SQRT_2;
     assert!(close(&floats(s.at("Rotation")), &[0.0, h, 0.0, h], 1e-5));
-    // values on the root
     let value = |name: &str, ty: &str| {
-        let (path, t, v) = one(name);
-        assert_eq!(path, item.slots[0].0, "{name}");
+        let (_, t, v) = one(name);
         assert_eq!(
             t,
             format!("[FrooxEngine]FrooxEngine.DynamicValueVariable<{ty}>")
@@ -1170,18 +1159,17 @@ fn custom_spaces_are_written() {
         "{tint:?}"
     );
     assert!(target("Body").ends_with("#SkinnedMeshRenderer"));
-    let (skin_path, _, _) = one("Skin");
-    assert!(skin_path.contains("/Assets/Materials/"), "{skin_path}");
+    assert!(target("Skin").contains("Material"), "{}", target("Skin"));
 }
 
 /// Task 109: a custom space's variables go where its "Add to" says: by default on the new slot `Variables` under
-/// the root (values and references alike, still pointing at their parts), or on a slot of the avatar. The space
-/// stays on the root.
+/// the root (values and references alike, still pointing at their parts), or on a new slot below another one. The
+/// space stays on the root.
 #[test]
 fn a_custom_space_puts_its_variables_where_picked() {
-    use avipack_core::config::{Placement, SlotRef};
+    use avipack_core::config::SlotPick;
     let model = humanoid();
-    let write = |placement: Option<Placement>| {
+    let write = |placement: Option<SlotPick>| {
         let dir = tempfile::tempdir().unwrap();
         let mut config = config();
         config.resonite.custom_spaces = custom_spaces(&model);
@@ -1205,12 +1193,17 @@ fn a_custom_space_puts_its_variables_where_picked() {
         .count();
     assert_eq!(spaces, 1, "the space on the root");
 
-    let item = write(Some(Placement::Slot(avipack_core::config::SlotPick {
+    let item = write(Some(SlotPick {
         slot: SlotRef::Systems,
-        ..Default::default()
-    })));
+        suffix: "Mine".into(),
+        color: Some("purple".into()),
+    }));
     let glow = variables(&item, "AvatarExt/Glow");
-    assert!(glow[0].0.ends_with("/Systems"), "{}", glow[0].0);
+    assert!(
+        glow[0].0.ends_with("/Systems/<color=purple>Mine</color>"),
+        "{}",
+        glow[0].0
+    );
     assert!(!item.slots.iter().any(|(p, _)| p.ends_with("/Variables")));
 }
 
@@ -1264,18 +1257,17 @@ fn the_standard_points_at_the_avatar_setup() {
         target("Avatar/Proxy.RightLowerLeg", "Reference"),
         "Right Knee Proxy"
     );
-    for side in ["Left", "Right"] {
-        for (point, slot) in [
-            ("Tool", "Tool Anchor"),
-            ("GrabArea", "GrabArea Anchor"),
-            ("Toolshelf", "Toolshelf Anchor"),
-        ] {
-            let (path, _, v) = one(&format!("Avatar/Anchor.{point}.{side}"));
+    for (point, slot) in [
+        ("Tool", "Tool Anchor"),
+        ("GrabArea", "GrabArea Anchor"),
+        ("Toolshelf", "Toolshelf Anchor"),
+    ] {
+        let [left, right] = ["Left", "Right"].map(|side| {
+            let v = one(&format!("Avatar/Anchor.{point}.{side}")).2;
             assert_eq!(item.target(v.at("Reference")), slot);
-            // on the anchor itself, one per hand
-            assert!(path.ends_with(&format!("/{slot}")), "{path}");
-            let _ = side;
-        }
+            v.at("Reference").data().str()
+        });
+        assert_ne!(left, right, "{point}: one per hand");
     }
     assert!(
         target("Avatar/SimplifiedColliderEnabled", "TargetField")
@@ -1300,7 +1292,8 @@ fn the_standard_points_at_the_avatar_setup() {
     let meter = item.component(head, "VolumeMeter");
     assert_eq!(item.target(meter.at("Source")), "Head Proxy#AudioOutput");
     // the strength: a value of 1 and a driver per viseme driver
-    let strength = variables(&item, "Avatar/VisemeAnalyzer.Strength");
+    let mut strength = variables(&item, "Avatar/VisemeAnalyzer.Strength");
+    strength.sort_by(|a, b| a.1.cmp(&b.1));
     let types: Vec<&str> = strength
         .iter()
         .map(|(_, t, _)| short(t).leak() as &str)
@@ -1320,10 +1313,8 @@ fn the_standard_points_at_the_avatar_setup() {
     );
 
     // filled on equip: a variable each, an assigner pointing at it
-    let root_path = item.slots[0].0.clone();
     let root = &item.slots[0].1;
     let user = one("Avatar/User");
-    assert_eq!(user.0, root_path);
     let user_ref = id(user.2.at("Reference"));
     let comps: Vec<(String, &Bson)> = root
         .at("Components")

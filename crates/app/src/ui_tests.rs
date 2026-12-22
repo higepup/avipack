@@ -698,15 +698,22 @@ fn config_editors_save_avatar_json() {
             .is_none()
     );
     type_into(&mut h, "Base value", "Base A");
-    // a new slot "Variables" is the default, left out of the file; each on its part is written
+    // a new slot "Variables" is the default, left out of the file; a changed one is written
     assert!(saved_config(&h).resonite.standard.placement.is_empty());
-    pick_nth(&mut h, "New slot", 0, "Each on its part");
+    pick_nth(&mut h, "Avatar root", 0, "Systems slot");
     let s = saved_config(&h).resonite.standard;
     assert!(s.enabled && s.avatar && s.materials && !s.renderers);
     assert!(s.off.contains("Root"));
     assert!(s.names.is_empty());
     assert_eq!(s.base, "Base A");
-    assert_eq!(s.placement["user"], avipack_core::config::Placement::Own);
+    let on_systems = avipack_core::config::SlotPick {
+        slot: avipack_core::config::SlotRef::Systems,
+        suffix: "Variables".into(),
+        color: None,
+    };
+    assert_eq!(s.placement["user"], on_systems);
+    pick_nth(&mut h, "Systems slot", 0, "Avatar root");
+    assert!(saved_config(&h).resonite.standard.placement.is_empty());
 
     // Custom spaces (task 089): none at first; add a space and rename it, add two variables, make the first a
     // whole number, remove it, then remove the space.
@@ -727,26 +734,11 @@ fn config_editors_save_avatar_json() {
     // where its variables go (task 109): a new slot by default, left out of the file; picked like a box's
     assert_eq!(spaces(&h)[0].placement, None);
     let last = h
-        .query_all(by().role(Role::ComboBox).value("New slot"))
-        .count()
-        - 1;
-    // task 127: a slot of the avatar is picked with the slot picker, `Variables` below the avatar root at first
-    pick_nth(&mut h, "New slot", last, "A slot of the avatar");
-    let last = h
         .query_all(by().role(Role::ComboBox).value("Avatar root"))
         .count()
         - 1;
     pick_nth(&mut h, "Avatar root", last, "Systems slot");
-    assert_eq!(
-        spaces(&h)[0].placement,
-        Some(avipack_core::config::Placement::Slot(
-            avipack_core::config::SlotPick {
-                slot: avipack_core::config::SlotRef::Systems,
-                suffix: "Variables".into(),
-                color: None,
-            }
-        ))
-    );
+    assert_eq!(spaces(&h)[0].placement, Some(on_systems));
     click(&mut h, "Add a variable");
     click(&mut h, "Add a variable");
     let vars = &spaces(&h)[0].variables;

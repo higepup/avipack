@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use avipack_core::config::{
     AssetSlots, AvatarConfig, AvatarStandard, CustomSpace, CustomValue, CustomVariable,
-    CyclerAction, CyclerOption, Placement, SlotPick, SlotRef, TakeTarget, Takeover, Toggle,
-    ToggleAction, key_toggles,
+    CyclerAction, CyclerOption, SlotPick, SlotRef, TakeTarget, Takeover, Toggle, ToggleAction,
+    key_toggles,
 };
 use avipack_core::derived::{Material, RenderMethod};
 use avipack_core::resonite::avatar::math::Pose;
@@ -281,7 +281,7 @@ fn picks_that_cant_be_used_get_the_default() {
 fn the_menu_is_not_mixed_up_with_an_item_of_its_name() {
     let menu_space = CustomSpace {
         name: "Mine".into(),
-        placement: Some(Placement::Own),
+        placement: None,
         variables: vec![CustomVariable {
             name: "Menu".into(),
             value: CustomValue::Slot {

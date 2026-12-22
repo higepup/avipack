@@ -299,17 +299,17 @@ tools find them on any avatar that follows it. The package gets the parts the ap
 - **names**: the standard's rule for bone names for every name: letters, digits, space, `-`, `.`, `_` stay, any
   other character becomes `_`. Two parts that clean to the same name get `_2`, `_3`, ... (they would share one
   variable). The names are fixed (task 093: the point of the standard); the user switches each off, per context or
-  alone, and picks per context the slot its variables are added to: a new slot under the root (default since task
-  108, named `Variables` unless renamed; shared by boxes naming it), each on its part, or a slot of the avatar. A variable component works anywhere inside
+  alone, and picks per context the new slot its variables are added to (task 157: always a new slot; `Variables`
+  under the root unless changed, shared by boxes naming it). A variable component works anywhere inside
   the space, so where it sits changes nothing for the systems reading it
-- **where the variables go** (task 127, the slot picker; config/resonite.md, ui/resonite_pages.md): a new slot and a slot of the avatar are
+- **where the variables go** (task 127, the slot picker; config/resonite.md, ui/resonite_pages.md): always a new slot,
   a slot picker's slot, path and colour (`custom::placement_slot`, `path_slot`). Each slot of the path is looked up
   among the children by its name without rich text tags (`config::plain_name`) and made when missing, so pickers
   naming the same path share it; the slot the path ends in gets the colour as `<color=#rrggbb>Name</color>` when it
   is made here (the slots along the way plain names; a slot that is there already keeps its name). A new slot with
   an empty path is not written: the box's variables are "not written" (`Reason::NoSlotName`), a custom space with
-  such a placement `Problem::NoSlotName`. A target with an empty path is the picked slot itself; a missing slot
-  (a mesh that is Off, a bone) puts the variables on their parts as before
+  such a placement `Problem::NoSlotName`. When the picked slot is not in the package (a mesh that is Off, a bone)
+  the variables go on the parts they point at
 - **not written by task 087** (need Resonite to fill them on equip, user input, or are proposals): `User`,
   `HasUser`, `Voice`, `EyeData`, `MouthData`, `IsAway`, `Base`, `Visible`, `Renderer.<mesh>.Enabled`,
   `Blendshape.<name>`, `Proxy.*`, `Anchor.*`, `VisemeAnalyzer.*`, colours, fonts, the booper. Task 088 writes most
@@ -467,19 +467,19 @@ after the standard (`build_avatar`), whether the standard is on or not:
   config's order, after the standard's space. Variables are `<space>/<name>`, `OverrideOnLink` false
 - (task 109) the space's "Add to" picks where its variable components go, as a standard box's: a new slot under
   the root (default `Variables`, shared with the standard's boxes and other spaces naming it; made only when the
-  space writes something), a slot of the avatar, or each on its part (the placement below). The space stays on the
+  space writes something). The space stays on the
   root, so every variable finds it; the variables still point at what they name (`custom::placement_slot`)
-- **a slot**: `DynamicReferenceVariable<Slot>` on the slot it names (`SlotRef`: the root, the `Systems` slot (made
+- **a slot**: `DynamicReferenceVariable<Slot>` pointing at the slot it names (`SlotRef`: the root, the `Systems` slot (made
   when the standard didn't make it), the context menu, a proxy of the avatar setup by `BodyNode` name, a mesh, a
   bone). **A new slot**: the slot picker's path below one of those (task 127; the variable's name at first, an
   empty path not written), the slot it ends in made at its position
   (metres) and rotation (Euler degrees X Y Z, applied Z, then X, then Y: Unity's order, `custom::euler`; that
   Resonite's inspector shows the same angles is **to check**) in the parent's space (a slot that is there already
-  keeps its own), its `Slot` variable on it
-- **a value**: `DynamicValueVariable<T>` on the root, `T` `bool`, `float`, `int`, `string` or `colorX` (the colour
+  keeps its own), its `Slot` variable pointing at it
+- **a value**: `DynamicValueVariable<T>`, `T` `bool`, `float`, `int`, `string` or `colorX` (the colour
   as `#rrggbb`, sRGB, alpha 1)
-- **a renderer**: `DynamicReferenceVariable<SkinnedMeshRenderer>` on the mesh slot; **a material**:
-  `DynamicReferenceVariable<IAssetProvider<Material>>` on the material's slot (under `Assets/Materials`
+- **a renderer**: `DynamicReferenceVariable<SkinnedMeshRenderer>` pointing at the mesh's; **a material**:
+  `DynamicReferenceVariable<IAssetProvider<Material>>` pointing at the material (its slot under `Assets/Materials`
   by default)
 - `custom::check` gives each space and variable its cleaned name and what keeps it out (`Problem`): no name, a
   duplicate (a second space of the same cleaned name, or a second variable of the same name and type in the space:

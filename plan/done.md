@@ -149,3 +149,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 154 | [long lists stay smooth](154-long-lists.md) | ui | 089, 098, 147 |
 | 155 | [the setup list is dragged wider, narrower or down to its icons](155-draggable-sidebar.md) | ui | 142, 151 |
 | 156 | [texture previews show the processed files the engines get](156-processed-previews.md) | ui | 013, 074, 080, 149 |
+| 157 | ["Add to" is always a new slot](157-add-to-new-slot.md) | ui | 109, 127, 145 |

@@ -2297,10 +2297,13 @@ impl Default for AssetSlots {
 pub struct CustomSpace {
     /// The space's name (`SpaceName`), cleaned by the standard's rule when written.
     pub name: String,
-    /// Where its variables are added (task 109), as a standard box's; none: a new slot
-    /// [`DEFAULT_PLACEMENT_SLOT`] under the root. The space itself is on the root, so every variable finds it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub placement: Option<Placement>,
+    /// The new slot its variables are added to (task 109), as a standard box's; none: [`DEFAULT_PLACEMENT_SLOT`]
+    /// under the root. The space itself is on the root, so every variable finds it.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "placement"
+    )]
+    pub placement: Option<SlotPick>,
     /// Its variables, in the order written.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub variables: Vec<CustomVariable>,
@@ -2490,30 +2493,72 @@ pub fn plain_name(name: &str) -> String {
     out
 }
 
-/// Where a context's standard variables are added ([`AvatarStandard::placement`]; task 093), picked with the slot
-/// picker since task 127.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(
-    tag = "type",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase",
-    deny_unknown_fields
-)]
-pub enum Placement {
-    /// Each on the part it points at (a bone's on the bone).
-    Own,
-    /// On a slot of the avatar, or a path below it (a target: the path may be empty).
-    Slot(SlotPick),
-    /// On a new slot: the path below the picked slot, its last part the new slot's name (required); pickers that
-    /// name the same path share it. Before task 127 `{"name": ...}`, a slot under the root.
-    NewSlot(SlotPick),
+/// Where a box's or custom space's variables are added while the project names no other place: a new slot
+/// [`DEFAULT_PLACEMENT_SLOT`] under the root.
+pub fn default_placement() -> SlotPick {
+    SlotPick::root(DEFAULT_PLACEMENT_SLOT)
 }
 
-impl Placement {
-    /// The default: a new slot [`DEFAULT_PLACEMENT_SLOT`] under the root.
-    pub fn default_new_slot() -> Self {
-        Placement::NewSlot(SlotPick::root(DEFAULT_PLACEMENT_SLOT))
+/// How a project file may hold a placement: a [`SlotPick`], before task 157 with a `type`. Only read.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PlacementFile {
+    #[serde(default, rename = "type")]
+    kind: PlacementKind,
+    #[serde(default)]
+    slot: SlotRef,
+    /// `name`: a new slot's under the root before task 127.
+    #[serde(default, alias = "name")]
+    suffix: String,
+    #[serde(default)]
+    color: Option<String>,
+}
+
+/// The kinds of placement before task 157; only the new slot is left.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum PlacementKind {
+    #[default]
+    NewSlot,
+    /// A slot of the avatar, or a path below it.
+    Slot,
+    /// Each variable on the part it points at.
+    Own,
+}
+
+impl PlacementFile {
+    /// The new slot it means now; none: the default.
+    fn pick(self) -> Option<SlotPick> {
+        let mut pick = SlotPick {
+            slot: self.slot,
+            suffix: self.suffix,
+            color: self.color,
+        };
+        match self.kind {
+            PlacementKind::Own => return None,
+            PlacementKind::Slot if suffix_parts(&pick.suffix).is_empty() => {
+                pick.suffix = DEFAULT_PLACEMENT_SLOT.to_owned();
+            }
+            PlacementKind::Slot | PlacementKind::NewSlot => {}
+        }
+        Some(pick)
     }
+}
+
+/// Reads [`AvatarStandard::placement`] ([`PlacementFile`]).
+fn placements<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, SlotPick>, D::Error> {
+    let map = BTreeMap::<String, PlacementFile>::deserialize(d)?;
+    Ok(map
+        .into_iter()
+        .filter_map(|(id, p)| Some((id, p.pick()?)))
+        .collect())
+}
+
+/// Reads [`CustomSpace::placement`] ([`PlacementFile`]).
+fn placement<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<SlotPick>, D::Error> {
+    Ok(Option::<PlacementFile>::deserialize(d)?.and_then(PlacementFile::pick))
 }
 
 /// A slot a standard variable points at (task 094: `Booper`, `MenuToggles`): a slot of the avatar, or a new slot.
@@ -2607,10 +2652,14 @@ pub struct AvatarStandard {
     #[serde(skip_serializing)]
     #[schemars(skip)]
     pub names: BTreeMap<String, String>,
-    /// Context (`user`, `bones`, `bodyNodes`, ... as the switches above are named) -> the slot its variables are
-    /// added to; a context not listed puts them on a new slot [`DEFAULT_PLACEMENT_SLOT`] under the root.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub placement: BTreeMap<String, Placement>,
+    /// Context (`user`, `bones`, `bodyNodes`, ... as the switches above are named) -> the new slot its
+    /// variables are added to (the path's last part is its name, required); a context not listed puts them on
+    /// [`DEFAULT_PLACEMENT_SLOT`] under the root.
+    #[serde(
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "placements"
+    )]
+    pub placement: BTreeMap<String, SlotPick>,
     /// `Base`: the avatar base's name; empty = not written.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub base: String,
@@ -2636,7 +2685,7 @@ pub struct AvatarStandard {
 }
 
 impl AvatarStandard {
-    /// Whether it is the default (all on, every variable on its part).
+    /// Whether it is the default (all on, every variable on the default new slot).
     pub fn is_default(&self) -> bool {
         *self == AvatarStandard::default()
     }

@@ -83,14 +83,12 @@ Asked for by the user (2026-12-22). Earlier: [history](../history/ui_resonite_pa
 
 ## Avatar Standards: fixed names, a slot per box (tasks 093, 108)
 - decided with the user (2026-12-18): the standard's variable names can't be edited, that is the point of the
-  standard; the name is plain text. Instead each context has "Add to [ ... ]" above its list: **Each on its
-  part** (default: a bone's variable on the bone, a material's on its slot), **A new slot** (a name field follows,
-  `Variables` at first; made under the root, boxes naming the same slot share it) or any slot of the avatar (the
-  custom spaces' slot list: root, Systems, the context menu, proxies, meshes, bones). Read out as "Add to:
-  <context>". The variables still point at their parts; the material drivers stay on the meshes
-- (task 108, decided 2026-12-19) **New slot** is the default and first in the list (`Variables`, left out of the
-  project file while unchanged); **Each on its part** is written as `{"type":"own"}`. Renamed: "A new slot" ->
-  "New slot", "The avatar's root" -> "Avatar root" (also in the custom spaces' slot list). The Target column says
+  standard; the name is plain text. Instead each context has "Add to" above its list: the slot picker
+  (below) for the new slot its variables are added to, `Variables` under the avatar root at first (left out of the
+  project file while unchanged); boxes naming the same slot share it. Read out as "Add to: <context>". The variables
+  still point at their parts; the material drivers stay on the meshes
+- always a new slot, no choice of a kind of place first (the user, 2026-12-22, task 157)
+- (task 108) "The avatar's root" -> "Avatar root" (also in the custom spaces' slot list). The Target column says
   what a variable points at in a few words ("Blendshape (shared)", "Head proxy - viseme analyser", "Lip sync -
   strength", "Wearer (when worn)")
 - a Target that is only text (what the variable points at, nothing to change) is muted, as the `Avatar/` prefix; one
@@ -143,8 +141,8 @@ Asked for by the user (2026-12-22). Earlier: [history](../history/ui_resonite_pa
   one when a system you wear needs it." while there is none, and **Add a space** (named `AvatarExt`, then
   `AvatarExt2`, ...)
 - in it a part per space that folds, "Space <name>" with a red **Remove the space** and "n variables": the name field ("Space name";
-  a problem in warning colour after it: no name, taken, `Avatar` is the standard's), then (task 109) "Add to
-  [ New slot ▾ ] Variables" as a standard box has, then a table
+  a problem in warning colour after it: no name, taken, `Avatar` is the standard's), then (task 109) "Add to"
+  as a standard box has, then a table
   `Variable | Type | Value / points at | Status`: `<space>/` and the name field (what the character rule writes,
   muted, when it differs), a dropdown of its Resonite type, each shown in its type colour (task 093: `Slot`,
   `Slot (new)`, `bool`, `float`, `int`, `string`, `colorX`, `SkinnedMeshRenderer`, `IAssetProvider<Material>`;
@@ -188,12 +186,11 @@ Asked for by the user (2026-12-22). Earlier: [history](../history/ui_resonite_pa
     slash"; the field's line in the warning colour; nothing is written: the box's variables, the slot variable or
     the custom variable say "needs a name")
   - read out as "<what> colour" (value `purple`, `#rrggbb` or "No colour") and "<what> slot name"; the dropdown by its value
-- **where**: a standard box's and a custom space's **Add to** (`[ New slot | Each on its part | A slot of the avatar ]`
-  then the picker: New slot as a new slot, `Variables` under the root by default and left out of the project file
-  while unchanged; A slot of the avatar as a target, `Variables` under the root at first too; the ⓘ is after that
-  dropdown); `Booper` / `MenuToggles` on **New slot** and a custom space's `Slot (new)` (a new slot, the name the
-  variable's at first, `Variable` for a variable without one). A target saved as the bare root stays so and shows
-  the triangle; the placement window under the view
+- **where**: a standard box's and a custom space's **Add to** (task 157: `Add to [■][ Avatar root ▾ ] / [ Variables ]`,
+  always a new slot; the default is left out of the project file; hovering "Add to" says what the slot is and that
+  boxes naming the same one share it); `Booper` / `MenuToggles` on **New slot** and a custom space's `Slot (new)` (a new slot, the name the
+  variable's at first, `Variable` for a variable without one). A target saved as the bare root (the
+  Assets page) stays so and shows the triangle; the placement window under the view
 
 ## the colour popup: Resonite's named colours (task 144)
 - asked for by the user (2026-12-22): every colour field opens the same popup (`widgets::color_well`,
