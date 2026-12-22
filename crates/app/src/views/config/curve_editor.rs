@@ -1,7 +1,8 @@
 //! A PhysBone field's curve along the chain (task 113) and its editor, with Unity's key and tangent controls
 //! (task 116): click a key to pick it, drag it, drag a picked key's tangent handles; a right-click on a key gives
 //! Delete key, Edit key…, the smooth modes (Clamped Auto, Auto, Free Smooth, Flat), Broken and each side's Free /
-//! Linear / Constant; a right-click on empty space Add key; double-click adds one too. Presets under the graph.
+//! Linear / Constant; a right-click on empty space Add key; double-click adds one too. A double-click on a tangent's
+//! point changes that side's type, on a key both sides' (task 153). Presets under the graph.
 
 use crate::widgets::HintExt as _;
 use avipack_core::config::{CurveKey, PbCurve, TangentMode};
@@ -101,14 +102,14 @@ enum Sides {
 }
 
 /// What a pointer press in the graph holds.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Drag {
     Key(usize),
     /// A tangent handle of key `.0`; `.1`: the left one.
     Handle(usize, bool),
 }
 
-/// A command from the graph's right-click menu.
+/// A command from the graph's right-click menu or a double-click.
 enum Command {
     Delete(usize),
     Edit(usize),
@@ -261,18 +262,225 @@ fn key_menu(m: &mut Menu<'_>, c: &Ctx, curve: &PbCurve, i: usize) -> Option<Comm
     cmd
 }
 
-/// Length of a tangent handle on screen.
-const HANDLE: f32 = 26.0;
+/// The type a double-click changes `mode` to: smooth (Free, Clamped Auto, Auto) -> Linear -> Constant -> Free.
+fn next_type(mode: TangentMode) -> TangentMode {
+    match mode {
+        TangentMode::Linear => TangentMode::Constant,
+        TangentMode::Constant => TangentMode::Free,
+        _ => TangentMode::Linear,
+    }
+}
+
+/// The type a double-click on key `i` gives both sides: the one after the left side's; the first key goes by its
+/// right side, its left one has no effect and may not be shown.
+fn next_key_type(curve: &PbCurve, i: usize) -> TangentMode {
+    let (left, right) = curve.modes(i);
+    next_type(if i == 0 { right } else { left })
+}
+
+/// What a double-click on a key or a tangent's point does.
+fn cycle(curve: &PbCurve, on: Drag) -> Command {
+    match on {
+        Drag::Key(i) => match next_key_type(curve, i) {
+            TangentMode::Free => Command::Smooth(i, TangentMode::Free),
+            mode => Command::Side(i, Sides::Both, mode),
+        },
+        Drag::Handle(i, left) => {
+            let (ml, mr) = curve.modes(i);
+            let (side, mode) = if left {
+                (Sides::Left, ml)
+            } else {
+                (Sides::Right, mr)
+            };
+            Command::Side(i, side, next_type(mode))
+        }
+    }
+}
+
+/// The name of a tangent type.
+fn type_name(c: &Ctx, mode: TangentMode) -> String {
+    c.tr(match mode {
+        TangentMode::ClampedAuto => "config-curve-clamped-auto",
+        TangentMode::Auto => "config-curve-auto",
+        TangentMode::Free => "config-curve-free",
+        TangentMode::Linear => "config-curve-linear",
+        TangentMode::Constant => "config-curve-constant",
+    })
+}
+
+/// The hint on a key or a tangent's point: its type now and the one a double-click gives.
+fn type_hint(c: &Ctx, curve: &PbCurve, on: Drag) -> String {
+    let (Drag::Key(i) | Drag::Handle(i, _)) = on;
+    let (ml, mr) = curve.modes(i);
+    match on {
+        Drag::Handle(_, left) => {
+            let (key, mode) = if left {
+                ("config-curve-left-hint", ml)
+            } else {
+                ("config-curve-right-hint", mr)
+            };
+            c.tr_args(
+                key,
+                &[
+                    ("type", type_name(c, mode)),
+                    ("next", type_name(c, next_type(mode))),
+                ],
+            )
+        }
+        Drag::Key(_) => {
+            let next = ("next", type_name(c, next_key_type(curve, i)));
+            // an end key's outer side has no effect: only the inner one is named
+            let (first, last) = (i == 0, i + 1 == curve.keys.len());
+            if ml == mr || first || last {
+                let mode = if first { mr } else { ml };
+                c.tr_args(
+                    "config-curve-key-hint",
+                    &[("type", type_name(c, mode)), next],
+                )
+            } else {
+                c.tr_args(
+                    "config-curve-key-sides-hint",
+                    &[
+                        ("left", type_name(c, ml)),
+                        ("right", type_name(c, mr)),
+                        next,
+                    ],
+                )
+            }
+        }
+    }
+}
+
+/// The graph's size, and its margin around the curve.
+const GRAPH: egui::Vec2 = egui::vec2(220.0, 70.0);
+const MARGIN: egui::Vec2 = egui::vec2(8.0, 7.0);
+/// How far from its centre a tangent's point and a key are hit.
+const HANDLE_HIT: f32 = 7.0;
+const KEY_HIT: f32 = 9.0;
+/// Distances of a tangent's point from its key, the usual one first; the longer ones only when no direction has room.
+const NEAR: [f32; 3] = [26.0, 21.0, 17.0];
+const FAR: [f32; 4] = [34.0, 42.0, 52.0, 64.0];
+
+/// A side of the picked key and where its point is drawn.
+#[derive(Debug, Clone, Copy)]
+struct Handle {
+    left: bool,
+    mode: TangentMode,
+    at: egui::Pos2,
+}
+
+/// The points of key `i`'s tangents in the graph `rect`: along the tangent (a Linear one towards its neighbour, a
+/// Constant one level), shorter or turned where it would leave the graph or cover a key or the other point. The outer
+/// side of the first and last key has no effect: only a smooth one is there, and only where the graph has room.
+fn handle_points(
+    curve: &PbCurve,
+    i: usize,
+    rect: egui::Rect,
+    to_screen: &dyn Fn(f32, f32) -> egui::Pos2,
+) -> Vec<Handle> {
+    let keys: Vec<egui::Pos2> = curve
+        .keys
+        .iter()
+        .map(|k| to_screen(k.time, k.value.clamp(0.0, 1.0)))
+        .collect();
+    let at = keys[i];
+    let unit = to_screen(1.0, 0.0) - to_screen(0.0, 1.0);
+    let room = rect.shrink(4.0);
+    let (ml, mr) = curve.modes(i);
+    let (a, b) = curve.slopes(i);
+    let mut out: Vec<Handle> = Vec::new();
+    for (left, mode, slope, outer) in [(true, ml, a, i == 0), (false, mr, b, i + 1 == keys.len())] {
+        if outer && !mode.smooth() {
+            continue;
+        }
+        let slope = if slope.is_finite() { slope } else { 0.0 };
+        // how far the side points up, in degrees: a rising curve comes from below on the left
+        let rise = if left { -slope } else { slope };
+        let up = (rise * unit.y).atan2(unit.x).to_degrees();
+        let point = |up: f32, length: f32| {
+            let (y, x) = up.to_radians().sin_cos();
+            at + egui::vec2(if left { -x } else { x }, -y) * length
+        };
+        let free = |p: &egui::Pos2| {
+            room.contains(*p)
+                && keys.iter().all(|k| k.distance(*p) >= HANDLE_HIT + KEY_HIT)
+                && out.iter().all(|h| h.at.distance(*p) >= 2.0 * HANDLE_HIT)
+        };
+        // the tangent's own direction, then turned a little more at a time: on the key's side, else (a key at the
+        // graph's edge with others on it) anywhere
+        let turns: Vec<f32> = (0..=36u8)
+            .flat_map(|n| {
+                let by = f32::from(n) * 5.0;
+                [up + by, up - by]
+            })
+            .collect();
+        let aside = |t: &f32| t.abs() <= 85.0 || *t == up;
+        let turned: Vec<f32> = turns.iter().copied().filter(aside).collect();
+        let place = |lengths: &[f32], turns: &[f32]| {
+            turns
+                .iter()
+                .flat_map(|t| lengths.iter().map(|l| point(*t, *l)))
+                .find(|p| free(p))
+        };
+        let found = if outer {
+            place(&NEAR, &[up])
+        } else {
+            place(&NEAR, &turned)
+                .or_else(|| place(&FAR, &turned))
+                .or_else(|| place(&NEAR, &turns))
+                .or_else(|| place(&FAR, &turns))
+                .or_else(|| Some(room.clamp(point(up, NEAR[0]))))
+        };
+        if let Some(at) = found {
+            out.push(Handle { left, mode, at });
+        }
+    }
+    out
+}
+
+/// A tangent's point: a square while smooth, a triangle along the line for Linear, an upright bar (a step) for
+/// Constant.
+fn draw_handle(p: &egui::Painter, key: egui::Pos2, h: &Handle, colour: egui::Color32) {
+    p.line_segment([key, h.at], egui::Stroke::new(1.0, colour));
+    match h.mode {
+        TangentMode::Linear => {
+            let along = (h.at - key).normalized();
+            let base = h.at - along * 3.5;
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    h.at + along * 5.0,
+                    base + along.rot90() * 4.5,
+                    base - along.rot90() * 4.5,
+                ],
+                colour,
+                egui::Stroke::NONE,
+            ));
+        }
+        TangentMode::Constant => {
+            p.rect_filled(
+                egui::Rect::from_center_size(h.at, egui::vec2(3.0, 11.0)),
+                0.0,
+                colour,
+            );
+        }
+        _ => {
+            p.rect_filled(
+                egui::Rect::from_center_size(h.at, egui::vec2(6.0, 6.0)),
+                0.0,
+                colour,
+            );
+        }
+    }
+}
 
 /// A curve along the chain (0 the root, left; 1 the end, right; 0 to 1 up), as Unity's curve editor edits one (see
 /// the module).
 pub(super) fn curve_editor(ui: &mut egui::Ui, c: &Ctx, curve: &mut PbCurve, name: &str) {
     ui.vertical(|ui| {
-        let (rect, r) =
-            ui.allocate_exact_size(egui::vec2(220.0, 70.0), egui::Sense::click_and_drag());
+        let (rect, r) = ui.allocate_exact_size(GRAPH, egui::Sense::click_and_drag());
         let label = c.tr_args("config-curve-editor", &[("field", name.to_owned())]);
         r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, &label));
-        let inner = rect.shrink2(egui::vec2(8.0, 7.0));
+        let inner = rect.shrink2(MARGIN);
         let to_screen = |t: f32, v: f32| {
             egui::pos2(
                 inner.left() + t * inner.width(),
@@ -299,50 +507,55 @@ pub(super) fn curve_editor(ui: &mut egui::Ui, c: &Ctx, curve: &mut PbCurve, name
             .filter(|i| *i < curve.keys.len());
         let mut editing =
             picked.is_some() && ctx.data(|d| d.get_temp::<bool>(edit_id)) == Some(true);
-        // the picked key's tangent handles: its smooth sides (Unity draws them for the auto modes too; dragging
-        // one makes that side Free)
-        let handles = |curve: &PbCurve, picked: Option<usize>| -> Vec<(usize, bool, egui::Pos2)> {
-            let Some(i) = picked else {
-                return Vec::new();
-            };
-            let k = curve.keys[i];
-            let (ml, mr) = curve.modes(i);
-            let (a, b) = curve.slopes(i);
-            let at = to_screen(k.time, k.value);
-            let mut out = Vec::new();
-            for (left, mode, slope) in [(true, ml, a), (false, mr, b)] {
-                if mode.smooth() && slope.is_finite() {
-                    let dir = if left {
-                        egui::vec2(-inner.width(), inner.height() * slope)
-                    } else {
-                        egui::vec2(inner.width(), -inner.height() * slope)
-                    };
-                    out.push((i, left, at + dir.normalized() * HANDLE));
-                }
-            }
-            out
+        // the picked key's tangent points; dragging one makes that side Free
+        let handles = |curve: &PbCurve, picked: Option<usize>| -> Vec<Handle> {
+            picked.map_or_else(Vec::new, |i| handle_points(curve, i, rect, &to_screen))
         };
+        // Changing a tangent's type moves its point. Until the pointer moves, it still holds what it changed, so
+        // double-clicking on goes to the next type
+        let kept_id = r.id.with("kept");
+        if let Some((_, at)) = ctx.data(|d| d.get_temp::<(Drag, egui::Pos2)>(kept_id))
+            && r.hover_pos()
+                .or(r.interact_pointer_pos())
+                .is_some_and(|p| p.distance(at) > 4.0)
+        {
+            ctx.data_mut(|d| d.remove::<(Drag, egui::Pos2)>(kept_id));
+        }
+        let kept = ctx
+            .data(|d| d.get_temp::<(Drag, egui::Pos2)>(kept_id))
+            .map(|(on, _)| on);
         let hit = |curve: &PbCurve, picked: Option<usize>, p: egui::Pos2| -> Option<Drag> {
-            if let Some((i, left, _)) = handles(curve, picked)
-                .into_iter()
-                .find(|(_, _, h)| h.distance(p) < 7.0)
+            let points = handles(curve, picked);
+            match kept {
+                Some(Drag::Key(i)) if i < curve.keys.len() => return kept,
+                Some(Drag::Handle(i, left))
+                    if picked == Some(i) && points.iter().any(|h| h.left == left) =>
+                {
+                    return kept;
+                }
+                _ => {}
+            }
+            if let Some(i) = picked
+                && let Some(h) = points.iter().find(|h| h.at.distance(p) < HANDLE_HIT)
             {
-                return Some(Drag::Handle(i, left));
+                return Some(Drag::Handle(i, h.left));
             }
             curve
                 .keys
                 .iter()
                 .enumerate()
                 .map(|(i, k)| (i, to_screen(k.time, k.value).distance(p)))
-                .filter(|(_, d)| *d < 9.0)
+                .filter(|(_, d)| *d < KEY_HIT)
                 .min_by(|a, b| a.1.total_cmp(&b.1))
                 .map(|(i, _)| Drag::Key(i))
         };
         let mut command = None;
         if ui.is_enabled() {
             let at = r.interact_pointer_pos();
+            // where the button went down: a drag starts only some pixels on
+            let pressed = ctx.input(|i| i.pointer.press_origin());
             if r.drag_started()
-                && let Some(p) = at
+                && let Some(p) = pressed.or(at)
                 && let Some(d) = hit(curve, picked, p)
             {
                 if let Drag::Key(i) = d {
@@ -350,8 +563,10 @@ pub(super) fn curve_editor(ui: &mut egui::Ui, c: &Ctx, curve: &mut PbCurve, name
                 }
                 ctx.data_mut(|m| m.insert_temp(drag_id, d));
             }
+            // a button held still is no drag
             if r.dragged()
                 && let Some(p) = at
+                && pressed.is_none_or(|from| from.distance(p) > 2.0)
             {
                 match ctx.data(|d| d.get_temp::<Drag>(drag_id)) {
                     Some(Drag::Key(i)) if i < curve.keys.len() => {
@@ -371,7 +586,9 @@ pub(super) fn curve_editor(ui: &mut egui::Ui, c: &Ctx, curve: &mut PbCurve, name
                             (t - k.time).max(1e-3)
                         };
                         let slope = (v - k.value) / dt;
-                        if k.broken {
+                        // a key that is not broken shares its slope between smooth sides only
+                        let (ml, mr) = curve.modes(i);
+                        if k.broken || !ml.smooth() || !mr.smooth() {
                             break_key(curve, i);
                             let k = &mut curve.keys[i];
                             if left {
@@ -403,12 +620,25 @@ pub(super) fn curve_editor(ui: &mut egui::Ui, c: &Ctx, curve: &mut PbCurve, name
                     }
                 }
             }
-            if r.double_clicked()
+            // every second click of a quick series is a double-click (egui counts to three only)
+            let clicks_id = r.id.with("clicks");
+            if r.clicked()
                 && let Some(p) = at
-                && hit(curve, picked, p).is_none()
             {
-                let (time, value) = from_screen(p);
-                command = Some(Command::Add(time, value));
+                let on = hit(curve, picked, p);
+                let again = r.double_clicked() || r.triple_clicked();
+                let before = ctx.data(|d| d.get_temp::<u32>(clicks_id)).unwrap_or(0);
+                let clicks = if again { before + 1 } else { 1 };
+                ctx.data_mut(|d| d.insert_temp(clicks_id, clicks));
+                if let Some(on) = on
+                    && clicks.is_multiple_of(2)
+                {
+                    command = Some(cycle(curve, on));
+                    ctx.data_mut(|d| d.insert_temp(kept_id, (on, p)));
+                } else if on.is_none() && r.double_clicked() {
+                    let (time, value) = from_screen(p);
+                    command = Some(Command::Add(time, value));
+                }
             }
             // a right-click: the menu of the key under it, else Add key there
             if r.secondary_clicked()
@@ -439,6 +669,9 @@ pub(super) fn curve_editor(ui: &mut egui::Ui, c: &Ctx, curve: &mut PbCurve, name
             });
         }
         if let Some(cmd) = command {
+            if !matches!(cmd, Command::Side(..) | Command::Smooth(..)) {
+                ctx.data_mut(|d| d.remove::<(Drag, egui::Pos2)>(kept_id));
+            }
             apply(curve, cmd, &mut picked, &mut editing);
         }
         ctx.data_mut(|d| {
@@ -450,6 +683,13 @@ pub(super) fn curve_editor(ui: &mut egui::Ui, c: &Ctx, curve: &mut PbCurve, name
             }
             d.insert_temp(edit_id, editing);
         });
+        let over = r
+            .hover_pos()
+            .filter(|_| ui.is_enabled())
+            .and_then(|p| hit(curve, picked, p));
+        if let Some(on) = over {
+            r.clone().on_hover_hint(type_hint(c, curve, on));
+        }
 
         if ui.is_rect_visible(rect) {
             let p = ui.painter();
@@ -472,18 +712,15 @@ pub(super) fn curve_editor(ui: &mut egui::Ui, c: &Ctx, curve: &mut PbCurve, name
                 curve_line(curve, &to_screen),
                 egui::Stroke::new(1.5, colour),
             ));
-            // the picked key's handles: a thin line out to a small square
-            for (i, _, h) in handles(curve, picked) {
+            for h in handles(curve, picked) {
+                let Some(i) = picked else { break };
                 let k = curve.keys[i];
-                p.line_segment(
-                    [to_screen(k.time, k.value), h],
-                    egui::Stroke::new(1.0, c.palette.muted),
-                );
-                p.rect_filled(
-                    egui::Rect::from_center_size(h, egui::vec2(5.0, 5.0)),
-                    0.0,
-                    c.palette.muted,
-                );
+                let colour = if over == Some(Drag::Handle(i, h.left)) {
+                    c.palette.text
+                } else {
+                    c.palette.muted
+                };
+                draw_handle(p, to_screen(k.time, k.value.clamp(0.0, 1.0)), &h, colour);
             }
             for (i, k) in curve.keys.iter().enumerate() {
                 let at = to_screen(k.time, k.value.clamp(0.0, 1.0));
@@ -550,4 +787,64 @@ fn curve_line(curve: &PbCurve, to_screen: &dyn Fn(f32, f32) -> egui::Pos2) -> Ve
     out.push(to_screen(last.time, last.value.clamp(0.0, 1.0)));
     out.push(to_screen(1.0, last.value.clamp(0.0, 1.0)));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every inner side of a key has a point in the graph, apart from the keys and the other point, whatever the
+    /// types and however close the keys are.
+    #[test]
+    fn tangent_points_can_always_be_hit() {
+        let rect = egui::Rect::from_min_size(egui::pos2(10.0, 20.0), GRAPH);
+        let inner = rect.shrink2(MARGIN);
+        let to_screen = |t: f32, v: f32| {
+            egui::pos2(
+                inner.left() + t * inner.width(),
+                inner.bottom() - v * inner.height(),
+            )
+        };
+        let modes = [
+            TangentMode::Free,
+            TangentMode::Linear,
+            TangentMode::Constant,
+        ];
+        let values = [0.0, 0.5, 1.0];
+        for time in [0.0, 0.03, 0.12, 0.5, 0.97, 1.0] {
+            for gap in [0.0, 0.03, 0.12, 0.4] {
+                for n in 0..27 {
+                    let v = [values[n % 3], values[n / 3 % 3], values[n / 9]];
+                    let mut curve = PbCurve::of(&[
+                        (f32::max(time - gap, 0.0), v[0]),
+                        (time, v[1]),
+                        (f32::min(time + gap, 1.0), v[2]),
+                    ]);
+                    for (left, right, slope) in modes
+                        .iter()
+                        .flat_map(|l| modes.iter().map(move |r| (*l, *r)))
+                        .flat_map(|(l, r)| [-20.0, 0.0, 20.0].map(|s| (l, r, s)))
+                    {
+                        let k = &mut curve.keys[1];
+                        (k.left, k.right, k.broken) = (left, right, true);
+                        (k.in_slope, k.out_slope) = (slope, -slope);
+                        let points = handle_points(&curve, 1, rect, &to_screen);
+                        let what = format!("{curve:?} {points:?}");
+                        assert_eq!(points.len(), 2, "{what}");
+                        assert!(points.iter().all(|h| rect.contains(h.at)), "{what}");
+                        assert!(
+                            points[0].at.distance(points[1].at) >= 2.0 * HANDLE_HIT,
+                            "{what}"
+                        );
+                        for k in &curve.keys {
+                            let key = to_screen(k.time, k.value);
+                            for h in &points {
+                                assert!(h.at.distance(key) >= HANDLE_HIT + KEY_HIT, "{what}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

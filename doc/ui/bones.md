@@ -56,16 +56,26 @@ Part of the UI docs ([index](../ui.md)): chains and colliders, the default syste
 ## Unity's key and tangent controls in the curve editor (task 116)
 - asked for 2026-12-19 ("more curve controls, just like Unity's"); `views/config/curve_editor.rs`
 - **pick and drag**: a click on a key picks it (drawn larger, in the accent colour); a click on empty space drops
-  the pick. Drag a key to move it (it stays between its neighbours). The picked key shows a tangent handle (a thin
-  line out to a small square) on each smooth side (Clamped Auto, Auto, Free; Unity shows them for the auto modes
-  too); dragging one makes that side Free: not broken, both sides take the slope, broken only that side
+  the pick. Drag a key to move it (it stays between its neighbours). The picked key shows a tangent point (at
+  the end of a thin line) on both sides: a square while smooth (Clamped Auto, Auto, Free), for Linear a triangle
+  towards the neighbour, for Constant an upright bar, level with the key (task 153; Unity draws none for the last
+  two). Dragging one makes that side Free: on a smooth key that is not broken both sides take the slope, else only
+  that side. The outer side of the first and last key has no effect: its point is there only while it is smooth and
+  the graph has room for it. A point that would leave the graph or cover a key or the other point sits nearer or is
+  turned (`handle_points`)
+- **double-click changes the type** (task 153): Free → Linear → Constant → Free, a smooth side counting as Free. On a
+  tangent's point only that side, breaking the key as the menu does; on a key both sides, always equal afterwards
+  (different ones take the type after the left one's; the first key goes by its right side, the only one with an
+  effect). Back to Free, a key is what Free Smooth makes of it: not broken, after Constant level. While the pointer
+  stays where it is, double-clicking on goes on with the same tangent although its point has moved. One undo step
+  each. A key and a point name their type and the next one on hover
 - **right-click on a key** (it gets picked): Delete key (greyed while it is the only one: "A curve keeps at least one
   key."), Edit key… (Time and Value fields under the graph for the picked key, until the pick is dropped), then
   ticked as Unity ticks them: Clamped Auto, Auto, Free Smooth, Flat (Free Smooth at slope 0), Broken; then Left
   tangent ▸ / Right tangent ▸ / Both tangents ▸, each with Free, Linear, Constant (picking one breaks the key, as in
   Unity; a smooth side left as it was becomes Free with its slope). The submenus are `list_edit::Menu::submenu`,
   the ticked rows `Menu::check` (read out as checkable menu items)
-- **right-click on empty space**: Add key there; double-click adds one too. A key added in the editor is Clamped
+- **right-click on empty space**: Add key there; double-click there adds one too. A key added in the editor is Clamped
   Auto on both sides (Unity's default); keys of older projects stay Linear (straight lines)
 - **presets**: Flat, Ramp up, Ramp down are straight lines; Ease is now a real smooth curve (Free, slope 2 out of
   the root, 0 into the end: 2t − t²). The help tip under them says what the mouse does

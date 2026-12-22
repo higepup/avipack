@@ -321,9 +321,13 @@ config-curve-ramp-up = Ramp up
 config-curve-ramp-down = Ramp down
 config-curve-ease = Ease
 config-curve-help =
+    How the value changes along the chain, from its root to its tip.
+
     - Click a key: pick it
     - Drag: move it or its tangent handles
-    - Double-click: add a key
+    - Double-click empty space: add a key
+    - Double-click a tangent's point: change its type (Free, Linear, Constant)
+    - Double-click a key: change both tangents' type
     - Right-click: the key's menu, or Add key
 config-curve-key-add = Add key
 config-curve-key-delete = Delete key
@@ -342,6 +346,10 @@ config-curve-both = Both tangents
 config-curve-free = Free
 config-curve-linear = Linear
 config-curve-constant = Constant
+config-curve-left-hint = Left tangent: { $type }. Double-click for { $next }.
+config-curve-right-hint = Right tangent: { $type }. Double-click for { $next }.
+config-curve-key-hint = Key: { $type }. Double-click to make both tangents { $next }.
+config-curve-key-sides-hint = Key: { $left } (left), { $right } (right). Double-click to make both tangents { $next }.
 config-db-group-bones = Per bone
 config-db-bone = Bone
 config-db-radius-modifier = Radius modifier
