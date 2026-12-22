@@ -27,7 +27,7 @@ use crate::theme;
 /// A list with fewer rows is simply drawn.
 const FROM: usize = 40;
 /// How far outside the view rows are still drawn, in points.
-const MARGIN: f32 = 120.0;
+pub const MARGIN: f32 = 120.0;
 /// Rows drawn on each side of the one with the keyboard.
 const NEIGHBOURS: usize = 4;
 /// Rows are measured until two passes agree, at most this often (a grid needs a pass to find its columns).

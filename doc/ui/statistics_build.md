@@ -28,7 +28,7 @@ Part of the UI docs ([index](../ui.md)): the variant boxes (validation), what th
   stats that set it; its ⓘ lists every stat with its value and rank, `≈` before estimated values. Resonite menu
   items are the toggles and sliders the package gets (`resonite::toggles::menu_items`, the writer's own rule, task
   023). Textures: the
-  source in plain words and per shader every slot (filled with a thumbnail of its source map, empty ones struck
+  source in plain words and per shader every slot (filled with a thumbnail of the file written for it, empty ones struck
   through), plus the maps the shader has no slot for
 
 ## validation: the Resonite avatar (task 040)

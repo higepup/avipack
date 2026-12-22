@@ -52,6 +52,7 @@ impl InputSection {
             state.revision,
             open.and_then(|o| o.derived.as_ref()),
             open.and_then(|o| o.config.as_ref()),
+            None,
         )
     }
 }
@@ -518,7 +519,7 @@ impl View for InputSection {
                                     let r = crate::thumbnails::show_target(
                                         ui,
                                         &state.thumbnails,
-                                        path,
+                                        &crate::thumbnails::Texture::File(path.clone()),
                                         theme::metrics(ui.ctx()).thumbnail_size,
                                         &p,
                                         &state.i18n,

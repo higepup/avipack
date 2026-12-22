@@ -85,5 +85,10 @@ Code: `avipack_core::textures::repack` (`plan`, `run`; pixel rules in `repack/pi
   shader, PBS the Unity Standard shader) and its reference package marks the normal map only with `IsNormalMap`
   (doc/resonite_package.md); not yet checked in Resonite (023 / 029). Its data maps (metallic, occlusion, masks)
   should be linear (`StaticTexture2D` colour profile, 023)
+- previews (task 156): `repack::preview` makes one planned file in memory for the UI's thumbnails, with the code `run`
+  writes it with (`pixels::compose`), so the two can't differ. Made smaller, the sources are scaled straight to the
+  preview's size and packed there: cheaper than packing at the full size, the same up to rounding (PBS Specular's
+  tinted colours, mixed in linear space, slightly more). `SourceCache` shares decoded sources between files and sizes
+  (256 MB at most, let go when nothing waits). GPU compression is not simulated
 - tests (`textures/repack/tests.rs`): per layout known input pixels -> expected output pixels (Poiyomi, XiexeToon,
   PBS Metallic, PBS Specular), DirectX normals, roughness, 16-bit and EXR, scaling, overrides, targets, cancel

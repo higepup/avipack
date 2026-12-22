@@ -148,3 +148,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 153 | [curve editor: a double-click changes the tangent type](153-curve-double-click.md) | ui | 116, 146 |
 | 154 | [long lists stay smooth](154-long-lists.md) | ui | 089, 098, 147 |
 | 155 | [the setup list is dragged wider, narrower or down to its icons](155-draggable-sidebar.md) | ui | 142, 151 |
+| 156 | [texture previews show the processed files the engines get](156-processed-previews.md) | ui | 013, 074, 080, 149 |

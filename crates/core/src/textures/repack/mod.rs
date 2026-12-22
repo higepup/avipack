@@ -6,11 +6,15 @@
 //!   shader (XiexeToon, PBS Metallic, PBS Specular); a platform that is not a target gets nothing. The same
 //!   layout from the same source maps is one file, shared by every material and shader that needs it
 //! - [`run`]: writes the files (PNG) into a folder of the project cache, in parallel, cancellable between files
+//! - [`preview`]: one planned file in memory, for the UI's texture previews
 //!
 //! Input files are only read. Pixel rules (normal flip, roughness, bit depth, EXR, sizes) are in `pixels.rs`; a
 //! file is written no larger than its max size ([`super::size`]).
 
 mod pixels;
+mod preview;
+
+pub use preview::{SourceCache, preview};
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
@@ -169,6 +173,13 @@ impl Slot {
         Slot::OutlineMask,
         Slot::ShadowRampMask,
     ];
+
+    /// The slot a map of `role` fills; `None` for a role no slot takes.
+    pub fn of_role(role: TextureRole) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|s| slot_roles(*s).contains(&role))
+    }
 }
 
 /// What a written file holds, channel by channel. Colour channels are sRGB, the rest linear data.
@@ -283,7 +294,7 @@ fn slot_roles(slot: Slot) -> &'static [TextureRole] {
 }
 
 /// One file to write.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FileJob {
     /// File name in the output folder.
     pub file_name: String,

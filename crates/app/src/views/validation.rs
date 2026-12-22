@@ -13,6 +13,7 @@ use super::config::textures::{match_text, role_key};
 use super::config::variants::{base_state, grouped, kept};
 use super::{View, platform_key};
 use crate::state::AppState;
+use crate::texture_outputs::Outputs;
 use crate::theme::{self, Palette};
 use crate::widgets::{self, Rows, Section};
 
@@ -31,7 +32,7 @@ pub struct Statistics {
 /// Everything worked out for the page, made again when the project changes ([`super::Version`]): it takes far longer
 /// than a frame has.
 struct Made {
-    plan: Plan,
+    outputs: Outputs,
     assignments: Vec<MaterialAssignment>,
     details: super::results::Details,
     /// The base, then the variants in the config's order.
@@ -46,7 +47,7 @@ impl Made {
             .map(|v| Numbers::new(derived, config, &plan, name, v))
             .collect();
         Self {
-            plan,
+            outputs: Outputs::new(plan),
             assignments: assign::assign(derived, &config.textures).assignments,
             details: super::results::Details::new(derived, config),
             variants,
@@ -526,7 +527,7 @@ fn textures_box(
                             }
                             for platform in config.targets.platforms() {
                                 ui.push_id((material, platform as u8), |ui| {
-                                    slots_cell(ui, state, p, &made.plan, material, platform);
+                                    slots_cell(ui, state, p, &made.outputs, material, platform);
                                 });
                             }
                         });
@@ -536,18 +537,19 @@ fn textures_box(
         });
 }
 
-/// The slots of a material's shader on one platform: filled ones with a thumbnail of their source, empty ones and
+/// The slots of a material's shader on one platform: filled ones with a thumbnail of the file in them, empty ones and
 /// maps the shader has no slot for greyed and struck through, the reason on hover.
 fn slots_cell(
     ui: &mut egui::Ui,
     state: &AppState,
     p: &Palette,
-    plan: &Plan,
+    outputs: &Outputs,
     material: &str,
     platform: Platform,
 ) {
     let tr = |k: &str| state.i18n.tr(k);
     let size = theme::metrics(ui.ctx()).thumbnail_size;
+    let plan = &outputs.plan;
     let Some(mt) = plan
         .materials
         .iter()
@@ -577,16 +579,11 @@ fn slots_cell(
                     Some(file) => {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;
-                            let source = plan
-                                .files
-                                .iter()
-                                .find(|f| &f.file_name == file)
-                                .and_then(|f| f.sources.values().next());
-                            if let Some(src) = source {
+                            if let Some(texture) = outputs.file(file, &[platform]) {
                                 crate::thumbnails::show(
                                     ui,
                                     &state.thumbnails,
-                                    std::path::Path::new(src),
+                                    &texture,
                                     size,
                                     p,
                                     &state.i18n,

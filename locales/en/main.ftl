@@ -161,6 +161,11 @@ update-error-restart = The update was installed, but { $app } could not start ag
 thumbnail-loading = Loading preview…
 thumbnail-error = { $file } could not be read: { $detail }
 thumbnail-preview = Preview of { $file }
+# Over the source files a written texture is made from, each on its own line
+thumbnail-made-from = Made from:
+# The engines a written texture is for
+texture-engine-unity = Unity
+texture-engine-resonite = Resonite
 thumbnail-size = { $width } × { $height } px
 lightbox-close = Close the preview
 lightbox-channels-rgba = RGBA

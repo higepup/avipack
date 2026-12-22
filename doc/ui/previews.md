@@ -40,7 +40,9 @@ Part of the UI docs ([index](../ui.md)): the material preview, the mesh preview,
   sampling so UVs past 0..1 tile), with the faint model still around it. egui has no depth buffer: the triangles are
   sorted back to front and each is shaded flat by how much it faces the viewer (45 % at the edge), which is enough to
   read the shape. Over the view's corner: "no base colour texture: shaded only" (faces in the text colour), "loading the
-  texture…", or why the file could not be read. A preview file from before has no faces: "No faces to fill yet.
+  texture…", or why the file could not be read. The texture is the base colour file that gets written (task 156: its
+  opacity map in alpha, EXR colours converted, its max size), Unity's when both targets have one; PBS Specular's own
+  albedo is black on metal, so there the source is shown. No other map is drawn. A preview file from before has no faces: "No faces to fill yet.
   Read the files again to see them filled." (the next derive reads the model again for it). Decided: only the base
   colour; normal maps or lighting would not help to recognise the part
 - **whole avatar** (task 053): a second switch left of the first, `[ Material | Whole avatar ] [ Wireframe | Texture ]`

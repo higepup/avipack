@@ -175,7 +175,7 @@ impl Placing {
         if textured && self.bases.as_ref().is_none_or(|(r, _)| *r != c.revision) {
             let bases = c
                 .derived
-                .map(|d| wire_view::base_colors(d, Some(c.setup)))
+                .map(|d| wire_view::base_colors(d, Some(c.setup), None))
                 .unwrap_or_default();
             self.bases = Some((c.revision, bases));
         }

@@ -238,7 +238,7 @@ fn texture_note(
     let Some(base) = base_color else {
         return Some(c.tr("config-preview-no-texture"));
     };
-    match c.thumbs.get(ui.ctx(), base.path.as_ref(), base.edge) {
+    match c.thumbs.get(ui.ctx(), &base.image, base.edge) {
         Thumb::Ready(_) => None,
         Thumb::Loading => Some(c.tr("config-preview-texture-loading")),
         Thumb::Failed(e) => Some(c.tr_args("config-preview-texture-failed", &[("detail", e)])),

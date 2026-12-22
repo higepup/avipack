@@ -156,9 +156,15 @@ The UI is split so the layout and the look can be redone later without touching 
 - `views/mod.rs` has the shared file helpers: `file_dialog` (starts in the last folder), `pick_path` (a native
   dialog, or in UI tests the next path queued in `AppState::test_picks`) and `open_folder` (the file manager; does
   nothing in tests)
-- `thumbnails.rs`: texture previews. `Thumbnails::get` never blocks: it queues the file for a few worker threads
+- `texture_outputs.rs`: the repacking's plan looked up for the views (task 156), cached by revision and config
+  (`OutputCache`): `Outputs::map` gives a material's map as a `thumbnails::Texture` (the file each platform gets, or
+  the source as it is), `Outputs::file` a written file by name. One per page, handed to its parts (Statistics keeps it
+  with what else it made for its `views::Version`).
+- `thumbnails.rs`: texture previews. An `Image` is a file as it is or a planned output file (`repack::preview` makes it
+  in memory). Only a thumbnail in or near the view asks for its picture. `Thumbnails::get` never blocks: it queues the
+  image for a few worker threads
   (newest request first) and answers `Loading` until the decoded image is turned into an egui texture; cached per
-  path and size, checked again after `invalidate` (each derive). `thumbnails::show` is the widget; `show_target` the clickable one (a left-click opens the lightbox, a right-click is the caller's texture menu), `preview` a larger image from the same cache (the hover tooltip, the lightbox). The lightbox's open texture lives in egui's temp memory (`open_lightbox` / `lightbox`); `views/lightbox.rs` draws it as an overlay modal (task 074).
+  image and size, checked again after `invalidate` (each derive). `thumbnails::show` is the widget; `show_target` the clickable one (a left-click opens the lightbox, a right-click is the caller's texture menu), `preview` a larger image from the same cache (the hover tooltip, the lightbox). The lightbox's open texture lives in egui's temp memory (`open_lightbox` / `lightbox`); `views/lightbox.rs` draws it as an overlay modal (task 074).
 - per-frame cost: views rebuild nothing big each frame. Data derived for drawing (translated warning rows) is cached
   against `AppState::revision`, which goes up whenever the open project, its derived data or the rule warnings
   change; lookups inside lists use a map made once per frame, not a search per row. A view whose data also comes from

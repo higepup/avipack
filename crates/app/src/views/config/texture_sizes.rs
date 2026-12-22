@@ -10,11 +10,11 @@ use crate::widgets::HintExt as _;
 use std::collections::BTreeSet;
 
 use avipack_core::config::{AvatarConfig, Platform, TextureOutput, TextureQuality};
-use avipack_core::textures::repack::{self, Plan};
 use avipack_core::textures::size::{self, Gpu, UsedTexture};
 use eframe::egui::{self, RichText};
 
 use super::{Ctx, seg_choice, sort};
+use crate::texture_outputs::Outputs;
 use crate::widgets::{self, Dropdown, MenuEntry, Rows, Section, SegItem};
 
 /// The sizes offered as joined buttons for all textures.
@@ -53,11 +53,10 @@ impl<T> Pick<T> {
     }
 }
 
-/// View-local state: the selected rows (by file name) and the plan the table is made from.
+/// View-local state: the selected rows (by file name).
 #[derive(Default)]
 pub struct State {
     selected: BTreeSet<String>,
-    plan: Option<(u64, AvatarConfig, Plan)>,
 }
 
 /// Memory as VRChat shows it: MB with two decimals, `≈` before it (an estimate, as on Statistics).
@@ -140,24 +139,12 @@ fn with_format(c: &Ctx, q: TextureQuality, crunch: bool, row: &UsedTexture) -> S
 }
 
 impl State {
-    /// The textures the avatar uses, made again when the derived data or the config change.
-    fn rows(&mut self, c: &Ctx, config: &AvatarConfig) -> Vec<UsedTexture> {
-        let Some(d) = c.derived else {
-            return Vec::new();
-        };
-        let fresh = self
-            .plan
-            .as_ref()
-            .is_some_and(|(r, cfg, _)| *r == c.revision && cfg == config);
-        if !fresh {
-            self.plan = Some((c.revision, config.clone(), repack::plan(d, config)));
-        }
-        let plan = &self.plan.as_ref().expect("made above").2;
-        size::used(d, config, plan)
-    }
-
-    pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
-        let all_rows = self.rows(c, config);
+    /// `outputs`: the files the repacking writes for `config`.
+    pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, outputs: &Outputs) {
+        let all_rows = c
+            .derived
+            .map(|d| size::used(d, config, &outputs.plan))
+            .unwrap_or_default();
         // a texture only materials of meshes that are Off use is not listed (task 072)
         let rows: Vec<&UsedTexture> = all_rows
             .iter()
@@ -198,7 +185,7 @@ impl State {
                     c.muted(ui, c.tr("config-texture-sizes-none"));
                 } else {
                     self.selection_bar(ui, c, config, &rows, &formats);
-                    self.table(ui, c, config, &rows, &formats);
+                    self.table(ui, c, config, &rows, outputs, &formats);
                     totals(ui, c, &rows);
                 }
                 c.hidden_note(ui, hidden);
@@ -280,6 +267,7 @@ impl State {
         c: &Ctx,
         config: &mut AvatarConfig,
         rows: &[&UsedTexture],
+        outputs: &Outputs,
         formats: &[(TextureQuality, &str)],
     ) {
         let out = &mut config.textures.output;
@@ -333,8 +321,10 @@ impl State {
                                     self.selected.remove(name);
                                 }
                             }
-                            if let Some(source) = r.sources.first() {
-                                c.thumbnail_target(ui, source);
+                            if let Some(source) = r.sources.first()
+                                && let Some(texture) = outputs.file(name, &r.platforms)
+                            {
+                                c.texture_target(ui, &texture, source);
                             }
                         });
                         // the whole name on one line (a grid cell would wrap it to last frame's width)

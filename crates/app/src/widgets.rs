@@ -34,7 +34,7 @@ pub use color_well::{ColorPick, ColorWellText, color_well, name_format};
 pub use hint::{HintExt, plain as plain_hint, with_list as hint_list};
 #[cfg(test)]
 pub use rows::built as built_rows;
-pub use rows::{Rows, take_shift as take_rows_shift};
+pub use rows::{MARGIN as ROWS_MARGIN, Rows, take_shift as take_rows_shift};
 pub use slot_picker::{SlotPickKind, SlotPicker, SlotPickerText, slot_picker_fits};
 pub use tree::{
     Detail, DropMark, ICON_WIDTH, Icon, TreeRowState, command_row, icon_link, paint_drop,

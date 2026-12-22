@@ -23,6 +23,7 @@ use std::sync::Arc;
 use avipack_core::config::AvatarConfig;
 use avipack_core::derived::DerivedData;
 use avipack_core::model::wireframe::{Bounds, Glide, Lens, MaterialWire, Projector, Surface, View};
+use avipack_core::textures::repack::Plan;
 use eframe::egui::{
     self, Color32, Key, Mesh, PointerButton, Pos2, Rect, Sense, Shape, Vec2, WidgetInfo, pos2, vec2,
 };
@@ -30,7 +31,7 @@ use eframe::egui::{
 use avipack_i18n::{FluentArgs, Localizer};
 
 use crate::theme::{Metrics, Palette};
-use crate::thumbnails::{Thumb, Thumbnails};
+use crate::thumbnails::{Image, Thumb, Thumbnails};
 use crate::widgets::{self, Section, SegItem};
 
 /// How much darker the farthest edges are than the nearest (share of the colour).
@@ -509,10 +510,13 @@ pub fn row_text(ui: &mut egui::Ui, p: &Palette, text: String) {
     }
 }
 
-/// The base colour texture a material uses now: its path and the size it is loaded at.
+/// The base colour texture a material uses now and the size it is loaded at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BaseColor {
-    pub path: String,
+    /// The file the output has for it (task 156), Unity's when both targets have one: with its opacity map in alpha.
+    /// The source as it is without a config, and for PBS Specular's own albedo, which is black where the material is
+    /// metal (its colour is in the specular map, which the preview doesn't draw).
+    pub image: Image,
     /// At most this many pixels wide and high: [`TEXTURE_EDGE`], or less when the texture is written smaller
     /// (its max size, task 080), so the preview shows what the output looks like.
     pub edge: u32,
@@ -527,32 +531,41 @@ pub const TEXTURE_EDGE: u32 = 1024;
 /// The base colour of each material: the texture assignment with the user's choices (as the Textures page shows
 /// it) when there is a `config`, else the derive's automatic one. A material whose base colour is written smaller
 /// than [`TEXTURE_EDGE`] (the max size of its base colour file, Unity's when both targets have one) is loaded at
-/// that size.
-pub fn base_colors(derived: &DerivedData, config: Option<&AvatarConfig>) -> BaseColors {
+/// that size. `plan`: the texture plan for `config` where the caller has it, else it is made here.
+pub fn base_colors(
+    derived: &DerivedData,
+    config: Option<&AvatarConfig>,
+    plan: Option<&Plan>,
+) -> BaseColors {
     use avipack_core::derived::TextureRole;
-    use avipack_core::textures::repack::Slot;
+    use avipack_core::textures::repack::{self, Layout, Slot};
     let assignments = match config {
         Some(c) => avipack_core::textures::assign::assign(derived, &c.textures).assignments,
         None => derived.assignments.clone(),
     };
-    let plan = config.map(|c| (c, avipack_core::textures::repack::plan(derived, c)));
+    let made = match (config, plan) {
+        (Some(c), None) => Some(repack::plan(derived, c)),
+        _ => None,
+    };
+    let plan = plan.or(made.as_ref());
     assignments
         .into_iter()
         .filter_map(|mut a| {
             let path = a.maps.remove(&TextureRole::BaseColor)?;
-            let max = plan.as_ref().and_then(|(c, p)| {
+            let job = plan.and_then(|p| {
                 let file = p
                     .materials
                     .iter()
                     .filter(|m| m.material == a.material)
                     .find_map(|m| m.slots.get(&Slot::BaseColor))?;
-                Some(avipack_core::textures::size::max_size(
-                    &c.textures.output,
-                    file,
-                ))
+                p.files.iter().find(|f| &f.file_name == file)
             });
-            let edge = max.map_or(TEXTURE_EDGE, |m| m.min(TEXTURE_EDGE));
-            Some((a.material, BaseColor { path, edge }))
+            let edge = job.map_or(TEXTURE_EDGE, |j| j.max_size.min(TEXTURE_EDGE));
+            let image = match job {
+                Some(j) if j.layout == Layout::BaseColor => Image::Output(Arc::new(j.clone())),
+                _ => Image::File(path.into()),
+            };
+            Some((a.material, BaseColor { image, edge }))
         })
         .collect()
 }
@@ -569,6 +582,7 @@ impl BaseColorCache {
         revision: u64,
         derived: Option<&DerivedData>,
         config: Option<&AvatarConfig>,
+        plan: Option<&Plan>,
     ) -> Arc<BaseColors> {
         if let Some((r, c, bases)) = &self.made
             && *r == revision
@@ -576,7 +590,8 @@ impl BaseColorCache {
         {
             return bases.clone();
         }
-        let bases = Arc::new(derived.map_or_else(BaseColors::new, |d| base_colors(d, config)));
+        let bases =
+            Arc::new(derived.map_or_else(BaseColors::new, |d| base_colors(d, config, plan)));
         self.made = Some((revision, config.cloned(), bases.clone()));
         bases
     }
@@ -584,7 +599,7 @@ impl BaseColorCache {
 
 /// The base colour texture for filled faces when it is loaded (else it is asked for, and the faces stay plain).
 pub fn texture(ui: &egui::Ui, thumbs: &Thumbnails, base: &BaseColor) -> Option<egui::TextureId> {
-    match thumbs.get(ui.ctx(), base.path.as_ref(), base.edge) {
+    match thumbs.get(ui.ctx(), &base.image, base.edge) {
         Thumb::Ready(t) => Some(t.id()),
         _ => None,
     }
@@ -600,7 +615,7 @@ pub fn textures_note<'a>(
     let mut loading = false;
     let mut failed = 0usize;
     for base in bases {
-        match thumbs.get(ui.ctx(), base.path.as_ref(), base.edge) {
+        match thumbs.get(ui.ctx(), &base.image, base.edge) {
             Thumb::Ready(_) => {}
             Thumb::Loading => loading = true,
             Thumb::Failed(_) => failed += 1,

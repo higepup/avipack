@@ -1967,7 +1967,7 @@ fn look_rows(
             crate::thumbnails::show(
                 ui,
                 c.thumbs,
-                Path::new(icon.as_str()),
+                &crate::thumbnails::Texture::File(icon.as_str().into()),
                 c.metrics.thumbnail_size,
                 &c.palette,
                 c.i18n,

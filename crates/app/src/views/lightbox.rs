@@ -1,14 +1,16 @@
 //! The texture lightbox (task 074): a left-click on a texture thumbnail ([`crate::thumbnails::show_target`]) shows
 //! the texture as large as the window allows over the dimmed app, with its file name, size in pixels and role, and
-//! a switch for the channels shown (task 149). Escape, a click outside or the close button closes it.
+//! a switch for the channels shown (task 149). A texture a material uses is the file an engine gets (task 156), with its
+//! engine and source files named, and a `[ Unity | Resonite ]` switch when they get different ones. Escape, a click outside or the close button closes it.
 
+use avipack_core::config::Platform;
 use avipack_i18n::Localizer;
 use eframe::egui::{self, Label, RichText, TextStyle, TextWrapMode, WidgetText};
 
 use super::View;
 use crate::state::AppState;
 use crate::thumbnails::{self, Channels};
-use crate::widgets::{self, SegItem};
+use crate::widgets::{self, HintExt as _, SegItem};
 
 #[derive(Default)]
 pub struct Lightbox;
@@ -33,6 +35,17 @@ fn channel_items(i18n: &Localizer, alpha: Option<bool>) -> Vec<SegItem<Channels>
     Channels::ALL.into_iter().map(item).collect()
 }
 
+/// The parts of the engine switch; none when both engines get the same file or only one gets any.
+fn engine_items(i18n: &Localizer, open: &thumbnails::Lightbox) -> Vec<SegItem<Platform>> {
+    if !open.texture.differs() {
+        return Vec::new();
+    }
+    [Platform::Unity, Platform::Resonite]
+        .into_iter()
+        .map(|p| SegItem::new(p, i18n.tr(thumbnails::engine_key(p))))
+        .collect()
+}
+
 impl View for Lightbox {
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
         let ctx = ui.ctx().clone();
@@ -43,12 +56,14 @@ impl View for Lightbox {
         let p = crate::theme::palette(ui);
         let m = crate::theme::metrics(&ctx);
         let i18n = &state.i18n;
-        let alpha = state.thumbnails.has_alpha(&open.path);
+        let image = open.image();
+        let alpha = state.thumbnails.has_alpha(&image);
         // Picked while the file was still loading.
         if open.channels == Channels::A && alpha == Some(false) {
             open.channels = Channels::default();
         }
         let items = channel_items(i18n, alpha);
+        let engines = engine_items(i18n, &open);
         let mut close = false;
         let modal = egui::Modal::new(egui::Id::unique("texture-lightbox-modal")).show(&ctx, |ui| {
             // As large as the window allows, leaving the dimmed app visible around it.
@@ -57,18 +72,22 @@ impl View for Lightbox {
                 screen.x * 0.9 - 2.0 * m.page_padding,
                 screen.y * 0.9 - 2.0 * m.page_padding - 2.0 * m.row_height,
             );
-            let name = RichText::new(thumbnails::file_label(&open.path)).strong();
+            let name = RichText::new(image.label()).strong();
             let mut details = Vec::new();
-            let source = state.thumbnails.source_size(&open.path);
-            if let Some([width, height]) = source {
-                let mut args = avipack_i18n::FluentArgs::new();
-                args.set("width", width);
-                args.set("height", height);
-                details.push(i18n.tr_args("thumbnail-size", &args));
+            let source = state.thumbnails.source_size(&image);
+            details.extend(thumbnails::size_text(&state.thumbnails, &image, i18n));
+            // The switch names the engine when there is one.
+            if engines.is_empty() {
+                details.extend(open.texture.engines(open.platform, i18n));
             }
             details.extend(open.role.clone());
+            let sources = open.texture.made_from(open.platform, i18n);
+            if sources.is_some() {
+                max.y -= m.row_height + ui.spacing().item_spacing.y;
+            }
 
-            // The switch goes under the title when both don't fit side by side; a name still too long is cut.
+            // The switches go under the title when all don't fit side by side, and under each other when they don't
+            // either; a name still too long is cut.
             let gap = ui.spacing().item_spacing.x;
             let width = |text: WidgetText| {
                 let wrap = Some(TextWrapMode::Extend);
@@ -79,14 +98,27 @@ impl View for Lightbox {
             };
             let name_width = width(name.clone().into());
             let others = details.iter().map(|d| width(d.into())).sum::<f32>() + m.row_height;
-            let switch = widgets::seg_width(ui, items.iter().map(|i| i.text.as_str())) + 2.0 * gap;
+            let channels =
+                widgets::seg_width(ui, items.iter().map(|i| i.text.as_str())) + 2.0 * gap;
+            let engine = if engines.is_empty() {
+                0.0
+            } else {
+                widgets::seg_width(ui, engines.iter().map(|i| i.text.as_str())) + 2.0 * gap
+            };
+            let switch = channels + engine;
+            let stacked = switch > max.x;
             let one_row = name_width + others + switch <= max.x;
             let mut row = name_width + others;
             if one_row {
                 row += switch;
             } else {
-                row = row.max(switch);
-                max.y -= m.row_height + ui.spacing().item_spacing.y;
+                row = row.max(if stacked {
+                    channels.max(engine)
+                } else {
+                    switch
+                });
+                let rows = if stacked { 2.0 } else { 1.0 };
+                max.y -= rows * (m.row_height + ui.spacing().item_spacing.y);
             }
             // As wide as the picture and the rows over it: the modal remembers its width, and the close button at its
             // right edge would keep it as wide as it ever was (while loading, in a larger window).
@@ -106,6 +138,9 @@ impl View for Lightbox {
                     ui.label(RichText::new(text).color(p.muted));
                 }
                 if one_row {
+                    if !engines.is_empty() {
+                        widgets::seg(ui, &mut open.platform, &engines);
+                    }
                     widgets::seg(ui, &mut open.channels, &items);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -115,7 +150,27 @@ impl View for Lightbox {
                 });
             });
             if !one_row {
-                widgets::seg(ui, &mut open.channels, &items);
+                let mut switches = |ui: &mut egui::Ui| {
+                    if !engines.is_empty() {
+                        widgets::seg(ui, &mut open.platform, &engines);
+                    }
+                    widgets::seg(ui, &mut open.channels, &items);
+                };
+                if stacked {
+                    switches(ui);
+                } else {
+                    ui.horizontal(switches);
+                }
+            }
+            // Which files it was made from: one line, the full paths on hover.
+            if let Some(paths) = sources {
+                let names: Vec<&str> = paths
+                    .lines()
+                    .map(|l| l.rsplit(['/', '\\']).next().unwrap_or(l))
+                    .collect();
+                let text = format!("{} {}", names[0], names[1..].join(", "));
+                ui.add(Label::new(RichText::new(text).color(p.muted)).truncate())
+                    .on_hover_hint(paths);
             }
             widgets::half_gap(ui);
             ui.vertical_centered(|ui| {

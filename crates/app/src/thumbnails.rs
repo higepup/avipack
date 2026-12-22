@@ -1,9 +1,12 @@
-//! Texture thumbnails for the views: decoded and shrunk off the UI thread, kept as egui textures per path and
+//! Texture thumbnails for the views: decoded and shrunk off the UI thread, kept as egui textures per image and
 //! size.
 //!
-//! [`Thumbnails::get`] never blocks: the first call for a path queues it for a small pool of worker threads and
+//! An [`Image`] is a file as it is, or a file the texture repacking would write (task 156), rendered in memory by the
+//! repacking's own code. A texture a material uses ([`Texture::Used`]) is shown as the engine gets it.
+//!
+//! [`Thumbnails::get`] never blocks: the first call for an image queues it for a small pool of worker threads and
 //! answers [`Thumb::Loading`]; once decoded, the image becomes an egui texture on the next call (the worker asks
-//! for a repaint). An entry is checked against the file's size and modification time again after
+//! for a repaint). An entry is checked against its files' size and modification time again after
 //! [`Thumbnails::invalidate`] (called when the derived data changes), so a changed file is decoded again.
 //!
 //! The larger previews of task 074 come from the same cache at a bigger size ([`preview`]): the hover tooltip of
@@ -18,7 +21,9 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::SystemTime;
 
+use avipack_core::config::Platform;
 use avipack_core::textures::ingest::{Thumbnail, thumbnail_sized};
+use avipack_core::textures::repack::{self, FileJob, SourceCache};
 use eframe::egui;
 
 /// What a view shows for one thumbnail.
@@ -72,24 +77,175 @@ impl Channels {
     }
 }
 
-type Key = (PathBuf, u32);
+/// What a picture is made from. All that decides its pixels is in here or in the files' [`Stamp`].
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Image {
+    /// A file as it is.
+    File(PathBuf),
+    /// A file the texture repacking would write, made in memory.
+    Output(Arc<FileJob>),
+}
+
+impl Image {
+    /// Its file name (the whole path when it has none).
+    pub fn label(&self) -> String {
+        match self {
+            Self::File(path) => file_label(path),
+            Self::Output(job) => job.file_name.clone(),
+        }
+    }
+
+    fn stamp(&self) -> Stamp {
+        let one = |path: &Path| {
+            let m = std::fs::metadata(path).ok()?;
+            Some((m.len(), m.modified().ok()?))
+        };
+        match self {
+            Self::File(path) => vec![one(path)],
+            Self::Output(job) => job.sources.values().map(|p| one(p.as_ref())).collect(),
+        }
+    }
+
+    fn render(&self, edge: u32, sources: &SourceCache) -> Result<Thumbnail, String> {
+        match self {
+            Self::File(path) => thumbnail_sized(path, edge),
+            Self::Output(job) => repack::preview(job, edge, sources),
+        }
+    }
+
+    /// Whether `other` is the same file written at another max size.
+    fn only_resized(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Output(a), Self::Output(b)) => {
+                a.max_size != b.max_size && a.layout == b.layout && a.sources == b.sources
+            }
+            _ => false,
+        }
+    }
+}
+
+impl From<&Path> for Image {
+    fn from(path: &Path) -> Self {
+        Self::File(path.to_path_buf())
+    }
+}
+
+/// A texture as a view shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Texture {
+    /// A file no material uses here, or not known to: as it is.
+    File(PathBuf),
+    /// A map a material uses, as each engine gets it.
+    Used(Used),
+}
+
+/// The files a used map goes into; at least one platform has one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Used {
+    /// The source file the view lists.
+    source: String,
+    unity: Option<Arc<FileJob>>,
+    resonite: Option<Arc<FileJob>>,
+}
+
+impl Used {
+    /// `None` when no platform gets a file.
+    pub fn new(
+        source: &str,
+        unity: Option<Arc<FileJob>>,
+        resonite: Option<Arc<FileJob>>,
+    ) -> Option<Self> {
+        (unity.is_some() || resonite.is_some()).then(|| Self {
+            source: source.to_owned(),
+            unity,
+            resonite,
+        })
+    }
+}
+
+impl Texture {
+    /// The picture for `platform`, another platform's when it has none.
+    pub fn image(&self, platform: Platform) -> Image {
+        match self {
+            Self::File(path) => Image::File(path.clone()),
+            Self::Used(u) => {
+                let (first, second) = match platform {
+                    Platform::Unity => (&u.unity, &u.resonite),
+                    Platform::Resonite => (&u.resonite, &u.unity),
+                };
+                let job = first.as_ref().or(second.as_ref());
+                Image::Output(job.expect("one platform has a file").clone())
+            }
+        }
+    }
+
+    /// Whether Unity and Resonite get different files.
+    pub fn differs(&self) -> bool {
+        matches!(self, Self::Used(Used { unity: Some(u), resonite: Some(r), .. }) if u != r)
+    }
+
+    /// The source file, for screen readers.
+    fn source(&self) -> String {
+        match self {
+            Self::File(path) => path.display().to_string(),
+            Self::Used(u) => u.source.clone(),
+        }
+    }
+
+    /// The names of the engines that get the picture shown for `platform` ("Unity, Resonite"); none for a file as
+    /// it is.
+    pub fn engines(&self, platform: Platform, i18n: &avipack_i18n::Localizer) -> Option<String> {
+        let Self::Used(u) = self else {
+            return None;
+        };
+        let shown = self.image(platform);
+        let names: Vec<String> = [
+            (Platform::Unity, &u.unity),
+            (Platform::Resonite, &u.resonite),
+        ]
+        .into_iter()
+        .filter(|(_, job)| matches!((job, &shown), (Some(j), Image::Output(s)) if j == s))
+        .map(|(p, _)| i18n.tr(engine_key(p)))
+        .collect();
+        Some(names.join(", "))
+    }
+
+    /// "Made from" and the source files of the picture for `platform`, one per line; none for a file as it is.
+    pub fn made_from(&self, platform: Platform, i18n: &avipack_i18n::Localizer) -> Option<String> {
+        let Image::Output(job) = self.image(platform) else {
+            return None;
+        };
+        let mut lines = vec![i18n.tr("thumbnail-made-from")];
+        for path in job.sources.values() {
+            if !lines.contains(path) {
+                lines.push(path.clone());
+            }
+        }
+        Some(lines.join("\n"))
+    }
+}
+
+/// Fluent key of the engine's name.
+pub fn engine_key(platform: Platform) -> &'static str {
+    match platform {
+        Platform::Unity => "texture-engine-unity",
+        Platform::Resonite => "texture-engine-resonite",
+    }
+}
+
+type Key = (Image, u32);
 
 /// A picture to make: an image at a size, and which channels of it.
 type Job = (Key, Channels);
 
-/// File size and modification time, to notice a changed file.
-type Stamp = Option<(u64, SystemTime)>;
-
-fn stamp(path: &Path) -> Stamp {
-    let m = std::fs::metadata(path).ok()?;
-    Some((m.len(), m.modified().ok()?))
-}
+/// Size and modification time of each file an image is made from, to notice a changed one.
+type Stamp = Vec<Option<(u64, SystemTime)>>;
 
 struct Entry {
     thumb: Thumb,
-    /// Width and height of the image in the file, once decoded.
+    /// Width and height of the whole image, once decoded.
     source: Option<[u32; 2]>,
-    /// Whether the file has an alpha channel, once decoded.
+    /// Whether the image has an alpha channel, once decoded.
     alpha: Option<bool>,
     stamp: Stamp,
     /// Set by [`Thumbnails::invalidate`]: compare the stamp on the next request.
@@ -136,6 +292,8 @@ struct Shared {
     queue: Mutex<Queue>,
     wake: Condvar,
     kept: Mutex<Kept>,
+    /// The sources of the output files being made; let go once nothing waits and the lightbox is closed.
+    sources: SourceCache,
 }
 
 struct Inner {
@@ -173,6 +331,7 @@ impl Default for Thumbnails {
                 queue: Mutex::new(Queue::default()),
                 wake: Condvar::new(),
                 kept: Mutex::default(),
+                sources: SourceCache::default(),
             }),
             sender,
             workers,
@@ -191,29 +350,42 @@ impl Drop for Thumbnails {
 }
 
 impl Thumbnails {
-    /// The thumbnail of `path` at most `edge` pixels wide and high. Never blocks.
-    pub fn get(&self, ctx: &egui::Context, path: &Path, edge: u32) -> Thumb {
+    /// The thumbnail of `image` at most `edge` pixels wide and high. Never blocks. While an output file is made again
+    /// for another max size, its picture before that.
+    pub fn get(&self, ctx: &egui::Context, image: &Image, edge: u32) -> Thumb {
         let mut inner = self.inner.lock().expect("thumbnail cache lock");
         self.take_finished(&mut inner, ctx);
-        let key = (path.to_path_buf(), edge);
+        let key = (image.clone(), edge);
         if let Some(entry) = inner.entries.get_mut(&key) {
             if !entry.check {
                 return entry.thumb.clone();
             }
             entry.check = false;
-            if stamp(path) == entry.stamp {
+            if image.stamp() == entry.stamp {
                 return entry.thumb.clone();
             }
             inner.entries.remove(&key);
         }
+        let before = inner
+            .entries
+            .iter()
+            .find(|((i, e), _)| *e == edge && i.only_resized(image))
+            .map(|(_, entry)| entry.thumb.clone());
         self.enqueue(&mut inner, (key, Channels::Rgba));
-        Thumb::Loading
+        before.unwrap_or(Thumb::Loading)
     }
 
-    /// Like [`Self::get`], for the lightbox: `channels` of `path`, whose shrunk pixels are kept until
+    /// The thumbnail of `image` if it was made before; asks for nothing.
+    fn made(&self, image: &Image, edge: u32) -> Thumb {
+        let inner = self.inner.lock().expect("thumbnail cache lock");
+        let entry = inner.entries.get(&(image.clone(), edge));
+        entry.map_or(Thumb::Loading, |e| e.thumb.clone())
+    }
+
+    /// Like [`Self::get`], for the lightbox: `channels` of `image`, whose shrunk pixels are kept until
     /// [`Self::close_view`]. While a switch is converted the picture before it stays.
-    pub fn view(&self, ctx: &egui::Context, path: &Path, edge: u32, channels: Channels) -> Thumb {
-        let key = (path.to_path_buf(), edge);
+    pub fn view(&self, ctx: &egui::Context, image: &Image, edge: u32, channels: Channels) -> Thumb {
+        let key = (image.clone(), edge);
         let kept = {
             let mut kept = self.shared.kept.lock().expect("kept pixels lock");
             if kept.key.as_ref() != Some(&key) {
@@ -226,7 +398,7 @@ impl Thumbnails {
         };
         if channels == Channels::Rgba {
             self.inner.lock().expect("thumbnail cache lock").view = None;
-            return self.get(ctx, path, edge);
+            return self.get(ctx, image, edge);
         }
         let mut inner = self.inner.lock().expect("thumbnail cache lock");
         match &mut inner.view {
@@ -263,7 +435,10 @@ impl Thumbnails {
     /// Forgets what [`Self::view`] kept: the lightbox is closed.
     pub fn close_view(&self) {
         self.inner.lock().expect("thumbnail cache lock").view = None;
-        *self.shared.kept.lock().expect("kept pixels lock") = Kept::default();
+        let kept = std::mem::take(&mut *self.shared.kept.lock().expect("kept pixels lock"));
+        if kept.key.is_some() {
+            self.shared.sources.clear();
+        }
     }
 
     /// Takes what the workers finished.
@@ -272,7 +447,7 @@ impl Thumbnails {
         while let Ok(done) = inner.done.try_recv() {
             inner.queued.remove(&done.job);
             let (key, channels) = done.job;
-            let name = format!("thumb:{}:{}:{channels:?}", key.0.display(), key.1);
+            let name = format!("thumb:{}:{}:{channels:?}", key.0.label(), key.1);
             let (thumb, source, alpha) = match done.result {
                 // repeating, so a UV outside 0..1 of the textured preview (task 051) tiles; a thumbnail shows 0..1 only
                 Ok(p) => (
@@ -296,6 +471,10 @@ impl Thumbnails {
                 }
                 continue;
             }
+            // The same file at its max size before is not asked for again.
+            inner
+                .entries
+                .retain(|(i, e), _| *e != key.1 || !i.only_resized(&key.0));
             inner.entries.insert(
                 key,
                 Entry {
@@ -319,27 +498,27 @@ impl Thumbnails {
         }
     }
 
-    /// Width and height of the image in `path`, known once any size of it was decoded.
-    pub fn source_size(&self, path: &Path) -> Option<[u32; 2]> {
+    /// Width and height of `image` (an output file's: as written), known once any size of it was decoded.
+    pub fn source_size(&self, image: &Image) -> Option<[u32; 2]> {
         let inner = self.inner.lock().expect("thumbnail cache lock");
         inner
             .entries
             .iter()
-            .find(|((p, _), _)| p == path)
+            .find(|((i, _), _)| i == image)
             .and_then(|(_, e)| e.source)
     }
 
-    /// Whether the file `path` has an alpha channel, known once any size of it was decoded.
-    pub fn has_alpha(&self, path: &Path) -> Option<bool> {
+    /// Whether `image` has an alpha channel, known once any size of it was decoded.
+    pub fn has_alpha(&self, image: &Image) -> Option<bool> {
         let inner = self.inner.lock().expect("thumbnail cache lock");
         inner
             .entries
             .iter()
-            .find(|((p, _), _)| p == path)
+            .find(|((i, _), _)| i == image)
             .and_then(|(_, e)| e.alpha)
     }
 
-    /// Check every cached thumbnail against its file again on its next request.
+    /// Check every cached thumbnail against its files again on its next request.
     pub fn invalidate(&self) {
         let mut inner = self.inner.lock().expect("thumbnail cache lock");
         for e in inner.entries.values_mut() {
@@ -354,6 +533,15 @@ impl Thumbnails {
     #[cfg(test)]
     pub fn finished(&self) -> usize {
         self.inner.lock().unwrap().entries.len()
+    }
+
+    /// The images asked for so far, made or not (for tests).
+    #[cfg(test)]
+    pub fn asked(&self) -> HashSet<Image> {
+        let inner = self.inner.lock().unwrap();
+        let made = inner.entries.keys().map(|(i, _)| i);
+        let queued = inner.queued.iter().map(|((i, _), _)| i);
+        made.chain(queued).cloned().collect()
     }
 
     fn start_workers(&self, inner: &mut Inner) {
@@ -391,12 +579,18 @@ fn work(shared: &Shared, sender: &Sender<Done>, repaint: Option<&egui::Context>)
             }
         };
         let (key, channels) = &job;
-        let stamp = stamp(&key.0);
-        let result = pixels(shared, key, stamp).map(|t| Picture {
+        let stamp = key.0.stamp();
+        let result = pixels(shared, key, &stamp).map(|t| Picture {
             image: channels.picture(&t),
             source: t.source,
             alpha: t.alpha,
         });
+        // Kept while the lightbox is open: its other engine's file is made from the same sources.
+        let idle = shared.queue.lock().is_ok_and(|q| q.jobs.is_empty())
+            && shared.kept.lock().is_ok_and(|k| k.key.is_none());
+        if idle {
+            shared.sources.clear();
+        }
         if sender.send(Done { job, stamp, result }).is_err() {
             return;
         }
@@ -406,25 +600,26 @@ fn work(shared: &Shared, sender: &Sender<Done>, repaint: Option<&egui::Context>)
     }
 }
 
-/// The shrunk pixels of `key`: the ones kept for the lightbox while the file is unchanged, else decoded (and kept
+/// The shrunk pixels of `key`: the ones kept for the lightbox while its files are unchanged, else made (and kept
 /// when the lightbox shows them).
-fn pixels(shared: &Shared, key: &Key, stamp: Stamp) -> Result<Arc<Thumbnail>, String> {
+fn pixels(shared: &Shared, key: &Key, stamp: &Stamp) -> Result<Arc<Thumbnail>, String> {
     let kept = || shared.kept.lock().expect("kept pixels lock");
     {
         let kept = kept();
         if let Some((s, pixels)) = &kept.pixels
             && kept.key.as_ref() == Some(key)
-            && *s == stamp
+            && s == stamp
         {
             return Ok(pixels.clone());
         }
     }
-    let pixels = std::panic::catch_unwind(|| thumbnail_sized(&key.0, key.1))
+    let render = std::panic::AssertUnwindSafe(|| key.0.render(key.1, &shared.sources));
+    let pixels = std::panic::catch_unwind(render)
         .unwrap_or_else(|_| Err("the decoder failed".to_owned()))
         .map(Arc::new)?;
     let mut kept = kept();
     if kept.key.as_ref() == Some(key) {
-        kept.pixels = Some((stamp, pixels.clone()));
+        kept.pixels = Some((stamp.clone(), pixels.clone()));
     }
     Ok(pixels)
 }
@@ -452,16 +647,25 @@ pub fn checkerboard(painter: &egui::Painter, rect: egui::Rect, colors: [egui::Co
 
 /// A square thumbnail widget: the image (fitted, aspect kept) on a checkerboard, the checkerboard alone while it
 /// loads, an error mark when the file can't be read. Hovering shows the file and a larger preview ([`preview`]), or
-/// the error.
+/// the error; for a [`Texture::Used`] the written file, its engines and size, and the source files. With both
+/// platforms it shows Unity's.
 pub fn show(
     ui: &mut egui::Ui,
     thumbs: &Thumbnails,
-    path: &Path,
+    texture: &Texture,
     size: f32,
     palette: &crate::theme::Palette,
     i18n: &avipack_i18n::Localizer,
 ) -> egui::Response {
-    show_sense(ui, thumbs, path, size, palette, i18n, egui::Sense::hover())
+    show_sense(
+        ui,
+        thumbs,
+        texture,
+        size,
+        palette,
+        i18n,
+        egui::Sense::hover(),
+    )
 }
 
 /// [`show`] as a target: focusable and clickable. A left-click (or Enter / Space while focused) opens the lightbox
@@ -470,18 +674,27 @@ pub fn show(
 pub fn show_target(
     ui: &mut egui::Ui,
     thumbs: &Thumbnails,
-    path: &Path,
+    texture: &Texture,
     size: f32,
     palette: &crate::theme::Palette,
     i18n: &avipack_i18n::Localizer,
     role: impl FnOnce() -> Option<String>,
 ) -> egui::Response {
-    let response = show_sense(ui, thumbs, path, size, palette, i18n, egui::Sense::click());
+    let response = show_sense(
+        ui,
+        thumbs,
+        texture,
+        size,
+        palette,
+        i18n,
+        egui::Sense::click(),
+    );
     if response.clicked() {
         open_lightbox(
             ui.ctx(),
             Lightbox {
-                path: path.to_path_buf(),
+                texture: texture.clone(),
+                platform: Platform::Unity,
                 role: role(),
                 channels: Channels::default(),
             },
@@ -493,7 +706,7 @@ pub fn show_target(
 fn show_sense(
     ui: &mut egui::Ui,
     thumbs: &Thumbnails,
-    path: &Path,
+    texture: &Texture,
     size: f32,
     palette: &crate::theme::Palette,
     i18n: &avipack_i18n::Localizer,
@@ -501,10 +714,18 @@ fn show_sense(
 ) -> egui::Response {
     let edge = (size * ui.ctx().pixels_per_point()).round().max(1.0) as u32;
     let side = egui::vec2(size, size);
-    let name = path.display().to_string();
-    match thumbs.get(ui.ctx(), path, edge) {
+    let name = texture.source();
+    let image = texture.image(Platform::Unity);
+    let (rect, response) = ui.allocate_exact_size(side, sense);
+    // a long list also draws rows far out of view, to measure them: those don't ask for their pictures
+    let near = ui.clip_rect().expand(crate::widgets::ROWS_MARGIN);
+    let thumb = if near.intersects(rect) {
+        thumbs.get(ui.ctx(), &image, edge)
+    } else {
+        thumbs.made(&image, edge)
+    };
+    match thumb {
         Thumb::Ready(tex) => {
-            let (rect, response) = ui.allocate_exact_size(side, sense);
             checkerboard(ui.painter(), rect, palette.checker);
             egui::Image::new(&tex)
                 .fit_to_exact_size(side)
@@ -513,20 +734,33 @@ fn show_sense(
             response
                 .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, label.clone()));
             response.on_hover_ui(|ui| {
-                ui.label(name);
+                let sources = texture.made_from(Platform::Unity, i18n);
+                if sources.is_some() {
+                    let mut line = vec![image.label()];
+                    line.extend(texture.engines(Platform::Unity, i18n));
+                    line.extend(size_text(thumbs, &image, i18n));
+                    ui.label(line.join(" · "));
+                } else {
+                    ui.label(name);
+                }
                 let max = crate::theme::metrics(ui.ctx()).texture_preview_size;
-                preview(ui, thumbs, path, egui::vec2(max, max), palette, i18n);
+                preview(ui, thumbs, &image, egui::vec2(max, max), palette, i18n);
+                if let Some(text) = sources {
+                    ui.label(egui::RichText::new(text).color(palette.muted));
+                }
             })
         }
         Thumb::Loading => {
-            let (rect, response) = ui.allocate_exact_size(side, sense);
             checkerboard(ui.painter(), rect, palette.checker);
             response.on_hover_hint(i18n.tr("thumbnail-loading"))
         }
         Thumb::Failed(e) => {
-            let text = failed_text(i18n, &name, e);
+            let shown = match &image {
+                Image::File(_) => name,
+                Image::Output(_) => image.label(),
+            };
+            let text = failed_text(i18n, &shown, e);
             // A crossed-out box (drawn, so it needs no icon font).
-            let (rect, response) = ui.allocate_exact_size(side, sense);
             let r = rect.shrink(size * 0.15);
             let stroke = egui::Stroke::new((size * 0.06).max(1.0), palette.error);
             let p = ui.painter();
@@ -539,6 +773,19 @@ fn show_sense(
             response.on_hover_hint(text)
         }
     }
+}
+
+/// "2048 × 2048 px": the whole image's size, once it is known.
+pub fn size_text(
+    thumbs: &Thumbnails,
+    image: &Image,
+    i18n: &avipack_i18n::Localizer,
+) -> Option<String> {
+    let [width, height] = thumbs.source_size(image)?;
+    let mut args = avipack_i18n::FluentArgs::new();
+    args.set("width", width);
+    args.set("height", height);
+    Some(i18n.tr_args("thumbnail-size", &args))
 }
 
 fn failed_text(i18n: &avipack_i18n::Localizer, name: &str, detail: String) -> String {
@@ -556,20 +803,20 @@ fn preview_edge(px: f32) -> u32 {
         .clamp(64, 4096)
 }
 
-/// The image of `path` as large as fits in `max` (aspect kept; a small image is enlarged), on a checkerboard; decoded
+/// `image` as large as fits in `max` (aspect kept; a small image is enlarged), on a checkerboard; decoded
 /// off the UI thread at a size of its own ([`preview_edge`]), the checkerboard while it loads, the error when the
 /// file can't be read. Labelled `thumbnail-preview` for screen readers.
 pub fn preview(
     ui: &mut egui::Ui,
     thumbs: &Thumbnails,
-    path: &Path,
+    image: &Image,
     max: egui::Vec2,
     palette: &crate::theme::Palette,
     i18n: &avipack_i18n::Localizer,
 ) -> egui::Response {
     let ctx = ui.ctx().clone();
-    let get = |edge| thumbs.get(&ctx, path, edge);
-    preview_of(ui, thumbs, path, max, palette, i18n, get)
+    let get = |edge| thumbs.get(&ctx, image, edge);
+    preview_of(ui, thumbs, image, max, palette, i18n, get)
 }
 
 /// [`preview`] in the lightbox: the channels `texture` has picked.
@@ -582,15 +829,16 @@ pub fn lightbox_preview(
     i18n: &avipack_i18n::Localizer,
 ) -> egui::Response {
     let ctx = ui.ctx().clone();
-    let get = |edge| thumbs.view(&ctx, &texture.path, edge, texture.channels);
-    preview_of(ui, thumbs, &texture.path, max, palette, i18n, get)
+    let image = &texture.image();
+    let get = |edge| thumbs.view(&ctx, image, edge, texture.channels);
+    preview_of(ui, thumbs, image, max, palette, i18n, get)
 }
 
 /// [`preview`] of the picture `get` gives for a decode size.
 fn preview_of(
     ui: &mut egui::Ui,
     thumbs: &Thumbnails,
-    path: &Path,
+    image: &Image,
     max: egui::Vec2,
     palette: &crate::theme::Palette,
     i18n: &avipack_i18n::Localizer,
@@ -598,7 +846,7 @@ fn preview_of(
 ) -> egui::Response {
     let max = max.max(egui::vec2(1.0, 1.0));
     let edge = preview_edge(max.max_elem() * ui.ctx().pixels_per_point());
-    let name = file_label(path);
+    let name = image.label();
     let mut args = avipack_i18n::FluentArgs::new();
     args.set("file", name.clone());
     let label = i18n.tr_args("thumbnail-preview", &args);
@@ -620,7 +868,7 @@ fn preview_of(
             response
         }
         Thumb::Loading => {
-            let size = match thumbs.source_size(path) {
+            let size = match thumbs.source_size(image) {
                 Some([w, h]) => fit(w as f32, h as f32),
                 None => max,
             };
@@ -643,19 +891,27 @@ fn preview_of(
 }
 
 /// The file name of `path` (the whole path when it has none).
-pub fn file_label(path: &Path) -> String {
+fn file_label(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     )
 }
 
-/// The texture the lightbox shows: the file, its translated role when known, and the channels picked.
+/// The texture the lightbox shows, for which platform (when they [differ](Texture::differs)), its translated role when
+/// known, and the channels picked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lightbox {
-    pub path: PathBuf,
+    pub texture: Texture,
+    pub platform: Platform,
     pub role: Option<String>,
     pub channels: Channels,
+}
+
+impl Lightbox {
+    pub fn image(&self) -> Image {
+        self.texture.image(self.platform)
+    }
 }
 
 fn lightbox_id() -> egui::Id {
@@ -686,7 +942,7 @@ mod tests {
     fn wait(t: &Thumbnails, ctx: &egui::Context, path: &Path) -> Thumb {
         let start = Instant::now();
         loop {
-            match t.get(ctx, path, 16) {
+            match t.get(ctx, &path.into(), 16) {
                 Thumb::Loading => {
                     assert!(start.elapsed() < Duration::from_secs(10), "never loaded");
                     std::thread::sleep(Duration::from_millis(5));
@@ -704,13 +960,16 @@ mod tests {
         let ctx = egui::Context::default();
         let t = Thumbnails::default();
         // The first request never blocks.
-        assert!(matches!(t.get(&ctx, &png, 16), Thumb::Loading));
+        assert!(matches!(
+            t.get(&ctx, &png.as_path().into(), 16),
+            Thumb::Loading
+        ));
         let Thumb::Ready(tex) = wait(&t, &ctx, &png) else {
             panic!("not decoded");
         };
         assert_eq!(tex.size(), [2, 1]);
         // Cached: the same texture without another decode.
-        let Thumb::Ready(again) = t.get(&ctx, &png, 16) else {
+        let Thumb::Ready(again) = t.get(&ctx, &png.as_path().into(), 16) else {
             panic!("dropped");
         };
         assert_eq!(again.id(), tex.id());
@@ -764,7 +1023,7 @@ mod tests {
         let view = |channels| {
             let start = Instant::now();
             loop {
-                let thumb = t.view(&ctx, &png, 16, channels);
+                let thumb = t.view(&ctx, &png.as_path().into(), 16, channels);
                 let done = channels == Channels::Rgba
                     || t.inner.lock().unwrap().view.as_ref().is_some_and(|v| {
                         v.shown
@@ -794,6 +1053,65 @@ mod tests {
         t.close_view();
         assert!(t.shared.kept.lock().unwrap().pixels.is_none());
         assert!(matches!(view(Channels::R), Thumb::Failed(_)));
+    }
+
+    /// Task 156: an output file follows its max size (its old picture until then, which is let go) and its sources.
+    #[test]
+    fn outputs_are_made_again_when_their_size_or_a_source_changes() {
+        use avipack_core::derived::TextureRole;
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("a.png");
+        let save = |red: u8| {
+            image::RgbImage::from_fn(64, 64, |x, _| image::Rgb([red, x as u8, 0]))
+                .save(&png)
+                .unwrap()
+        };
+        save(10);
+        let output = |max_size| {
+            Image::Output(Arc::new(FileJob {
+                file_name: "A_BaseColor.png".into(),
+                layout: repack::Layout::BaseColor,
+                sources: [(TextureRole::BaseColor, png.display().to_string())].into(),
+                material: "A".into(),
+                max_size,
+            }))
+        };
+        let ctx = egui::Context::default();
+        let t = Thumbnails::default();
+        let size = |thumb: Thumb| match thumb {
+            Thumb::Ready(tex) => tex.size(),
+            Thumb::Loading => [0, 0],
+            Thumb::Failed(e) => panic!("{e}"),
+        };
+        let wait_for = |image: &Image, wanted: [usize; 2]| {
+            let start = Instant::now();
+            while size(t.get(&ctx, image, 64)) != wanted {
+                assert!(
+                    start.elapsed() < Duration::from_secs(10),
+                    "never {wanted:?}"
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        let (large, small) = (output(2048), output(32));
+        assert_eq!(size(t.get(&ctx, &large, 64)), [0, 0], "never blocks");
+        wait_for(&large, [64, 64]);
+        assert_eq!(size(t.get(&ctx, &small, 64)), [64, 64], "the old picture");
+        wait_for(&small, [32, 32]);
+        assert_eq!(t.source_size(&small), Some([32, 32]));
+        assert_eq!(t.finished(), 1);
+        // the decoded source is let go with the last job
+        let start = Instant::now();
+        while !t.shared.sources.is_empty() {
+            assert!(start.elapsed() < Duration::from_secs(10), "sources kept");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        std::thread::sleep(Duration::from_millis(20));
+        save(200);
+        t.invalidate();
+        assert_eq!(size(t.get(&ctx, &small, 64)), [0, 0], "made again");
+        wait_for(&small, [32, 32]);
     }
 
     /// A 2 x 1 RGBA PNG.

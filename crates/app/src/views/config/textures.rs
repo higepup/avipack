@@ -21,7 +21,9 @@ use super::material_preview;
 use super::texture_menu::{self, Lists, Picked, Subject};
 use super::{Ctx, choice_dropdown, seg_choice};
 use crate::inputs::TEXTURE_EXTENSIONS;
+use crate::texture_outputs::{OutputCache, Outputs};
 use crate::theme::Palette;
+use crate::thumbnails::Texture;
 use crate::views::page;
 use crate::widgets::{self, Dropdown, MenuEntry, Rows, Section};
 
@@ -253,6 +255,8 @@ pub struct State {
     preview: material_preview::Preview,
     /// The base colours for the textured preview, at the size they are written at.
     bases: crate::views::wire_view::BaseColorCache,
+    /// What each map becomes on each platform: the thumbnails show that (task 156).
+    outputs: OutputCache,
 }
 
 impl State {
@@ -287,7 +291,14 @@ impl State {
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         let used = self.assignments(c, &config.textures).to_vec();
         let lists = lists(c, used);
-        let bases = self.bases.get(c.revision, c.derived, Some(config));
+        let outputs = c
+            .derived
+            .map(|d| self.outputs.get(c.revision, d, config))
+            .unwrap_or_default();
+        let outputs = &*outputs;
+        let bases = self
+            .bases
+            .get(c.revision, c.derived, Some(config), Some(&outputs.plan));
 
         // The material the preview shows: the one picked in the table, else the first.
         let shown = self
@@ -297,7 +308,7 @@ impl State {
             .or_else(|| lists.materials.first().cloned());
         let Some(shown) = shown else {
             page::scroll(ui, "textures", |ui| {
-                self.content(ui, c, config, &lists, None)
+                self.content(ui, c, config, &lists, outputs, None)
             });
             return;
         };
@@ -305,7 +316,7 @@ impl State {
             ui,
             "textures",
             self,
-            |s, ui| s.content(ui, c, config, &lists, Some(&shown)),
+            |s, ui| s.content(ui, c, config, &lists, outputs, Some(&shown)),
             |s, ui, outer| s.preview.ui(ui, c, &shown, &bases, outer),
         );
     }
@@ -317,6 +328,7 @@ impl State {
         c: &Ctx,
         config: &mut AvatarConfig,
         lists: &Lists,
+        outputs: &Outputs,
         shown: Option<&str>,
     ) {
         Section::new(c.tr("config-materials"))
@@ -341,7 +353,7 @@ impl State {
                             let open = self.single_maps.contains(material);
                             // an opened one takes two grid rows: always drawn
                             rows.row_kept(ui, (material, open), open, |ui| {
-                                self.material_row(ui, c, config, material, lists, current)
+                                self.material_row(ui, c, config, material, lists, outputs, current)
                             });
                         }
                         rows.end(ui);
@@ -354,11 +366,12 @@ impl State {
         self.picked(picked);
         c.gap(ui);
         // The size and format of the textures in use (task 080), for every target.
-        self.sizes.ui(ui, c, config);
+        self.sizes.ui(ui, c, config, outputs);
         c.gap(ui);
         advanced_ui(ui, c, config);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn material_row(
         &mut self,
         ui: &mut egui::Ui,
@@ -366,6 +379,7 @@ impl State {
         config: &mut AvatarConfig,
         material: &str,
         lists: &Lists,
+        outputs: &Outputs,
         current: bool,
     ) {
         let used = lists.used.iter().find(|a| a.material == material);
@@ -397,7 +411,8 @@ impl State {
             ui.spacing_mut().item_spacing.x = c.metrics.thumbnail_gap;
             if let Some(a) = used {
                 for (role, path) in &a.maps {
-                    let r = c.thumbnail_target(ui, path).on_hover_hint(format!(
+                    let texture = outputs.map(material, *role, path);
+                    let r = c.texture_target(ui, &texture, path).on_hover_hint(format!(
                         "{}: {}",
                         c.tr(role_key(*role)),
                         file_name(path)
@@ -494,7 +509,9 @@ impl State {
             ui.label("");
             let thumbs = ui
                 .push_id((material, "maps"), |ui| {
-                    ui.vertical(|ui| maps_ui(ui, c, a, &lists.images)).inner
+                    let texture = |role, path: &str| outputs.map(material, role, path);
+                    ui.vertical(|ui| maps_ui(ui, c, a, &lists.images, texture))
+                        .inner
                 })
                 .inner;
             // Each map's preview has the texture menu, given once the maps editor let go of the config.
@@ -595,13 +612,15 @@ fn source_dropdown(
     }
 }
 
-/// The single maps of a chosen assignment: role, file, browse, remove; and "add map". Returns each map's
+/// The single maps of a chosen assignment: role, file, browse, remove; and "add map"; `texture`: what a map's
+/// thumbnail shows. Returns each map's
 /// thumbnail with its role and file, for the caller to give them the texture menu.
 fn maps_ui(
     ui: &mut egui::Ui,
     c: &Ctx,
     a: &mut TextureAssignment,
     images: &[String],
+    texture: impl Fn(TextureRole, &str) -> Texture,
 ) -> Vec<(egui::Response, TextureRole, String)> {
     let mut thumbs = Vec::new();
     let mut remove = None;
@@ -610,7 +629,8 @@ fn maps_ui(
         ui.push_id(role, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if !path.is_empty() {
-                    thumbs.push((c.thumbnail_target(ui, path), *role, path.clone()));
+                    let r = c.texture_target(ui, &texture(*role, path), path);
+                    thumbs.push((r, *role, path.clone()));
                 }
                 let mut r = *role;
                 if choice_dropdown(ui, c, "role", &mut r, &ROLES, 150.0) {

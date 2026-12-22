@@ -11,11 +11,13 @@
 //! - bit depth: the deepest source, capped at 16 (float -> 16), never below 8: 8-bit sources stay 8-bit
 //! - size: the largest source (by area), scaled down to the file's max size (longer side, aspect kept,
 //!   `textures::size::fit`); smaller sources of the same file are scaled up to it (bilinear), with an info warning
-//! - written as PNG through a temp file and a rename
+//! - written as PNG through a temp file and a rename; [`compose`] is the image before that, also made smaller for the
+//!   UI's previews (`preview.rs`)
 
 use std::collections::BTreeMap;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use image::{DynamicImage, ImageBuffer, Luma};
 
@@ -45,13 +47,23 @@ pub(super) enum Failure {
 }
 
 /// A decoded source map.
-struct Source {
+pub(super) struct Source {
     image: DynamicImage,
     /// Stored linear (EXR): colour channels need sRGB encoding.
     linear: bool,
     /// Bits per channel used for the output, 8 or 16.
     depth: u8,
 }
+
+impl Source {
+    /// Memory the pixels take.
+    pub fn bytes(&self) -> usize {
+        self.image.as_bytes().len()
+    }
+}
+
+/// The decoded sources of a file, by role.
+type Sources = BTreeMap<TextureRole, Arc<Source>>;
 
 /// One channel, 16-bit.
 #[derive(Debug, Clone, PartialEq)]
@@ -115,13 +127,14 @@ fn unit(v: u16) -> f32 {
     f32::from(v) / 65535.0
 }
 
-fn load(path: &str) -> Option<Source> {
+/// Decodes a source map. The error is English technical text.
+pub(super) fn load(path: &str) -> Result<Source, String> {
     let path = Path::new(path);
-    let format = ingest::format_of(path)?;
-    let (image, _) = ingest::decode(path, format).ok()?;
+    let format = ingest::format_of(path).ok_or_else(|| "not a supported image".to_owned())?;
+    let (image, _) = ingest::decode(path, format)?;
     let color = image.color();
     let bits = color.bytes_per_pixel() / color.channel_count() * 8;
-    Some(Source {
+    Ok(Source {
         image,
         linear: format == ImageFormat::Exr,
         depth: bits.clamp(8, 16),
@@ -189,6 +202,42 @@ fn pick<T: Copy>(raw: &[T], n: usize, i: usize, f: impl Fn(T) -> u16) -> Vec<u16
     raw.iter().skip(i).step_by(n).map(|v| f(*v)).collect()
 }
 
+/// The size a file is written at; `None` when no source could be read.
+pub(super) fn written_size(job: &FileJob, sources: &Sources) -> Option<(u32, u32)> {
+    let largest = sources
+        .values()
+        .max_by_key(|s| u64::from(s.image.width()) * u64::from(s.image.height()))?;
+    let (w, h) =
+        crate::textures::size::fit(largest.image.width(), largest.image.height(), job.max_size);
+    // only single colours: a small image of that colour (`size::FLAT_SIZE`)
+    let flat = sources
+        .values()
+        .all(|s| !crate::textures::pixels::analyse(&s.image).has_content);
+    Some(if flat {
+        let flat = crate::textures::size::FLAT_SIZE;
+        (w.min(flat), h.min(flat))
+    } else {
+        (w, h)
+    })
+}
+
+/// Bits per channel of a file: the deepest source's.
+fn depth(sources: &Sources) -> u8 {
+    sources.values().map(|s| s.depth).max().unwrap_or(8)
+}
+
+/// The image of a file written at `written`, made at `size`: the same, or smaller for a preview.
+pub(super) fn compose(
+    layout: Layout,
+    sources: &Sources,
+    written: (u32, u32),
+    size: (u32, u32),
+) -> DynamicImage {
+    let (w, h) = size;
+    let planes = pack(layout, sources, w, h, size != written);
+    assemble(&planes, depth(sources), w, h)
+}
+
 /// Makes and writes one file.
 pub(super) fn render(job: &FileJob, dir: &Path) -> Result<Rendered, Failure> {
     let mut warnings = Vec::new();
@@ -207,35 +256,21 @@ pub(super) fn render(job: &FileJob, dir: &Path) -> Result<Rendered, Failure> {
             }),
         }
     };
-    let mut sources: BTreeMap<TextureRole, Source> = BTreeMap::new();
+    let mut sources = Sources::new();
     for (role, path) in &job.sources {
         match load(path) {
-            Some(s) => {
-                sources.insert(*role, s);
+            Ok(s) => {
+                sources.insert(*role, Arc::new(s));
             }
-            None => warnings.push(warn(Severity::Warning, codes::UNREADABLE, path, vec![])),
+            Err(_) => warnings.push(warn(Severity::Warning, codes::UNREADABLE, path, vec![])),
         }
     }
-    let Some(largest) = sources
-        .values()
-        .max_by_key(|s| u64::from(s.image.width()) * u64::from(s.image.height()))
-    else {
+    let Some((w, h)) = written_size(job, &sources) else {
         return Ok(Rendered {
             file: None,
             warnings,
         });
     };
-    let (mut w, mut h) =
-        crate::textures::size::fit(largest.image.width(), largest.image.height(), job.max_size);
-    // only single colours: a small image of that colour (`size::FLAT_SIZE`)
-    if sources
-        .values()
-        .all(|s| !crate::textures::pixels::analyse(&s.image).has_content)
-    {
-        let flat = crate::textures::size::FLAT_SIZE;
-        (w, h) = (w.min(flat), h.min(flat));
-    }
-    let depth = sources.values().map(|s| s.depth).max().unwrap_or(8);
     for (role, s) in &sources {
         // only a source that is scaled up (scaling down to the max size is what was asked for)
         if s.image.width() < w || s.image.height() < h {
@@ -248,10 +283,10 @@ pub(super) fn render(job: &FileJob, dir: &Path) -> Result<Rendered, Failure> {
         }
     }
 
-    let planes = pack(job.layout, &sources, w, h);
+    let image = compose(job.layout, &sources, (w, h), (w, h));
     let file_name = job.file_name.clone();
     let path = dir.join(&file_name);
-    let (channels, alpha_used) = write(&path, &planes, depth, w, h)?;
+    let (channels, alpha_used) = write(&path, &image)?;
     Ok(Rendered {
         file: Some(OutputFile {
             file_name,
@@ -260,15 +295,16 @@ pub(super) fn render(job: &FileJob, dir: &Path) -> Result<Rendered, Failure> {
             width: w,
             height: h,
             channels,
-            bit_depth: depth,
+            bit_depth: depth(&sources),
             alpha_used,
         }),
         warnings,
     })
 }
 
-/// The output channels of a layout at size `w` x `h`, from the decoded sources.
-fn pack(layout: Layout, sources: &BTreeMap<TextureRole, Source>, w: u32, h: u32) -> Vec<Plane> {
+/// The output channels of a layout at size `w` x `h`, from the decoded sources. `reduced`: smaller than the file is
+/// written (a preview).
+fn pack(layout: Layout, sources: &Sources, w: u32, h: u32, reduced: bool) -> Vec<Plane> {
     use TextureRole as R;
     let get = |role: R, c: usize, colour: bool| {
         sources
@@ -291,8 +327,12 @@ fn pack(layout: Layout, sources: &BTreeMap<TextureRole, Source>, w: u32, h: u32)
             if !src.image.color().has_alpha() {
                 return None;
             }
-            let a = channel(src, 3, false).resized(w, h);
-            a.data.iter().any(|v| *v < MAX).then_some(a)
+            let used = |a: &Plane| a.data.iter().any(|v| *v < MAX);
+            let a = channel(src, 3, false);
+            // a few see-through pixels may not survive a preview's size; the written file still has its alpha
+            let kept = reduced && used(&a);
+            let a = a.resized(w, h);
+            (kept || used(&a)).then_some(a)
         })
     };
     let metallic = || get(R::Metallic, 0, false).or_else(|| get(R::MetallicSmoothness, 0, false));
@@ -365,15 +405,15 @@ fn pack(layout: Layout, sources: &BTreeMap<TextureRole, Source>, w: u32, h: u32)
     }
 }
 
-/// Writes the planes as a PNG (1, 3 or 4 channels) at `depth` bits. Gives (channels, alpha used).
-fn write(path: &Path, planes: &[Plane], depth: u8, w: u32, h: u32) -> Result<(u8, bool), Failure> {
+/// The planes as one image (1, 3 or 4 channels) at `depth` bits.
+fn assemble(planes: &[Plane], depth: u8, w: u32, h: u32) -> DynamicImage {
     let n = planes.len();
     let pixels = (w as usize) * (h as usize);
     let mut samples: Vec<u16> = Vec::with_capacity(pixels * n);
     for i in 0..pixels {
         samples.extend(planes.iter().map(|p| p.data[i]));
     }
-    let image = if depth <= 8 {
+    if depth <= 8 {
         let s: Vec<u8> = samples
             .iter()
             .map(|v| ((u32::from(*v) + 128) / 257) as u8)
@@ -389,8 +429,12 @@ fn write(path: &Path, planes: &[Plane], depth: u8, w: u32, h: u32) -> Result<(u8
             3 => DynamicImage::ImageRgb16(ImageBuffer::from_raw(w, h, samples).expect("size")),
             _ => DynamicImage::ImageRgba16(ImageBuffer::from_raw(w, h, samples).expect("size")),
         }
-    };
-    let alpha_used = match &image {
+    }
+}
+
+/// Writes the image as a PNG. Gives (channels, alpha used).
+fn write(path: &Path, image: &DynamicImage) -> Result<(u8, bool), Failure> {
+    let alpha_used = match image {
         DynamicImage::ImageRgba8(b) => b.pixels().any(|p| p.0[3] < u8::MAX),
         DynamicImage::ImageRgba16(b) => b.pixels().any(|p| p.0[3] < MAX),
         _ => false,
@@ -413,5 +457,5 @@ fn write(path: &Path, planes: &[Plane], depth: u8, w: u32, h: u32) -> Result<(u8
         let _ = std::fs::remove_file(&tmp);
         fail(path, &e)
     })?;
-    Ok((n as u8, alpha_used))
+    Ok((image.color().channel_count(), alpha_used))
 }

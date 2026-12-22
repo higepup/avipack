@@ -725,3 +725,58 @@ fn wrapped_rows_stay_in_place_while_the_width_is_dragged() {
         assert!((end.1 - full).abs() < 1.0, "{} is {full}", end.1);
     }
 }
+
+/// In a long list only the textures in view are asked for, as the config has them now (task 156).
+#[test]
+fn a_long_list_asks_for_the_pictures_in_view_only() {
+    use crate::thumbnails::Image;
+    use avipack_core::config::Targets;
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = big_project(dir.path(), &BIG);
+    let asked = |h: &Harness<'_, AvipackApp>, max: u32| {
+        let all = h.state().state.thumbnails.asked();
+        all.iter()
+            .filter(|i| matches!(i, Image::Output(j) if j.max_size == max))
+            .count()
+    };
+    let max = saved_config(&h).textures.output.max_size;
+    for (at, tab) in [ProjectTab::Setup, ProjectTab::Statistics]
+        .into_iter()
+        .enumerate()
+    {
+        // each page with sizes of its own, so the pictures are its own
+        let size = |n: u32| max >> (1 + n + 2 * at as u32);
+        let mut c = saved_config(&h);
+        c.targets = Targets::default();
+        c.textures.output.max_size = size(0);
+        h.state_mut().state.tab = tab;
+        h.state_mut().state.setup_tab = SetupTab::Textures;
+        h.state_mut().state.set_config(c.clone());
+        h.run_steps(12);
+        // down to the list (Statistics has others above it)
+        for _ in 0..40 {
+            if asked(&h, size(0)) > 0 {
+                break;
+            }
+            wheel(&mut h, 400.0);
+        }
+        let first = asked(&h, size(0));
+        assert!((1..BIG.meshes * 3 / 4).contains(&first), "{tab:?}: {first}");
+        wheel(&mut h, 600.0);
+        assert!(asked(&h, size(0)) > first, "{tab:?}: the rows scrolled to");
+
+        // another size and other targets show at once, in the middle of the list
+        c.textures.output.max_size = size(1);
+        h.state_mut().state.set_config(c.clone());
+        h.step();
+        let now = asked(&h, size(1));
+        assert!((1..BIG.meshes * 3 / 4).contains(&now), "{tab:?}: {now}");
+        c.targets = Targets::new(false, true).unwrap();
+        let unity =
+            |h: &Harness<'_, AvipackApp>| h.query_all_by_label_contains("Poiyomi").next().is_some();
+        assert!(unity(&h) || tab == ProjectTab::Setup);
+        h.state_mut().state.set_config(c);
+        h.step();
+        assert!(!unity(&h), "{tab:?}");
+    }
+}

@@ -646,3 +646,73 @@ fn single_colour_maps_are_written_small() {
     assert_eq!(base.source_size, (256, 256));
     assert_eq!(base.output_size, (4, 4));
 }
+
+/// Task 156: the UI's preview of a planned file is the written file, pixel for pixel, and shrinks without losing the
+/// channels; a source two files share is decoded once.
+#[test]
+fn previews_are_the_written_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let gradient = |f: fn(u8, u8) -> [u8; 4]| {
+        DynamicImage::ImageRgba8(ImageBuffer::from_fn(64, 32, |x, y| {
+            Rgba(f(x as u8, y as u8))
+        }))
+    };
+    let d = setup(
+        dir.path(),
+        &[
+            // one see-through pixel
+            (
+                "Body_BaseColor.png",
+                gradient(|x, y| [x * 4, y * 8, 90, if (x, y) == (0, 0) { 0 } else { 255 }]),
+            ),
+            // smoothness 0 everywhere
+            (
+                "Body_MetallicSmoothness.png",
+                gradient(|x, y| [x * 4, y, 7, 0]),
+            ),
+            (
+                "Body_Normal_DX.png",
+                gradient(|x, y| [x * 4, y * 8, 255, 255]),
+            ),
+            ("Hair_Metallic.png", gradient(|x, _| [x * 4, 0, 0, 255])),
+            ("Hair_Roughness.png", gradient(|_, y| [y * 8, 0, 0, 255])),
+        ],
+        &[("Body", false), ("Hair", false)],
+    );
+    for shader in [ResoniteShader::XiexeToon, ResoniteShader::PbsSpecular] {
+        let mut c = config(true, true, shader);
+        c.textures.output.max_size = 32;
+        let plan = plan(&d, &c);
+        let written = run(&plan, &cache_dir(dir.path()), None, &mut |_| {}).unwrap();
+        let sources = SourceCache::default();
+        for job in &plan.files {
+            let f = written.file(&job.file_name).unwrap();
+            let file = image::open(&f.path).unwrap();
+            let p = preview(job, 4096, &sources).unwrap();
+            assert_eq!(p.source, [f.width, f.height], "{}", job.file_name);
+            assert_eq!(p.alpha, f.channels == 4, "{}", job.file_name);
+            assert_eq!(p.image, file.to_rgba8(), "{}", job.file_name);
+            let small = preview(job, 8, &sources).unwrap();
+            assert_eq!(small.image.dimensions(), (8, 4));
+            assert_eq!((small.source, small.alpha), (p.source, p.alpha));
+        }
+        assert_eq!(sources.len(), 5, "each source held once");
+    }
+    // The two engines' looks of a map with smoothness 0: Poiyomi's solid, Resonite's see-through.
+    let plan = plan(&d, &config(true, true, ResoniteShader::XiexeToon));
+    let alpha = |layout| {
+        let job = plan.files.iter().find(|f| f.layout == layout).unwrap();
+        let p = preview(job, 16, &SourceCache::default()).unwrap();
+        p.image.pixels().map(|p| p.0[3]).max().unwrap()
+    };
+    assert_eq!(alpha(Layout::PoiyomiPacked), 255);
+    assert_eq!(alpha(Layout::MetallicGloss), 0);
+
+    // A file with no readable source would not be written.
+    let mut job = plan.files[0].clone();
+    for path in job.sources.values_mut() {
+        *path = dir.path().join("gone.png").display().to_string();
+    }
+    let e = preview(&job, 16, &SourceCache::default()).err().unwrap();
+    assert!(e.starts_with("gone.png: "), "{e}");
+}

@@ -53,7 +53,7 @@ use eframe::egui::{self, RichText};
 use super::{View, page, platform_key};
 use crate::state::{AppState, SetupTab};
 use crate::theme::{self, Metrics, Palette};
-use crate::thumbnails::Thumbnails;
+use crate::thumbnails::{Texture, Thumbnails};
 use crate::widgets::{self, Dropdown, MenuEntry, Rows, SegItem, SegToggle};
 
 /// View-local state: what is selected in the lists and what is typed but not applied yet.
@@ -328,12 +328,23 @@ impl Ctx<'_> {
     }
 
     /// A texture thumbnail (see [`crate::thumbnails`]) that senses clicks (focusable), for a texture menu
-    /// ([`texture_menu::attach`]) on a right-click; a left-click opens it large in the lightbox (task 074).
+    /// ([`texture_menu::attach`]) on a right-click; a left-click opens it large in the lightbox (task 074). The file as
+    /// it is; [`Self::texture_target`] shows what an engine gets.
     pub fn thumbnail_target(&self, ui: &mut egui::Ui, path: &str) -> egui::Response {
+        self.texture_target(ui, &Texture::File(path.into()), path)
+    }
+
+    /// [`Self::thumbnail_target`] of `texture`, whose role is the one of the source file `path`.
+    pub fn texture_target(
+        &self,
+        ui: &mut egui::Ui,
+        texture: &Texture,
+        path: &str,
+    ) -> egui::Response {
         crate::thumbnails::show_target(
             ui,
             self.thumbs,
-            std::path::Path::new(path),
+            texture,
             self.metrics.thumbnail_size,
             &self.palette,
             self.i18n,

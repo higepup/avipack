@@ -7,6 +7,7 @@
 //! - [`widgets`]: the controls of the TUI look (buttons, checkboxes, dropdowns, sliders, section boxes)
 //! - [`window_frame`]: the window's own title bar buttons, moving and resizing it
 //! - [`state`]: what the views share (translations, theme, storage, settings, the open project, the running job)
+//! - [`texture_outputs`]: the files the texture repacking writes, looked up for the views
 //! - [`thumbnails`]: texture previews decoded off the UI thread and cached as egui textures
 //!
 //! Not UI, kept here until they move to `avipack-core`: [`inputs`] (input roles), [`settings`] (settings.json),
@@ -25,6 +26,7 @@ mod jobs;
 mod layout;
 mod settings;
 mod state;
+mod texture_outputs;
 mod theme;
 mod thumbnails;
 mod update;

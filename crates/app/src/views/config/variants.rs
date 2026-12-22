@@ -547,7 +547,7 @@ impl State {
 
     /// The base colour texture each material uses now (as the Textures page shows them).
     fn bases(&mut self, c: &Ctx, config: &AvatarConfig) -> std::sync::Arc<BaseColors> {
-        self.bases.get(c.revision, c.derived, Some(config))
+        self.bases.get(c.revision, c.derived, Some(config), None)
     }
 
     /// The mesh the preview shows: the one picked, else the first.

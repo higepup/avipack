@@ -41,6 +41,7 @@ mod setup_nav;
 mod slot_picker;
 mod standard_parts;
 mod standard_slots;
+mod texture_outputs;
 mod toggle_tree;
 mod window_frame;
 

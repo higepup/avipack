@@ -6,11 +6,30 @@ Part of the UI docs ([index](../ui.md)): thumbnails and the lightbox, the textur
   (`Metrics::thumbnail_gap`): the materials table and the size table look the same (task 139)
 - a small preview wherever textures are listed: texture file inputs, the maps the automatic match uses per
   material, the maps of a user override
+- **a used texture is shown as the engine gets it** (task 156, asked for by the user): thumbnail, hover preview and
+  lightbox show the file the repacking would write (generation/textures.md, texture repacking), with its packing,
+  conversions, defaults and max size, not the source. That is the Textures table, single maps, the size table and
+  Statistics' slots. Shown as they are: the Inputs tab, unused files, menu icons, and a map no shader of the project
+  has a slot for
+  - the thumbnail and hover show Unity's file, Resonite's when Unity gets none; a row of the size table its own file,
+    Statistics each platform's. The lightbox gets `[ Unity | Resonite ]` before the channel switch when the engines
+    get different files; one file for both names both
+  - several maps packed into one file (metallic, roughness) show the same picture: each keeps its own thumbnail, as its
+    texture menu is about that source
+  - hover: "Body_PoiyomiPacked.png · Unity · 2048 × 2048 px" (the written size), the picture, "Made from:" and the
+    source paths. Lightbox: the written file's name, size, engine (when there is no switch) and role, and under them
+    "Made from: metallic.png, roughness.png" (full paths on hover)
+  - a metallic + smoothness map with smoothness 0 (alpha 0 in many Painter exports) is solid in Unity (Poiyomi keeps
+    smoothness in green; alpha is 1) and only the checkerboard in Resonite's RGBA (smoothness is alpha there); no
+    texture type gets a drawing of its own, the channel switch shows the colours
+  - GPU compression (BC / DXT, crunch) and what the engines do on import (mipmaps, normal map swizzle) are not simulated
 - decoded and shrunk off the UI thread (`avipack_core::textures::ingest::thumbnail`, also PSD and EXR, EXR clamped
   as stored), kept per path and size as egui textures; a checkerboard while loading and behind transparency, a
   crossed-out box with the error on hover when the file can't be read. After a derive each file is checked again (size, modification time) and
-  decoded again when it changed
-- larger 2D previews (task 074), every thumbnail: hovering shows the path and the texture up to 192 points on its
+  decoded again when it changed. A written file is made in memory (`repack::preview`), cached under its layout, source
+  files (checked the same way) and max size, and made again when one changes; while only the max size changed the
+  picture before stays. Nothing is written to disk
+- larger 2D previews (task 074), every thumbnail: hovering shows the path (a used texture: see above) and the texture up to 192 points on its
   longer side (`Metrics::texture_preview_size`) in the tooltip, next to any text the place adds (role and file in
   the Textures table). A left-click (or Enter / Space while focused) on a clickable thumbnail (Textures table,
   single maps, Unused files, Inputs tab) opens the **lightbox**: a modal over the dimmed app with the file name,
@@ -54,7 +73,7 @@ Part of the UI docs ([index](../ui.md)): thumbnails and the lightbox, the textur
   of the textures the avatar uses: the files the repacking writes (`textures::size::used`, the same plan the output
   and the estimate use), not the input files, so a packed map is one row and a texture used by several materials is
   one row. A texture only materials of Off meshes use is not listed (the hidden-entries note counts it)
-- per row: a checkbox at the very left, under "Select all" (task 139), the thumbnail of its first source (a click
+- per row: a checkbox at the very left, under "Select all" (task 139), the thumbnail of the file (a click
   opens it large), the file name, "Material" (those using it), "Source size", the max size (a dropdown: "For all (2048 px)" then every size), "Result size", the size it is
   written at, centred in its column (accent colour when it is scaled down), the compression (dropdown, task 129: "For all: Auto (DXT1 / BC1)" then every intent offered,
   each with the concrete format this texture gets in parentheses: one name when both platforms agree ("High
