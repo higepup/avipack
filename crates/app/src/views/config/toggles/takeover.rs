@@ -9,7 +9,9 @@ use avipack_core::config::{AvatarConfig, TakeTarget, Toggle};
 use eframe::egui::{self, RichText};
 
 use super::super::{Ctx, choice_dropdown, left_out, made_for, name_dropdown, seg_choice};
-use super::{LevelPick, label_row, level_dropdown, move_buttons, platform_box, slot_dropdown};
+use super::{
+    LevelPick, entry_section, label_row, level_dropdown, move_buttons, platform_box, slot_dropdown,
+};
 use crate::widgets::{self, Icon, Section};
 
 /// The kinds of target a takeover takes.
@@ -86,9 +88,7 @@ pub(super) fn takeover_ui(
 ) -> bool {
     let toggle = &mut config.toggles[i];
     let out = left_out(c, toggle.unity, toggle.resonite);
-    let mut s = Section::new(toggle.label.clone())
-        .tip(c.tr("config-takeover-hint"))
-        .delete(c.tr("config-delete"));
+    let mut s = entry_section(c, &toggle.label, c.tr("config-takeover-hint"));
     if !out.is_empty() {
         s = s.note(
             RichText::new(c.tr_args("config-left-out", &[("platforms", out)]))

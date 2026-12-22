@@ -38,7 +38,7 @@ pub use rows::{MARGIN as ROWS_MARGIN, Rows, take_shift as take_rows_shift};
 pub use slot_picker::{SlotPickKind, SlotPicker, SlotPickerText, slot_picker_fits};
 pub use tree::{
     Detail, DropMark, ICON_WIDTH, Icon, TreeRowState, command_row, icon_link, paint_drop,
-    paint_icon, tree_detail_column, tree_row, tree_row_text_end,
+    paint_icon, tree_detail_column, tree_row, tree_row_text, tree_row_text_end,
 };
 
 use std::ops::RangeInclusive;
@@ -2045,11 +2045,14 @@ pub fn rule(ui: &mut Ui) {
 /// closed, is a one-line box whose body is not drawn.
 pub struct Section {
     title: Option<WidgetText>,
+    /// The title is only said by screen readers ([`Section::title_unseen`]).
+    title_unseen: bool,
     tag: Option<(String, bool)>,
     tip: Option<String>,
     note: Option<RichText>,
     action: Option<String>,
-    delete: Option<String>,
+    /// The delete button's text and its label.
+    delete: Option<(String, String)>,
     /// Open or not, and the chevron's label.
     collapsible: Option<(bool, String)>,
     /// A checkbox before the title that opens the box while ticked (task 110).
@@ -2076,6 +2079,7 @@ impl Section {
     pub fn new(title: impl Into<WidgetText>) -> Self {
         Self {
             title: Some(title.into()),
+            title_unseen: false,
             tag: None,
             tip: None,
             note: None,
@@ -2092,6 +2096,7 @@ impl Section {
     pub fn untitled() -> Self {
         Self {
             title: None,
+            title_unseen: false,
             tag: None,
             tip: None,
             note: None,
@@ -2111,13 +2116,20 @@ impl Section {
         self
     }
 
-    /// An ⓘ after the title.
+    /// The title is not drawn, only the box's name for screen readers: a field in the box shows it already. The
+    /// top line starts with what comes after the title.
+    pub fn title_unseen(mut self) -> Self {
+        self.title_unseen = true;
+        self
+    }
+
     /// An icon before the title.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
         self
     }
 
+    /// An ⓘ after the title.
     pub fn tip(mut self, text: impl Into<String>) -> Self {
         self.tip = Some(text.into());
         self
@@ -2135,9 +2147,10 @@ impl Section {
         self
     }
 
-    /// A red `[ text ]` right after the title and its ⓘ (before the note): deletes what the box shows.
-    pub fn delete(mut self, text: impl Into<String>) -> Self {
-        self.delete = Some(text.into());
+    /// A red `[ text ]` right after the title and its ⓘ (before the note): deletes what the box shows. `label` says
+    /// what that is, for screen readers and on hover.
+    pub fn delete(mut self, text: impl Into<String>, label: impl Into<String>) -> Self {
+        self.delete = Some((text.into(), label.into()));
         self
     }
 
@@ -2191,7 +2204,9 @@ impl Section {
                 .allocate_exact_size(vec2(tree::ICON_WIDTH - 4.0, row_height(ui)), Sense::hover());
             tree::paint_icon(ui.painter(), rect.center(), icon, p.text, p.bg);
         }
-        if let Some(t) = &self.title {
+        if let Some(t) = &self.title
+            && !self.title_unseen
+        {
             ui.label(t.clone().strong());
         }
         if let Some((t, accent)) = &self.tag {
@@ -2201,9 +2216,9 @@ impl Section {
             tip(ui, t.clone());
         }
         let deleted = match &self.delete {
-            Some(d) => {
+            Some((text, label)) => {
                 ui.add_space(2.0);
-                danger(ui, d).clicked()
+                danger_labelled(ui, text, label).clicked()
             }
             None => false,
         };
@@ -2237,6 +2252,12 @@ impl Section {
                 bottom: pad - 2,
             })
             .show(ui, |ui| {
+                if let Some(title) = self.title.as_ref().filter(|_| self.title_unseen) {
+                    ui.ctx().accesskit_node_builder(ui.unique_id(), |b| {
+                        b.set_role(Role::Group);
+                        b.set_label(title.text().to_owned());
+                    });
+                }
                 if fill {
                     ui.set_min_width(ui.available_width());
                 }

@@ -16,6 +16,7 @@ mod takeover;
 use crate::widgets::HintExt as _;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 
 use avipack_core::config::{
     AvatarConfig, CyclerAction, CyclerOption, ListOrder, Platform, ShapeKeyPurpose, TakeTarget,
@@ -398,10 +399,14 @@ impl State {
         }
         split(ui, c, |ui, side| match side {
             Side::List => {
-                let columns = Columns::new(ui, c, config, &menu);
+                let names = detail_column(ui, config, &sections, &on_level);
+                let entries = on_level.get("").map_or(0, Vec::len)
+                    + menu_tree::children(&shown_levels, "").len();
+                let top = widgets::tree_row_text(&top_name, Some(entries));
+                let needed = names.max(widgets::tree_row_text_end(ui, &top));
+                let columns = Columns::new(ui, c, config, &menu, needed);
                 let left = ui.max_rect().left();
                 let room = ui.max_rect().width() - columns.width();
-                let names = detail_column(ui, config, &sections, &on_level);
                 let detail_col = if room < DETAILS_ROOM {
                     left + names.min(room)
                 } else {
@@ -1222,28 +1227,6 @@ impl TreeCtx<'_, '_> {
     /// The top menu, its entries, then each submenu with its entries (parents before children), skipping what a
     /// closed submenu holds.
     fn tree(&self, ui: &mut egui::Ui, top_name: &str, acts: &mut Vec<Act>) {
-        // the headings over the columns on the right
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            let c = self.c;
-            let muted = c.palette.muted;
-            let room = ui.available_width() - self.columns.width() + COLUMN_GAP;
-            ui.add_space(room.max(0.0));
-            if self.columns.groups > 0.0 {
-                let text = c.tr("config-groups-heading");
-                heading(ui, &text, self.columns.groups, muted)
-                    .on_hover_hint(c.tr("config-groups-heading-hint"));
-                ui.add_space(COLUMN_GAP);
-            }
-            if self.columns.forced > 0.0 {
-                let text = c.tr("config-forced-heading");
-                cell(ui, &text, &text, self.columns.forced, muted)
-                    .on_hover_hint(c.tr("config-forced-heading-hint"));
-                ui.add_space(COLUMN_GAP);
-            }
-            c.muted(ui, c.tr("config-starts-heading"))
-                .on_hover_hint(c.tr("config-starts-heading-hint"));
-        });
         self.level_row(ui, "", top_name, acts);
         self.entries(ui, "", acts);
         for path in self.levels {
@@ -1265,11 +1248,6 @@ impl TreeCtx<'_, '_> {
         let c = self.c;
         let children = menu_tree::children(self.levels, path).len();
         let entries = self.on_level.get(path).map_or(0, Vec::len);
-        let note = if path.is_empty() {
-            c.tr("config-menu-top-note")
-        } else {
-            String::new()
-        };
         let pick = if path.is_empty() {
             Pick::Top
         } else {
@@ -1301,15 +1279,75 @@ impl TreeCtx<'_, '_> {
                         Icon::Folder,
                         text,
                         Some(children + entries),
-                        &note,
                         &[],
                         0.0,
-                        self.row_state(&pick),
+                        TreeRowState {
+                            kept: if path.is_empty() {
+                                self.columns.width()
+                            } else {
+                                0.0
+                            },
+                            ..self.row_state(&pick)
+                        },
                     )
                 })
                 .inner;
+            if path.is_empty() {
+                ui.ctx().accesskit_node_builder(r.id, |b| {
+                    b.set_description(c.tr("config-menu-top-note"));
+                });
+                self.headings(ui, r.rect);
+            }
             self.row_events(ui, &r, pick, acts);
         });
+    }
+
+    /// The headings of the columns on the right, over the top menu's row. They only have a hint on hover: clicks,
+    /// drops and the right-click menu are the row's.
+    fn headings(&self, ui: &egui::Ui, row: egui::Rect) {
+        let c = self.c;
+        let color = if self.picked == &Pick::Top {
+            c.palette.on_accent
+        } else {
+            c.palette.muted
+        };
+        let columns = &self.columns;
+        let mut x = row.right() - columns.width() + COLUMN_GAP;
+        for (key, hint, width) in [
+            (
+                "config-groups-heading",
+                "config-groups-heading-hint",
+                columns.groups,
+            ),
+            (
+                "config-forced-heading",
+                "config-forced-heading-hint",
+                columns.forced,
+            ),
+            (
+                "config-starts-heading",
+                "config-starts-heading-hint",
+                columns.starts,
+            ),
+        ] {
+            if width <= 0.0 {
+                continue;
+            }
+            let text = c.tr(key);
+            let galley = one_line(ui, &text, width, color);
+            let rect = egui::Rect::from_x_y_ranges(x..=x + width, row.y_range());
+            let r = ui.interact(rect, ui.scope_id().with(key), egui::Sense::hover());
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &text));
+            let hint = if galley.elided {
+                format!("{text}: {}", c.tr(hint))
+            } else {
+                c.tr(hint)
+            };
+            let at = egui::pos2(x, row.center().y - galley.size().y / 2.0);
+            ui.painter().galley(at, galley, color);
+            r.on_hover_hint(hint);
+            x += width + COLUMN_GAP;
+        }
     }
 
     fn entries(&self, ui: &mut egui::Ui, path: &str, acts: &mut Vec<Act>) {
@@ -1366,7 +1404,6 @@ impl TreeCtx<'_, '_> {
                                 icon,
                                 &text,
                                 None,
-                                "",
                                 &details,
                                 self.detail_col,
                                 self.row_state(&pick),
@@ -1460,6 +1497,7 @@ impl TreeCtx<'_, '_> {
             current: self.picked == pick,
             dragged: self.dragged.is_some_and(in_group),
             selected: matches!(pick, Pick::Item(i) if self.selected.contains(i)),
+            kept: 0.0,
         }
     }
 
@@ -1664,7 +1702,8 @@ struct Columns {
 }
 
 impl Columns {
-    fn new(ui: &egui::Ui, c: &Ctx, config: &AvatarConfig, menu: &[ItemState]) -> Self {
+    /// `names`: the width the longest name takes.
+    fn new(ui: &egui::Ui, c: &Ctx, config: &AvatarConfig, menu: &[ItemState], names: f32) -> Self {
         let width = |text: String| {
             let font = egui::TextStyle::Body.resolve(ui.style());
             let g = ui
@@ -1673,9 +1712,10 @@ impl Columns {
             // a hair more, so the text at its own width is never cut
             g.size().x.ceil() + 1.0
         };
-        // the heading breaks between words, so the column takes no more than its names need
-        let least = c
-            .tr("config-groups-heading")
+        // no narrower than the heading's longest word
+        let heading = c.tr("config-groups-heading");
+        let whole = width(heading.clone());
+        let least = heading
             .split_whitespace()
             .map(|word| width(word.to_owned()))
             .fold(0.0, f32::max);
@@ -1697,10 +1737,17 @@ impl Columns {
                 columns.forced = columns.forced.max(width(c.tr("config-forced-heading")));
             }
         }
-        // in a narrow list the names come before the groups: without room for the heading there is no column (the
-        // picked toggle's box names its group)
-        let left = list * (1.0 - NAME_SHARE) - columns.width();
-        columns.groups = groups.min((list * GROUPS_SHARE).max(least)).min(left);
+        // in a narrow list the names come before the groups: without room for the heading's longest word there is no
+        // column (the picked toggle's box names its group)
+        let share = list * NAME_SHARE;
+        let rest = list - columns.width();
+        columns.groups = groups
+            .min((list * GROUPS_SHARE).max(least))
+            .min(rest - share);
+        // the heading whole where the names (up to their share) leave the room, before the details
+        if rest - COLUMN_GAP - names.min(share) >= whole {
+            columns.groups = columns.groups.max(whole);
+        }
         if columns.groups < least {
             columns.groups = 0.0;
         }
@@ -1723,19 +1770,14 @@ impl Columns {
     }
 }
 
-/// A column's heading: on one line where it fits `width`, else a word per line.
-fn heading(ui: &mut egui::Ui, text: &str, width: f32, color: egui::Color32) -> egui::Response {
+/// `text` on one line, cut with `…` at `width`.
+fn one_line(ui: &egui::Ui, text: &str, width: f32, color: egui::Color32) -> Arc<egui::Galley> {
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let layout = |text: String| ui.painter().layout_no_wrap(text, font.clone(), color);
-    let mut galley = layout(text.to_owned());
-    if galley.size().x > width {
-        galley = layout(text.split_whitespace().collect::<Vec<_>>().join("\n"));
-    }
-    let size = egui::vec2(width, galley.size().y);
-    let (rect, r) = ui.allocate_exact_size(size, egui::Sense::hover());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, text));
-    ui.painter().galley(rect.min, galley, color);
-    r
+    let mut job = egui::text::LayoutJob::simple(text.to_owned(), font, color, width);
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    job.wrap.overflow_character = Some('…');
+    ui.painter().layout_job(job)
 }
 
 /// A text cell of a column: one line, cut with `…` at `width`. `name` is what screen readers say.
@@ -1746,12 +1788,7 @@ fn cell(
     width: f32,
     color: egui::Color32,
 ) -> egui::Response {
-    let font = egui::TextStyle::Body.resolve(ui.style());
-    let mut job = egui::text::LayoutJob::simple(text.to_owned(), font, color, width);
-    job.wrap.max_rows = 1;
-    job.wrap.break_anywhere = true;
-    job.wrap.overflow_character = Some('…');
-    let galley = ui.painter().layout_job(job);
+    let galley = one_line(ui, text, width, color);
     let size = egui::vec2(width, galley.size().y);
     let (rect, r) = ui.allocate_exact_size(size, egui::Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, name));
@@ -1860,6 +1897,16 @@ fn top_ui(
         });
 }
 
+/// The first box of a picked entry or submenu: `── ⓘ [ Delete ] ──`. Its name is not in the top line, the Label or
+/// Name field right below and the list have it (task 159); screen readers still get it.
+fn entry_section(c: &Ctx, name: &str, hint: String) -> Section {
+    let delete = c.tr_args("config-delete-named", &[("name", name.to_owned())]);
+    Section::new(name)
+        .title_unseen()
+        .tip(hint)
+        .delete(c.tr("config-delete"), delete)
+}
+
 /// A submenu: its name (renaming moves everything in it), the level it is in, its icon and colour.
 #[allow(clippy::too_many_arguments)]
 fn level_ui(
@@ -1880,10 +1927,8 @@ fn level_ui(
     let (mut icon, mut color) = menu_tree::submenu(config, path)
         .map(|s| (s.icon.clone(), s.color.clone()))
         .unwrap_or_default();
-    let delete = Section::new(menu_tree::name(path).to_owned())
-        .icon(crate::widgets::Icon::Folder)
-        .tip(c.tr_args("config-menu-submenu-hint", &[("parent", parent_text)]))
-        .delete(c.tr("config-delete"))
+    let hint = c.tr_args("config-menu-submenu-hint", &[("parent", parent_text)]);
+    let delete = entry_section(c, menu_tree::name(path), hint)
         .show(ui, |ui| {
             egui::Grid::new("submenu")
                 .spacing(c.metrics.grid_spacing)
@@ -2126,9 +2171,7 @@ fn key_ui(
             c.tr_args("config-left-out", &[("platforms", out)])
         );
     }
-    Section::new(label_or(&label, &hint))
-        .tip(c.tr("config-menu-key-hint"))
-        .delete(c.tr("config-delete"))
+    entry_section(c, &label_or(&label, &hint), c.tr("config-menu-key-hint"))
         .note(RichText::new(note).color(c.palette.muted))
         .show(ui, |ui| {
             egui::Grid::new("key-entry")
@@ -2202,9 +2245,7 @@ fn toggle_ui(
     focus: &mut bool,
 ) -> bool {
     let out = left_out(c, toggle.unity, toggle.resonite);
-    let mut s = Section::new(toggle.label.clone())
-        .tip(c.tr("config-toggles-hint"))
-        .delete(c.tr("config-delete"));
+    let mut s = entry_section(c, &toggle.label, c.tr("config-toggles-hint"));
     if !out.is_empty() {
         s = s.note(
             RichText::new(c.tr_args("config-left-out", &[("platforms", out)]))
@@ -2402,9 +2443,7 @@ fn cycler_ui(
     focus: &mut bool,
 ) -> bool {
     let out = left_out(c, toggle.unity, toggle.resonite);
-    let mut s = Section::new(toggle.label.clone())
-        .tip(c.tr("config-cycler-hint"))
-        .delete(c.tr("config-delete"));
+    let mut s = entry_section(c, &toggle.label, c.tr("config-cycler-hint"));
     if !out.is_empty() {
         s = s.note(
             RichText::new(c.tr_args("config-left-out", &[("platforms", out)]))

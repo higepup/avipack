@@ -155,6 +155,7 @@ config-key-toggle-hint =
     Its values come from the key's name: a key named "… off" is at 1 while the toggle is off and starts on.
 config-key-toggle-none = No toggle moves this key. Pick the purpose Toggle again to make one, or add the key to a toggle on the Toggles page.
 config-key-toggle-moved-by = Moved by { $toggles }. Toggles are edited on the Toggles page.
+config-delete-named = Delete { $name }
 config-toggle-delete-title = Delete { $name }?
 config-toggle-delete-text = Its actions and settings go with it. Ctrl+Z in the tree brings it back.
 config-key-delete-text = The shape key { $key } is then ignored, also when the files are read again. Shape keys can make it a toggle or slider again, with new settings.

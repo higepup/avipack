@@ -1410,3 +1410,72 @@ fn the_toggles_list_follows_takeovers() {
     assert_ne!(mesh(&h), on);
     assert_eq!(saved_config(&h), before);
 }
+
+/// Task 159: the column headings sit in the top menu's row, on one line, and a click on one picks the row. A picked
+/// entry's name is only in the list and its field; its box and its Delete still say it to screen readers.
+#[test]
+fn the_top_menus_row_has_the_column_headings() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    let mut cfg = saved_config(&h);
+    cfg.menu.top.label = "Example menu".into();
+    cfg.toggles = vec![
+        grouped("Shirt", "Hair", "clothes", true),
+        grouped("Pants", "Body", "clothes", false),
+    ];
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    // its box is titled "Top menu"
+    let top = |h: &Harness<'_, AvipackApp>| h.query_by_label("Top menu").is_some();
+    for (width, name) in [(1600.0, "wide"), (1100.0, "usual"), (800.0, "narrow")] {
+        h.set_size(egui::vec2(width, 760.0));
+        tree_row(&mut h, "Shirt");
+        h.run_steps(3);
+        assert!(!top(&h));
+        assert!(!texts(&h).iter().any(|(_, t)| t == "top menu"));
+        snapshot(&mut h, &format!("159-{name}"));
+        let row = rect_of(&h, "Example menu", Role::Button);
+        let heading = rect_of(&h, "Default", Role::Label);
+        assert!(row.contains_rect(heading), "{heading:?} not in {row:?}");
+        assert_eq!(row.height(), rect_of(&h, "Shirt", Role::Button).height());
+        if width > 1200.0 {
+            // whole, on one line
+            assert!(
+                texts(&h)
+                    .iter()
+                    .any(|(pos, t)| t == "Exclusive groups" && row.contains(*pos))
+            );
+        }
+        let at = heading.center();
+        h.hover_at(at);
+        h.drag_at(at);
+        h.drop_at(at);
+        h.run_steps(3);
+        assert!(top(&h), "a click on a heading");
+        h.hover_at(egui::pos2(5.0, 5.0));
+        h.run_steps(3);
+        snapshot(&mut h, &format!("159-{name}-top-picked"));
+    }
+
+    tree_row(&mut h, "Pants");
+    h.run_steps(2);
+    assert_eq!(
+        h.query_all(by().label("Pants").role(Role::Label)).count(),
+        0
+    );
+    assert!(h.query(by().label("Pants").role(Role::Group)).is_some());
+    assert!(
+        h.query(by().label("Delete Pants").role(Role::Button))
+            .is_some()
+    );
+    h.set_size(egui::vec2(1100.0, 760.0));
+    for (add, name) in [
+        ("Add cycler", "cycler"),
+        ("Add takeover", "takeover"),
+        ("New submenu", "submenu"),
+    ] {
+        click(&mut h, add);
+        h.run_steps(3);
+        snapshot(&mut h, &format!("159-{name}"));
+    }
+}

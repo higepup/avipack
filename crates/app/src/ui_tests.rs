@@ -4889,7 +4889,7 @@ fn toggles_menu_is_a_tree() {
 
     // Deleting a submenu moves what is in it up a level.
     tree_row(&mut h, "Winter");
-    click(&mut h, "Delete");
+    click(&mut h, "Delete Winter");
     assert_eq!(menu_of(&h, "Toggle"), "Clothes");
     assert_eq!(menu_of(&h, "Toggle 2"), "Clothes");
     assert!(!submenus(&h).contains(&"Clothes/Winter".to_owned()));
@@ -4932,9 +4932,9 @@ fn rect_of(h: &Harness<'_, AvipackApp>, label: &str, role: Role) -> egui::Rect {
     )
 }
 
-/// Clicks the picked entry's Delete; the question shows a frame later (egui lays a new window out unseen first).
-fn click_delete(h: &mut Harness<'_, AvipackApp>) {
-    click(h, "Delete");
+/// Clicks the Delete of the picked entry `name`; the question shows a frame later (egui lays a new window out unseen first).
+fn click_delete(h: &mut Harness<'_, AvipackApp>, name: &str) {
+    click(h, &format!("Delete {name}"));
     h.run_steps(1);
 }
 
@@ -4970,7 +4970,7 @@ fn a_guessed_toggle_is_edited_and_deleted() {
         &h.state().state.i18n.tr("config-toggles-hint"),
         Role::Label,
     );
-    let delete = rect_of(&h, "Delete", Role::Button);
+    let delete = rect_of(&h, "Delete Coat", Role::Button);
     assert!(delete.left() >= tip.right(), "{delete:?} not after {tip:?}");
     assert!(
         delete.left() - tip.right() < 12.0,
@@ -4979,12 +4979,12 @@ fn a_guessed_toggle_is_edited_and_deleted() {
     assert!((delete.center().y - tip.center().y).abs() < 4.0);
 
     // Delete asks first; Cancel keeps it.
-    click_delete(&mut h);
+    click_delete(&mut h, "Coat");
     assert!(h.query_by_label("Delete Coat?").is_some());
     click(&mut h, "Cancel");
     assert!(h.query_by_label("Delete Coat?").is_none());
     assert_eq!(jacket_purpose(&h), ShapeKeyPurpose::Toggle);
-    click_delete(&mut h);
+    click_delete(&mut h, "Coat");
     click(&mut h, "Delete toggle");
     assert_eq!(jacket_purpose(&h), ShapeKeyPurpose::Ignored);
     assert!(h.query_by_label("Coat").is_none());

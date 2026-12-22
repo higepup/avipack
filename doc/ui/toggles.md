@@ -8,7 +8,7 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
 
 ## the toggles' menu as a tree (task 057)
 - **the list is the menu** (`views/config/toggles.rs`, the tree logic in `views/config/menu_tree.rs` with unit
-  tests): the top menu first (its name, "top menu"), its entries, then each submenu indented under its parent with
+  tests): the top menu first (its name), its entries, then each submenu indented under its parent with
   a `▸` / `▾` to close / open it (the top is always open) and its own entries. Entries are the toggles (in the
   user's list order; since 2026-12-16 a toggle on one shape key is one of them), then the sliders of Shape keys
   ("slider"); toggles come before the submenus of the same level. The submenus are `menu.submenus` plus every path
@@ -55,9 +55,8 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
   states follow)
 
 ## the toggles tree's look (task 068)
-- **rows** (`widgets::tree_row`): `[▾][icon] name (n)`, the note on the right as before (a toggle's action count,
-  "shape key", "slider", "top menu"). The picked row is in inverse video
-  only, as in every list (task 139): in the tree `▸` / `▾` are only a submenu's open / close arrow
+- **rows** (`widgets::tree_row`): `[▾][icon] name (n)`, details in grey after an entry's name. The picked row is
+  in inverse video only, as in every list (task 139): in the tree `▸` / `▾` are only a submenu's open / close arrow
 - **count**: a submenu (and the top menu) says what is in it, its entries and submenus, as `(n)` right after its
   name (`Submenu (1)`) instead of the note "1 entry" / "0 entries". For screen readers the row's label stays the name,
   its value is `(n)`
@@ -140,8 +139,8 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
 
 ## each toggle's Starts in the tree (task 106)
 - every toggle row of the toggles tree ends in its start checkbox (ticked: on when the avatar loads; the same value
-  as Starts in its settings; task 111 made it a checkbox, was `[ Off | On ]`), under a muted **Default** heading
-  over the column, every box at the same x; a cycler (its start is an option) and a slider have none. The tree keeps
+  as Starts in its settings; task 111 made it a checkbox, was `[ Off | On ]`), under a **Default** heading
+  in the top menu's row, every box at the same x; a cycler (its start is an option) and a slider have none. The tree keeps
   that width on the right (`toggles::starts_width`); the name and details fit in the rest. A box has no visible
   label (so all of them paint together) and is read out as "<toggle> starts on"
 - (task 150) the boxes follow the exclusive groups and takeovers, see the last section
@@ -173,9 +172,15 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
   was chosen over one box showing the forced state, where a press would seem to do nothing
 - **the column "Exclusive groups"** between the details and Default: the toggle's groups, separated by
   commas, empty for none. As wide as its longest text, at most a third of the list, then cut with `…` (the
-  whole on hover); a click picks the row. Its heading is never cut: it goes on two lines where the names need less
-  room. In a narrow list the names come first: the details get only what the names leave, the column shrinks, and
-  without room for its heading it is left out
+  whole on hover); a click picks the row. At least as wide as its heading where the names leave
+  the room. In a narrow list the names come first: the details get only what the names leave, the column shrinks (its
+  heading cut with `…`, whole on hover), and without room for the heading's longest word it is left out, with its
+  heading
+- **the headings are in the top menu's row** (task 159; was a line of their own above it, and the row said "top menu"
+  at its right end): `[folder] name (n)   Exclusive groups  Forced  Default`, each over its column on one line, muted,
+  in the selection's text colour while the row is picked. A name that would run into them is cut with `…`. They only
+  have their hint on hover: a click, a drop or a right-click there is the row's. The row scrolls with the list, as the
+  headings' line did. Screen readers get "top menu" as the row's description
 - until it is dragged the list is wider than the other pages' (55% of the page in view, 240 to 420 px), for the columns; a
   double-click on its handle goes back to that
 - the picked toggle's box: under Exclusive groups `Turns off: Shirt, Pants` (every toggle in the list that shares a

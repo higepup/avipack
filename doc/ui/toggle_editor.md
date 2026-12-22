@@ -26,7 +26,11 @@ still sets its key to `ignored`.
   default rules only fill the setup on the first read and on "Reset avatar setup…" (which brings the guess back, as
   it brings back every guess). Turning it into a `toggles` entry on edit was not chosen: it would leave the key's
   purpose to be guessed again and split one setting over two places
-- **delete button**: a red `[ Delete ]` right after the ⓘ of the box's title (`Section::delete`,
+- **no name in the top line** (task 159): the first box of a toggle, cycler, takeover, slider or submenu reads
+  `── ⓘ [ Delete ] ────`; the name is in the list and in the Label / Name field right below. Screen readers get it as
+  the box's name and in the button's ("Delete Hat") (`toggles::entry_section`, `Section::title_unseen`). The top menu's
+  box keeps its title "Top menu", which is what it is, not its name
+- **delete button**: a red `[ Delete ]` right after the ⓘ in the box's top line (`Section::delete`,
   `widgets::danger`: the error colour, filled on hover) for a toggle, a shape key toggle / slider and a submenu.
   Before, Delete was the quiet word at the right end of the title line, far from the name on a wide window. Other
   parts (variants, PhysBones, colliders) keep the title line's right end for now

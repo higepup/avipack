@@ -468,6 +468,8 @@ pub struct TreeRowState {
     pub dragged: bool,
     /// One of several rows picked together (task 101): a light background.
     pub selected: bool,
+    /// Room kept free at the row's right end for what the caller draws over it: the text is cut before it.
+    pub kept: f32,
 }
 
 /// One detail of a [`tree_row`] (tasks 099, 102): the icon of its type, then a name in grey, e.g. the mesh icon and
@@ -496,27 +498,28 @@ pub fn tree_detail_column(left: f32, width: f32, offset: f32) -> f32 {
 /// How far from a [`tree_row`]'s left edge its text ends, plus the gap before details: where a column of details
 /// can start for this row (task 102). The caller takes the largest over the rows (with their indents).
 pub fn tree_row_text_end(ui: &Ui, text: &str) -> f32 {
-    let w = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), font(ui), Color32::PLACEHOLDER)
-        .size()
-        .x;
-    ICON_WIDTH + super::ROW_PAD + w + super::ROW_GAP
+    ICON_WIDTH + super::ROW_PAD + text_width(ui, text) + super::ROW_GAP
 }
 
-/// A row of a tree: icon, the text with the count `(n)` after it, then on the right a muted note, or the `details`
-/// (`icon name`, ..., in grey) starting at x `detail_col` (the same for every row, so they form a column, task 102,
+fn text_width(ui: &Ui, text: &str) -> f32 {
+    ui.painter()
+        .layout_no_wrap(text.to_owned(), font(ui), Color32::PLACEHOLDER)
+        .size()
+        .x
+}
+
+/// A row of a tree: icon, the text with the count `(n)` after it, then the `details` (`icon name`, ..., in grey)
+/// starting at x `detail_col` (the same for every row, so they form a column, task 102,
 /// [`tree_detail_column`]; a text that would run into it is cut with `…`). Details
 /// that don't fit are left out with a `+n` after the last one shown, the last name cut with `…`; what was cut shows
 /// in full on hover. Senses clicks and drags. Reported as a button labelled `text` (its value is `(n)`, its
-/// description the note or the details with their types).
+/// description the details with their types).
 #[allow(clippy::too_many_arguments)]
 pub fn tree_row(
     ui: &mut Ui,
     icon: Icon,
     text: &str,
     count: Option<usize>,
-    note: &str,
     details: &[Detail],
     detail_col: f32,
     state: TreeRowState,
@@ -524,16 +527,28 @@ pub fn tree_row(
     let p = theme::palette(ui);
     let width = ui.available_width();
     let shown = tree_row_text(text, count);
-    let mut layout = list_row_layout(ui.ctx(), ui.style(), width - ICON_WIDTH, &shown, note);
+    let mut layout = list_row_layout(ui.ctx(), ui.style(), width - ICON_WIDTH, &shown, "");
     // with details: the column, and the text cut short where it would run into it
     let row_left = ui.cursor().left();
-    let col = detail_col;
+    let kept = state.kept > 0.0;
+    let col = if kept {
+        row_left + width - state.kept
+    } else {
+        detail_col
+    };
     let mut name_cut = false;
-    if !details.is_empty() {
+    if kept || !details.is_empty() {
         let max = col - super::ROW_GAP - (row_left + ICON_WIDTH + layout.main_pos.x);
         if layout.main.rows.len() > 1 || layout.main.size().x > max {
+            // the count stays: `Long na… (5)`
+            let mut name = text.to_owned();
+            let mut cut = shown.clone();
+            while count.is_some() && !name.is_empty() && text_width(ui, &cut) > max {
+                name.pop();
+                cut = tree_row_text(&format!("{}…", name.trim_end()), count);
+            }
             let mut job = egui::text::LayoutJob::simple(
-                shown.clone(),
+                cut.clone(),
                 font(ui),
                 Color32::PLACEHOLDER,
                 max.max(10.0),
@@ -542,7 +557,7 @@ pub fn tree_row(
             job.wrap.break_anywhere = true;
             job.wrap.overflow_character = Some('…');
             let g = ui.painter().layout_job(job);
-            name_cut = g.elided;
+            name_cut = g.elided || cut != shown;
             let height = (theme::metrics(ui.ctx()).row_height + 3.0).max(g.size().y + 6.0);
             layout.main_pos.y = (height - g.size().y) / 2.0;
             layout.height = height;
@@ -558,14 +573,9 @@ pub fn tree_row(
         .map(|d| format!("{} ({})", d.name, d.kind))
         .collect::<Vec<_>>()
         .join(", ");
-    let description = [note, detail_text.as_str()]
-        .into_iter()
-        .filter(|t| !t.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ");
     ui.ctx().accesskit_node_builder(response.id, |b| {
-        if !description.is_empty() {
-            b.set_description(description.clone());
+        if !detail_text.is_empty() {
+            b.set_description(detail_text.clone());
         }
         if let Some(c) = &count_text {
             b.set_value(c.clone());
@@ -588,14 +598,16 @@ pub fn tree_row(
                 .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
         }
     }
-    if layout.note_cut || details_cut || name_cut {
-        let all = details
-            .iter()
-            .map(|d| d.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let more = if details.is_empty() { note } else { &all };
-        response.on_hover_hint(format!("{shown} · {more}"))
+    // what the caller draws at the right end has hints of its own
+    let over_kept = kept && ui.ctx().pointer_latest_pos().is_some_and(|p| p.x >= col);
+    if (details_cut || name_cut) && !over_kept {
+        let names = details.iter().map(|d| d.name.as_str());
+        let all = names.collect::<Vec<_>>().join(", ");
+        response.on_hover_hint(if all.is_empty() {
+            shown
+        } else {
+            format!("{shown} · {all}")
+        })
     } else {
         response
     }
@@ -688,13 +700,15 @@ fn paint_row(
     state: TreeRowState,
     hovered: bool,
 ) {
-    let (fg, muted) = if state.current {
+    let fg = if state.current {
         ui.painter().rect_filled(rect, 0.0, p.accent);
-        (p.on_accent, p.on_accent.gamma_multiply(0.75))
+        p.on_accent
     } else if state.dragged {
-        (p.muted, p.disabled)
+        p.muted
+    } else if hovered {
+        p.accent
     } else {
-        (if hovered { p.accent } else { p.text }, p.muted)
+        p.text
     };
     let left = rect.min + vec2(ICON_WIDTH, 0.0);
     let main_pos = left + layout.main_pos;
@@ -706,9 +720,6 @@ fn paint_row(
     let bg = if state.current { p.accent } else { p.bg };
     paint_icon(ui.painter(), icon_at, icon, fg, bg);
     ui.painter().galley(main_pos, layout.main.clone(), fg);
-    if let Some((g, pos)) = &layout.note {
-        ui.painter().galley(left + *pos, g.clone(), muted);
-    }
 }
 
 /// A row of a right-click menu: icon, text, the shortcut on the right; greyed with the reason on hover when
