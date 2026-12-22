@@ -31,6 +31,7 @@ mod collider_gizmos;
 mod hints;
 mod link;
 mod list_keys;
+mod preview_width;
 mod project_folder;
 mod resonite_assets;
 mod setup_nav;
@@ -3082,7 +3083,7 @@ fn material_preview_fills_the_right_of_a_wide_page() {
     // a column on the right, beside the materials, about as tall as the page
     assert!(view.left() > table.right() + 400.0, "{view:?} {table:?}");
     assert!(view.right() > 1850.0, "{view:?}");
-    assert!(view.width() > 600.0, "{view:?}");
+    assert!(view.width() > 300.0, "{view:?}");
     assert!(view.height() > 700.0, "{view:?}");
     snapshot(&mut h, "material-preview-wide");
 
@@ -3812,7 +3813,8 @@ fn additional_models_are_placed_with_an_offset() {
 fn material_preview_shows_the_texture() {
     let dir = tempfile::tempdir().unwrap();
     let (mut h, _) = textures_project(dir.path());
-    h.set_size(egui::vec2(1600.0, 1000.0));
+    // wide enough for the switch's note beside it: with less room the note takes a line of the view
+    h.set_size(egui::vec2(2200.0, 1000.0));
     setup(&mut h, "Textures");
     h.run_steps(2);
     assert!(h.query_by_label("Wireframe").is_some());

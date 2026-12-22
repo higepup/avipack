@@ -30,6 +30,13 @@ pub struct Settings {
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub side_list_widths:
         std::collections::BTreeMap<String, std::collections::BTreeMap<String, f32>>,
+    /// How much of its page's width a preview has, for the pages whose preview the user resized (task 151): per page
+    /// (the name it gives [`crate::views::page::with_preview`]), more than 0 and less than 1.
+    #[serde(
+        skip_serializing_if = "std::collections::BTreeMap::is_empty",
+        deserialize_with = "shares"
+    )]
+    pub preview_shares: std::collections::BTreeMap<String, f32>,
     /// The Avatar setup's list shows only its icons (task 142).
     pub setup_nav_collapsed: bool,
     /// Output folder per project id, once the user picked one (else `Documents/<app>/<avatar>`).
@@ -37,6 +44,20 @@ pub struct Settings {
     /// Fields written by other parts of the app (or a newer version) are kept as they are.
     #[serde(flatten)]
     pub other: serde_json::Map<String, serde_json::Value>,
+}
+
+/// The shares that are ones; anything else in the file is left out instead of making all of it unreadable.
+fn shares<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<std::collections::BTreeMap<String, f32>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(value
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(page, v)| Some((page.clone(), v.as_f64()? as f32)))
+        .filter(|(_, share)| *share > 0.0 && *share < 1.0)
+        .collect())
 }
 
 impl Default for Settings {
@@ -52,6 +73,7 @@ impl Default for Settings {
             last_project: None,
             output_dirs: Default::default(),
             side_list_widths: Default::default(),
+            preview_shares: Default::default(),
             setup_nav_collapsed: false,
             other: serde_json::Map::new(),
         }
@@ -139,5 +161,19 @@ mod tests {
         assert_eq!(raw["uiZoom"], 2);
         assert_eq!(raw["checkUpdatesOnStart"], false);
         assert_eq!(Settings::load(&storage), s);
+    }
+
+    #[test]
+    fn bad_preview_shares_are_left_out() {
+        let read = |shares: serde_json::Value| {
+            let file = serde_json::json!({"language": "en", "previewShares": shares});
+            serde_json::from_value::<Settings>(file).unwrap()
+        };
+        let s = read(serde_json::json!({
+            "toggles": 0.5, "bones": "wide", "inputs": 7, "variants": -0.2, "textures": null
+        }));
+        assert_eq!(s.preview_shares, [("toggles".to_owned(), 0.5)].into());
+        assert_eq!(s.language.as_deref(), Some("en"));
+        assert!(read(serde_json::json!(3)).preview_shares.is_empty());
     }
 }

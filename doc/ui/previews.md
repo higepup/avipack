@@ -6,6 +6,8 @@ Part of the UI docs ([index](../ui.md)): the material preview, the mesh preview,
   wireframe in the accent purple, with the rest of the model in a very faint muted colour behind it for context
   (decided: without it a small part such as an eye or a strap floats in empty space and is hard to place). Materials
   are often called `Material.002`; seeing the part tells which texture it needs
+- **size**: the line at the preview's left is dragged to resize it, for each page on its own (task 151, shell.md "pages
+  with a preview")
 - **where**: on the right of the page, always, at its full height, and it never scrolls; the materials table, the unused
   files and the output / advanced settings scroll on its left (task 137, shell.md "pages with a preview"; before: under
   the table on a narrow page, [history](../history/ui_shell.md))

@@ -178,6 +178,7 @@ impl Layout {
             }
         }
         let ids = self.views_in(Region::Center, state);
+        page::load_previews(ui.ctx(), &state.settings, &state.i18n);
         egui::CentralPanel::default().frame(page).show(ui, |ui| {
             if ids.iter().any(|id| views.get(*id).scrolls_itself(state)) {
                 draw(ui, false, &ids, views, state);
@@ -185,6 +186,9 @@ impl Layout {
                 page::scroll(ui, &ids, |ui| draw(ui, false, &ids, views, state));
             }
         });
+        if page::store_resized(ui.ctx(), &mut state.settings) {
+            state.save_settings();
+        }
         for id in self.views_in(Region::Window, state) {
             let mut open = state.open_windows.contains(&id);
             if !open {

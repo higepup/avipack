@@ -177,11 +177,8 @@ pub struct Metrics {
     pub thumbnail_gap: f32,
     /// Longer side of the texture preview in a thumbnail's hover tooltip (task 074).
     pub texture_preview_size: f32,
-    /// The narrowest a page's preview gets beside its content (box included).
+    /// The narrowest a page's preview is beside its content (box included) until the user drags it narrower.
     pub preview_min_width: f32,
-    /// The width a page's content needs beside a preview (the Bones page's two columns), which the preview gives it
-    /// while it can; what is wider than its part scrolls sideways.
-    pub content_width: f32,
     /// Width of the preview's wireframe lines.
     pub preview_line_width: f32,
     /// Width and height of a project card on the start screen.
@@ -231,7 +228,6 @@ impl Default for Metrics {
             thumbnail_gap: 4.0,
             texture_preview_size: 192.0,
             preview_min_width: 280.0,
-            content_width: 1010.0,
             preview_line_width: 1.0,
             dialog_width: 460.0,
             hint_width: 420.0,

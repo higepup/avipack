@@ -1314,6 +1314,12 @@ fn the_toggles_list_follows_takeovers() {
     h.set_size(egui::vec2(1600.0, 900.0));
     h.run_steps(3);
     snapshot(&mut h, "150-forced-wide");
+    // list with all its columns, editor and preview fit beside the open setup list
+    let (view, used) = crate::views::page::widths(&h.ctx, "toggles").unwrap();
+    assert!(used < view + 1.0, "{used} in {view}");
+    h.set_size(egui::vec2(1100.0, 900.0));
+    h.run_steps(3);
+    snapshot(&mut h, "150-forced-1100");
     h.set_size(egui::vec2(640.0, 900.0));
     h.run_steps(3);
     snapshot(&mut h, "150-forced-narrow");

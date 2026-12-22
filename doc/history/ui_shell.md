@@ -20,3 +20,7 @@ sendable (doc/storage.md, project file).
 - the preview was a column on the right (40 %, 320-1200 points) only while the content kept 760 points; on a narrower
   page it went under the table at 240 x 260 points, and the whole page scrolled, the preview with it. Now it is always
   on the right and only the content scrolls ([ui/shell.md](../ui/shell.md), pages with a preview)
+
+## the previews' size (task 137; replaced by task 151)
+- the preview was 40 % of the page's width, up to 1200 points, and gave way to the content until that had 1010 points,
+  down to 30 % of the page and 280 points; it could not be resized

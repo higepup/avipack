@@ -243,13 +243,19 @@ One set, in `theme::Metrics`, used by every page:
 - a list's box starts level with the top line of the first box beside it; every box of a page is as wide as the
   widest one
 
-## pages with a preview (task 137)
+## pages with a preview (tasks 137, 151)
 - Meshes & variants, Toggles, Bones, Textures and Inputs (with an additional model) have their preview on the right, in
   a narrow window too, as tall as the page. Only the content on its left scrolls (`views/page.rs`,
   `page::with_preview`); the preview never moves, and the wheel over it zooms
-- the preview is 40 % of the page's width, up to 1200 points. It gives way to the content until that has the 1010
-  points it needs (`Metrics::content_width`), down to 30 % of the page and 280 points; on a page too small for both
-  they get half each
+- the usual size, the same on every page: 21 % of the page's width, 280 to 720 points. In a window 1600 wide with the
+  setup list open the content then has about 1040 points, enough for every page without scrolling sideways
+- the line between content and preview resizes the preview (task 151, asked for by the user): dragged (resize cursor, an
+  accent line while hovered, dragged or focused; 8 points to grab, in the middle of the gap, so the margins stay), or
+  moved by 16 with Left / Right while it has the focus. A double-click puts the usual size back
+- a size is for that page only, in every project on this computer; a page never resized keeps the usual one. It is saved
+  once the line is let go (`previewShares` in `settings.json`), as a share of the page's width, so it follows the window
+- limits: the preview keeps 200 points and the content 320, whatever the saved share; on a page too small for both
+  they get about half each. The 3D view keeps its angle and zoom
 - content wider than its part (the texture table, the bone settings) scrolls sideways, with the bar always shown then
 - the switches over a preview go on more lines when it is narrow
 - a page without a preview scrolls as a whole (`page::scroll`); each page keeps its own scroll position
