@@ -72,6 +72,13 @@ pub enum SendWhat {
     WorldOnly { slot: String, root: String },
 }
 
+impl Compared {
+    /// Changes with what it was made of: the read, the project's side, the manual matches.
+    pub fn made_of(&self) -> (SystemTime, u64, u64) {
+        (self.read_at, self.tree_version, self.links_version)
+    }
+}
+
 #[derive(Default)]
 pub struct Comparison {
     /// The variant compared with (`None`: the base avatar).

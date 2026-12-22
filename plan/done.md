@@ -146,3 +146,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 151 | [smaller previews, dragged wider or narrower per page](151-preview-width.md) | ui | 137, 142 |
 | 152 | [perspective view in the 3D previews, with a switch to orthographic](152-perspective.md) | ui | 118, 119, 094 |
 | 153 | [curve editor: a double-click changes the tangent type](153-curve-double-click.md) | ui | 116, 146 |
+| 154 | [long lists stay smooth](154-long-lists.md) | ui | 089, 098, 147 |

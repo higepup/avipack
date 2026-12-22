@@ -7,6 +7,7 @@
 use crate::widgets::HintExt as _;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use avipack_core::config::{
     AvatarConfig, AvatarStandard, CustomValue, DEFAULT_PLACEMENT_SLOT, Eyelid, FirstPerson,
@@ -22,7 +23,7 @@ use super::labels::{EYELIDS, SHADERS};
 use super::slot_preview::{self, Edit, Placing, Target};
 use super::{Ctx, colour, seg_choice, stale_list};
 use crate::state::ResonitePage as Page;
-use crate::widgets::{self, Check, Dropdown, Fold, MenuEntry, Section, SlotPickKind};
+use crate::widgets::{self, Check, Dropdown, Fold, MenuEntry, Rows, Section, SlotPickKind};
 
 /// The first person choices: `None` follows the rule.
 const FIRST_PERSON: [(Option<FirstPerson>, &str); 3] = [
@@ -39,11 +40,60 @@ pub struct State {
     closed: BTreeSet<StdSection>,
     open: BTreeSet<Context>,
     custom: super::custom_spaces::State,
+    /// What the Avatar Standards and Assets pages list, for the version it was made for.
+    made: Option<(u64, Rc<Made>)>,
     /// The new slot being placed in the preview window (task 094), while the window is open.
     placing: Option<Placing>,
 }
 
+/// What the pages show of the avatar, made again when it changes ([`Ctx::version`]).
+pub(super) struct Made {
+    pub found: standard::Found,
+    /// Every slot of the avatar, for the slot pickers.
+    pub slots: Vec<MenuEntry<SlotRef>>,
+    /// The standard's variables.
+    entries: Vec<Entry>,
+    /// The package's materials, sorted.
+    materials: Vec<String>,
+    /// The shape keys nothing moves yet.
+    free_keys: Vec<String>,
+}
+
+impl Made {
+    fn new(c: &Ctx) -> Self {
+        let found = c
+            .derived
+            .map(|d| standard::Found::of(c.setup, d))
+            .unwrap_or_default();
+        let mut materials: Vec<String> = found.materials.iter().flatten().cloned().collect();
+        materials.sort();
+        Made {
+            slots: super::custom_spaces::slot_entries(c, &found),
+            entries: standard::entries(&c.setup.resonite.standard, &found),
+            materials,
+            free_keys: found
+                .shape_keys
+                .iter()
+                .filter(|(_, free)| **free)
+                .map(|(k, _)| k.clone())
+                .collect(),
+            found,
+        }
+    }
+}
+
 impl State {
+    fn made(&mut self, c: &Ctx) -> Rc<Made> {
+        if let Some((version, made)) = &self.made
+            && *version == c.version
+        {
+            return made.clone();
+        }
+        let made = Rc::new(Made::new(c));
+        self.made = Some((c.version, made.clone()));
+        made
+    }
+
     /// The placement window's handles as last drawn (none while it is closed).
     #[cfg(test)]
     pub fn placement_handles(&self) -> Vec<(slot_preview::Handle, egui::Pos2)> {
@@ -53,11 +103,17 @@ impl State {
             .unwrap_or_default()
     }
 
+    /// Opens these contexts' parts and closes the others.
+    #[cfg(test)]
+    pub fn open_parts(&mut self, parts: &[Context]) {
+        self.open = parts.iter().copied().collect();
+    }
+
     /// The Resonite page picked in the setup list.
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, page: Page) {
         match page {
             Page::Avatar => avatar_page(ui, c, config),
-            Page::Assets => super::resonite_assets::page(ui, c, config),
+            Page::Assets => super::resonite_assets::page(ui, c, config, &self.made(c)),
             Page::Standards => standards_tab(ui, c, config, self),
         }
     }
@@ -155,19 +211,22 @@ fn materials_section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
                     c.label(ui, "config-shader-all");
                     seg_choice(ui, c, &mut r.shader, &SHADERS);
                     ui.end_row();
+                    let mut rows = Rows::grid(ui, "materials", c.version, materials.len(), 2);
                     for m in &materials {
-                        ui.label(m);
-                        let mut current = r.material_shaders.get(m).copied();
-                        ui.push_id(m, |ui| {
-                            if seg_choice(ui, c, &mut current, &choices) {
-                                match current {
-                                    Some(s) => r.material_shaders.insert(m.clone(), s),
-                                    None => r.material_shaders.remove(m),
-                                };
-                            }
+                        rows.row(ui, m, |ui| {
+                            ui.label(m);
+                            let mut current = r.material_shaders.get(m).copied();
+                            ui.push_id(m, |ui| {
+                                if seg_choice(ui, c, &mut current, &choices) {
+                                    match current {
+                                        Some(s) => r.material_shaders.insert(m.clone(), s),
+                                        None => r.material_shaders.remove(m),
+                                    };
+                                }
+                            });
                         });
-                        ui.end_row();
                     }
+                    rows.end(ui);
                 });
             if materials.is_empty() {
                 c.muted(ui, c.tr("config-no-materials"));
@@ -362,25 +421,8 @@ fn lift(r: f32, g: f32, b: f32, min: f32) -> [f32; 3] {
 /// switched off, needing a value (with the field that sets it) or not written and why (doc/resonite_avatar.md, the
 /// standard page). Below it the user's own spaces.
 fn standards_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, state: &mut State) {
-    let found = c
-        .derived
-        .map(|d| standard::Found::of(config, d))
-        .unwrap_or_default();
-    let free_keys: Vec<String> = found
-        .shape_keys
-        .iter()
-        .filter(|(_, free)| **free)
-        .map(|(k, _)| k.clone())
-        .collect();
-    let mut materials: Vec<String> = found.materials.iter().flatten().cloned().collect();
-    materials.sort();
-    let entries = standard::entries(&config.resonite.standard, &found);
-    let lists = Lists {
-        entries: &entries,
-        found: &found,
-        materials: &materials,
-        free_keys: &free_keys,
-    };
+    let lists = &*state.made(c);
+    let entries = &lists.entries;
     let mut place = None;
     let enabled = config.resonite.standard.enabled;
     let title = c.tr("standard-all");
@@ -401,10 +443,10 @@ fn standards_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, state: &
                 if i > 0 {
                     widgets::half_gap(ui);
                 }
-                section_part(ui, c, config, state, section, &lists);
+                section_part(ui, c, config, state, section, lists);
             }
             widgets::half_gap(ui);
-            place = context_part(ui, c, config, state, Context::Proposals, &lists);
+            place = context_part(ui, c, config, state, Context::Proposals, lists);
         });
         if r.toggled {
             state.all_closed = !state.all_closed;
@@ -416,7 +458,7 @@ fn standards_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, state: &
     // the user's own spaces (task 089), a section of their own
     c.gap(ui);
     if let Some((space, variable)) =
-        super::custom_spaces::section(ui, c, config, &found, &mut state.custom)
+        super::custom_spaces::section(ui, c, config, lists, &mut state.custom)
     {
         place = Some(Target::Custom { space, variable });
     }
@@ -426,23 +468,13 @@ fn standards_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, state: &
     }
     if let Some(placing) = &mut state.placing {
         let open = match edit_of(config, &placing.target) {
-            Some(edit) => placing.window(ui, c, edit, &found),
+            Some(edit) => placing.window(ui, c, edit, lists),
             None => false,
         };
         if !open {
             state.placing = None;
         }
     }
-}
-
-/// What the standard's parts list, computed once per frame.
-struct Lists<'a> {
-    entries: &'a [Entry],
-    found: &'a standard::Found,
-    /// The package's materials, sorted.
-    materials: &'a [String],
-    /// The shape keys nothing moves yet.
-    free_keys: &'a [String],
 }
 
 /// What a standard part's checkbox is read out as: "Write Bones".
@@ -477,7 +509,7 @@ fn section_part(
     config: &mut AvatarConfig,
     state: &mut State,
     section: StdSection,
-    lists: &Lists,
+    lists: &Made,
 ) {
     let contexts = || Context::ALL.into_iter().filter(|x| x.section() == section);
     let list: Vec<&Entry> = lists
@@ -532,7 +564,7 @@ fn context_part(
     config: &mut AvatarConfig,
     state: &mut State,
     ctx: Context,
-    lists: &Lists,
+    lists: &Made,
 ) -> Option<Target> {
     let list: Vec<&Entry> = lists.entries.iter().filter(|e| e.context == ctx).collect();
     let s = &config.resonite.standard;
@@ -551,14 +583,14 @@ fn context_part(
     .show(ui, |ui| {
         ui.add_enabled_ui(group_on, |ui| {
             let s = &mut config.resonite.standard;
-            placement_picker(ui, c, s, ctx, title, lists.found);
+            placement_picker(ui, c, s, ctx, title, lists);
             if ctx == Context::Blendshapes {
-                blendshape_picker(ui, c, s, lists.free_keys);
+                blendshape_picker(ui, c, s, &lists.free_keys);
             }
             if ctx == Context::Proposals {
-                proposals_grid(ui, c, config, &list, lists.found, &mut place);
+                proposals_grid(ui, c, config, &list, lists, &mut place);
             } else if !list.is_empty() {
-                entry_grid(ui, c, config, ctx, &list, lists.materials, lists.found);
+                entry_grid(ui, c, config, ctx, &list, lists);
             }
         });
         widgets::half_gap(ui);
@@ -647,10 +679,10 @@ fn placement_picker(
     s: &mut AvatarStandard,
     ctx: Context,
     title: &str,
-    found: &standard::Found,
+    lists: &Made,
 ) {
     let mut stored = s.placement.get(ctx.id()).cloned();
-    if add_to_picker(ui, c, ("place", ctx), &mut stored, &c.tr(title), found) {
+    if add_to_picker(ui, c, ("place", ctx), &mut stored, &c.tr(title), lists) {
         match stored {
             Some(p) => {
                 s.placement.insert(ctx.id().to_owned(), p);
@@ -673,7 +705,7 @@ pub(super) fn add_to_picker(
     id: impl std::hash::Hash + std::fmt::Debug + Copy,
     stored: &mut Option<Placement>,
     title: &str,
-    found: &standard::Found,
+    lists: &Made,
 ) -> bool {
     let placement = stored.clone().unwrap_or_else(Placement::default_new_slot);
     let mut current = match &placement {
@@ -701,10 +733,10 @@ pub(super) fn add_to_picker(
             Placement::NewSlot(p) => (SlotPickKind::NewSlot, p),
             Placement::Slot(p) => (SlotPickKind::Target, p),
         };
-        super::custom_spaces::pick_slot(
+        super::custom_spaces::pick_slot_of(
             ui,
             c,
-            found,
+            &lists.slots,
             ("place-slot", id),
             kind,
             &label,
@@ -782,7 +814,7 @@ fn proposals_grid(
     c: &Ctx,
     config: &mut AvatarConfig,
     list: &[&Entry],
-    found: &standard::Found,
+    lists: &Made,
     place: &mut Option<Target>,
 ) {
     egui::Grid::new("standard-proposals")
@@ -796,7 +828,7 @@ fn proposals_grid(
             for p in standard::PROPOSALS {
                 if let Some(e) = list.iter().find(|e| e.id == p.name) {
                     // no id scope around it: it would put the whole row in one cell
-                    entry_row(ui, c, config, e, &[], found, place);
+                    entry_row(ui, c, config, e, lists, place);
                 } else {
                     not_supported(ui, c, p);
                 }
@@ -829,8 +861,7 @@ fn entry_grid(
     config: &mut AvatarConfig,
     ctx: Context,
     list: &[&Entry],
-    materials: &[String],
-    found: &standard::Found,
+    lists: &Made,
 ) {
     // only the proposals have a new slot to place, and they have a box of their own
     let mut place = None;
@@ -842,10 +873,13 @@ fn entry_grid(
             c.muted(ui, c.tr("standard-column-type"));
             c.muted(ui, c.tr("standard-column-target"));
             ui.end_row();
+            let mut rows = Rows::grid(ui, ("standard-rows", ctx), c.version, list.len(), 4);
             for e in list {
-                entry_row(ui, c, config, e, materials, found, &mut place);
-                ui.end_row();
+                rows.row(ui, &e.id, |ui| {
+                    entry_row(ui, c, config, e, lists, &mut place)
+                });
             }
+            rows.end(ui);
         });
 }
 
@@ -855,8 +889,7 @@ fn entry_row(
     c: &Ctx,
     config: &mut AvatarConfig,
     e: &Entry,
-    materials: &[String],
-    found: &standard::Found,
+    lists: &Made,
     place: &mut Option<Target>,
 ) {
     let s = &mut config.resonite.standard;
@@ -987,7 +1020,8 @@ fn entry_row(
             let mut current = s.away_materials.get(m).cloned();
             let mut entries = vec![MenuEntry::item(None, c.tr("standard-away-none"))];
             entries.extend(
-                materials
+                lists
+                    .materials
                     .iter()
                     .filter(|x| *x != m)
                     .map(|x| MenuEntry::item(Some(x.clone()), x.clone())),
@@ -1045,7 +1079,7 @@ fn entry_row(
             let s = &mut config.resonite.standard;
             let clicked = ui
                 .push_id(("slot", &e.id), |ui| {
-                    slot_target_field(ui, c, &mut s.slots, &e.id, found)
+                    slot_target_field(ui, c, &mut s.slots, &e.id, lists)
                 })
                 .inner;
             if clicked {
@@ -1074,7 +1108,7 @@ fn slot_target_field(
     c: &Ctx,
     slots: &mut std::collections::BTreeMap<String, SlotTarget>,
     id: &str,
-    found: &standard::Found,
+    lists: &Made,
 ) -> bool {
     let mut current = match slots.get(id) {
         None => Pick::Unset,
@@ -1090,14 +1124,12 @@ fn slot_target_field(
         MenuEntry::item(Pick::Unset, c.tr("standard-slot-unset")),
         MenuEntry::item(Pick::New, c.tr("standard-place-new")),
     ];
-    entries.extend(
-        super::custom_spaces::slot_entries(c, found)
-            .into_iter()
-            .map(|e| match e {
-                MenuEntry::Group(g) => MenuEntry::Group(g),
-                MenuEntry::Item { value, text, .. } => MenuEntry::item(Pick::Slot(value), text),
-            }),
-    );
+    entries.extend(lists.slots.iter().map(|e| match e {
+        MenuEntry::Group(g) => MenuEntry::Group(g.clone()),
+        MenuEntry::Item { value, text, .. } => {
+            MenuEntry::item(Pick::Slot(value.clone()), text.clone())
+        }
+    }));
     let mut clicked = false;
     ui.vertical(|ui| {
         if Dropdown::new("slot-target", shown)
@@ -1136,10 +1168,10 @@ fn slot_target_field(
         }) = slots.get_mut(id)
         {
             // where the new slot goes (task 127): a slot of the avatar and the path below it
-            super::custom_spaces::pick_slot(
+            super::custom_spaces::pick_slot_of(
                 ui,
                 c,
-                found,
+                &lists.slots,
                 "slot-new",
                 SlotPickKind::NewSlot,
                 id,
@@ -1272,19 +1304,22 @@ fn first_person_section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
             egui::Grid::new("first-person")
                 .spacing(c.metrics.grid_spacing)
                 .show(ui, |ui| {
+                    let mut rows = Rows::grid(ui, "meshes", c.version, meshes.len(), 2);
                     for m in &meshes {
-                        ui.label(m);
-                        let mut current = r.first_person.get(m).copied();
-                        ui.push_id(("first-person", m), |ui| {
-                            if seg_choice(ui, c, &mut current, &FIRST_PERSON) {
-                                match current {
-                                    Some(f) => r.first_person.insert(m.clone(), f),
-                                    None => r.first_person.remove(m),
-                                };
-                            }
+                        rows.row(ui, m, |ui| {
+                            ui.label(m);
+                            let mut current = r.first_person.get(m).copied();
+                            ui.push_id(("first-person", m), |ui| {
+                                if seg_choice(ui, c, &mut current, &FIRST_PERSON) {
+                                    match current {
+                                        Some(f) => r.first_person.insert(m.clone(), f),
+                                        None => r.first_person.remove(m),
+                                    };
+                                }
+                            });
                         });
-                        ui.end_row();
                     }
+                    rows.end(ui);
                 });
         });
     // Settings for meshes the model no longer has (copies follow their source and are not listed).

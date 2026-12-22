@@ -40,6 +40,8 @@ mod toggles;
 pub(super) mod variants;
 
 use crate::widgets::HintExt as _;
+use std::cell::OnceCell;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use avipack_core::config::{AvatarConfig, Platform, Targets};
@@ -52,7 +54,7 @@ use super::{View, page, platform_key};
 use crate::state::{AppState, SetupTab};
 use crate::theme::{self, Metrics, Palette};
 use crate::thumbnails::Thumbnails;
-use crate::widgets::{self, Dropdown, MenuEntry, SegItem, SegToggle};
+use crate::widgets::{self, Dropdown, MenuEntry, Rows, SegItem, SegToggle};
 
 /// View-local state: what is selected in the lists and what is typed but not applied yet.
 #[derive(Default)]
@@ -63,6 +65,7 @@ pub struct ConfigView {
     physbones: physbones::State,
     textures: textures::State,
     resonite: resonite::State,
+    version: super::Version,
     /// The list's width was dragged and is not saved yet (saved once the button is let go).
     width_unsaved: bool,
 }
@@ -87,6 +90,17 @@ impl ConfigView {
     /// The new slot placement's handles as last drawn (task 094), when its window is open.
     pub fn placement_handles(&self) -> Vec<(slot_preview::Handle, egui::Pos2)> {
         self.resonite.placement_handles()
+    }
+
+    /// Opens the lists that start closed: the shape keys' groups, the unused texture files (task 154).
+    pub fn open_lists(&mut self, config: &AvatarConfig) {
+        self.shape_keys.open_all(config);
+        self.textures.open_unused();
+    }
+
+    /// Opens these parts of the Avatar Standards page and closes the others (task 154).
+    pub fn open_standards(&mut self, parts: &[avipack_core::resonite::standard::Context]) {
+        self.resonite.open_parts(parts);
     }
 
     /// The PhysBones preview's lines: bones, highlighted, colliders (task 081).
@@ -134,6 +148,11 @@ pub(super) struct Ctx<'a> {
     pub setup: &'a AvatarConfig,
     /// Goes up when the derived data changes ([`AppState::revision`]), for caches.
     pub revision: u64,
+    /// Changes with everything a page shows of the project ([`super::Version`], the avatar in the world too): what a
+    /// long list's rows and a page's cached data are made for.
+    pub version: u64,
+    /// See [`Self::child_bones`].
+    pub children: OnceCell<HashMap<&'a str, Vec<usize>>>,
     /// The project's display name.
     pub project_name: String,
     /// The previews' wireframes (task 049, task 062, task 081); only read for the Textures, Meshes & variants,
@@ -176,6 +195,24 @@ impl Ctx<'_> {
 
     pub fn model(&self) -> Option<&ModelData> {
         self.derived.and_then(|d| d.model.as_ref())
+    }
+
+    /// The bones right below `bone` by their place in the armature, in its order. Found once per frame for all of
+    /// them: the PhysBones lists ask for every chain.
+    pub fn child_bones(&self, bone: &str) -> &[usize] {
+        let children = self.children.get_or_init(|| {
+            let mut out: HashMap<&str, Vec<usize>> = HashMap::new();
+            let arm = self
+                .derived
+                .and_then(|d| d.model.as_ref()?.armature.as_ref());
+            for (i, b) in arm.iter().flat_map(|a| a.bones.iter().enumerate()) {
+                if let Some(p) = &b.parent {
+                    out.entry(p).or_default().push(i);
+                }
+            }
+            out
+        });
+        children.get(bone).map_or(&[], Vec::as_slice)
     }
 
     /// Changes whenever the meshes that are Off do: part of the previews' content keys, as their faint model and
@@ -398,6 +435,13 @@ impl ConfigView {
             .list_width(&project_id, tab.key())
             .unwrap_or(metrics.list_width);
         let new_width;
+        let mut version = self.version.of(state, &original);
+        if let Some(hook) = in_game {
+            use std::hash::{DefaultHasher, Hash, Hasher};
+            let mut h = DefaultHasher::new();
+            (version, hook.version()).hash(&mut h);
+            version = h.finish();
+        }
         {
             let c = Ctx {
                 i18n: &state.i18n,
@@ -408,6 +452,8 @@ impl ConfigView {
                 targets: original.targets,
                 setup: &original,
                 revision: state.revision,
+                version,
+                children: Default::default(),
                 project_name: open.project.info().name.clone(),
                 wireframe,
                 all_meshes,
@@ -521,6 +567,9 @@ pub(super) fn input_texture_menu(
         targets: original.targets,
         setup: original,
         revision: state.revision,
+        // only a menu: no long list
+        version: 0,
+        children: Default::default(),
         project_name: open.project.info().name.clone(),
         wireframe: None,
         all_meshes: None,
@@ -702,14 +751,18 @@ pub(super) fn stale_list(
         .collapsible(open, c.tr(toggle))
         .note(RichText::new(names.len().to_string()).color(c.palette.warning))
         .show(ui, |ui| {
+            let mut rows = Rows::new(ui, heading, c.version, names.len());
             for n in names {
-                ui.horizontal(|ui| {
-                    ui.label(n);
-                    if widgets::close_button(ui, &c.tr("config-remove")).clicked() {
-                        remove = Some(n.clone());
-                    }
+                rows.row(ui, n, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(n);
+                        if widgets::close_button(ui, &c.tr("config-remove")).clicked() {
+                            remove = Some(n.clone());
+                        }
+                    })
                 });
             }
+            rows.end(ui);
         });
     if response.toggled {
         ui.data_mut(|d| d.insert_temp(id, !open));

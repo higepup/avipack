@@ -21,7 +21,7 @@ use eframe::egui::{self, RichText, Sense};
 use super::labels::{EYELIDS, VISEMES};
 use super::{Ctx, left_out, made_for, seg_choice, stale_list};
 use super::{list_edit, quick_toggle, sort};
-use crate::widgets::{self, Dropdown, MenuEntry, Section};
+use crate::widgets::{self, Dropdown, MenuEntry, Rows, Section};
 
 /// The purpose without its settings, for the dropdown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,6 +116,16 @@ pub struct State {
 }
 
 impl State {
+    /// Opens the groups without a section.
+    #[cfg(test)]
+    pub fn open_all(&mut self, config: &AvatarConfig) {
+        self.open = config
+            .shape_keys
+            .iter()
+            .map(|k| (k.mesh.clone(), None))
+            .collect();
+    }
+
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         let Some(model) = c.model() else {
             c.muted(ui, c.tr("config-no-model"));
@@ -184,6 +194,7 @@ impl State {
                         widgets::heading(ui, c.tr("platform-resonite"));
                     }
                     ui.end_row();
+                    let mut lists = Vec::new();
                     for mesh in model.meshes.iter().filter(|m| !c.mesh_off(&m.name)) {
                         // Keys in a row with the same section form one group, in model order.
                         let mut groups: Vec<(Option<&str>, Vec<_>)> = Vec::new();
@@ -198,30 +209,41 @@ impl State {
                             }
                         }
                         for (section, mut keys) in groups {
+                            let id = (mesh.name.clone(), section.map(str::to_owned));
+                            // Groups start closed; a filter opens them.
+                            let open = !search.is_empty() || self.open.contains(&id);
                             sort::apply(key_sort, &mut keys, |k, _| {
                                 sort::Key::Text(k.name.clone())
                             });
                             any = true;
-                            let id = (mesh.name.clone(), section.map(str::to_owned));
-                            // Groups start closed (opening hundreds of rows at once is slow); a filter opens them.
-                            let open = !search.is_empty() || self.open.contains(&id);
-                            let title = match section {
-                                Some(s) => c.tr_args(
-                                    "config-shape-key-group",
-                                    &[
-                                        ("mesh", mesh.name.clone()),
-                                        ("section", s.to_owned()),
-                                        ("count", keys.len().to_string()),
-                                    ],
-                                ),
-                                None => c.tr_args(
-                                    "config-shape-key-group-none",
-                                    &[
-                                        ("mesh", mesh.name.clone()),
-                                        ("count", keys.len().to_string()),
-                                    ],
-                                ),
-                            };
+                            lists.push((id, open, mesh, section, keys));
+                        }
+                    }
+                    let count = lists
+                        .iter()
+                        .map(|(_, open, .., keys)| 1 + if *open { keys.len() } else { 0 })
+                        .sum();
+                    let columns = 4 + usize::from(c.unity()) + usize::from(c.resonite());
+                    let mut rows = Rows::grid(ui, "keys", c.version, count, columns);
+                    for (id, open, mesh, section, keys) in lists {
+                        let title = match section {
+                            Some(s) => c.tr_args(
+                                "config-shape-key-group",
+                                &[
+                                    ("mesh", mesh.name.clone()),
+                                    ("section", s.to_owned()),
+                                    ("count", keys.len().to_string()),
+                                ],
+                            ),
+                            None => c.tr_args(
+                                "config-shape-key-group-none",
+                                &[
+                                    ("mesh", mesh.name.clone()),
+                                    ("count", keys.len().to_string()),
+                                ],
+                            ),
+                        };
+                        rows.row(ui, &id, |ui| {
                             let arrow = if open { "▾" } else { "▸" };
                             let r = ui.add(
                                 egui::Button::new(
@@ -245,11 +267,12 @@ impl State {
                                     self.open.insert(id.clone());
                                 }
                             }
-                            ui.end_row();
-                            if !open {
-                                continue;
-                            }
-                            for key in keys {
+                        });
+                        if !open {
+                            continue;
+                        }
+                        for key in keys {
+                            rows.row(ui, (&id, &key.name), |ui| {
                                 self.key_row(
                                     ui,
                                     c,
@@ -260,11 +283,11 @@ impl State {
                                     &key.name,
                                     section,
                                     key.moves_vertices,
-                                );
-                                ui.end_row();
-                            }
+                                )
+                            });
                         }
                     }
+                    rows.end(ui);
                 });
             if !any {
                 c.muted(ui, c.tr("config-shape-keys-none"));
@@ -275,10 +298,17 @@ impl State {
         self.details(ui, c, config, &index);
 
         // Keys in the config the model no longer has.
+        let there: HashSet<(&str, &str)> = model
+            .meshes
+            .iter()
+            .flat_map(|m| m.shape_keys.iter().map(|k| (m.name.as_str(), k)))
+            .filter(|(_, k)| !k.separator)
+            .map(|(m, k)| (m, k.name.as_str()))
+            .collect();
         let stale: Vec<String> = config
             .shape_keys
             .iter()
-            .filter(|k| !c.shape_key_names(&k.mesh).contains(&k.key))
+            .filter(|k| !there.contains(&(k.mesh.as_str(), k.key.as_str())))
             .map(|k| format!("{}/{}", k.mesh, k.key))
             .collect();
         if let Some(gone) = stale_list(ui, c, "config-shape-keys-stale", &stale) {

@@ -23,7 +23,7 @@ use super::{Ctx, choice_dropdown, seg_choice};
 use crate::inputs::TEXTURE_EXTENSIONS;
 use crate::theme::Palette;
 use crate::views::page;
-use crate::widgets::{self, Dropdown, MenuEntry, Section};
+use crate::widgets::{self, Dropdown, MenuEntry, Rows, Section};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Mode {
@@ -256,6 +256,11 @@ pub struct State {
 }
 
 impl State {
+    #[cfg(test)]
+    pub fn open_unused(&mut self) {
+        self.unused_open = true;
+    }
+
     /// The assignment with the user's choices applied.
     fn assignments(&mut self, c: &Ctx, config: &TextureConfig) -> &[MaterialAssignment] {
         let fresh = self
@@ -329,10 +334,17 @@ impl State {
                         c.label(ui, "config-texture-source");
                         ui.label("");
                         ui.end_row();
+                        let count = lists.materials.len();
+                        let mut rows = Rows::grid(ui, "material-rows", c.version, count, 5);
                         for material in &lists.materials {
                             let current = shown == Some(material.as_str());
-                            self.material_row(ui, c, config, material, lists, current);
+                            let open = self.single_maps.contains(material);
+                            // an opened one takes two grid rows: always drawn
+                            rows.row_kept(ui, (material, open), open, |ui| {
+                                self.material_row(ui, c, config, material, lists, current)
+                            });
                         }
+                        rows.end(ui);
                     });
                 c.hidden_note(ui, c.material_names().len() - lists.materials.len());
             });
@@ -471,12 +483,12 @@ impl State {
             }
         });
         self.picked(picked);
-        ui.end_row();
         let assignments = &mut config.textures.assignments;
         if mode == Mode::Chosen
             && self.single_maps.contains(material)
             && let Some(a) = assignments.get_mut(material)
         {
+            ui.end_row();
             ui.label("");
             ui.label("");
             ui.label("");
@@ -495,7 +507,6 @@ impl State {
                 let p = texture_menu::attach(ui, c, &r, &subject, config, || lists.clone());
                 self.picked(p);
             }
-            ui.end_row();
         }
     }
 }
@@ -695,50 +706,60 @@ fn unused_ui(
         .tip(c.tr("config-unused-files-hint"))
         .note(RichText::new(unused.len().to_string()).color(c.palette.warning))
         .show(ui, |ui| {
+            let mut rows = Rows::new(ui, "unused-rows", c.version, unused.len());
             for (path, role) in &unused {
-                ui.push_id(path, |ui| {
-                    ui.horizontal(|ui| {
-                        let subject = Subject::File {
-                            path: path.clone(),
-                            material: None,
-                            slot: None,
-                        };
-                        let r = c.thumbnail_target(ui, path);
-                        if let Some(p) =
-                            texture_menu::attach(ui, c, &r, &subject, config, || lists.clone())
-                        {
-                            picked = Some(p);
-                        }
-                        let r = ui
-                            .add(egui::Label::new(file_name(path)).sense(egui::Sense::click()))
-                            .on_hover_hint(path.as_str());
-                        if let Some(p) =
-                            texture_menu::attach(ui, c, &r, &subject, config, || lists.clone())
-                        {
-                            picked = Some(p);
-                        }
-                        ui.colored_label(c.palette.warning, c.tr("config-unused-file"));
-                        let Some(role) = role else {
-                            c.muted(ui, c.tr("config-unused-no-role"));
-                            return;
-                        };
-                        let mut target = String::new();
-                        let entries: Vec<MenuEntry<String>> = lists
-                            .materials
-                            .iter()
-                            .map(|m| MenuEntry::item(m.clone(), m.clone()))
-                            .collect();
-                        if Dropdown::new("use-for", c.tr("config-use-for"))
-                            .width(120.0)
-                            .show(ui, &mut target, &entries)
-                        {
-                            let auto = lists.auto.iter().find(|a| a.material == target);
-                            use_map(&mut config.textures.assignments, auto, &target, *role, path);
-                            picked = Some(Picked::Map(target));
-                        }
-                    });
+                rows.row(ui, path, |ui| {
+                    ui.push_id(path, |ui| {
+                        ui.horizontal(|ui| {
+                            let subject = Subject::File {
+                                path: path.clone(),
+                                material: None,
+                                slot: None,
+                            };
+                            let r = c.thumbnail_target(ui, path);
+                            if let Some(p) =
+                                texture_menu::attach(ui, c, &r, &subject, config, || lists.clone())
+                            {
+                                picked = Some(p);
+                            }
+                            let r = ui
+                                .add(egui::Label::new(file_name(path)).sense(egui::Sense::click()))
+                                .on_hover_hint(path.as_str());
+                            if let Some(p) =
+                                texture_menu::attach(ui, c, &r, &subject, config, || lists.clone())
+                            {
+                                picked = Some(p);
+                            }
+                            ui.colored_label(c.palette.warning, c.tr("config-unused-file"));
+                            let Some(role) = role else {
+                                c.muted(ui, c.tr("config-unused-no-role"));
+                                return;
+                            };
+                            let mut target = String::new();
+                            let entries: Vec<MenuEntry<String>> = lists
+                                .materials
+                                .iter()
+                                .map(|m| MenuEntry::item(m.clone(), m.clone()))
+                                .collect();
+                            if Dropdown::new("use-for", c.tr("config-use-for"))
+                                .width(120.0)
+                                .show(ui, &mut target, &entries)
+                            {
+                                let auto = lists.auto.iter().find(|a| a.material == target);
+                                use_map(
+                                    &mut config.textures.assignments,
+                                    auto,
+                                    &target,
+                                    *role,
+                                    path,
+                                );
+                                picked = Some(Picked::Map(target));
+                            }
+                        });
+                    })
                 });
             }
+            rows.end(ui);
         });
     if response.toggled {
         *open = !*open;

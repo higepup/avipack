@@ -32,6 +32,7 @@ mod curve_editor;
 mod hints;
 mod link;
 mod list_keys;
+mod long_lists;
 mod preview_lens;
 mod preview_width;
 mod project_folder;

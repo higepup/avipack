@@ -15,7 +15,7 @@ use avipack_core::textures::size::{self, Gpu, UsedTexture};
 use eframe::egui::{self, RichText};
 
 use super::{Ctx, seg_choice, sort};
-use crate::widgets::{self, Dropdown, MenuEntry, Section, SegItem};
+use crate::widgets::{self, Dropdown, MenuEntry, Rows, Section, SegItem};
 
 /// The sizes offered as joined buttons for all textures.
 const COMMON_SIZES: [u32; 4] = [512, 1024, 2048, 4096];
@@ -313,96 +313,100 @@ impl State {
                     2 => sort::Key::Num(f64::from(r.source_size.0) * f64::from(r.source_size.1)),
                     _ => sort::Key::Num(r.vram.map_or(-1.0, |v| v as f64)),
                 });
+                let columns = 7 + usize::from(c.unity());
+                let mut list = Rows::grid(ui, "size-rows", c.version, rows.len(), columns);
                 for r in rows {
                     let name = &r.file_name;
-                    ui.horizontal(|ui| {
-                        // unlabelled, so a drag paints the column; the name is there for screen readers
-                        let mut on = self.selected.contains(name);
-                        let check = ui
-                            .push_id((name, "select"), |ui| widgets::checkbox(ui, &mut on, ""))
-                            .inner;
-                        ui.ctx()
-                            .accesskit_node_builder(check.id, |b| b.set_label(name.clone()));
-                        if check.changed() {
-                            if on {
-                                self.selected.insert(name.clone());
-                            } else {
-                                self.selected.remove(name);
+                    list.row(ui, name, |ui| {
+                        ui.horizontal(|ui| {
+                            // unlabelled, so a drag paints the column; the name is there for screen readers
+                            let mut on = self.selected.contains(name);
+                            let check = ui
+                                .push_id((name, "select"), |ui| widgets::checkbox(ui, &mut on, ""))
+                                .inner;
+                            ui.ctx()
+                                .accesskit_node_builder(check.id, |b| b.set_label(name.clone()));
+                            if check.changed() {
+                                if on {
+                                    self.selected.insert(name.clone());
+                                } else {
+                                    self.selected.remove(name);
+                                }
                             }
-                        }
-                        if let Some(source) = r.sources.first() {
-                            c.thumbnail_target(ui, source);
-                        }
-                    });
-                    // the whole name on one line (a grid cell would wrap it to last frame's width)
-                    ui.add(egui::Label::new(name).extend());
-                    ui.label(r.materials.join(", "));
-                    ui.label(dims(r.source_size));
-                    ui.push_id((name, "size"), |ui| {
-                        let mut pick = if r.own_size {
-                            Pick::Own(r.max_size)
+                            if let Some(source) = r.sources.first() {
+                                c.thumbnail_target(ui, source);
+                            }
+                        });
+                        // the whole name on one line (a grid cell would wrap it to last frame's width)
+                        ui.add(egui::Label::new(name).extend());
+                        ui.label(r.materials.join(", "));
+                        ui.label(dims(r.source_size));
+                        ui.push_id((name, "size"), |ui| {
+                            let mut pick = if r.own_size {
+                                Pick::Own(r.max_size)
+                            } else {
+                                Pick::All
+                            };
+                            let all = c.tr_args(
+                                "config-texture-for-all",
+                                &[("value", px(c, size::round(out.max_size)))],
+                            );
+                            let mut entries = vec![MenuEntry::item(Pick::All, all.clone())];
+                            entries.extend(
+                                size::SIZES
+                                    .iter()
+                                    .map(|s| MenuEntry::item(Pick::Own(*s), px(c, *s))),
+                            );
+                            let shown = match pick {
+                                Pick::All => all,
+                                Pick::Own(s) => px(c, s),
+                            };
+                            if Dropdown::new("size", shown)
+                                .width(140.0)
+                                .show(ui, &mut pick, &entries)
+                            {
+                                size::set_max_size(out, [name.as_str()], pick.own());
+                            }
+                        });
+                        let scaled = r.output_size != r.source_size;
+                        let text = RichText::new(dims(r.output_size));
+                        let text = if scaled {
+                            text.color(c.palette.accent)
                         } else {
-                            Pick::All
+                            text
                         };
-                        let all = c.tr_args(
-                            "config-texture-for-all",
-                            &[("value", px(c, size::round(out.max_size)))],
-                        );
-                        let mut entries = vec![MenuEntry::item(Pick::All, all.clone())];
-                        entries.extend(
-                            size::SIZES
-                                .iter()
-                                .map(|s| MenuEntry::item(Pick::Own(*s), px(c, *s))),
-                        );
-                        let shown = match pick {
-                            Pick::All => all,
-                            Pick::Own(s) => px(c, s),
-                        };
-                        if Dropdown::new("size", shown)
-                            .width(140.0)
-                            .show(ui, &mut pick, &entries)
-                        {
-                            size::set_max_size(out, [name.as_str()], pick.own());
+                        centred(ui, output_width, text);
+                        ui.push_id((name, "format"), |ui| {
+                            let mut pick = if r.own_quality {
+                                Pick::Own(r.quality)
+                            } else {
+                                Pick::All
+                            };
+                            let all = c.tr_args(
+                                "config-texture-format-for-all",
+                                &[("value", with_format(c, out.compression, out.crunch, r))],
+                            );
+                            let mut entries = vec![MenuEntry::item(Pick::All, all.clone())];
+                            entries.extend(formats.iter().map(|(q, _)| {
+                                MenuEntry::item(Pick::Own(*q), with_format(c, *q, out.crunch, r))
+                            }));
+                            let shown = match pick {
+                                Pick::All => all,
+                                Pick::Own(q) => with_format(c, q, out.crunch, r),
+                            };
+                            if Dropdown::new("format", shown)
+                                .width(260.0)
+                                .show(ui, &mut pick, &entries)
+                            {
+                                size::set_quality(out, [name.as_str()], pick.own());
+                            }
+                        });
+                        if c.unity() {
+                            ui.label(r.vram.map_or_else(|| "-".to_owned(), megabytes));
                         }
                     });
-                    let scaled = r.output_size != r.source_size;
-                    let text = RichText::new(dims(r.output_size));
-                    let text = if scaled {
-                        text.color(c.palette.accent)
-                    } else {
-                        text
-                    };
-                    centred(ui, output_width, text);
-                    ui.push_id((name, "format"), |ui| {
-                        let mut pick = if r.own_quality {
-                            Pick::Own(r.quality)
-                        } else {
-                            Pick::All
-                        };
-                        let all = c.tr_args(
-                            "config-texture-format-for-all",
-                            &[("value", with_format(c, out.compression, out.crunch, r))],
-                        );
-                        let mut entries = vec![MenuEntry::item(Pick::All, all.clone())];
-                        entries.extend(formats.iter().map(|(q, _)| {
-                            MenuEntry::item(Pick::Own(*q), with_format(c, *q, out.crunch, r))
-                        }));
-                        let shown = match pick {
-                            Pick::All => all,
-                            Pick::Own(q) => with_format(c, q, out.crunch, r),
-                        };
-                        if Dropdown::new("format", shown)
-                            .width(260.0)
-                            .show(ui, &mut pick, &entries)
-                        {
-                            size::set_quality(out, [name.as_str()], pick.own());
-                        }
-                    });
-                    if c.unity() {
-                        ui.label(r.vram.map_or_else(|| "-".to_owned(), megabytes));
-                    }
-                    ui.end_row();
                 }
+                list.end(ui);
             });
     }
 }

@@ -1,8 +1,10 @@
 use crate::widgets::HintExt as _;
 use avipack_core::config::{AvatarConfig, ListOrder, Platform, Variant};
+use avipack_core::derived::MaterialAssignment;
 use avipack_core::derived::{DerivedData, TextureRole};
 use avipack_core::performance::{self, Estimate, Rank, Stat};
 use avipack_core::resonite::avatar::Missing;
+use avipack_core::textures::assign;
 use avipack_core::textures::repack::{self, Plan, Shader, Slot};
 use avipack_i18n::FluentArgs;
 use eframe::egui::{self, RichText};
@@ -12,7 +14,7 @@ use super::config::variants::{base_state, grouped, kept};
 use super::{View, platform_key};
 use crate::state::AppState;
 use crate::theme::{self, Palette};
-use crate::widgets::{self, Section};
+use crate::widgets::{self, Rows, Section};
 
 /// The Statistics tab (doc/ui/statistics_build.md, design: validation): one box per variant, the base first, with its meshes (the
 /// ones not in it greyed and struck through) and per platform what it comes out as; then per material where its
@@ -21,10 +23,35 @@ use crate::widgets::{self, Section};
 /// need unfinished parts (Resonite menu items) say "not yet".
 #[derive(Default)]
 pub struct Statistics {
-    /// The texture plan, for the revision and config it was made for.
-    plan: Option<(u64, AvatarConfig, Plan)>,
-    /// What the result boxes show, for the revision and config it was made for.
-    details: Option<(u64, AvatarConfig, super::results::Details)>,
+    version: super::Version,
+    /// What the page shows, for the version it was made for.
+    made: Option<(u64, Made)>,
+}
+
+/// Everything worked out for the page, made again when the project changes ([`super::Version`]): it takes far longer
+/// than a frame has.
+struct Made {
+    plan: Plan,
+    assignments: Vec<MaterialAssignment>,
+    details: super::results::Details,
+    /// The base, then the variants in the config's order.
+    variants: Vec<Numbers>,
+}
+
+impl Made {
+    fn new(derived: &DerivedData, config: &AvatarConfig, name: &str) -> Self {
+        let plan = repack::plan(derived, config);
+        let variants = std::iter::once(None)
+            .chain(config.variants.iter().map(Some))
+            .map(|v| Numbers::new(derived, config, &plan, name, v))
+            .collect();
+        Self {
+            plan,
+            assignments: assign::assign(derived, &config.textures).assignments,
+            details: super::results::Details::new(derived, config),
+            variants,
+        }
+    }
 }
 
 /// Fluent key of a shader's name.
@@ -101,19 +128,48 @@ fn stat_value(v: &performance::StatValue) -> String {
     if v.estimate { format!("≈{n}") } else { n }
 }
 
-/// What a variant (or the base, `None`) comes out as on one platform.
+/// What a variant (or the base, `None`) comes out as.
 struct Numbers {
+    /// VRChat's performance rank, when Unity is a target.
+    rank: Option<Estimate>,
+    /// Of the Resonite package: its file, triangles, menu items and what the avatar goes without.
+    package: String,
     triangles: u32,
+    menu_items: usize,
+    missing: Vec<Missing>,
 }
 
-fn numbers(
+impl Numbers {
+    fn new(
+        derived: &DerivedData,
+        config: &AvatarConfig,
+        plan: &Plan,
+        name: &str,
+        variant: Option<&Variant>,
+    ) -> Self {
+        let unity = config.targets.has(Platform::Unity);
+        Self {
+            rank: unity.then(|| performance::estimate(derived, config, plan, variant)),
+            package: avipack_core::resonite::plan(config)
+                .into_iter()
+                .find(|p| p.variant.map(|v| &v.name) == variant.map(|v| &v.name))
+                .map_or_else(|| format!("{name}.resonitepackage"), |p| p.file_name),
+            triangles: triangles(derived, config, Platform::Resonite, variant),
+            menu_items: avipack_core::resonite::toggles::menu_items(config, derived, variant),
+            missing: avipack_core::resonite::avatar::missing(config, variant, derived),
+        }
+    }
+}
+
+/// The triangles of a variant (or the base, `None`) on one platform.
+fn triangles(
     derived: &DerivedData,
     config: &AvatarConfig,
     platform: Platform,
     variant: Option<&Variant>,
-) -> Numbers {
+) -> u32 {
     let Some(model) = &derived.model else {
-        return Numbers { triangles: 0 };
+        return 0;
     };
     let removed = config.removed_for(platform, variant);
     let mut triangles = 0;
@@ -137,7 +193,7 @@ fn numbers(
         let ratio = k.decimation.as_ref().map_or(1.0, |d| d.ratio);
         triangles += kept(src.triangles, ratio);
     }
-    Numbers { triangles }
+    triangles
 }
 
 impl View for Statistics {
@@ -155,56 +211,36 @@ impl View for Statistics {
         } else {
             config.name.clone()
         };
-        let fresh = self
-            .plan
-            .as_ref()
-            .is_some_and(|(r, c, _)| *r == state.revision && c == config);
-        if !fresh {
-            self.plan = Some((
-                state.revision,
-                config.clone(),
-                repack::plan(derived, config),
-            ));
+        let version = self.version.of(state, config);
+        if self.made.as_ref().is_none_or(|(v, _)| *v != version) {
+            self.made = Some((version, Made::new(derived, config, &name)));
         }
-        let plan = &self.plan.as_ref().expect("made above").2;
+        let made = &self.made.as_ref().expect("made above").1;
         // In the order the variants editor lists them (display only, doc/config/basics.md, list order).
         let order = ListOrder::resolve(&config.list_order.variants, config.variants.len());
-        let variants: Vec<Option<&Variant>> = std::iter::once(None)
-            .chain(order.iter().map(|i| Some(&config.variants[*i])))
-            .collect();
-        for (i, v) in variants.into_iter().enumerate() {
-            let rank = config
-                .targets
-                .has(Platform::Unity)
-                .then(|| performance::estimate(derived, config, plan, v));
+        let variants = std::iter::once((None, &made.variants[0])).chain(
+            order
+                .iter()
+                .map(|i| (Some(&config.variants[*i]), &made.variants[*i + 1])),
+        );
+        for (i, (v, numbers)) in variants.enumerate() {
             ui.push_id(("variant", i), |ui| {
-                variant_box(ui, state, &p, derived, config, &name, v, rank.as_ref());
+                variant_box(ui, state, &p, derived, config, v, numbers);
             });
             widgets::gap(ui);
         }
-        let fresh = self
-            .details
-            .as_ref()
-            .is_some_and(|(r, c, _)| *r == state.revision && c == config);
-        if !fresh {
-            self.details = Some((
-                state.revision,
-                config.clone(),
-                super::results::Details::new(derived, config),
-            ));
-        }
-        let details = &self.details.as_ref().expect("made above").2;
-        super::results::meshes_box(ui, state, &p, details);
+        let details = &made.details;
+        super::results::meshes_box(ui, state, &p, details, version);
         widgets::gap(ui);
         if config.targets.has(Platform::Unity) {
-            super::results::unity_box(ui, state, &p, details);
+            super::results::unity_box(ui, state, &p, details, version);
             widgets::gap(ui);
         }
         if config.targets.has(Platform::Resonite) {
-            super::results::resonite_box(ui, state, &p, details);
+            super::results::resonite_box(ui, state, &p, details, version);
             widgets::gap(ui);
         }
-        textures_box(ui, state, &p, derived, config, plan);
+        textures_box(ui, state, &p, derived, config, made, version);
         if config.targets.has(Platform::Unity) {
             widgets::gap(ui);
             super::results::dependencies_box(ui, state, &p, details);
@@ -219,9 +255,8 @@ fn variant_box(
     p: &Palette,
     derived: &DerivedData,
     config: &AvatarConfig,
-    name: &str,
     variant: Option<&Variant>,
-    rank: Option<&Estimate>,
+    n: &Numbers,
 ) {
     let tr = |k: &str| state.i18n.tr(k);
     let title = variant.map_or_else(|| tr("variant-base"), |v| v.name.clone());
@@ -282,7 +317,6 @@ fn variant_box(
                     }
                     return;
                 }
-                let n = numbers(derived, config, platform, variant);
                 egui::Grid::new(("numbers", platform as u8))
                     .spacing(theme::metrics(ui.ctx()).grid_spacing)
                     .show(ui, |ui| {
@@ -293,7 +327,7 @@ fn variant_box(
                         };
                         match platform {
                             Platform::Unity => {
-                                let e = rank.expect("worked out when Unity is a target");
+                                let e = n.rank.as_ref().expect("worked out when Unity is a target");
                                 rank_row(ui, state, p, e);
                                 let stat = |s: Stat| stat_value(e.get(s));
                                 row(ui, "validation-triangles", stat(Stat::Triangles).into());
@@ -316,22 +350,11 @@ fn variant_box(
                                 );
                             }
                             Platform::Resonite => {
-                                let file = avipack_core::resonite::plan(config)
-                                    .into_iter()
-                                    .find(|p| {
-                                        p.variant.map(|v| &v.name) == variant.map(|v| &v.name)
-                                    })
-                                    .map_or_else(
-                                        || format!("{name}.resonitepackage"),
-                                        |p| p.file_name,
-                                    );
-                                row(ui, "validation-package", file.into());
+                                row(ui, "validation-package", n.package.as_str().into());
                                 row(ui, "validation-triangles", grouped(n.triangles).into());
-                                let items = avipack_core::resonite::toggles::menu_items(
-                                    config, derived, variant,
-                                );
-                                row(ui, "validation-menu-items", items.to_string().into());
-                                wearable_row(ui, state, p, config, derived, variant);
+                                let items = n.menu_items.to_string();
+                                row(ui, "validation-menu-items", items.into());
+                                wearable_row(ui, state, p, &n.missing);
                             }
                         }
                     });
@@ -362,16 +385,8 @@ fn missing_key(m: Missing) -> &'static str {
 
 /// The Resonite column's avatar rows: whether the package is a wearable avatar and, if not, why; else the parts of
 /// the face it goes without (doc/resonite_avatar.md; `resonite::avatar::missing`).
-fn wearable_row(
-    ui: &mut egui::Ui,
-    state: &AppState,
-    p: &Palette,
-    config: &AvatarConfig,
-    derived: &DerivedData,
-    variant: Option<&Variant>,
-) {
+fn wearable_row(ui: &mut egui::Ui, state: &AppState, p: &Palette, missing: &[Missing]) {
     let tr = |k: &str| state.i18n.tr(k);
-    let missing = avipack_core::resonite::avatar::missing(config, variant, derived);
     ui.label(RichText::new(tr("validation-avatar")).color(p.muted));
     if missing.contains(&Missing::Humanoid) {
         ui.horizontal(|ui| {
@@ -453,7 +468,8 @@ fn textures_box(
     p: &Palette,
     derived: &DerivedData,
     config: &AvatarConfig,
-    plan: &Plan,
+    made: &Made,
+    version: u64,
 ) {
     let tr = |k: &str| state.i18n.tr(k);
     let m = theme::metrics(ui.ctx());
@@ -462,7 +478,6 @@ fn textures_box(
         .as_ref()
         .map(|m| m.materials.iter().map(|m| m.name.clone()).collect())
         .unwrap_or_default();
-    let assignments = avipack_core::textures::assign::assign(derived, &config.textures).assignments;
     Section::new(tr("validation-textures"))
         .icon(crate::widgets::Icon::Image)
         .tip(tr("validation-textures-hint"))
@@ -480,38 +495,43 @@ fn textures_box(
                         widgets::heading(ui, t);
                     }
                     ui.end_row();
+                    let columns = 2 + config.targets.platforms().count();
+                    let mut rows =
+                        Rows::grid(ui, "material-rows", version, materials.len(), columns);
                     for material in &materials {
-                        ui.label(RichText::new(material).strong());
-                        // Where the textures come from.
-                        let none = config
-                            .textures
-                            .assignments
-                            .get(material)
-                            .is_some_and(|x| x.none);
-                        match assignments.iter().find(|a| &a.material == material) {
-                            _ if none => {
-                                ui.label(tr("validation-none-chosen"));
+                        rows.row(ui, material, |ui| {
+                            ui.label(RichText::new(material).strong());
+                            // Where the textures come from.
+                            let none = config
+                                .textures
+                                .assignments
+                                .get(material)
+                                .is_some_and(|x| x.none);
+                            match made.assignments.iter().find(|a| &a.material == material) {
+                                _ if none => {
+                                    ui.label(tr("validation-none-chosen"));
+                                }
+                                Some(a) => {
+                                    let (text, tone, tip) = match_text(&state.i18n, derived, a);
+                                    ui.horizontal(|ui| {
+                                        ui.label(RichText::new(text).color(tone.color(p, p.text)));
+                                        if let Some(t) = tip {
+                                            widgets::tip(ui, t);
+                                        }
+                                    });
+                                }
+                                None => {
+                                    ui.label(RichText::new(tr("match-nothing")).color(p.muted));
+                                }
                             }
-                            Some(a) => {
-                                let (text, tone, tip) = match_text(&state.i18n, derived, a);
-                                ui.horizontal(|ui| {
-                                    ui.label(RichText::new(text).color(tone.color(p, p.text)));
-                                    if let Some(t) = tip {
-                                        widgets::tip(ui, t);
-                                    }
+                            for platform in config.targets.platforms() {
+                                ui.push_id((material, platform as u8), |ui| {
+                                    slots_cell(ui, state, p, &made.plan, material, platform);
                                 });
                             }
-                            None => {
-                                ui.label(RichText::new(tr("match-nothing")).color(p.muted));
-                            }
-                        }
-                        for platform in config.targets.platforms() {
-                            ui.push_id((material, platform as u8), |ui| {
-                                slots_cell(ui, state, p, plan, material, platform);
-                            });
-                        }
-                        ui.end_row();
+                        });
                     }
+                    rows.end(ui);
                 });
         });
 }

@@ -29,11 +29,35 @@ pub(crate) mod wire_view;
 
 use crate::widgets;
 use crate::widgets::HintExt as _;
-use avipack_core::config::Platform;
+use avipack_core::config::{AvatarConfig, Platform};
 use avipack_i18n::Localizer;
 use eframe::egui;
 
 use crate::state::AppState;
+
+/// A number that changes whenever the open project, its derived data or config, or the language does: what a view keeps
+/// between frames (made-up lists, the sizes of a list's rows: [`widgets::Rows`]) is made for one. It compares the
+/// config itself, so it can't miss an edit.
+#[derive(Default)]
+pub(crate) struct Version {
+    of: Option<(u64, String, AvatarConfig)>,
+    number: u64,
+}
+
+impl Version {
+    /// The number for `config` now.
+    pub fn of(&mut self, state: &AppState, config: &AvatarConfig) -> u64 {
+        let language = state.i18n.language();
+        let same = self.of.as_ref().is_some_and(|(revision, l, c)| {
+            *revision == state.revision && l == language && c == config
+        });
+        if !same {
+            self.of = Some((state.revision, language.to_owned(), config.clone()));
+            self.number += 1;
+        }
+        self.number
+    }
+}
 
 pub trait View {
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState);

@@ -337,6 +337,8 @@ mod tests {
                     targets: Default::default(),
                     setup: &Default::default(),
                     revision: 0,
+                    version: 0,
+                    children: Default::default(),
                     project_name: String::new(),
                     wireframe: Some(wire.clone()),
                     all_meshes: Some(wire.clone()),

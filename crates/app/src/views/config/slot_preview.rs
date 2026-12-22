@@ -25,6 +25,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, vec2};
 
 use super::Ctx;
 use super::material_preview::{surface, whole_bounds};
+use super::resonite::Made;
 use crate::views::wire_view::{self, BaseColors, Layer, Look, Overlay, Scene, WireView};
 use crate::widgets::{self, SegItem, Slider};
 
@@ -108,7 +109,7 @@ impl Placing {
     }
 
     /// The window; returns false when it was closed.
-    pub fn window(&mut self, ui: &egui::Ui, c: &Ctx, edit: Edit<'_>, found: &Found) -> bool {
+    pub fn window(&mut self, ui: &egui::Ui, c: &Ctx, edit: Edit<'_>, made: &Made) -> bool {
         let mut open = true;
         let mut close = false;
         let title = title(ui, c, &edit);
@@ -119,12 +120,12 @@ impl Placing {
             .collapsible(false)
             .default_pos(ui.ctx().content_rect().center() - VIEW_SIZE / 2.0)
             .show(ui.ctx(), |ui| {
-                close = self.body(ui, c, edit, found);
+                close = self.body(ui, c, edit, made);
             });
         open && !close
     }
 
-    fn body(&mut self, ui: &mut egui::Ui, c: &Ctx, edit: Edit<'_>, found: &Found) -> bool {
+    fn body(&mut self, ui: &mut egui::Ui, c: &Ctx, edit: Edit<'_>, made: &Made) -> bool {
         let Edit {
             name,
             label: picker,
@@ -153,7 +154,7 @@ impl Placing {
             widgets::tip(ui, c.tr("slot-place-hint"));
         });
         // the picked slot's frame: the slots a path makes along the way sit at its origin, unturned
-        let frame = parent_frame(place.slot, c, found);
+        let frame = parent_frame(place.slot, c, &made.found);
         let Some(model) = c.wireframe.as_deref() else {
             self.handles.clear();
             self.view.placeholder(
@@ -164,7 +165,7 @@ impl Placing {
                 &c.tr("config-preview-missing"),
                 Some(&mut |ui| super::material_preview::read_again(ui, c)),
             );
-            return numbers(ui, c, place, position, rotation, found);
+            return numbers(ui, c, place, position, rotation, made);
         };
         // the model, and the slot kept in the frame
         let at = frame.local(*position);
@@ -257,7 +258,7 @@ impl Placing {
             |v| format!("{}; {nums}", wire_view::describe(|k, a| c.tr_args(k, a), v)),
             Some(&mut gizmo),
         );
-        numbers(ui, c, place, position, rotation, found)
+        numbers(ui, c, place, position, rotation, made)
     }
 }
 
@@ -287,12 +288,12 @@ fn numbers(
     place: Where<'_>,
     position: &mut [f32; 3],
     rotation: &mut [f32; 3],
-    found: &Found,
+    made: &Made,
 ) -> bool {
-    super::custom_spaces::pick_slot(
+    super::custom_spaces::pick_slot_of(
         ui,
         c,
-        found,
+        &made.slots,
         "place-where",
         widgets::SlotPickKind::NewSlot,
         place.label,

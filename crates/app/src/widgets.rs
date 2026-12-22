@@ -20,16 +20,21 @@
 //!   `widgets/slot_picker.rs`
 //! - [`color_well`]: the colour square whose popup has the free picker and Resonite's named colours (task 144):
 //!   `widgets/color_well.rs`
+//! - [`Rows`]: the rows of a list that can get long, only those in view built (task 154): `widgets/rows.rs`
 //!
 //! Every control reports its role, label and value to AccessKit (screen readers and the kittest UI tests), with
 //! the plain text as label (no brackets or glyphs). Colours and sizes come from the theme ([`crate::theme`]).
 
 mod color_well;
 mod hint;
+mod rows;
 mod slot_picker;
 mod tree;
 pub use color_well::{ColorPick, ColorWellText, color_well, name_format};
 pub use hint::{HintExt, plain as plain_hint, with_list as hint_list};
+#[cfg(test)]
+pub use rows::built as built_rows;
+pub use rows::{Rows, take_shift as take_rows_shift};
 pub use slot_picker::{SlotPickKind, SlotPicker, SlotPickerText, slot_picker_fits};
 pub use tree::{
     Detail, DropMark, ICON_WIDTH, Icon, TreeRowState, command_row, icon_link, paint_drop,

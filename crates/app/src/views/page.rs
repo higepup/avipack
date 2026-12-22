@@ -10,7 +10,7 @@ use eframe::egui::{self, Rect, UiBuilder, Vec2, vec2};
 
 use crate::settings::Settings;
 use crate::theme::{self, Metrics};
-use crate::widgets::HintExt;
+use crate::widgets::{self, HintExt};
 
 /// The share of the page's width a preview has until its page is resized, and the widest it is then.
 const PREVIEW_SHARE: f32 = 0.21;
@@ -99,20 +99,32 @@ pub fn scroll(
         // cut off at the right: the bar that shows the rest is always there, not only under the pointer
         ui.spacing_mut().scroll.dormant_handle_opacity = 0.5;
     }
-    let used = egui::ScrollArea::both()
+    let mut area = egui::ScrollArea::both()
         .id_salt(id)
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            // ids of its own: a field with the keyboard on one page is not some other widget on the next
-            ui.push_id(id, |ui| {
-                ui.set_width(known);
-                content(ui);
-            })
-            .response
-            .rect
-            .width()
+        .auto_shrink([false, false]);
+    if let Some(offset) = ui.data_mut(|d| d.remove_temp::<f32>(id)) {
+        area = area.vertical_scroll_offset(offset);
+    }
+    let out = area.show(ui, |ui| {
+        // ids of its own: a field with the keyboard on one page is not some other widget on the next
+        ui.push_id(id, |ui| {
+            ui.set_width(known);
+            content(ui);
         })
-        .inner;
+        .response
+        .rect
+        .width()
+    });
+    let shift = widgets::take_rows_shift(ui.ctx());
+    if shift != 0.0 {
+        // in this frame still: the pass with the rows moved is not shown
+        let offset = (out.state.unclamped_offset().y + shift).max(0.0);
+        ui.data_mut(|d| d.insert_temp(id, offset));
+        ui.ctx()
+            .request_discard("the rows above the view have another height");
+        ui.ctx().request_repaint();
+    }
+    let used = out.inner;
     ui.data_mut(|d| d.insert_temp(id, (view, used.max(view))));
     if used > known + 0.5 {
         ui.ctx().request_repaint();

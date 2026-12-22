@@ -4,11 +4,11 @@
 
 use avipack_core::config::{AssetSlots, AvatarConfig, SlotRef};
 use avipack_core::resonite::assets::{Kind, Problem, allowed, problem};
-use avipack_core::resonite::standard::Found;
 use eframe::egui::{self, RichText};
 
 use super::Ctx;
-use super::custom_spaces::{pick_slot_of, retain_slots, slot_entries};
+use super::custom_spaces::{pick_slot_of, retain_slots};
+use super::resonite::Made;
 use crate::widgets::{self, Section, SlotPickKind};
 
 /// Kept free right of a problem's text: the box's edge and the page's scroll bar.
@@ -35,8 +35,8 @@ fn problem_key(p: Problem) -> &'static str {
 }
 
 /// The page: a row per [`Kind`], under it why its pick can't be used and what is used instead.
-pub(super) fn page(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
-    let found = c.derived.map(|d| Found::of(config, d)).unwrap_or_default();
+pub(super) fn page(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, made: &Made) {
+    let found = &made.found;
     // without a model no bone is known to be missing
     let has_model = c.model().is_some();
     let has_bone = |bone: &str| !has_model || found.bones.iter().any(|b| b == bone);
@@ -50,8 +50,7 @@ pub(super) fn page(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
                 .show(ui, |ui| {
                     for kind in Kind::ALL {
                         let label = c.tr(label_key(kind));
-                        let entries =
-                            retain_slots(slot_entries(c, &found), |s: &SlotRef| allowed(kind, s));
+                        let entries = retain_slots(&made.slots, |s: &SlotRef| allowed(kind, s));
                         let pick = kind.pick_mut(&mut config.resonite.assets);
                         ui.label(&label);
                         pick_slot_of(

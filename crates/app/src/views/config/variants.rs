@@ -31,7 +31,7 @@ use super::{
 };
 use super::{list_edit, quick_toggle, sort};
 use crate::views::page;
-use crate::widgets::{self, Section, Slider};
+use crate::widgets::{self, Rows, Section, Slider};
 
 /// Lowest share of triangles the UI offers.
 const MIN_RATIO: f32 = 0.01;
@@ -733,59 +733,64 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
                             _ => sort::Key::Num(m.triangles as f64),
                         },
                     );
+                    let mut rows = Rows::grid(ui, "base-rows", c.version, meshes.len(), 7);
                     for mesh in meshes {
                         let state = base_state(config, &mesh.name);
-                        let game: Game<'_> = c.in_game.map(|h| (h, None));
-                        ui.horizontal(|ui| {
-                            let r = table.name(ui, c, config, &mesh.name);
-                            if let Some(h) = c.in_game {
-                                h.mesh_marker(ui, c.i18n, None, &mesh.name);
-                            }
-                            if mesh.hidden {
-                                r.on_hover_hint(c.tr("config-mesh-hidden-hint"));
-                            }
-                            // a mesh of an additional model says which file (task 043)
-                            if let Some((model, renamed)) = c.mesh_source(&mesh.name) {
-                                let note =
-                                    c.tr_args("config-mesh-from", &[("model", model.clone())]);
-                                let hint = c.tr_args(
-                                    "config-mesh-from-hint",
-                                    &[
-                                        ("model", model),
-                                        ("renamed", renamed.unwrap_or_else(|| "none".into())),
-                                    ],
-                                );
-                                ui.label(RichText::new(note).color(c.palette.muted))
-                                    .on_hover_hint(hint);
-                            }
-                        });
-                        num(ui, c, mesh.triangles, true);
-                        let edit = switches(
-                            ui,
-                            c,
-                            state,
-                            (&BASE_ON, &BASE_DECIMATED),
-                            (game, &mesh.name),
-                        );
-                        match edit {
-                            Some(Switch::On(on)) => set_base_on(config, &mesh.name, on),
-                            Some(Switch::Decimated(d)) => set_base_decimated(config, &mesh.name, d),
-                            Some(Switch::Ratio(ratio)) => {
-                                config
-                                    .decimation
-                                    .insert(mesh.name.clone(), Decimation { ratio });
-                            }
-                            Some(Switch::Hidden(h)) => {
-                                set_starts_hidden(config, &mesh.name, None, h)
-                            }
-                            None => {}
-                        }
                         let after = state.on.then(|| kept(mesh.triangles, state.ratio()));
-                        after_cell(ui, c, after, mesh.triangles);
                         total.0 += mesh.triangles;
                         total.1 += after.unwrap_or(0);
-                        ui.end_row();
+                        rows.row(ui, &mesh.name, |ui| {
+                            let game: Game<'_> = c.in_game.map(|h| (h, None));
+                            ui.horizontal(|ui| {
+                                let r = table.name(ui, c, config, &mesh.name);
+                                if let Some(h) = c.in_game {
+                                    h.mesh_marker(ui, c.i18n, None, &mesh.name);
+                                }
+                                if mesh.hidden {
+                                    r.on_hover_hint(c.tr("config-mesh-hidden-hint"));
+                                }
+                                // a mesh of an additional model says which file (task 043)
+                                if let Some((model, renamed)) = c.mesh_source(&mesh.name) {
+                                    let note =
+                                        c.tr_args("config-mesh-from", &[("model", model.clone())]);
+                                    let hint = c.tr_args(
+                                        "config-mesh-from-hint",
+                                        &[
+                                            ("model", model),
+                                            ("renamed", renamed.unwrap_or_else(|| "none".into())),
+                                        ],
+                                    );
+                                    ui.label(RichText::new(note).color(c.palette.muted))
+                                        .on_hover_hint(hint);
+                                }
+                            });
+                            num(ui, c, mesh.triangles, true);
+                            let edit = switches(
+                                ui,
+                                c,
+                                state,
+                                (&BASE_ON, &BASE_DECIMATED),
+                                (game, &mesh.name),
+                            );
+                            match edit {
+                                Some(Switch::On(on)) => set_base_on(config, &mesh.name, on),
+                                Some(Switch::Decimated(d)) => {
+                                    set_base_decimated(config, &mesh.name, d)
+                                }
+                                Some(Switch::Ratio(ratio)) => {
+                                    config
+                                        .decimation
+                                        .insert(mesh.name.clone(), Decimation { ratio });
+                                }
+                                Some(Switch::Hidden(h)) => {
+                                    set_starts_hidden(config, &mesh.name, None, h)
+                                }
+                                None => {}
+                            }
+                            after_cell(ui, c, after, mesh.triangles);
+                        });
                     }
+                    rows.end(ui);
                     total_row(ui, c, total);
                 });
             if let Some(h) = c.in_game {
@@ -1043,50 +1048,54 @@ fn variant_ui(
                                 ) as f64),
                             },
                         );
+                        meshes.retain(|m| base_state(config, &m.name).on);
+                        let mut rows =
+                            Rows::grid(ui, ("variant-rows", index), c.version, meshes.len(), 7);
                         for mesh in meshes {
                             let base = base_state(config, &mesh.name);
-                            if !base.on {
-                                continue;
-                            }
                             let tris = kept(mesh.triangles, base.ratio());
                             let state = variant_state(config, index, &mesh.name);
-                            let game: Game<'_> = c.in_game.map(|h| (h, Some(vname.as_str())));
-                            ui.horizontal(|ui| {
-                                table.name(ui, c, config, &mesh.name);
-                                if let Some(h) = c.in_game {
-                                    h.mesh_marker(ui, c.i18n, Some(&vname), &mesh.name);
-                                }
-                            });
-                            num(ui, c, tris, true);
-                            let name = &mesh.name;
-                            match switches(
-                                ui,
-                                c,
-                                state,
-                                (&VARIANT_ON, &VARIANT_DECIMATED),
-                                (game, name),
-                            ) {
-                                Some(Switch::On(on)) => set_variant_on(config, index, name, on),
-                                Some(Switch::Decimated(d)) => {
-                                    set_variant_decimated(config, index, name, d)
-                                }
-                                Some(Switch::Ratio(r)) => set_variant_ratio(config, index, name, r),
-                                Some(Switch::Hidden(h)) => {
-                                    set_starts_hidden(config, name, Some(index), h)
-                                }
-                                None => {}
-                            }
                             // A copy is made from the undecimated mesh.
                             let after = match (state.on, state.decimated) {
                                 (false, _) => None,
                                 (true, Some(r)) => Some(kept(mesh.triangles, r)),
                                 (true, None) => Some(tris),
                             };
-                            after_cell(ui, c, after, mesh.triangles);
                             total.0 += tris;
                             total.1 += after.unwrap_or(0);
-                            ui.end_row();
+                            rows.row(ui, &mesh.name, |ui| {
+                                let game: Game<'_> = c.in_game.map(|h| (h, Some(vname.as_str())));
+                                ui.horizontal(|ui| {
+                                    table.name(ui, c, config, &mesh.name);
+                                    if let Some(h) = c.in_game {
+                                        h.mesh_marker(ui, c.i18n, Some(&vname), &mesh.name);
+                                    }
+                                });
+                                num(ui, c, tris, true);
+                                let name = &mesh.name;
+                                match switches(
+                                    ui,
+                                    c,
+                                    state,
+                                    (&VARIANT_ON, &VARIANT_DECIMATED),
+                                    (game, name),
+                                ) {
+                                    Some(Switch::On(on)) => set_variant_on(config, index, name, on),
+                                    Some(Switch::Decimated(d)) => {
+                                        set_variant_decimated(config, index, name, d)
+                                    }
+                                    Some(Switch::Ratio(r)) => {
+                                        set_variant_ratio(config, index, name, r)
+                                    }
+                                    Some(Switch::Hidden(h)) => {
+                                        set_starts_hidden(config, name, Some(index), h)
+                                    }
+                                    None => {}
+                                }
+                                after_cell(ui, c, after, mesh.triangles);
+                            });
                         }
+                        rows.end(ui);
                         total_row(ui, c, total);
                     });
                 if let Some(h) = c.in_game {
@@ -1173,30 +1182,36 @@ fn toggle_overrides(ui: &mut egui::Ui, c: &Ctx, variant: &mut Variant, toggles: 
     egui::Grid::new("toggles")
         .spacing(c.metrics.grid_spacing)
         .show(ui, |ui| {
-            for t in toggles.iter().filter(|t| !t.off) {
-                // Built for none of the variant's platforms: its start state there is the base's.
-                let built = Platform::ALL
-                    .into_iter()
-                    .zip(t.built)
-                    .any(|(p, b)| b && variant.wants(p) && c.targets.has(p));
-                if override_row(ui, c, &mut variant.toggle_defaults, &t.id)
-                    && variant.toggle_defaults.get(&t.id) == Some(&true)
-                {
-                    // on here: the others of its exclusive group are not
-                    variant
-                        .toggle_defaults
-                        .retain(|l, on| !(*on && t.turns_off.contains(l)));
-                }
-                if !built {
-                    c.muted(ui, c.tr("config-variant-toggle-not-built"));
-                }
-                ui.end_row();
+            let shown = toggles.iter().filter(|t| !t.off);
+            let count = shown.clone().count() + stale.len();
+            let mut rows = Rows::grid(ui, "toggle-rows", c.version, count, 3);
+            for t in shown {
+                rows.row(ui, &t.id, |ui| {
+                    // Built for none of the variant's platforms: its start state there is the base's.
+                    let built = Platform::ALL
+                        .into_iter()
+                        .zip(t.built)
+                        .any(|(p, b)| b && variant.wants(p) && c.targets.has(p));
+                    if override_row(ui, c, &mut variant.toggle_defaults, &t.id)
+                        && variant.toggle_defaults.get(&t.id) == Some(&true)
+                    {
+                        // on here: the others of its exclusive group are not
+                        variant
+                            .toggle_defaults
+                            .retain(|l, on| !(*on && t.turns_off.contains(l)));
+                    }
+                    if !built {
+                        c.muted(ui, c.tr("config-variant-toggle-not-built"));
+                    }
+                });
             }
             for t in &stale {
-                override_row(ui, c, &mut variant.toggle_defaults, t);
-                ui.colored_label(c.palette.warning, c.tr("config-variant-toggle-gone"));
-                ui.end_row();
+                rows.row(ui, ("gone", t), |ui| {
+                    override_row(ui, c, &mut variant.toggle_defaults, t);
+                    ui.colored_label(c.palette.warning, c.tr("config-variant-toggle-gone"));
+                });
             }
+            rows.end(ui);
         });
 }
 

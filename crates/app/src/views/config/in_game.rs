@@ -56,6 +56,9 @@ pub trait InGame {
     /// Whether in-game values are shown now: connected, an avatar picked and compared.
     fn active(&self) -> bool;
 
+    /// Changes whenever what it draws does (another read or comparison).
+    fn version(&self) -> u64;
+
     // --- the Bones page (dynamic bones)
 
     /// The top of the Bones page: Take all (greyed unless `can_take`), Send all, Refresh, and the box of a Send

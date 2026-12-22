@@ -341,6 +341,13 @@ impl InGame for Inline<'_> {
         self.result(|_| ()).is_some()
     }
 
+    fn version(&self) -> u64 {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut h = DefaultHasher::new();
+        self.result(Compared::made_of).hash(&mut h);
+        h.finish()
+    }
+
     fn bones_bar(&self, ui: &mut egui::Ui, i18n: &Localizer, can_take: bool) -> BarActions {
         let mut out = BarActions::default();
         let Some(Some((counts, differs))) = self.result(|r| {

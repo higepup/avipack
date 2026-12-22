@@ -161,8 +161,24 @@ The UI is split so the layout and the look can be redone later without touching 
   path and size, checked again after `invalidate` (each derive). `thumbnails::show` is the widget; `show_target` the clickable one (a left-click opens the lightbox, a right-click is the caller's texture menu), `preview` a larger image from the same cache (the hover tooltip, the lightbox). The lightbox's open texture lives in egui's temp memory (`open_lightbox` / `lightbox`); `views/lightbox.rs` draws it as an overlay modal (task 074).
 - per-frame cost: views rebuild nothing big each frame. Data derived for drawing (translated warning rows) is cached
   against `AppState::revision`, which goes up whenever the open project, its derived data or the rule warnings
-  change; long lists are collapsed by default or drawn with `show_rows`; lookups inside lists use a map made once
-  per frame, not a search per row.
+  change; lookups inside lists use a map made once per frame, not a search per row. A view whose data also comes from
+  the config keeps it against `views::Version` (`Ctx::version` in the setup pages): a number that changes with the
+  revision, the config (compared itself, so no edit is missed) and the language.
+- long lists (task 154): a list whose length comes from the avatar or the user (bones, shape keys, meshes, materials,
+  textures, variables) is drawn with `widgets::Rows` (`widgets/rows.rs`), in a column or inside an `egui::Grid`. It
+  builds only the rows in view and leaves the others blank at the size they had, so the scroll bar, the columns and
+  the widgets' ids stay as if all were there. How to build one:
+    1. know the number of rows first, filter before the loop (no `continue` in it), then `rows.row(ui, key, |ui| ...)`
+       per row and `rows.end(ui)`; in a grid `row` ends the row, and the header row comes before `Rows::grid`
+    2. give it the page's version, and put into the key what only the view knows about a row's height (that it is open)
+    3. sums and anything else needed from every row go outside the row's closure: it does not run for rows out of view
+    4. a row to scroll to, or one that takes more than one grid row, is drawn with `row_kept`
+    5. nothing per row that searches or builds a list of all bones (a picker's entries): make it once per version
+  When the page's width changes (the setup list or a preview is dragged), only the rows in view follow at once; the
+  others are measured when it is let go, and `page::scroll` keeps what is in view in its place.
+  A list with one fixed row height can use `ScrollArea::show_rows` (the messages). The Toggles tree draws every row:
+  dropping needs every row's place, and its rows are cheap. `cargo test --release -p avipack frame_times -- --ignored
+  --nocapture` prints what a frame of each page costs with a large made-up avatar.
 - `ui_tests.rs`: the whole window driven through `egui_kittest` (clicks, typing, dropped files). The test
   deriver (`StubDeriver`) returns a small sample model (`derive::sample_derived`) for the config editors. With
   `AVIPACK_UI_SNAPSHOTS=<folder>` it also writes PNG renders of each step (needs a wgpu adapter).

@@ -12,9 +12,10 @@ use avipack_core::resonite::standard::{self, Found};
 use eframe::egui::{self, RichText};
 
 use super::Ctx;
-use super::resonite::type_color;
+use super::resonite::{Made, type_color};
 use crate::widgets::{
-    self, Dropdown, Fold, MenuEntry, Section, Slider, SlotPickKind, SlotPicker, SlotPickerText,
+    self, Dropdown, Fold, MenuEntry, Rows, Section, Slider, SlotPickKind, SlotPicker,
+    SlotPickerText,
 };
 
 /// A variable's row asks for this after drawing.
@@ -190,17 +191,17 @@ pub(super) fn slot_entries(c: &Ctx, found: &Found) -> Vec<MenuEntry<SlotRef>> {
 
 /// The entries whose slot `keep` accepts, without the headings nothing is left under.
 pub(super) fn retain_slots(
-    entries: Vec<MenuEntry<SlotRef>>,
+    entries: &[MenuEntry<SlotRef>],
     keep: impl Fn(&SlotRef) -> bool,
 ) -> Vec<MenuEntry<SlotRef>> {
     let mut out: Vec<MenuEntry<SlotRef>> = Vec::new();
     let mut heading = None;
     for e in entries {
-        match &e {
-            MenuEntry::Group(_) => heading = Some(e),
-            MenuEntry::Item { value, .. } if keep(value) => {
-                out.extend(heading.take());
-                out.push(e);
+        match e {
+            MenuEntry::Group(g) => heading = Some(g),
+            MenuEntry::Item { value, text, .. } if keep(value) => {
+                out.extend(heading.take().map(|g| MenuEntry::Group(g.clone())));
+                out.push(MenuEntry::item(value.clone(), text.clone()));
             }
             MenuEntry::Item { .. } => {}
         }
@@ -209,26 +210,9 @@ pub(super) fn retain_slots(
 }
 
 /// The slot picker (task 127, `widgets::SlotPicker`) on a slot of the avatar, the name below it and its colour:
-/// where a new slot goes (`kind` new slot) or what variables are added to (target). `label` names it for screen
-/// readers. Returns whether anything changed.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn pick_slot(
-    ui: &mut egui::Ui,
-    c: &Ctx,
-    found: &Found,
-    id: impl egui::AsIdSalt,
-    kind: SlotPickKind,
-    label: &str,
-    slot: &mut SlotRef,
-    suffix: &mut String,
-    color: &mut Option<String>,
-) -> bool {
-    let entries = slot_entries(c, found);
-    pick_slot_of(ui, c, &entries, id, kind, label, slot, suffix, color)
-}
-
-/// [`pick_slot`] with a slot list of its own (Resonite's Assets page: not every slot can hold everything). A slot
-/// that is not in it still shows its name.
+/// where a new slot goes (`kind` new slot) or what variables are added to (target). `entries`: the avatar's slots
+/// ([`Made::slots`]; on Resonite's Assets page not every one can hold everything), a slot that is not among them
+/// still shows its name. `label` names it for screen readers. Returns whether anything changed.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn pick_slot_of(
     ui: &mut egui::Ui,
@@ -288,10 +272,10 @@ pub(super) fn section(
     ui: &mut egui::Ui,
     c: &Ctx,
     config: &mut AvatarConfig,
-    found: &Found,
+    made: &Made,
     state: &mut State,
 ) -> Option<(usize, usize)> {
-    let checks = custom::check(&config.resonite.custom_spaces, found);
+    let checks = custom::check(&config.resonite.custom_spaces, &made.found);
     let spaces = &mut config.resonite.custom_spaces;
     let mut remove = None;
     let mut place = None;
@@ -328,7 +312,7 @@ pub(super) fn section(
                         .note(c.tr_count("standard-variables", written))
                         .warning(first_problem(check).map(|p| c.tr(problem_key(p))))
                         .show(ui, |ui| {
-                            if let Some(v) = space_body(ui, c, space, check, found) {
+                            if let Some(v) = space_body(ui, c, space, check, made) {
                                 place = Some((i, v));
                             }
                             widgets::half_gap(ui);
@@ -364,7 +348,7 @@ fn space_body(
     c: &Ctx,
     space: &mut CustomSpace,
     check: &custom::SpaceCheck,
-    found: &Found,
+    made: &Made,
 ) -> Option<usize> {
     ui.horizontal(|ui| {
         c.label(ui, "custom-space-name");
@@ -388,7 +372,7 @@ fn space_body(
         "custom-place",
         &mut space.placement,
         &check.name,
-        found,
+        made,
     );
     let mut remove = None;
     let mut place = None;
@@ -412,17 +396,22 @@ fn space_body(
                     );
                 }
                 ui.end_row();
+                let count = space.variables.len();
+                let mut rows = Rows::grid(ui, "custom-rows", c.version, count, 5);
                 for (i, (v, vc)) in space.variables.iter_mut().zip(&check.variables).enumerate() {
                     // no id scope around it: it would put the whole row in one cell
-                    let out = variable_row(ui, c, &check.name, i, v, vc, found);
-                    if out.remove {
-                        remove = Some(i);
+                    let out =
+                        rows.row(ui, i, |ui| variable_row(ui, c, &check.name, i, v, vc, made));
+                    if let Some(out) = out {
+                        if out.remove {
+                            remove = Some(i);
+                        }
+                        if out.place {
+                            place = Some(i);
+                        }
                     }
-                    if out.place {
-                        place = Some(i);
-                    }
-                    ui.end_row();
                 }
+                rows.end(ui);
             });
     }
     if let Some(i) = remove {
@@ -452,7 +441,7 @@ fn variable_row(
     i: usize,
     v: &mut CustomVariable,
     vc: &custom::VariableCheck,
-    found: &Found,
+    made: &Made,
 ) -> RowOut {
     // its status as a mark, the reason on hover (task 093: no status column)
     let (text, color, label, hover) = match vc.problem {
@@ -488,17 +477,17 @@ fn variable_row(
     let entries: Vec<MenuEntry<Holds>> = HOLDS
         .iter()
         .map(|x| {
-            let t = custom::type_name(&fresh(*x, found));
-            MenuEntry::item(*x, holds_text(c, *x, found)).colored(type_color(c, t))
+            let t = custom::type_name(&fresh(*x, &made.found));
+            MenuEntry::item(*x, holds_text(c, *x, &made.found)).colored(type_color(c, t))
         })
         .collect();
-    if Dropdown::new(("holds", i), holds_text(c, h, found))
+    if Dropdown::new(("holds", i), holds_text(c, h, &made.found))
         .width(200.0)
         .color(type_color(c, ty))
         .show(ui, &mut h, &entries)
         && h != holds(&v.value)
     {
-        v.value = fresh(h, found);
+        v.value = fresh(h, &made.found);
         // a new slot is named after the variable until its name is changed (task 127)
         if let CustomValue::NewSlot { suffix, .. } = &mut v.value
             && !suffix_parts(&v.name).is_empty()
@@ -509,7 +498,7 @@ fn variable_row(
     // the value or what it points at
     let place = ui
         .push_id(("custom-value", i), |ui| {
-            ui.vertical(|ui| value_editor(ui, c, &v.name, &mut v.value, found))
+            ui.vertical(|ui| value_editor(ui, c, &v.name, &mut v.value, made))
                 .inner
         })
         .inner;
@@ -526,7 +515,7 @@ fn value_editor(
     c: &Ctx,
     name: &str,
     value: &mut CustomValue,
-    found: &Found,
+    made: &Made,
 ) -> bool {
     let mut place = false;
     let slot_picker = |ui: &mut egui::Ui, id: &str, r: &mut SlotRef| {
@@ -534,7 +523,7 @@ fn value_editor(
         Dropdown::new(id, shown)
             .width(200.0)
             .search_hint(c.tr("config-search"))
-            .show(ui, r, &slot_entries(c, found));
+            .show(ui, r, &made.slots);
     };
     let names = |ui: &mut egui::Ui, id: &str, current: &mut String, list: Vec<String>| {
         let entries: Vec<MenuEntry<String>> = list
@@ -557,10 +546,10 @@ fn value_editor(
             rotation,
         } => {
             // where the new slot goes (task 127): a slot of the avatar and the path below it
-            pick_slot(
+            pick_slot_of(
                 ui,
                 c,
-                found,
+                &made.slots,
                 "new-slot",
                 SlotPickKind::NewSlot,
                 name,
@@ -601,9 +590,9 @@ fn value_editor(
         CustomValue::Color { value } => {
             super::colour::hex_field(ui, c, value, &c.tr("custom-value"));
         }
-        CustomValue::Renderer { mesh } => names(ui, "mesh", mesh, found.meshes.clone()),
+        CustomValue::Renderer { mesh } => names(ui, "mesh", mesh, made.found.meshes.clone()),
         CustomValue::Material { material } => {
-            let list = found.materials.iter().flatten().cloned().collect();
+            let list = made.found.materials.iter().flatten().cloned().collect();
             names(ui, "material", material, list);
         }
     }

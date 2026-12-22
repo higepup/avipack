@@ -9,7 +9,7 @@
 //! A preview of the picked chain or collider sits on the right of the page (task 081, [`physbone_preview`]).
 
 use crate::widgets::HintExt as _;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use avipack_core::config::{
     AvatarConfig, ChainKind, ChainOrigin, ColliderShape, ColliderSphere, DynamicBoneBone,
@@ -30,7 +30,7 @@ use super::{
     unique_name,
 };
 use crate::views::page;
-use crate::widgets::{self, Icon, Section, Slider};
+use crate::widgets::{self, Icon, Rows, Section, Slider};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Shape {
@@ -331,23 +331,28 @@ impl State {
                     }
                     acts.extend(chosen);
                 };
+                let mut rows = Rows::new(ui, "chains", c.version, chain_order.len());
                 for &i in &chain_order {
                     let ch = &pb.chains[i];
-                    let mut note = parent_of(c, &ch.root_bone)
-                        .map(|p| c.tr_args("config-chain-under", &[("bone", p)]))
-                        .unwrap_or_default();
-                    // overridden for Resonite while VRChat is the default (task 110)
-                    if both && ch.dynamic_bone_used().is_some() {
-                        note = format!("{note} · {}", c.tr("config-override-mark"));
-                    }
-                    let name = if ch.root_bone.is_empty() {
-                        c.tr("config-choose")
-                    } else {
-                        ch.root_bone.clone()
-                    };
-                    let r = list_row(ui, ("chain", i), &name, &note, picked == Picked::Chain(i));
-                    row_events(ui, &r, Picked::Chain(i));
+                    let here = picked == Picked::Chain(i);
+                    rows.row_kept(ui, i, reveal && here, |ui| {
+                        let mut note = parent_of(c, &ch.root_bone)
+                            .map(|p| c.tr_args("config-chain-under", &[("bone", p)]))
+                            .unwrap_or_default();
+                        // overridden for Resonite while VRChat is the default (task 110)
+                        if both && ch.dynamic_bone_used().is_some() {
+                            note = format!("{note} · {}", c.tr("config-override-mark"));
+                        }
+                        let name = if ch.root_bone.is_empty() {
+                            c.tr("config-choose")
+                        } else {
+                            ch.root_bone.clone()
+                        };
+                        let r = list_row(ui, ("chain", i), &name, &note, here);
+                        row_events(ui, &r, Picked::Chain(i));
+                    });
                 }
+                rows.end(ui);
                 c.hidden_note(ui, chain_off.iter().filter(|o| **o).count());
                 add_chain =
                     widgets::link(ui, !bones.is_empty(), c.tr("config-chain-add")).clicked();
@@ -362,26 +367,25 @@ impl State {
                     );
                 }
                 widgets::rule(ui);
+                let mut rows = Rows::new(ui, "colliders", c.version, collider_order.len());
                 for &i in &collider_order {
                     let k = &pb.colliders[i];
-                    let text = c.tr_args("config-collider-item", &[("name", k.name.clone())]);
-                    let mut note = if c.unity() {
-                        c.tr(SHAPES[shape_of(&k.shape) as usize].1)
-                    } else {
-                        String::new()
-                    };
-                    if both && k.spheres_used().is_some() {
-                        note = format!("{note} · {}", c.tr("config-override-mark"));
-                    }
-                    let r = list_row(
-                        ui,
-                        ("collider", i),
-                        &text,
-                        &note,
-                        picked == Picked::Collider(i),
-                    );
-                    row_events(ui, &r, Picked::Collider(i));
+                    let here = picked == Picked::Collider(i);
+                    rows.row_kept(ui, i, reveal && here, |ui| {
+                        let text = c.tr_args("config-collider-item", &[("name", k.name.clone())]);
+                        let mut note = if c.unity() {
+                            c.tr(SHAPES[shape_of(&k.shape) as usize].1)
+                        } else {
+                            String::new()
+                        };
+                        if both && k.spheres_used().is_some() {
+                            note = format!("{note} · {}", c.tr("config-override-mark"));
+                        }
+                        let r = list_row(ui, ("collider", i), &text, &note, here);
+                        row_events(ui, &r, Picked::Collider(i));
+                    });
                 }
+                rows.end(ui);
                 add_collider =
                     widgets::link(ui, !bones.is_empty(), c.tr("config-collider-add")).clicked();
             }
@@ -1036,68 +1040,63 @@ fn bone_path(ui: &mut egui::Ui, c: &Ctx, bone: &str) {
 /// The chain's bones (`inside`, from [`chain_bones`]) by depth below `root`: the root alone, its children, theirs...
 /// in the armature's order.
 fn depth_groups(c: &Ctx, root: &str, inside: &BTreeSet<String>) -> Vec<Vec<String>> {
-    let Some(arm) = c.model().and_then(|m| m.armature.as_ref()) else {
-        return Vec::new();
-    };
     if !inside.contains(root) {
         return Vec::new();
     }
     let mut out = vec![vec![root.to_owned()]];
-    loop {
-        let last = out.last().expect("one at least");
-        let next: Vec<String> = arm
-            .bones
-            .iter()
-            .filter(|b| {
-                inside.contains(&b.name) && b.parent.as_ref().is_some_and(|p| last.contains(p))
-            })
-            .map(|b| b.name.clone())
-            .collect();
-        if next.is_empty() || out.len() > 256 {
-            return out;
+    for (bone, depth) in below(c, root, |b| inside.contains(b)) {
+        if out.len() <= depth {
+            out.resize(depth + 1, Vec::new());
         }
-        out.push(next);
+        out[depth].push(bone);
     }
+    out
+}
+
+/// The bones below `root` (not the root itself) with their depth below it, in the armature's order; a bone `take`
+/// refuses is left out with what is below it.
+fn below(c: &Ctx, root: &str, take: impl Fn(&str) -> bool) -> Vec<(String, usize)> {
+    let Some(arm) = c.model().and_then(|m| m.armature.as_ref()) else {
+        return Vec::new();
+    };
+    let mut found: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut open = vec![(root, 0)];
+    while let Some((at, depth)) = open.pop() {
+        for &i in c.child_bones(at) {
+            let name = arm.bones[i].name.as_str();
+            if name != root && take(name) && !found.contains_key(&i) {
+                found.insert(i, depth + 1);
+                open.push((name, depth + 1));
+            }
+        }
+    }
+    found
+        .into_iter()
+        .map(|(i, depth)| (arm.bones[i].name.clone(), depth))
+        .collect()
 }
 
 /// The bones a chain moves and its root: the root and every bone below it, without the ignored ones and what is
 /// below them (as the outputs leave them out).
 fn chain_bones(c: &Ctx, root: &str, ignored: &[String]) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    let Some(arm) = c.model().and_then(|m| m.armature.as_ref()) else {
-        return out;
-    };
-    if root.is_empty() {
-        return out;
+    if root.is_empty() || c.model().is_none_or(|m| m.armature.is_none()) {
+        return BTreeSet::new();
     }
-    out.insert(root.to_owned());
-    loop {
-        let before = out.len();
-        for b in &arm.bones {
-            if b.parent.as_ref().is_some_and(|p| out.contains(p)) && !ignored.contains(&b.name) {
-                out.insert(b.name.clone());
-            }
-        }
-        if out.len() == before {
-            break;
-        }
-    }
-    out
+    let ignored: BTreeSet<&str> = ignored.iter().map(String::as_str).collect();
+    below(c, root, |b| !ignored.contains(b))
+        .into_iter()
+        .map(|(b, _)| b)
+        .chain([root.to_owned()])
+        .collect()
 }
 
-/// Every bone below `root` (not the root itself), in armature order.
 /// A bone's child bones, in the model's order.
 fn child_bones(c: &Ctx, bone: &str) -> Vec<String> {
-    c.model()
-        .and_then(|m| m.armature.as_ref())
-        .map(|arm| {
-            arm.bones
-                .iter()
-                .filter(|b| b.parent.as_deref() == Some(bone))
-                .map(|b| b.name.clone())
-                .collect()
-        })
-        .unwrap_or_default()
+    let Some(arm) = c.model().and_then(|m| m.armature.as_ref()) else {
+        return Vec::new();
+    };
+    let name = |i: &usize| arm.bones[*i].name.clone();
+    c.child_bones(bone).iter().map(name).collect()
 }
 
 /// The root bones of the Resonite chains a chain gives: its root, or one per child (`resonitePerChild`).
@@ -1201,29 +1200,11 @@ fn chain_from_game(c: &Ctx, nc: NewChain) -> PhysBoneChain {
     }
 }
 
+/// Every bone below `root` (not the root itself), in armature order.
 fn bones_below(c: &Ctx, root: &str) -> Vec<String> {
-    let Some(arm) = c.model().and_then(|m| m.armature.as_ref()) else {
-        return Vec::new();
-    };
-    let mut inside = vec![root.to_owned()];
-    let mut out = Vec::new();
-    // Bones are listed parents first (Blender order), but don't rely on it: repeat until nothing is added.
-    loop {
-        let before = out.len();
-        for b in &arm.bones {
-            if b.parent.as_ref().is_some_and(|p| inside.contains(p)) && !inside.contains(&b.name) {
-                inside.push(b.name.clone());
-                out.push(b.name.clone());
-            }
-        }
-        if out.len() == before {
-            break;
-        }
-    }
-    arm.bones
-        .iter()
-        .map(|b| b.name.clone())
-        .filter(|b| out.contains(b))
+    below(c, root, |_| true)
+        .into_iter()
+        .map(|(b, _)| b)
         .collect()
 }
 
@@ -1722,42 +1703,51 @@ fn per_bone_ui(
             c.muted(ui, c.tr("config-db-radius-modifier"));
             c.muted(ui, c.tr("config-db-collide"));
             ui.end_row();
+            let mut rows = Rows::grid(ui, "bones", c.version, bones.len(), 3);
             for (bone, t) in bones {
-                let worked_out = DynamicBoneBone {
-                    radius_modifier: radius.map_or(1.0, |cv| cv.eval(*t)),
-                    collide: true,
-                };
-                let mut v = d.bones.get(bone).copied().unwrap_or(worked_out);
-                let old = v;
-                let l = ui.label(bone);
-                ui.push_id(("bone-radius", bone), |ui| {
-                    ui.horizontal(|ui| {
-                        Slider::new(&mut v.radius_modifier, 0.0..=2.0)
-                            .clamp(0.0..=10.0)
-                            .show(ui)
-                            .labelled_by(l.id);
-                        if let Some(hook) = c.in_game {
-                            hook.bone_value(ui, c.i18n, bone, Field::Num(&mut v.radius_modifier));
-                        }
+                rows.row(ui, bone, |ui| {
+                    let worked_out = DynamicBoneBone {
+                        radius_modifier: radius.map_or(1.0, |cv| cv.eval(*t)),
+                        collide: true,
+                    };
+                    let mut v = d.bones.get(bone).copied().unwrap_or(worked_out);
+                    let old = v;
+                    let l = ui.label(bone);
+                    ui.push_id(("bone-radius", bone), |ui| {
+                        ui.horizontal(|ui| {
+                            Slider::new(&mut v.radius_modifier, 0.0..=2.0)
+                                .clamp(0.0..=10.0)
+                                .show(ui)
+                                .labelled_by(l.id);
+                            if let Some(hook) = c.in_game {
+                                hook.bone_value(
+                                    ui,
+                                    c.i18n,
+                                    bone,
+                                    Field::Num(&mut v.radius_modifier),
+                                );
+                            }
+                        });
                     });
-                });
-                ui.push_id(("bone-collide", bone), |ui| {
-                    ui.horizontal(|ui| {
-                        let name = c.tr_args("config-db-collide-bone", &[("bone", bone.clone())]);
-                        let r = widgets::checkbox(ui, &mut v.collide, "");
-                        ui.ctx()
-                            .accesskit_node_builder(r.id, |b| b.set_label(name.clone()));
-                        r.on_hover_hint(&name);
-                        if let Some(hook) = c.in_game {
-                            hook.bone_value(ui, c.i18n, bone, Field::Bool(&mut v.collide));
-                        }
+                    ui.push_id(("bone-collide", bone), |ui| {
+                        ui.horizontal(|ui| {
+                            let name =
+                                c.tr_args("config-db-collide-bone", &[("bone", bone.clone())]);
+                            let r = widgets::checkbox(ui, &mut v.collide, "");
+                            ui.ctx()
+                                .accesskit_node_builder(r.id, |b| b.set_label(name.clone()));
+                            r.on_hover_hint(&name);
+                            if let Some(hook) = c.in_game {
+                                hook.bone_value(ui, c.i18n, bone, Field::Bool(&mut v.collide));
+                            }
+                        });
                     });
+                    if v != old {
+                        d.bones.insert(bone.clone(), v);
+                    }
                 });
-                ui.end_row();
-                if v != old {
-                    d.bones.insert(bone.clone(), v);
-                }
             }
+            rows.end(ui);
         });
     widgets::half_gap(ui);
 }
@@ -1765,28 +1755,8 @@ fn per_bone_ui(
 /// The bones of a chain below its root (left-out ones and what is under them left out), each with its place along
 /// the chain: its depth below the root over the deepest depth (1 for the deepest).
 fn chain_depths(c: &Ctx, chain: &PhysBoneChain) -> Vec<(String, f32)> {
-    let inside = chain_bones(c, &chain.root_bone, &chain.ignored_bones);
-    let depth = |b: &str| {
-        let (mut d, mut at) = (0usize, b.to_owned());
-        while at != chain.root_bone && d < 256 {
-            match parent_of(c, &at) {
-                Some(p) => {
-                    at = p;
-                    d += 1;
-                }
-                None => break,
-            }
-        }
-        d
-    };
-    let list: Vec<(String, usize)> = bones_below(c, &chain.root_bone)
-        .into_iter()
-        .filter(|b| inside.contains(b))
-        .map(|b| {
-            let d = depth(&b);
-            (b, d)
-        })
-        .collect();
+    let ignored: BTreeSet<&str> = chain.ignored_bones.iter().map(String::as_str).collect();
+    let list = below(c, &chain.root_bone, |b| !ignored.contains(b));
     let deepest = list.iter().map(|(_, d)| *d).max().unwrap_or(1).max(1) as f32;
     list.into_iter()
         .map(|(b, d)| (b, d as f32 / deepest))

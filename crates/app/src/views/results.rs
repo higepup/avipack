@@ -17,7 +17,7 @@ use eframe::egui::{self, RichText};
 use super::config::variants::grouped;
 use crate::state::AppState;
 use crate::theme::{self, Palette};
-use crate::widgets::{self, Section};
+use crate::widgets::{self, Rows, Section};
 
 /// One mesh or copy: as read, and as the last build exported it.
 #[derive(Clone, Debug, PartialEq)]
@@ -473,7 +473,7 @@ fn args_n(k: &'static str, n: usize) -> FluentArgs<'static> {
 }
 
 /// The meshes as read and as the last build exported them.
-pub fn meshes_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details) {
+pub fn meshes_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details, version: u64) {
     let tr = |k: &str| state.i18n.tr(k);
     let m = theme::metrics(ui.ctx());
     let built = d.meshes.iter().any(|r| r.exported.is_some());
@@ -501,36 +501,41 @@ pub fn meshes_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details)
                         ui.label(RichText::new(tr("results-exported")).color(p.muted));
                         ui.end_row();
                     }
-                    for r in d.meshes.iter().filter(|r| r.off == off) {
-                        let name = match &r.copy_of {
-                            Some(src) => format!(
-                                "{} · {}",
-                                r.name,
-                                state
-                                    .i18n
-                                    .tr_args("results-copy-of", &args1("mesh", src.clone()))
-                            ),
-                            None => r.name.clone(),
-                        };
-                        if r.off {
-                            ui.label(widgets::struck(name, p));
-                        } else {
-                            ui.label(name);
-                        }
-                        ui.label(counts(r.vertices, r.triangles));
-                        match r.exported {
-                            Some((v, t)) => {
-                                ui.label(counts(v, t));
+                    let shown = d.meshes.iter().filter(|r| r.off == off);
+                    let mut rows =
+                        Rows::grid(ui, ("mesh-rows", off), version, shown.clone().count(), 3);
+                    for r in shown {
+                        rows.row(ui, &r.name, |ui| {
+                            let name = match &r.copy_of {
+                                Some(src) => format!(
+                                    "{} · {}",
+                                    r.name,
+                                    state
+                                        .i18n
+                                        .tr_args("results-copy-of", &args1("mesh", src.clone()))
+                                ),
+                                None => r.name.clone(),
+                            };
+                            if r.off {
+                                ui.label(widgets::struck(name, p));
+                            } else {
+                                ui.label(name);
                             }
-                            None if r.off => {
-                                ui.label(RichText::new(tr("results-off")).color(p.disabled));
+                            ui.label(counts(r.vertices, r.triangles));
+                            match r.exported {
+                                Some((v, t)) => {
+                                    ui.label(counts(v, t));
+                                }
+                                None if r.off => {
+                                    ui.label(RichText::new(tr("results-off")).color(p.disabled));
+                                }
+                                None => {
+                                    ui.label(RichText::new(tr("results-not-built")).color(p.muted));
+                                }
                             }
-                            None => {
-                                ui.label(RichText::new(tr("results-not-built")).color(p.muted));
-                            }
-                        }
-                        ui.end_row();
+                        });
                     }
+                    rows.end(ui);
                 });
             };
             rows(ui, "results-meshes", false);
@@ -562,7 +567,7 @@ pub fn meshes_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details)
 }
 
 /// What the Unity package's prefab holds, its toggles, and the packages it is built against.
-pub fn unity_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details) {
+pub fn unity_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details, version: u64) {
     let tr = |k: &str| state.i18n.tr(k);
     let m = theme::metrics(ui.ctx());
     Section::new(tr("results-unity"))
@@ -570,17 +575,21 @@ pub fn unity_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details) 
         .tip(tr("results-unity-hint"))
         .show(ui, |ui| {
             widgets::heading(ui, tr("results-hierarchy"));
-            for n in &d.hierarchy {
-                ui.horizontal_wrapped(|ui| {
-                    ui.add_space(n.depth as f32 * m.section_gap * 1.5);
-                    ui.label(RichText::new(&n.name).strong());
-                    for note in &n.notes {
-                        if let Some(t) = note_text(state, note) {
-                            ui.label(RichText::new(t).color(p.muted));
+            let mut rows = Rows::new(ui, "hierarchy", version, d.hierarchy.len());
+            for (i, n) in d.hierarchy.iter().enumerate() {
+                rows.row(ui, i, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add_space(n.depth as f32 * m.section_gap * 1.5);
+                        ui.label(RichText::new(&n.name).strong());
+                        for note in &n.notes {
+                            if let Some(t) = note_text(state, note) {
+                                ui.label(RichText::new(t).color(p.muted));
+                            }
                         }
-                    }
+                    });
                 });
             }
+            rows.end(ui);
             widgets::half_gap(ui);
             widgets::heading(ui, tr("results-toggles"));
             if d.unity_toggles.is_empty() {
@@ -589,15 +598,18 @@ pub fn unity_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details) 
             egui::Grid::new("results-unity-toggles")
                 .spacing(m.grid_spacing)
                 .show(ui, |ui| {
-                    for t in &d.unity_toggles {
-                        ui.label(&t.path);
-                        let text = match &t.cycler {
-                            Some((count, option)) => cycler_text(state, *count, option),
-                            None => start_text(state, t.slider, t.start),
-                        };
-                        ui.label(RichText::new(text).color(p.muted));
-                        ui.end_row();
+                    let mut rows = Rows::grid(ui, "toggle-rows", version, d.unity_toggles.len(), 2);
+                    for (i, t) in d.unity_toggles.iter().enumerate() {
+                        rows.row(ui, i, |ui| {
+                            ui.label(&t.path);
+                            let text = match &t.cycler {
+                                Some((count, option)) => cycler_text(state, *count, option),
+                                None => start_text(state, t.slider, t.start),
+                            };
+                            ui.label(RichText::new(text).color(p.muted));
+                        });
                     }
+                    rows.end(ui);
                 });
         });
 }
@@ -639,7 +651,7 @@ fn note_text(state: &AppState, note: &Note) -> Option<String> {
 }
 
 /// The base package's context menu, dynamic bones and shaders.
-pub fn resonite_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details) {
+pub fn resonite_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details, version: u64) {
     let tr = |k: &str| state.i18n.tr(k);
     let m = theme::metrics(ui.ctx());
     Section::new(tr("results-resonite"))
@@ -653,66 +665,77 @@ pub fn resonite_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Detail
             egui::Grid::new("results-resonite-menu")
                 .spacing(m.grid_spacing)
                 .show(ui, |ui| {
-                    for it in &d.resonite_menu {
-                        let mut path = it.menu.clone();
-                        path.push(it.label.clone());
-                        ui.label(path.join(" › "));
-                        let mut text = match &it.kind {
-                            ItemKind::Toggle { start } | ItemKind::Takeover { start, .. } => {
-                                start_text(state, false, f32::from(u8::from(*start)))
+                    let mut rows = Rows::grid(ui, "menu-rows", version, d.resonite_menu.len(), 2);
+                    for (i, it) in d.resonite_menu.iter().enumerate() {
+                        rows.row(ui, i, |ui| {
+                            let mut path = it.menu.clone();
+                            path.push(it.label.clone());
+                            ui.label(path.join(" › "));
+                            let mut text = match &it.kind {
+                                ItemKind::Toggle { start } | ItemKind::Takeover { start, .. } => {
+                                    start_text(state, false, f32::from(u8::from(*start)))
+                                }
+                                ItemKind::Slider { start, .. } => start_text(state, true, *start),
+                                ItemKind::Cycler { start, options } => cycler_text(
+                                    state,
+                                    options.len(),
+                                    options.get(*start).map_or("", String::as_str),
+                                ),
+                            };
+                            if let ItemKind::Slider { step, .. } = it.kind {
+                                text = format!(
+                                    "{text} · {}",
+                                    state.i18n.tr_args(
+                                        "results-step",
+                                        &args1("step", format!("{step:.2}"))
+                                    )
+                                );
                             }
-                            ItemKind::Slider { start, .. } => start_text(state, true, *start),
-                            ItemKind::Cycler { start, options } => cycler_text(
-                                state,
-                                options.len(),
-                                options.get(*start).map_or("", String::as_str),
-                            ),
-                        };
-                        if let ItemKind::Slider { step, .. } = it.kind {
-                            text = format!(
-                                "{text} · {}",
-                                state
-                                    .i18n
-                                    .tr_args("results-step", &args1("step", format!("{step:.2}")))
-                            );
-                        }
-                        if !it.groups.is_empty() {
-                            text = format!(
-                                "{text} · {}",
-                                state.i18n.tr_args(
-                                    "results-group",
-                                    &args1("group", it.groups.join(", "))
-                                )
-                            );
-                        }
-                        ui.label(RichText::new(text).color(p.muted));
-                        ui.end_row();
+                            if !it.groups.is_empty() {
+                                text = format!(
+                                    "{text} · {}",
+                                    state.i18n.tr_args(
+                                        "results-group",
+                                        &args1("group", it.groups.join(", "))
+                                    )
+                                );
+                            }
+                            ui.label(RichText::new(text).color(p.muted));
+                        });
                     }
+                    rows.end(ui);
                 });
             widgets::half_gap(ui);
             widgets::heading(ui, tr("results-dynamic-bones"));
             if d.chains.is_empty() {
                 ui.label(RichText::new(tr("results-no-chains")).color(p.muted));
             }
-            for (bone, n) in &d.chains {
-                let mut a = FluentArgs::new();
-                a.set("bone", bone.clone());
-                a.set("count", *n);
-                ui.label(state.i18n.tr_args("results-chain", &a));
+            let mut rows = Rows::new(ui, "chains", version, d.chains.len());
+            for (i, (bone, n)) in d.chains.iter().enumerate() {
+                rows.row(ui, i, |ui| {
+                    let mut a = FluentArgs::new();
+                    a.set("bone", bone.clone());
+                    a.set("count", *n);
+                    ui.label(state.i18n.tr_args("results-chain", &a));
+                });
             }
+            rows.end(ui);
             widgets::half_gap(ui);
             widgets::heading(ui, tr("results-shaders"));
             egui::Grid::new("results-shaders")
                 .spacing(m.grid_spacing)
                 .show(ui, |ui| {
+                    let mut rows = Rows::grid(ui, "shader-rows", version, d.shaders.len(), 2);
                     for (mat, shader) in &d.shaders {
-                        ui.label(mat);
-                        ui.label(
-                            RichText::new(tr(super::validation::shader_key(*shader)))
-                                .color(p.muted),
-                        );
-                        ui.end_row();
+                        rows.row(ui, mat, |ui| {
+                            ui.label(mat);
+                            ui.label(
+                                RichText::new(tr(super::validation::shader_key(*shader)))
+                                    .color(p.muted),
+                            );
+                        });
                     }
+                    rows.end(ui);
                 });
         });
 }
