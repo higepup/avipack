@@ -24,6 +24,7 @@ mod physbone_preview;
 mod physbones;
 mod quick_toggle;
 mod resonite;
+mod resonite_assets;
 mod shape_keys;
 mod slot_preview;
 mod sort;

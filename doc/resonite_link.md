@@ -121,6 +121,14 @@ evidence (`Module::evidence`) and never call each other. Passes, each on what ea
 5. **evidence**: slots with components (a renamed mesh or chain host) whose types match at least half, scored as in
    3 with the name's likeness (letter pairs) instead of its equality, from 0.6
 
+**Toggle logic** has the names of the meshes and bones it is about (a toggle `Tail`; mapping.md, toggles), so passes 3
+and 5 hold it back (task 147, `Matching::may_pair`): a project slot whose components are all logic (`ValueField`,
+`ValueCopy`, `BooleanValueDriver`, `ValueEqualityDriver`, `ValueMultiplexer`, `AssetMultiplexer`) only pairs with a world
+slot that shares a component type, type argument included; a logic folder (no components, only logic below it, not a
+bone a mesh is skinned to) only with a world slot that has no components, is no such bone, has logic below it and a
+child of the same name. An avatar from an older package (all logic on `Toggle logic`, the proxies on the root) compares
+as before: meshes and chains are where they were.
+
 A guess scores at most 99 %; every guess is scored again once every parent is known. A thing made of several slots
 (a chain: its host and bones) scores the lowest of them. The read is then re-keyed into the project's paths
 (`Aligned`: matched slots take the project's path, an unmatched one keeps its name under its parent's new path,

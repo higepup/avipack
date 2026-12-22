@@ -188,6 +188,26 @@ pub(super) fn slot_entries(c: &Ctx, found: &Found) -> Vec<MenuEntry<SlotRef>> {
     e
 }
 
+/// The entries whose slot `keep` accepts, without the headings nothing is left under.
+pub(super) fn retain_slots(
+    entries: Vec<MenuEntry<SlotRef>>,
+    keep: impl Fn(&SlotRef) -> bool,
+) -> Vec<MenuEntry<SlotRef>> {
+    let mut out: Vec<MenuEntry<SlotRef>> = Vec::new();
+    let mut heading = None;
+    for e in entries {
+        match &e {
+            MenuEntry::Group(_) => heading = Some(e),
+            MenuEntry::Item { value, .. } if keep(value) => {
+                out.extend(heading.take());
+                out.push(e);
+            }
+            MenuEntry::Item { .. } => {}
+        }
+    }
+    out
+}
+
 /// The slot picker (task 127, `widgets::SlotPicker`) on a slot of the avatar, the name below it and its colour:
 /// where a new slot goes (`kind` new slot) or what variables are added to (target). `label` names it for screen
 /// readers. Returns whether anything changed.
@@ -204,6 +224,23 @@ pub(super) fn pick_slot(
     color: &mut Option<String>,
 ) -> bool {
     let entries = slot_entries(c, found);
+    pick_slot_of(ui, c, &entries, id, kind, label, slot, suffix, color)
+}
+
+/// [`pick_slot`] with a slot list of its own (Resonite's Assets page: not every slot can hold everything). A slot
+/// that is not in it still shows its name.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn pick_slot_of(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    entries: &[MenuEntry<SlotRef>],
+    id: impl egui::AsIdSalt,
+    kind: SlotPickKind,
+    label: &str,
+    slot: &mut SlotRef,
+    suffix: &mut String,
+    color: &mut Option<String>,
+) -> bool {
     let text = SlotPickerText {
         label: label.to_owned(),
         color: c.tr("slot-picker-color"),
@@ -220,15 +257,8 @@ pub(super) fn pick_slot(
         root_warning: c.tr("slot-picker-root-warning"),
         search_hint: c.tr("config-search"),
     };
-    SlotPicker::new(
-        id,
-        kind,
-        &entries,
-        slot_text(c, slot),
-        &SlotRef::Root,
-        &text,
-    )
-    .show(ui, slot, suffix, color)
+    SlotPicker::new(id, kind, entries, slot_text(c, slot), &SlotRef::Root, &text)
+        .show(ui, slot, suffix, color)
 }
 
 /// A label read out as `name` (the fields after it are labelled by it), shown empty.

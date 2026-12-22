@@ -229,6 +229,10 @@ fn full_config() -> AvatarConfig {
                     },
                 ],
             }],
+            assets: avipack_core::config::AssetSlots {
+                proxies: SlotPick::root(""),
+                ..Default::default()
+            },
         },
         ..Default::default()
     }
@@ -438,6 +442,30 @@ fn minimal_config_gets_defaults() {
     .unwrap();
     assert!(config.resonite.avatar_protection);
     assert!(config.resonite.first_person.is_empty());
+}
+
+/// Task 147: the asset slots are in the file only where changed; a file without them has the defaults.
+#[test]
+fn asset_slots_are_left_out_while_default() {
+    let mut config = AvatarConfig::from_json(r#"{"formatVersion": 1}"#).unwrap();
+    let json = |c: &AvatarConfig| -> serde_json::Value {
+        serde_json::from_str::<serde_json::Value>(&c.to_json()).unwrap()["resonite"].take()
+    };
+    assert!(json(&config).get("assets").is_none());
+    let textures = config.resonite.assets.textures.clone();
+    assert_eq!(textures, SlotPick::root("Assets/Textures"));
+    // the picked slot itself, without a path
+    config.resonite.assets.toggles = SlotPick {
+        slot: SlotRef::Systems,
+        ..Default::default()
+    };
+    let assets = json(&config)["assets"].take();
+    assert_eq!(
+        assets,
+        serde_json::json!({"toggles": {"slot": {"type": "systems"}}})
+    );
+    let again = AvatarConfig::from_json(&config.to_json()).unwrap();
+    assert_eq!(again.resonite.assets, config.resonite.assets);
 }
 
 /// Task 127: the places that pick a new slot or a target read files written before the slot picker unchanged: a

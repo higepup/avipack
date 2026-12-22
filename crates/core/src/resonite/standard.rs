@@ -11,12 +11,15 @@
 //!                               slot a DynamicReferenceVariableDriver on the renderer's Materials element
 //!   Model/Renderers             (switched on) every mesh moved under it; Avatar/Renderers, Avatar/Visible
 //!   Model/<armature>/<bone>     Avatar/Bone.<bone>, Avatar/BodyNode.<node> (humanoid bones)
-//!   <proxy>, <hand>/<anchor>    Avatar/Proxy.<node>, Avatar/Anchor.<point>.<side>
-//!   Head Proxy                  VisemeAnalyzer, VisemeAnalyzer.Silence, VisemeAnalyzer.Strength (+ a driver per
+//!   Proxies/<proxy>             Avatar/Proxy.<node>
+//!   Model/.../<hand>/<anchor>   Avatar/Anchor.<point>.<side>
+//!   Proxies/Head Proxy          VisemeAnalyzer, VisemeAnalyzer.Silence, VisemeAnalyzer.Strength (+ a driver per
 //!                               DirectVisemeDriver), Volume (a VolumeMeter on the voice)
 //!   Context menu                Avatar/Menu
 //!   Systems                     Avatar/Systems: where the standard's systems are installed
 //! ```
+//!
+//! `Assets/Materials` and `Proxies` are the defaults of the slots picked for them ([`super::assets`]).
 //!
 //! [`entries`] is the one list of the standard's variables with what happens to each, for the writer ([`add`])
 //! and the Avatar Standards page alike; [`Found::of`] makes its input from the config and the derived data (the
@@ -635,11 +638,7 @@ impl Found {
 
     /// What a built package has (before [`add`]).
     pub(super) fn of_built(built: &Built, config: &AvatarConfig, derived: &DerivedData) -> Found {
-        let tree = &built.builder.tree;
-        let menu = tree
-            .children(tree.root())
-            .iter()
-            .any(|s| tree.name(*s) == super::toggles::MENU_SLOT);
+        let menu = built.menu.is_some();
         let body_nodes = derived
             .model
             .as_ref()
@@ -1203,9 +1202,7 @@ pub fn add(
             }
             Key::Systems => {
                 let s = tree
-                    .children(root)
-                    .into_iter()
-                    .find(|c| tree.name(*c) == SYSTEMS_SLOT)
+                    .child_named(root, |n| n == SYSTEMS_SLOT)
                     .unwrap_or_else(|| tree.add_slot(root, SYSTEMS_SLOT));
                 slot_ref(tree, s);
             }
@@ -1384,11 +1381,7 @@ pub fn add(
                 reference_variable(tree, at(e, p.head_proxy), e, meter.member("Volume"));
             }
             Key::Menu => {
-                if let Some(s) = tree
-                    .children(root)
-                    .into_iter()
-                    .find(|s| tree.name(*s) == super::toggles::MENU_SLOT)
-                {
+                if let Some(s) = built.menu {
                     slot_ref(tree, s);
                 }
             }

@@ -225,7 +225,8 @@ write, like the app will).
   removals and meshes a left-out toggle hides at start); a clone's slot is active when `clone_shown`; shape keys a
   left-out toggle bakes, and keys with a `defaultValue` no built toggle or slider drives (task 075), are the
   renderer's start `BlendShapeWeights`; every other element is 0
-- **hierarchy**, as in the reference: root > `Assets` > `Textures` (one slot per `StaticTexture2D`), `Materials`
+- **hierarchy**, as in the reference: root > `Assets` > `Textures` (one slot per `StaticTexture2D`), `Materials` (both the
+  defaults of the slots picked on the Assets page, task 147)
   (one slot per glTF material, see components below; a submesh without material uses `Default`, a white
   `PBS_Metallic`); root > `Model` > the armature node (the joints' ancestors and the joints, local rest TRS) and one slot
   per mesh (`StaticMesh` + `SkinnedMeshRenderer`, `Bones` the joint slots in skin order, one material per submesh).
@@ -269,9 +270,13 @@ writer's warnings (`warn-resonite-*`, `locales/en/resonite.ftl`, Resonite-only i
   top-level `Assets` list holding a texture Resonite made; the writer makes its own similar ramp
   (`materials::shadow_ramp_png`, 256 x 16 gray, dark half 0.5, soft edge, up to white; clamped, uncompressed) as a
   slot under `Assets/Textures`, so no Resonite asset is shipped
+- **slots found by name** (`Tree::child_named`): `Systems` and a slot picker's path take a child of that name that is there
+  already, but never the slot of a material, texture, toggle, menu folder or group (`Tree::add_item`): with materials
+  right on the root, one called `Proxies` is not the proxies' slot, which is made beside it
 - **TypeVersions**: `XiexeToonMaterial: 2` whenever the type is written (record::TYPE_VERSIONS)
-- **toggles**: `Context menu` and `Toggle logic` slots under the root as in the reference (not on the avatar root
-  slot itself); the root item is labelled with the top menu's name, else the avatar's name (mapping.md, menus; menu icons are not written: no sprite type in the reference)
+- **toggles**: the buttons on a `Context menu` slot under the root as in the reference (not on the avatar root slot
+  itself), the logic under `Toggles`, a slot per item in its menu's folders and one per exclusive group (task 147, by
+  default; the reference has it all on one `Toggle logic` slot); the root item is labelled with the top menu's name, else the avatar's name (mapping.md, menus; menu icons are not written: no sprite type in the reference)
 - **dynamic bones**: on the bone slots; colliders with an offset or several spheres get child slots of the bone.
   Each `Bones` entry's `_posDrive` / `_rotDrive` reference the bone slot's `Position` / `Rotation` members. The
   reference has them null (built through ResoniteLink, never checked moving), and such a chain does not move: the

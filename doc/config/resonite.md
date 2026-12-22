@@ -43,6 +43,20 @@ Part of the config docs; index: [config.md](../config.md).
   (`node`, a `BodyNode` name), `mesh` (`mesh`), `bone` (`bone`). Names are kept as typed and cleaned by the
   standard's rule when written
 
+## asset slots
+- where materials, textures, proxies and toggle logic go (task 147, ui/resonite_pages.md, the Assets page):
+  `resonite.assets` (`AssetSlots`) with `materials` (default `Assets/Materials`), `textures` (`Assets/Textures`),
+  `proxies` (`Proxies`) and `toggles` (`Toggles`), each a `SlotPick` (below) from the root. A row, and the whole, is left
+  out of the JSON while it is the default; a row that is there without a `suffix` is the picked slot itself. No format
+  change: an older file gets the defaults, so its next package has the proxies and the logic in their new places
+- rules (`resonite::assets`, for the page and the writer alike): the root, `Systems` and bones can be picked, proxies only
+  on the root or `Systems`. Never a mesh (a toggle, a hidden copy or a variant switches it off or removes it; whether
+  logic still runs there is not checked), the context menu (its submenu lists the slot's children) or a proxy. On the
+  root a path can't start with `Model` or `Context menu`
+- a pick that breaks a rule, or whose bone is gone: that row's default is used, with `warn-resonite-asset-slot`
+- rows with the same path share the slot, coloured by the first one made (textures, materials, toggles, proxies). An
+  item's own slot is never taken for one of that name (resonite_package.md, slots found by name)
+
 ## slot picker
 - the slot picker (task 127, ui/resonite_pages.md; resonite_avatar.md, where the variables go): `SlotPick` (`slot`: a `SlotRef`,
   the root when left out; `suffix`: the path below it, `/` between levels, left out while empty; `color`:

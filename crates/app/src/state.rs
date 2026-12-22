@@ -381,23 +381,30 @@ pub enum ResonitePage {
     /// Protection, the blink keys, first person, the materials' shaders and the context menu, a section each.
     #[default]
     Avatar,
+    /// The slots materials, textures, proxies and toggle logic go under (task 147).
+    Assets,
     /// The avatar standard's variables (task 087).
     Standards,
 }
 
 impl ResonitePage {
-    pub const ALL: [ResonitePage; 2] = [ResonitePage::Avatar, ResonitePage::Standards];
+    pub const ALL: [ResonitePage; 3] = [
+        ResonitePage::Avatar,
+        ResonitePage::Assets,
+        ResonitePage::Standards,
+    ];
 }
 
 impl SetupTab {
     /// Every entry of the list, in its order: the avatar's parts, then Resonite's pages.
-    pub const ALL: [SetupTab; 8] = [
+    pub const ALL: [SetupTab; 9] = [
         SetupTab::Variants,
         SetupTab::ShapeKeys,
         SetupTab::Toggles,
         SetupTab::PhysBones,
         SetupTab::Textures,
         SetupTab::Resonite(ResonitePage::Avatar),
+        SetupTab::Resonite(ResonitePage::Assets),
         SetupTab::Resonite(ResonitePage::Standards),
         SetupTab::Link,
     ];
@@ -410,6 +417,7 @@ impl SetupTab {
             SetupTab::PhysBones => "setup-physbones",
             SetupTab::Textures => "setup-textures",
             SetupTab::Resonite(ResonitePage::Avatar) => "setup-resonite-avatar",
+            SetupTab::Resonite(ResonitePage::Assets) => "setup-resonite-assets",
             SetupTab::Resonite(ResonitePage::Standards) => "setup-resonite-standards",
             SetupTab::Link => "setup-link",
         }

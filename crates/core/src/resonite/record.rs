@@ -125,6 +125,8 @@ struct Slot {
     scale: [f32; 3],
     components: Vec<Component>,
     children: Vec<usize>,
+    /// Named after something of the user's ([`Tree::add_item`]).
+    item: bool,
 }
 
 /// A component as written.
@@ -215,6 +217,7 @@ impl Tree {
             scale: [1.0; 3],
             components: Vec::new(),
             children: Vec::new(),
+            item: false,
         });
         self.slots.len() - 1
     }
@@ -224,6 +227,22 @@ impl Tree {
         let i = self.new_slot(name);
         self.slots[parent.0].children.push(i);
         SlotId(i)
+    }
+
+    /// [`Self::add_slot`] for a slot named after something of the user's (a material, a texture, a toggle, its menu
+    /// folder or group): [`Self::child_named`] never takes it for a slot of that name.
+    pub fn add_item(&mut self, parent: SlotId, name: &str) -> SlotId {
+        let s = self.add_slot(parent, name);
+        self.slots[s.0].item = true;
+        s
+    }
+
+    /// The first child of `parent` whose name passes `is`, the items' slots ([`Self::add_item`]) left out: a material
+    /// `Proxies` on the root is not the proxies' slot.
+    pub fn child_named(&self, parent: SlotId, is: impl Fn(&str) -> bool) -> Option<SlotId> {
+        self.children(parent)
+            .into_iter()
+            .find(|s| !self.slots[s.0].item && is(self.name(*s)))
     }
 
     /// Moves `slot` (with everything below it) to the end of `parent`'s children; its local transform stays as it

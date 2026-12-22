@@ -53,7 +53,7 @@ Part of the live link docs ([resonite_link.md](../resonite_link.md), which holds
   avatar's and the imported model's `<name> - Assets` slots (the same name twice); `Avipack Humanoid`, a standing
   avatar exactly as avipack's writer builds it (avatar setup, voice, the avatar standard); `Test Avatar`, the
   writer's full sample (materials, menu with toggles, an exclusive group and a slider, toggle logic, two dynamic
-  bone chains, colliders) without avatar setup, so not offered; `Props/Shelf/Avipack Humanoid.glb`, an imported
+  bone chains, colliders; both in the layout before task 147, `Toggle logic` and the proxies on the root) without avatar setup, so not offered; `Props/Shelf/Avipack Humanoid.glb`, an imported
   model with only a `BipedRig`. On `Root` itself a `StaticTexture2D` the worn avatar's first material uses. Built
   from avipack's own package output and the reference packages by `crates/link/tests/fixtures/build_fixtures.py`
   (its docstring says how); value `$type`s and reference target types are guessed where a package does not say

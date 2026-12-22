@@ -455,6 +455,7 @@ mod tests {
             warnings: Vec::new(),
             menu_items: 0,
             menu_color: None,
+            menu: None,
             avatar: None,
         };
         let mut config = AvatarConfig::default();

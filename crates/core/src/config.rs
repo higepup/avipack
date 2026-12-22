@@ -2196,6 +2196,67 @@ pub struct ResoniteConfig {
     /// while empty.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub custom_spaces: Vec<CustomSpace>,
+    /// The slots materials, textures, proxies and toggle logic go under (task 147); left out of the JSON while
+    /// untouched.
+    #[serde(skip_serializing_if = "AssetSlots::is_default")]
+    pub assets: AssetSlots,
+}
+
+/// The slots the package's parts go under ([`ResoniteConfig::assets`]; the rules: [`crate::resonite::assets`]).
+/// Each row is left out of the JSON while it is its default.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct AssetSlots {
+    /// A slot per material (`Assets/Materials` under the root by default).
+    #[serde(skip_serializing_if = "AssetSlots::default_materials")]
+    pub materials: SlotPick,
+    /// A slot per texture (`Assets/Textures`).
+    #[serde(skip_serializing_if = "AssetSlots::default_textures")]
+    pub textures: SlotPick,
+    /// The avatar setup's proxies (`Proxies`).
+    #[serde(skip_serializing_if = "AssetSlots::default_proxies")]
+    pub proxies: SlotPick,
+    /// The toggle logic, a slot per scope (`Toggles`).
+    #[serde(skip_serializing_if = "AssetSlots::default_toggles")]
+    pub toggles: SlotPick,
+}
+
+impl AssetSlots {
+    pub const MATERIALS: &str = "Assets/Materials";
+    pub const TEXTURES: &str = "Assets/Textures";
+    pub const PROXIES: &str = "Proxies";
+    pub const TOGGLES: &str = "Toggles";
+
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn default_materials(p: &SlotPick) -> bool {
+        *p == SlotPick::root(Self::MATERIALS)
+    }
+
+    fn default_textures(p: &SlotPick) -> bool {
+        *p == SlotPick::root(Self::TEXTURES)
+    }
+
+    fn default_proxies(p: &SlotPick) -> bool {
+        *p == SlotPick::root(Self::PROXIES)
+    }
+
+    fn default_toggles(p: &SlotPick) -> bool {
+        *p == SlotPick::root(Self::TOGGLES)
+    }
+}
+
+impl Default for AssetSlots {
+    fn default() -> Self {
+        AssetSlots {
+            materials: SlotPick::root(Self::MATERIALS),
+            textures: SlotPick::root(Self::TEXTURES),
+            proxies: SlotPick::root(Self::PROXIES),
+            toggles: SlotPick::root(Self::TOGGLES),
+        }
+    }
 }
 
 /// One custom dynamic variable space and its variables.
@@ -2622,6 +2683,7 @@ impl Default for ResoniteConfig {
             first_person: BTreeMap::new(),
             standard: AvatarStandard::default(),
             custom_spaces: Vec::new(),
+            assets: AssetSlots::default(),
         }
     }
 }

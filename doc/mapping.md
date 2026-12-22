@@ -103,12 +103,19 @@ In Resonite a toggle is a menu item that flips a bool, and drivers that follow t
 
 Built (task 023, `avipack_core::resonite::toggles`), following the reference package:
 - slots `Context menu` (`ContextMenuItemSource` labelled with the top menu's name (menus below), `ContextMenuSubmenu` on itself,
-  `RootContextMenuItem`) and `Toggle logic` under the package root. A toggle's `menu` (`a/b` nests) is a submenu:
+  `RootContextMenuItem`) and `Toggles` (the logic behind the buttons, below) under the package root. A toggle's `menu` (`a/b` nests) is a submenu:
   a child slot with `ContextMenuItemSource` + `ContextMenuSubmenu`; a slider without a menu uses the key's Blender
   section. Label: the toggle's, else (a slider without one) the key name. A toggle on a single shape key is an
   ordinary toggle (config/toggles.md, shape key purposes)
-- state `ValueField<bool>` on the item slot (no dynamic variables yet), `ButtonToggle` on it
-- one target per action: a driver in `Toggle logic` and a `ValueCopy<bool>` from the state to the driver's `State`
+- **the logic's slots** (task 147; earlier: [history](history/resonite_layout.md)): under the slot picked for Toggles
+  (`resonite.assets.toggles`, default `Toggles`; config/resonite.md, asset slots). What serves one item is on that
+  item's slot, `<menu folders>/<label>`; a folder per submenu, empty (no pages, no `Back`), and the picked slot itself
+  stays empty. What a group's toggles share is on the group's slot. Folders and items come as first used, then the
+  groups. Slots are found by id: equal labels, or a group named as a toggle, stay apart. No items: no slot. The
+  buttons under `Context menu` hold only the item, its button and its colour or label driver
+- state `ValueField<bool>` first on the item's logic slot (no dynamic variables yet), `ButtonToggle` on the button
+  pointing at it
+- one target per action: a driver on the item's logic slot and a `ValueCopy<bool>` from the state to the driver's `State`
   (the reference's way; `ValueMultiDriver` is not used). Mesh: `BooleanValueDriver<bool>` on the slot's `Active`
   (the slot starts as the start state gives). Shape key: one `DynamicBlendShapeDriver` per mesh listing every key
   a toggle or slider drives (its `_drive` the renderer's `BlendShapeWeights` element of that name), and a
@@ -118,7 +125,7 @@ Built (task 023, `avipack_core::resonite::toggles`), following the reference pac
   meshes removed in the variant) is not in the menu. In a variant the start states are the variant's
   (`AvatarConfig::starts_on`), actions on a replaced mesh act on its clone
 - state colour: the item is red while off and green while on, a `BooleanValueDriver<colorX>` on its
-  `ContextMenuItemSource.Color` with a `ValueCopy<bool>` from the state, both on the item slot (asked for after the
+  `ContextMenuItemSource.Color` with a `ValueCopy<bool>` from the state, both on the button's slot (asked for after the
   first try in Resonite: no other sign of the state). Sliders stay orange
 - back buttons: every submenu, pages included, starts with a `Back` item (`ContextMenuItemSource` labelled `Back`,
   orange, + `ContextMenuSubmenu` whose `ItemsRoot` is the menu it came from), the way the user's own avatar menus go
@@ -131,12 +138,13 @@ Built (task 023, `avipack_core::resonite::toggles`), following the reference pac
   the pages don't fit (the default rules gave Example 39 items in one list). Entries keep their order (submenus and
   items as first used; submenus `menu.submenus` lists first, see menus)
 - exclusive groups (not `BooleanSwitcher`, which drives a list of bools from an index and has no "none"): a
-  `ValueField<int>` in `Toggle logic` holds the index of the member that is on (-1 none; the first member that starts
-  on). Each member keeps its `ValueField<bool>` state and drivers; a `ValueEqualityDriver<int>` (group == its index)
+  `ValueField<int>`, alone on the group's slot, holds the index of the member that is on (-1 none; the first member that
+  starts on). That slot is beside the toggles, in the deepest menu folder all its built members share (`Toggles` itself
+  when they share none); the toggles stay in their own menu folders. Each member keeps its `ValueField<bool>` state and drivers; a `ValueEqualityDriver<int>` (group == its index)
   drives that state, and its button is `ButtonValueSet<int>` (sets the group to its index) whose `SetValue` a
   `BooleanValueDriver<int>` turns to -1 while it is on, so a second press turns it off, as a VRCFury toggle does
-- material swap: an `AssetMultiplexer<Material>` in `Toggle logic` drives the renderer's `Materials` element
-  (`Assets` = the slot's own material, the swap material; a material only a swap uses is added to `Assets/Materials`),
+- material swap: an `AssetMultiplexer<Material>` on the toggle's logic slot drives the renderer's `Materials` element
+  (`Assets` = the slot's own material, the swap material; a material only a swap uses is added to the materials' slot),
   its `Index` from a `BooleanValueDriver<int>` (0 / 1) with a `ValueCopy<bool>` from the state. A slot the mesh
   doesn't have or a material the model doesn't have: left out (`warn-resonite-material-swap`); one slot swapped by
   two toggles: `warn-resonite-driven-twice`
@@ -268,16 +276,16 @@ its own value.
   first); the toggles it forces keep their own baked start state. A built takeover keeps the meshes it may show in
   the output (they are not removed for being hidden at start by a left-out toggle)
 - **Resonite** (`resonite::toggles`, `takeover_layer`): the takeover's item is a toggle item (`ContextMenuItemSource`,
-  `ValueField<bool>` state, `ButtonToggle`, red / green colour driver). It claims nothing: the field keeps its one
+  `ButtonToggle`, red / green colour driver; its `ValueField<bool>` state on its logic slot). It claims nothing: the field keeps its one
   driver (toggles, claims above), and the takeover layer sits in front of it. Per field a takeover takes, one
-  `ValueMultiplexer<T>` per takeover in `Toggle logic` (`AssetMultiplexer<Material>` for a material slot), the
+  `ValueMultiplexer<T>` per takeover, on that takeover's logic slot (`AssetMultiplexer<Material>` for a material slot), the
   highest takeover outermost: it drives the field (the slot's `Active`, the key's `DynamicBlendShapeDriver` value,
   the renderer's `Materials` element) with `Values` = [what's inside, the takeover's value]; its `Index` from a
   `BooleanValueDriver<int>` (0 / 1) with a `ValueCopy<bool>` from the takeover's state. The next takeover's
   multiplexer drives the first one's `Values[0]`, and so on; the innermost `Values[0]` is what the field's own driver
   (toggle, slider, cycler) drives instead of the field, or the field's start value when nothing else drives it (a
   key only takeovers take still gets its `DynamicBlendShapeDriver` entry, at the renderer's weight). A forced toggle
-  gets an "effective" `ValueField<bool>` in `Toggle logic` with the same chain in front of it: its targets' drivers
+  gets an "effective" `ValueField<bool>` on its own logic slot with the same chain in front of it: its targets' drivers
   copy from that field instead of the state, the state is copied into the innermost `Values[0]`; the state itself
   (its button, its group's `ValueEqualityDriver`, its colour) stays the toggle's own. A takeover that starts on
   shows its values from the start (the slot's `Active`, the key's value and weight, the material). Only types the

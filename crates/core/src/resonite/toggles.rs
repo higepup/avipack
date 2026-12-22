@@ -7,13 +7,16 @@
 //!                   from `menu.submenus`; a menu with more buttons than `resonite.menuPageSize` is split into
 //!                   pages "<menu> (1/n)")
 //!     Back          first in every submenu: ContextMenuItemSource + ContextMenuSubmenu on the menu it came from
-//!     <toggle>      ContextMenuItemSource + ValueField<bool> (the state) + ButtonToggle, and
-//!                   BooleanValueDriver<colorX> + ValueCopy<bool>: the item is green while on, red while off
+//!     <toggle>      ContextMenuItemSource + ButtonToggle on the state, and BooleanValueDriver<colorX> +
+//!                   ValueCopy<bool>: the item is green while on, red while off
 //!     <exclusive>   the same with ButtonValueSet<int> instead of ButtonToggle (sets the group to its index)
-//!     <slider>      ContextMenuItemSource + ValueField<float> + ButtonValueShift<float> (step, 0-1, wraps)
-//!     <cycler>      ContextMenuItemSource + ValueField<int> (the option) + ButtonValueShift<int> (1, wraps), and
+//!     <slider>      ContextMenuItemSource + ButtonValueShift<float> on the state (step, 0-1, wraps)
+//!     <cycler>      ContextMenuItemSource + ButtonValueShift<int> on the option (1, wraps), and
 //!                   ValueMultiplexer<string> on the label ("<label>: <option>") + ValueCopy<int>
-//! Toggle logic      per target: a driver and a ValueCopy from the state to the driver
+//! Toggles           the slot picked for the toggle logic (`resonite.assets.toggles`, task 147); empty itself
+//!   <menu>          a folder per submenu, empty: no pages, no Back
+//!     <item>        what serves this item only: its state (ValueField<bool / float / int>), and per target a
+//!                   driver and a ValueCopy from the state to the driver
 //!                   mesh on / off: BooleanValueDriver<bool> on the mesh slot's Active
 //!                   shape key: BooleanValueDriver<float> on a DynamicBlendShapeDriver value (by name)
 //!                   material swap: AssetMultiplexer<Material> (own, swap) on the renderer's Materials element,
@@ -22,9 +25,12 @@
 //!                   cycler: per field a multiplexer with the value of each option, its Index copied from
 //!                   the option (ValueCopy<int>): ValueMultiplexer<bool> on Active, ValueMultiplexer<float> on a
 //!                   DynamicBlendShapeDriver value, AssetMultiplexer<Material> on a Materials element
-//!                   exclusive group: ValueField<int> (index of the item that is on, -1 none); per item a
-//!                   ValueEqualityDriver<int> (group == index) on its state and a BooleanValueDriver<int> on its
-//!                   ButtonValueSet's SetValue (index, -1 while on: a second press turns it off)
+//!                   takeover: see [`takeover_layer`]
+//!                   in an exclusive group: a ValueEqualityDriver<int> (group == index) on its state and a
+//!                   BooleanValueDriver<int> on its ButtonValueSet's SetValue (index, -1 while on: a second
+//!                   press turns it off)
+//!     <group>       an exclusive group, in the deepest folder all its items share: only ValueField<int> (index of
+//!                   the item that is on, -1 none)
 //! ```
 //!
 //! What gets built is worked out by [`resolve`] without the GLB, so the UI counts the menu items the same way
@@ -36,8 +42,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::bson::Value;
 use super::record::SlotId;
-use super::{Built, codes, color, warning};
-use crate::config::{AvatarConfig, MenuConfig, Platform, ToggleAction, Variant};
+use super::{Built, assets, codes, color, warning};
+use crate::config::{AvatarConfig, MenuConfig, Platform, SlotPick, ToggleAction, Variant};
 use crate::derived::{DerivedData, Severity, Subject, Warning};
 use crate::targets::{CyclerField, Take, ToggleRef, action_mesh};
 
@@ -744,14 +750,61 @@ fn emit(
     }
 }
 
+/// The slots of the toggle logic: what serves one item is on the item's slot, what a group's items share on the
+/// group's. Found by index and group, never by name (labels can be equal).
+struct LogicSlots {
+    /// Item index -> its slot, in the folder of its own menu (whatever its group).
+    items: BTreeMap<usize, SlotId>,
+    /// Exclusive group -> its slot, in the deepest folder all its items share.
+    groups: BTreeMap<String, SlotId>,
+}
+
+/// Makes the slots of the toggle logic under `base`: the folders and items as first used, then the groups.
+fn logic_slots(tree: &mut super::record::Tree, base: SlotId, items: &[Item]) -> LogicSlots {
+    // menu path -> its folder; the top level is `base` itself
+    let mut folders: BTreeMap<&[String], SlotId> = BTreeMap::from([(&[][..], base)]);
+    let mut slots = LogicSlots {
+        items: BTreeMap::new(),
+        groups: BTreeMap::new(),
+    };
+    // each group's shared menu path, in first-use order
+    let mut groups: Vec<(&str, &[String])> = Vec::new();
+    for (i, it) in items.iter().enumerate() {
+        let mut at = base;
+        for n in 1..=it.menu.len() {
+            at = *folders
+                .entry(&it.menu[..n])
+                .or_insert_with(|| tree.add_item(at, &it.menu[n - 1]));
+        }
+        slots.items.insert(i, tree.add_item(at, &it.label));
+        let Some(g) = it.group.as_deref() else {
+            continue;
+        };
+        match groups.iter_mut().find(|(name, _)| *name == g) {
+            Some((_, path)) => {
+                let shared = path.iter().zip(&it.menu).take_while(|(a, b)| a == b);
+                *path = &path[..shared.count()];
+            }
+            None => groups.push((g, &it.menu)),
+        }
+    }
+    for (g, path) in groups {
+        let slot = tree.add_item(folders[path], g);
+        slots.groups.insert(g.to_owned(), slot);
+    }
+    slots
+}
+
 /// What the menu looks like: the top menu's name and colour, the submenus' colours and order
-/// (doc/mapping.md, menus).
+/// (doc/mapping.md, menus); and where the logic behind it goes.
 pub struct MenuStyle<'a> {
     /// The top menu's button label ([`crate::menu::top_label`]).
     pub label: String,
     pub menu: &'a MenuConfig,
     /// Most buttons one menu shows, its back button included (`resonite.menuPageSize`).
     pub page_size: usize,
+    /// The slot picked for the toggle logic (`resonite.assets.toggles`).
+    pub logic: &'a SlotPick,
 }
 
 impl<'a> MenuStyle<'a> {
@@ -760,6 +813,7 @@ impl<'a> MenuStyle<'a> {
             label: crate::menu::top_label(config),
             menu: &config.menu,
             page_size: config.resonite.page_size(),
+            logic: &config.resonite.assets.toggles,
         }
     }
 }
@@ -919,7 +973,9 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
             .reference("Item", Some(&source));
         c.finish();
     }
-    let logic = tree.add_slot(root, "Toggle logic");
+    let (base, w) = assets::slot(tree, &built.bones, assets::Kind::Toggles, style.logic);
+    built.warnings.extend(w);
+    let logic_slots = logic_slots(tree, base, items);
     let mut layout = MenuLayout {
         size: style.page_size.max(3),
         items,
@@ -958,13 +1014,27 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
             (x.group.as_deref() == Some(g) && matches!(x.kind, ItemKind::Toggle { start: true }))
                 .then(|| group_index[&j])
         });
-        let mut c = tree.component(logic, "ValueField<int>");
-        c.value("Value", on.unwrap_or(-1));
-        let id = c.finish().member("Value").unwrap_or_default().to_owned();
+        let id = value_field(tree, logic_slots.groups[g], "int", on.unwrap_or(-1));
         group_field.insert(g, id);
     }
 
-    let layer = takeover_layer(built, items, &item_slots, logic, &key_value);
+    // every item's state, first on its logic slot
+    let states: BTreeMap<usize, String> = items
+        .iter()
+        .enumerate()
+        .map(|(i, it)| {
+            let (ty, v) = match it.kind {
+                ItemKind::Toggle { start } | ItemKind::Takeover { start, .. } => {
+                    ("bool", Value::from(start))
+                }
+                ItemKind::Slider { start, .. } => ("float", Value::float(start)),
+                ItemKind::Cycler { start, .. } => ("int", Value::from(start as i32)),
+            };
+            (i, value_field(tree, logic_slots.items[&i], ty, v))
+        })
+        .collect();
+
+    let layer = takeover_layer(built, items, &item_slots, &logic_slots, &states, &key_value);
     let tree = &mut built.builder.tree;
     let redirect = |id: &str| -> String {
         layer
@@ -975,7 +1045,10 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
     };
 
     for (i, it) in items.iter().enumerate() {
+        // the button's slot and the logic's
         let slot = item_slots[&i];
+        let logic = logic_slots.items[&i];
+        let state = states[&i].as_str();
         match &it.kind {
             ItemKind::Takeover { .. } => {}
             ItemKind::Toggle { start } => {
@@ -991,11 +1064,6 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                 .member("Color")
                 .unwrap_or_default()
                 .to_owned();
-                let state = {
-                    let mut c = tree.component(slot, "ValueField<bool>");
-                    c.value("Value", *start);
-                    c.finish().member("Value").unwrap_or_default().to_owned()
-                };
                 let group = it
                     .group
                     .as_deref()
@@ -1009,7 +1077,7 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                     }
                     None => {
                         let mut c = tree.component(slot, "ButtonToggle");
-                        c.reference("TargetValue", Some(&state));
+                        c.reference("TargetValue", Some(state));
                         c.finish();
                         None
                     }
@@ -1023,13 +1091,13 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                         .value("TrueValue", color(ON_COLOR));
                     c.finish().member("State").unwrap_or_default().to_owned()
                 };
-                value_copy(tree, slot, "bool", &state, &color_state);
+                value_copy(tree, slot, "bool", state, &color_state);
                 if let (Some((field, index)), Some(set_value)) = (&group, &set_value) {
                     {
                         let mut c = tree.component(logic, "ValueEqualityDriver<int>");
                         c.reference("TargetValue", Some(field))
                             .value("Reference", *index)
-                            .reference("Target", Some(&state))
+                            .reference("Target", Some(state))
                             .value("Invert", false)
                             .value("UseApproximateComparison", true);
                         c.finish();
@@ -1042,13 +1110,13 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                             .value("TrueValue", -1);
                         c.finish().member("State").unwrap_or_default().to_owned()
                     };
-                    value_copy(tree, logic, "bool", &state, &set_state);
+                    value_copy(tree, logic, "bool", state, &set_state);
                 }
                 if let Some(f) = forced {
-                    value_copy(tree, logic, "bool", &state, &f.own);
+                    value_copy(tree, logic, "bool", state, &f.own);
                 }
                 let start = &target_start;
-                let follows = forced.map_or(state.clone(), |f| f.effective.clone());
+                let follows = forced.map_or(state, |f| f.effective.as_str());
                 for t in &it.targets {
                     let driver_state = match t {
                         Target::Active { mesh, on } => {
@@ -1117,19 +1185,14 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                         }
                         _ => continue,
                     };
-                    value_copy(tree, logic, "bool", &follows, &driver_state);
+                    value_copy(tree, logic, "bool", follows, &driver_state);
                 }
             }
-            ItemKind::Slider { start, step } => {
+            ItemKind::Slider { step, .. } => {
                 menu_source(tree, slot, &it.label, SLIDER_COLOR);
-                let state = {
-                    let mut c = tree.component(slot, "ValueField<float>");
-                    c.value("Value", *start);
-                    c.finish().member("Value").unwrap_or_default().to_owned()
-                };
                 {
                     let mut c = tree.component(slot, "ButtonValueShift<float>");
-                    c.reference("TargetValue", Some(&state))
+                    c.reference("TargetValue", Some(state))
                         .value("Delta", *step)
                         .value("Min", 0.0f32)
                         .value("Max", 1.0f32)
@@ -1141,7 +1204,7 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                     if let Target::SliderKey { mesh, key } = t
                         && let Some(value) = key_value.get(&(mesh.clone(), key.clone()))
                     {
-                        value_copy(tree, logic, "float", &state, &redirect(value));
+                        value_copy(tree, logic, "float", state, &redirect(value));
                     }
                 }
             }
@@ -1158,14 +1221,9 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                 .member("Label")
                 .unwrap_or_default()
                 .to_owned();
-                let state = {
-                    let mut c = tree.component(slot, "ValueField<int>");
-                    c.value("Value", start as i32);
-                    c.finish().member("Value").unwrap_or_default().to_owned()
-                };
                 {
                     let mut c = tree.component(slot, "ButtonValueShift<int>");
-                    c.reference("TargetValue", Some(&state))
+                    c.reference("TargetValue", Some(state))
                         .value("Delta", 1)
                         .value("Min", 0)
                         .value("Max", options.len().saturating_sub(1) as i32)
@@ -1182,7 +1240,7 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                     start,
                     texts.into_iter().map(Value::str).collect(),
                 );
-                value_copy(tree, slot, "int", &state, &index);
+                value_copy(tree, slot, "int", state, &index);
                 for t in &it.targets {
                     let index = match t {
                         Target::CyclerActive { mesh, shown } => {
@@ -1253,7 +1311,7 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                         }
                         _ => continue,
                     };
-                    value_copy(tree, logic, "int", &state, &index);
+                    value_copy(tree, logic, "int", state, &index);
                 }
             }
         }
@@ -1270,6 +1328,7 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
         }
     }
     built.menu_color = menu_color;
+    built.menu = Some(menu);
 }
 
 /// A toggle a takeover forces: its targets follow `effective` (a `ValueField<bool>` the takeovers' multiplexers
@@ -1312,18 +1371,20 @@ enum Field {
 /// field one takes a chain of multiplexers, one per takeover, the highest in the order outermost: each drives the
 /// next one's first value with its own value while its takeover is off and with the takeover's value while on.
 /// The innermost first value is what the field's own driver (toggle, slider, cycler) drives, or its start value
-/// when nothing else drives it, so the field keeps one driver and its own state is never written.
+/// when nothing else drives it, so the field keeps one driver and its own state is never written. Each takeover's
+/// part of a chain is on its own logic slot, a forced toggle's effective state on the toggle's.
 fn takeover_layer(
     built: &mut Built,
     items: &[Item],
     item_slots: &BTreeMap<usize, SlotId>,
-    logic: SlotId,
+    logic_slots: &LogicSlots,
+    states: &BTreeMap<usize, String>,
     key_value: &BTreeMap<(String, String), String>,
 ) -> Layer {
     let mut layer = Layer::default();
     let tree = &mut built.builder.tree;
     // the takeovers' buttons: a state flipped by a ButtonToggle, green while on, red while off
-    let mut states: BTreeMap<usize, (String, bool)> = BTreeMap::new();
+    let mut starts: BTreeMap<usize, bool> = BTreeMap::new();
     for (i, it) in items.iter().enumerate() {
         let ItemKind::Takeover { start, .. } = it.kind else {
             continue;
@@ -1338,14 +1399,10 @@ fn takeover_layer(
         .member("Color")
         .unwrap_or_default()
         .to_owned();
-        let state = {
-            let mut c = tree.component(slot, "ValueField<bool>");
-            c.value("Value", start);
-            c.finish().member("Value").unwrap_or_default().to_owned()
-        };
+        let state = states[&i].as_str();
         {
             let mut c = tree.component(slot, "ButtonToggle");
-            c.reference("TargetValue", Some(&state));
+            c.reference("TargetValue", Some(state));
             c.finish();
         }
         let color_state = {
@@ -1356,8 +1413,8 @@ fn takeover_layer(
                 .value("TrueValue", color(ON_COLOR));
             c.finish().member("State").unwrap_or_default().to_owned()
         };
-        value_copy(tree, slot, "bool", &state, &color_state);
-        states.insert(i, (state, start));
+        value_copy(tree, slot, "bool", state, &color_state);
+        starts.insert(i, start);
     }
     // per field: (rank, item, value while on)
     let mut fields: BTreeMap<Field, Vec<(usize, usize, Value)>> = BTreeMap::new();
@@ -1448,15 +1505,13 @@ fn takeover_layer(
                 )
             }
             Field::Toggle(label) => {
-                let Some(start) = items.iter().find_map(|it| match it.kind {
-                    ItemKind::Toggle { start } if it.label == *label => Some(start),
+                let Some((i, start)) = items.iter().enumerate().find_map(|(i, it)| match it.kind {
+                    ItemKind::Toggle { start } if it.label == *label => Some((i, start)),
                     _ => None,
                 }) else {
                     continue;
                 };
-                let mut c = tree.component(logic, "ValueField<bool>");
-                c.value("Value", start);
-                let id = c.finish().member("Value").unwrap_or_default().to_owned();
+                let id = value_field(tree, logic_slots.items[&i], "bool", start);
                 (
                     id,
                     "ValueMultiplexer<bool>",
@@ -1469,13 +1524,11 @@ fn takeover_layer(
         // what the field shows at the start: the highest takeover that starts on, else its own value
         let start = takes
             .iter()
-            .find(|(_, i, _)| states.get(i).is_some_and(|(_, on)| *on))
+            .find(|(_, i, _)| starts.get(i) == Some(&true))
             .map(|(_, _, v)| v.clone());
         let mut target = real.clone();
         for (_, i, value) in &takes {
-            let Some((state, on)) = states.get(i) else {
-                continue;
-            };
+            let (state, on, logic) = (&states[i], &starts[i], logic_slots.items[i]);
             let (index, first) = {
                 let mut c = tree.component(logic, ty);
                 c.reference("Target", Some(&target))
@@ -1605,6 +1658,18 @@ fn submenu_of(tree: &mut super::record::Tree, slot: SlotId, items_root: &str) {
         .value("KeepPosition", false)
         .value("Hidden", false);
     c.finish();
+}
+
+/// A `ValueField<T>` holding `v`; returns its `Value` member.
+fn value_field(
+    tree: &mut super::record::Tree,
+    slot: SlotId,
+    ty: &str,
+    v: impl Into<Value>,
+) -> String {
+    let mut c = tree.component(slot, &format!("ValueField<{ty}>"));
+    c.value("Value", v);
+    c.finish().member("Value").unwrap_or_default().to_owned()
 }
 
 fn value_copy(tree: &mut super::record::Tree, slot: SlotId, ty: &str, source: &str, target: &str) {

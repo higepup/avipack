@@ -831,6 +831,23 @@ custom-problem-standard-space = Not written: Avatar is the standard's space
 custom-problem-missing = Not written: not in the package
 custom-problem-bad-color = Not written: not a #rrggbb colour
 custom-problem-no-slot-name = Not written: the new slot needs a name
+assets-hint =
+    The slots that parts of the avatar go under in Resonite. Slots that are missing are made.
+
+    - Materials: a slot for each material
+    - Textures: a slot for each texture
+    - Proxies: the points the head, hands, hips and feet follow
+    - Toggles: what makes the toggles work, a slot for each, in folders like your menu
+
+    A mesh, a proxy or the context menu can't be picked. Proxies can't go on a bone either, because they move the bones.
+assets-materials = Materials
+assets-textures = Textures
+assets-proxies = Proxies
+assets-toggles = Toggles
+assets-problem-not-allowed = Can't go on a mesh, a proxy or the context menu. Using { $default } instead.
+assets-problem-proxies-on-bone = Proxies move the bones, so they can't go on one. Using { $default } instead.
+assets-problem-bone-missing = The model has no bone with this name. Using { $default } instead.
+assets-problem-reserved = The avatar already uses the names Model and Context menu. Using { $default } instead.
 config-resonite-materials = Materials
 config-shader-all = All materials
 config-resonite-menu = Context menu

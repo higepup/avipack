@@ -1,7 +1,8 @@
 //! Resonite settings, one page per entry under Resonite in the setup list (doc/ui/resonite_pages.md, Resonite's pages in the
 //! setup list): the Avatar page (task 141: avatar protection, the blink keys, which meshes are hidden in
 //! first person, the material shader for all materials and per material (doc/mapping.md, materials) and the context
-//! menu's page size (doc/mapping.md, toggles), a section each) and the avatar standard's variables (task 087).
+//! menu's page size (doc/mapping.md, toggles), a section each), the Assets page (task 147, [`super::resonite_assets`]) and the avatar standard's
+//! variables (task 087).
 
 use crate::widgets::HintExt as _;
 use std::cell::RefCell;
@@ -56,6 +57,7 @@ impl State {
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, page: Page) {
         match page {
             Page::Avatar => avatar_page(ui, c, config),
+            Page::Assets => super::resonite_assets::page(ui, c, config),
             Page::Standards => standards_tab(ui, c, config, self),
         }
     }

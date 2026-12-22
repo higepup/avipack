@@ -15,3 +15,9 @@ warn-resonite-collider-missing = A PhysBone uses the collider { $collider }, whi
 warn-resonite-collider-plane = Collider { $collider } is a plane; Resonite only has sphere colliders, so it is left out there.
 warn-resonite-no-humanoid = The bones don't map to a humanoid (hips, spine, head, arms and legs), so the Resonite package gets no avatar setup: it can't be worn until it is set up in Resonite's Avatar Creator.
 warn-resonite-menu-icon = The menu icons of { $menus } are not in the Resonite package yet; the menus show their names and colours only.
+warn-resonite-asset-slot = The slot picked for { $target ->
+        [materials] materials
+        [textures] textures
+        [proxies] the proxies
+       *[toggles] toggle logic
+    } on Resonite's Assets page can't be used, so the default slot is used instead.

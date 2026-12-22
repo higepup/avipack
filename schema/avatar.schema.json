@@ -118,6 +118,29 @@
   },
   "additionalProperties": false,
   "$defs": {
+    "AssetSlots": {
+      "description": "The slots the package's parts go under ([`ResoniteConfig::assets`]; the rules: [`crate::resonite::assets`]).\nEach row is left out of the JSON while it is its default.",
+      "type": "object",
+      "properties": {
+        "materials": {
+          "description": "A slot per material (`Assets/Materials` under the root by default).",
+          "$ref": "#/$defs/SlotPick"
+        },
+        "proxies": {
+          "description": "The avatar setup's proxies (`Proxies`).",
+          "$ref": "#/$defs/SlotPick"
+        },
+        "textures": {
+          "description": "A slot per texture (`Assets/Textures`).",
+          "$ref": "#/$defs/SlotPick"
+        },
+        "toggles": {
+          "description": "The toggle logic, a slot per scope (`Toggles`).",
+          "$ref": "#/$defs/SlotPick"
+        }
+      },
+      "additionalProperties": false
+    },
     "AvatarStandard": {
       "description": "What the package exposes as the Resonite avatar standard's dynamic variables (`Avatar/<name>` in an `Avatar`\nspace on the root; doc/resonite_avatar.md, avatar standard). Every part can be switched off; all off (or\n`enabled` off), the package is as without the standard.",
       "type": "object",
@@ -1897,6 +1920,10 @@
       "description": "Resonite-only settings.",
       "type": "object",
       "properties": {
+        "assets": {
+          "description": "The slots materials, textures, proxies and toggle logic go under (task 147); left out of the JSON while\nuntouched.",
+          "$ref": "#/$defs/AssetSlots"
+        },
         "avatarProtection": {
           "description": "Avatar protection (`SimpleAvatarProtection` on the root and every mesh): only whoever imports the package\ncan wear or save it (doc/resonite_avatar.md, avatar root).",
           "type": "boolean",
@@ -2153,6 +2180,31 @@
           ]
         }
       ]
+    },
+    "SlotPick": {
+      "description": "What a slot picker picks (task 127; doc/ui/resonite_pages.md, the slot picker): a slot of the avatar, a path below it and the\ncolour of the slot the path ends in. Every slot of the path that is not there is made when the package is\nwritten (once: pickers naming the same path share it); the last one's name gets the colour as Resonite's rich\ntext tag (`<color=purple>Name</color>`, `<color=#rrggbb>Name</color>`), the ones along the way plain names.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "The colour of the slot the path ends in: one of Resonite's names (`purple`, `hero.cyan`;\n[`crate::colors::NAMED_COLORS`]) or `#rrggbb`; none: a plain name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "slot": {
+          "description": "The slot of the avatar (the avatar root when left out).",
+          "$ref": "#/$defs/SlotRef",
+          "default": {
+            "type": "root"
+          }
+        },
+        "suffix": {
+          "description": "The path below it, `/` between the levels; empty: the slot itself. Read from `name` too, a new slot's\nname under the root before task 127.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
     },
     "SlotRef": {
       "description": "A slot of the avatar a custom variable points at.",

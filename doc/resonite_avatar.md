@@ -16,7 +16,8 @@ new puppy was worn while it was read, so some fields hold run-time state, such a
 references and VRIK's solver state. Those can't be told apart from saved values here. Its `RootNode` (the model)
 has scale 1.8 and `AvatarRoot.Scale` is 0.61, because the user resized it. Its hierarchy is the Avatar Creator's:
 `new puppy` > `CenteredRoot` > `RootNode` > `Armature` and the meshes, with the proxies next to `CenteredRoot`. The
-app's package has `Example` > `Model` > `Armature` and the meshes, plus `Assets`, `Context menu` and `Toggle logic`.
+app's package has `Example` > `Model` > `Armature` and the meshes, plus `Assets`, `Context menu` and `Toggle logic`
+(`Toggles` and `Proxies` since task 147, below).
 
 The open questions are marked **to check**. The first step of task 038 answers them with a reference made by
 Resonite itself (see "reference" below).
@@ -65,6 +66,13 @@ eyes, the Hips proxy at the hips bone with its `Target` on it (0, 0, 0; the crea
   `PBS_IntersectMetallic`), and `AvatarUserReferenceAssigner` (`References`: every `SimpleAwayIndicator.User`). All
   of these are fixed setup with default values: the app can write them without user input
 - `Tag Haptics` (`TagHapticPointMapper`, no points)
+
+**Where the app puts them** (task 147; config/resonite.md, asset slots): the 11 proxies under `Proxies`, or the slot
+picked on the Assets page: the root, `Systems` or a path below them, so the slot in between is at identity and every
+proxy keeps the numbers it had on the root. Never a bone: the IK moves the bones from the proxies' targets. `Tag Haptics`
+and everything that holds references (`VRIK`, `VRIKAvatar`, `Rig`, `AvatarUserPositioner`) stay on the root. The wiki
+counts any slot under the avatar root with an `AvatarPoseNode`, "most often" a direct child
+(wiki.resonite.com/Avatar, 2026-12-22). **Not checked in Resonite yet** (doc/testing/resonite.md, asset slots)
 
 ### bones
 - **hands** (on `Hand.L` / `Hand.R`): `HandPoser` (`Side`; per finger and phalanx the bone, `OriginalRotation` and
@@ -272,7 +280,7 @@ tools find them on any avatar that follows it. The package gets the parts the ap
   root, its `Name` member), `Systems` (a `Systems` slot under the root and a `Slot` variable on it: the standard
   installs systems by moving them under `Avatar/Systems`)
 - **Materials**: `Material.<material>` (`DynamicReferenceVariable<IAssetProvider<Material>>`) on the material's own
-  slot under `Assets/Materials` (one slot per material, which the package had already; a submesh without material:
+  slot under `Assets/Materials`, or the slot picked for materials (one slot per material, which the package had already; a submesh without material:
   `Material.Default`). Every renderer's material slot gets a `DynamicReferenceVariableDriver<IAssetProvider<Material>>`
   on the mesh slot, `Target` the `Materials` element, `VariableName` the material's variable and `DefaultTarget`
   the material itself (so a slot keeps its material if the variable goes away). Changing a material variable (or
@@ -389,7 +397,7 @@ doc/config/resonite.md): **filled when worn** (`User`), **armature** (`Bones`, `
 name list, colours, fonts) are listed only. The avatar setup records what the variables point at
 (`Built::avatar`, `AvatarParts`: proxies by `BodyNode` name, tool anchors, the colliders' `Enabled`, the Head Proxy's
 `AudioOutput` / `VisemeAnalyzer`, each `DirectVisemeDriver`'s `StrengthMultiplier`), the toggles the top menu
-button's `Color` (`Built::menu_color`). Without the avatar setup (no humanoid) the contexts that point at it are
+button's `Color` (`Built::menu_color`) and the menu's slot (`Built::menu`: a material or toggle can have its name). Without the avatar setup (no humanoid) the contexts that point at it are
 "not written". What each writes (all in the `Avatar` space, `OverrideOnLink` false):
 - **known, on by default**: `Proxy.<node>` (`Slot`, on the proxy: `Head`, `Hips`, `Chest`, `LeftHand`, `RightHand`,
   `LeftLowerArm` / `RightLowerArm` (the elbow proxies), `LeftFoot`, `RightFoot`, `LeftLowerLeg` / `RightLowerLeg`
@@ -471,7 +479,8 @@ after the standard (`build_avatar`), whether the standard is on or not:
 - **a value**: `DynamicValueVariable<T>` on the root, `T` `bool`, `float`, `int`, `string` or `colorX` (the colour
   as `#rrggbb`, sRGB, alpha 1)
 - **a renderer**: `DynamicReferenceVariable<SkinnedMeshRenderer>` on the mesh slot; **a material**:
-  `DynamicReferenceVariable<IAssetProvider<Material>>` on the material's slot under `Assets/Materials`
+  `DynamicReferenceVariable<IAssetProvider<Material>>` on the material's slot (under `Assets/Materials`
+  by default)
 - `custom::check` gives each space and variable its cleaned name and what keeps it out (`Problem`): no name, a
   duplicate (a second space of the same cleaned name, or a second variable of the same name and type in the space:
   the first is written), a space named `Avatar` (the standard's), what it points at not in the package (a mesh that

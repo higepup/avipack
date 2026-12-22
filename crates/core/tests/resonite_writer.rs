@@ -817,6 +817,32 @@ fn components(tree: &Tree) -> Vec<(String, String, Bson)> {
     out
 }
 
+/// The slots from `base` down, `base` itself as "": path below it, component types, in tree order.
+fn slot_types(tree: &Tree, base: &str) -> Vec<(String, Vec<String>)> {
+    let mut all = Vec::new();
+    let base = tree.slot(base);
+    slots(&base, "", &mut all);
+    let name = all[0].0.len();
+    all.iter()
+        .map(|(p, s)| {
+            let types = s.at("Components").data().arr();
+            (
+                p[name..].trim_start_matches('/').to_owned(),
+                types.iter().map(|c| type_name(&tree.types, c)).collect(),
+            )
+        })
+        .collect()
+}
+
+/// Every component of the toggle logic (below `Toggles`): type, data.
+fn logic_components(tree: &Tree) -> Vec<(String, Bson)> {
+    components(tree)
+        .into_iter()
+        .filter(|(_, p, _)| p.starts_with("Test Avatar/Toggles"))
+        .map(|(ty, _, c)| (ty, c))
+        .collect()
+}
+
 fn png(dir: &std::path::Path, name: &str, rgba: [u8; 4]) -> PathBuf {
     let p = dir.join(name);
     image::RgbaImage::from_pixel(4, 4, image::Rgba(rgba))
@@ -1352,7 +1378,9 @@ fn materials_toggles_and_bones_are_wired() {
     }
     assert!(!tree.paths().contains(&format!("{menu}/Back")));
     let hat_item = format!("{menu}/Clothes/Head/Hat");
-    let hat_state = comp(&hat_item, "ValueField<bool>");
+    // the states are on the logic's slots
+    let toggles = "Test Avatar/Toggles";
+    let hat_state = comp(&format!("{toggles}/Clothes/Head/Hat"), "ValueField<bool>");
     assert_eq!(hat_state.at("Value").data(), &Bson::Bool(true));
     // the hat is in an exclusive group: its button sets the group's index
     let hat_set = comp(&hat_item, "ButtonValueSet<int>");
@@ -1372,14 +1400,16 @@ fn materials_toggles_and_bones_are_wired() {
         member_id(&hat_colour, "State")
     );
     let smile_item = format!("{menu}/Face/Smile");
-    assert!(
+    let smile_state = comp(&format!("{toggles}/Face/Smile"), "ValueField<bool>");
+    assert_eq!(
         comp(&smile_item, "ButtonToggle")
-            .get("TargetValue")
-            .is_some()
+            .at("TargetValue")
+            .data()
+            .str(),
+        member_id(&smile_state, "Value")
     );
-    let smile_state = comp(&smile_item, "ValueField<bool>");
     let slider = format!("{menu}/Sparse");
-    let slider_state = comp(&slider, "ValueField<float>");
+    let slider_state = comp(&format!("{toggles}/Sparse"), "ValueField<float>");
     let shift = comp(&slider, "ButtonValueShift<float>");
     assert_eq!(
         shift.at("TargetValue").data().str(),
@@ -1390,14 +1420,7 @@ fn materials_toggles_and_bones_are_wired() {
 
     // logic: hat state -> Active driver on the Hat slot; smile state -> float driver on the Smile value; the
     // slider copied straight to the Sparse value
-    let logic = tree.slot("Test Avatar/Toggle logic");
-    let all: Vec<(String, &Bson)> = logic
-        .at("Components")
-        .data()
-        .arr()
-        .iter()
-        .map(|c| (type_name(&tree.types, c), c.at("Data")))
-        .collect();
+    let all = logic_components(&tree);
     let copies = |ty: &str| -> Vec<(String, String)> {
         all.iter()
             .filter(|(t, _)| t == ty)
@@ -1409,7 +1432,7 @@ fn materials_toggles_and_bones_are_wired() {
             })
             .collect()
     };
-    let first = |ty: &str| all.iter().find(|(t, _)| t == ty).unwrap().1;
+    let first = |ty: &str| &all.iter().find(|(t, _)| t == ty).unwrap().1;
     let hat = tree.slot("Test Avatar/Model/Hat");
     let active_driver = first("BooleanValueDriver<bool>");
     assert_eq!(
@@ -1452,7 +1475,7 @@ fn materials_toggles_and_bones_are_wired() {
     let int_drivers: Vec<&Bson> = all
         .iter()
         .filter(|(t, _)| t == "BooleanValueDriver<int>")
-        .map(|(_, c)| *c)
+        .map(|(_, c)| c)
         .collect();
     let set_driver = int_drivers
         .iter()
@@ -1841,7 +1864,7 @@ fn a_cycler_steps_its_fields_through_the_options() {
 
     // the item: the option (starts at claw_off), stepped by one and wrapping after the third
     let item = "Test Avatar/Context menu/Glove";
-    let state = comp(item, "ValueField<int>");
+    let state = comp("Test Avatar/Toggles/Glove", "ValueField<int>");
     assert_eq!(state.at("Value").data(), &Bson::Int32(1));
     let shift = comp(item, "ButtonValueShift<int>");
     assert_eq!(
@@ -1871,15 +1894,8 @@ fn a_cycler_steps_its_fields_through_the_options() {
     assert_eq!(label.at("Index").data(), &Bson::Int32(1));
 
     // the fields, each Index copied from the option
-    let logic = tree.slot("Test Avatar/Toggle logic");
-    let all: Vec<(String, &Bson)> = logic
-        .at("Components")
-        .data()
-        .arr()
-        .iter()
-        .map(|c| (type_name(&tree.types, c), c.at("Data")))
-        .collect();
-    let first = |ty: &str| all.iter().find(|(t, _)| t == ty).unwrap().1;
+    let all = logic_components(&tree);
+    let first = |ty: &str| &all.iter().find(|(t, _)| t == ty).unwrap().1;
     let body = tree.slot("Test Avatar/Model/Body");
     let bsd = component(&body, &tree.types, "DynamicBlendShapeDriver");
     let shapes = bsd.at("BlendShapes").data().arr();
@@ -1947,7 +1963,7 @@ fn a_cycler_steps_its_fields_through_the_options() {
                 .data()
                 .arr()
                 .iter()
-                .map(|c| (type_name(&tree.types, c), c.at("Data")))
+                .map(|c| (type_name(&tree.types, c), c.at("Data").clone()))
                 .collect::<Vec<_>>()
                 .iter(),
         )
@@ -2825,6 +2841,21 @@ impl Live {
     fn set(&mut self, member: &str, v: Bson) {
         self.values.insert(member.to_owned(), v);
     }
+
+    /// Presses the button of a toggle's menu item, then runs the drivers.
+    fn press(&mut self, tree: &Tree, item: &Bson) {
+        let button = |ty| components_of(item, &tree.types, ty).first().map(|b| b.1);
+        if let Some(b) = button("ButtonToggle") {
+            let state = b.at("TargetValue").data().str();
+            let on = self.values[state] == Bson::Bool(true);
+            self.set(state, Bson::Bool(!on));
+        } else {
+            let b = button("ButtonValueSet<int>").expect("a toggle's button");
+            let v = self.values[id(b.at("SetValue"))].clone();
+            self.set(b.at("TargetValue").data().str(), v);
+        }
+        self.evaluate();
+    }
 }
 
 /// A takeover sits in front of the fields it takes (doc/mapping.md, takeovers): off, a field shows what its own
@@ -2871,10 +2902,10 @@ fn takeovers_take_over_while_on_and_give_back_while_off() {
     let tree = Tree::of(pkg);
     let comp = |path: &str, ty: &str| component(&tree.slot(path), &tree.types, ty).clone();
     let state_of = |path: &str| id(comp(path, "ValueField<bool>").at("Value")).to_owned();
-    let bikini = state_of("Test Avatar/Context menu/Bikini");
-    let low = state_of("Test Avatar/Context menu/Low");
-    let smile_toggle = state_of("Test Avatar/Context menu/Face/Smile");
-    let hat = state_of("Test Avatar/Context menu/Clothes/Head/Hat");
+    let bikini = state_of("Test Avatar/Toggles/Bikini");
+    let low = state_of("Test Avatar/Toggles/Low");
+    let smile_toggle = state_of("Test Avatar/Toggles/Face/Smile");
+    let hat = state_of("Test Avatar/Toggles/Clothes/Head/Hat");
     let body = comp("Test Avatar/Model/Body", "DynamicBlendShapeDriver");
     let smile_value = body
         .at("BlendShapes")
@@ -2910,6 +2941,16 @@ fn takeovers_take_over_while_on_and_give_back_while_off() {
     check(true, true, false, 0.8, false);
     check(false, false, false, 0.0, true);
 
+    // each takeover's part of the chains is on its own slot, the forced state on the hat's
+    let count = |path: &str, ty: &str| {
+        let slot = tree.slot(&format!("Test Avatar/Toggles/{path}"));
+        components_of(&slot, &tree.types, ty).len()
+    };
+    assert_eq!(count("Bikini", "ValueMultiplexer<"), 2);
+    assert_eq!(count("Low", "ValueMultiplexer<"), 1);
+    assert_eq!(count("Face/Smile", "ValueMultiplexer<"), 0);
+    assert_eq!(count("Clothes/Head/Hat", "ValueField<bool>"), 2);
+
     // nothing but the hat's own group logic drives its state
     let all = Live::of(&tree);
     let drivers: Vec<&str> = all
@@ -2929,6 +2970,272 @@ fn takeovers_take_over_while_on_and_give_back_while_off() {
             .all(|t| *t == "ValueEqualityDriver<int>" || t.starts_with("Button")),
         "{drivers:?}"
     );
+}
+
+// ---------------------------------------------------------------- the toggle logic's slots (task 147)
+
+fn toggle(
+    label: &str,
+    menu: &str,
+    group: &str,
+    action: avipack_core::config::ToggleAction,
+) -> avipack_core::config::Toggle {
+    avipack_core::config::Toggle {
+        label: label.into(),
+        menu: menu.into(),
+        exclusive_group: group.into(),
+        actions: vec![action],
+        ..avipack_core::config::key_toggles::new_toggle("Body", "Smile", None, &[])
+    }
+}
+
+/// The slots below `Toggles` of the full sample: the menu's folders and the pick itself are empty, an item's slot
+/// has its state and drivers, the group's only its index.
+#[test]
+fn the_toggle_logic_has_a_slot_per_item_and_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, warnings) = write_full(dir.path());
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let ours = slot_types(&tree, "Test Avatar/Toggles");
+    let ours: Vec<(&str, Vec<&str>)> = ours
+        .iter()
+        .map(|(p, t)| (p.as_str(), t.iter().map(String::as_str).collect()))
+        .collect();
+    assert_eq!(
+        ours,
+        [
+            ("", vec![]),
+            ("Clothes", vec![]),
+            ("Clothes/Head", vec![]),
+            (
+                "Clothes/Head/Hat",
+                vec![
+                    "ValueField<bool>",
+                    "ValueEqualityDriver<int>",
+                    "BooleanValueDriver<int>",
+                    "ValueCopy<bool>",
+                    "BooleanValueDriver<bool>",
+                    "ValueCopy<bool>",
+                    "AssetMultiplexer<[FrooxEngine]FrooxEngine.Material>",
+                    "BooleanValueDriver<int>",
+                    "ValueCopy<bool>",
+                ]
+            ),
+            ("Clothes/Head/hats", vec!["ValueField<int>"]),
+            ("Face", vec![]),
+            (
+                "Face/Smile",
+                vec![
+                    "ValueField<bool>",
+                    "BooleanValueDriver<float>",
+                    "ValueCopy<bool>"
+                ]
+            ),
+            ("Sparse", vec!["ValueField<float>", "ValueCopy<float>"]),
+        ]
+    );
+    assert!(!tree.paths().contains(&"Test Avatar/Toggle logic".into()));
+    assert!(!warnings.contains(&writer::codes::ASSET_SLOT.to_owned()));
+}
+
+/// Toggles stay in their own menu folders and a group's slot is in the deepest one they share, also when labels and
+/// group names are equal; the buttons do what they did.
+#[test]
+fn groups_sit_beside_their_toggles_and_equal_labels_stay_apart() {
+    use avipack_core::config::ToggleAction;
+    let dir = tempfile::tempdir().unwrap();
+    let key = |key: &str| ToggleAction::ShapeKey {
+        mesh: "Body".into(),
+        key: key.into(),
+        off_value: 0.0,
+        on_value: 1.0,
+        uv_discard: false,
+    };
+    let mesh = |mesh: &str| ToggleAction::Mesh {
+        mesh: mesh.into(),
+        on: true,
+    };
+    let swap = ToggleAction::Material {
+        mesh: "Body".into(),
+        slot: 0,
+        material: "Cloth".into(),
+    };
+    let (pkgs, _) = write_full_with(dir.path(), |c| {
+        c.shape_keys.clear();
+        c.toggles = vec![
+            toggle("outfit", "Clothes", "outfit", mesh("Hat")),
+            toggle("Tie", "Clothes/Formal", "outfit", key("Smile")),
+            toggle("Same", "Clothes", "", key("Sparse")),
+            toggle("Same", "Clothes", "far", swap),
+            toggle("Body", "Skin", "far", mesh("Body")),
+        ];
+        c.toggles[0].default_on = true;
+    });
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let all = slot_types(&tree, "Test Avatar/Toggles");
+    let paths: Vec<&str> = all.iter().map(|(p, _)| p.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "",
+            "Clothes",
+            "Clothes/outfit",
+            "Clothes/Formal",
+            "Clothes/Formal/Tie",
+            "Clothes/Same",
+            "Clothes/Same",
+            "Clothes/outfit",
+            "Skin",
+            "Skin/Body",
+            "far",
+        ]
+    );
+    for (i, (path, types)) in all.iter().enumerate() {
+        match i {
+            0 | 1 | 3 | 8 => assert!(types.is_empty(), "{path}: {types:?}"),
+            7 | 10 => assert_eq!(*types, ["ValueField<int>"], "{path}"),
+            _ => assert_eq!(types[0], "ValueField<bool>", "{path}"),
+        }
+    }
+
+    let mut items = Vec::new();
+    let menu = tree.slot("Test Avatar/Context menu");
+    slots(&menu, "", &mut items);
+    let item = |path: &str, nth: usize| {
+        let path = format!("Context menu/{path}");
+        items.iter().filter(|(p, _)| *p == path).nth(nth).unwrap().1
+    };
+    let body = tree.slot("Test Avatar/Model/Body");
+    let shapes = component(&body, &tree.types, "DynamicBlendShapeDriver")
+        .at("BlendShapes")
+        .data()
+        .arr();
+    let materials = component(&body, &tree.types, "SkinnedMeshRenderer")
+        .at("Materials")
+        .data()
+        .arr();
+    let hat = tree.slot("Test Avatar/Model/Hat");
+    let own = materials[0].data().clone();
+    let mut live = Live::of(&tree);
+    live.evaluate();
+    // hat shown, Smile (Tie), Sparse (the first Same), Body's first material swapped (the second), Body shown
+    let check = |live: &Live, expected: [bool; 5], step: &str| {
+        let v = |x: &Bson| live.values[id(x)].clone();
+        let shown = [
+            v(hat.at("Active")) == Bson::Bool(true),
+            num(&v(shapes[0].at("Value"))) == 1.0,
+            num(&v(shapes[1].at("Value"))) == 1.0,
+            v(&materials[0]) != own,
+            v(body.at("Active")) == Bson::Bool(true),
+        ];
+        assert_eq!(shown, expected, "{step}");
+    };
+    check(&live, [true, false, false, false, false], "start");
+    for (path, nth, expected) in [
+        ("Clothes/Formal/Tie", 0, [false, true, false, false, false]),
+        ("Clothes/Same", 0, [false, true, true, false, false]),
+        ("Clothes/Same", 1, [false, true, true, true, false]),
+        ("Skin/Body", 0, [false, true, true, false, true]),
+        ("Clothes/Formal/Tie", 0, [false, false, true, false, true]),
+        ("Clothes/outfit", 0, [true, false, true, false, true]),
+        ("Skin/Body", 0, [true, false, true, false, false]),
+    ] {
+        live.press(&tree, item(path, nth));
+        check(&live, expected, path);
+    }
+}
+
+/// The logic goes under the slot picked, with everything it points at still there; a pick that can't be used gives
+/// the default and a warning; no items, no slot.
+#[test]
+fn the_toggle_logic_goes_on_the_slot_picked() {
+    use avipack_core::config::{SlotPick, SlotRef};
+    fn references(v: &Bson, out: &mut Vec<String>) {
+        match v {
+            Bson::String(s) if s.ends_with("-0000-0000-0000-000000000000") => out.push(s.clone()),
+            // `ParentReference` is an ID of its own
+            Bson::Object(fields) => fields
+                .iter()
+                .filter(|(k, _)| k != "ParentReference")
+                .for_each(|(_, v)| references(v, out)),
+            Bson::Array(a) => a.iter().for_each(|v| references(v, out)),
+            _ => {}
+        }
+    }
+    let write = |pick: SlotPick| {
+        let dir = tempfile::tempdir().unwrap();
+        let (pkgs, warnings) =
+            write_full_with(dir.path(), |c| c.resonite.assets.toggles = pick.clone());
+        let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+        let (mut ids, mut refs) = (Vec::new(), Vec::new());
+        collect_ids(&tree.root, &mut ids);
+        references(&tree.root, &mut refs);
+        let ids: std::collections::BTreeSet<String> = ids.into_iter().collect();
+        let lost: Vec<&String> = refs.iter().filter(|r| !ids.contains(*r)).collect();
+        assert!(lost.is_empty(), "{pick:?}: {lost:?}");
+        let warned = warnings.contains(&writer::codes::ASSET_SLOT.to_owned());
+        (tree, warned)
+    };
+    let on = |slot: SlotRef, suffix: &str| SlotPick {
+        slot,
+        suffix: suffix.into(),
+        color: None,
+    };
+    let bone = |b: &str| SlotRef::Bone { bone: b.into() };
+
+    let (tree, _) = write(SlotPick::root("Toggles"));
+    let default = slot_types(&tree, "Test Avatar/Toggles");
+    for (pick, base) in [
+        (SlotPick::root("Systems/My logic"), "Systems/My logic"),
+        (
+            on(bone("Spine"), "Logic"),
+            "Model/Armature/Hips/Spine/Logic",
+        ),
+    ] {
+        let (tree, warned) = write(pick);
+        assert_eq!(
+            slot_types(&tree, &format!("Test Avatar/{base}")),
+            default,
+            "{base}"
+        );
+        assert!(!warned, "{base}");
+        assert!(!tree.paths().contains(&"Test Avatar/Toggles".into()));
+    }
+    // right on the root, and on the materials' slot: beside what is there
+    for (suffix, base) in [("", ""), ("Assets/Materials", "Assets/Materials/")] {
+        let (tree, warned) = write(SlotPick::root(suffix));
+        assert!(!warned, "{suffix}");
+        for (path, types) in &default[1..] {
+            let path = format!("Test Avatar/{base}{path}");
+            assert_eq!(slot_types(&tree, &path)[0].1, *types, "{path}");
+        }
+        assert!(
+            tree.paths()
+                .contains(&"Test Avatar/Assets/Materials/Skin".into())
+        );
+    }
+    for pick in [
+        on(
+            SlotRef::Mesh {
+                mesh: "Body".into(),
+            },
+            "x",
+        ),
+        on(bone("Gone"), "x"),
+        SlotPick::root("Model/x"),
+    ] {
+        let (tree, warned) = write(pick.clone());
+        assert!(warned, "{pick:?}");
+        assert_eq!(slot_types(&tree, "Test Avatar/Toggles"), default);
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full_with(dir.path(), |c| {
+        c.toggles.clear();
+        c.shape_keys.clear();
+    });
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    assert!(!tree.paths().contains(&"Test Avatar/Toggles".into()));
 }
 
 /// The live comparison's side (`resonite::expected`) sees the takeovers as the writer builds them: the button, its
@@ -2966,13 +3273,14 @@ fn the_expected_tree_has_the_takeovers() {
     let item = k
         .slot("Context menu/Bikini")
         .expect("the takeover's button");
-    assert!(item.components_of("ValueField<bool>").next().is_some());
+    let logic = k.slot("Toggles/Bikini").expect("the takeover's logic");
+    assert!(logic.components_of("ValueField<bool>").next().is_some());
     assert!(item.components_of("ButtonToggle").next().is_some());
     let muxes = k
         .entries()
         .into_iter()
         .filter(|(key, _)| {
-            key.slot == "Toggle logic"
+            key.slot == "Toggles/Bikini"
                 && key
                     .component
                     .as_ref()

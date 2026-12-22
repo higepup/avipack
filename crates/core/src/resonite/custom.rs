@@ -8,12 +8,12 @@
 //!     <path>/<new>    a new slot (the picker's path below the slot) at its position and rotation, its Slot
 //!                     variable on it
 //!   Model/<mesh>      DynamicReferenceVariable<SkinnedMeshRenderer>
-//!   Assets/Materials  DynamicReferenceVariable<IAssetProvider<Material>> on the material's slot
+//!   <material>        DynamicReferenceVariable<IAssetProvider<Material>> on the material's slot
 //! ```
 //!
 //! [`check`] says per space and variable what is written or why not, for the writer ([`add`]) and the page.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::Built;
 use super::bson::Value;
@@ -155,22 +155,37 @@ pub fn check(spaces: &[CustomSpace], found: &Found) -> Vec<SpaceCheck> {
         .collect()
 }
 
-/// The slot `r` names in a built package (the `Systems` slot made when the standard didn't make it).
-pub(super) fn slot_of(built: &mut Built, r: &SlotRef) -> Option<SlotId> {
-    let tree = &mut built.builder.tree;
+/// The child of the root named `name`, never an item's slot ([`Tree::child_named`]).
+fn root_child(tree: &Tree, name: &str) -> Option<SlotId> {
+    tree.child_named(tree.root(), |n| n == name)
+}
+
+/// The slot `r` names when the tree and its bones are enough to find it: the root, `Systems` (made when missing) or
+/// a bone. `None` for a bone that is not there and for every other kind ([`slot_of`]).
+pub(super) fn tree_slot(
+    tree: &mut Tree,
+    bones: &BTreeMap<String, SlotId>,
+    r: &SlotRef,
+) -> Option<SlotId> {
     let root = tree.root();
-    let child = |tree: &Tree, name: &str| {
-        tree.children(root)
-            .into_iter()
-            .find(|s| tree.name(*s) == name)
-    };
     match r {
         SlotRef::Root => Some(root),
         SlotRef::Systems => Some(
-            child(tree, standard::SYSTEMS_SLOT)
+            root_child(tree, standard::SYSTEMS_SLOT)
                 .unwrap_or_else(|| tree.add_slot(root, standard::SYSTEMS_SLOT)),
         ),
-        SlotRef::Menu => child(tree, super::toggles::MENU_SLOT),
+        SlotRef::Bone { bone } => bones.get(bone).copied(),
+        SlotRef::Menu | SlotRef::Proxy { .. } | SlotRef::Mesh { .. } => None,
+    }
+}
+
+/// The slot `r` names in a built package (the `Systems` slot made when the standard didn't make it).
+pub(super) fn slot_of(built: &mut Built, r: &SlotRef) -> Option<SlotId> {
+    match r {
+        SlotRef::Root | SlotRef::Systems | SlotRef::Bone { .. } => {
+            tree_slot(&mut built.builder.tree, &built.bones, r)
+        }
+        SlotRef::Menu => built.menu,
         SlotRef::Proxy { node } => built
             .avatar
             .as_ref()?
@@ -183,28 +198,24 @@ pub(super) fn slot_of(built: &mut Built, r: &SlotRef) -> Option<SlotId> {
             .iter()
             .find(|m| &m.name == mesh)
             .map(|m| m.slot),
-        SlotRef::Bone { bone } => built.bones.get(bone).copied(),
     }
 }
 
 /// The slot a picker's path ends in below `base` (task 127): each part a child found by its name without rich text
 /// tags, or made when missing (a plain name; the last part's name coloured `color`). Made once: pickers naming the
-/// same path share it. Returns the slot and whether the last part was made here; `base` for an empty path.
+/// same path share it. A material's, texture's or toggle logic's own slot is never taken for a part
+/// ([`Tree::child_named`]). Returns the slot and whether the last part was made here; `base` for an empty path.
 pub(super) fn path_slot(
-    built: &mut Built,
+    tree: &mut Tree,
     base: SlotId,
     suffix: &str,
     color: Option<&str>,
 ) -> (SlotId, bool) {
-    let tree = &mut built.builder.tree;
     let parts = suffix_parts(suffix);
     let mut at = base;
     let mut made = false;
     for (i, part) in parts.iter().enumerate() {
-        let found = tree
-            .children(at)
-            .into_iter()
-            .find(|s| plain_name(tree.name(*s)) == *part);
+        let found = tree.child_named(at, |n| plain_name(n) == *part);
         (at, made) = match found {
             Some(s) => (s, false),
             None => {
@@ -230,7 +241,8 @@ pub(super) fn placement_slot(built: &mut Built, p: &Placement) -> Option<SlotId>
         Placement::Slot(pick) | Placement::NewSlot(pick) => pick,
     };
     let base = slot_of(built, &pick.slot)?;
-    Some(path_slot(built, base, &pick.suffix, pick.color.as_deref()).0)
+    let tree = &mut built.builder.tree;
+    Some(path_slot(tree, base, &pick.suffix, pick.color.as_deref()).0)
 }
 
 /// Whether `found` has what a [`SlotTarget`] needs: the slot, or the slot a new slot's path starts from.
@@ -254,7 +266,7 @@ pub(super) fn new_slot(
         return None;
     }
     let base = slot_of(built, slot)?;
-    let (s, made) = path_slot(built, base, suffix, color);
+    let (s, made) = path_slot(&mut built.builder.tree, base, suffix, color);
     if made {
         built
             .builder

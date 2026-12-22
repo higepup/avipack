@@ -275,7 +275,7 @@ the written package (`takeovers_take_over_while_on_and_give_back_while_off`, `re
    made Shirt off), Tummy back at 0.2
 4. Bikini and Top on: Tummy at 0.5 (Top is higher); Top off: 1; both off: the slider's own value
 5. a takeover that starts on: the package shows its values when it loads
-6. Inspect `Toggle logic`: the multiplexers in front of each field, none of them driving a toggle's own state
+6. Inspect the takeovers' slots under `Toggles`: the multiplexers in front of each field, none of them driving a toggle's own state
    `ValueField<bool>`; no "driven twice" field
 7. note the Resonite version and the result here (mapping.md, takeovers, "not checked in Resonite yet")
 
@@ -303,3 +303,18 @@ Built without a Resonite to check against; the names written are tested offline.
 3. each stored name (the slot's Name field) is `<color=hero.cyan>Meshes</color>`, `<color=purple>Bones</color>`
 4. connect with ResoniteLink and compare: the three slots are matched to the project's
 5. note the Resonite version and the result here
+
+## asset slots (task 147): checked by hand
+Built without a Resonite to check against; the tree, the references and what the drivers do are tested offline. Once in
+Resonite:
+1. wear a package with the defaults: head, hands, hips and feet follow (desktop and VR, with trackers when there are
+   any), voice, lip sync and first person work, also after taking it off and wearing it again. This is the open question:
+   the proxies are under `Proxies`, not right on the root
+2. press every kind of item: a toggle, an exclusive group (and off again), a slider, a cycler, a takeover over a group
+3. the inspector shows `Assets/Textures`, `Assets/Materials`, `Proxies`, and under `Toggles` a slot per item in its menu's
+   folders and one per group with only a `ValueField<int>`; no `Toggle logic`. Saved to the inventory and spawned again
+   it still works
+4. Materials, Textures and Toggles on a bone; Proxies on the avatar root with an empty name: all as in 1 and 2
+5. an avatar imported with an older package (`Toggle logic`, the proxies on the root) still compares as before over
+   ResoniteLink: no new differences for its meshes and chains
+6. note the Resonite version and the result here (resonite_avatar.md, proxies, "not checked in Resonite yet")

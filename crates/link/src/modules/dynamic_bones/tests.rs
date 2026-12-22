@@ -945,6 +945,189 @@ fn a_renamed_content_root_still_matches_every_chain_and_mesh() {
     assert!(db.counts.all_same(), "{:#?}", db.rows);
 }
 
+// the toggle logic's slots (task 147). The trees are laid out by hand, whatever layout the writer has.
+
+/// Adds a slot at `path` (its parent is there already) with components of these types.
+fn add_slot(t: &mut KeyedTree, path: &str, types: &[&str]) {
+    use avipack_core::resonite::expected::{ComponentKey, KeyedComponent};
+    let end = t.slots.last().unwrap().path.clone();
+    insert_slot(t, path, &end);
+    // behind everything, so also behind its parent
+    let last = t.slots.len() - 1;
+    t.slots.swap(last - 1, last);
+    t.slots[last].components = types
+        .iter()
+        .map(|ty| KeyedComponent {
+            key: ComponentKey {
+                ty: format!("[FrooxEngine]FrooxEngine.{ty}"),
+                index: 0,
+            },
+            members: vec![],
+        })
+        .collect();
+}
+
+/// `base` as older packages have it: the proxies on the root, the states on the menu items, one logic slot.
+fn old_layout() -> KeyedTree {
+    let mut t = tree(&base());
+    for proxy in ["Head Proxy", "Hips Proxy"] {
+        add_slot(&mut t, proxy, &["AvatarPoseNode"]);
+        add_slot(&mut t, &format!("{proxy}/Target"), &[]);
+    }
+    add_slot(&mut t, "Context menu", &["ContextMenuSubmenu"]);
+    for name in ["Tail", "Hat"] {
+        add_slot(
+            &mut t,
+            &format!("Context menu/{name}"),
+            &["ContextMenuItemSource", "ValueField<bool>"],
+        );
+    }
+    add_slot(
+        &mut t,
+        "Toggle logic",
+        &["BooleanValueDriver<bool>", "ValueCopy<bool>"],
+    );
+    t
+}
+
+/// `base` with a slot per toggle. The toggles are named like the tail and its bones, a mesh and a bone of the
+/// hand's chain; the folder `Neck` like a bone, with a toggle named like that bone's child.
+fn new_layout() -> KeyedTree {
+    let old = old_layout();
+    let is_proxy = |p: &str| p.split('/').next().unwrap().ends_with(" Proxy");
+    let mut t = rekeyed(&old, |p| match p {
+        "Toggle logic" => None,
+        p if is_proxy(p) => Some(format!("Proxies/{p}")),
+        p => Some(p.to_owned()),
+    });
+    insert_slot(&mut t, "Proxies", "Proxies/Head Proxy");
+    for s in &mut t.slots {
+        if s.path.starts_with("Context menu/") {
+            s.components.pop();
+        }
+    }
+    add_slot(&mut t, "Toggles", &[]);
+    add_slot(&mut t, "Toggles/Neck", &[]);
+    let below_tail = format!("{TAIL}/");
+    let mut toggles: Vec<String> = old
+        .slots
+        .iter()
+        .filter(|s| s.path.starts_with(&below_tail))
+        .map(|s| s.name.clone())
+        .collect();
+    assert!(!toggles.is_empty(), "the tail has bones below it");
+    toggles.extend(["Tail", "Hat", "Hand.L", "Neck/Head"].map(str::to_owned));
+    for name in toggles {
+        add_slot(
+            &mut t,
+            &format!("Toggles/{name}"),
+            &[
+                "ValueField<bool>",
+                "BooleanValueDriver<bool>",
+                "ValueCopy<bool>",
+            ],
+        );
+    }
+    t
+}
+
+/// Every mesh and chain is the same on both sides; every slot of the model is matched to the slot at its path with
+/// `Model` renamed to `model`.
+fn assert_model_matches(project: &KeyedTree, world: &KeyedTree, model: &'static str) {
+    let mut w = World::of(world);
+    let live = w.read();
+    let aligned = align(project, &live, &[], &modules());
+    let place = prefix("Model", model);
+    for s in &project.slots {
+        if s.path == "Model" || s.path.starts_with("Model/") {
+            assert!(aligned.matching.score(&s.path).is_some(), "{}", s.path);
+            assert_eq!(aligned.matching.read_path(&s.path), place(&s.path).unwrap());
+        }
+    }
+    for m in compare_all(project, &live) {
+        assert!(m.counts.all_same(), "{}: {:#?}", m.id, m.rows);
+        assert!(m.counts.same > 0, "{}", m.id);
+    }
+}
+
+#[test]
+fn an_avatar_in_the_old_layout_gives_no_new_differences() {
+    assert_model_matches(&new_layout(), &old_layout(), "Model");
+}
+
+/// The writer's own tree with toggles named like a mesh, a bone and a chain's bone, against the same avatar in the
+/// old layout: all the logic on one slot.
+#[test]
+fn the_writers_toggles_match_an_avatar_in_the_old_layout() {
+    use avipack_core::config::{Toggle, ToggleAction, key_toggles};
+    let toggle = |label: &str, menu: &str, group: &str, mesh: &str| Toggle {
+        label: label.into(),
+        menu: menu.into(),
+        exclusive_group: group.into(),
+        actions: vec![ToggleAction::Mesh {
+            mesh: mesh.into(),
+            on: true,
+        }],
+        ..key_toggles::new_toggle("Body", "Blink", None, &[])
+    };
+    let mut c = base();
+    c.toggles = vec![
+        toggle("Tail", "", "Hips", "Hat"),
+        toggle("Hat", "Neck", "Hips", "Glasses"),
+    ];
+    let project = tree(&c);
+    for path in ["Toggles/Tail", "Toggles/Neck/Hat", "Toggles/Hips"] {
+        assert!(project.slot(path).is_some(), "{path}");
+    }
+    let mut old = rekeyed(&project, |p| match p {
+        "Toggles" => Some("Toggle logic".to_owned()),
+        p if p.starts_with("Toggles/") => None,
+        p => Some(p.to_owned()),
+    });
+    let logic = project
+        .slots
+        .iter()
+        .filter(|s| s.path.starts_with("Toggles/"));
+    let logic: Vec<_> = logic.flat_map(|s| s.components.clone()).collect();
+    let slot = old.slots.iter_mut().find(|s| s.path == "Toggle logic");
+    let slot = slot.unwrap();
+    // one of each type: enough for the matching, and the keys stay unique
+    for k in logic {
+        if !slot.components.iter().any(|x| x.key.ty == k.key.ty) {
+            slot.components.push(k);
+        }
+    }
+    assert_model_matches(&project, &old, "Model");
+    let renamed = rekeyed(&old, prefix("Model", "ContentRoot"));
+    assert_model_matches(&project, &renamed, "ContentRoot");
+}
+
+#[test]
+fn toggle_logic_does_not_take_the_place_of_the_bone_or_mesh_it_is_named_like() {
+    let project = new_layout();
+    for world in [old_layout(), new_layout()] {
+        let world = rekeyed(&world, prefix("Model", "ContentRoot"));
+        assert_model_matches(&project, &world, "ContentRoot");
+    }
+}
+
+/// The logic's own slots still follow a rename: `Toggles` renamed, its folder and its toggles are found.
+#[test]
+fn toggle_logic_matches_toggle_logic() {
+    let project = new_layout();
+    let mut w = World::of(&rekeyed(&project, prefix("Toggles", "My toggles")));
+    let aligned = align(&project, &w.read(), &[], &modules());
+    for (p, world) in [
+        ("Toggles", "My toggles"),
+        ("Toggles/Neck", "My toggles/Neck"),
+        ("Toggles/Neck/Head", "My toggles/Neck/Head"),
+        ("Toggles/Tail", "My toggles/Tail"),
+    ] {
+        assert!(aligned.matching.score(p).is_some(), "{p}");
+        assert_eq!(aligned.matching.read_path(p), world);
+    }
+}
+
 #[test]
 fn an_inserted_and_a_removed_slot_still_match() {
     let t = tree(&base());

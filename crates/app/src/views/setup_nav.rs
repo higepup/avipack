@@ -20,7 +20,8 @@ pub struct SetupNav;
 
 /// Where the warning with `code` can be fixed; none when it is not fixed in the setup (e.g. a file that can't be
 /// read is fixed in the inputs). The Resonite writer's warnings count where the setup they are about is made:
-/// a toggle's under Toggles, a chain's under PhysBones, the rig's on Resonite's Avatar page.
+/// a toggle's under Toggles, a chain's under PhysBones, the rig's on Resonite's Avatar page, a slot's that can't be
+/// used on its Assets page.
 pub fn fix_tab(code: &str) -> Option<SetupTab> {
     use avipack_core::resonite::codes as resonite;
     if code.starts_with("warn-assign-")
@@ -57,6 +58,8 @@ pub fn fix_tab(code: &str) -> Option<SetupTab> {
         Some(SetupTab::Toggles)
     } else if code == resonite::NO_HUMANOID {
         Some(SetupTab::Resonite(ResonitePage::Avatar))
+    } else if code == resonite::ASSET_SLOT {
+        Some(SetupTab::Resonite(ResonitePage::Assets))
     } else {
         None
     }
@@ -72,6 +75,7 @@ pub fn icon(tab: SetupTab) -> widgets::Icon {
         SetupTab::PhysBones => widgets::Icon::Bone,
         SetupTab::Textures => widgets::Icon::Image,
         SetupTab::Resonite(ResonitePage::Avatar) => widgets::Icon::Avatar,
+        SetupTab::Resonite(ResonitePage::Assets) => widgets::Icon::Package,
         SetupTab::Resonite(ResonitePage::Standards) => widgets::Icon::Setup,
         SetupTab::Link => widgets::Icon::Link,
     }

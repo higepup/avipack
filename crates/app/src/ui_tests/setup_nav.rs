@@ -50,6 +50,7 @@ fn the_setup_list_collapses_to_icons_and_stays_so() {
         "Toggles",
         "Textures",
         "Resonite",
+        "Assets",
         "Avatar Standards",
         "In-world avatar",
     ];

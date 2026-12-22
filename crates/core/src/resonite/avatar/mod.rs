@@ -10,9 +10,9 @@
 //! - per mesh `SimpleAvatarProtection` and `SimpleAwayIndicator`
 //! - on the bones: capsule colliders (hips, chest, arms, legs, feet), the head's sphere and its first-person
 //!   override, haptics, and on the hands the `HandPoser`, touch source, tool anchors, facet anchors and collider
-//! - proxies under the root: head (at the view position, [`crate::rules::avatar_setup`]), hips, chest, hands
-//!   (at the hand bones, oriented like a controller: forward along the fingers, up the back of the hand),
-//!   elbows, feet (target at the toes), knees
+//! - proxies under the slot picked for them (`Proxies` by default, [`super::assets`]): head (at the view
+//!   position, [`crate::rules::avatar_setup`]), hips, chest, hands (at the hand bones, oriented like a
+//!   controller: forward along the fingers, up the back of the hand), elbows, feet (target at the toes), knees
 //!
 //! Every component has every member the Avatar Creator wrote ([`members`]); what is not derived keeps the
 //! creator's value. The rules and what is still to tune are in doc/resonite_avatar.md.
@@ -31,7 +31,7 @@ use members::{Members, doc, list, n, obj, s, v};
 
 use super::bson::Value;
 use super::record::{ComponentIds, M, SlotId, Tree};
-use super::{Built, codes, warning};
+use super::{Built, assets, codes, warning};
 use crate::config::{AvatarConfig, Eyelid, FirstPerson, ShapeKeyPurpose, Variant};
 use crate::derived::{DerivedData, Severity, Warning};
 use crate::unity::meta::{Finger, HumanBone, HumanoidMap, Limb, Side, map_humanoid};
@@ -328,8 +328,14 @@ pub fn add(
             .map(|m| config.first_person(&m.name))
             .collect(),
     };
-    Writer::new(built, rig, view, keys, settings).write();
-    Vec::new()
+    let (proxies, w) = assets::slot(
+        &mut built.builder.tree,
+        &built.bones,
+        assets::Kind::Proxies,
+        &config.resonite.assets.proxies,
+    );
+    Writer::new(built, rig, view, keys, settings).write(proxies);
+    w.into_iter().collect()
 }
 
 /// The human bones a wearable avatar needs mapped (VRIK's).
@@ -437,7 +443,7 @@ struct Settings {
     first_person: Vec<Option<FirstPerson>>,
 }
 
-/// Proxy slots under the root: the proxy and its `Target`.
+/// A proxy's slot and its `Target`.
 struct Proxy {
     slot: SlotId,
     target: SlotId,
@@ -520,7 +526,9 @@ impl<'a> Writer<'a> {
         s
     }
 
-    fn write(mut self) {
+    /// Writes the setup, the proxies under `proxies_slot`: the root, `Systems` or a path below them, so a slot at
+    /// identity, and a proxy's own transform is its pose in root space.
+    fn write(mut self, proxies_slot: SlotId) {
         use HumanBone as H;
         let root = self.tree().root();
         let model = self.built.model;
@@ -533,7 +541,7 @@ impl<'a> Writer<'a> {
         let head_rot = self.rig.pose(self.rig.slot(H::Head).unwrap()).rotation;
         let mut proxies: Vec<Proxy> = Vec::new();
         let mut proxy = |w: &mut Self, name: &str, node: &'static str, at: Pose, target: Pose| {
-            let slot = w.tree().add_slot(root, name);
+            let slot = w.tree().add_slot(proxies_slot, name);
             w.tree()
                 .set_transform(slot, at.position, at.rotation, [1.0; 3]);
             w.rig.poses.insert(slot, at);

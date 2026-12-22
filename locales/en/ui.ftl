@@ -108,6 +108,7 @@ setup-physbones = Bones
 setup-textures = Textures
 setup-resonite = Resonite
 setup-resonite-avatar = Avatar
+setup-resonite-assets = Assets
 setup-resonite-standards = Avatar Standards
 setup-badge-hint = Warnings you can fix here
 setup-nav-collapse = Show only the icons

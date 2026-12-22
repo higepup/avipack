@@ -1509,7 +1509,8 @@ mod tests {
         let (live, defs, _) = read_with(&mut c, &id, Structure::default(), Definitions::new());
         let live = live.unwrap();
         assert!(live.stats.definition_requests > 0);
-        // the hat's Active is driven by a BooleanValueDriver in Toggle logic; its value is still read
+        // the hat's Active is driven by a BooleanValueDriver (the test world's old
+        // package has it on its one logic slot); its value is still read
         assert!(live.is_driven(&field("Model/Hat", "Active")));
         assert!(
             live.tree

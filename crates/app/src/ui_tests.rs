@@ -32,6 +32,7 @@ mod hints;
 mod link;
 mod list_keys;
 mod project_folder;
+mod resonite_assets;
 mod setup_nav;
 mod slot_picker;
 mod standard_parts;
@@ -591,7 +592,7 @@ fn config_editors_save_avatar_json() {
         h.state().state.setup_tab,
         SetupTab::Resonite(ResonitePage::Avatar)
     );
-    for t in ["Avatar", "Avatar Standards"] {
+    for t in ["Avatar", "Assets", "Avatar Standards"] {
         assert!(has_setup(&h, t), "entry {t}");
         assert!(h.query_all(by().label(t).role(Role::Tab)).next().is_none());
     }
@@ -1761,7 +1762,7 @@ fn a_unity_only_project_hides_resonite() {
     assert_eq!(cfg.targets, Targets::only(Platform::Unity));
     assert!(!cfg.shape_keys.is_empty());
     assert!(!has_setup(&h, "Resonite"));
-    for page in ["Avatar", "Avatar Standards"] {
+    for page in ["Avatar", "Assets", "Avatar Standards"] {
         assert!(!has_setup(&h, page), "no Resonite page {page}");
     }
     assert!(has_setup(&h, "Textures"));
@@ -1936,6 +1937,7 @@ fn resonite_pages_are_setup_list_entries_with_badges() {
     );
     for (entry, page, shows) in [
         ("Avatar Standards", ResonitePage::Standards, "Armature"),
+        ("Assets", ResonitePage::Assets, "Materials"),
         ("Avatar", ResonitePage::Avatar, "Avatar protection"),
     ] {
         setup(&mut h, entry);
@@ -2013,7 +2015,7 @@ fn resonite_pages_are_setup_list_entries_with_badges() {
             .has(Platform::Resonite)
     );
     assert!(!has_setup(&h, "Resonite"));
-    for page in ["Avatar", "Avatar Standards"] {
+    for page in ["Avatar", "Assets", "Avatar Standards"] {
         assert!(!has_setup(&h, page), "no Resonite page {page}");
     }
     assert_eq!(resonite_badge_count(&h.state().state), 0);

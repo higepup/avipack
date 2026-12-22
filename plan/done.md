@@ -139,3 +139,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 144 | [Resonite's named colours in every colour picker](144-named-colours.md) | ui | 070, 094, 127 |
 | 145 | [slot picker: always colour, slot and name, a warning for the bare avatar root](145-slot-picker-rework.md) | ui | 127, 144 |
 | 146 | [readable hints: paragraphs and lists](146-readable-hints.md) | ui | 037 |
+| 147 | [Resonite's Assets page: slots for materials, textures, proxies and toggle logic](147-resonite-assets-page.md) | resonite | 145 |

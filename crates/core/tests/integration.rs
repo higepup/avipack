@@ -31,6 +31,8 @@ mod painter_export;
 mod painter_session;
 #[path = "performance_reference.rs"]
 mod performance_reference;
+#[path = "resonite_assets.rs"]
+mod resonite_assets;
 #[path = "resonite_avatar.rs"]
 mod resonite_avatar;
 #[path = "resonite_blender.rs"]

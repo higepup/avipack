@@ -62,6 +62,7 @@ fn long_hints_stay_inside_the_window() {
         "standard-place-hint",
         "link-title-hint",
         "config-format-hint",
+        "assets-hint",
     ] {
         assert_inside(key, [1100.0, 720.0]);
         // the smallest the app's window gets

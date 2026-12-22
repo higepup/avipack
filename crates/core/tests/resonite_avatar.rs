@@ -27,14 +27,14 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 /// A decoded package tree with every slot by path and every ID by what holds it.
-struct Item {
-    types: Vec<String>,
+pub(crate) struct Item {
+    pub(crate) types: Vec<String>,
     /// `TypeVersions`: full type name -> version.
     versions: BTreeMap<String, i32>,
     /// Slot path -> slot.
-    slots: Vec<(String, Bson)>,
+    pub(crate) slots: Vec<(String, Bson)>,
     /// Any ID -> the path of the slot or component (`<slot path>#<type>`) that holds it.
-    ids: BTreeMap<String, String>,
+    pub(crate) ids: BTreeMap<String, String>,
 }
 
 fn short(t: &str) -> String {
@@ -94,7 +94,7 @@ impl Item {
     }
 
     /// The slot whose path ends with `suffix` (the first one).
-    fn slot(&self, suffix: &str) -> &Bson {
+    pub(crate) fn slot(&self, suffix: &str) -> &Bson {
         &self
             .slots
             .iter()
@@ -103,7 +103,7 @@ impl Item {
             .1
     }
 
-    fn components<'a>(&'a self, slot: &'a Bson) -> Vec<(String, &'a Bson)> {
+    pub(crate) fn components<'a>(&'a self, slot: &'a Bson) -> Vec<(String, &'a Bson)> {
         slot.at("Components")
             .data()
             .arr()
@@ -112,7 +112,7 @@ impl Item {
             .collect()
     }
 
-    fn component<'a>(&'a self, slot: &'a Bson, ty: &str) -> &'a Bson {
+    pub(crate) fn component<'a>(&'a self, slot: &'a Bson, ty: &str) -> &'a Bson {
         self.components(slot)
             .into_iter()
             .find(|(t, _)| t == ty)
@@ -132,7 +132,7 @@ impl Item {
     }
 
     /// What a reference member points at: the last slot name (and `#Type.member`).
-    fn target(&self, member: &Bson) -> String {
+    pub(crate) fn target(&self, member: &Bson) -> String {
         match member.data() {
             Bson::Null => "null".into(),
             v => {
@@ -205,7 +205,7 @@ fn int(v: &Bson) -> i32 {
     }
 }
 
-fn floats(v: &Bson) -> Vec<f32> {
+pub(crate) fn floats(v: &Bson) -> Vec<f32> {
     v.data().arr().iter().map(|x| num(x) as f32).collect()
 }
 
@@ -303,7 +303,7 @@ fn armature(model: &glb::Model) -> Armature {
     }
 }
 
-fn derived(model: &glb::Model) -> DerivedData {
+pub(crate) fn derived(model: &glb::Model) -> DerivedData {
     DerivedData {
         model: Some(ModelData {
             glb: None,
@@ -321,7 +321,7 @@ fn derived(model: &glb::Model) -> DerivedData {
 /// The test humanoid's config as the default rules leave it: the `vrc.v_*` keys are the visemes and `Blink` the
 /// eyelid shape, on `Body` (the creator found the same keys by name). The avatar standard (task 087) is off: the
 /// creator writes none of it.
-fn config() -> AvatarConfig {
+pub(crate) fn config() -> AvatarConfig {
     let key = |key: &str, purpose: ShapeKeyPurpose| ShapeKeyConfig {
         bake: false,
         default_value: 0.0,
@@ -363,7 +363,7 @@ fn write(model: &glb::Model, derived: &DerivedData, dir: &Path) -> (Item, Vec<St
 }
 
 /// [`write`] with another config.
-fn write_with(
+pub(crate) fn write_with(
     model: &glb::Model,
     derived: &DerivedData,
     config: &AvatarConfig,
@@ -396,7 +396,7 @@ fn write_with(
     (Item::of(&path), warnings)
 }
 
-fn humanoid() -> glb::Model {
+pub(crate) fn humanoid() -> glb::Model {
     glb::Model::read(&fixture("humanoid.glb")).unwrap()
 }
 
@@ -453,10 +453,13 @@ fn setup_matches_the_creators() {
             .map(|c| c.at("Name").data().str().to_owned())
             .collect()
     };
-    let ours_proxies: Vec<String> = children(our_root)
-        .into_iter()
-        .filter(|n| n.contains("Proxy") || n == "Tag Haptics")
-        .collect();
+    // ours on a slot of their own (task 147), Tag Haptics on the root
+    let mut ours_proxies = children(ours.slot("Proxies"));
+    ours_proxies.extend(
+        children(our_root)
+            .into_iter()
+            .filter(|n| n.contains("Proxy") || n == "Tag Haptics"),
+    );
     let their_proxies: Vec<String> = children(their_root)
         .into_iter()
         .filter(|n| n != "CenteredRoot")
@@ -937,6 +940,7 @@ fn every_reference_resolves() {
     // members and list elements
     let config = config_with_every_variable();
     let (ours, _) = write_with(&model, &derived(&model), &config, dir.path());
+    assert_references_resolve(&ours);
     let body_nodes = ours
         .slots
         .iter()
@@ -948,6 +952,10 @@ fn every_reference_resolves() {
         })
         .count();
     assert!(body_nodes >= 15, "{body_nodes} body nodes");
+}
+
+/// Every ID a component refers to is in the package.
+pub(crate) fn assert_references_resolve(ours: &Item) {
     fn refs(v: &Bson, out: &mut Vec<String>) {
         match v {
             Bson::String(s) if s.len() == 36 && s.ends_with("-0000-0000-0000-000000000000") => {
@@ -991,7 +999,7 @@ fn each_on_its_part(s: &mut avipack_core::config::AvatarStandard) {
 }
 
 /// [`config`] with the avatar standard on and every variable switched on or given a value (task 088).
-fn config_with_every_variable() -> AvatarConfig {
+pub(crate) fn config_with_every_variable() -> AvatarConfig {
     let mut config = config();
     let s = &mut config.resonite.standard;
     *s = Default::default();
@@ -1207,7 +1215,7 @@ fn a_custom_space_puts_its_variables_where_picked() {
 }
 
 /// The variable components named `name`: the slot path, the short type and the data.
-fn variables<'a>(item: &'a Item, name: &str) -> Vec<(&'a str, String, &'a Bson)> {
+pub(crate) fn variables<'a>(item: &'a Item, name: &str) -> Vec<(&'a str, String, &'a Bson)> {
     let mut out = Vec::new();
     for (path, slot) in &item.slots {
         for c in slot.at("Components").data().arr() {
@@ -1479,7 +1487,8 @@ fn vrik_avatar_links_match_the_creators() {
     let model = humanoid();
     let (ours, _) = write(&model, &derived(&model), dir.path());
     let theirs = Item::of(&fixture("humanoid-creator.resonitepackage"));
-    // a link's target with the root's name and the creator's `CenteredRoot` (our `Model`) made the same
+    // a link's target with the root's name, the creator's `CenteredRoot` (our `Model`) and our `Proxies` slot (the
+    // creator's proxies are on the root) made the same
     let place = |item: &Item, id: &str| -> String {
         let root = &item.slots[0].0;
         match item.ids.get(id) {
@@ -1487,7 +1496,8 @@ fn vrik_avatar_links_match_the_creators() {
             Some(p) => p
                 .strip_prefix(root.as_str())
                 .unwrap_or(p)
-                .replace("/CenteredRoot", "/Model"),
+                .replace("/CenteredRoot", "/Model")
+                .replace("/Proxies/", "/"),
         }
     };
     let links = |item: &Item| -> BTreeMap<String, Vec<String>> {

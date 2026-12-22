@@ -13,14 +13,19 @@
 //!                               DynamicBoneChain / DynamicBoneSphereCollider ([`bones`])
 //!     <mesh> ...                StaticMesh (MeshX asset) + SkinnedMeshRenderer (+ DynamicBlendShapeDriver)
 //!   Context menu                the toggles and sliders ([`toggles`])
-//!   Toggle logic                their drivers
+//!   Toggles                     their states and drivers, a slot per item in the folders of its menu
+//!   Proxies                     the avatar setup's proxies ([`avatar`])
 //! ```
+//!
+//! `Assets/Textures`, `Assets/Materials`, `Toggles` and `Proxies` are the defaults: where they go is the project's choice
+//! (`resonite.assets`, [`assets`], task 147).
 //!
 //! [`build_avatar`] makes the whole package: [`build`] (task 022) with the real materials, then the toggles and
 //! the dynamic bones (task 023) on top through [`Built`], which holds every slot and the renderers' member IDs,
 //! then the avatar setup that makes it wearable ([`avatar`], task 038), and last the avatar standard's dynamic
 //! variables and material drivers ([`standard`], task 087).
 
+pub mod assets;
 pub mod avatar;
 pub mod bones;
 pub mod bson;
@@ -39,7 +44,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
-use crate::config::{AvatarConfig, Platform, Variant};
+use crate::config::{AssetSlots, AvatarConfig, Platform, SlotRef, Variant};
 use crate::derived::{DerivedData, Severity, Subject, Warning};
 use crate::textures::repack::Repack;
 use bson::{Doc, Value};
@@ -79,6 +84,9 @@ pub mod codes {
     /// The menu has icons (the top menu's or a submenu's in use), which the package leaves out: Resonite's sprite
     /// types are not in the reference package yet. Args: `menus` (their names, comma separated).
     pub const MENU_ICON: &str = "warn-resonite-menu-icon";
+    /// The slot picked for materials, textures, proxies or toggle logic can't be used; the default is
+    /// ([`super::assets`]). Args: `target` (`materials` / `textures` / `proxies` / `toggles`).
+    pub const ASSET_SLOT: &str = "warn-resonite-asset-slot";
 
     /// Every key, for the translation test.
     pub const ALL: &[&str] = &[
@@ -92,6 +100,7 @@ pub mod codes {
         COLLIDER_MISSING,
         COLLIDER_PLANE,
         NO_HUMANOID,
+        ASSET_SLOT,
     ];
 }
 
@@ -194,47 +203,79 @@ pub struct TextureOptions {
 pub struct PackageBuilder {
     pub tree: Tree,
     pub assets: Assets,
-    /// `Assets` slot of the root.
-    pub assets_slot: SlotId,
+    /// The slots textures and materials go under: [`build`] sets the project's picks, else the defaults are made
+    /// on first use.
     textures_slot: Option<SlotId>,
     materials_slot: Option<SlotId>,
 }
 
 impl PackageBuilder {
     pub fn new(root_name: &str) -> Self {
-        let mut tree = Tree::new(root_name);
-        let assets_slot = tree.add_slot(tree.root(), "Assets");
         PackageBuilder {
-            tree,
+            tree: Tree::new(root_name),
             assets: Assets::default(),
-            assets_slot,
             textures_slot: None,
             materials_slot: None,
         }
     }
 
-    /// The `Assets/Materials` slot (made on first use).
+    /// The slot every material gets its own slot under.
     pub fn materials_slot(&mut self) -> SlotId {
         if let Some(s) = self.materials_slot {
             return s;
         }
         // Textures before Materials, as in the reference
         self.textures_slot();
-        let s = self.tree.add_slot(self.assets_slot, "Materials");
+        let pick = AssetSlots::default().materials;
+        let (s, _) = assets::slot(
+            &mut self.tree,
+            &BTreeMap::new(),
+            assets::Kind::Materials,
+            &pick,
+        );
         self.materials_slot = Some(s);
         s
     }
 
+    /// The slot every texture gets its own slot under.
     fn textures_slot(&mut self) -> SlotId {
         if let Some(s) = self.textures_slot {
             return s;
         }
-        let s = self.tree.add_slot(self.assets_slot, "Textures");
+        let pick = AssetSlots::default().textures;
+        let (s, _) = assets::slot(
+            &mut self.tree,
+            &BTreeMap::new(),
+            assets::Kind::Textures,
+            &pick,
+        );
         self.textures_slot = Some(s);
         s
     }
 
-    /// A PNG packed byte for byte, as a `StaticTexture2D` on its own slot under `Assets/Textures`. Returns the
+    /// Makes the textures' and materials' slots from the project's picks (textures first): those on a bone
+    /// (`on_bone`, once `bones` is filled), or the others.
+    fn pick_slots(
+        &mut self,
+        slots: &AssetSlots,
+        bones: &BTreeMap<String, SlotId>,
+        on_bone: bool,
+        warnings: &mut Vec<Warning>,
+    ) {
+        for (kind, at) in [
+            (assets::Kind::Textures, &mut self.textures_slot),
+            (assets::Kind::Materials, &mut self.materials_slot),
+        ] {
+            let pick = kind.pick(slots);
+            if matches!(pick.slot, SlotRef::Bone { .. }) == on_bone {
+                let (s, w) = assets::slot(&mut self.tree, bones, kind, pick);
+                *at = Some(s);
+                warnings.extend(w);
+            }
+        }
+    }
+
+    /// A PNG packed byte for byte, as a `StaticTexture2D` on its own slot under the textures' slot. Returns the
     /// texture component's ID (what a material's texture member refers to).
     pub fn texture(
         &mut self,
@@ -263,7 +304,7 @@ impl PackageBuilder {
         let wrap = if o.clamp { "Clamp" } else { "Repeat" };
         let url = self.assets.add(png);
         let parent = self.textures_slot();
-        let slot = self.tree.add_slot(parent, name);
+        let slot = self.tree.add_item(parent, name);
         let mut c = self.tree.component(slot, "StaticTexture2D");
         c.value("URL", url)
             .value("FilterMode", Value::Null)
@@ -381,7 +422,7 @@ pub struct Built {
     pub meshes: Vec<BuiltMesh>,
     /// Material name (`None` for a submesh without one) -> material component ID.
     pub materials: BTreeMap<Option<String>, String>,
-    /// Material name -> its slot under `Assets/Materials`.
+    /// Material name -> its slot under the materials' one.
     pub material_slots: BTreeMap<Option<String>, SlotId>,
     /// What [`build_avatar`] left out or could not do (`warn-resonite-*`).
     pub warnings: Vec<Warning>,
@@ -390,6 +431,9 @@ pub struct Built {
     /// The top menu button's `ContextMenuItemSource.Color` member, when the package has a menu (the standard's
     /// `Avatar/Menu` colour).
     pub menu_color: Option<String>,
+    /// The context menu's slot, when the package has a menu. Found by this, not by its name: a toggle can be called
+    /// the same.
+    pub menu: Option<SlotId>,
     /// The avatar setup's parts the standard points at; none without the avatar setup.
     pub avatar: Option<AvatarParts>,
 }
@@ -427,13 +471,22 @@ pub fn build(
     let removed = config.removed_for(Platform::Resonite, variant);
     let baked = config.baked(Platform::Resonite, variant);
     let mut b = PackageBuilder::new(&planned.name);
+    let mut warnings = Vec::new();
+    let mut bones = BTreeMap::new();
+    let slots = &config.resonite.assets;
+    let has_materials = model
+        .meshes
+        .iter()
+        .any(|m| !removed.contains(&m.name) && !m.materials.is_empty());
+    if has_materials {
+        b.pick_slots(slots, &bones, false, &mut warnings);
+    }
     let root = b.tree.root();
-    let model_slot = b.tree.add_slot(root, "Model");
+    let model_slot = b.tree.add_slot(root, assets::MODEL_SLOT);
 
     // skeleton: the joints and their ancestors below the scene root, as slots
     let joints = model.joints();
     let mut node_slot: BTreeMap<usize, SlotId> = BTreeMap::new();
-    let mut bones = BTreeMap::new();
     let mut in_skeleton = vec![false; model.nodes.len()];
     for &j in &joints {
         let mut n = Some(j);
@@ -467,6 +520,10 @@ pub fn build(
         }
     }
 
+    if has_materials {
+        b.pick_slots(slots, &bones, true, &mut warnings);
+    }
+
     let mut built_meshes = Vec::new();
     let mut material_ids: BTreeMap<Option<String>, String> = BTreeMap::new();
     let mut material_slots: BTreeMap<Option<String>, SlotId> = BTreeMap::new();
@@ -479,7 +536,7 @@ pub fn build(
                 let parent = b.materials_slot();
                 let slot = b
                     .tree
-                    .add_slot(parent, name.as_deref().unwrap_or("Default"));
+                    .add_item(parent, name.as_deref().unwrap_or("Default"));
                 let id = materials.material(&mut b, slot, name.as_deref());
                 material_ids.insert(name.clone(), id);
                 material_slots.insert(name.clone(), slot);
@@ -556,9 +613,10 @@ pub fn build(
         meshes: built_meshes,
         materials: material_ids,
         material_slots,
-        warnings: Vec::new(),
+        warnings,
         menu_items: 0,
         menu_color: None,
+        menu: None,
         avatar: None,
     }
 }
@@ -590,7 +648,7 @@ pub fn build_avatar(
                 && !built.materials.contains_key(&Some(material.clone()))
             {
                 let parent = built.builder.materials_slot();
-                let slot = built.builder.tree.add_slot(parent, material);
+                let slot = built.builder.tree.add_item(parent, material);
                 let id = mats.material(&mut built.builder, slot, Some(material));
                 built.materials.insert(Some(material.clone()), id);
                 built.material_slots.insert(Some(material.clone()), slot);

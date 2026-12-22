@@ -16,6 +16,9 @@
 //! 5. **evidence**: slots with components (a renamed mesh) whose types match, scored as in 3 with the name's
 //!    likeness instead of its equality
 //!
+//! Toggle logic has the names of the meshes and bones it is about (a toggle `Tail`), so passes 3 and 5 match a
+//! project slot that holds nothing but logic only to a world slot with logic of its own (`Matching::may_pair`).
+//!
 //! A guess scores at most 99 %. Every guess is scored again at the end, once every parent is known.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -30,6 +33,27 @@ pub const GUESS_THRESHOLD: u8 = 90;
 
 /// The lowest score a guess is taken at.
 const ACCEPT: f64 = 0.6;
+
+/// The components toggle logic is made of (without their type argument).
+const LOGIC: &[&str] = &[
+    "ValueField",
+    "ValueCopy",
+    "BooleanValueDriver",
+    "ValueEqualityDriver",
+    "ValueMultiplexer",
+    "AssetMultiplexer",
+];
+
+/// What a slot is to the toggle logic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Logic {
+    /// It has components, and all of them are [`LOGIC`].
+    Slot,
+    /// No components, and every branch below it ends in a [`Logic::Slot`] (a menu folder). Never a skinned bone.
+    Folder,
+    #[default]
+    No,
+}
 
 /// How a match was made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -94,6 +118,9 @@ struct Profile {
     types: Vec<String>,
     evidence: BTreeSet<String>,
     children: BTreeSet<String>,
+    logic: Logic,
+    /// A [`Logic::Slot`] is somewhere below it.
+    logic_below: bool,
     order: usize,
 }
 
@@ -235,6 +262,8 @@ fn profiles(tree: &KeyedTree, modules: &[&dyn Module]) -> HashMap<String, Profil
                 types,
                 evidence: modules.iter().flat_map(|m| m.evidence(s, tree)).collect(),
                 children: BTreeSet::new(),
+                logic: Logic::No,
+                logic_below: false,
                 order,
             },
         );
@@ -247,7 +276,56 @@ fn profiles(tree: &KeyedTree, modules: &[&dyn Module]) -> HashMap<String, Profil
             }
         }
     }
+    mark_logic(tree, &mut out);
     out
+}
+
+/// Fills [`Profile::logic`] and [`Profile::logic_below`].
+fn mark_logic(tree: &KeyedTree, profiles: &mut HashMap<String, Profile>) {
+    let bones: HashSet<&str> = tree
+        .slots
+        .iter()
+        .flat_map(|s| s.components_of("SkinnedMeshRenderer"))
+        .flat_map(|c| &c.members)
+        .filter_map(|(m, t)| match &t.value {
+            Val::Ref(k) if m.starts_with("Bones[") => Some(k.slot.as_str()),
+            _ => None,
+        })
+        .collect();
+    // slots with a child that is no logic
+    let mut mixed: HashSet<&str> = HashSet::new();
+    // children before their parent
+    for s in tree.slots.iter().rev() {
+        let Some(p) = profiles.get_mut(&s.path) else {
+            continue;
+        };
+        let is_logic = |t: &String| LOGIC.contains(&t.split('<').next().unwrap_or(t));
+        p.logic = if !p.types.is_empty() {
+            if p.types.iter().all(is_logic) {
+                Logic::Slot
+            } else {
+                Logic::No
+            }
+        } else if p.logic_below
+            && !mixed.contains(s.path.as_str())
+            && !bones.contains(s.path.as_str())
+        {
+            Logic::Folder
+        } else {
+            Logic::No
+        };
+        let (logic, below) = (p.logic, p.logic_below);
+        if let Some(parent) = s.parent.as_deref() {
+            if logic == Logic::No {
+                mixed.insert(parent);
+            }
+            if (logic == Logic::Slot || below)
+                && let Some(pp) = profiles.get_mut(parent)
+            {
+                pp.logic_below = true;
+            }
+        }
+    }
 }
 
 /// Whether `ancestor` (a path as read) is above `path`.
@@ -267,6 +345,22 @@ impl Matching {
     fn assign(&mut self, p: &str, w: &str, score: Score) {
         self.pairs.insert(p.to_owned(), (w.to_owned(), score));
         self.of_world.insert(w.to_owned(), p.to_owned());
+    }
+
+    /// Whether a guess by name or evidence may pair `p` (project path) with `w` (world path as read). Toggle logic
+    /// must not take the place of the bone or mesh it is named like: a logic slot needs a component type in
+    /// common, a folder of logic a slot without components that has logic below it and a child of the same name.
+    fn may_pair(&self, p: &str, w: &str) -> bool {
+        let (Some(pp), Some(wp)) = (self.project.get(p), self.world.get(w)) else {
+            return false;
+        };
+        match pp.logic {
+            Logic::No => true,
+            Logic::Slot => pp.types.iter().any(|t| wp.types.contains(t)),
+            Logic::Folder => {
+                wp.types.is_empty() && wp.logic_below && !pp.children.is_disjoint(&wp.children)
+            }
+        }
     }
 
     /// The score of `p` (project path) against `w` (world path as read) with the matches made so far, 0-1.
@@ -405,7 +499,7 @@ pub fn align(
                 continue;
             }
             for w in by_norm.get(&pp.norm).into_iter().flatten() {
-                if !m.free_world(w) {
+                if !m.free_world(w) || !m.may_pair(&s.path, w) {
                     continue;
                 }
                 let score = m.pair_score(&s.path, w);
@@ -458,6 +552,7 @@ pub fn align(
             if w.path.is_empty()
                 || wp.types.is_empty()
                 || !m.free_world(&w.path)
+                || !m.may_pair(&s.path, &w.path)
                 || jaccard_sorted(&pp.types, &wp.types) < 0.5
             {
                 continue;
