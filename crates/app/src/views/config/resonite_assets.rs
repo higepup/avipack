@@ -8,6 +8,7 @@ use eframe::egui::{self, RichText};
 
 use super::Ctx;
 use super::custom_spaces::{pick_slot_of, retain_slots};
+use super::marks::Place;
 use super::resonite::Made;
 use crate::widgets::{self, Section, SlotPickKind};
 
@@ -52,7 +53,10 @@ pub(super) fn page(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, made: 
                         let label = c.tr(label_key(kind));
                         let entries = retain_slots(&made.slots, |s: &SlotRef| allowed(kind, s));
                         let pick = kind.pick_mut(&mut config.resonite.assets);
-                        ui.label(&label);
+                        ui.horizontal(|ui| {
+                            c.mark(ui, &Place::Asset(kind));
+                            ui.label(&label);
+                        });
                         pick_slot_of(
                             ui,
                             c,

@@ -124,3 +124,5 @@ Part of the UI docs ([index](../ui.md)): thumbnails and the lightbox, the textur
   the count of unused files is in the warning colour. Closed, its rows (thumbnails, names, "Use for…") are not drawn
   at all, so a project with many loose files costs nothing until it is opened. Open or closed is kept for the
   session (`textures::State`), not saved
+- a texture set no material uses is listed there too, before the files (task 160): the warning's text and "Use for…",
+  which gives the whole set to a material. The count is of both; closed, the box has a warning triangle

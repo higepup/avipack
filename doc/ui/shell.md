@@ -24,7 +24,8 @@ built and where it differs from the mockups is under "the app as built from the 
   uses (saved, hide faces / slider step, face tracking expression); a platform that doesn't apply is greyed out in
   the switch. The viseme / eyelid is part of the purpose (both platforms use it, task 040)
 - **warnings**: a tab or list entry shows a badge only for warnings that can be fixed there, counted where the fix
-  is (an unused texture counts under Textures, not Inputs). Messages fold into a drawer at the bottom with counts per
+  is (an unused texture counts under Textures, not Inputs), and each one is marked there (below, warnings are marked
+  where they are fixed). Messages fold into a drawer at the bottom with counts per
   kind. The bottom bar only shows while a step runs: its title, which file of how many it is at ("3/12", when it goes
   through files: checking inputs, models, Painter projects, texture files), a bar across the rest of the line with
   what it is doing (the current file), Cancel at the right; no "done" or "saved" text
@@ -142,8 +143,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   opens on Avatar setup, a new one on Inputs; the first read switches to Avatar setup
 - **setup list**: Avatar (Meshes & variants, Shape keys, Toggles, PhysBones, Textures) and, for a project made
   for Resonite, Resonite (its pages Avatar, Assets, Avatar Standards, task 091, and last "In-world avatar", the live
-  link, task 121), every entry as far in as the others (task 155); badges count warnings (not notes, the last build's included) by where they
-  are fixed (`views/setup_nav.rs`, `fix_tab`: assignment and repack warnings under Textures, viseme / UV discard ones
+  link, task 121), every entry as far in as the others (task 155); badges count the rows with a warning (not notes, the last build's included) where they
+  are fixed (`views/config/marks.rs`, `home`: assignment and repack warnings under Textures, viseme / UV discard ones
   under Shape keys, PhysBone rules under PhysBones, decimation and copy export warnings under Meshes & variants, the
   Resonite writer's as in task 091); the Avatar setup tab's badge is their sum
 - **lists** (list / detail split: variants, toggles, PhysBone chains and colliders; 2026-12-01): a row's name is
@@ -239,6 +240,33 @@ collapse it into buttons".
   (`setup_nav::icon`). A new entry needs an icon no other entry has
 - kept in `settings.json` once the edge is let go (`setupNavWidth`, `setupNavCollapsed`), for every project on this
   computer; collapsing keeps the width it had
+
+## warnings are marked where they are fixed (task 160)
+- one source for a badge's number, the marks on its page and the jump: `views/config/marks.rs`. `home` names a page and
+  a kind of row for every warning code (a code without one is not fixed in the setup; a test goes through all codes),
+  `Marks` holds the marked places of the open project, `AppState::marks` keeps it until the project, its config, the
+  last build or the language changes
+- a **badge's number is the number of marked places**, so it never counts what isn't on the page. A row with several
+  warnings counts once and its triangle says them all. Notes are not marked
+- a marked row has a warning triangle before its name, the drawer's text on hover and as its name for screen readers
+  (`Ctx::mark`, `widgets::warning_mark`). Something folded with marked rows in it (a submenu, a group of shape keys, the
+  archived entries, the unused files, the Base while a variant is picked) has a triangle too, with how many
+- marked are: Meshes & variants a mesh (decimation); Shape keys a key; Toggles an entry and, in its editor, the action
+  (toggles.md, toggle_editor.md); PhysBones chains and colliders; Textures materials, unused sets and files
+  (textures.md); Assets a slot
+- a warning without a row on its page (the rig is no humanoid, a copy that isn't made, a mesh with too many keys to hide)
+  is a **line over the page** with the whole text; more than six lines scroll. A texture choice saved for a material the
+  model lost can be removed there with ✕
+- a badge is a button, with the keyboard too: a click **goes to the next marked place**, in the page's order, and round
+  again after the last (the tab's badge goes through every page). The page opens, what the row is folded in unfolds, the
+  row is scrolled into view, picked where the page has a pick, and highlighted for 1.5 seconds. A long list draws the
+  row it goes to wherever it is (`Rows::row_kept` with `Ctx::jumps_to`). A click on the entry's name only opens the page;
+  the collapsed list's dot is no button
+- warnings of the last build that the setup no longer gives are left out, here and in the drawer
+  (`avipack_core::setup_check::still_true`), and what the texture assignment says is always asked for the choices of now.
+  Until the next build or read stay: textures that couldn't be read, the rig, and a PhysBone of the Unity project on an
+  unknown bone. Something new is told at once only for toggles (../config/toggles.md) and texture assignments
+- a new page row that a warning can be about: add a `Place`, its order, and call `Ctx::mark` where the row starts
 
 ## margins (task 137)
 One set, in `theme::Metrics`, used by every page:

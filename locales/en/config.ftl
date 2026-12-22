@@ -61,10 +61,12 @@ config-archived = { $count ->
     [one] 1 entry archived
    *[other] { $count } entries archived
 }
+config-archived-open = Show the archived entries
+config-archived-close = Hide the archived entries
 config-archived-hint =
     They act on meshes, shape keys or materials that are no longer in the model.
 
-    Their settings are kept, and they are back here when the model has them again.
+    Their settings are kept, and they are back here when the model has them again. Open the list to change or delete them.
 
 ## shape keys
 config-shape-keys-hint = Choose what each shape key is for. Keys are grouped by the sections of the model.

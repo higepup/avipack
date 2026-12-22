@@ -1,7 +1,7 @@
 use crate::widgets::HintExt as _;
 use std::collections::HashSet;
 
-use avipack_core::derived::{Severity, Subject};
+use avipack_core::derived::{Severity, Subject, Warning};
 use avipack_i18n::FluentArgs;
 use eframe::egui::{
     self, Rect, RichText, Sense, UiBuilder,
@@ -9,7 +9,7 @@ use eframe::egui::{
     vec2,
 };
 
-use super::{View, status_line};
+use super::{View, marks, status_line};
 use crate::state::AppState;
 use crate::theme;
 use crate::widgets;
@@ -20,7 +20,8 @@ use crate::widgets;
 /// pointed out when they filled the config. Their text comes from Fluent: each warning's `code` is the key.
 /// Warnings that only matter for a platform the project is not built for are left out
 /// (`avipack_core::targets::warning_platform`), and so are those about a mesh that is Off in Meshes & variants, its
-/// shape keys or a material only such meshes use (`AvatarConfig::warning_excluded`, task 072).
+/// shape keys or a material only such meshes use (`AvatarConfig::warning_excluded`, task 072). What was fixed since the
+/// last build or derive is left out too (`views::marks`, task 160).
 ///
 /// A row is one line (`▸`, kind, subject, the text cut off, `copy` on the right); clicking it or its `▸` opens it,
 /// the whole text wrapped over as many lines as it needs. `copy` puts the whole message on the clipboard.
@@ -30,8 +31,10 @@ use crate::widgets;
 #[derive(Default)]
 pub struct Messages {
     rows: Vec<Row>,
-    /// `(revision, language, meshes that are Off)` the rows were made for.
-    made_for: Option<(u64, String, Vec<String>)>,
+    /// The marks (their number) and the language the rows were made for.
+    made_for: Option<(u64, String)>,
+    /// The warnings the rows show.
+    of: Vec<Warning>,
     /// Rows (indexes into `rows`) shown whole, over several lines.
     expanded: HashSet<usize>,
     /// The row copied last, which says "copied" until another one is.
@@ -64,52 +67,29 @@ const KINDS: [(Severity, &str); 3] = [
 
 impl Messages {
     fn refresh(&mut self, state: &AppState) {
-        let excluded = state
-            .project
-            .as_ref()
-            .and_then(|p| p.config.as_ref())
-            .map(|c| c.excluded_meshes.clone())
-            .unwrap_or_default();
-        let key = (state.revision, state.i18n.language().to_owned(), excluded);
+        let marks = state.marks();
+        // no project read: number 0
+        let key = (marks.number, state.i18n.language().to_owned());
         if self.made_for.as_ref() == Some(&key) {
             return;
         }
-        self.rows.clear();
-        self.expanded.clear();
-        self.copied = None;
-        if let Some(open) = &state.project
-            && let Some(derived) = &open.derived
-        {
-            let targets = open.targets();
-            let config = open.config.as_ref();
-            // What the last build pointed out (export, textures, the writers) first.
-            // Then what was read, then what the default rules guessed when they filled the config.
-            for w in open
-                .last_build
-                .iter()
-                .flat_map(|b| &b.warnings)
-                .chain(&derived.warnings)
-                .chain(&open.rule_warnings)
-                .filter(|w| targets.shows_warning(w))
-                // about what only meshes that are Off have (task 072): hidden with it
-                .filter(|w| !config.is_some_and(|c| c.warning_excluded(derived, w)))
-            {
-                let mut args = FluentArgs::new();
-                for (k, v) in &w.args {
-                    args.set(k.as_str(), v.clone());
-                }
-                self.rows.push(Row {
-                    severity: w.severity,
-                    // `code` is a Fluent key from the derived data; a missing key shows the key itself.
-                    text: state.i18n.tr_args(&w.code, &args),
-                    subject: w
-                        .subject
-                        .as_ref()
-                        .map(|s| subject_text(state, s))
-                        .unwrap_or_default(),
-                    read_again: READ_AGAIN.contains(&w.code.as_str()),
-                });
-            }
+        let language = self.made_for.as_ref().map(|(_, l)| l);
+        // an edit that changed no warning leaves the rows as they are, opened ones too
+        if language != Some(&key.1) || self.of != marks.warnings {
+            self.expanded.clear();
+            self.copied = None;
+            self.of = marks.warnings.clone();
+            let row = |w: &Warning| Row {
+                severity: w.severity,
+                text: marks::text(&state.i18n, w),
+                subject: w
+                    .subject
+                    .as_ref()
+                    .map(|s| subject_text(state, s))
+                    .unwrap_or_default(),
+                read_again: READ_AGAIN.contains(&w.code.as_str()),
+            };
+            self.rows = self.of.iter().map(row).collect();
         }
         self.made_for = Some(key);
     }

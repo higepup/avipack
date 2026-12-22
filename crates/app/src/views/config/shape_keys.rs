@@ -16,9 +16,11 @@ use avipack_core::config::{
     AvatarConfig, Eyelid, FaceExpression, ShapeKeyConfig, ShapeKeyPurpose, Slider, ToggleAction,
     Viseme,
 };
+use avipack_core::derived::ModelData;
 use eframe::egui::{self, RichText, Sense};
 
 use super::labels::{EYELIDS, VISEMES};
+use super::marks::Place;
 use super::{Ctx, left_out, made_for, seg_choice, stale_list};
 use super::{list_edit, quick_toggle, sort};
 use crate::widgets::{self, Dropdown, MenuEntry, Rows, Section};
@@ -116,6 +118,17 @@ pub struct State {
 }
 
 impl State {
+    /// Picks a key a badge goes to and opens its group.
+    pub fn reveal_mark(&mut self, model: Option<&ModelData>, mesh: &str, key: &str) {
+        let of = model.and_then(|m| m.meshes.iter().find(|m| m.name == mesh));
+        let key = of.and_then(|m| m.shape_keys.iter().find(|k| k.name == key));
+        if let Some(k) = key {
+            self.filter.clear();
+            self.open.insert((mesh.to_owned(), k.section.clone()));
+            self.selected = Some((mesh.to_owned(), k.name.clone()));
+        }
+    }
+
     /// Opens the groups without a section.
     #[cfg(test)]
     pub fn open_all(&mut self, config: &AvatarConfig) {
@@ -243,36 +256,55 @@ impl State {
                                 ],
                             ),
                         };
-                        rows.row(ui, &id, |ui| {
-                            let arrow = if open { "▾" } else { "▸" };
-                            let r = ui.add(
-                                egui::Button::new(
-                                    RichText::new(format!("{arrow} {title}"))
-                                        .color(c.palette.muted),
-                                )
-                                .frame(false),
-                            );
-                            r.widget_info(|| {
-                                egui::WidgetInfo::selected(
-                                    egui::accesskit::Role::Button,
-                                    true,
-                                    open,
-                                    &title,
-                                )
-                            });
-                            if r.clicked() && search.is_empty() {
-                                if open {
-                                    self.open.remove(&id);
-                                } else {
-                                    self.open.insert(id.clone());
+                        let marked = c
+                            .marks
+                            .places(c.tab)
+                            .filter(|p| match p {
+                                Place::ShapeKey { mesh: m, key } => {
+                                    *m == mesh.name && keys.iter().any(|k| k.name == *key)
                                 }
-                            }
+                                _ => false,
+                            })
+                            .count();
+                        rows.row(ui, &id, |ui| {
+                            ui.horizontal(|ui| {
+                                let arrow = if open { "▾" } else { "▸" };
+                                let r = ui.add(
+                                    egui::Button::new(
+                                        RichText::new(format!("{arrow} {title}"))
+                                            .color(c.palette.muted),
+                                    )
+                                    .frame(false),
+                                );
+                                r.widget_info(|| {
+                                    egui::WidgetInfo::selected(
+                                        egui::accesskit::Role::Button,
+                                        true,
+                                        open,
+                                        &title,
+                                    )
+                                });
+                                if r.clicked() && search.is_empty() {
+                                    if open {
+                                        self.open.remove(&id);
+                                    } else {
+                                        self.open.insert(id.clone());
+                                    }
+                                }
+                                if !open {
+                                    c.mark_inside(ui, marked);
+                                }
+                            })
                         });
                         if !open {
                             continue;
                         }
                         for key in keys {
-                            rows.row(ui, (&id, &key.name), |ui| {
+                            let place = Place::ShapeKey {
+                                mesh: mesh.name.clone(),
+                                key: key.name.clone(),
+                            };
+                            rows.row_kept(ui, (&id, &key.name), c.jumps_to(&place), |ui| {
                                 self.key_row(
                                     ui,
                                     c,
@@ -351,6 +383,11 @@ impl State {
             key: key.to_owned(),
         };
         ui.horizontal(|ui| {
+            let place = Place::ShapeKey {
+                mesh: mesh.to_owned(),
+                key: key.to_owned(),
+            };
+            c.mark(ui, &place);
             let mut text = RichText::new(key);
             if twice.is_some() {
                 text = text.color(c.palette.warning);

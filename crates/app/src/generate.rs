@@ -184,8 +184,8 @@ impl Generator for StubGenerator {
             files,
             warnings: vec![Warning {
                 severity: Severity::Warning,
-                code: "warn-resonite-collider-plane".into(),
-                args: [("collider".to_owned(), "Floor".to_owned())].into(),
+                code: "warn-resonite-no-humanoid".into(),
+                args: Default::default(),
                 subject: None,
             }],
             decimation: Vec::new(),

@@ -156,6 +156,8 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
   A toggle that still acts on something in the model stays, its missing names marked "(not in the model)"
 - under the tree "2 entries archived ⓘ" (the hover says why and that the settings are kept), next to the count of
   entries hidden for Off meshes, which no longer counts archived ones
+- the note unfolds into a list of them (task 160): a row per entry, which can be picked to change or delete it. They are
+  not moved or dragged. An entry that acts on something again after a change is back in the tree, in view
 - out: the outputs are unchanged (what they do with a missing name is as before); other parts keep their own
   "no longer in the model" handling
 
@@ -187,3 +189,10 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
   group, each once), under Starts what a takeover forces it to
 - Shape keys' box for a key's toggle, Hidden / Visible in Meshes & variants and a variant's start states follow the
   groups the same way
+
+## entries that do nothing are marked (task 160)
+- an entry with an action on a mesh, shape key, material slot or material the model doesn't have gets a warning triangle
+  left of its icon, right after the edit, without a build (../config/toggles.md, actions on what the model doesn't have).
+  The hover says whether its other actions still work. The same for what the last build says of two toggles on one thing
+- a closed submenu and the closed list of archived entries show a triangle when a marked entry is in them
+- how it is counted and jumped to: shell.md, warnings are marked where they are fixed

@@ -363,6 +363,19 @@ impl Deriver for StubDeriver {
             warnings,
             ..sample_derived()
         };
+        // the texture inputs as loose files, so the assignment says of them what the stub's warnings do
+        derived.texture_files = req
+            .inputs
+            .textures
+            .iter()
+            .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")))
+            .map(|p| {
+                serde_json::from_value(serde_json::json!({"image": {
+                    "path": p, "format": "png", "width": 4, "height": 4, "bitDepth": 8, "hasContent": true,
+                }}))
+                .expect("a texture file")
+            })
+            .collect();
         if let Some(m) = &mut derived.model {
             m.collections = stub_collections(&req.inputs, &model);
         }

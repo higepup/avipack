@@ -22,11 +22,14 @@ use avipack_core::config::{
     AvatarConfig, CyclerAction, CyclerOption, ListOrder, Platform, ShapeKeyPurpose, TakeTarget,
     Takeover, Toggle, ToggleAction, key_toggles, parse_rgb, split_groups,
 };
+use avipack_core::derived::ModelData;
+use avipack_core::setup_check::{ActionAt, Entry};
 use avipack_core::targets::{ItemState, State as Menu};
 use eframe::egui::{self, RichText};
 
 use super::colour::{self, FORMATS, Format};
 use super::list_edit::{self, History};
+use super::marks::Place as Marked;
 use super::menu_tree::{self, Clip, Drop, Item, Pasted, Place, Sections, Target};
 use super::toggle_preview::Subject;
 use super::{
@@ -34,7 +37,9 @@ use super::{
     seg_choice, split, unique_name,
 };
 use crate::views::page;
-use crate::widgets::{self, Detail, DropMark, Dropdown, Icon, MenuEntry, Section, TreeRowState};
+use crate::widgets::{
+    self, Detail, DropMark, Dropdown, Icon, MenuEntry, Rows, Section, TreeRowState,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ActionKind {
@@ -191,6 +196,10 @@ pub struct State {
     group_draft: Option<(String, String)>,
     /// The entries in the order the tree last showed them (for Shift+click).
     shown_order: Vec<Item>,
+    /// The archived entries are listed under the tree (task 160).
+    archived_open: bool,
+    /// The picked entry was archived in the last frame.
+    archived_pick: bool,
     /// The picked toggle's preview (task 103).
     preview: super::toggle_preview::Preview,
 }
@@ -253,6 +262,20 @@ impl State {
         self.picked = Pick::Item(Item::Toggle(i));
         self.confirm = None;
         self.reveal = true;
+    }
+
+    /// Picks an entry a badge goes to and opens what it is folded in: its submenus, or the archived entries.
+    pub fn reveal_mark(&mut self, config: &AvatarConfig, model: Option<&ModelData>, entry: Entry) {
+        let item = Item::of(entry);
+        let sections = Sections::of(model);
+        if menu_tree::item_hidden(config, &sections, item) {
+            self.archived_open = true;
+        } else {
+            self.open_to(&menu_tree::item_path(config, &sections, item));
+        }
+        self.selected.clear();
+        self.confirm = None;
+        self.picked = Pick::Item(item);
     }
 
     /// The menu tree and the picked entry on the left, the picked entry's preview on the right.
@@ -318,19 +341,31 @@ impl State {
         let (all_items, hidden): (Vec<Item>, Vec<Item>) = menu_tree::items(config)
             .into_iter()
             .partition(|i| !menu_tree::item_hidden(config, &sections, *i));
-        let archived = hidden
+        let archived: Vec<Item> = hidden
             .iter()
-            .filter(|i| menu_tree::item_archived(config, &sections, **i))
-            .count();
+            .copied()
+            .filter(|i| menu_tree::item_archived(config, &sections, *i))
+            .collect();
+        // those can be picked too, from their own list
+        let pickable: Vec<Item> = all_items.iter().chain(&archived).copied().collect();
         let shown_levels = menu_tree::shown_levels(config, &sections);
         // A pick that is gone (deleted, renamed elsewhere) falls back to the top.
         let valid = match &self.picked {
             Pick::Top => true,
             Pick::Level(p) => levels.contains(p),
-            Pick::Item(i) => all_items.contains(i),
+            Pick::Item(i) => pickable.contains(i),
         };
         if !valid {
             self.picked = Pick::Top;
+        }
+        let in_archive = matches!(&self.picked, Pick::Item(i) if archived.contains(i));
+        if std::mem::replace(&mut self.archived_pick, in_archive)
+            && let Pick::Item(i) = self.picked
+            && all_items.contains(&i)
+        {
+            // it acts on something again: it is back in the tree, in view
+            self.open_to(&menu_tree::item_path(config, &sections, i));
+            self.reveal = true;
         }
         self.selected.retain(|i| all_items.contains(i));
         if self.selected.len() <= 1 {
@@ -397,6 +432,10 @@ impl State {
         if undragged {
             c.list_width.set(own_width);
         }
+        c.editing.set(match self.picked {
+            Pick::Item(i) => Some(i.entry()),
+            _ => None,
+        });
         split(ui, c, |ui, side| match side {
             Side::List => {
                 let names = detail_column(ui, config, &sections, &on_level);
@@ -445,8 +484,8 @@ impl State {
                         c.tr_count("config-toggles-selected", self.selected.len()),
                     );
                 }
-                c.hidden_note(ui, hidden.len() - archived);
-                c.archived_note(ui, archived);
+                c.hidden_note(ui, hidden.len() - archived.len());
+                ctx.archived(ui, &archived, &mut self.archived_open, &mut acts);
                 if let Some(drag) = &self.drag {
                     ctx.drop_ui(ui, &sections, drag, &mut self.drop_hint, &mut acts);
                 }
@@ -628,6 +667,7 @@ impl State {
         // Up / Down move the picked toggle, or the ones picked together (a slider and a submenu have no order)
         if self.confirm.is_none()
             && let Pick::Item(item) = self.picked
+            && all_items.contains(&item)
             && let Some(down) = move_keys(ui)
         {
             let group: Vec<usize> = self
@@ -641,7 +681,7 @@ impl State {
             config.settle_groups(&[]);
             self.moved = menu_tree::shift_group(config, &sections, &group, down);
         }
-        self.confirm_ui(ui, c, config, &all_items, &mut acts);
+        self.confirm_ui(ui, c, config, &pickable, &mut acts);
         let mut restored = false;
         let counts = (config.toggles.len(), config.shape_keys.len());
         for act in acts {
@@ -1220,6 +1260,9 @@ struct TreeCtx<'a, 'c> {
     columns: Columns,
 }
 
+/// An entry's row: its id, icon, name and details.
+type Look = ((&'static str, usize), Icon, String, Vec<Detail>);
+
 impl TreeCtx<'_, '_> {
     /// Indent per level of the tree.
     const INDENT: f32 = 12.0;
@@ -1268,6 +1311,9 @@ impl TreeCtx<'_, '_> {
                 };
                 if widgets::chevron(ui, open, &label).clicked() {
                     acts.push(Act::Open(path.to_owned(), !open));
+                }
+                if !open {
+                    c.mark_inside(ui, self.marked_in(path));
                 }
             } else {
                 ui.add_space(14.0);
@@ -1350,42 +1396,119 @@ impl TreeCtx<'_, '_> {
         }
     }
 
+    /// How many entries with a warning are in a submenu and the ones in it.
+    fn marked_in(&self, path: &str) -> usize {
+        self.on_level
+            .iter()
+            .filter(|(level, _)| menu_tree::is_within(level, path))
+            .flat_map(|(_, items)| items)
+            .filter(|i| self.c.marked(&Marked::Toggle(i.entry())).is_some())
+            .count()
+    }
+
+    /// The archived entries: "3 entries archived ⓘ", unfolded a row for each, which can be picked to change or delete
+    /// it (task 160).
+    fn archived(&self, ui: &mut egui::Ui, items: &[Item], open: &mut bool, acts: &mut Vec<Act>) {
+        let c = self.c;
+        if items.is_empty() {
+            return;
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let label = c.tr(if *open {
+                "config-archived-close"
+            } else {
+                "config-archived-open"
+            });
+            if widgets::chevron(ui, *open, &label).clicked() {
+                *open = !*open;
+            }
+            if !*open {
+                let marked = |i: &&Item| c.marked(&Marked::Toggle(i.entry())).is_some();
+                c.mark_inside(ui, items.iter().filter(marked).count());
+            }
+            c.archived_note(ui, items.len());
+        });
+        if !*open {
+            return;
+        }
+        let mut rows = Rows::new(ui, "archived", c.version, items.len());
+        for &item in items {
+            let Some((salt, icon, text, details)) = self.look(item) else {
+                continue;
+            };
+            let place = Marked::Toggle(item.entry());
+            rows.row_kept(ui, item, c.jumps_to(&place), |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    if !c.mark_wide(ui, &place, Some(MARK_WIDTH)) {
+                        ui.add_space(MARK_WIDTH);
+                    }
+                    let pick = Pick::Item(item);
+                    let state = self.row_state(&pick);
+                    let r = ui
+                        .push_id(salt, |ui| {
+                            let col = self.detail_col;
+                            widgets::tree_row(ui, icon, &text, None, &details, col, state)
+                        })
+                        .inner;
+                    if r.clicked() {
+                        acts.push(Act::PickOnly(pick));
+                    }
+                });
+            });
+        }
+        rows.end(ui);
+    }
+
+    /// What an entry's row shows.
+    fn look(&self, item: Item) -> Option<Look> {
+        let c = self.c;
+        Some(match item {
+            Item::Toggle(i) => {
+                let t = &self.config.toggles[i];
+                let icon = if t.is_takeover() {
+                    Icon::Takeover
+                } else if t.is_cycler() {
+                    Icon::Cycler
+                } else {
+                    Icon::Toggle
+                };
+                (("toggle", i), icon, t.label.clone(), details(c, t))
+            }
+            Item::Key(i) => {
+                let k = &self.config.shape_keys[i];
+                let ShapeKeyPurpose::Slider(s) = &k.purpose else {
+                    return None;
+                };
+                let details = vec![Detail {
+                    name: key_name(&k.mesh, &k.key),
+                    icon: Icon::ShapeKey,
+                    kind: c.tr("config-detail-shape-key"),
+                }];
+                (
+                    ("key", i),
+                    Icon::Slider,
+                    label_or(&s.label, &k.key),
+                    details,
+                )
+            }
+        })
+    }
+
     fn entries(&self, ui: &mut egui::Ui, path: &str, acts: &mut Vec<Act>) {
         let c = self.c;
         for &item in self.on_level.get(path).into_iter().flatten() {
-            let (salt, icon, text, details) = match item {
-                Item::Toggle(i) => {
-                    let t = &self.config.toggles[i];
-                    let icon = if t.is_takeover() {
-                        Icon::Takeover
-                    } else if t.is_cycler() {
-                        Icon::Cycler
-                    } else {
-                        Icon::Toggle
-                    };
-                    (("toggle", i), icon, t.label.clone(), details(c, t))
-                }
-                Item::Key(i) => {
-                    let k = &self.config.shape_keys[i];
-                    let ShapeKeyPurpose::Slider(s) = &k.purpose else {
-                        continue;
-                    };
-                    let details = vec![Detail {
-                        name: key_name(&k.mesh, &k.key),
-                        icon: Icon::ShapeKey,
-                        kind: c.tr("config-detail-shape-key"),
-                    }];
-                    (
-                        ("key", i),
-                        Icon::Slider,
-                        label_or(&s.label, &k.key),
-                        details,
-                    )
-                }
+            let Some((salt, icon, text, details)) = self.look(item) else {
+                continue;
             };
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                ui.add_space(Self::INDENT * menu_tree::depth(path) as f32 + 14.0);
+                ui.add_space(Self::INDENT * menu_tree::depth(path) as f32);
+                // a warning's triangle sits where a submenu has its chevron
+                if !c.mark_wide(ui, &Marked::Toggle(item.entry()), Some(MARK_WIDTH)) {
+                    ui.add_space(MARK_WIDTH);
+                }
                 let pick = Pick::Item(item);
                 // the Starts switch on the right (not for a cycler or slider): every one at the same x, so a drag
                 // paints them (doc/ui/toggles.md, toggles tree)
@@ -1676,6 +1799,9 @@ impl TreeCtx<'_, '_> {
 /// The list's width until it is dragged: this share of the page, at least and at most so wide.
 const LIST_SHARE: f32 = 0.55;
 const LIST_WIDTH: (f32, f32) = (240.0, 420.0);
+
+/// The room for a warning's triangle before an entry: a submenu's chevron.
+const MARK_WIDTH: f32 = 14.0;
 
 /// Space before each column on the right of the tree.
 const COLUMN_GAP: f32 = 8.0;
@@ -2174,6 +2300,12 @@ fn key_ui(
     entry_section(c, &label_or(&label, &hint), c.tr("config-menu-key-hint"))
         .note(RichText::new(note).color(c.palette.muted))
         .show(ui, |ui| {
+            if let Some(text) = c.marks.action(Entry::Slider(i), ActionAt::Slider) {
+                ui.horizontal_wrapped(|ui| {
+                    c.mark_action(ui, ActionAt::Slider);
+                    ui.label(RichText::new(text).color(c.palette.warning));
+                });
+            }
             egui::Grid::new("key-entry")
                 .spacing(c.metrics.grid_spacing)
                 .show(ui, |ui| {
@@ -2534,7 +2666,7 @@ fn options_ui(
                 {
                     error_line(ui, c, "config-cycler-option-name-taken");
                 }
-                option_actions_ui(ui, c, option, meshes, materials);
+                option_actions_ui(ui, c, i, option, meshes, materials);
             });
         });
     }
@@ -2594,10 +2726,11 @@ fn new_cycler_action(kind: ActionKind, mesh: String) -> CyclerAction {
     }
 }
 
-/// What one option of a cycler sets.
+/// What option `n` of a cycler sets.
 fn option_actions_ui(
     ui: &mut egui::Ui,
     c: &Ctx,
+    n: usize,
     option: &mut CyclerOption,
     meshes: &[String],
     materials: &[String],
@@ -2616,6 +2749,7 @@ fn option_actions_ui(
     for (i, action) in option.actions.iter_mut().enumerate() {
         ui.push_id(("action", i), |ui| {
             ui.horizontal_wrapped(|ui| {
+                c.mark_action(ui, ActionAt::Option(n, i));
                 let mut kind = cycler_action_kind(action);
                 if choice_dropdown(ui, c, "kind", &mut kind, &ACTION_KINDS, w) {
                     *action = new_cycler_action(kind, action.mesh().to_owned());
@@ -2733,6 +2867,7 @@ fn actions_ui(
     for (i, action) in toggle.actions.iter_mut().enumerate() {
         ui.push_id(("action", i), |ui| {
             ui.horizontal_wrapped(|ui| {
+                c.mark_action(ui, ActionAt::Action(i));
                 let mut kind = action_kind(action);
                 if choice_dropdown(ui, c, "kind", &mut kind, &ACTION_KINDS, w) {
                     *action = new_action(kind, action_mesh(action));

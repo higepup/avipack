@@ -55,6 +55,22 @@ Part of the config docs; index: [config.md](../config.md).
 - no message says that a toggle was turned off this way (task 148): the start boxes in the list show what is on, on both
   platforms alike
 
+## actions on what the model doesn't have
+`avipack_core::setup_check::toggle_problems` tells them without a build (task 160), for toggles, sliders, cyclers' options
+and takeovers' targets. An action does nothing when its mesh is not in the model, its shape key is not on the mesh (a
+separator is no key), or its material slot or material doesn't exist. The warning says whether the entry's other actions
+still work.
+- the names are the config's: a mesh copy counts as its source mesh, with the source's keys and slots
+- **a mesh that is Off is no problem**: it was switched off on purpose, the editor says so next to the action and the
+  tree hides an entry that acts on nothing else. It is no working action either: with a missing one beside it the entry
+  does nothing
+- a mesh only variants remove is no problem: the Base has it
+- not picked yet (an empty name) is no problem
+- an entry made for no target of the project is not checked; nothing is checked before the model is read
+- a takeover's groups and toggles always work
+- the Resonite writer says the same for its package (`warn-resonite-key-missing`, `-material-swap`): the app shows the live
+  ones instead
+
 ## toggle labels, slider steps, UV discard
 - a toggle's `label` is its id (unique among toggles). Nothing in the file marks a label as the default one: the
   editor recognises "Toggle" / "Toggle 2" ... and replaces it with the picked mesh or shape key name (doc/ui/toggle_editor.md,

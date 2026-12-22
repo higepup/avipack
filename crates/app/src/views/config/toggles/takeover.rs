@@ -10,7 +10,8 @@ use eframe::egui::{self, RichText};
 
 use super::super::{Ctx, choice_dropdown, left_out, made_for, name_dropdown, seg_choice};
 use super::{
-    LevelPick, entry_section, label_row, level_dropdown, move_buttons, platform_box, slot_dropdown,
+    ActionAt, LevelPick, entry_section, label_row, level_dropdown, move_buttons, platform_box,
+    slot_dropdown,
 };
 use crate::widgets::{self, Icon, Section};
 
@@ -164,6 +165,7 @@ fn takes_ui(
     for (n, target) in takeover.takes.iter_mut().enumerate() {
         ui.push_id(("take", n), |ui| {
             ui.horizontal_wrapped(|ui| {
+                c.mark_action(ui, ActionAt::Take(n));
                 let mut kind = kind_of(target);
                 if choice_dropdown(ui, c, "kind", &mut kind, &TARGET_KINDS, w) {
                     let mesh = target.mesh().unwrap_or_default().to_owned();

@@ -494,7 +494,7 @@ pub fn resolve(
 }
 
 /// The label a menu item shows: the toggle's label, else (a slider without one) the key name.
-fn toggle_label(t: &ToggleRef<'_>) -> String {
+pub fn toggle_label(t: &ToggleRef<'_>) -> String {
     match t {
         ToggleRef::Toggle(t) | ToggleRef::Cycler(t) | ToggleRef::Takeover(t) => t.label.clone(),
         ToggleRef::Slider { key, slider, .. } if slider.label.trim().is_empty() => {

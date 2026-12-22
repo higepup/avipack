@@ -7,6 +7,7 @@
 
 pub(crate) mod build;
 mod config;
+pub(crate) use config::marks;
 #[cfg(test)]
 pub(crate) use config::{ColliderHandle, Handle};
 mod dialogs;

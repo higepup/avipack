@@ -152,3 +152,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 157 | ["Add to" is always a new slot](157-add-to-new-slot.md) | ui | 109, 127, 145 |
 | 158 | [first person: one checkbox per mesh](158-first-person-checkbox.md) | resonite | 040, 048, 141, 154 |
 | 159 | [Toggles page: no name above the Label field, column headings in the top menu's row](159-toggles-names-headings.md) | ui | 058, 068, 148, 150 |
+| 160 | [warnings counted by the badges are marked and found with a click](160-find-warnings.md) | ui | 107, 154 |

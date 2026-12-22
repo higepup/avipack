@@ -360,7 +360,7 @@ impl ProjectTab {
 }
 
 /// The parts of the Avatar setup tab, listed on its left.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SetupTab {
     #[default]
     Variants,
@@ -376,7 +376,7 @@ pub enum SetupTab {
 }
 
 /// The pages under Resonite, in the setup list's order.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ResonitePage {
     /// Protection, the blink keys, first person, the materials' shaders and the context menu, a section each.
     #[default]
@@ -524,6 +524,12 @@ pub struct AppState {
     pub tab: ProjectTab,
     /// The part of the Avatar setup tab shown.
     pub setup_tab: SetupTab,
+    /// The marked rows of the setup's pages, see [`Self::marks`].
+    marks: crate::views::marks::Cache,
+    /// A badge was clicked: the page goes to this row when it is next drawn.
+    pub jump: Option<(SetupTab, crate::views::marks::Place)>,
+    /// The row the last such click went to: the next one goes on from there.
+    last_jump: Option<(SetupTab, crate::views::marks::Place)>,
     /// The messages drawer at the bottom is open.
     pub messages_open: bool,
     /// Which kinds of messages the drawer lists (not saved: every start shows them all, doc/ui/messages.md, warnings).
@@ -593,6 +599,9 @@ impl AppState {
             open_windows: HashSet::new(),
             tab: ProjectTab::default(),
             setup_tab: SetupTab::default(),
+            marks: Default::default(),
+            jump: None,
+            last_jump: None,
             messages_open: false,
             messages_filter: MessageFilter::default(),
             dialog: None,
@@ -612,6 +621,22 @@ impl AppState {
             state.attach_storage(s);
         }
         state
+    }
+
+    /// The warnings that hold now and the rows of the setup's pages they are about (task 160): made again only when
+    /// something they come from changed.
+    pub fn marks(&self) -> Arc<crate::views::marks::Marks> {
+        self.marks.get(self)
+    }
+
+    /// A badge was clicked: the setup opens at the next row with a warning, of `tab` or of any page.
+    pub fn jump_next(&mut self, tab: Option<SetupTab>) {
+        if let Some(next) = self.marks().next(tab, self.last_jump.as_ref()) {
+            self.tab = ProjectTab::Setup;
+            self.setup_tab = next.0;
+            self.last_jump = Some(next.clone());
+            self.jump = Some(next);
+        }
     }
 
     /// Loads the settings and project list from `storage` and reopens the last project.

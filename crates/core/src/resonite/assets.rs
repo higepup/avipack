@@ -17,7 +17,7 @@ use crate::derived::{Severity, Warning};
 pub const MODEL_SLOT: &str = "Model";
 
 /// What gets a slot picked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     Materials,
     Textures,

@@ -163,3 +163,8 @@ still sets its key to `ignored`.
   was; while the field has the keyboard the text stays as typed, afterwards it shows the stored colour again.
   Emptied: the platform's default colour. Before, text that was no colour was stored as typed
 - the format is HEX on every start (not saved, like the messages filter)
+
+## the action that does nothing is marked (task 160)
+- in the editor of a toggle, cycler or takeover the row of an action on what the model doesn't have starts with the
+  warning triangle, the reason on hover (`Ctx::mark_action`); a slider on a missing key says it at the top of its box
+- an action on a mesh that is Off has no triangle: it says "Off in Meshes & variants", as before

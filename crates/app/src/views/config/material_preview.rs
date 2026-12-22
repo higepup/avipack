@@ -347,6 +347,10 @@ mod tests {
                     open_toggle: Default::default(),
                     list_width: Default::default(),
                     in_game: None,
+                    tab: Default::default(),
+                    marks: Default::default(),
+                    jump: None,
+                    editing: Default::default(),
                 };
                 let size = vec2(300.0, 300.0);
                 preview.ui(ui, &c, "B", &BaseColors::new(), size);

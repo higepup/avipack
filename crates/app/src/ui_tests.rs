@@ -28,6 +28,7 @@ use crate::views::ViewId;
 
 mod collider_gizmos;
 mod curve_editor;
+mod find_warnings;
 mod hints;
 mod link;
 mod list_keys;
@@ -246,6 +247,17 @@ fn read_inputs(h: &mut Harness<'_, AvipackApp>) {
     finish_job(h);
 }
 
+/// Whether the drawer lists a warning with `text` in it, in view or not.
+fn says(h: &Harness<'_, AvipackApp>, text: &str) -> bool {
+    let state = &h.state().state;
+    let marks = state.marks();
+    let mut texts = marks
+        .warnings
+        .iter()
+        .map(|w| crate::views::marks::text(&state.i18n, w));
+    texts.any(|t| t.contains(text))
+}
+
 fn open_messages(h: &mut Harness<'_, AvipackApp>) {
     if !h.state().state.messages_open {
         click(h, "Show ▴");
@@ -336,10 +348,10 @@ fn inputs_derive_and_settings_through_the_window() {
     assert_eq!(h.state().state.tab, ProjectTab::Setup);
     open_messages(&mut h);
     snapshot(&mut h, "5-read");
-    assert!(
-        h.query_by_label("Body_BaseMap.png could not be assigned to a material. Assign it by hand if it belongs to one.")
-            .is_some()
-    );
+    assert!(says(
+        &h,
+        "Body_BaseMap.png could not be assigned to a material. Assign it by hand if it belongs to one."
+    ));
     assert!(h.query_all_by_label("Mesh: Body").count() >= 1);
     // "Done" messages are not shown.
     assert_eq!(
@@ -1255,7 +1267,10 @@ fn messages_open_copy_and_filter() {
                 name: "Body".to_owned(),
             }),
         };
-        open.derived.as_mut().unwrap().warnings = vec![
+        let derived = open.derived.as_mut().unwrap();
+        // no model: the setup's own checks have nothing to say
+        derived.model = None;
+        derived.warnings = vec![
             w(Severity::Error, &long, true),
             w(Severity::Warning, "Hair", false),
             w(Severity::Info, "Eyes", false),
@@ -1645,7 +1660,7 @@ fn a_resonite_only_project_hides_unity() {
     let unity_notice = "No avatar named Example was found in the Unity project; its PhysBones and materials are not taken over.";
     assert!(h.query_by_label(unity_notice).is_some());
     // What the rules say about the Avatar Descriptor (one viseme of 15).
-    assert!(h.query_by_label_contains("of the 15 visemes").is_some());
+    assert!(says(&h, "of the 15 visemes"));
     setup(&mut h, "Textures");
     assert!(h.query_by_label("Max size for all").is_some());
     assert!(h.query_by_label("High quality").is_some());
@@ -1657,7 +1672,7 @@ fn a_resonite_only_project_hides_unity() {
     assert!(h.state().state.project.as_ref().unwrap().needs_derive);
     // The Unity warnings and the Unity editors are gone; the viseme note stays (Resonite's lip sync uses them).
     assert!(h.query_by_label(unity_notice).is_none());
-    assert!(h.query_by_label_contains("of the 15 visemes").is_some());
+    assert!(says(&h, "of the 15 visemes"));
     assert!(h.query_all_by_label("Mesh: Body").count() >= 1); // the rest stays
     // the size is for every target (task 080); high quality too (task 129: Resonite's BC7)
     assert!(h.query_by_label("Max size for all").is_some());
@@ -2628,8 +2643,7 @@ fn build_tab_writes_the_packages_and_asks_before_replacing() {
     assert!(json.contains("exportedMeshes"));
     open_messages(&mut h);
     assert!(
-        h.query_by_label_contains("Collider Floor is a plane")
-            .is_some(),
+        says(&h, "The bones don't map to a humanoid"),
         "the build's warning is listed"
     );
     // Both files are there now: marked, and the next build asks first.
@@ -5587,8 +5601,13 @@ fn unused_files_are_closed_with_their_count() {
     snapshot(&mut h, "unused-files-closed");
     // opened: every unused file with its note
     click(&mut h, "Show the unused files");
-    let count = h.query_all_by_label("not used by any material").count();
-    assert!(count > 0);
+    let files = h.query_all_by_label("not used by any material").count();
+    assert!(files > 0);
+    // the unused sets are listed with them (task 160)
+    let sets = by()
+        .label_contains("is not used by any material")
+        .role(Role::Label);
+    let count = files + h.query_all(sets).count();
     assert!(
         h.query(by().label("body_2D_View.png").role(Role::Label))
             .is_some()

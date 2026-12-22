@@ -11,6 +11,7 @@ pub mod performance;
 pub mod quest;
 pub mod resonite;
 pub mod rules;
+pub mod setup_check;
 pub mod storage;
 pub mod targets;
 pub mod textures;

@@ -24,6 +24,7 @@ use super::curve_editor::{curve_editor, curve_toggle};
 use super::in_game::{ChainRef, Existing, Field, InGame, NewChain};
 use super::labels::{self, CHAIN_KINDS};
 use super::list_edit::{self, History};
+use super::marks::Place;
 use super::physbone_preview::{self, Subject};
 use super::{
     Ctx, Side, error_line, list_row, menu_tree, move_keys, name_dropdown, seg_choice, split,
@@ -105,6 +106,15 @@ enum Act {
 }
 
 impl State {
+    /// Picks a chain or collider a badge goes to.
+    pub fn reveal_mark(&mut self, place: &Place) {
+        self.picked = match place {
+            Place::Chain(i) => Picked::Chain(*i),
+            Place::Collider(i) => Picked::Collider(*i),
+            _ => return,
+        };
+    }
+
     /// The guess for a root bone: the default rules' chain on it (Unity project or bone name), else the type its
     /// name suggests with that type's values.
     fn guess(&mut self, c: &Ctx, root: &str) -> Guess {
@@ -335,7 +345,9 @@ impl State {
                 for &i in &chain_order {
                     let ch = &pb.chains[i];
                     let here = picked == Picked::Chain(i);
-                    rows.row_kept(ui, i, reveal && here, |ui| {
+                    let place = Place::Chain(i);
+                    let keep = (reveal && here) || c.jumps_to(&place);
+                    rows.row_kept(ui, i, keep, |ui| {
                         let mut note = parent_of(c, &ch.root_bone)
                             .map(|p| c.tr_args("config-chain-under", &[("bone", p)]))
                             .unwrap_or_default();
@@ -348,7 +360,9 @@ impl State {
                         } else {
                             ch.root_bone.clone()
                         };
-                        let r = list_row(ui, ("chain", i), &name, &note, here);
+                        let r = c.marked_row(ui, &place, |ui| {
+                            list_row(ui, ("chain", i), &name, &note, here)
+                        });
                         row_events(ui, &r, Picked::Chain(i));
                     });
                 }
@@ -371,7 +385,9 @@ impl State {
                 for &i in &collider_order {
                     let k = &pb.colliders[i];
                     let here = picked == Picked::Collider(i);
-                    rows.row_kept(ui, i, reveal && here, |ui| {
+                    let place = Place::Collider(i);
+                    let keep = (reveal && here) || c.jumps_to(&place);
+                    rows.row_kept(ui, i, keep, |ui| {
                         let text = c.tr_args("config-collider-item", &[("name", k.name.clone())]);
                         let mut note = if c.unity() {
                             c.tr(SHAPES[shape_of(&k.shape) as usize].1)
@@ -381,7 +397,9 @@ impl State {
                         if both && k.spheres_used().is_some() {
                             note = format!("{note} · {}", c.tr("config-override-mark"));
                         }
-                        let r = list_row(ui, ("collider", i), &text, &note, here);
+                        let r = c.marked_row(ui, &place, |ui| {
+                            list_row(ui, ("collider", i), &text, &note, here)
+                        });
                         row_events(ui, &r, Picked::Collider(i));
                     });
                 }

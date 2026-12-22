@@ -348,6 +348,34 @@ fn levels_of(config: &AvatarConfig, sections: &Sections, items: &[Item]) -> Vec<
     out
 }
 
+/// Every entry in the order the tree shows them with everything open: per level the toggles in the user's order, then
+/// the sliders; the hidden ones (archived ones too) last.
+pub(super) fn tree_order(config: &AvatarConfig, sections: &Sections) -> Vec<Item> {
+    let (shown, hidden): (Vec<Item>, Vec<Item>) = items(config)
+        .into_iter()
+        .partition(|i| !item_hidden(config, sections, *i));
+    let place: HashMap<String, usize> = std::iter::once(String::new())
+        .chain(shown_levels(config, sections))
+        .enumerate()
+        .map(|(n, path)| (path, n))
+        .collect();
+    let order = ListOrder::resolve(&config.list_order.toggles, config.toggles.len());
+    let mut at = vec![0; order.len()];
+    for (n, i) in order.into_iter().enumerate() {
+        at[i] = n;
+    }
+    let mut out = shown;
+    out.sort_by_cached_key(|i| {
+        let level = place.get(&item_path(config, sections, *i)).copied();
+        match i {
+            Item::Toggle(t) => (level, false, at[*t]),
+            Item::Key(k) => (level, true, *k),
+        }
+    });
+    out.extend(hidden);
+    out
+}
+
 /// The direct submenus of `level`, in [`levels`] order.
 pub(super) fn children<'a>(levels: &'a [String], level: &str) -> Vec<&'a String> {
     levels.iter().filter(|p| parent(p) == level).collect()

@@ -137,7 +137,8 @@ The UI is split so the layout and the look can be redone later without touching 
   paste / duplicate and moving a dropped row (task 069); the Toggles part keeps its own undo history. `list_edit` is
   what the lists edited like a file tree share (Toggles, PhysBones; task 077): the edit keys (`read_keys`), the undo
   `History` of a part and a row's right-click menu (`row_menu`, also the menu key / Shift+F10; ticked rows
-  `Menu::check` and submenus `Menu::submenu`, task 116); each part keeps its own commands. `in_game` is the hook the live link draws the avatar in the world through (task 132: in-game values,
+  `Menu::check` and submenus `Menu::submenu`, task 116); each part keeps its own commands. `marks` says which warning belongs to which row of which page: the badges, the triangles, the jump and the drawer all use it
+  (task 160, `AppState::marks`; ui/shell.md, warnings are marked where they are fixed). `in_game` is the hook the live link draws the avatar in the world through (task 132: in-game values,
   Take / Send on the Bones page, the meshes' in-game state; core types and egui only, no link type). `curve_editor` is a
   PhysBone field's ∿ switch and curve editor (tasks 113, 116; the Bones part draws it). `toggles/takeover.rs` is the picked takeover's editor (task 128: its targets and the takeovers' order; what it
   takes is `avipack_core::targets::takeovers`, shared with both writers). `quick_toggle` is "Add toggle" in a mesh's or shape key's right-click menu (task 095): the
@@ -165,7 +166,7 @@ The UI is split so the layout and the look can be redone later without touching 
   image for a few worker threads
   (newest request first) and answers `Loading` until the decoded image is turned into an egui texture; cached per
   image and size, checked again after `invalidate` (each derive). `thumbnails::show` is the widget; `show_target` the clickable one (a left-click opens the lightbox, a right-click is the caller's texture menu), `preview` a larger image from the same cache (the hover tooltip, the lightbox). The lightbox's open texture lives in egui's temp memory (`open_lightbox` / `lightbox`); `views/lightbox.rs` draws it as an overlay modal (task 074).
-- per-frame cost: views rebuild nothing big each frame. Data derived for drawing (translated warning rows) is cached
+- per-frame cost: views rebuild nothing big each frame. Data derived for drawing is cached
   against `AppState::revision`, which goes up whenever the open project, its derived data or the rule warnings
   change; lookups inside lists use a map made once per frame, not a search per row. A view whose data also comes from
   the config keeps it against `views::Version` (`Ctx::version` in the setup pages): a number that changes with the

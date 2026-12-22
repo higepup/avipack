@@ -1,4 +1,3 @@
-use avipack_core::derived::Severity;
 use avipack_i18n::FluentArgs;
 use eframe::egui::{self, RichText};
 
@@ -19,53 +18,6 @@ use crate::widgets::{self, HintExt};
 #[derive(Default)]
 pub struct SetupNav;
 
-/// Where the warning with `code` can be fixed; none when it is not fixed in the setup (e.g. a file that can't be
-/// read is fixed in the inputs). The Resonite writer's warnings count where the setup they are about is made:
-/// a toggle's under Toggles, a chain's under PhysBones, the rig's on Resonite's Avatar page, a slot's that can't be
-/// used on its Assets page.
-pub fn fix_tab(code: &str) -> Option<SetupTab> {
-    use avipack_core::resonite::codes as resonite;
-    if code.starts_with("warn-assign-")
-        || code.starts_with("warn-repack-")
-        || code == resonite::TEXTURE_UNREADABLE
-    {
-        Some(SetupTab::Textures)
-    } else if code.starts_with("warn-uv-discard-")
-        || matches!(
-            code,
-            "warn-rules-duplicate-key" | "warn-rules-no-visemes" | "warn-rules-visemes-partial"
-        )
-    {
-        Some(SetupTab::ShapeKeys)
-    } else if code.starts_with("warn-rules-physbone")
-        || matches!(
-            code,
-            resonite::BONE_MISSING
-                | resonite::CHAIN_EMPTY
-                | resonite::COLLIDER_MISSING
-                | resonite::COLLIDER_PLANE
-        )
-    {
-        Some(SetupTab::PhysBones)
-    } else if code.starts_with("warn-export-decimation") || code.starts_with("warn-export-clone") {
-        Some(SetupTab::Variants)
-    } else if matches!(
-        code,
-        resonite::MATERIAL_SWAP
-            | resonite::DRIVEN_TWICE
-            | resonite::KEY_MISSING
-            | resonite::MENU_ICON
-    ) {
-        Some(SetupTab::Toggles)
-    } else if code == resonite::NO_HUMANOID {
-        Some(SetupTab::Resonite(ResonitePage::Avatar))
-    } else if code == resonite::ASSET_SLOT {
-        Some(SetupTab::Resonite(ResonitePage::Assets))
-    } else {
-        None
-    }
-}
-
 /// The icon of a part of the setup, each its own (collapsed, the list is only icons).
 pub fn icon(tab: SetupTab) -> widgets::Icon {
     match tab {
@@ -81,29 +33,28 @@ pub fn icon(tab: SetupTab) -> widgets::Icon {
     }
 }
 
-/// Warnings (not notes) of the open project, what the last build said included (as in the messages drawer), that can
-/// be fixed in `tab` (all setup tabs when `None`).
+/// The rows of `tab` (all setup tabs when `None`) with a warning: as many as the page marks (`views::marks`).
 pub fn badge_count(state: &AppState, tab: Option<SetupTab>) -> usize {
-    let Some(open) = &state.project else {
-        return 0;
-    };
-    let Some(derived) = &open.derived else {
-        return 0;
-    };
-    let targets = open.targets();
-    open.last_build
-        .iter()
-        .flat_map(|b| &b.warnings)
-        .chain(&derived.warnings)
-        .chain(&open.rule_warnings)
-        .filter(|w| w.severity != Severity::Info && targets.shows_warning(w))
-        .filter_map(|w| fix_tab(&w.code))
-        .filter(|t| t.shown(targets) && tab.is_none_or(|x| x == *t))
-        .count()
+    state.marks().count(tab)
+}
+
+/// The badge of `count` marked rows; true when it was clicked, to go to the next one.
+pub fn badge(ui: &mut egui::Ui, state: &AppState, count: usize) -> bool {
+    let mut args = FluentArgs::new();
+    args.set("count", count);
+    let name = state.i18n.tr("setup-badge");
+    let hint = state.i18n.tr_args("setup-badge-hint", &args);
+    widgets::badge(ui, count, &name, &hint).clicked()
+}
+
+/// What was clicked in a row of the list.
+enum Clicked {
+    Name,
+    Badge,
 }
 
 /// One row of the list: the icon, the name (cut where the list is too narrow for it), the badge; with the list
-/// collapsed only the icon, with a dot for the badge. True when clicked.
+/// collapsed only the icon, with a dot for the badge.
 fn entry(
     ui: &mut egui::Ui,
     state: &AppState,
@@ -111,7 +62,7 @@ fn entry(
     text: &str,
     current: bool,
     count: usize,
-) -> bool {
+) -> Option<Clicked> {
     if state.settings.setup_nav_collapsed {
         let mark = (count > 0).then(|| {
             let mut args = FluentArgs::new();
@@ -119,7 +70,9 @@ fn entry(
             state.i18n.tr_args("setup-nav-warnings", &args)
         });
         let width = theme::metrics(ui.ctx()).setup_nav_icon;
-        return widgets::icon_item(ui, width, icon, text, current, mark.as_deref()).clicked();
+        return widgets::icon_item(ui, width, icon, text, current, mark.as_deref())
+            .clicked()
+            .then_some(Clicked::Name);
     }
     ui.horizontal(|ui| {
         ui.add_space(INDENT);
@@ -131,10 +84,10 @@ fn entry(
                 widgets::nav_item(ui, icon, text, current)
             })
             .inner;
-        if count > 0 {
-            widgets::badge(ui, count, &state.i18n.tr("setup-badge-hint"));
+        if count > 0 && badge(ui, state, count) {
+            return Some(Clicked::Badge);
         }
-        r.clicked()
+        r.clicked().then_some(Clicked::Name)
     })
     .inner
 }
@@ -301,11 +254,12 @@ impl View for SetupNav {
         };
         header(ui, "setup-group-avatar");
         let mut pick = None;
+        let marks = state.marks();
         let row = |ui: &mut egui::Ui, tab: SetupTab| {
             let text = state.i18n.tr(tab.key());
-            let count = badge_count(state, Some(tab));
+            let count = marks.count(Some(tab));
             let current = state.setup_tab == tab;
-            entry(ui, state, icon(tab), &text, current, count).then_some(tab)
+            entry(ui, state, icon(tab), &text, current, count).map(|what| (tab, what))
         };
         for tab in SetupTab::ALL {
             if !matches!(tab, SetupTab::Resonite(_) | SetupTab::Link) {
@@ -321,8 +275,10 @@ impl View for SetupNav {
             // the live link (doc/resonite_link.md)
             pick = pick.or(row(ui, SetupTab::Link));
         }
-        if let Some(t) = pick {
-            state.setup_tab = t;
+        match pick {
+            Some((t, Clicked::Name)) => state.setup_tab = t,
+            Some((t, Clicked::Badge)) => state.jump_next(Some(t)),
+            None => {}
         }
     }
 }
@@ -352,36 +308,7 @@ mod tests {
     }
 
     #[test]
-    fn warnings_count_where_they_are_fixed() {
-        assert_eq!(fix_tab("warn-assign-file-unused"), Some(SetupTab::Textures));
-        assert_eq!(fix_tab("warn-uv-discard-empty"), Some(SetupTab::ShapeKeys));
-        assert_eq!(
-            fix_tab("warn-rules-physbone-unknown-bone"),
-            Some(SetupTab::PhysBones)
-        );
-        assert_eq!(fix_tab("warn-export-clone-name"), Some(SetupTab::Variants));
-        assert_eq!(fix_tab("warn-texture-unreadable"), None);
-        // the Resonite writer's, where their setup is made (task 091)
-        assert_eq!(
-            fix_tab("warn-resonite-no-humanoid"),
-            Some(SetupTab::Resonite(ResonitePage::Avatar))
-        );
-        assert_eq!(
-            fix_tab("warn-resonite-driven-twice"),
-            Some(SetupTab::Toggles)
-        );
-        assert_eq!(
-            fix_tab("warn-resonite-chain-empty"),
-            Some(SetupTab::PhysBones)
-        );
-        assert_eq!(
-            fix_tab("warn-resonite-texture-unreadable"),
-            Some(SetupTab::Textures)
-        );
-        // every Resonite warning has a place
-        for code in avipack_core::resonite::codes::ALL {
-            assert!(fix_tab(code).is_some(), "{code}");
-        }
+    fn every_entry_has_a_name_and_its_own_icon() {
         let i18n = avipack_i18n::Localizer::new("en");
         let mut icons = Vec::new();
         for t in SetupTab::ALL {

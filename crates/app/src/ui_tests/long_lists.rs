@@ -5,7 +5,7 @@ use avipack_core::derived::DerivedData;
 use serde_json::json;
 
 /// How many of each the made-up avatar has.
-struct Size {
+pub(super) struct Size {
     bones: usize,
     keys: usize,
     meshes: usize,
@@ -14,7 +14,7 @@ struct Size {
     chains: usize,
 }
 
-const BIG: Size = Size {
+pub(super) const BIG: Size = Size {
     bones: 600,
     keys: 400,
     meshes: 60,
@@ -23,7 +23,7 @@ const BIG: Size = Size {
     chains: 80,
 };
 
-fn big_derived(s: &Size) -> DerivedData {
+pub(super) fn big_derived(s: &Size) -> DerivedData {
     let axes = json!([[1, 0, 0], [0, 0, 1]]);
     let mut bones = vec![
         json!({"name": "Hips", "head": [0, 0, 0.95], "axes": axes}),
@@ -91,7 +91,7 @@ fn big_derived(s: &Size) -> DerivedData {
 }
 
 /// A project with the made-up avatar read.
-fn big_project(dir: &Path, s: &Size) -> Harness<'static, AvipackApp> {
+pub(super) fn big_project(dir: &Path, s: &Size) -> Harness<'static, AvipackApp> {
     use avipack_core::config::{PhysBoneChain, PhysBoneCollider};
     let mut h = derived_project(dir, &[]);
     read_inputs(&mut h);

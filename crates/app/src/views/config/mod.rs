@@ -17,6 +17,7 @@ mod custom_spaces;
 pub(super) mod in_game;
 mod labels;
 mod list_edit;
+pub(crate) mod marks;
 mod material_preview;
 mod menu_tree;
 mod mesh_preview;
@@ -40,7 +41,7 @@ mod toggles;
 pub(super) mod variants;
 
 use crate::widgets::HintExt as _;
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -66,6 +67,8 @@ pub struct ConfigView {
     textures: textures::State,
     resonite: resonite::State,
     version: super::Version,
+    /// A badge was clicked: the row it goes to ([`marks`]).
+    jump: Option<marks::Jump>,
     /// The list's width was dragged and is not saved yet (saved once the button is let go).
     width_unsaved: bool,
 }
@@ -171,6 +174,12 @@ pub(super) struct Ctx<'a> {
     pub list_width: std::cell::Cell<f32>,
     /// The avatar in the world (task 132): the live link's hook, none without it.
     pub in_game: Option<&'a dyn in_game::InGame>,
+    /// The page shown, its marked rows and the jump to one (task 160, [`marks`]).
+    pub tab: SetupTab,
+    pub marks: Arc<marks::Marks>,
+    pub jump: Option<&'a marks::Jump>,
+    /// The entry the toggle editor shows, for its actions' marks.
+    pub editing: Cell<Option<avipack_core::setup_check::Entry>>,
 }
 
 impl Ctx<'_> {
@@ -446,7 +455,19 @@ impl ConfigView {
             .list_width(&project_id, tab.key())
             .unwrap_or(metrics.list_width);
         let new_width;
+        let marks = state.marks();
+        // a badge was clicked: its row is unfolded and picked, then drawn, scrolled to and highlighted
+        if let Some((_, place)) = state.jump.take_if(|(t, _)| *t == tab) {
+            self.reveal_mark(&original, open.derived.as_ref(), &place);
+            self.jump = Some(marks::Jump::new(ui.ctx(), tab, place));
+        }
         let mut version = self.version.of(state, &original);
+        {
+            use std::hash::{DefaultHasher, Hash, Hasher};
+            let mut h = DefaultHasher::new();
+            (version, marks.number).hash(&mut h);
+            version = h.finish();
+        }
         if let Some(hook) = in_game {
             use std::hash::{DefaultHasher, Hash, Hasher};
             let mut h = DefaultHasher::new();
@@ -473,8 +494,13 @@ impl ConfigView {
                 open_toggle: Default::default(),
                 list_width: std::cell::Cell::new(list_width),
                 in_game,
+                tab,
+                marks,
+                jump: self.jump.as_ref(),
+                editing: Default::default(),
             };
             let busy = state.job.is_some();
+            ui.add_enabled_ui(!busy, |ui| marks::top_lines(ui, &c, &mut config));
             ui.add_enabled_ui(!busy, |ui| match tab {
                 SetupTab::Variants => self.variants.ui(ui, &c, &mut config),
                 SetupTab::ShapeKeys => page::scroll(ui, "shape-keys", |ui| {
@@ -491,6 +517,11 @@ impl ConfigView {
             read = c.read_clicked.get();
             open_toggle = c.open_toggle.get();
             new_width = c.list_width.get();
+        }
+        if let Some(j) = &mut self.jump
+            && !j.goes_on(ui.ctx())
+        {
+            self.jump = None;
         }
         // The Base's "Made for" is the project's targets: switched through the state (it saves and marks inputs).
         let wanted = config.targets;
@@ -523,6 +554,27 @@ impl ConfigView {
         }
         if read {
             state.start_derive(Some(ui.ctx().clone()));
+        }
+    }
+}
+
+impl ConfigView {
+    /// Opens what a marked row is folded in and picks it, where its page has a pick.
+    fn reveal_mark(
+        &mut self,
+        config: &AvatarConfig,
+        derived: Option<&DerivedData>,
+        place: &marks::Place,
+    ) {
+        use marks::Place;
+        let model = derived.and_then(|d| d.model.as_ref());
+        match place {
+            Place::Toggle(entry) => self.toggles.reveal_mark(config, model, *entry),
+            Place::ShapeKey { mesh, key } => self.shape_keys.reveal_mark(model, mesh, key),
+            Place::Mesh(mesh) => self.variants.reveal_mark(mesh),
+            Place::Material(_) | Place::Set(_) | Place::File(_) => self.textures.reveal_mark(place),
+            Place::Chain(_) | Place::Collider(_) => self.physbones.reveal_mark(place),
+            Place::Top(_) | Place::Asset(_) => {}
         }
     }
 }
@@ -589,6 +641,10 @@ pub(super) fn input_texture_menu(
         open_toggle: Default::default(),
         list_width: Default::default(),
         in_game: None,
+        tab: SetupTab::Textures,
+        marks: Default::default(),
+        jump: None,
+        editing: Default::default(),
     };
     if !texture_menu::active(ui, target) {
         texture_menu::decorate(ui, &c, target);

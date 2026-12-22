@@ -17,6 +17,7 @@ use avipack_i18n::{FluentArgs, Localizer};
 use eframe::egui::{self, Color32, RichText};
 
 use super::labels::ROLES;
+use super::marks::Place;
 use super::material_preview;
 use super::texture_menu::{self, Lists, Picked, Subject};
 use super::{Ctx, choice_dropdown, seg_choice};
@@ -260,6 +261,14 @@ pub struct State {
 }
 
 impl State {
+    /// Shows the material a badge goes to in the preview, or opens the unused files and sets.
+    pub fn reveal_mark(&mut self, place: &Place) {
+        match place {
+            Place::Material(m) => self.selected = Some(m.clone()),
+            _ => self.unused_open = true,
+        }
+    }
+
     #[cfg(test)]
     pub fn open_unused(&mut self) {
         self.unused_open = true;
@@ -352,7 +361,8 @@ impl State {
                             let current = shown == Some(material.as_str());
                             let open = self.single_maps.contains(material);
                             // an opened one takes two grid rows: always drawn
-                            rows.row_kept(ui, (material, open), open, |ui| {
+                            let keep = open || c.jumps_to(&Place::Material(material.clone()));
+                            rows.row_kept(ui, (material, open), keep, |ui| {
                                 self.material_row(ui, c, config, material, lists, outputs, current)
                             });
                         }
@@ -393,7 +403,12 @@ impl State {
         } else {
             RichText::new(material)
         };
-        let name = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
+        let name = ui
+            .horizontal(|ui| {
+                c.mark(ui, &Place::Material(material.to_owned()));
+                ui.add(egui::Label::new(text).sense(egui::Sense::click()))
+            })
+            .inner;
         if name.clicked() {
             self.selected = Some(material.to_owned());
         }
@@ -695,9 +710,10 @@ fn maps_ui(
     thumbs
 }
 
-/// Loose texture files no material uses, each with "Use for…" (adds it to a material as a single map) and the
+/// Texture sets no material uses, each with what to do about it and "Use for…" (task 160), then the loose texture files no
+/// material uses, each with "Use for…" (adds it to a material as a single map) and the
 /// texture menu on its preview and name. A box closed by default with the count of the files in its title line
-/// (task 073); closed, nothing of the list is drawn.
+/// (task 073) and a triangle for the marked ones; closed, nothing of the list is drawn.
 fn unused_ui(
     ui: &mut egui::Ui,
     c: &Ctx,
@@ -711,9 +727,20 @@ fn unused_ui(
         .filter(|(f, _)| !lists.used.iter().any(|a| a.maps.values().any(|p| p == f)))
         .cloned()
         .collect();
-    if unused.is_empty() {
+    let places = || c.marks.places(c.tab);
+    let sets: Vec<&String> = places()
+        .filter_map(|p| match p {
+            Place::Set(name) => Some(name),
+            _ => None,
+        })
+        .collect();
+    let count = sets.len() + unused.len();
+    if count == 0 {
         return None;
     }
+    let marked = places()
+        .filter(|p| matches!(p, Place::Set(_) | Place::File(_)))
+        .count();
     let mut picked = None;
     c.gap(ui);
     let toggle = if *open {
@@ -723,14 +750,42 @@ fn unused_ui(
     };
     let response = Section::new(c.tr("config-unused-files"))
         .collapsible(*open, c.tr(toggle))
+        .warning((!*open && marked > 0).then(|| c.tr_count("mark-inside", marked)))
         .tip(c.tr("config-unused-files-hint"))
-        .note(RichText::new(unused.len().to_string()).color(c.palette.warning))
+        .note(RichText::new(count.to_string()).color(c.palette.warning))
         .show(ui, |ui| {
-            let mut rows = Rows::new(ui, "unused-rows", c.version, unused.len());
+            let mut rows = Rows::new(ui, "unused-rows", c.version, count);
+            for set in sets {
+                let place = Place::Set(set.clone());
+                rows.row_kept(ui, ("set", set), c.jumps_to(&place), |ui| {
+                    ui.push_id(("set", set), |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            c.mark(ui, &place);
+                            let r = ui.add(egui::Label::new(set).sense(egui::Sense::click()));
+                            let subject = Subject::Set(set.clone());
+                            if let Some(p) =
+                                texture_menu::attach(ui, c, &r, &subject, config, || lists.clone())
+                            {
+                                picked = Some(p);
+                            }
+                            if let Some(target) = use_for(ui, c, lists) {
+                                let auto = lists.auto.iter().find(|a| a.material == target);
+                                let assignments = &mut config.textures.assignments;
+                                use_set(assignments, auto, &target, set);
+                                picked = Some(Picked::Changed);
+                            }
+                            let text = c.marked(&place).unwrap_or_default();
+                            ui.label(RichText::new(text).color(c.palette.warning));
+                        });
+                    })
+                });
+            }
             for (path, role) in &unused {
-                rows.row(ui, path, |ui| {
+                let place = Place::File(path.clone());
+                rows.row_kept(ui, path, c.jumps_to(&place), |ui| {
                     ui.push_id(path, |ui| {
                         ui.horizontal(|ui| {
+                            c.mark(ui, &place);
                             let subject = Subject::File {
                                 path: path.clone(),
                                 material: None,
@@ -755,16 +810,7 @@ fn unused_ui(
                                 c.muted(ui, c.tr("config-unused-no-role"));
                                 return;
                             };
-                            let mut target = String::new();
-                            let entries: Vec<MenuEntry<String>> = lists
-                                .materials
-                                .iter()
-                                .map(|m| MenuEntry::item(m.clone(), m.clone()))
-                                .collect();
-                            if Dropdown::new("use-for", c.tr("config-use-for"))
-                                .width(120.0)
-                                .show(ui, &mut target, &entries)
-                            {
+                            if let Some(target) = use_for(ui, c, lists) {
                                 let auto = lists.auto.iter().find(|a| a.material == target);
                                 use_map(
                                     &mut config.textures.assignments,
@@ -785,6 +831,20 @@ fn unused_ui(
         *open = !*open;
     }
     picked
+}
+
+/// "Use for…": the material picked in it.
+fn use_for(ui: &mut egui::Ui, c: &Ctx, lists: &Lists) -> Option<String> {
+    let mut target = String::new();
+    let entries: Vec<MenuEntry<String>> = lists
+        .materials
+        .iter()
+        .map(|m| MenuEntry::item(m.clone(), m.clone()))
+        .collect();
+    Dropdown::new("use-for", c.tr("config-use-for"))
+        .width(120.0)
+        .show(ui, &mut target, &entries)
+        .then_some(target)
 }
 
 /// The max size for all textures: the common sizes as joined buttons, the others in a dropdown.

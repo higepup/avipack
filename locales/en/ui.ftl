@@ -109,7 +109,11 @@ setup-textures = Textures
 setup-resonite-avatar = Avatar
 setup-resonite-assets = Assets
 setup-resonite-standards = Avatar Standards
-setup-badge-hint = Warnings you can fix here
+setup-badge = Warnings you can fix here
+setup-badge-hint = { $count ->
+    [one] A warning you can fix here. Click to go to it.
+   *[other] Warnings you can fix here: { $count }. Click to go to the next one.
+}
 setup-nav-resize = Resize the setup list
 setup-nav-resize-hint = Drag to make the list wider or narrower, far to the left to show only the icons. Double-click for the usual width.
 setup-nav-expand-hint = Drag to the right or double-click to show the names.
@@ -316,7 +320,7 @@ config-texture-single-maps = Single maps ({ $count })…
 config-unused-files = Unused files
 config-unused-files-open = Show the unused files
 config-unused-files-close = Hide the unused files
-config-unused-files-hint = Texture files no material uses. Use one for a material, or remove it from the inputs.
+config-unused-files-hint = Texture files and texture sets no material uses. Use one for a material, or remove it from the inputs.
 config-unused-file = not used by any material
 config-unused-no-role = (what it is for is unknown)
 config-use-for = Use for…

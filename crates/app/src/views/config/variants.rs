@@ -23,6 +23,7 @@ use avipack_core::config::{
 use eframe::egui::{self, RichText};
 
 use super::in_game::InGame;
+use super::marks::Place;
 use super::material_preview::BaseColors;
 use super::mesh_preview;
 use super::{
@@ -539,6 +540,12 @@ pub struct State {
 }
 
 impl State {
+    /// Shows the Base with a mesh a badge goes to.
+    pub fn reveal_mark(&mut self, mesh: &str) {
+        self.selected = None;
+        self.picked = Some(mesh.to_owned());
+    }
+
     #[cfg(test)]
     pub fn preview_triangles(&self) -> usize {
         self.preview.mesh_triangles()
@@ -615,15 +622,19 @@ impl State {
         split(ui, c, |ui, side| match side {
             Side::List => {
                 let note = format!("{} ▵", grouped(base_triangles(c, config)));
-                if list_row(
-                    ui,
-                    "base",
-                    &c.tr("variant-base"),
-                    &note,
-                    self.selected.is_none(),
-                )
-                .clicked()
-                {
+                // the Base's table with the marked meshes is not shown while a variant is picked
+                let marked = |p: &&Place| matches!(p, Place::Mesh(_));
+                let inside = match self.selected {
+                    Some(_) => c.marks.places(c.tab).filter(marked).count(),
+                    None => 0,
+                };
+                let base = ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    c.mark_inside(ui, inside);
+                    let name = c.tr("variant-base");
+                    list_row(ui, "base", &name, &note, self.selected.is_none())
+                });
+                if base.inner.clicked() {
                     pick = Some(None);
                 }
                 for &i in &order {
@@ -743,9 +754,11 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
                         let after = state.on.then(|| kept(mesh.triangles, state.ratio()));
                         total.0 += mesh.triangles;
                         total.1 += after.unwrap_or(0);
-                        rows.row(ui, &mesh.name, |ui| {
+                        let place = Place::Mesh(mesh.name.clone());
+                        rows.row_kept(ui, &mesh.name, c.jumps_to(&place), |ui| {
                             let game: Game<'_> = c.in_game.map(|h| (h, None));
                             ui.horizontal(|ui| {
+                                c.mark(ui, &place);
                                 let r = table.name(ui, c, config, &mesh.name);
                                 if let Some(h) = c.in_game {
                                     h.mesh_marker(ui, c.i18n, None, &mesh.name);

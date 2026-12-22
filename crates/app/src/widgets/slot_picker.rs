@@ -22,8 +22,8 @@ use avipack_core::config::suffix_parts;
 use eframe::egui::{self, RichText, Sense, Ui, WidgetInfo, accesskit::Role, text::LayoutJob, vec2};
 
 use super::{
-    ColorPick, ColorWellText, Dropdown, ICON_WIDTH, Icon, MenuEntry, color_well, name_format,
-    paint_icon, row_height, text_field_drawn,
+    ColorPick, ColorWellText, Dropdown, ICON_WIDTH, MenuEntry, color_well, name_format, row_height,
+    text_field_drawn,
 };
 use crate::theme;
 use crate::widgets::HintExt as _;
@@ -184,17 +184,10 @@ pub fn slot_picker_fits(ui: &Ui) -> bool {
 
 /// The warning triangle at the end of the row, `text` on hover; none: its place is kept free.
 fn root_triangle(ui: &mut Ui, text: Option<&str>) {
-    let size = vec2(ICON_WIDTH, row_height(ui));
-    let (rect, r) = ui.allocate_exact_size(size, Sense::hover());
-    let Some(text) = text else {
-        return;
+    match text {
+        Some(text) => super::warning_mark(ui, text, None),
+        None => ui.allocate_response(vec2(ICON_WIDTH, row_height(ui)), Sense::hover()),
     };
-    r.widget_info(|| WidgetInfo::labeled(Role::Image, true, text));
-    if ui.is_rect_visible(rect) {
-        let p = theme::palette(ui);
-        paint_icon(ui.painter(), rect.center(), Icon::Warning, p.warning, p.bg);
-    }
-    r.on_hover_hint(text);
 }
 
 /// Whether a path names no slot (only spaces and `/`).

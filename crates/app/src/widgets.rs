@@ -1580,8 +1580,8 @@ pub fn tag(ui: &mut Ui, text: &str, accent: bool) -> Response {
         .inner
 }
 
-/// `!n` on the warning colour: warnings that can be fixed here.
-pub fn badge(ui: &mut Ui, count: usize, hover: &str) -> Response {
+/// `!n` on the warning colour: warnings that can be fixed here; a button named `name`, `hover` says what a click does.
+pub fn badge(ui: &mut Ui, count: usize, name: &str, hover: &str) -> Response {
     let p = theme::palette(ui);
     let text = format!("!{count}");
     let galley = ui.painter().layout_no_wrap(
@@ -1590,16 +1590,37 @@ pub fn badge(ui: &mut Ui, count: usize, hover: &str) -> Response {
         Color32::PLACEHOLDER,
     );
     let size = galley.size() + vec2(8.0, 2.0);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-    let h = hover.to_owned();
-    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &h));
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
+    ui.ctx()
+        .accesskit_node_builder(response.id, |b| b.set_value(count.to_string()));
     ui.painter().rect_filled(rect, 0.0, p.warning);
+    if response.hovered() || response.has_focus() {
+        ui.painter().rect_stroke(
+            rect,
+            0.0,
+            Stroke::new(1.0, p.text),
+            egui::StrokeKind::Outside,
+        );
+    }
     ui.painter().galley(
         rect.center() - galley.size() / 2.0,
         galley,
         Color32::from_rgb(0x11, 0x11, 0x11),
     );
     response.on_hover_hint(hover)
+}
+
+/// The warning triangle, `text` (what is wrong) on hover and as its name; as wide as an icon, or `width`.
+pub fn warning_mark(ui: &mut Ui, text: &str, width: Option<f32>) -> Response {
+    let size = vec2(width.unwrap_or(tree::ICON_WIDTH), row_height(ui));
+    let (rect, r) = ui.allocate_exact_size(size, Sense::hover());
+    r.widget_info(|| WidgetInfo::labeled(Role::Image, true, text));
+    if ui.is_rect_visible(rect) {
+        let p = theme::palette(ui);
+        tree::paint_icon(ui.painter(), rect.center(), Icon::Warning, p.warning, p.bg);
+    }
+    r.on_hover_hint(text)
 }
 
 /// The width of a [`removable_chip`].
@@ -2061,6 +2082,8 @@ pub struct Section {
     fill_width: bool,
     /// Drawn before the title.
     icon: Option<Icon>,
+    /// A warning triangle before the title, with what it is about.
+    warning: Option<String>,
 }
 
 /// What [`Section::show`] returns.
@@ -2088,6 +2111,7 @@ impl Section {
             collapsible: None,
             check: None,
             icon: None,
+            warning: None,
             inline: false,
             fill_width: true,
         }
@@ -2105,6 +2129,7 @@ impl Section {
             collapsible: None,
             check: None,
             icon: None,
+            warning: None,
             inline: false,
             fill_width: true,
         }
@@ -2126,6 +2151,12 @@ impl Section {
     /// An icon before the title.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// A warning triangle before the title: something in the closed box needs a look.
+    pub fn warning(mut self, text: Option<String>) -> Self {
+        self.warning = text;
         self
     }
 
@@ -2197,6 +2228,9 @@ impl Section {
             let r = checkbox(ui, &mut v, "");
             r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, v, &title));
             toggled |= r.clicked();
+        }
+        if let Some(text) = &self.warning {
+            warning_mark(ui, text, None);
         }
         if let Some(icon) = self.icon {
             let p = theme::palette(ui);
