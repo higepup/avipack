@@ -1,6 +1,7 @@
 //! Custom spaces on the Avatar Standards page (task 089; doc/ui/resonite_pages.md, custom spaces; doc/resonite_avatar.md, custom
 //! spaces beside the standard): the user's own dynamic variable spaces and their variables, after the proposals.
 
+use crate::widgets::HintExt as _;
 use std::collections::BTreeSet;
 
 use avipack_core::config::{
@@ -438,7 +439,7 @@ fn variable_row(
     };
     let r = ui
         .add(egui::Label::new(RichText::new(text).color(color)).sense(egui::Sense::hover()))
-        .on_hover_text(hover);
+        .on_hover_hint(hover);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &label));
     // the name
     ui.horizontal(|ui| {

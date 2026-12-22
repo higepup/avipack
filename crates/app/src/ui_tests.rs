@@ -28,6 +28,7 @@ use crate::update::{Phase, StubUpdates};
 use crate::views::ViewId;
 
 mod collider_gizmos;
+mod hints;
 mod link;
 mod list_keys;
 mod project_folder;

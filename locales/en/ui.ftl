@@ -53,7 +53,10 @@ project-move-already = The project folder is next to the model.
 project-move-elsewhere = Move project folder…
 project-show-folder = Show project folder
 project-open = Open project…
-project-open-hint = Open a project folder (pick its project.json), for example one someone sent you or one in your own folder under git, or an older .avipack.json project file. Its inputs are looked for next to it.
+project-open-hint =
+    Open a project folder (pick its project.json), for example one someone sent you or one in your own folder under git, or an older .avipack.json project file.
+
+    Its inputs are looked for next to it.
 filter-project = Projects
 project-open-failed = { $file } can't be opened as a project: { $detail }
 project-locate-other = { $folder } is another project, not this one.
@@ -145,7 +148,10 @@ inputs-spp-read = √ { $count ->
    *[other] { $count } texture sets
 }
 inputs-collections = Collections: { $picked } of { $total }
-inputs-collections-hint = Which collections of this .blend are read. Everything in a collection left out is left out of the avatar, as if it were not in the file. Collections excluded in Blender's outliner are left out until you pick them.
+inputs-collections-hint =
+    Which collections of this .blend are read. Everything in a collection left out is left out of the avatar, as if it were not in the file.
+
+    Collections excluded in Blender's outliner are left out until you pick them.
 inputs-collections-holds = { $meshes ->
     [0] {""}
     [one] 1 mesh
@@ -164,7 +170,13 @@ inputs-collections-holds = { $meshes ->
 inputs-collections-excluded = excluded in Blender
 inputs-collections-parent-off = Its parent collection is left out, so this one is too.
 inputs-additional = Additional models
-inputs-additional-hint = Clothing, hair or other pieces in model files of their own (.blend, FBX, glTF, GLB), used like the model's own meshes. "Follows the armature": rigged to the model's bones (clothing), found by name, else by what they are in a humanoid rig (J_Bip_C_Hips is Hips); bones the model lacks are added. "Attached to a bone": moves with one bone of the model (hair, props) and stays where it was modelled; its own bones are added below that bone. A name the model already uses gets the file's name added.
+inputs-additional-hint =
+    Clothing, hair or other pieces in model files of their own (.blend, FBX, glTF, GLB), used like the model's own meshes.
+
+    - Follows the armature: rigged to the model's bones (clothing), found by name, else by what they are in a humanoid rig (J_Bip_C_Hips is Hips); bones the model lacks are added.
+    - Attached to a bone: moves with one bone of the model (hair, props) and stays where it was modelled; its own bones are added below that bone.
+
+    A name the model already uses gets the file's name added.
 inputs-pick-additional = Add models…
 inputs-change-additional = Change…
 inputs-additional-linked = Follows the armature
@@ -197,10 +209,22 @@ inputs-additional-renamed = · { $count ->
 inputs-additional-renamed-hint = These names were already taken, so the file's name was added:
 inputs-additional-show = Click to show it in the placement preview.
 inputs-additional-offset = Offset
-inputs-additional-offset-hint = Moves the whole model, in centimetres, before it is attached: X to the model's left, Y to its back, Z up (Blender's axes). Use it when a piece was made for another body or exported somewhere else. Read the files again to use it.
+inputs-additional-offset-hint =
+    Moves the whole model, in centimetres, before it is attached (Blender's axes):
+    - X: to the model's left
+    - Y: to its back
+    - Z: up
+
+    Use it when a piece was made for another body or exported somewhere else. Read the files again to use it.
 inputs-additional-offset-reset = Reset
 inputs-placement = Placement · { $model }
-inputs-placement-hint = Where the additional model sits on the model: the model faint, this one in colour, the other additional models dimmer. Solid fills the faces, this model in colour and the others in grey; Texture shows each material's base colour texture where one was found. Follows the offset as you change it. Click a model's name to show it here. Drag to turn about what is shown, Shift+drag or the middle button to move, scroll (or pinch, Ctrl+scroll) to zoom toward the pointer, double-click to frame it again. With the keyboard: arrow keys turn, + and - zoom, F or Home frames it again.
+inputs-placement-hint =
+    Where the additional model sits on the model: the model faint, this one in colour, the other additional models dimmer. Follows the offset as you change it. Click a model's name to show it here.
+
+    - Solid: fills the faces, this model in colour and the others in grey.
+    - Texture: shows each material's base colour texture where one was found.
+
+    { -preview-controls }
 inputs-placement-label = Placement of { $model }
 inputs-placement-missing = No preview yet. Read the files to make it.
 inputs-placement-not-read = { $model } was not read yet. Read the files again to see it here.
@@ -210,7 +234,10 @@ inputs-texture-image = texture image
 inputs-texture-folder = folder
 derive-run-again = Read files again
 inputs-read-again = Read again
-inputs-read-again-hint = Read this input again now, even if its file didn't change. The other inputs keep what was read before, even if their files changed since.
+inputs-read-again-hint =
+    Read this input again now, even if its file didn't change.
+
+    The other inputs keep what was read before, even if their files changed since.
 inputs-read-again-first = Read the files first.
 inputs-read-textures-again = Read textures again
 
@@ -244,8 +271,17 @@ config-in-variant = In this variant
 config-mesh-detail = Detail
 config-mesh-start = At start
 config-triangles-after = After
-config-meshes-base-hint = Off: the mesh is not part of the avatar at all; its other settings are kept for when it is on again. Decimated: fewer triangles everywhere; shape keys are kept. Hidden: in the avatar, but its toggle starts off.
-config-meshes-variant-hint = Removed: not in this variant. Unchanged: the mesh as Base has it. Decimated: a copy with fewer triangles, shown instead of the mesh in this variant. Hidden: its toggle starts off in this variant.
+config-meshes-base-hint =
+    What each mesh is in the avatar:
+    - Off: not part of the avatar at all; its other settings are kept for when it is on again.
+    - Decimated: fewer triangles everywhere; shape keys are kept.
+    - Hidden: in the avatar, but its toggle starts off.
+config-meshes-variant-hint =
+    What each mesh is in this variant:
+    - Removed: not in this variant.
+    - Unchanged: the mesh as Base has it.
+    - Decimated: a copy with fewer triangles, shown instead of the mesh.
+    - Hidden: its toggle starts off.
 config-variant-toggles-hint = How each toggle starts in this variant: as in Base, or always off / on.
 config-variant-toggle-gone = this toggle no longer exists
 config-toggles-none = No toggles yet.
@@ -259,7 +295,10 @@ config-chain-under = under { $bone }
 config-chain-sits-under = Sits under
 config-chain-type = Type
 config-chain-detect = Detect
-config-chain-detect-hint = Picking a type sets the values to that type's defaults; changing a value makes the type Custom. Detect puts the type and every value back to what { $app } guessed; it is greyed out while nothing differs from the guess.
+config-chain-detect-hint =
+    Picking a type sets the values to that type's defaults; changing a value makes the type Custom.
+
+    Detect puts the type and every value back to what { $app } guessed; it is greyed out while nothing differs from the guess.
 config-chain-left-out = Bones left out
 config-chain-more = ▸ { $count } more
 config-chain-no-colliders = No colliders yet.
@@ -303,7 +342,10 @@ match-loose-files = single files
 match-nothing = no textures found
 match-same-name = same name · { $what }
 match-similar-hint = The material is called { $material }, the texture set { $set }: the names only match in part.
-match-word-hint = Nothing is named like the material { $material }; these textures were picked because some words of their names match. Choose others if they don't fit.
+match-word-hint =
+    Nothing is named like the material { $material }; these textures were picked because some words of their names match.
+
+    Choose others if they don't fit.
 match-chosen = chosen · { $what }
 
 ## validation
@@ -311,7 +353,13 @@ validation-meshes = Meshes
 validation-not-made = Not made for { $platform }
 validation-rank = Rank (PC)
 validation-rank-quest = Rank (Quest)
-validation-rank-hint-quest = VRChat's Avatar Performance Rank on Quest and Android, worked out before Unity sees the files: every stat against VRChat's mobile limits, the worst one sets the rank. Above Poor the avatar is hidden by default, and above the Poor PhysBone limits every PhysBone is removed. Texture memory is for the Android import. ≈ marks a value that is estimated.
+validation-rank-hint-quest =
+    VRChat's Avatar Performance Rank on Quest and Android, worked out before Unity sees the files: every stat against VRChat's mobile limits, the worst one sets the rank.
+
+    - Above Poor: the avatar is hidden by default.
+    - Above the Poor PhysBone limits: every PhysBone is removed.
+    - Texture memory: as the Android import makes it.
+    - ≈: the value is estimated.
 validation-triangles = Triangles
 validation-materials = Materials
 validation-texture-memory = Texture memory
@@ -328,7 +376,11 @@ validation-missing-eye-bones = eye look (no eye bones)
 validation-missing-visemes = lip sync (no visemes)
 validation-missing-blink-keys = blinking (no blink keys)
 validation-rank-set-by = set by { $stats }
-validation-rank-hint = VRChat's Avatar Performance Rank on PC, worked out before Unity sees the files: every stat against VRChat's limits, the worst one sets the rank. Copies that are off still count, as in VRChat. ≈ marks a value that is estimated.
+validation-rank-hint =
+    VRChat's Avatar Performance Rank on PC, worked out before Unity sees the files: every stat against VRChat's limits, the worst one sets the rank.
+
+    - Copies that are off still count, as in VRChat.
+    - ≈: the value is estimated.
 validation-stat-line = { $stat }: { $value } · { $rank }
 validation-textures = Textures
 validation-textures-hint = What each material gets on each platform: which shader, and which of its texture slots are filled. Crossed-out slots stay empty.
@@ -339,7 +391,10 @@ validation-slot-empty = No map fills this slot.
 
 ## validation: what the build comes out as
 results-meshes = Meshes
-results-meshes-hint = Each mesh as read from the model, and as the last build exported it: modifiers applied, decimated, copies made. Meshes that are Off are not in the avatar; they are folded away under the table.
+results-meshes-hint =
+    Each mesh as read from the model, and as the last build exported it: modifiers applied, decimated, copies made.
+
+    Meshes that are Off are not in the avatar; they are folded away under the table.
 results-meshes-off = { $count ->
     [one] 1 mesh that is Off
    *[other] { $count } meshes that are Off
@@ -353,7 +408,10 @@ results-off = off
 results-not-built = not built yet
 results-not-built-hint = The exported numbers show after the first build.
 results-unity = VRChat · Unity package
-results-unity-hint = What the Base prefab holds once Unity imports the package: every object with its components and materials, and the toggles VRCFury turns into the menu.
+results-unity-hint =
+    What the Base prefab holds once Unity imports the package:
+    - every object with its components and materials
+    - the toggles VRCFury turns into the menu
 results-hierarchy = Hierarchy
 results-root = Avatar Descriptor
 results-toggle-objects = { $toggles ->
@@ -387,7 +445,10 @@ results-chain = { $bone }: { $count ->
 }
 results-shaders = Shaders
 results-dependencies = Dependencies
-results-dependencies-hint = The Unity package is made for these versions. Install them in your Unity project (the VRChat SDK through the VRChat Creator Companion). Other versions may work; an older one may miss what the package uses.
+results-dependencies-hint =
+    The Unity package is made for these versions. Install them in your Unity project (the VRChat SDK through the VRChat Creator Companion).
+
+    Other versions may work; an older one may miss what the package uses.
 results-dep-name = Package
 results-dep-built-against = Made for
 results-dep-installed = In your Unity project
@@ -437,7 +498,10 @@ stat-bones = bones
 
 ## build
 build-output = Output
-build-output-hint = Where the packages are written: the model's folder unless you choose another. Files already there are only replaced after you agree, and your input files are never replaced.
+build-output-hint =
+    Where the packages are written: the model's folder unless you choose another.
+
+    Files already there are only replaced after you agree, and your input files are never replaced.
 build-folder = Folder
 build-folder-none = no folder chosen
 build-choose = Choose folder…

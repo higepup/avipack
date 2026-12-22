@@ -28,6 +28,7 @@ mod validation;
 pub(crate) mod wire_view;
 
 use crate::widgets;
+use crate::widgets::HintExt as _;
 use avipack_core::config::Platform;
 use avipack_i18n::Localizer;
 use eframe::egui;
@@ -279,7 +280,7 @@ fn status_line(ui: &mut egui::Ui, state: &mut AppState) {
     };
     let text = state.text(&status.message);
     ui.add(egui::Label::new(egui::RichText::new(&text).color(color)).truncate())
-        .on_hover_text(&text);
+        .on_hover_hint(&text);
     if crate::widgets::close_button(ui, &state.i18n.tr("status-dismiss")).clicked() {
         state.status = None;
     }

@@ -6,6 +6,7 @@
 //! together; a row's "For all" goes back to the value for all. The totals follow every edit, and so does everything
 //! else that reads the config (repacking, the performance estimate, Statistics, the previews).
 
+use crate::widgets::HintExt as _;
 use std::collections::BTreeSet;
 
 use avipack_core::config::{AvatarConfig, Platform, TextureOutput, TextureQuality};
@@ -175,11 +176,11 @@ impl State {
                     .spacing(c.metrics.grid_spacing)
                     .show(ui, |ui| {
                         c.label(ui, "config-max-size-all")
-                            .on_hover_text(c.tr("config-max-size-hint"));
+                            .on_hover_hint(c.tr("config-max-size-hint"));
                         size_choice(ui, c, &mut out.max_size);
                         ui.end_row();
                         c.label(ui, "config-format-all")
-                            .on_hover_text(c.tr("config-format-hint"));
+                            .on_hover_hint(c.tr("config-format-hint"));
                         ui.horizontal(|ui| {
                             seg_choice(ui, c, &mut out.compression, &formats);
                             widgets::tip(ui, c.tr("config-format-hint"));
@@ -302,7 +303,7 @@ impl State {
                 c.label(ui, "config-texture-format");
                 if c.unity() {
                     sort::header(ui, c, TABLE, 3, "config-texture-memory")
-                        .on_hover_text(c.tr("config-texture-memory-hint"));
+                        .on_hover_hint(c.tr("config-texture-memory-hint"));
                 }
                 ui.end_row();
                 let mut rows = rows.to_vec();

@@ -2,6 +2,7 @@
 //! platforms like a toggle's, then what it takes over (each target with what it gets while the takeover is on) and
 //! the takeovers' order.
 
+use crate::widgets::HintExt as _;
 use std::collections::BTreeSet;
 
 use avipack_core::config::{AvatarConfig, TakeTarget, Toggle, ToggleAction};
@@ -180,7 +181,7 @@ fn takes_ui(
                     TakeTarget::Mesh { mesh, shown } => {
                         name_dropdown(ui, c, "mesh", mesh, lists.meshes, w);
                         widgets::checkbox(ui, shown, c.tr("config-cycler-shown"))
-                            .on_hover_text(c.tr("config-takeover-shown-hint"));
+                            .on_hover_hint(c.tr("config-takeover-shown-hint"));
                     }
                     TakeTarget::ShapeKey { mesh, key, value } => {
                         if name_dropdown(ui, c, "mesh", mesh, &models, w) {

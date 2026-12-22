@@ -138,3 +138,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 143 | [Avatar Standards as nested sections with checkboxes](143-standards-sections.md) | ui | 088, 089, 094 |
 | 144 | [Resonite's named colours in every colour picker](144-named-colours.md) | ui | 070, 094, 127 |
 | 145 | [slot picker: always colour, slot and name, a warning for the bare avatar root](145-slot-picker-rework.md) | ui | 127, 144 |
+| 146 | [readable hints: paragraphs and lists](146-readable-hints.md) | ui | 037 |

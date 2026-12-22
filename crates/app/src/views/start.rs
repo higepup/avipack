@@ -1,3 +1,4 @@
+use crate::widgets::HintExt as _;
 use std::time::SystemTime;
 
 use avipack_core::config::Platform;
@@ -95,7 +96,7 @@ impl View for Start {
                                     TextStyle::Body.resolve(ui.style()),
                                     c,
                                 );
-                                if r.on_hover_text(state.i18n.tr("project-new-hint")).clicked() {
+                                if r.on_hover_hint(state.i18n.tr("project-new-hint")).clicked() {
                                     create = true;
                                 }
                             }
@@ -143,7 +144,7 @@ impl View for Start {
                     widgets::button_icon(ui, widgets::Icon::File, state.i18n.tr("project-open"))
                 })
                 .inner
-                .on_hover_text(state.i18n.tr("project-open-hint"))
+                .on_hover_hint(state.i18n.tr("project-open-hint"))
                 .clicked()
             {
                 let filter = state.i18n.tr("filter-project");
@@ -192,7 +193,7 @@ fn missing_card(
     let mut args = FluentArgs::new();
     args.set("folder", card.dir.display().to_string());
     ui.label(RichText::new(state.i18n.tr("project-not-found")).color(p.warning))
-        .on_hover_text(state.i18n.tr_args("project-not-found-hint", &args));
+        .on_hover_hint(state.i18n.tr_args("project-not-found-hint", &args));
     ui.add(
         egui::Label::new(RichText::new(card.dir.display().to_string()).color(p.muted)).truncate(),
     );
@@ -201,7 +202,7 @@ fn missing_card(
         ui.horizontal(|ui| {
             out.0 = widgets::button(ui, state.i18n.tr("project-locate")).clicked();
             out.1 = widgets::button(ui, state.i18n.tr("project-remove"))
-                .on_hover_text(state.i18n.tr("project-remove-hint"))
+                .on_hover_hint(state.i18n.tr("project-remove-hint"))
                 .clicked();
         });
     });

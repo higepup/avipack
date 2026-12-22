@@ -4,6 +4,7 @@
 //! use ([`super::texture_sizes`], task 080) and the Advanced section. Textures, sets and materials also have right-click menus ([`super::texture_menu`]);
 //! the controls here and those menus write through the same functions ([`choose_mode`], [`use_set`], [`use_map`]).
 
+use crate::widgets::HintExt as _;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -384,7 +385,7 @@ impl State {
             ui.spacing_mut().item_spacing.x = c.metrics.thumbnail_gap;
             if let Some(a) = used {
                 for (role, path) in &a.maps {
-                    let r = c.thumbnail_target(ui, path).on_hover_text(format!(
+                    let r = c.thumbnail_target(ui, path).on_hover_hint(format!(
                         "{}: {}",
                         c.tr(role_key(*role)),
                         file_name(path)
@@ -710,7 +711,7 @@ fn unused_ui(
                         }
                         let r = ui
                             .add(egui::Label::new(file_name(path)).sense(egui::Sense::click()))
-                            .on_hover_text(path.as_str());
+                            .on_hover_hint(path.as_str());
                         if let Some(p) =
                             texture_menu::attach(ui, c, &r, &subject, config, || lists.clone())
                         {

@@ -86,7 +86,7 @@ fn the_setup_list_collapses_to_icons_and_stays_so() {
     h.run_steps(60);
     snapshot(&mut h, "setup-list-collapsed-hover");
     assert!(
-        h.query_by_label(&format!("Bones\n{warned}")).is_some(),
+        h.query_by_label(&warned).is_some(),
         "the name and the warnings on hover"
     );
     click_nth(&mut h, Role::Button, "Textures", 0);

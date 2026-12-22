@@ -1,3 +1,4 @@
+use crate::widgets::HintExt as _;
 use std::path::PathBuf;
 
 use avipack_i18n::FluentArgs;
@@ -52,7 +53,7 @@ impl View for SettingsView {
                 ui.vertical(|ui| {
                     let mut never = state.settings.never_launch_painter;
                     if widgets::checkbox(ui, &mut never, state.i18n.tr("settings-painter-never"))
-                        .on_hover_text(state.i18n.tr("settings-painter-never-hint"))
+                        .on_hover_hint(state.i18n.tr("settings-painter-never-hint"))
                         .changed()
                     {
                         state.settings.never_launch_painter = never;

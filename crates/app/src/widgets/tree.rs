@@ -2,6 +2,7 @@
 //! right-click menu use. The bundled font has no such glyphs, so the icons are lines and shapes, drawn in the row's
 //! text colour.
 
+use crate::widgets::HintExt as _;
 use eframe::egui::{
     self, Color32, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, WidgetInfo,
     accesskit::Role, pos2, vec2,
@@ -620,7 +621,7 @@ pub fn tree_row(
             .collect::<Vec<_>>()
             .join(", ");
         let more = if details.is_empty() { note } else { &all };
-        response.on_hover_text(format!("{shown} · {more}"))
+        response.on_hover_hint(format!("{shown} · {more}"))
     } else {
         response
     }
@@ -802,7 +803,7 @@ pub fn command_row(
         }
     }
     match disabled {
-        Some(why) => response.on_hover_text(why),
+        Some(why) => response.on_hover_hint(why),
         None => response,
     }
 }

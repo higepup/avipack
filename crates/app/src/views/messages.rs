@@ -1,3 +1,4 @@
+use crate::widgets::HintExt as _;
 use std::collections::HashSet;
 
 use avipack_core::derived::{Severity, Subject};
@@ -331,7 +332,7 @@ impl View for Messages {
                             } else {
                                 &copy
                             };
-                            let r = widgets::ghost(ui, text).on_hover_text(&copy_hint);
+                            let r = widgets::ghost(ui, text).on_hover_hint(&copy_hint);
                             if r.clicked() {
                                 copy_row = Some(i);
                             }

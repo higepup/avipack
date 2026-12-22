@@ -38,6 +38,7 @@ mod toggle_preview;
 mod toggles;
 pub(super) mod variants;
 
+use crate::widgets::HintExt as _;
 use std::sync::Arc;
 
 use avipack_core::config::{AvatarConfig, Platform, Targets};
@@ -238,7 +239,7 @@ impl Ctx<'_> {
             ui.horizontal(|ui| {
                 let hint = self.tr("config-hidden-off-meshes-hint");
                 self.muted(ui, self.tr_count("config-hidden-off-meshes", count))
-                    .on_hover_text(&hint);
+                    .on_hover_hint(&hint);
                 widgets::tip(ui, hint);
             });
         }
@@ -250,7 +251,7 @@ impl Ctx<'_> {
             ui.horizontal(|ui| {
                 let hint = self.tr("config-archived-hint");
                 self.muted(ui, self.tr_count("config-archived", count))
-                    .on_hover_text(&hint);
+                    .on_hover_hint(&hint);
                 widgets::tip(ui, hint);
             });
         }
@@ -846,7 +847,7 @@ pub(super) fn split(ui: &mut egui::Ui, c: &Ctx, mut draw: impl FnMut(&mut egui::
         r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Splitter, true, &label));
         let r = r
             .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
-            .on_hover_text(c.tr("config-list-resize-hint"));
+            .on_hover_hint(c.tr("config-list-resize-hint"));
         let mut w = width;
         if r.dragged() {
             w += r.drag_delta().x;

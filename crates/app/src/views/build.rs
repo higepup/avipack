@@ -1,3 +1,4 @@
+use crate::widgets::HintExt as _;
 use std::path::PathBuf;
 
 use avipack_core::config::AvatarConfig;
@@ -252,7 +253,7 @@ fn kind_cell(ui: &mut egui::Ui, state: &AppState, p: &Palette, kind: &OutputKind
 fn exists_cell(ui: &mut egui::Ui, state: &AppState, p: &Palette, exists: bool) {
     if exists {
         ui.label(RichText::new(state.i18n.tr("build-exists")).color(p.warning))
-            .on_hover_text(state.i18n.tr("build-exists-hint"));
+            .on_hover_hint(state.i18n.tr("build-exists-hint"));
     } else {
         ui.label("");
     }

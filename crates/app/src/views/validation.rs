@@ -1,3 +1,4 @@
+use crate::widgets::HintExt as _;
 use avipack_core::config::{AvatarConfig, ListOrder, Platform, Variant};
 use avipack_core::derived::{DerivedData, TextureRole};
 use avipack_core::performance::{self, Estimate, Rank, Stat};
@@ -571,12 +572,12 @@ fn slots_cell(
                                     &state.i18n,
                                 );
                             }
-                            ui.label(name).on_hover_text(file);
+                            ui.label(name).on_hover_hint(file);
                         });
                     }
                     None if !mt.slots.is_empty() => {
                         ui.label(widgets::struck(name, p))
-                            .on_hover_text(tr("validation-slot-empty"));
+                            .on_hover_hint(tr("validation-slot-empty"));
                     }
                     None => {}
                 }
@@ -596,7 +597,7 @@ fn slots_cell(
                     args.set(k.as_str(), v.clone());
                 }
                 ui.label(widgets::struck(label, p))
-                    .on_hover_text(state.i18n.tr_args(&w.code, &args));
+                    .on_hover_hint(state.i18n.tr_args(&w.code, &args));
             }
         });
     });

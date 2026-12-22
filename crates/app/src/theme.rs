@@ -169,6 +169,8 @@ pub struct Metrics {
     pub severity_width: f32,
     /// Widest a dialog's text runs.
     pub dialog_width: f32,
+    /// Widest a hover hint's text runs, unless it would be too tall for the window.
+    pub hint_width: f32,
     /// Edge of a texture thumbnail (logical points; decoded at this size times the pixel density).
     pub thumbnail_size: f32,
     /// Space between thumbnails side by side.
@@ -232,6 +234,7 @@ impl Default for Metrics {
             content_width: 1010.0,
             preview_line_width: 1.0,
             dialog_width: 460.0,
+            hint_width: 420.0,
             card_size: Vec2::new(210.0, 104.0),
         }
     }

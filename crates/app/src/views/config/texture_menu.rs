@@ -8,6 +8,7 @@
 //! ([`super::textures::choose_mode`], [`super::textures::use_set`], [`super::textures::use_map`]), so the menu is
 //! no second way into the data model and those controls show the result at once.
 
+use crate::widgets::HintExt as _;
 use avipack_core::config::AvatarConfig;
 use avipack_core::derived::{MaterialAssignment, TextureRole};
 use eframe::egui::{self, Id, Key, Modifiers, Popup, PopupCloseBehavior, Response, SetOpenCommand};
@@ -156,7 +157,7 @@ pub(crate) fn decorate(ui: &mut egui::Ui, c: &Ctx, target: &Response) {
             egui::StrokeKind::Inside,
         );
     }
-    target.clone().on_hover_text(hint);
+    target.clone().on_hover_hint(hint);
 }
 
 /// Makes `target` (it must sense clicks) a texture menu target: [`decorate`], and the menu while it is open.

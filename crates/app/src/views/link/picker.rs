@@ -1,6 +1,7 @@
 //! The box "Avatars in your world" (task 122): the avatars standing in the world and those worn, one row each
 //! with where it is, its mesh count, a "not set up" mark and a Pick button.
 
+use crate::widgets::HintExt as _;
 use avipack_i18n::{FluentArgs, Localizer};
 use avipack_link::avatars::{FoundAvatar, Place};
 use eframe::egui::{self, RichText};
@@ -83,7 +84,7 @@ pub fn show(
                                 ui.label("");
                             } else {
                                 widgets::tag(ui, &i18n.tr("link-avatar-not-set-up"), false)
-                                    .on_hover_text(i18n.tr("link-avatar-not-set-up-hint"));
+                                    .on_hover_hint(i18n.tr("link-avatar-not-set-up-hint"));
                             }
                             if current {
                                 ui.label(

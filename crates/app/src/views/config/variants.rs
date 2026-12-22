@@ -14,6 +14,7 @@
 //! Beside them the mesh preview (task 062, [`super::mesh_preview`]): the mesh whose name was clicked, or what the
 //! Base or the variant keeps.
 
+use crate::widgets::HintExt as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use avipack_core::config::{
@@ -441,7 +442,7 @@ fn toggle_link(ui: &mut egui::Ui, c: &Ctx, config: &AvatarConfig, mesh: &str) {
                 &[("toggle", config.toggles[*i].label.clone())],
             );
             if widgets::icon_link(ui, icon(*i), &hint)
-                .on_hover_text(&hint)
+                .on_hover_hint(&hint)
                 .clicked()
             {
                 c.open_toggle.set(Some(*i));
@@ -459,7 +460,7 @@ fn toggle_link(ui: &mut egui::Ui, c: &Ctx, config: &AvatarConfig, mesh: &str) {
                     ("count", many.len().to_string()),
                 ],
             );
-            let r = widgets::icon_link(ui, widgets::Icon::Toggle, &hint).on_hover_text(&hint);
+            let r = widgets::icon_link(ui, widgets::Icon::Toggle, &hint).on_hover_hint(&hint);
             list_edit::click_menu(&r, |menu| {
                 for &i in many {
                     if menu.command(icon(i), &config.toggles[i].label, "", None) {
@@ -760,7 +761,7 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
                                 h.mesh_marker(ui, c.i18n, None, &mesh.name);
                             }
                             if mesh.hidden {
-                                r.on_hover_text(c.tr("config-mesh-hidden-hint"));
+                                r.on_hover_hint(c.tr("config-mesh-hidden-hint"));
                             }
                             // a mesh of an additional model says which file (task 043)
                             if let Some((model, renamed)) = c.mesh_source(&mesh.name) {
@@ -774,7 +775,7 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
                                     ],
                                 );
                                 ui.label(RichText::new(note).color(c.palette.muted))
-                                    .on_hover_text(hint);
+                                    .on_hover_hint(hint);
                             }
                         });
                         num(ui, c, mesh.triangles, true);
@@ -950,7 +951,7 @@ fn ratio_slider(ui: &mut egui::Ui, c: &Ctx, ratio: &mut f32) -> egui::Response {
     Slider::new(ratio, MIN_RATIO..=1.0)
         .label(c.tr("config-keep"))
         .show(ui)
-        .on_hover_text(c.tr("config-ratio-hint"))
+        .on_hover_hint(c.tr("config-ratio-hint"))
 }
 
 /// One variant. Returns true when it is to be deleted.

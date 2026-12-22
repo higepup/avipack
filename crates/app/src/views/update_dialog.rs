@@ -1,3 +1,4 @@
+use crate::widgets::HintExt as _;
 use avipack_i18n::FluentArgs;
 use eframe::egui::{self, RichText};
 
@@ -112,9 +113,9 @@ impl View for UpdateDialog {
                             state.i18n.tr("update-install"),
                         );
                         let r = if state.job.is_some() {
-                            r.on_disabled_hover_text(state.i18n.tr("update-wait-for-step"))
+                            r.on_disabled_hover_hint(state.i18n.tr("update-wait-for-step"))
                         } else {
-                            r.on_hover_text(state.i18n.tr("update-install-hint"))
+                            r.on_hover_hint(state.i18n.tr("update-install-hint"))
                         };
                         if r.clicked() {
                             install = true;

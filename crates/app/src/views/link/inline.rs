@@ -5,6 +5,7 @@
 //! in-game values into a config edit the page applies, Send asks the comparison for a sync ([`SendWhat`]) whose
 //! confirm, progress and report ([`super::sync`]) show where it was asked for.
 
+use crate::widgets::HintExt as _;
 use std::cell::RefCell;
 
 use avipack_core::config::{DynamicBoneBone, DynamicBoneSettings};
@@ -110,13 +111,13 @@ pub(super) fn reread_marker(ui: &mut egui::Ui, i18n: &Localizer, marker: Option<
     match marker {
         Some(Marker::Reading) => {
             ui.label(RichText::new(i18n.tr("link-reread-reading")).color(p.muted))
-                .on_hover_text(i18n.tr("link-reread-reading-hint"));
+                .on_hover_hint(i18n.tr("link-reread-reading-hint"));
         }
         Some(Marker::Failed(e)) => {
             let mut a = FluentArgs::new();
             a.set("error", e);
             ui.label(RichText::new(i18n.tr("link-reread-failed")).color(p.warning))
-                .on_hover_text(i18n.tr_args("link-reread-failed-hint", &a));
+                .on_hover_hint(i18n.tr_args("link-reread-failed-hint", &a));
         }
         None => {}
     }
@@ -172,7 +173,7 @@ fn mark(ui: &mut egui::Ui, diamond: bool, words: &str) -> egui::Response {
         b.set_role(egui::accesskit::Role::Image);
         b.set_label(words.clone());
     });
-    r.on_hover_text(words)
+    r.on_hover_hint(words)
 }
 
 /// The in-game value in its colour; clickable when `click` (hover: what a click does). True when clicked.
@@ -196,7 +197,7 @@ fn blue(ui: &mut egui::Ui, i18n: &Localizer, text: &str, hint: &str, click: bool
         }
         b.set_label(name.clone());
     });
-    let r = r.on_hover_text(hint);
+    let r = r.on_hover_hint(hint);
     if click {
         r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
     } else {
@@ -265,8 +266,8 @@ fn icon_button(
 ) -> bool {
     ui.add_enabled_ui(enabled, |ui| {
         widgets::button_icon(ui, icon, text)
-            .on_hover_text(&hint)
-            .on_disabled_hover_text(why.unwrap_or(hint))
+            .on_hover_hint(&hint)
+            .on_disabled_hover_hint(why.unwrap_or(hint))
             .clicked()
     })
     .inner
@@ -282,7 +283,7 @@ fn score_label(ui: &mut egui::Ui, i18n: &Localizer, score: Score) {
         How::Exact => {}
         How::ByHand => {
             ui.label(RichText::new(i18n.tr("link-match-by-hand")).color(p.muted))
-                .on_hover_text(i18n.tr("link-match-by-hand-hint"));
+                .on_hover_hint(i18n.tr("link-match-by-hand-hint"));
         }
         How::Guessed => {
             let color = if score.flagged() {
@@ -291,7 +292,7 @@ fn score_label(ui: &mut egui::Ui, i18n: &Localizer, score: Score) {
                 p.in_game
             };
             ui.label(RichText::new(i18n.tr_args("link-match-score", &a)).color(color))
-                .on_hover_text(i18n.tr_args("link-match-score-hint", &a));
+                .on_hover_hint(i18n.tr_args("link-match-score-hint", &a));
         }
     }
 }
@@ -578,7 +579,7 @@ impl InGame for Inline<'_> {
         for c in &chains {
             ui.push_id(("only-in-game", &c.slot, &c.root), |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(&c.root).on_hover_text(&c.slot);
+                    ui.label(&c.root).on_hover_hint(&c.slot);
                     let missing = std::iter::once(c.root.clone())
                         .chain(c.bones_below_root())
                         .find(|b| !has_bone(b));
@@ -649,7 +650,7 @@ impl InGame for Inline<'_> {
                 i18n.tr_args("link-row-differs", &a)
             })
             .collect();
-        mark(ui, true, &i18n.tr("link-mesh-differs")).on_hover_text(lines.join("\n"));
+        mark(ui, true, &i18n.tr("link-mesh-differs")).on_hover_hint(widgets::hint_list("", &lines));
     }
 
     fn mesh_on(
@@ -735,7 +736,7 @@ impl InGame for Inline<'_> {
         a.set("counts", counts);
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(i18n.tr_args("link-meshes-in-game", &a)).color(p.muted))
-                .on_hover_text(i18n.tr("link-matched-hint"));
+                .on_hover_hint(i18n.tr("link-matched-hint"));
             reread_marker(ui, i18n, self.link.borrow().marker(&Item::Meshes));
         });
     }

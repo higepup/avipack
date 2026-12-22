@@ -51,6 +51,26 @@ built and where it differs from the mockups is under "the app as built from the 
 - an "Advanced" section holds what most people don't need (now: also writing the FBX and PNG files next to the
   packages)
 
+## hints (task 146)
+A hint is any text shown on hover: an ⓘ, a button's or a name's hover text. All go through one helper,
+`HintExt::on_hover_hint` / `on_disabled_hover_hint` (`widgets/hint.rs`; `widgets::tip` for an ⓘ), never egui's
+`on_hover_text`, so they look the same.
+
+- one or two short sentences (about two lines, 130 letters) stay one paragraph
+- anything longer is structured: first a line saying what the thing does, then a blank line and short paragraphs, or
+  a list where the text names options, cases or conditions, an option per line starting with its name. No sentence
+  that only repeats the label; plain words
+- the markup, nothing else: a blank line starts a paragraph, a line starting with `- ` is a list item, `Name: ` at an
+  item's start (up to 40 letters) is drawn in the accent colour. Every line break of the text is kept
+- in a `.ftl` file: the text starts on the line after `key =`, indented by four spaces. A line can't start with `[`,
+  `*`, `.` or `}` (Fluent's own signs). The 3D previews' hints end with the shared `{ -preview-controls }`
+- a list made in code (matched bones, renamed names): `widgets::hint_list(intro, items)`
+- drawn 420 px wide at most (`Metrics::hint_width`), the bullet painted, wrapped lines under the item's text; a hint
+  too tall for the window gets wider, then smaller text, so all of it stays visible
+- screen readers get the lines without the markup (`widgets::plain_hint`), as the ⓘ's name or the widget's description
+- a test (`long_hints_are_structured`, i18n) fails for a long hint in one paragraph; it finds hints by `hint`, `tip`
+  or `help` in the key, so name them that way
+
 ## the avatar setup editors (tasks 025, 034)
 - targets: Unity (VRChat) and Resonite, as two switches at the top of the project (at least one on); a target that is off hides its editors, result views and warnings everywhere
 - toggles: per toggle / slider the platforms it is built for (doc/config/targets_variants.md)

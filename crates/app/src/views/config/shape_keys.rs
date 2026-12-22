@@ -9,6 +9,7 @@
 //! like every other toggle; here its row edits the platforms, saved and hide faces of that toggle, and the box
 //! below the table names it. Picking another purpose deletes the toggles that only moved this key.
 
+use crate::widgets::HintExt as _;
 use std::collections::{HashMap, HashSet};
 
 use avipack_core::config::{
@@ -485,14 +486,14 @@ impl State {
                     widgets::Slider::new(&mut value, 0.0..=1.0)
                         .width(64.0)
                         .show(ui)
-                        .on_hover_text(c.tr("config-key-value-hint"))
-                        .on_disabled_hover_text(c.tr("config-key-value-own-hint"));
+                        .on_hover_hint(c.tr("config-key-value-hint"))
+                        .on_disabled_hover_hint(c.tr("config-key-value-own-hint"));
                 });
                 ui.add_enabled_ui(!used, |ui| {
                     let mut shown = bake && !used;
                     if widgets::checkbox(ui, &mut shown, c.tr("config-key-bake"))
-                        .on_hover_text(c.tr("config-key-bake-hint"))
-                        .on_disabled_hover_text(c.tr("config-key-bake-used-hint"))
+                        .on_hover_hint(c.tr("config-key-bake-hint"))
+                        .on_disabled_hover_hint(c.tr("config-key-bake-used-hint"))
                         .changed()
                     {
                         bake = shown;
@@ -509,7 +510,7 @@ impl State {
                         if let Some(i) = own_toggle {
                             let t = &mut config.toggles[i];
                             widgets::checkbox(ui, &mut t.saved, c.tr("config-saved"))
-                                .on_hover_text(c.tr("config-saved-hint"));
+                                .on_hover_hint(c.tr("config-saved-hint"));
                             if let [ToggleAction::ShapeKey { uv_discard, .. }] =
                                 t.actions.as_mut_slice()
                             {
@@ -520,7 +521,7 @@ impl State {
                     }
                     ShapeKeyPurpose::Slider(s) => {
                         widgets::checkbox(ui, &mut s.saved, c.tr("config-saved"))
-                            .on_hover_text(c.tr("config-saved-hint"));
+                            .on_hover_hint(c.tr("config-saved-hint"));
                     }
                     _ => {}
                 });
@@ -534,7 +535,7 @@ impl State {
                     widgets::Slider::new(&mut s.resonite_step, 0.01..=1.0)
                         .label(c.tr("config-resonite-step"))
                         .show(ui)
-                        .on_hover_text(c.tr("config-resonite-step-hint"));
+                        .on_hover_hint(c.tr("config-resonite-step-hint"));
                 }
                 ShapeKeyPurpose::Expression { expression } => {
                     ui.horizontal(|ui| {

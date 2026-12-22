@@ -3,6 +3,7 @@
 //! minimize, maximize and close, and the window's edges resize it. On macOS the system's own buttons stay, over the
 //! left end of the bar, and the system does the edges.
 
+use crate::widgets::HintExt as _;
 use avipack_i18n::Localizer;
 use eframe::egui::{
     self, Align2, Area, Color32, CursorIcon, Id, Order, Rect, ResizeDirection, Response, Sense,
@@ -201,7 +202,7 @@ fn button(ui: &mut Ui, height: f32, glyph: Glyph, name: &str, p: &Palette) -> bo
             painter.line_segment([mark.right_top(), mark.left_bottom()], stroke);
         }
     }
-    r.on_hover_text(name).clicked()
+    r.on_hover_hint(name).clicked()
 }
 
 /// The edges and corners of the window: a press there starts the system's resizing. A line around the window sets it

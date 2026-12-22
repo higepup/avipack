@@ -3,6 +3,7 @@
 //! Delete key, Edit key…, the smooth modes (Clamped Auto, Auto, Free Smooth, Flat), Broken and each side's Free /
 //! Linear / Constant; a right-click on empty space Add key; double-click adds one too. Presets under the graph.
 
+use crate::widgets::HintExt as _;
 use avipack_core::config::{CurveKey, PbCurve, TangentMode};
 use eframe::egui;
 
@@ -50,7 +51,7 @@ pub(super) fn curve_toggle(
             .collect();
         p.add(egui::Shape::line(pts, egui::Stroke::new(1.4, colour)));
     }
-    let r = r.on_hover_text(c.tr("config-curve-toggle-hint"));
+    let r = r.on_hover_hint(c.tr("config-curve-toggle-hint"));
     if r.clicked() {
         match slot {
             Some(cv) if on => cv.off = true,

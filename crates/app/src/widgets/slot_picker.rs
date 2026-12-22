@@ -26,6 +26,7 @@ use super::{
     paint_icon, row_height, text_field_drawn,
 };
 use crate::theme;
+use crate::widgets::HintExt as _;
 
 /// The slot dropdown's and the name field's width, and the least they shrink to in a narrow window.
 const SLOT_WIDTH: f32 = 180.0;
@@ -130,7 +131,7 @@ impl<'a, T: PartialEq + Clone> SlotPicker<'a, T> {
                     let hint = &self.text.name_hint;
                     let r = text_field_drawn(ui, suffix, hint, name_width, warn, Some(&job))
                         .labelled_by(l.id)
-                        .on_hover_text(&self.text.name_tip);
+                        .on_hover_hint(&self.text.name_tip);
                     let bare_root = slot == self.root && suffix_empty(suffix);
                     root_triangle(ui, bare_root.then_some(self.text.root_warning.as_str()));
                     r.changed()
@@ -193,7 +194,7 @@ fn root_triangle(ui: &mut Ui, text: Option<&str>) {
         let p = theme::palette(ui);
         paint_icon(ui.painter(), rect.center(), Icon::Warning, p.warning, p.bg);
     }
-    r.on_hover_text(text);
+    r.on_hover_hint(text);
 }
 
 /// Whether a path names no slot (only spaces and `/`).

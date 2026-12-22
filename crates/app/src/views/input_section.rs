@@ -1,3 +1,4 @@
+use crate::widgets::HintExt as _;
 use std::path::{Path, PathBuf};
 
 use avipack_core::config::Platform;
@@ -115,7 +116,7 @@ fn icon(ui: &mut egui::Ui, p: &Palette, text: &str) {
 fn name(ui: &mut egui::Ui, state: &AppState, p: &Palette, path: &Path) -> egui::Response {
     let r = ui
         .add(egui::Label::new(file_name(path)).sense(Sense::click()))
-        .on_hover_text(path.display().to_string());
+        .on_hover_hint(path.display().to_string());
     missing(ui, state, p, path);
     r
 }
@@ -124,7 +125,7 @@ fn name(ui: &mut egui::Ui, state: &AppState, p: &Palette, path: &Path) -> egui::
 fn missing(ui: &mut egui::Ui, state: &AppState, p: &Palette, path: &Path) {
     if !path.exists() {
         ui.colored_label(p.error, state.i18n.tr("inputs-missing"))
-            .on_hover_text(state.i18n.tr("inputs-missing-hint"));
+            .on_hover_hint(state.i18n.tr("inputs-missing-hint"));
     }
 }
 
@@ -139,7 +140,7 @@ fn read_again_button(ui: &mut egui::Ui, state: &AppState, paths: &[PathBuf]) -> 
         widgets::Icon::Refresh,
         state.i18n.tr("inputs-read-again"),
     )
-    .on_hover_text(state.i18n.tr("inputs-read-again-hint"))
+    .on_hover_hint(state.i18n.tr("inputs-read-again-hint"))
     .clicked()
 }
 
@@ -154,7 +155,7 @@ fn read_again_menu(state: &AppState, target: &egui::Response, paths: &[PathBuf])
         let text = state.i18n.tr("inputs-read-again");
         let hint = state.i18n.tr("inputs-read-again-hint");
         if widgets::menu_row(ui, &p, &text, None, false, disabled)
-            .on_hover_text(hint)
+            .on_hover_hint(hint)
             .clicked()
         {
             picked = true;
@@ -253,7 +254,7 @@ fn collections_ui(
                 r.inner
             } else {
                 r.inner
-                    .on_disabled_hover_text(state.i18n.tr("inputs-collections-parent-off"))
+                    .on_disabled_hover_hint(state.i18n.tr("inputs-collections-parent-off"))
             };
             if on != collections::own_pick(c, picks) {
                 action = Some(Action::Collection(path.to_owned(), c.name.clone(), on));
@@ -551,7 +552,7 @@ impl View for InputSection {
                                                 egui::Label::new(file_name(path))
                                                     .sense(egui::Sense::click()),
                                             )
-                                            .on_hover_text(path.display().to_string());
+                                            .on_hover_hint(path.display().to_string());
                                         config::input_texture_menu(
                                             ui,
                                             state,
@@ -564,7 +565,7 @@ impl View for InputSection {
                                                 p.error,
                                                 state.i18n.tr("inputs-missing"),
                                             )
-                                            .on_hover_text(state.i18n.tr("inputs-missing-hint"));
+                                            .on_hover_hint(state.i18n.tr("inputs-missing-hint"));
                                         }
                                     }
                                     None => {
@@ -638,7 +639,7 @@ impl View for InputSection {
                                             widgets::Icon::Refresh,
                                             tr("inputs-read-textures-again"),
                                         )
-                                        .on_hover_text(tr("inputs-read-again-hint"))
+                                        .on_hover_hint(tr("inputs-read-again-hint"))
                                         .clicked()
                                         {
                                             action =
@@ -717,7 +718,7 @@ impl View for InputSection {
                     let r = if inputs.is_ready() {
                         r
                     } else {
-                        r.on_hover_text(tr("derive-needs-model"))
+                        r.on_hover_hint(tr("derive-needs-model"))
                     };
                     if r.clicked() {
                         action = Some(Action::Derive);
@@ -814,7 +815,7 @@ fn additional_row(
         };
         let r = ui
             .add(egui::Label::new(text).sense(Sense::click()))
-            .on_hover_text(format!(
+            .on_hover_hint(format!(
                 "{}\n{}",
                 add.path.display(),
                 tr("inputs-additional-show")
@@ -827,7 +828,7 @@ fn additional_row(
         }
         if !add.path.exists() {
             ui.colored_label(p.error, tr("inputs-missing"))
-                .on_hover_text(tr("inputs-missing-hint"));
+                .on_hover_hint(tr("inputs-missing-hint"));
         }
         match read {
             Some(m) => {
@@ -852,10 +853,9 @@ fn additional_row(
                         RichText::new(state.i18n.tr_args("inputs-additional-humanoid", &args))
                             .color(p.muted),
                     )
-                    .on_hover_text(format!(
-                        "{}\n{}",
-                        tr("inputs-additional-humanoid-hint"),
-                        pairs.join("\n")
+                    .on_hover_hint(widgets::hint_list(
+                        &tr("inputs-additional-humanoid-hint"),
+                        &pairs,
                     ));
                 }
                 let renamed: Vec<String> = m
@@ -876,10 +876,9 @@ fn additional_row(
                         RichText::new(state.i18n.tr_args("inputs-additional-renamed", &args))
                             .color(p.warning),
                     )
-                    .on_hover_text(format!(
-                        "{}\n{}",
-                        tr("inputs-additional-renamed-hint"),
-                        renamed.join("\n")
+                    .on_hover_hint(widgets::hint_list(
+                        &tr("inputs-additional-renamed-hint"),
+                        &renamed,
                     ));
                 }
             }

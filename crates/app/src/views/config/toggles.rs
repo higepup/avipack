@@ -13,6 +13,7 @@
 
 mod takeover;
 
+use crate::widgets::HintExt as _;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
@@ -422,7 +423,7 @@ impl State {
                     }
                 })
                 .response
-                .on_hover_text(c.tr_args(
+                .on_hover_hint(c.tr_args(
                     "config-menu-add-where",
                     &[("level", level_text(c, &top_name, &level))],
                 ));
@@ -1137,7 +1138,7 @@ impl TreeCtx<'_, '_> {
             ui.add_space(room.max(0.0));
             self.c
                 .muted(ui, self.c.tr("config-starts-heading"))
-                .on_hover_text(self.c.tr("config-starts-heading-hint"));
+                .on_hover_hint(self.c.tr("config-starts-heading-hint"));
         });
         self.level_row(ui, "", top_name, acts);
         self.entries(ui, "", acts);
@@ -1887,7 +1888,7 @@ fn key_ui(
                         if c.unity() {
                             c.label(ui, "platform-unity");
                             widgets::checkbox(ui, &mut s.saved, c.tr("config-saved"))
-                                .on_hover_text(c.tr("config-saved-hint"));
+                                .on_hover_hint(c.tr("config-saved-hint"));
                             ui.end_row();
                         }
                         if c.resonite() {
@@ -1895,7 +1896,7 @@ fn key_ui(
                             widgets::Slider::new(&mut s.resonite_step, 0.01..=1.0)
                                 .label(c.tr("config-resonite-step"))
                                 .show(ui)
-                                .on_hover_text(c.tr("config-resonite-step-hint"));
+                                .on_hover_hint(c.tr("config-resonite-step-hint"));
                             ui.end_row();
                         }
                     }
@@ -1995,7 +1996,7 @@ fn platform_box(ui: &mut egui::Ui, c: &Ctx, toggle: &mut Toggle) {
     Section::untitled().show(ui, |ui| {
         widgets::heading(ui, c.tr(super::platform_key(Platform::Unity)));
         widgets::checkbox(ui, &mut toggle.saved, c.tr("config-saved-worlds"))
-            .on_hover_text(c.tr("config-saved-hint"));
+            .on_hover_hint(c.tr("config-saved-hint"));
     });
     c.gap(ui);
 }
@@ -2228,7 +2229,7 @@ fn option_actions_ui(
                     CyclerAction::Mesh { mesh, shown } => {
                         name_dropdown(ui, c, "mesh", mesh, &choices(meshes, mesh), w);
                         widgets::checkbox(ui, shown, c.tr("config-cycler-shown"))
-                            .on_hover_text(c.tr("config-cycler-shown-hint"));
+                            .on_hover_hint(c.tr("config-cycler-shown-hint"));
                     }
                     CyclerAction::ShapeKey { mesh, key, value } => {
                         if name_dropdown(ui, c, "mesh", mesh, &choices(&models, mesh), w) {
@@ -2347,7 +2348,7 @@ fn actions_ui(
                             picked = Some(mesh.clone());
                         }
                         widgets::checkbox(ui, on, c.tr("config-action-mesh-on"))
-                            .on_hover_text(c.tr("config-action-mesh-on-hint"));
+                            .on_hover_hint(c.tr("config-action-mesh-on-hint"));
                     }
                     ToggleAction::ShapeKey {
                         mesh,
@@ -2373,7 +2374,7 @@ fn actions_ui(
                         );
                         if c.unity() {
                             widgets::checkbox(ui, uv_discard, c.tr("config-uv-discard"))
-                                .on_hover_text(c.tr("config-uv-discard-hint"));
+                                .on_hover_hint(c.tr("config-uv-discard-hint"));
                         }
                     }
                     ToggleAction::Material {

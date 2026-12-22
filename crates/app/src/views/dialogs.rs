@@ -1,3 +1,4 @@
+use crate::widgets::HintExt as _;
 use std::path::PathBuf;
 
 use avipack_core::storage::PlaceRefusal;
@@ -181,7 +182,7 @@ impl View for Dialogs {
                         ui.horizontal(|ui| {
                             if let Some(dir) = state.model_folder()
                                 && widgets::primary(ui, true, tr("dialog-old-model"))
-                                    .on_hover_text(dir.display().to_string())
+                                    .on_hover_hint(dir.display().to_string())
                                     .clicked()
                             {
                                 answer = Some(Answer::Move(dir));
@@ -226,7 +227,7 @@ impl View for Dialogs {
                                     true,
                                     state.i18n.tr_args("dialog-refused-use", &args),
                                 )
-                                .on_hover_text(dir.display().to_string())
+                                .on_hover_hint(dir.display().to_string())
                                 .clicked()
                                 {
                                     answer = Some(Answer::Move(dir));

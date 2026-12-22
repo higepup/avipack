@@ -12,6 +12,7 @@ mod summary;
 mod sync;
 mod world;
 
+use crate::widgets::HintExt as _;
 use std::time::Instant;
 
 use avipack_i18n::FluentArgs;
@@ -226,6 +227,6 @@ fn state_text(ui: &mut egui::Ui, i18n: &avipack_i18n::Localizer, p: &theme::Pale
     };
     let r = ui.label(RichText::new(text).color(color));
     if let Some(d) = detail {
-        r.on_hover_text(d);
+        r.on_hover_hint(d);
     }
 }

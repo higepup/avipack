@@ -3,6 +3,7 @@
 //! first person, the material shader for all materials and per material (doc/mapping.md, materials) and the context
 //! menu's page size (doc/mapping.md, toggles), a section each) and the avatar standard's variables (task 087).
 
+use crate::widgets::HintExt as _;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
@@ -811,7 +812,7 @@ fn not_supported(ui: &mut egui::Ui, c: &Ctx, p: &standard::Proposal) {
         .add(
             egui::Label::new(RichText::new("–").color(c.palette.muted)).sense(egui::Sense::hover()),
         )
-        .on_hover_text(format!("{label}: {reason}"));
+        .on_hover_hint(format!("{label}: {reason}"));
     r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &label));
     c.muted(ui, format!("{}/{}", standard::SPACE, p.name));
     ui.label(RichText::new(p.type_name).color(type_color(c, p.type_name)));
@@ -863,7 +864,7 @@ fn entry_row(
         |ui: &mut egui::Ui, text: &str, color: egui::Color32, label: String, hover: String| {
             let r = ui
                 .add(egui::Label::new(RichText::new(text).color(color)).sense(egui::Sense::hover()))
-                .on_hover_text(hover);
+                .on_hover_hint(hover);
             r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &label));
         };
     match (e.switch, e.status) {
@@ -918,7 +919,7 @@ fn entry_row(
             r.widget_info(|| {
                 egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, true, on, &e.id)
             });
-            let r = r.on_hover_text(c.tr(if on {
+            let r = r.on_hover_hint(c.tr(if on {
                 "standard-status-written"
             } else {
                 "standard-status-off"

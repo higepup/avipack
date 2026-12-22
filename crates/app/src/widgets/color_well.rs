@@ -2,6 +2,7 @@
 //! without one, whose popup has egui's free picker and beside it Resonite's named colours as swatches. The one
 //! colour picker of the app; the caller decides what a swatch stores (a slot its name, everything else its hex).
 
+use crate::widgets::HintExt as _;
 use avipack_core::colors::{NAMED_COLORS, NamedColor};
 use eframe::egui::{
     self, Color32, Popup, PopupCloseBehavior, Response, RichText, Sense, Stroke, StrokeKind,
@@ -85,7 +86,7 @@ pub fn color_well(
         }
         painter.rect_stroke(square, 0.0, Stroke::new(1.0, line), StrokeKind::Inside);
     }
-    let r = r.on_hover_text(text.disabled.unwrap_or(text.value));
+    let r = r.on_hover_hint(text.disabled.unwrap_or(text.value));
     if !enabled {
         return None;
     }
@@ -185,7 +186,7 @@ fn swatch(ui: &mut Ui, c: &NamedColor, marked: bool) -> Response {
             painter.rect_stroke(rect, 0.0, Stroke::new(2.0, color), StrokeKind::Inside);
         }
     }
-    r.on_hover_text(label)
+    r.on_hover_hint(label)
 }
 
 /// How a slot's name is drawn in its colour: the real colour, on a backing when it can't be read on the window's

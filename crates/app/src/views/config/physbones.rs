@@ -8,6 +8,7 @@
 //! what was changed here (task 077, [`list_edit`], shared with the toggles tree).
 //! A preview of the picked chain or collider sits on the right of the page (task 081, [`physbone_preview`]).
 
+use crate::widgets::HintExt as _;
 use std::collections::{BTreeSet, HashMap};
 
 use avipack_core::config::{
@@ -1746,7 +1747,7 @@ fn per_bone_ui(
                         let r = widgets::checkbox(ui, &mut v.collide, "");
                         ui.ctx()
                             .accesskit_node_builder(r.id, |b| b.set_label(name.clone()));
-                        r.on_hover_text(&name);
+                        r.on_hover_hint(&name);
                         if let Some(hook) = c.in_game {
                             hook.bone_value(ui, c.i18n, bone, Field::Bool(&mut v.collide));
                         }

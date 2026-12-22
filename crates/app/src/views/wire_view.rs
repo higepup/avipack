@@ -16,6 +16,7 @@
 //! Both previews have the same `[ Wireframe | Solid | Texture ]` switch ([`Look`], task 054) in a row of switches
 //! over the view ([`switch_row`]), with a one-line note beside them ([`textures_note`]).
 
+use crate::widgets::HintExt as _;
 use std::sync::Arc;
 
 use avipack_core::config::AvatarConfig;
@@ -237,7 +238,7 @@ impl WireView {
         let value = describe(view);
         let hint = scene.hint.to_owned();
         ui.ctx().accesskit_node_builder(response.id, |b| {
-            b.set_description(hint);
+            b.set_description(crate::widgets::plain_hint(&hint));
             b.set_value(value);
         });
         ui.painter_at(rect)
@@ -409,7 +410,7 @@ pub fn switch_row(
                 let cut = galley.elided;
                 let r = ui.add(egui::Label::new(galley));
                 if cut {
-                    r.on_hover_text(note);
+                    r.on_hover_hint(note);
                 }
             }
         })

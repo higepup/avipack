@@ -1,3 +1,4 @@
+use crate::widgets::HintExt as _;
 use avipack_core::config::Platform;
 use avipack_core::identity;
 use avipack_i18n::FluentArgs;
@@ -146,7 +147,7 @@ impl View for TopBar {
             let settings = if fit.settings_text {
                 widgets::ghost_icon(ui, widgets::Icon::Gear, &text)
             } else {
-                widgets::icon_link(ui, widgets::Icon::Gear, &text).on_hover_text(&text)
+                widgets::icon_link(ui, widgets::Icon::Gear, &text).on_hover_hint(&text)
             };
             start = settings.rect.left();
             if settings.clicked() {
@@ -160,10 +161,10 @@ impl View for TopBar {
             if let Some(update) = &update {
                 let hint = state.i18n.tr("update-available-hint");
                 let r = if fit.update_text {
-                    widgets::button(ui, update).on_hover_text(hint)
+                    widgets::button(ui, update).on_hover_hint(hint)
                 } else {
                     widgets::icon_link(ui, widgets::Icon::Take, update)
-                        .on_hover_text(format!("{update}\n{hint}"))
+                        .on_hover_hint(format!("{update}\n{hint}"))
                 };
                 start = r.rect.left();
                 if r.clicked() {

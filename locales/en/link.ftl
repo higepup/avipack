@@ -7,11 +7,12 @@ link-title-hint =
     Connects to your running Resonite through ResoniteLink, to look at an avatar that is in your world and write changes to it. The package stays the way to bring the avatar into Resonite.
 
     Before you connect:
-    · Host the session yourself, as Builder or Admin (your home works, a friend's session does not).
-    · The world must allow ResoniteLink.
-    · Switch ResoniteLink on in each session: Dash > Session > Settings > Enable ResoniteLink. Resonite then shows the port; type it here (it changes every time).
-    · Run { $app } on the same computer as Resonite.
-    · Nothing in your world is changed until you press Send and confirm. { $app } never saves: save the avatar in Resonite to keep a change.
+    - Host the session yourself, as Builder or Admin (your home works, a friend's session does not).
+    - The world must allow ResoniteLink.
+    - Switch ResoniteLink on in each session, at Dash > Session > Settings > Enable ResoniteLink. Resonite then shows the port; type it here (it changes every time).
+    - Run { $app } on the same computer as Resonite.
+
+    Nothing in your world is changed until you press Send and confirm. { $app } never saves: save the avatar in Resonite to keep a change.
 link-port = Port
 link-port-placeholder = e.g. 41234
 link-port-invalid = A port is a number from 1 to 65535.
@@ -32,7 +33,10 @@ link-link-version = ResoniteLink
 link-version-unchecked = { $app } was checked with ResoniteLink { $checked }. With this version something may not work.
 
 link-avatars = Avatars in your world
-link-avatars-hint = The avatars standing in your world and those worn by someone. Pick the one to look at; nothing is written to it until you press Send and confirm.
+link-avatars-hint =
+    The avatars standing in your world and those worn by someone. Pick the one to look at.
+
+    Nothing is written to it until you press Send and confirm.
 link-avatars-refresh = Refresh list
 link-avatars-reading = Looking through the world…
 link-avatars-none = No avatars were found in the world.
@@ -49,7 +53,10 @@ link-avatar-meshes = { $count ->
    *[other] { $count } meshes
 }
 link-avatar-not-set-up = not set up
-link-avatar-not-set-up-hint = A model with a humanoid rig that is not set up as an avatar. Its bones, colliders, materials and toggles can still be looked at; the parts that need the avatar setup (face, first person) show as missing.
+link-avatar-not-set-up-hint =
+    A model with a humanoid rig that is not set up as an avatar.
+
+    Its bones, colliders, materials and toggles can still be looked at; the parts that need the avatar setup (face, first person) show as missing.
 link-avatar-pick = Pick
 link-avatar-picked = Picked
 link-avatar-gone = The avatar you picked ({ $name }) is no longer in the world. Pick it again from the list.
@@ -83,7 +90,14 @@ link-read-not-read = { $count ->
 link-read-away = The wearer was away: the materials read are the real ones, not the away look.
 
 link-compare-title = Compare with the project
-link-compare-hint = Compares the picked avatar, as last read, with what this project's package for the chosen variant would bring into Resonite. Refresh above reads the avatar again and compares again. A value something in the world drives (a toggle, the avatar standard) is listed as driven, not as a difference. The values show on each module's page (the links below), next to the app's: Take brings them into the project, Send writes the project's to the avatar after you confirm.
+link-compare-hint =
+    Compares the picked avatar, as last read, with what this project's package for the chosen variant would bring into Resonite. Refresh above reads the avatar again and compares again.
+
+    A value something in the world drives (a toggle, the avatar standard) is listed as driven, not as a difference.
+
+    The values show on each module's page (the links below), next to the app's:
+    - Take: brings them into the project.
+    - Send: writes the project's to the avatar after you confirm.
 link-compare-variant = Variant
 link-compare-base = Base avatar
 link-compare-run = Compare
@@ -172,7 +186,10 @@ link-in-game-same = Same in the game
 link-in-game-driven = driven
 link-in-game-driven-hint = Something in the world drives this value (a toggle, your own ProtoFlux): it is not compared and not taken.
 link-take = Take
-link-take-hint = Takes every value this chain has in the game into the project, as one change (Ctrl+Z undoes it). The bones themselves come from the model and are not taken.
+link-take-hint =
+    Takes every value this chain has in the game into the project, as one change (Ctrl+Z undoes it).
+
+    The bones themselves come from the model and are not taken.
 link-take-same = Nothing differs from the game.
 link-take-not-in-game = The avatar in your world has no such chain.
 link-take-new-hint = Adds this chain to the project, with the values it has in the game.
@@ -180,11 +197,17 @@ link-take-bone-missing = { $bone } is not in the model.
 link-send = Send
 link-send-hint = Writes this chain to the avatar in Resonite. You see exactly what changes before anything is written.
 link-send-add-hint = Adds this chain to the avatar in Resonite. You see exactly what changes before anything is written.
-link-send-remove-hint = Removes this chain from the avatar in Resonite (it was built in the world, the project has none). You see exactly what changes before anything is written.
+link-send-remove-hint =
+    Removes this chain from the avatar in Resonite (it was built in the world, the project has none).
+
+    You see exactly what changes before anything is written.
 link-take-all = Take all
 link-take-all-hint = Takes the in-game values of every chain that differs into the project, as one change (Ctrl+Z undoes it).
 link-send-all = Send all
-link-send-all-hint = Writes every chain that differs to the avatar in Resonite and adds what only the project has. What was built in the world alone stays. You see exactly what changes before anything is written.
+link-send-all-hint =
+    Writes every chain that differs to the avatar in Resonite and adds what only the project has. What was built in the world alone stays.
+
+    You see exactly what changes before anything is written.
 link-refresh = Refresh
 link-refresh-hint = Reads the avatar in your world again and compares again.
 link-bones-in-game = In the game: { $counts }
@@ -197,7 +220,11 @@ link-reread-reading-hint = Reading these values from the avatar in Resonite agai
 link-reread-failed = not read again
 link-reread-failed-hint = These values could not be read from Resonite again, so they may be old: { $error }. Refresh reads the whole avatar again.
 link-only-in-game = Only in the game
-link-only-in-game-hint = Chains the avatar in your world has and this project not. Take adds one to the project; Send removes it from the avatar.
+link-only-in-game-hint =
+    Chains the avatar in your world has and this project not.
+
+    - Take: adds one to the project.
+    - Send: removes it from the avatar.
 link-mesh-differs = Its materials differ in the game
 link-mesh-on-hint = In the game: { $value }. Meshes are not synced: turning a mesh on or off needs a new package import.
 link-mesh-shown = shown
@@ -207,9 +234,17 @@ link-meshes-only-in-game = Only in the game: { $names }
 
 # matching after renames, scores, manual links (task 135)
 link-matched = { $percent } % matched
-link-matched-hint = How well the project's things were found on the avatar in your world. Exact paths count 100 %; things found by their names, place, components and contents after a rename count by how sure that guess is; things that were not found count 0.
+link-matched-hint =
+    How well the project's things were found on the avatar in your world.
+
+    - Exact paths: count 100 %.
+    - Guesses: things found by their names, place, components and contents after a rename count by how sure that guess is.
+    - Not found: counts 0.
 link-match-score = { $percent } % match
-link-match-score-hint = Found by a guess ({ $percent } % sure): the path differs in the game (a renamed or moved slot), so it was matched by its name, place, components and contents. Check it before you send; "Match with…" picks another one.
+link-match-score-hint =
+    Found by a guess ({ $percent } % sure): the path differs in the game (a renamed or moved slot), so it was matched by its name, place, components and contents.
+
+    Check it before you send; "Match with…" picks another one.
 link-match-by-hand = linked by hand
 link-match-by-hand-hint = You matched this by hand. The link is kept until you pick another avatar or connect again.
 link-match-with = Match with…

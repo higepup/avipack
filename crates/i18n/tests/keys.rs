@@ -162,3 +162,25 @@ fn no_message_types_the_app_name() {
         }
     }
 }
+
+/// A hint (the text on hover) of more than two lines is split into paragraphs or a list (doc/ui/shell.md, hints).
+#[test]
+fn long_hints_are_structured() {
+    let l = avipack_i18n::Localizer::new(FALLBACK_LANGUAGE);
+    let mut long = Vec::new();
+    for id in message_ids(FALLBACK_LANGUAGE) {
+        let hint = ["hint", "tip", "help"]
+            .iter()
+            .any(|w| id.split('-').any(|p| p == *w));
+        if !hint {
+            continue;
+        }
+        let text = l.tr(&id);
+        let lines = text.lines().filter(|l| !l.is_empty()).count();
+        let longest = text.lines().map(|l| l.chars().count()).max().unwrap_or(0);
+        if (lines == 1 && longest > 130) || longest > 240 {
+            long.push(format!("{id}: {longest} letters in one line"));
+        }
+    }
+    assert!(long.is_empty(), "{}", long.join("\n"));
+}

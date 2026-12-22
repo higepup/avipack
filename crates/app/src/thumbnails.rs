@@ -10,6 +10,7 @@
 //! every thumbnail, and the lightbox a left-click on a [`show_target`] opens ([`open_lightbox`]; drawn by
 //! `views::lightbox`).
 
+use crate::widgets::HintExt as _;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -336,7 +337,7 @@ fn show_sense(
         Thumb::Loading => {
             let (rect, response) = ui.allocate_exact_size(side, sense);
             checkerboard(ui.painter(), rect, palette.checker);
-            response.on_hover_text(i18n.tr("thumbnail-loading"))
+            response.on_hover_hint(i18n.tr("thumbnail-loading"))
         }
         Thumb::Failed(e) => {
             let text = failed_text(i18n, &name, e);
@@ -351,7 +352,7 @@ fn show_sense(
             let label = text.clone();
             response
                 .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, label.clone()));
-            response.on_hover_text(text)
+            response.on_hover_hint(text)
         }
     }
 }

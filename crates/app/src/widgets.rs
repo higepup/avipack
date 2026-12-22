@@ -12,6 +12,7 @@
 //! - [`tip`] (ⓘ with the text on hover), [`tag`], [`badge`], [`chip`] (● / ○), [`list_item`] (its layout:
 //!   [`list_row_layout`]), [`icon_button`] (`[ ▴ ]`), [`text_field`]
 //! - [`filter_chip`] (a coloured dot and a count that switch a kind of message on and off), [`chevron`] (`▸` / `▾`)
+//! - [`HintExt`]: the text shown on hover, with paragraphs and lists (task 146): `widgets/hint.rs`
 //! - [`tree_row`] (icon, name and `(n)`, no `▸` on the picked row), [`command_row`] (a right-click menu row with
 //!   an icon and its key), [`Icon`], [`paint_drop`] (where a dragged row lands): `widgets/tree.rs`
 //! - [`SlotPicker`]: `[colour][slot ▾] / [name]`, where a new slot goes or what things are added to (task 127):
@@ -23,9 +24,11 @@
 //! the plain text as label (no brackets or glyphs). Colours and sizes come from the theme ([`crate::theme`]).
 
 mod color_well;
+mod hint;
 mod slot_picker;
 mod tree;
 pub use color_well::{ColorPick, ColorWellText, color_well, name_format};
+pub use hint::{HintExt, plain as plain_hint, with_list as hint_list};
 pub use slot_picker::{SlotPickKind, SlotPicker, SlotPickerText, slot_picker_fits};
 pub use tree::{
     Detail, DropMark, ICON_WIDTH, Icon, TreeRowState, command_row, icon_link, paint_drop,
@@ -278,7 +281,7 @@ pub fn danger(ui: &mut Ui, text: impl AsRef<str>) -> Response {
 pub fn danger_labelled(ui: &mut Ui, text: impl AsRef<str>, label: &str) -> Response {
     let enabled = ui.is_enabled();
     button_labelled(ui, text.as_ref(), ButtonKind::Danger, enabled, label, None)
-        .on_hover_text(label)
+        .on_hover_hint(label)
 }
 
 /// An "add" action in the accent colour: `＋ text`.
@@ -313,7 +316,7 @@ pub fn close_button(ui: &mut Ui, label: &str) -> Response {
         ui.painter()
             .line_segment([c0 + vec2(-r, r), c0 + vec2(r, -r)], stroke);
     }
-    response.on_hover_text(label)
+    response.on_hover_hint(label)
 }
 
 // ---------------------------------------------------------------- checkbox
@@ -532,7 +535,7 @@ fn seg_part(
         }
     }
     match disabled {
-        Some(why) => response.on_hover_text(why),
+        Some(why) => response.on_hover_hint(why),
         None => response,
     }
 }
@@ -1007,7 +1010,7 @@ impl<'a> Dropdown<'a> {
             );
         }
         let response = match self.hover {
-            Some(h) => response.on_hover_text(h),
+            Some(h) => response.on_hover_hint(h),
             None => response,
         };
         let mut changed = false;
@@ -1278,7 +1281,7 @@ fn menu_row_marked(
         }
     }
     match disabled {
-        Some(why) => response.on_hover_text(why),
+        Some(why) => response.on_hover_hint(why),
         None => response,
     }
 }
@@ -1534,7 +1537,7 @@ pub fn tip(ui: &mut Ui, text: impl Into<String>) -> Response {
     let p = theme::palette(ui);
     let h = row_height(ui);
     let (rect, response) = ui.allocate_exact_size(vec2(14.0, h), Sense::hover());
-    let t = text.clone();
+    let t = plain_hint(&text);
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &t));
     if ui.is_rect_visible(rect) {
         let c = if response.hovered() {
@@ -1552,7 +1555,7 @@ pub fn tip(ui: &mut Ui, text: impl Into<String>) -> Response {
             c,
         );
     }
-    response.on_hover_text(text)
+    response.on_hover_hint(text)
 }
 
 /// A small boxed word (`required`, `optional`); `accent` frames it in the accent colour.
@@ -1585,7 +1588,7 @@ pub fn badge(ui: &mut Ui, count: usize, hover: &str) -> Response {
         galley,
         Color32::from_rgb(0x11, 0x11, 0x11),
     );
-    response.on_hover_text(hover)
+    response.on_hover_hint(hover)
 }
 
 /// A platform chip: `● name` in the accent colour when on, `○ name` muted when off. Clicking switches it.
@@ -1619,7 +1622,7 @@ pub fn chip(ui: &mut Ui, on: &mut bool, text: &str, enabled: bool, hover: &str) 
         galley,
         c,
     );
-    response.on_hover_text(hover)
+    response.on_hover_hint(hover)
 }
 
 /// A filter switch for one kind of message: a dot in `color` and the count, the dot filled while the kind is shown,
@@ -1667,7 +1670,7 @@ pub fn filter_chip(
             c,
         );
     }
-    response.on_hover_text(hover)
+    response.on_hover_hint(hover)
 }
 
 /// The width of a [`chevron`].
@@ -1693,7 +1696,7 @@ pub fn chevron(ui: &mut Ui, open: bool, label: &str) -> Response {
             c,
         );
     }
-    response.on_hover_text(label)
+    response.on_hover_hint(label)
 }
 
 /// Where a [`list_item`] of a given width draws its parts (offsets from the row's top left).
@@ -1838,7 +1841,7 @@ pub fn list_item_icon(
         }
     }
     if layout.note_cut {
-        response.on_hover_text(format!("{text} · {note}"))
+        response.on_hover_hint(format!("{text} · {note}"))
     } else {
         response
     }
@@ -1885,7 +1888,7 @@ pub fn icon_item(
                 .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
         }
     }
-    response.on_hover_text(match mark {
+    response.on_hover_hint(match mark {
         Some(mark) => format!("{name}\n{mark}"),
         None => name.to_owned(),
     })
@@ -1895,7 +1898,7 @@ pub fn icon_item(
 /// can add e.g. the keyboard shortcut).
 pub fn icon_button(ui: &mut Ui, enabled: bool, glyph: &str, label: &str, hover: &str) -> Response {
     let enabled = enabled && ui.is_enabled();
-    button_labelled(ui, glyph, ButtonKind::Bracketed, enabled, label, None).on_hover_text(hover)
+    button_labelled(ui, glyph, ButtonKind::Bracketed, enabled, label, None).on_hover_hint(hover)
 }
 
 /// The width of an [`icon_button`], for a row that leaves its place free.
@@ -2396,7 +2399,7 @@ impl Fold {
                     .add(
                         egui::Label::new(RichText::new("!").color(p.warning)).sense(Sense::hover()),
                     )
-                    .on_hover_text(w);
+                    .on_hover_hint(w);
                 r.widget_info(|| WidgetInfo::labeled(Role::Label, true, w));
             }
         }

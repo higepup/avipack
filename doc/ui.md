@@ -5,7 +5,7 @@ What was replaced is kept in [history/](history/) (not read by default).
 
 | File | What it covers | Read when |
 | --- | --- | --- |
-| [ui/shell.md](ui/shell.md) | language, design decisions, the TUI look and controls, start screen, top bar and project menu, the title bar, the project folder, tabs, setup list, list / detail lists, the resizable side list, sortable tables, drag to paint, "Read files" buttons, the avatar setup editors in general, platform targets | any UI work that touches shared widgets, the layout or the look; a new page |
+| [ui/shell.md](ui/shell.md) | language, design decisions, hints (text on hover), the TUI look and controls, start screen, top bar and project menu, the title bar, the project folder, tabs, setup list, list / detail lists, the resizable side list, sortable tables, drag to paint, "Read files" buttons, the avatar setup editors in general, platform targets | any UI work that touches shared widgets, the layout or the look; a new page |
 | [ui/inputs.md](ui/inputs.md) | the Inputs tab: model, additional models (modes, bones, offset, placement preview, change), textures, Unity project, read one input again, collections, what a read changed | inputs, reading, additional models |
 | [ui/meshes.md](ui/meshes.md) | Meshes & variants: Base and variants, On / Off, Full / Decimated, Visible / Hidden, Quest, a mesh's toggle icon; meshes that are Off across the pages, the hidden-entries note, "no longer in the model" lists; the in-game state (task 132) | the meshes table, variants, Off / hidden entries |
 | [ui/shape_keys.md](ui/shape_keys.md) | Shape keys: the table, purposes (visemes, eyelids, face tracking), off / on values, value, bake | shape keys |
