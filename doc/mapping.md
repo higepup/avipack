@@ -138,11 +138,13 @@ Built (task 023, `avipack_core::resonite::toggles`), following the reference pac
   the pages don't fit (the default rules gave Example 39 items in one list). Entries keep their order (submenus and
   items as first used; submenus `menu.submenus` lists first, see menus)
 - exclusive groups (not `BooleanSwitcher`, which drives a list of bools from an index and has no "none"): a
-  `ValueField<int>`, alone on the group's slot, holds the index of the member that is on (-1 none; the first member that
-  starts on). That slot is beside the toggles, in the deepest menu folder all its built members share (`Toggles` itself
+  `ValueField<int>`, alone on the group's slot, holds the index of the member that is on (-1 none; at most one member
+  starts on, below). That slot is beside the toggles, in the deepest menu folder all its built members share (`Toggles` itself
   when they share none); the toggles stay in their own menu folders. Each member keeps its `ValueField<bool>` state and drivers; a `ValueEqualityDriver<int>` (group == its index)
   drives that state, and its button is `ButtonValueSet<int>` (sets the group to its index) whose `SetValue` a
   `BooleanValueDriver<int>` turns to -1 while it is on, so a second press turns it off, as a VRCFury toggle does
+- start states: of an exclusive group at most one toggle starts on, the same one on VRChat and Resonite
+  (`AvatarConfig::starts`, doc/config/toggles.md, what is on; task 150). VRCFury itself would load with every one on
 - material swap: an `AssetMultiplexer<Material>` on the toggle's logic slot drives the renderer's `Materials` element
   (`Assets` = the slot's own material, the swap material; a material only a swap uses is added to the materials' slot),
   its `Index` from a `BooleanValueDriver<int>` (0 / 1) with a `ValueCopy<bool>` from the state. A slot the mesh
@@ -267,6 +269,10 @@ its own value.
 - **several takeovers on one field**: the one higher in the takeovers' order wins (`order`, lower first; a tie: the
   one first in `toggles`; `AvatarConfig::takeover_rank`). Not "the last turned on" (more machinery on both
   platforms, harder to predict)
+- **known difference, not fixed**: a higher takeover forces Shirt off while a lower one that is on too shows the Shirt
+  mesh itself. VRChat hides the mesh (the higher one's clip holds the forced toggle's actions and comes last), Resonite
+  shows it (forcing acts on the toggle's state, behind the lower takeover's multiplexer on the mesh). The app's
+  preview hides it, as VRChat
 - **a takeover's own value beats a toggle it forces** on the same field: a takeover that forces Shirt off and shows
   the Shirt mesh shows it (Resonite: the mesh's multiplexers sit in front of Shirt's drivers; Unity: the clip writes
   its own value first and leaves out the forced toggle's on that field)

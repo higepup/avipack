@@ -120,6 +120,11 @@ impl History {
         true
     }
 
+    /// Makes the change just made part of the last undo step (one that follows from it).
+    pub fn amend(&mut self, config: &AvatarConfig) {
+        self.last = Some(config.clone());
+    }
+
     /// Call after the part's changes: keeps the config before a change made this frame as an undo step; changes
     /// while typing in one field or holding the pointer down join the step they started. `restored`: this frame
     /// undid or redid.

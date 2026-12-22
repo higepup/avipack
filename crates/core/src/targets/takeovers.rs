@@ -3,9 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::config::{AvatarConfig, TakeTarget, Toggle, ToggleAction, Variant};
-
-use super::action_mesh;
+use crate::config::{AvatarConfig, TakeTarget, Toggle, Variant};
 
 /// One field a takeover takes and what it gets while the takeover is on, as the package has it (meshes through
 /// [`AvatarConfig::acted_on`], groups as their toggles).
@@ -32,7 +30,7 @@ pub enum Take {
 
 impl Take {
     /// Whether two takes are on the same field (then the first one of a takeover is used).
-    fn same_field(&self, other: &Take) -> bool {
+    pub fn same_field(&self, other: &Take) -> bool {
         match (self, other) {
             (Take::Toggle { toggle: a, .. }, Take::Toggle { toggle: b, .. }) => a == b,
             (Take::Mesh { mesh: a, .. }, Take::Mesh { mesh: b, .. }) => a == b,
@@ -164,33 +162,7 @@ impl AvatarConfig {
         else {
             return Vec::new();
         };
-        let mut out = Vec::new();
-        for a in &t.actions {
-            for m in self.acted_on(action_mesh(a), variant) {
-                out.push(match a {
-                    ToggleAction::Mesh { on: shown, .. } => Take::Mesh {
-                        mesh: m,
-                        shown: *shown == *on,
-                    },
-                    ToggleAction::ShapeKey {
-                        key,
-                        off_value,
-                        on_value,
-                        ..
-                    } => Take::Key {
-                        mesh: m,
-                        key: key.clone(),
-                        value: if *on { *on_value } else { *off_value },
-                    },
-                    ToggleAction::Material { slot, material, .. } => Take::Material {
-                        mesh: m,
-                        slot: *slot,
-                        material: on.then(|| material.clone()),
-                    },
-                });
-            }
-        }
-        out
+        self.action_fields(t, *on, variant)
     }
 
     /// The toggles some takeover takes (by label, groups as their toggles), in any variant.
@@ -209,7 +181,7 @@ impl AvatarConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{Platform, Takeover};
+    use crate::config::{Platform, Takeover, ToggleAction};
     use crate::targets::ToggleRef;
 
     fn toggle(label: &str, group: &str, actions: Vec<ToggleAction>) -> Toggle {

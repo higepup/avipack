@@ -14,3 +14,9 @@ What the UI once had and replaced; not read by default. The current state is in 
 - the preview was a box under the picked toggle's settings: one view for a toggle or cycler that shows or hides meshes,
   two views side by side, Off and On, for one that moves shape keys; sliders had none. Now it is on the right of the
   page with one view and a switch for the state ([ui/toggle_editor.md](../ui/toggle_editor.md))
+
+## start states and the preview without the menu's logic (tasks 103, 106; replaced by task 150)
+- the start boxes were each toggle's stored `defaultOn` alone: several of an exclusive group could be ticked. Resonite
+  then started with the first one only, VRChat with all of them on
+- the preview drew only the picked entry's own meshes and keys, whatever else was on; a takeover as a toggle with its
+  targets as actions, off its meshes the opposite of what it sets

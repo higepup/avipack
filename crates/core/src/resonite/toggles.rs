@@ -487,16 +487,6 @@ pub fn resolve(
         }
     }
     items.retain(|it| !it.targets.is_empty());
-    // in an exclusive group only the first item that starts on does
-    let mut on_groups = BTreeSet::new();
-    for it in &mut items {
-        if let (Some(g), ItemKind::Toggle { start }) = (&it.group, &mut it.kind)
-            && *start
-            && !on_groups.insert(g.clone())
-        {
-            *start = false;
-        }
-    }
     (items, warnings)
 }
 

@@ -88,8 +88,7 @@ still sets its key to `ignored`.
   "1. Bikini", the picked one in the accent colour with `[ ▴ ] [ ▾ ]` before it to move it, the names lined up (the others are renumbered 0, 1,
   2, ...); the tip says the higher one wins where two take the same thing. Decided over dragging in the tree: the
   tree's order is the menu's, the takeovers' order is another one
-- **preview** (task 103): what it takes as a toggle would show it: the meshes it shows or hides, its keys Off (the
-  key's default value) and On (the takeover's value), a forced toggle as its actions at that state; `[ Off | On ]` over it picks which
+- **preview**: what it takes over, off and on (the toggle preview below)
 - renaming a toggle renames it in the takeovers that force it
 - not done: greying out a forced toggle's button (doc/mapping.md, takeovers)
 
@@ -121,10 +120,18 @@ still sets its key to `ignored`.
 - **the state to look at** is picked over the view: `[ Off | On ]` for a toggle and a takeover (On first), the options of
   a cycler (up to three side by side, more in a dropdown; its start option first), a 0-1 slider for a slider's value
   (1 first). It only changes the preview, never the config, and starts over when another entry is picked
-- **drawn**: the meshes the entry shows in that state in the accent colour; each mesh whose shape keys it moves in light
-  grey with the keys at that state's values, the edges they move in the accent colour. A cycler's option as it is
-  built (`AvatarConfig::cycler_fields`: what an option leaves out gets the opposite of what the others set). Framed on
-  everything the entry changes, the same in every state, so they compare; the camera stays when the state changes
+- **the state is a press** in the menu as it is when the avatar loads (task 150, `AvatarConfig::simulate`): a toggle turned
+  on turns its exclusive group's others off, and a takeover that is on in the list still forces what it takes, so a
+  toggle it forces looks the same Off and On
+- **drawn** in the accent colour: the meshes that show in that state, of all that changes with the entry (its own and
+  those of the toggles it turns off). Each mesh whose shape keys change with it in light grey (accent when the entry
+  shows the mesh) with all its keys at their values, the edges its keys move in the accent colour. In a darker grey the
+  meshes the other entries show, at rest: their moved keys are not drawn on meshes the entry has nothing to do with.
+  What nothing in the menu sets shows as the model has it (a mesh only a takeover hides shows while it is off). Where
+  two entries set the same mesh or key, one that is on wins over one that is off, the previewed one over the others
+- a cycler's option as it is built (`AvatarConfig::cycler_fields`: what an option leaves out gets the opposite of what
+  the others set). Framed on everything the entry changes, the same in every state, so they compare; the camera
+  stays when the state changes
 - notes instead of the view: nothing picked ("Pick a toggle, ..."), nothing to draw (no actions set up, or only
   material swaps), no preview file yet
 - the shapes come from the derive's preview file (generation/material_preview.md, material preview, shape keys); a key the file has

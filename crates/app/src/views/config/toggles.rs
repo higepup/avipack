@@ -21,6 +21,7 @@ use avipack_core::config::{
     AvatarConfig, CyclerAction, CyclerOption, ListOrder, Platform, ShapeKeyPurpose, TakeTarget,
     Takeover, Toggle, ToggleAction, key_toggles, parse_rgb,
 };
+use avipack_core::targets::{ItemState, State as Menu};
 use eframe::egui::{self, RichText};
 
 use super::colour::{self, FORMATS, Format};
@@ -184,6 +185,9 @@ pub struct State {
     /// Entries picked together (task 101): Ctrl+click adds or takes away one, Shift+click picks the rows from the
     /// picked one to it. Holds the picked entry too; empty while one row is picked. Dragging one of them moves all.
     selected: Vec<Item>,
+    /// The toggle (its label) whose exclusive group is being typed: once the field is left, the group keeps one
+    /// toggle that starts on (not per letter typed, which may pass through another group's name).
+    joining: Option<String>,
     /// The entries in the order the tree last showed them (for Shift+click).
     shown_order: Vec<Item>,
     /// The picked toggle's preview (task 103).
@@ -263,21 +267,22 @@ impl State {
     }
 
     fn preview_ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &AvatarConfig, outer: egui::Vec2) {
-        let taken;
         let subject = match self.picked {
-            Pick::Item(Item::Toggle(i)) => match config.toggles.get(i) {
-                Some(t) if t.is_takeover() => {
-                    taken = takeover::preview_toggle(config, t);
-                    Some(Subject::Toggle(i, &taken))
-                }
-                t => t.map(|t| Subject::Toggle(i, t)),
-            },
+            Pick::Item(Item::Toggle(i)) => config.toggles.get(i).map(|t| Subject {
+                index: i,
+                label: &t.label,
+                toggle: Some(t),
+            }),
+            // the menu's entries are the toggles, then the sliders
             Pick::Item(Item::Key(i)) => config.shape_keys.get(i).and_then(|k| match &k.purpose {
-                ShapeKeyPurpose::Slider(s) => Some(Subject::Slider {
-                    index: i,
+                ShapeKeyPurpose::Slider(s) => Some(Subject {
+                    index: config.toggles.len()
+                        + config.shape_keys[..i]
+                            .iter()
+                            .filter(|k| matches!(k.purpose, ShapeKeyPurpose::Slider(_)))
+                            .count(),
                     label: if s.label.is_empty() { &k.key } else { &s.label },
-                    mesh: &k.mesh,
-                    key: &k.key,
+                    toggle: None,
                 }),
                 _ => None,
             }),
@@ -364,13 +369,39 @@ impl State {
                 .push(item);
         }
         let top_name = top_name(c, config);
+        // what is on, with the exclusive groups and takeovers applied (task 150)
+        let menu = config.simulate(None, None).items;
+        let groups_before: Vec<String> = config
+            .toggles
+            .iter()
+            .map(|t| t.exclusive_group.clone())
+            .collect();
 
         let mut acts = Vec::new();
+        // not dragged: wider than the other pages' lists, for the columns (dragged, the settings keep its width)
+        // the page's width in view, not the content's, which the list itself widens
+        let usual = c.metrics.list_width;
+        let own_width = (ui.clip_rect().width() * LIST_SHARE).clamp(LIST_WIDTH.0, LIST_WIDTH.1);
+        let undragged = c.list_width.get() == usual;
+        if undragged {
+            c.list_width.set(own_width);
+        }
         split(ui, c, |ui, side| match side {
             Side::List => {
+                let columns = Columns::new(ui, c, config, &menu);
+                let left = ui.max_rect().left();
+                let room = ui.max_rect().width() - columns.width();
+                let names = detail_column(ui, config, &sections, &on_level);
+                let detail_col = if room < DETAILS_ROOM {
+                    left + names.min(room)
+                } else {
+                    widgets::tree_detail_column(left, room, names)
+                };
                 let ctx = TreeCtx {
                     c,
                     config,
+                    menu: &menu,
+                    columns,
                     on_level: &on_level,
                     levels: &shown_levels,
                     picked: &self.picked,
@@ -380,11 +411,7 @@ impl State {
                     reveal: std::mem::take(&mut self.reveal),
                     moved: std::mem::take(&mut self.moved),
                     selected: &self.selected,
-                    detail_col: widgets::tree_detail_column(
-                        ui.max_rect().left(),
-                        ui.max_rect().width() - starts_width(ui, c),
-                        detail_column(ui, config, &sections, &on_level),
-                    ),
+                    detail_col,
                     rows: Default::default(),
                 };
                 ctx.tree(ui, &top_name, &mut acts);
@@ -486,11 +513,25 @@ impl State {
                 }
                 Pick::Item(Item::Toggle(i)) => {
                     let mut at = level.clone();
+                    let turns_off: Vec<String> = config
+                        .excluded_by(i)
+                        .into_iter()
+                        .filter(|o| all_items.contains(&Item::Toggle(*o)))
+                        .map(|o| config.toggles[o].label.clone())
+                        .collect();
+                    let own = menu[i].own == Menu::On(true);
+                    let mut starts = own;
+                    let state = ToggleState {
+                        groups: &groups,
+                        turns_off: &turns_off,
+                        forced: forced_text(c, config, &menu[i]),
+                        starts: &mut starts,
+                    };
                     if toggle_ui(
                         ui,
                         c,
                         &mut config.toggles[i],
-                        &groups,
+                        state,
                         &labels,
                         &meshes,
                         &materials,
@@ -498,6 +539,9 @@ impl State {
                         &mut self.focus_name,
                     ) {
                         acts.push(Act::AskDelete(Item::Toggle(i)));
+                    }
+                    if starts != own {
+                        acts.push(Act::SetStarts(i, starts));
                     }
                     if at != level {
                         acts.push(Act::SetLevel(Item::Toggle(i), at));
@@ -515,6 +559,9 @@ impl State {
                 }
             },
         });
+        if undragged && c.list_width.get() == own_width {
+            c.list_width.set(usual);
+        }
         // A renamed toggle keeps its start states in the variants and stays taken by the takeovers that force it
         // (both refer to it by label).
         let renamed: Vec<(String, String)> = labels
@@ -542,6 +589,25 @@ impl State {
                 }
             }
         }
+        // A toggle that joined a group stays on there if it is on, else the first one that is (task 150).
+        if let Some(t) = config
+            .toggles
+            .iter()
+            .zip(&groups_before)
+            .find(|(t, before)| t.exclusive_group != **before)
+            .map(|(t, _)| t)
+        {
+            self.joining = Some(t.label.clone());
+        }
+        if !ui.ctx().egui_wants_keyboard_input()
+            && let Some(label) = self.joining.take()
+            && let Some(i) = config.toggles.iter().position(|t| t.label == label)
+            && config.settle_groups(&[i])
+            && config.toggles[i].exclusive_group == groups_before[i]
+        {
+            // the same undo step as the name typed
+            self.history.amend(config);
+        }
         if !typing {
             self.keys(ui, &mut acts);
         }
@@ -558,6 +624,7 @@ impl State {
                     Item::Key(_) => None,
                 })
                 .collect();
+            config.settle_groups(&[]);
             self.moved = menu_tree::shift_group(config, &sections, &group, down);
         }
         self.confirm_ui(ui, c, config, &all_items, &mut acts);
@@ -761,8 +828,17 @@ impl State {
         sections: &Sections,
         level: &str,
     ) {
+        // Where an older project has several of a group on, the first in the list counts: that one stays on when the
+        // list changes. A pasted toggle never turns off one that was there.
+        let there: Vec<usize> = match &act {
+            Act::Paste(_) | Act::Duplicate | Act::Drop(_, Some(_)) | Act::DeleteToggle(_) => {
+                config.settle_groups(&[]);
+                (0..config.toggles.len()).collect()
+            }
+            _ => Vec::new(),
+        };
         match act {
-            Act::SetStarts(i, on) => config.toggles[i].default_on = on,
+            Act::SetStarts(i, on) => config.set_starts_on(i, on),
             Act::Pick(p) => {
                 if !matches!(&p, Pick::Item(i) if self.selected.contains(i)) {
                     self.selected.clear();
@@ -834,6 +910,7 @@ impl State {
                 };
                 let place = self.paste_place(config, sections);
                 let pasted = menu_tree::paste(config, sections, &clip, &place);
+                config.settle_groups(&there);
                 self.picked_pasted(pasted, &place.level);
             }
             Act::Duplicate => {
@@ -849,6 +926,7 @@ impl State {
                     _ => self.paste_place(config, sections),
                 };
                 let pasted = menu_tree::paste(config, sections, &clip, &place);
+                config.settle_groups(&there);
                 self.picked_pasted(pasted, &place.level);
             }
             Act::Undo => {
@@ -1123,6 +1201,9 @@ struct TreeCtx<'a, 'c> {
     selected: &'a [Item],
     /// Where the entries' details start, the same x for every row ([`detail_column`], task 102).
     detail_col: f32,
+    /// Every toggle's state, by index ([`AvatarConfig::simulate`]).
+    menu: &'a [ItemState],
+    columns: Columns,
 }
 
 impl TreeCtx<'_, '_> {
@@ -1132,13 +1213,27 @@ impl TreeCtx<'_, '_> {
     /// The top menu, its entries, then each submenu with its entries (parents before children), skipping what a
     /// closed submenu holds.
     fn tree(&self, ui: &mut egui::Ui, top_name: &str, acts: &mut Vec<Act>) {
-        // the heading over the start checkboxes, right-aligned as the column
+        // the headings over the columns on the right
         ui.horizontal(|ui| {
-            let room = ui.available_width() - starts_width(ui, self.c) + STARTS_GAP;
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let c = self.c;
+            let muted = c.palette.muted;
+            let room = ui.available_width() - self.columns.width() + COLUMN_GAP;
             ui.add_space(room.max(0.0));
-            self.c
-                .muted(ui, self.c.tr("config-starts-heading"))
-                .on_hover_hint(self.c.tr("config-starts-heading-hint"));
+            if self.columns.groups > 0.0 {
+                let text = c.tr("config-groups-heading");
+                heading(ui, &text, self.columns.groups, muted)
+                    .on_hover_hint(c.tr("config-groups-heading-hint"));
+                ui.add_space(COLUMN_GAP);
+            }
+            if self.columns.forced > 0.0 {
+                let text = c.tr("config-forced-heading");
+                cell(ui, &text, &text, self.columns.forced, muted)
+                    .on_hover_hint(c.tr("config-forced-heading-hint"));
+                ui.add_space(COLUMN_GAP);
+            }
+            c.muted(ui, c.tr("config-starts-heading"))
+                .on_hover_hint(c.tr("config-starts-heading-hint"));
         });
         self.level_row(ui, "", top_name, acts);
         self.entries(ui, "", acts);
@@ -1251,7 +1346,8 @@ impl TreeCtx<'_, '_> {
                     Item::Toggle(i) if !self.config.toggles[i].is_cycler() => Some(i),
                     _ => None,
                 };
-                let room = ui.max_rect().right() - starts_width(ui, c) - ui.cursor().left();
+                let room = ui.max_rect().right() - self.columns.width() - ui.cursor().left();
+                let room = room.max(0.0);
                 let r = ui
                     .push_id(salt, |ui| {
                         ui.scope(|ui| {
@@ -1271,14 +1367,26 @@ impl TreeCtx<'_, '_> {
                     })
                     .inner;
                 if let Some(i) = starts {
+                    let forced = self.state_cells(ui, i, acts);
                     // a checkbox centred under the "Default" heading; unlabelled, so every row's box paints
                     // together (the label names the toggle for screen readers)
                     let box_w = c.metrics.checkbox_size;
-                    ui.add_space(STARTS_GAP + (starts_column(ui, c) - box_w) / 2.0);
-                    let mut on = self.config.toggles[i].default_on;
-                    let r = ui
-                        .push_id(("starts", i), |ui| widgets::checkbox(ui, &mut on, ""))
+                    ui.add_space(COLUMN_GAP + (self.columns.starts - box_w) / 2.0);
+                    let mut on = self.menu[i].own == Menu::On(true);
+                    let mut r = ui
+                        .push_id(("starts", i), |ui| {
+                            // faint while a takeover decides what shows
+                            if forced.is_some() {
+                                ui.multiply_opacity(0.55);
+                            }
+                            widgets::checkbox(ui, &mut on, "")
+                        })
                         .inner;
+                    if let Some(takeover) = forced {
+                        r = r.on_hover_hint(
+                            c.tr_args("config-forced-own-hint", &[("takeover", takeover)]),
+                        );
+                    }
                     let label = c.tr_args(
                         "config-starts-on",
                         &[("toggle", self.config.toggles[i].label.clone())],
@@ -1292,6 +1400,44 @@ impl TreeCtx<'_, '_> {
                 self.row_events(ui, &r, pick, acts);
             });
         }
+    }
+
+    /// The cells between a toggle's row and its start checkbox: its exclusive groups (a click picks the row), and
+    /// what a takeover that is on forces it to. Returns the takeover's label.
+    fn state_cells(&self, ui: &mut egui::Ui, i: usize, acts: &mut Vec<Act>) -> Option<String> {
+        let c = self.c;
+        let t = &self.config.toggles[i];
+        if self.columns.groups > 0.0 {
+            ui.add_space(COLUMN_GAP);
+        }
+        let groups = t.exclusive_groups().join(", ");
+        if groups.is_empty() || self.columns.groups == 0.0 {
+            ui.add_space(self.columns.groups);
+        } else {
+            let name = c.tr_args(
+                "config-groups-of",
+                &[("toggle", t.label.clone()), ("groups", groups.clone())],
+            );
+            let r = cell(ui, &groups, &name, self.columns.groups, c.palette.muted);
+            if r.on_hover_hint(groups).clicked() {
+                acts.push(Act::PickOnly(Pick::Item(Item::Toggle(i))));
+            }
+        }
+        if self.columns.forced > 0.0 {
+            ui.add_space(COLUMN_GAP);
+        }
+        let (Some(text), Some(by)) = (
+            forced_text(c, self.config, &self.menu[i]),
+            self.menu[i].forced_by,
+        ) else {
+            ui.add_space(self.columns.forced);
+            return None;
+        };
+        let on = self.menu[i].effective == Menu::On(true);
+        let state = c.tr(if on { "config-on" } else { "config-off" });
+        let name = format!("{}: {text}", t.label);
+        cell(ui, &state, &name, self.columns.forced, c.palette.accent).on_hover_hint(text);
+        Some(self.config.toggles[by].label.clone())
     }
 
     fn row_state(&self, pick: &Pick) -> TreeRowState {
@@ -1480,30 +1626,143 @@ impl TreeCtx<'_, '_> {
     }
 }
 
+/// The list's width until it is dragged: this share of the page, at least and at most so wide.
+const LIST_SHARE: f32 = 0.55;
+const LIST_WIDTH: (f32, f32) = (240.0, 420.0);
+
+/// Space before each column on the right of the tree.
+const COLUMN_GAP: f32 = 8.0;
+
+/// The most of the list's width the exclusive groups take; longer ones are cut with `…`.
+const GROUPS_SHARE: f32 = 0.33;
+
+/// The names and details keep at least this share of the list's width before the groups get any.
+const NAME_SHARE: f32 = 0.45;
+
+/// With less room than this for name and details, the names are shown whole and the details get what is left.
+const DETAILS_ROOM: f32 = 230.0;
+
+/// A list narrower than this cuts the "Forced" heading.
+const NARROW_LIST: f32 = 270.0;
+
+/// The widths of the columns on the right of the tree: a toggle's exclusive groups, what a takeover forces it to
+/// (only while one does, else 0), and its start checkbox.
+#[derive(Clone, Copy)]
+struct Columns {
+    groups: f32,
+    forced: f32,
+    starts: f32,
+}
+
+impl Columns {
+    fn new(ui: &egui::Ui, c: &Ctx, config: &AvatarConfig, menu: &[ItemState]) -> Self {
+        let width = |text: String| {
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let g = ui
+                .painter()
+                .layout_no_wrap(text, font, egui::Color32::PLACEHOLDER);
+            // a hair more, so the text at its own width is never cut
+            g.size().x.ceil() + 1.0
+        };
+        // the heading breaks between words, so the column takes no more than its names need
+        let least = c
+            .tr("config-groups-heading")
+            .split_whitespace()
+            .map(|word| width(word.to_owned()))
+            .fold(0.0, f32::max);
+        let groups = config
+            .toggles
+            .iter()
+            .map(|t| width(t.exclusive_groups().join(", ")))
+            .fold(least, f32::max);
+        let list = ui.max_rect().width();
+        let mut columns = Columns {
+            groups: 0.0,
+            forced: 0.0,
+            starts: width(c.tr("config-starts-heading")).max(c.metrics.checkbox_size),
+        };
+        if menu.iter().any(|i| i.forced_by.is_some()) {
+            columns.forced = width(c.tr("config-off")).max(width(c.tr("config-on")));
+            // the heading is cut where the list is narrow
+            if list >= NARROW_LIST {
+                columns.forced = columns.forced.max(width(c.tr("config-forced-heading")));
+            }
+        }
+        // in a narrow list the names come before the groups: without room for the heading there is no column (the
+        // picked toggle's box names its group)
+        let left = list * (1.0 - NAME_SHARE) - columns.width();
+        columns.groups = groups.min((list * GROUPS_SHARE).max(least)).min(left);
+        if columns.groups < least {
+            columns.groups = 0.0;
+        }
+        columns
+    }
+
+    /// What they take on the right of the tree, with the gaps before them.
+    fn width(&self) -> f32 {
+        let forced = if self.forced > 0.0 {
+            self.forced + COLUMN_GAP
+        } else {
+            0.0
+        };
+        let groups = if self.groups > 0.0 {
+            self.groups + COLUMN_GAP
+        } else {
+            0.0
+        };
+        groups + forced + COLUMN_GAP + self.starts + 2.0
+    }
+}
+
+/// A column's heading: on one line where it fits `width`, else a word per line.
+fn heading(ui: &mut egui::Ui, text: &str, width: f32, color: egui::Color32) -> egui::Response {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let layout = |text: String| ui.painter().layout_no_wrap(text, font.clone(), color);
+    let mut galley = layout(text.to_owned());
+    if galley.size().x > width {
+        galley = layout(text.split_whitespace().collect::<Vec<_>>().join("\n"));
+    }
+    let size = egui::vec2(width, galley.size().y);
+    let (rect, r) = ui.allocate_exact_size(size, egui::Sense::hover());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, text));
+    ui.painter().galley(rect.min, galley, color);
+    r
+}
+
+/// A text cell of a column: one line, cut with `…` at `width`. `name` is what screen readers say.
+fn cell(
+    ui: &mut egui::Ui,
+    text: &str,
+    name: &str,
+    width: f32,
+    color: egui::Color32,
+) -> egui::Response {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let mut job = egui::text::LayoutJob::simple(text.to_owned(), font, color, width);
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    job.wrap.overflow_character = Some('…');
+    let galley = ui.painter().layout_job(job);
+    let size = egui::vec2(width, galley.size().y);
+    let (rect, r) = ui.allocate_exact_size(size, egui::Sense::click());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, name));
+    ui.painter().galley(rect.min, galley, color);
+    r
+}
+
+/// "Forced off by Bikini while it is on" for an entry a takeover forces.
+fn forced_text(c: &Ctx, config: &AvatarConfig, item: &ItemState) -> Option<String> {
+    let takeover = config.toggles.get(item.forced_by?)?.label.clone();
+    let key = if item.effective == Menu::On(true) {
+        "config-forced-on"
+    } else {
+        "config-forced-off"
+    };
+    Some(c.tr_args(key, &[("takeover", takeover)]))
+}
+
 /// How far right of the tree's left edge the entries' details start (task 102): after the longest entry name with
 /// its indent, so the details of every row, in every submenu, start in one column.
-/// Space between a tree row and its Starts switch.
-const STARTS_GAP: f32 = 8.0;
-
-/// The width of the toggles' start column: its "Default" heading, or the checkbox when wider.
-fn starts_column(ui: &egui::Ui, c: &Ctx) -> f32 {
-    let heading = ui
-        .painter()
-        .layout_no_wrap(
-            c.tr("config-starts-heading"),
-            egui::TextStyle::Body.resolve(ui.style()),
-            egui::Color32::PLACEHOLDER,
-        )
-        .size()
-        .x;
-    heading.max(c.metrics.checkbox_size)
-}
-
-/// The width the tree keeps on the right for the toggles' start checkboxes, with the gap before them.
-fn starts_width(ui: &egui::Ui, c: &Ctx) -> f32 {
-    starts_column(ui, c) + STARTS_GAP + 2.0
-}
-
 fn detail_column(
     ui: &egui::Ui,
     config: &AvatarConfig,
@@ -1905,6 +2164,18 @@ fn key_ui(
         .delete_clicked
 }
 
+/// What the picked toggle's box shows of the other entries, and its start state.
+struct ToggleState<'a> {
+    /// The exclusive groups in use.
+    groups: &'a BTreeSet<String>,
+    /// The toggles it turns off (labels).
+    turns_off: &'a [String],
+    /// What a takeover that is on forces it to ([`forced_text`]).
+    forced: Option<String>,
+    /// Whether it starts on, as its group leaves it; changed by its switch.
+    starts: &'a mut bool,
+}
+
 /// The picked toggle; `level` is the level it is on, changed by its Menu dropdown. Returns true when it is to be
 /// deleted.
 #[allow(clippy::too_many_arguments)]
@@ -1912,7 +2183,7 @@ fn toggle_ui(
     ui: &mut egui::Ui,
     c: &Ctx,
     toggle: &mut Toggle,
-    groups: &BTreeSet<String>,
+    state: ToggleState<'_>,
     labels: &[String],
     meshes: &[String],
     materials: &[String],
@@ -1949,7 +2220,8 @@ fn toggle_ui(
                         )
                         .labelled_by(l.id);
                         // Pick an existing group instead of typing it again.
-                        let others: Vec<MenuEntry<String>> = groups
+                        let others: Vec<MenuEntry<String>> = state
+                            .groups
                             .iter()
                             .filter(|g| **g != toggle.exclusive_group)
                             .map(|g| MenuEntry::item(g.clone(), g.clone()))
@@ -1962,14 +2234,31 @@ fn toggle_ui(
                         widgets::tip(ui, c.tr("config-exclusive-group-hint"));
                     });
                     ui.end_row();
+                    let note = |ui: &mut egui::Ui, text: String| {
+                        ui.label("");
+                        ui.scope(|ui| {
+                            ui.set_max_width(c.metrics.field_width);
+                            ui.add(
+                                egui::Label::new(RichText::new(text).color(c.palette.muted)).wrap(),
+                            );
+                        });
+                        ui.end_row();
+                    };
+                    if !state.turns_off.is_empty() {
+                        let toggles = [("toggles", state.turns_off.join(", "))];
+                        note(ui, c.tr_args("config-exclusive-turns-off", &toggles));
+                    }
                     c.label(ui, "config-starts");
                     seg_choice(
                         ui,
                         c,
-                        &mut toggle.default_on,
+                        state.starts,
                         &[(false, "config-off"), (true, "config-on")],
                     );
                     ui.end_row();
+                    if let Some(forced) = state.forced {
+                        note(ui, forced);
+                    }
                     c.label(ui, "config-built-for");
                     made_for(ui, c, &mut toggle.unity, &mut toggle.resonite, [None, None]);
                     ui.end_row();

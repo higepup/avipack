@@ -30,6 +30,20 @@ Part of the config docs; index: [config.md](../config.md).
   (`config::names`); renaming a toggle on the Toggles page renames it in the `toggle` targets too (as in the
   variants' `toggleDefaults`)
 
+## what is on
+- **one place works it out** (task 150, `targets/simulation.rs`, no UI): the Toggles list, its preview and both writers'
+  start states ask it. `AvatarConfig::simulate` is the menu after loading, one state per entry (own, effective, the
+  takeover that forces it); `Simulation::press` presses an entry; `Simulation::fields` is what every mesh, shape
+  key and material slot shows then. The rules are those of doc/mapping.md (exclusive groups, takeovers)
+- **an exclusive group starts with one toggle on at most** (`AvatarConfig::starts`, used by `starts_on` and `baked`).
+  When the file has several with `defaultOn`, the first in the list's order counts, on both platforms; the file is
+  not rewritten for it. In a variant a toggle its `toggleDefaults` turns on goes before one that is on in the Base. A
+  toggle on nothing but Off meshes takes no part
+- **the editors keep it so**: `set_starts_on` (turning one on writes `defaultOn: false` to the others of its group;
+  turning it off leaves them), `set_variant_starts_on` (drops the variant's own "on" of the others), `settle_groups`
+  (after a toggle joined a group: that one stays on if it is, else the first)
+- `Toggle::exclusive_groups` is a list, though the config holds one group so far
+
 ## toggle labels, slider steps, UV discard
 - a toggle's `label` is its id (unique among toggles). Nothing in the file marks a label as the default one: the
   editor recognises "Toggle" / "Toggle 2" ... and replaces it with the picked mesh or shape key name (doc/ui/toggle_editor.md,

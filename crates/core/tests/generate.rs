@@ -72,6 +72,33 @@ fn texture(path: &Path, tint: [u8; 3], alpha: bool) {
     .unwrap();
 }
 
+/// Whether the VRCFury toggle whose menu path ends with `label` starts on in a written prefab.
+fn unity_starts_on(prefab: &str, label: &str) -> bool {
+    let toggle = prefab
+        .split("\n--- ")
+        .find(|d| {
+            d.contains("class: Toggle,")
+                && d.lines().any(|l| {
+                    l.trim_start().starts_with("name: ")
+                        && l.trim_end_matches('"').ends_with(&format!("/{label}"))
+                })
+        })
+        .unwrap_or_else(|| panic!("no toggle {label}"));
+    toggle.contains("defaultOn: 1")
+}
+
+/// Whether the toggle on the logic slot `label` starts on in a written Resonite package: its state's first value.
+fn resonite_starts_on(pkg: &crate::resonite::Package, label: &str) -> bool {
+    use crate::resonite::Bson;
+    let tree = crate::resonite_writer::Tree::of(pkg);
+    let end = format!("/Toggles/Clothes/{label}");
+    let (_, _, state) = crate::resonite_writer::components(&tree)
+        .into_iter()
+        .find(|(ty, path, _)| ty == "ValueField<bool>" && path.ends_with(&end))
+        .unwrap_or_else(|| panic!("no state of {label}"));
+    state.at("Value").data() == &Bson::Bool(true)
+}
+
 #[test]
 fn full_generation() {
     let Some(exe) = blender_exe() else {
@@ -117,11 +144,14 @@ fn full_generation() {
     .unwrap()
     .derived;
     let mut config: AvatarConfig = rules::defaults("Gen Test", &derived).config;
-    config.toggles.push(Toggle {
-        label: "Hat".into(),
+    // two of one exclusive group that both start on, as an older project can have them: the list's first counts,
+    // which is not the one written first
+    let n = config.toggles.len();
+    config.toggles.extend(["Hat", "Tail"].map(|mesh| Toggle {
+        label: mesh.into(),
         menu: "Clothes".into(),
-        default_on: false,
-        exclusive_group: String::new(),
+        default_on: true,
+        exclusive_group: "Extras".into(),
         options: Vec::new(),
         start_option: 0,
         takeover: None,
@@ -129,10 +159,11 @@ fn full_generation() {
         unity: true,
         resonite: true,
         actions: vec![ToggleAction::Mesh {
-            mesh: "Hat".into(),
+            mesh: mesh.into(),
             on: true,
         }],
-    });
+    }));
+    config.list_order.toggles = vec![n + 1, n];
     config.clones.push(MeshClone {
         name: "Body_Light".into(),
         source: "Body".into(),
@@ -214,6 +245,19 @@ fn full_generation() {
         paths
             .iter()
             .any(|p| p.starts_with(&format!("{root}/Textures/")))
+    );
+    // both written packages start the same single toggle of the group (task 150)
+    let base = pkg
+        .iter()
+        .find(|e| e.pathname == format!("{root}/Gen Test.prefab"))
+        .unwrap();
+    let base = String::from_utf8(base.asset.clone().unwrap()).unwrap();
+    let starts = [("Hat", false), ("Tail", true)];
+    assert_eq!(starts.map(|(t, _)| (t, unity_starts_on(&base, t))), starts);
+    let resonite = crate::resonite::read_package(&out.join("Gen Test.resonitepackage"));
+    assert_eq!(
+        starts.map(|(t, _)| (t, resonite_starts_on(&resonite, t))),
+        starts
     );
     let fbx = pkg.iter().find(|e| e.pathname.ends_with(".fbx")).unwrap();
     let meta = &fbx.meta;

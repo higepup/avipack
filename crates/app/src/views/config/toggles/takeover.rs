@@ -5,7 +5,7 @@
 use crate::widgets::HintExt as _;
 use std::collections::BTreeSet;
 
-use avipack_core::config::{AvatarConfig, TakeTarget, Toggle, ToggleAction};
+use avipack_core::config::{AvatarConfig, TakeTarget, Toggle};
 use eframe::egui::{self, RichText};
 
 use super::super::{Ctx, choice_dropdown, left_out, made_for, name_dropdown, seg_choice};
@@ -296,34 +296,6 @@ pub(super) fn set_place(config: &mut AvatarConfig, i: usize, to: usize) {
         if let Some(x) = config.toggles[t].takeover.as_mut() {
             x.order = n as u32;
         }
-    }
-}
-
-/// The toggle the preview draws for a takeover (task 103): what it takes as actions, off the targets' own state (a
-/// key at its default value), on the takeover's; a forced toggle as its actions at that state.
-pub(super) fn preview_toggle(config: &AvatarConfig, t: &Toggle) -> Toggle {
-    use avipack_core::targets::Take;
-    let mut actions = Vec::new();
-    for take in config.takes(t, None) {
-        for take in config.forced(&take, None) {
-            match take {
-                Take::Mesh { mesh, shown } => actions.push(ToggleAction::Mesh { mesh, on: shown }),
-                Take::Key { mesh, key, value } => actions.push(ToggleAction::ShapeKey {
-                    off_value: config.key_default(&mesh, &key),
-                    mesh,
-                    key,
-                    on_value: value,
-                    uv_discard: false,
-                }),
-                Take::Material { .. } | Take::Toggle { .. } => {}
-            }
-        }
-    }
-    Toggle {
-        actions,
-        takeover: None,
-        options: Vec::new(),
-        ..t.clone()
     }
 }
 

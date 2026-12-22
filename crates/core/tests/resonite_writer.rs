@@ -281,13 +281,13 @@ fn component<'a>(slot: &'a Bson, types: &[Bson], ty: &str) -> &'a Bson {
         .at("Data")
 }
 
-struct Tree {
+pub(crate) struct Tree {
     types: Vec<Bson>,
     root: Bson,
 }
 
 impl Tree {
-    fn of(pkg: &resonite::Package) -> Self {
+    pub(crate) fn of(pkg: &resonite::Package) -> Self {
         let (version, compression, tree) = decode_data_tree(&pkg.assets[&pkg.main_hash]);
         assert_eq!((version, compression), (0, 3));
         Tree {
@@ -801,7 +801,7 @@ fn assert_same_shape(ours: &Bson, theirs: &Bson, path: &str) {
 }
 
 /// Every component in `tree`: type, slot path, data.
-fn components(tree: &Tree) -> Vec<(String, String, Bson)> {
+pub(crate) fn components(tree: &Tree) -> Vec<(String, String, Bson)> {
     let mut all = Vec::new();
     slots(&tree.root, "", &mut all);
     let mut out = Vec::new();

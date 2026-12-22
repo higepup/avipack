@@ -511,6 +511,8 @@ fn a_cycler_is_added_edited_and_deleted() {
     use avipack_core::config::CyclerAction;
     let dir = tempfile::tempdir().unwrap();
     let mut h = toggles_part(dir.path());
+    h.set_size(egui::vec2(1400.0, 760.0));
+    h.run_steps(2);
     let before = saved_config(&h).toggles.len();
     click(&mut h, "Add cycler");
     let names = |h: &Harness<'_, AvipackApp>| -> Vec<String> {
@@ -692,12 +694,13 @@ fn the_side_list_is_resized() {
         st.settings.list_width(&id, page)
     };
     let saved = width(&h, "setup-toggles").unwrap();
-    assert!((saved - 340.0).abs() < 2.0, "{saved}");
+    assert!((saved - 400.0).abs() < 2.0, "{saved}");
     // another page has the usual width; back on Toggles the dragged one
     assert_eq!(width(&h, "setup-physbones"), None);
     setup(&mut h, "Bones");
     h.run_steps(2);
-    assert!((list(&h).center().x - before.center().x).abs() < 2.0);
+    // (which the Toggles page starts wider than, for its columns)
+    assert!((list(&h).center().x - before.center().x + 60.0).abs() < 2.0);
     setup(&mut h, "Toggles");
     h.run_steps(2);
     assert!((list(&h).center().x - after.center().x).abs() < 2.0);
@@ -711,7 +714,7 @@ fn the_side_list_is_resized() {
     h.run_steps(1);
     keys(&mut h, egui::Modifiers::NONE, egui::Key::ArrowLeft);
     let saved = width(&h, "setup-toggles").unwrap();
-    assert!((saved - 324.0).abs() < 2.0, "{saved}");
+    assert!((saved - 384.0).abs() < 2.0, "{saved}");
 }
 
 /// Task 102: the entries' details start in one column, whatever the length of the name before them and in every
@@ -1140,4 +1143,195 @@ fn a_takeover_is_added_with_every_target_kind_and_ordered() {
     assert!(h.query_by_label("Preview of Takeover 2, Off").is_some());
     let off = h.state().views.config.toggle_preview_mesh();
     assert_ne!(off, on, "the key moves between Off and On");
+}
+
+/// A toggle showing `mesh` while on, in the exclusive group `group`.
+fn grouped(label: &str, mesh: &str, group: &str, on: bool) -> avipack_core::config::Toggle {
+    avipack_core::config::Toggle {
+        label: label.into(),
+        menu: String::new(),
+        default_on: on,
+        exclusive_group: group.into(),
+        saved: true,
+        unity: true,
+        resonite: true,
+        actions: vec![avipack_core::config::ToggleAction::Mesh {
+            mesh: mesh.into(),
+            on: true,
+        }],
+        options: Vec::new(),
+        start_option: 0,
+        takeover: None,
+    }
+}
+
+/// Whether the toggle's box in the list is ticked.
+fn ticked(h: &Harness<'_, AvipackApp>, label: &str) -> bool {
+    h.get(
+        by().label(&format!("{label} starts on"))
+            .role(Role::CheckBox),
+    )
+    .accesskit_node()
+    .toggled()
+        == Some(egui::accesskit::Toggled::True)
+}
+
+fn press_box(h: &mut Harness<'_, AvipackApp>, label: &str) {
+    h.get(
+        by().label(&format!("{label} starts on"))
+            .role(Role::CheckBox),
+    )
+    .click_accesskit();
+    h.run_steps(2);
+}
+
+/// Which toggles are stored as on.
+fn stored_on(h: &Harness<'_, AvipackApp>) -> Vec<String> {
+    saved_config(h)
+        .toggles
+        .iter()
+        .filter(|t| t.default_on)
+        .map(|t| t.label.clone())
+        .collect()
+}
+
+/// Task 150: the list follows exclusive groups. An older project with several on shows the first without being
+/// written; ticking one turns the others off; the column and the "Turns off" line name the group and its toggles;
+/// a toggle that joins a group while on stays on there, one undo step with the name typed.
+#[test]
+fn the_toggles_list_follows_exclusive_groups() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    let mut cfg = saved_config(&h);
+    cfg.toggles.clear();
+    cfg.toggles.push(grouped("Shirt", "Hair", "clothes", true));
+    cfg.toggles.push(grouped("Pants", "Body", "clothes", true));
+    cfg.toggles.push(grouped("Hat", "Hair", "", true));
+    h.state_mut().state.set_config(cfg.clone());
+    h.run_steps(2);
+    assert!(ticked(&h, "Shirt") && !ticked(&h, "Pants") && ticked(&h, "Hat"));
+    assert_eq!(
+        saved_config(&h).toggles,
+        cfg.toggles,
+        "opening writes nothing"
+    );
+    assert!(h.query_by_label("Exclusive groups").is_some());
+    let in_groups = |h: &Harness<'_, AvipackApp>, label: &str| {
+        h.query_by_label(&format!("{label}, exclusive groups: clothes"))
+            .is_some()
+    };
+    assert!(in_groups(&h, "Shirt") && in_groups(&h, "Pants") && !in_groups(&h, "Hat"));
+
+    press_box(&mut h, "Pants");
+    assert_eq!(stored_on(&h), ["Pants", "Hat"]);
+    press_box(&mut h, "Pants");
+    assert_eq!(stored_on(&h), ["Hat"]);
+    press_box(&mut h, "Shirt");
+
+    // the picked toggle joins while it is on: it stays on, once the field is left
+    tree_row(&mut h, "Hat");
+    assert!(h.query_by_label_contains("Turns off").is_none());
+    type_into(&mut h, "Exclusive group", "clothes");
+    assert!(h.query_by_label("Turns off: Shirt, Pants").is_some());
+    snapshot(&mut h, "150-groups");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(stored_on(&h), ["Hat"]);
+    assert!(!ticked(&h, "Shirt") && ticked(&h, "Hat"));
+    keys(&mut h, CMD, egui::Key::Z);
+    assert_eq!(stored_on(&h), ["Shirt", "Hat"]);
+    assert_eq!(saved_config(&h).toggles[2].exclusive_group, "");
+
+    // a name too long for the column is shown whole on hover
+    let long = "everything worn over the shirt and the pants, in any season";
+    let mut cfg = saved_config(&h);
+    for t in &mut cfg.toggles[..2] {
+        t.exclusive_group = long.into();
+    }
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    let name = format!("Pants, exclusive groups: {long}");
+    let cell = h.get(by().label(&name));
+    let at = cell.rect().center();
+    h.hover_at(at);
+    h.run_steps(20);
+    assert!(h.query_by_label(long).is_some());
+    snapshot(&mut h, "150-group-hover");
+    h.hover_at(egui::pos2(5.0, 5.0));
+
+    // a copy of a toggle that is on doesn't turn it off
+    tree_row(&mut h, "Shirt");
+    keys(&mut h, CMD, egui::Key::D);
+    assert_eq!(stored_on(&h), ["Shirt", "Hat"]);
+}
+
+/// Task 150: a takeover ticked in the list forces its toggles, named in a column of its own; pressing a forced
+/// toggle changes only its own state, which shows again once the takeover is off. The preview follows without
+/// changing anything.
+#[test]
+fn the_toggles_list_follows_takeovers() {
+    use avipack_core::config::{TakeTarget, Takeover, Toggle};
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    let mut cfg = saved_config(&h);
+    cfg.toggles.clear();
+    cfg.toggles.push(grouped("Shirt", "Hair", "clothes", true));
+    cfg.toggles.push(grouped("Pants", "Body", "clothes", false));
+    cfg.toggles.push(Toggle {
+        actions: Vec::new(),
+        takeover: Some(Takeover {
+            takes: vec![TakeTarget::Group {
+                group: "clothes".into(),
+                on: false,
+            }],
+            order: 0,
+        }),
+        ..grouped("Bikini", "", "", false)
+    });
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    assert!(h.query_by_label("Forced").is_none());
+    let forced = |h: &Harness<'_, AvipackApp>, label: &str| {
+        h.query_by_label(&format!("{label}: Forced off by Bikini while it is on"))
+            .is_some()
+    };
+    let mesh = |h: &Harness<'_, AvipackApp>| h.state().views.config.toggle_preview_mesh();
+    tree_row(&mut h, "Shirt");
+    h.run_steps(2);
+    let shown = mesh(&h);
+
+    press_box(&mut h, "Bikini");
+    assert!(h.query_by_label("Forced").is_some());
+    assert!(forced(&h, "Shirt") && forced(&h, "Pants") && !forced(&h, "Bikini"));
+    assert!(ticked(&h, "Shirt"), "its own state is kept");
+    // the picked toggle's box says so too, and its preview shows it off
+    assert!(
+        h.query_by_label("Forced off by Bikini while it is on")
+            .is_some()
+    );
+    assert_ne!(mesh(&h), shown);
+    snapshot(&mut h, "150-forced");
+    h.set_size(egui::vec2(1600.0, 900.0));
+    h.run_steps(3);
+    snapshot(&mut h, "150-forced-wide");
+    h.set_size(egui::vec2(640.0, 900.0));
+    h.run_steps(3);
+    snapshot(&mut h, "150-forced-narrow");
+    h.set_size(egui::vec2(1100.0, 760.0));
+    h.run_steps(3);
+
+    press_box(&mut h, "Pants");
+    assert_eq!(stored_on(&h), ["Pants", "Bikini"]);
+    assert!(forced(&h, "Pants"));
+    press_box(&mut h, "Bikini");
+    assert_eq!(stored_on(&h), ["Pants"]);
+    assert!(!forced(&h, "Pants") && ticked(&h, "Pants") && !ticked(&h, "Shirt"));
+
+    let before = saved_config(&h);
+    tree_row(&mut h, "Bikini");
+    h.run_steps(2);
+    let on = mesh(&h);
+    preview_state(&mut h, "Off");
+    assert_ne!(mesh(&h), on);
+    assert_eq!(saved_config(&h), before);
 }

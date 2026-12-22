@@ -706,6 +706,9 @@ impl State {
                 });
             return;
         };
+        // as its exclusive group leaves it
+        let own = config.starts(None, None)[i];
+        let mut starts = own;
         let t = &mut config.toggles[i];
         let out = left_out(c, t.unity, t.resonite);
         let mut note = format!("{} · {key}", c.tr("purpose-toggle").to_lowercase());
@@ -750,7 +753,7 @@ impl State {
                         seg_choice(
                             ui,
                             c,
-                            &mut t.default_on,
+                            &mut starts,
                             &[(false, "config-off"), (true, "config-on")],
                         );
                         ui.end_row();
@@ -776,6 +779,9 @@ impl State {
                         }
                     });
             });
+        if starts != own {
+            config.set_starts_on(i, starts);
+        }
         // A renamed toggle keeps its start states in the variants (they refer to it by label), as on the Toggles
         // page.
         let (old, new) = (&labels[i], config.toggles[i].label.clone());

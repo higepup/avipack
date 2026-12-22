@@ -1,6 +1,6 @@
 # 148 a toggle in several exclusive groups
 status: todo
-depends: 147
+depends: 147, 150
 
 ## goal
 Asked for by the user (2026-12-22): a toggle can be in more than one exclusive group. Two toggles turn each other off
@@ -22,8 +22,11 @@ Turning Dress off again brings nothing back (as today in one group).
 ## design
 ### config
 - `Toggle::exclusive_groups: Vec<String>` (`exclusiveGroups`, left out while empty) instead of `exclusive_group`.
-  Names are trimmed, empty and repeated ones dropped, order kept. One helper for everybody: `in_group(name)`,
-  `shares_group(&Toggle)`
+  Names are trimmed, empty and repeated ones dropped, order kept. The helper for everybody is there since task 150
+  (`targets/simulation.rs`): the method `Toggle::exclusive_groups()` (none for a cycler or takeover), with
+  `AvatarConfig::excluded_by(i)` for the toggles one turns off. The method reads the new list; the simulation, start
+  states and list column work on all of a toggle's groups already. Still on the single field: `unity/prefab/mod.rs`,
+  `resonite/toggles.rs`, `targets/takeovers.rs`, the toggle editor
 - older files: `exclusiveGroup` (one string) is still read into the list, never written
 - a name can't hold a comma (it separates them in VRCFury): typing one starts the next group. An older name with a
   comma is split when read: Unity already took it as several groups, Resonite as one
@@ -62,8 +65,7 @@ of its groups points at it:
 ### start states
 - decided by the user (2026-12-22): of several toggles of a group that start on, the currently selected one stays on,
   else the first in the list; the others go off. Built in task 150 as a core simulation of the toggles that the toggle
-  list and both writers use; this task makes it look at every group of a toggle. Before that Resonite kept the first
-  silently and Unity wrote both on
+  list and both writers use (`AvatarConfig::starts`); it looks at every group `exclusive_groups()` returns
 - a warning on the later toggle, new code `warn-toggle-group-start` (args `toggle`, `other`, `group`), fixed on the
   Toggles page
 

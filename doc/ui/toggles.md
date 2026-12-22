@@ -144,6 +144,7 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
   over the column, every box at the same x; a cycler (its start is an option) and a slider have none. The tree keeps
   that width on the right (`toggles::starts_width`); the name and details fit in the rest. A box has no visible
   label (so all of them paint together) and is read out as "<toggle> starts on"
+- (task 150) the boxes follow the exclusive groups and takeovers, see the last section
 - a click flips one toggle; pressing a box and dragging up or down paints its new value over every row passed (the
   checkboxes' drag to paint, task 059), one undo step and one save for the whole drag
 
@@ -158,3 +159,27 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
   entries hidden for Off meshes, which no longer counts archived ones
 - out: the outputs are unchanged (what they do with a missing name is as before); other parts keep their own
   "no longer in the model" handling
+
+## the list works like the menu in game (task 150)
+- the start boxes show what is on when the avatar loads, worked out as both packages do (doc/config/toggles.md, what
+  is on), so the list is also a way to try the toggles' logic
+- **exclusive groups**: ticking a toggle unticks the others in its group (their start state really changes); unticking
+  leaves them. A toggle that joins a group while on stays on there and the others go off; if it is off, the first in
+  the list that is on stays. The group's name is settled when its field is left or Enter is pressed, not per letter
+  (typing may pass through another group's name), in the same undo step. A pasted or duplicated toggle never turns off
+  one that was there. An older project with several on shows the first as on; nothing is written by opening it
+- **takeovers**: while one is ticked and forces a toggle, a column **Forced** appears before Default with `Off` / `On` in
+  the accent colour ("Forced off by Bikini while it is on" on hover). The toggle's own box stays, faint: it is the
+  state it goes back to, and pressing it changes only that, as in game. The forced state beside the own one
+  was chosen over one box showing the forced state, where a press would seem to do nothing
+- **the column "Exclusive groups"** between the details and Default: the toggle's group, empty for none (several
+  separated by commas, for later). As wide as its longest text, at most a third of the list, then cut with `…` (the
+  whole on hover); a click picks the row. Its heading is never cut: it goes on two lines where the names need less
+  room. In a narrow list the names come first: the details get only what the names leave, the column shrinks, and
+  without room for its heading it is left out
+- until it is dragged the list is wider than the other pages' (55% of the page in view, 240 to 420 px), for the columns; a
+  double-click on its handle goes back to that
+- the picked toggle's box: under Exclusive group `Turns off: Shirt, Pants` (the group's other toggles that are in the
+  list), under Starts what a takeover forces it to
+- Shape keys' box for a key's toggle, Hidden / Visible in Meshes & variants and a variant's start states follow the
+  groups the same way

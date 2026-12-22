@@ -141,3 +141,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 146 | [readable hints: paragraphs and lists](146-readable-hints.md) | ui | 037 |
 | 147 | [Resonite's Assets page: slots for materials, textures, proxies and toggle logic](147-resonite-assets-page.md) | resonite | 145 |
 | 149 | [texture preview: RGBA, RGB and single channels](149-preview-channels.md) | ui | 074 |
+| 150 | [the Toggles list behaves like the real toggles](150-toggle-simulation.md) | ui | 103, 106, 128 |

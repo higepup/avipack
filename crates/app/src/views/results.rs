@@ -269,7 +269,10 @@ impl Details {
                     slider: matches!(t, ToggleRef::Slider { .. }),
                     start: match t {
                         ToggleRef::Slider { slider, .. } => slider.default_value,
-                        t => f32::from(u8::from(t.default_on().unwrap_or(false))),
+                        t => {
+                            let on = config.starts_on(*t, None, Platform::Unity);
+                            f32::from(u8::from(on.unwrap_or(false)))
+                        }
                     },
                     cycler: match t {
                         ToggleRef::Cycler(c) => {

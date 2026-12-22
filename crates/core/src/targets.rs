@@ -158,23 +158,22 @@ impl AvatarConfig {
 
     /// The start state of a toggle on `platform`, in the base avatar (`variant` none) or a variant. A variant's
     /// start state only applies to a toggle built for that platform; a toggle that is not built keeps the base
-    /// avatar's. `None` for a slider.
+    /// avatar's. Of an exclusive group one toggle starts on ([`Self::starts`]). `None` for a slider or cycler.
     pub fn starts_on(
         &self,
         toggle: ToggleRef<'_>,
         variant: Option<&Variant>,
         platform: Platform,
     ) -> Option<bool> {
-        let base = toggle.default_on()?;
-        if !self.builds(toggle, platform) {
-            return Some(base);
-        }
-        Some(
-            variant
-                .and_then(|v| v.toggle_defaults.get(&toggle.id()))
-                .copied()
-                .unwrap_or(base),
-        )
+        toggle.default_on()?;
+        let own = toggle.toggle()?;
+        let i = self
+            .toggles
+            .iter()
+            .position(|t| std::ptr::eq(t, own))
+            .or_else(|| self.toggles.iter().position(|t| t.label == own.label))?;
+        let variant = variant.filter(|_| self.builds(toggle, platform));
+        Some(self.starts(variant, Some(platform))[i])
     }
 
     /// The meshes and clones missing from `platform`'s output of the base avatar or a variant: the variant's own
@@ -273,6 +272,7 @@ impl AvatarConfig {
         // left-out takeovers that start on first, highest in the order first: they win over the toggles' start
         // states (only their mesh, shape key and material targets; a forced toggle keeps its own start state)
         let mut taken_hidden = BTreeSet::new();
+        let starts = self.starts(None, None);
         for t in self.takeover_rank() {
             if !t.default_on
                 || !left_out
@@ -310,7 +310,11 @@ impl AvatarConfig {
             match t {
                 ToggleRef::Takeover(_) => {}
                 ToggleRef::Toggle(t) => {
-                    let on = t.default_on;
+                    let on = self
+                        .toggles
+                        .iter()
+                        .position(|x| std::ptr::eq(x, *t))
+                        .is_some_and(|i| starts[i]);
                     for a in &t.actions {
                         for m in self.acted_on(action_mesh(a), variant) {
                             match a {
@@ -612,7 +616,9 @@ impl Targets {
     }
 }
 
+mod simulation;
 mod takeovers;
+pub use simulation::{ItemState, Simulation, State};
 pub use takeovers::Take;
 
 #[cfg(test)]

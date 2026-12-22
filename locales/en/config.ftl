@@ -162,6 +162,7 @@ config-toggle-delete-ok = Delete toggle
 config-exclusive-group = Exclusive group
 config-exclusive-group-hint = Toggles in the same group turn each other off, e.g. one of several outfits.
 config-exclusive-none = None
+config-exclusive-turns-off = Turns off: { $toggles }
 config-exclusive-pick = Pick
 config-actions = Actions
 config-actions-none = This toggle changes nothing yet.
@@ -291,7 +292,23 @@ chain-kind-skirt = Skirt
 chain-kind-breast = Breast
 chain-kind-custom = Custom
 config-starts-heading = Default
-config-starts-heading-hint = Ticked: the toggle is on when the avatar loads. Drag over the boxes to set several.
+config-starts-heading-hint =
+    Ticked: the toggle is on when the avatar loads. Drag over the boxes to set several.
+
+    The boxes work like the menu in game:
+    - Exclusive groups: turning a toggle on turns the others in its group off
+    - Takeovers: ticked, one forces the toggles it takes over, shown in a column of its own
+config-groups-heading = Exclusive groups
+config-groups-heading-hint = Toggles in the same exclusive group turn each other off, so only one of them is on.
+config-groups-of = { $toggle }, exclusive groups: { $groups }
+config-forced-heading = Forced
+config-forced-heading-hint =
+    What a takeover that is on makes of the toggle, whatever its own box says.
+
+    The box under Default is the toggle's own state. It can still be changed, and it shows again once the takeover is off.
+config-forced-on = Forced on by { $takeover } while it is on
+config-forced-off = Forced off by { $takeover } while it is on
+config-forced-own-hint = The toggle's own state. It shows again once { $takeover } is off.
 config-starts-on = { $toggle } starts on
 config-curve-toggle = { $field } curve
 config-curve-toggle-hint =
@@ -547,6 +564,8 @@ toggle-preview-hint =
     What the picked menu entry does, with the rest of the model faint behind it. In the accent colour:
     - the meshes it shows
     - on the meshes whose shape keys it moves, the edges the keys move
+
+    In grey: what the other entries show when the avatar loads. Exclusive groups and takeovers that are on act here too.
 
     Off and On (a cycler's options, a slider's value) only change what is shown here, not the avatar.
 

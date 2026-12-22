@@ -81,23 +81,15 @@ fn mesh_toggles(config: &AvatarConfig, mesh: &str) -> Vec<(usize, bool)> {
         .collect()
 }
 
-/// Toggle `i`'s start state in the Base (`variant` none) or a variant (its override, else the Base's).
-fn toggle_start(config: &AvatarConfig, i: usize, variant: Option<usize>) -> bool {
-    let t = &config.toggles[i];
-    variant
-        .and_then(|v| config.variants[v].toggle_defaults.get(&t.label))
-        .copied()
-        .unwrap_or(t.default_on)
-}
-
 /// Whether `mesh` starts hidden in the Base (`variant` none) or a variant (task 082): toggles show or hide it, and
 /// every one of them hides it in its start state.
 pub fn starts_hidden(config: &AvatarConfig, mesh: &str, variant: Option<usize>) -> bool {
     let toggles = mesh_toggles(config, mesh);
-    !toggles.is_empty()
-        && toggles
-            .iter()
-            .all(|&(i, on)| toggle_start(config, i, variant) != on)
+    if toggles.is_empty() {
+        return false;
+    }
+    let starts = config.starts(variant.map(|v| &config.variants[v]), None);
+    toggles.iter().all(|&(i, on)| starts[i] != on)
 }
 
 /// Sets the start states of the toggles that show or hide `mesh` so it starts hidden or shown, in the Base
@@ -122,19 +114,8 @@ pub fn set_starts_hidden(
     for (i, on) in toggles {
         let start = on != hidden;
         match variant {
-            None => config.toggles[i].default_on = start,
-            Some(v) => {
-                let (label, base) = (
-                    config.toggles[i].label.clone(),
-                    config.toggles[i].default_on,
-                );
-                let overrides = &mut config.variants[v].toggle_defaults;
-                if start == base {
-                    overrides.remove(&label);
-                } else {
-                    overrides.insert(label, start);
-                }
-            }
+            None => config.set_starts_on(i, start),
+            Some(v) => config.set_variant_starts_on(v, i, start),
         }
     }
 }
@@ -1145,6 +1126,8 @@ struct ToggleRow {
     built: [bool; 2],
     /// Only acts on meshes that are Off (task 072): not listed, its start states kept.
     off: bool,
+    /// The toggles it turns off (exclusive groups).
+    turns_off: Vec<String>,
 }
 
 /// The toggles a variant can set: toggles (in the toggles editor's order), then shape key toggles (sliders have
@@ -1162,6 +1145,14 @@ fn toggle_rows(config: &AvatarConfig) -> Vec<ToggleRow> {
             id: t.id(),
             built: Platform::ALL.map(|p| config.builds(t, p)),
             off: config.toggle_excluded(t),
+            turns_off: t
+                .toggle()
+                .and_then(|t| config.toggles.iter().position(|x| std::ptr::eq(x, t)))
+                .map(|i| config.excluded_by(i))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|i| config.toggles[i].label.clone())
+                .collect(),
         })
         .collect()
 }
@@ -1188,7 +1179,14 @@ fn toggle_overrides(ui: &mut egui::Ui, c: &Ctx, variant: &mut Variant, toggles: 
                     .into_iter()
                     .zip(t.built)
                     .any(|(p, b)| b && variant.wants(p) && c.targets.has(p));
-                override_row(ui, c, &mut variant.toggle_defaults, &t.id);
+                if override_row(ui, c, &mut variant.toggle_defaults, &t.id)
+                    && variant.toggle_defaults.get(&t.id) == Some(&true)
+                {
+                    // on here: the others of its exclusive group are not
+                    variant
+                        .toggle_defaults
+                        .retain(|l, on| !(*on && t.turns_off.contains(l)));
+                }
                 if !built {
                     c.muted(ui, c.tr("config-variant-toggle-not-built"));
                 }
@@ -1202,7 +1200,8 @@ fn toggle_overrides(ui: &mut egui::Ui, c: &Ctx, variant: &mut Variant, toggles: 
         });
 }
 
-fn override_row(ui: &mut egui::Ui, c: &Ctx, map: &mut BTreeMap<String, bool>, name: &str) {
+/// A toggle's start state in a variant. Returns whether it was changed.
+fn override_row(ui: &mut egui::Ui, c: &Ctx, map: &mut BTreeMap<String, bool>, name: &str) -> bool {
     let mut o = match map.get(name) {
         None => Override::Base,
         Some(true) => Override::On,
@@ -1210,14 +1209,17 @@ fn override_row(ui: &mut egui::Ui, c: &Ctx, map: &mut BTreeMap<String, bool>, na
     };
     ui.label(name);
     ui.push_id(name, |ui| {
-        if seg_choice(ui, c, &mut o, &TOGGLE_CHOICES) {
+        let changed = seg_choice(ui, c, &mut o, &TOGGLE_CHOICES);
+        if changed {
             match o {
                 Override::Base => map.remove(name),
                 Override::On => map.insert(name.to_owned(), true),
                 Override::Off => map.insert(name.to_owned(), false),
             };
         }
-    });
+        changed
+    })
+    .inner
 }
 
 #[cfg(test)]
