@@ -46,7 +46,8 @@ Part of the config docs; index: [config.md](../config.md).
 ## slot picker
 - the slot picker (task 127, ui/resonite_pages.md; resonite_avatar.md, where the variables go): `SlotPick` (`slot`: a `SlotRef`,
   the root when left out; `suffix`: the path below it, `/` between levels, left out while empty; `color`:
-  `#rrggbb`, left out while none) in every place that picks a new slot or a target:
+  one of Resonite's names (`purple`, `hero.cyan`; `colors::NAMED_COLORS`, task 144) or `#rrggbb`, left out while none;
+  anything else is no colour) in every place that picks a new slot or a target:
   - `Placement` (a standard box's or custom space's): `{"type":"own"}`, `{"type":"slot", …SlotPick}` (a target: the
     suffix may be empty) or `{"type":"newSlot", …SlotPick}` (a new slot: the suffix is required, its last part the
     new slot's name). Default `Placement::default_new_slot()`: root + `Variables`
@@ -56,4 +57,5 @@ Part of the config docs; index: [config.md](../config.md).
     `parent` are read as `slot` / `suffix`; a new slot read with no path gets the variable's name (what an empty
     name, or a custom new slot, meant before), also when a newer file holds an empty path
   - helpers: `config::suffix_parts` (the path's names, trimmed, empty parts dropped), `colored_name` (the
-    `<color=#rrggbb>` tag), `plain_name` (a name without its tags, how a path finds a slot that is there)
+    `<color=purple>` / `<color=#rrggbb>` tag), `colors::slot_rgb` (a slot's colour as RGB; `parse_rgb`, for every other
+    colour, takes hex only), `plain_name` (a name without its tags, how a path finds a slot that is there)

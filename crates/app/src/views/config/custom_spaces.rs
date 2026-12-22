@@ -201,6 +201,7 @@ pub(super) fn pick_slot(
     let text = SlotPickerText {
         label: label.to_owned(),
         color: c.tr("slot-picker-color"),
+        named: c.tr("color-named"),
         no_color: c.tr("slot-picker-no-color"),
         path: c.tr("slot-picker-path"),
         path_hint: c.tr(match kind {

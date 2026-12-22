@@ -97,8 +97,9 @@ Asked for by the user (2026-12-22). Earlier: [history](../history/ui_resonite_pa
 - asked for by the user (2026-12-18): every variable that can be set up has its field where it is listed, under
   Target
 - **colours** (`colorX`: the menu colour, `Color.Primary` / `.Secondary` / `.Tertiary`, a custom space's colour):
-  a `#rrggbb` text field and egui's colour button beside it (`colour::hex_field`), both editing the same text; the
-  field is in the warning colour while it holds no colour, empty is unset (the picker then starts white). Read out
+  a `#rrggbb` text field and the colour square beside it (`colour::hex_field`; the colour popup, below), both editing
+  the same text; the field is in the warning colour while it holds no colour, empty is unset (the square is crossed,
+  the picker starts white). Read out
   as "<variable> value" and "<variable> value picker"
 - **slots** (`Booper`, `MenuToggles`): a dropdown "Not set" / "A new slot" / the avatar's slots (the custom spaces'
   list). A new slot shows the slot picker (task 127, below; its path starts as the variable's name), the
@@ -153,23 +154,38 @@ Asked for by the user (2026-12-22). Earlier: [history](../history/ui_resonite_pa
   mesh dropdowns) keeps the plain dropdown. Future fields: ask the user which one they get
 - **the control**: `[■][ Avatar root ▾ ] / [ path ]`
   - **colour**: a square in the colour of the slot the picker makes, crossed while it has none (the default); a
-    click opens egui's colour picker and **No colour**. Written as Resonite's rich text tag on that slot's name,
-    `<color=#rrggbb>Name</color>` (checked on wiki.resonite.com/Text_formatting, 2026-12-21: `<color=…>` takes
-    `#rrggbbaa` with the alpha optional, `#rgb` and colour names; the app writes `#rrggbb`). Only the slot the path
+    click opens the colour popup (below) with **No colour**. Written as Resonite's rich text tag on that slot's name,
+    `<color=purple>Name</color>` for a named colour, else `<color=#rrggbb>Name</color>` (checked on
+    wiki.resonite.com/Text_formatting, 2026-12-21: `<color=…>` takes `#rrggbbaa` with the alpha optional, `#rgb` and
+    colour names; the app writes names and `#rrggbb`). Only the slot the path
     ends in is coloured; the ones made along the way get plain names. Shown only while the picker makes a slot:
     always for a new slot, for a target while its path is not empty
   - **slot**: the searchable dropdown of the avatar's slots (root, Systems, the context menu, proxies, meshes,
     bones), the avatar root by default
   - **path**: the slots below the picked one, `/` between levels; each that is not there is made when the package
-    is written (once: pickers naming the same path share it). No prefix field (dropped by the user: the dropdown
+    is written (once: pickers naming the same path share it). Its last part, the slot the colour is for, is drawn in
+    the colour, at once (task 144); so is the name in the placement window's title. A colour too close to the
+    background (contrast under 3:1, `Palette::backing`) stays as it is and gets the text colour behind it. No prefix field (dropped by the user: the dropdown
     already says where the path starts)
   - under the row: for a **new slot** an error while the path is empty ("A new slot needs a name: type it after the
     slash"; the field's line in the warning colour; nothing is written: the box's variables, the slot variable or
     the custom variable say "needs a name"); for a **target** an info note while the result is the avatar root
     ("Components are better not added to the avatar root: …")
-  - read out as "<what> colour" (value `#rrggbb` or "No colour") and "<what> path"; the dropdown by its value
+  - read out as "<what> colour" (value `purple`, `#rrggbb` or "No colour") and "<what> path"; the dropdown by its value
 - **where**: a standard box's and a custom space's **Add to** (`[ New slot | Each on its part | A slot of the avatar ]`
   then the picker: New slot as a new slot, `Variables` under the root by default and left out of the project file
   while unchanged; A slot of the avatar as a target, the avatar root until another is picked); `Booper` /
   `MenuToggles` on **New slot** and a custom space's `Slot (new)` (a new slot, the path the variable's name at
   first); the placement window under the view
+
+## the colour popup: Resonite's named colours (task 144)
+- asked for by the user (2026-12-22): every colour field opens the same popup (`widgets::color_well`,
+  `widgets/color_well.rs`): egui's free picker, and beside it "Resonite's colours" as swatches: the 14 basic names,
+  then the palette with a row per group (its name after it) and a column per hue. The table is
+  `avipack_core::colors::NAMED_COLORS`; `clear` is left out (a name in it can't be seen)
+- a swatch says `purple #8000ff` on hover and to screen readers, the current one has a frame; Tab and the arrow keys
+  reach them, Enter or Space picks. The popup stays open until a click outside or Esc
+- **a slot's colour** stores the name and is written with it; a freely picked colour is `#rrggbb` even when a name has
+  the same value (then no swatch is framed)
+- **every other colour** (the menu's, `colorX` variables) stores the swatch's hex: none ends up in a Resonite text tag,
+  and Unity, TextMesh Pro and HTML mean other colours by the same names

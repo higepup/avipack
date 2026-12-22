@@ -597,6 +597,7 @@ mod tests {
     #[test]
     fn names_normalize_and_compare() {
         assert_eq!(normalize("<color=#ff0000>Tail.001</color>"), "tail.001");
+        assert_eq!(normalize("<color=hero.cyan>Tail.001</color>"), "tail.001");
         let p = |n: &str| Profile {
             name: n.into(),
             norm: normalize(n),

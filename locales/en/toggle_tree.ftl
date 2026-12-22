@@ -5,6 +5,8 @@ config-menu-cmd-duplicate = Duplicate
 config-menu-cmd-top = The top menu can't be copied, duplicated or deleted.
 config-menu-cmd-slider = A slider belongs to its shape key: it can't be copied.
 config-menu-cmd-nothing-copied = Nothing copied yet.
+# The colour popup's heading over Resonite's named colours (task 144).
+color-named = Resonite's colours
 color-format-hex = HEX
 color-format-rgb = RGB
 color-format-hsv = HSV

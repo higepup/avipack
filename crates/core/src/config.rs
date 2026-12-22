@@ -2324,7 +2324,7 @@ pub const DEFAULT_PLACEMENT_SLOT: &str = "Variables";
 /// What a slot picker picks (task 127; doc/ui/resonite_pages.md, the slot picker): a slot of the avatar, a path below it and the
 /// colour of the slot the path ends in. Every slot of the path that is not there is made when the package is
 /// written (once: pickers naming the same path share it); the last one's name gets the colour as Resonite's rich
-/// text tag (`<color=#rrggbb>Name</color>`), the ones along the way plain names.
+/// text tag (`<color=purple>Name</color>`, `<color=#rrggbb>Name</color>`), the ones along the way plain names.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SlotPick {
@@ -2335,7 +2335,8 @@ pub struct SlotPick {
     /// name under the root before task 127.
     #[serde(default, alias = "name", skip_serializing_if = "String::is_empty")]
     pub suffix: String,
-    /// `#rrggbb`: the colour of the slot the path ends in; none: a plain name.
+    /// The colour of the slot the path ends in: one of Resonite's names (`purple`, `hero.cyan`;
+    /// [`crate::colors::NAMED_COLORS`]) or `#rrggbb`; none: a plain name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
 }
@@ -2365,9 +2366,13 @@ pub fn suffix_parts(suffix: &str) -> Vec<&str> {
         .collect()
 }
 
-/// A slot's name as written: `name` in Resonite's rich text colour tag (`<color=#rrggbb>name</color>`) when `color`
-/// is a `#rrggbb` colour, else `name` alone.
+/// A slot's name as written: `name` in Resonite's rich text colour tag, with the colour's name when `color` is one
+/// Resonite knows (`<color=purple>name</color>`, task 144), as `<color=#rrggbb>name</color>` when it is a `#rrggbb`
+/// colour, else `name` alone.
 pub fn colored_name(name: &str, color: Option<&str>) -> String {
+    if let Some(c) = color.and_then(crate::colors::named_color) {
+        return format!("<color={}>{name}</color>", c.name);
+    }
     match color.and_then(parse_rgb) {
         Some([r, g, b]) => format!("<color=#{r:02x}{g:02x}{b:02x}>{name}</color>"),
         None => name.to_owned(),

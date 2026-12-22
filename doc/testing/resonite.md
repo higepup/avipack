@@ -293,3 +293,13 @@ Built without a Resonite to check against; the writer's members are tested offli
 4. High quality: `BC7_LZMA`, normal map `BC3nm_LZMA`; Uncompressed: `Uncompressed` on, no `PreferredFormat`
 5. an old project (saved before task 129): `PreferredFormat` empty and `CrunchCompressed` on, as before
 6. note the Resonite version and the result here (doc/config/textures.md, textures, "not checked in Resonite yet")
+
+## named colours (task 144): checked by hand
+Built without a Resonite to check against; the names written are tested offline. Once in Resonite:
+1. Avatar Standards: "Add to" of Meshes on a new slot `Meshes` in the swatch `hero.cyan`, of Bones on `Bones` in
+   `purple`, of Materials on `Materials` in a freely picked colour. Build, drop the base package into a world you host
+2. the inspector's slot names: `Meshes` is light blue (#61d1fa), `Bones` violet (#8000ff, not the darker HTML purple),
+   `Materials` in the picked colour; none shows its tag as text
+3. each stored name (the slot's Name field) is `<color=hero.cyan>Meshes</color>`, `<color=purple>Bones</color>`
+4. connect with ResoniteLink and compare: the three slots are matched to the project's
+5. note the Resonite version and the result here

@@ -133,7 +133,8 @@ still sets its key to `ignored`.
 - the view turns, moves and zooms like the other previews; Off meshes are left out (Ctx::wireframe)
 
 ## the menu colour's formats (task 070)
-- the colour row of the top menu and of a submenu: swatch (picker), the text field, ✕, a `[ HEX | RGB | HSV ]`
+- the colour row of the top menu and of a submenu: the colour square (its popup:
+  resonite_pages.md, the colour popup; crossed while unset), the text field, ✕, a `[ HEX | RGB | HSV ]`
   switch, ⓘ. The field shows the stored colour in the chosen format and reads what is typed in it; the placeholder
   says how to write it (`#rrggbb`, `r, g, b`, `h, s%, v%`). `avatar.json` keeps `#rrggbb` whatever the format
 - HEX: with or without `#`, also the short `#rgb` (`f80` is `#ff8800`), any case. RGB: three numbers 0–255. HSV: hue

@@ -1736,13 +1736,7 @@ fn look_rows(
     ui.end_row();
     let l = c.label(ui, "config-menu-color");
     ui.horizontal(|ui| {
-        let mut rgb = parse_rgb(color).unwrap_or(DEFAULT_SWATCH);
-        if egui::color_picker::color_edit_button_srgb(ui, &mut rgb)
-            .on_hover_text(c.tr("config-menu-color-pick"))
-            .changed()
-        {
-            *color = colour::to_hex(rgb);
-        }
+        colour::well(ui, c, color, &c.tr("config-menu-color-pick"));
         colour_field(ui, c, color, *format, l.id);
         if !color.is_empty()
             && widgets::close_button(ui, &c.tr("config-menu-color-clear")).clicked()
@@ -1801,9 +1795,6 @@ fn colour_field(ui: &mut egui::Ui, c: &Ctx, color: &mut String, format: Format, 
 
 /// Image files a menu icon can be.
 const ICON_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg"];
-
-/// The swatch's colour while none is set.
-const DEFAULT_SWATCH: [u8; 3] = [0x80, 0x80, 0x80];
 
 /// Puts the keyboard in `r` when F2 asked for it.
 /// Deletes toggle `i`. A toggle on one shape key (often one the default rules guessed) sets its key to Ignored

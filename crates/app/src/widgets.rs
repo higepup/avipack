@@ -16,12 +16,16 @@
 //!   an icon and its key), [`Icon`], [`paint_drop`] (where a dragged row lands): `widgets/tree.rs`
 //! - [`SlotPicker`]: `[colour][slot ▾] / [path]`, where a new slot goes or what things are added to (task 127):
 //!   `widgets/slot_picker.rs`
+//! - [`color_well`]: the colour square whose popup has the free picker and Resonite's named colours (task 144):
+//!   `widgets/color_well.rs`
 //!
 //! Every control reports its role, label and value to AccessKit (screen readers and the kittest UI tests), with
 //! the plain text as label (no brackets or glyphs). Colours and sizes come from the theme ([`crate::theme`]).
 
+mod color_well;
 mod slot_picker;
 mod tree;
+pub use color_well::{ColorPick, ColorWellText, color_well, name_format};
 pub use slot_picker::{SlotPickKind, SlotPicker, SlotPickerText};
 pub use tree::{
     Detail, DropMark, ICON_WIDTH, Icon, TreeRowState, command_row, icon_link, paint_drop,
@@ -750,17 +754,38 @@ fn separator(ui: &mut Ui, p: &Palette) {
 
 /// A one-line text field: no box, a line under it (accent while typing, warning when `warn`).
 pub fn text_field(ui: &mut Ui, text: &mut String, hint: &str, width: f32, warn: bool) -> Response {
+    text_field_drawn(ui, text, hint, width, warn, None)
+}
+
+/// Lays a text field's text out.
+type TextJob = dyn Fn(&Ui, &str) -> LayoutJob;
+
+/// [`text_field`] whose text is drawn as `job` lays it out (a slot's name in its colour).
+fn text_field_drawn(
+    ui: &mut Ui,
+    text: &mut String,
+    hint: &str,
+    width: f32,
+    warn: bool,
+    job: Option<&TextJob>,
+) -> Response {
     let p = theme::palette(ui);
-    let r = ui.add(
-        egui::TextEdit::singleline(text)
-            .hint_text(RichText::new(hint).color(p.muted))
-            .frame(egui::Frame::NONE)
-            .margin(egui::Margin::symmetric(4, 3))
-            // in the middle, on one line with the label beside it; egui's default in a column is the top
-            .align(Align2::LEFT_CENTER)
-            .min_size(vec2(width, row_height(ui)))
-            .desired_width(width),
-    );
+    let mut layouter = |ui: &Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
+        let job = job.map(|j| j(ui, text.as_str())).unwrap_or_default();
+        ui.fonts_mut(|f| f.layout_job(job))
+    };
+    let mut edit = egui::TextEdit::singleline(text)
+        .hint_text(RichText::new(hint).color(p.muted))
+        .frame(egui::Frame::NONE)
+        .margin(egui::Margin::symmetric(4, 3))
+        // in the middle, on one line with the label beside it; egui's default in a column is the top
+        .align(Align2::LEFT_CENTER)
+        .min_size(vec2(width, row_height(ui)))
+        .desired_width(width);
+    if job.is_some() {
+        edit = edit.layouter(&mut layouter);
+    }
+    let r = ui.add(edit);
     let color = if warn {
         p.warning
     } else if r.has_focus() {

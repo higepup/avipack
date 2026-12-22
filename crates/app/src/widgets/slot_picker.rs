@@ -3,21 +3,24 @@
 //! [`Dropdown`].
 //!
 //! - colour: a square in the colour of the slot the picker makes (Resonite's rich text tag on its name); empty
-//!   (a crossed square) for none. A click opens egui's colour picker and "No colour". Shown only while the picker
+//!   (a crossed square) for none. A click opens the colour popup ([`color_well`]: free picker, Resonite's named
+//!   colours, "No colour"); a named colour is stored by its name (task 144). Shown only while the picker
 //!   makes a slot: always for a new slot, for a target while its path is not empty
 //! - slot: a searchable dropdown of the avatar's slots (the caller's entries)
-//! - path: the slots below the picked one, `/` between levels; missing ones are made when the package is written
+//! - path: the slots below the picked one, `/` between levels; missing ones are made when the package is written.
+//!   Its last part, the slot the colour is for, is drawn in the colour
 //! - under the row: for a new slot an error while the path is empty (its last part is the new slot's name), for a
 //!   target an info note while the result is the avatar root (`root`)
 //!
 //! Generic over the slot value: the caller gives the entries, the shown text and its texts (translated).
 
-use eframe::egui::{
-    self, Color32, Popup, PopupCloseBehavior, RichText, Sense, Stroke, StrokeKind, Ui, WidgetInfo,
-    accesskit::Role, vec2,
-};
+use avipack_core::colors::{named_color, slot_rgb};
+use avipack_core::config::suffix_parts;
+use eframe::egui::{self, RichText, Ui, WidgetInfo, accesskit::Role, text::LayoutJob};
 
-use super::{Dropdown, MenuEntry, row_height, text_field};
+use super::{
+    ColorPick, ColorWellText, Dropdown, MenuEntry, color_well, name_format, text_field_drawn,
+};
 use crate::theme;
 
 /// What the picker places.
@@ -35,6 +38,8 @@ pub struct SlotPickerText {
     pub label: String,
     /// The colour square's name ("colour").
     pub color: String,
+    /// The heading over the popup's named colours.
+    pub named: String,
     /// The popup's button that takes the colour away.
     pub no_color: String,
     /// The path field's name ("path").
@@ -79,7 +84,7 @@ impl<'a, T: PartialEq + Clone> SlotPicker<'a, T> {
         }
     }
 
-    /// Draws the picker on `slot`, `suffix` (the path) and `color` (`#rrggbb`, `None` for no colour). Returns
+    /// Draws the picker on `slot`, `suffix` (the path) and `color` (a name or `#rrggbb`, `None` for no colour). Returns
     /// whether any of them changed.
     pub fn show(
         self,
@@ -107,8 +112,11 @@ impl<'a, T: PartialEq + Clone> SlotPicker<'a, T> {
                     let l = ui.label("");
                     l.widget_info(|| WidgetInfo::labeled(Role::Label, true, &name));
                     let warn = self.kind == SlotPickKind::NewSlot && empty;
+                    let rgb = color.as_deref().and_then(slot_rgb);
+                    let job = move |ui: &Ui, path: &str| path_job(ui, path, rgb);
                     let r =
-                        text_field(ui, suffix, &self.text.path_hint, 150.0, warn).labelled_by(l.id);
+                        text_field_drawn(ui, suffix, &self.text.path_hint, 150.0, warn, Some(&job))
+                            .labelled_by(l.id);
                     changed |= r.changed();
                 });
                 let empty = suffix_empty(suffix);
@@ -132,64 +140,86 @@ fn suffix_empty(suffix: &str) -> bool {
     suffix.split('/').all(|p| p.trim().is_empty())
 }
 
-/// `#rrggbb` (or `rrggbb`) as a colour.
-fn parse(hex: &str) -> Option<Color32> {
-    let h = hex.trim().trim_start_matches('#');
-    if h.len() != 6 || !h.is_ascii() {
-        return None;
-    }
-    let b = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
-    Some(Color32::from_rgb(b(0)?, b(2)?, b(4)?))
+/// The path as drawn: its last part, the slot that gets the colour's tag, in that colour (task 144).
+fn path_job(ui: &Ui, path: &str, color: Option<[u8; 3]>) -> LayoutJob {
+    let name = suffix_parts(path).last().map_or(0..0, |n| {
+        // the parts are slices of the path
+        let start = n.as_ptr() as usize - path.as_ptr() as usize;
+        start..start + n.len()
+    });
+    let plain = name_format(ui, None);
+    let mut job = LayoutJob::default();
+    job.append(&path[..name.start], 0.0, plain.clone());
+    job.append(&path[name.clone()], 0.0, name_format(ui, color));
+    job.append(&path[name.end..], 0.0, plain);
+    job
 }
 
-/// The colour square and its popup; whether the colour changed.
+/// The colour square and its popup; whether the colour changed. A swatch stores the colour's name, which is what the
+/// slot's tag is written with, the free picker `#rrggbb`.
 fn color_square(ui: &mut Ui, color: &mut Option<String>, text: &SlotPickerText) -> bool {
-    let p = theme::palette(ui);
-    let h = row_height(ui);
-    let (rect, r) = ui.allocate_exact_size(vec2(h, h), Sense::click());
-    let current = color.as_deref().and_then(parse);
-    let name = format!("{} {}", text.label, text.color);
-    let value = current.map_or_else(|| text.no_color.clone(), |c| c.to_hex()[..7].to_owned());
-    r.widget_info(|| {
-        let mut info = WidgetInfo::labeled(Role::ColorWell, true, &name);
-        info.current_text_value = Some(value.clone());
-        info
-    });
-    if ui.is_rect_visible(rect) {
-        let square = rect.shrink(3.0);
-        let line = if r.hovered() { p.accent } else { p.muted };
-        let painter = ui.painter();
-        match current {
-            Some(c) => {
-                painter.rect_filled(square, 0.0, c);
-            }
-            None => {
-                painter.line_segment(
-                    [square.left_bottom(), square.right_top()],
-                    Stroke::new(1.0, p.muted),
-                );
-            }
-        }
-        painter.rect_stroke(square, 0.0, Stroke::new(1.0, line), StrokeKind::Inside);
-    }
-    let r = r.on_hover_text(&value);
-    let mut changed = false;
-    Popup::menu(&r)
-        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .show(|ui| {
-            let mut c = current.unwrap_or(Color32::WHITE);
-            if egui::color_picker::color_picker_color32(
-                ui,
-                &mut c,
-                egui::color_picker::Alpha::Opaque,
-            ) {
-                *color = Some(c.to_hex()[..7].to_owned());
-                changed = true;
-            }
-            if super::button(ui, &text.no_color).clicked() {
-                changed |= color.take().is_some();
-                ui.close();
-            }
-        });
+    let named = color.as_deref().and_then(named_color).map(|c| c.name);
+    let rgb = color.as_deref().and_then(slot_rgb);
+    let value = match (named, rgb) {
+        (Some(name), _) => name.to_owned(),
+        (None, Some(rgb)) => hex(rgb),
+        (None, None) => text.no_color.clone(),
+    };
+    let well = ColorWellText {
+        name: &format!("{} {}", text.label, text.color),
+        value: &value,
+        named: &text.named,
+        no_color: Some(&text.no_color),
+    };
+    let new = match color_well(ui, rgb, named, &well) {
+        None => return false,
+        Some(ColorPick::Named(c)) => Some(c.name.to_owned()),
+        Some(ColorPick::Free(rgb)) => Some(hex(rgb)),
+        Some(ColorPick::Unset) => None,
+    };
+    let changed = *color != new;
+    *color = new;
     changed
+}
+
+/// `#rrggbb`.
+fn hex([r, g, b]: [u8; 3]) -> String {
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::Color32;
+
+    #[test]
+    fn only_the_last_path_part_is_coloured() {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            let plain = name_format(ui, None).color;
+            let red = Color32::from_rgb(255, 0, 0);
+            let parts = |path: &str| -> Vec<(String, Color32)> {
+                let job = path_job(ui, path, Some([255, 0, 0]));
+                assert_eq!(job.text, path, "the field's text itself is unchanged");
+                job.sections
+                    .iter()
+                    .map(|s| {
+                        let r = s.byte_range.start.0..s.byte_range.end.0;
+                        (job.text[r].to_owned(), s.format.color)
+                    })
+                    .filter(|(t, _)| !t.is_empty())
+                    .collect()
+            };
+            assert_eq!(
+                parts("Ä/B b / "),
+                [
+                    ("Ä/".to_owned(), plain),
+                    ("B b".to_owned(), red),
+                    (" / ".to_owned(), plain)
+                ]
+            );
+            assert_eq!(parts(" / "), [(" / ".to_owned(), plain)]);
+        });
+        out.textures_delta.clear();
+    }
 }

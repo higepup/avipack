@@ -525,9 +525,17 @@ fn older_slot_places_read_into_the_slot_picker() {
         colored_name("Vars", Some("#FF8000")),
         "<color=#ff8000>Vars</color>"
     );
-    assert_eq!(colored_name("Vars", Some("orange")), "Vars");
+    // a colour Resonite knows by name keeps its name (task 144), an unknown one is no colour
+    assert_eq!(
+        colored_name("Vars", Some("Hero.Cyan")),
+        "<color=hero.cyan>Vars</color>"
+    );
+    assert_eq!(colored_name("Vars", Some("teal")), "Vars");
     assert_eq!(colored_name("Vars", None), "Vars");
     assert_eq!(plain_name("<color=#ff8000>Vars</color>"), "Vars");
+    assert_eq!(plain_name("<color=hero.cyan>Vars</color>"), "Vars");
+    // the names are Resonite's: a menu or variable colour (also Unity's) takes hex only
+    assert_eq!(parse_rgb("orange"), None);
     assert_eq!(suffix_parts(" a / b /"), ["a", "b"]);
 }
 

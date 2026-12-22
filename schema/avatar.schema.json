@@ -1832,7 +1832,7 @@
           "type": "object",
           "properties": {
             "color": {
-              "description": "`#rrggbb`: the colour of the slot the path ends in; none: a plain name.",
+              "description": "The colour of the slot the path ends in: one of Resonite's names (`purple`, `hero.cyan`;\n[`crate::colors::NAMED_COLORS`]) or `#rrggbb`; none: a plain name.",
               "type": [
                 "string",
                 "null"
@@ -1864,7 +1864,7 @@
           "type": "object",
           "properties": {
             "color": {
-              "description": "`#rrggbb`: the colour of the slot the path ends in; none: a plain name.",
+              "description": "The colour of the slot the path ends in: one of Resonite's names (`purple`, `hero.cyan`;\n[`crate::colors::NAMED_COLORS`]) or `#rrggbb`; none: a plain name.",
               "type": [
                 "string",
                 "null"

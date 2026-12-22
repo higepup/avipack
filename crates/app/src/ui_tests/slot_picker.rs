@@ -132,3 +132,103 @@ fn slot_pickers_place_new_slots_and_targets() {
     assert!(h.query_by_label("Placement of Variable").is_some());
     assert_eq!(h.query_all_by_label("Variable path").count(), 2);
 }
+
+/// Opens the colour popup of the first colour square labelled `label`.
+fn open_colour(h: &mut Harness<'_, AvipackApp>, label: &str) {
+    click_nth(h, Role::ColorWell, label, 0);
+    h.run_steps(2);
+}
+
+/// Task 144: a swatch of Resonite's named colours stores its name for a slot (it goes in the name's tag) and its hex
+/// for any other colour.
+#[test]
+fn named_colours_are_picked_from_the_popup() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    h.set_size(egui::vec2(1700.0, 1400.0));
+    // egui's free picker has a clipboard glyph: from the system's fonts in the app, a box here
+    h.ctx
+        .set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+    read_inputs(&mut h);
+    setup(&mut h, "Avatar Standards");
+    for part in ["The wearer", "Bones", "Body parts", "Meshes", "Proposals"] {
+        open_part(&mut h, part);
+    }
+    let colour = |h: &Harness<'_, AvipackApp>, context: &str| match &saved_config(h)
+        .resonite
+        .standard
+        .placement[context]
+    {
+        Placement::NewSlot(p) => p.color.clone(),
+        other => panic!("not a new slot: {other:?}"),
+    };
+
+    type_into(&mut h, "Add to: Meshes path", " Group/Meshes");
+    open_colour(&mut h, "Add to: Meshes colour");
+    assert_eq!(
+        h.query_all(
+            by().role(Role::RadioButton)
+                .predicate(|n| { n.label().is_some_and(|l| l.contains(" #")) })
+        )
+        .count(),
+        avipack_core::colors::NAMED_COLORS.len()
+    );
+    click(&mut h, "hero.cyan #61d1fa");
+    assert_eq!(colour(&h, "renderers").as_deref(), Some("hero.cyan"));
+    // the free picker beside it does not turn the name into hex by itself
+    h.run_steps(4);
+    // by keyboard
+    h.get_by_label("purple #8000ff").focus();
+    h.run_steps(1);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(colour(&h, "renderers").as_deref(), Some("purple"));
+    snapshot(&mut h, "colour-popup-slot");
+    click(&mut h, "No colour");
+    h.run_steps(2);
+    assert!(h.query_by_label("purple #8000ff").is_none(), "closed");
+
+    type_into(&mut h, "Add to: The wearer path", "/Name");
+    // a very dark one keeps its colour, on a light backing
+    for (label, swatch) in [
+        ("Add to: The wearer colour", "hero.orange #e69e50"),
+        ("Add to: Body parts colour", "dark.red #1a1318"),
+        ("Add to: Bones colour", "blue #0000ff"),
+    ] {
+        open_colour(&mut h, label);
+        click(&mut h, swatch);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+    }
+    assert_eq!(colour(&h, "bodyNodes").as_deref(), Some("dark.red"));
+    snapshot(&mut h, "colour-slot-names");
+
+    // the placement window's title and path
+    pick_nth(&mut h, "Not set", 0, "New slot");
+    open_colour(&mut h, "Booper colour");
+    click(&mut h, "pink #ff0080");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    click_nth(&mut h, Role::Button, "Place in preview", 0);
+    h.run_steps(2);
+    snapshot(&mut h, "colour-placement-window");
+    click(&mut h, "Done");
+
+    // a colour value gets the hex, also the menu's, which Unity gets too
+    open_colour(&mut h, "Color.Primary value picker");
+    click(&mut h, "orange #ff8000");
+    h.run_steps(2);
+    snapshot(&mut h, "colour-popup-value");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert_eq!(
+        saved_config(&h).resonite.standard.colors["Color.Primary"],
+        "#ff8000"
+    );
+    setup(&mut h, "Toggles");
+    open_colour(&mut h, "Pick a colour");
+    click(&mut h, "purple #8000ff");
+    h.run_steps(2);
+    snapshot(&mut h, "colour-popup-menu");
+    assert_eq!(saved_config(&h).menu.top.color, "#8000ff");
+}

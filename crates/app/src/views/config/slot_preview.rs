@@ -111,7 +111,7 @@ impl Placing {
     pub fn window(&mut self, ui: &egui::Ui, c: &Ctx, edit: Edit<'_>, found: &Found) -> bool {
         let mut open = true;
         let mut close = false;
-        let title = c.tr_args("slot-place-title", &[("name", edit.name.clone())]);
+        let title = title(ui, c, &edit);
         egui::Window::new(title)
             .id(egui::Id::unique(("slot-place", &self.target)))
             .open(&mut open)
@@ -257,6 +257,24 @@ impl Placing {
         );
         numbers(ui, c, place, position, rotation, found)
     }
+}
+
+/// The window's title, the new slot's name in its colour (task 144).
+fn title(ui: &egui::Ui, c: &Ctx, edit: &Edit<'_>) -> egui::text::LayoutJob {
+    let text = c.tr_args("slot-place-title", &[("name", edit.name.clone())]);
+    let rgb = edit
+        .color
+        .as_deref()
+        .and_then(avipack_core::colors::slot_rgb);
+    let at = text.rfind(&edit.name).unwrap_or(text.len());
+    let (before, rest) = text.split_at(at);
+    let (name, after) = rest.split_at(edit.name.len().min(rest.len()));
+    let plain = widgets::name_format(ui, None);
+    let mut job = egui::text::LayoutJob::default();
+    job.append(before, 0.0, plain.clone());
+    job.append(name, 0.0, widgets::name_format(ui, rgb));
+    job.append(after, 0.0, plain);
+    job
 }
 
 /// The numbers under the view: where the slot goes (the slot picker), the position in centimetres and the

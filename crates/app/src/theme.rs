@@ -53,7 +53,26 @@ pub struct Palette {
 /// The in-game values' colour (decided with the user, task 132).
 const IN_GAME: Color32 = Color32::from_rgb(0x00, 0xc7, 0xff);
 
+/// The lowest contrast (WCAG ratio) text in a colour of the user's keeps against the background without a backing.
+const MIN_CONTRAST: f32 = 3.0;
+
+/// WCAG contrast ratio of two opaque colours (1 to 21).
+fn contrast(a: Color32, b: Color32) -> f32 {
+    let lum = |c: Color32| {
+        let c = egui::Rgba::from(c);
+        0.2126 * c.r() + 0.7152 * c.g() + 0.0722 * c.b()
+    };
+    let (a, b) = (lum(a), lum(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
 impl Palette {
+    /// What goes behind text in `color` (a slot's name in its colour, task 144) when it is too close to the
+    /// background to read: the normal text's colour, light on dark and dark on light.
+    pub fn backing(&self, color: Color32) -> Option<Color32> {
+        (contrast(color, self.bg) < MIN_CONTRAST).then_some(self.text)
+    }
+
     /// The design's colours (doc/mockups/style.css, `.app.tui`).
     pub fn dark() -> Self {
         Self {

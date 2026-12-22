@@ -58,17 +58,28 @@ pub(super) fn hex_field(
         l.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &name));
         crate::widgets::text_field(ui, value, &c.tr("color-placeholder-hex"), 110.0, invalid)
             .labelled_by(l.id);
-        let mut rgb = avipack_core::config::parse_rgb(value).unwrap_or([255; 3]);
-        let r = egui::color_picker::color_edit_button_srgb(ui, &mut rgb);
-        let picker = format!("{label} picker");
-        r.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::accesskit::Role::ColorWell, true, &picker)
-        });
-        if r.changed() {
-            *value = to_hex(rgb);
-        }
+        well(ui, c, value, &format!("{label} picker"));
     });
     *value != before
+}
+
+/// The colour popup on a colour stored as `#rrggbb` (task 144): a named swatch sets its hex, since the names are
+/// Resonite's own and mean other colours in Unity.
+pub(super) fn well(ui: &mut eframe::egui::Ui, c: &super::Ctx, value: &mut String, name: &str) {
+    use crate::widgets::{ColorPick, ColorWellText, color_well};
+    let rgb = avipack_core::config::parse_rgb(value);
+    let marked = rgb.and_then(avipack_core::colors::named_color_of);
+    let text = ColorWellText {
+        name,
+        value: &rgb.map_or_else(|| c.tr("slot-picker-no-color"), to_hex),
+        named: &c.tr("color-named"),
+        no_color: None,
+    };
+    match color_well(ui, rgb, marked.map(|m| m.name), &text) {
+        Some(ColorPick::Named(n)) => *value = to_hex(n.rgb),
+        Some(ColorPick::Free(rgb)) => *value = to_hex(rgb),
+        Some(ColorPick::Unset) | None => {}
+    }
 }
 
 /// `#rrggbb`.
