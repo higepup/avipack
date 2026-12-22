@@ -527,7 +527,7 @@ fn slots_cell(
     platform: Platform,
 ) {
     let tr = |k: &str| state.i18n.tr(k);
-    let size = theme::metrics(ui.ctx()).small_thumbnail_size;
+    let size = theme::metrics(ui.ctx()).thumbnail_size;
     let Some(mt) = plan
         .materials
         .iter()

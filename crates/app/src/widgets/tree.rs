@@ -498,14 +498,7 @@ pub fn tree_row(
     let p = theme::palette(ui);
     let width = ui.available_width();
     let shown = tree_row_text(text, count);
-    let mut layout = list_row_layout(
-        ui.ctx(),
-        ui.style(),
-        width - ICON_WIDTH,
-        &shown,
-        note,
-        false,
-    );
+    let mut layout = list_row_layout(ui.ctx(), ui.style(), width - ICON_WIDTH, &shown, note);
     // with details: the column, and the text cut short where it would run into it
     let row_left = ui.cursor().left();
     let col = detail_col;

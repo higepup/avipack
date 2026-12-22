@@ -475,8 +475,7 @@ fn a_cycler_is_added_edited_and_deleted() {
     pick(&mut h, "Off", "Option 1");
     assert_eq!(saved_config(&h).toggles.last().unwrap().start_option, 1);
     // moving the second option up keeps it the start option
-    // (the tree's own Move up comes first: the sample's guessed Jacket is a toggle too)
-    click_nth(&mut h, Role::Button, "Move up", 2);
+    click_nth(&mut h, Role::Button, "Move up", 1);
     assert_eq!(names(&h), ["Option 1", "Off", "Option 2", "Option"]);
     assert_eq!(saved_config(&h).toggles.last().unwrap().start_option, 0);
     // removing an option

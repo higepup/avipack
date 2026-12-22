@@ -2,6 +2,8 @@
 Part of the UI docs ([index](../ui.md)): thumbnails and the lightbox, the texture match text, texture size / format, right-click assignment, unused files.
 
 ## texture thumbnails
+- one size everywhere (`Metrics::thumbnail_size`, `Ctx::thumbnail_target`) and one gap between two side by side
+  (`Metrics::thumbnail_gap`): the materials table and the size table look the same (task 139)
 - a small preview wherever textures are listed: texture file inputs, the maps the automatic match uses per
   material, the maps of a user override
 - decoded and shrunk off the UI thread (`avipack_core::textures::ingest::thumbnail`, also PSD and EXR, EXR clamped
@@ -20,8 +22,9 @@ Part of the UI docs ([index](../ui.md)): thumbnails and the lightbox, the textur
   meanwhile
 
 ## texture match text (design)
-- texture match text in plain words: "Body in Example.spp · same name", "Hair_1 · similar name, check this",
-  "single files · only some words match, check this" (word matching, task 046); no
+- texture match text in plain words: how it matched first, then what (task 139): "same name · Body in
+  Example.spp", "similar name, check this · Hair_1", "only some words match, check this · single files" (word
+  matching, task 046), "chosen · Hair"; no
   percentages. The names compared are the material's (from the model) and the texture set's (Painter texture set, or
   a file name without its role suffix: `Body_BaseColor.png` -> `Body`)
 
@@ -41,9 +44,9 @@ Part of the UI docs ([index](../ui.md)): thumbnails and the lightbox, the textur
   of the textures the avatar uses: the files the repacking writes (`textures::size::used`, the same plan the output
   and the estimate use), not the input files, so a packed map is one row and a texture used by several materials is
   one row. A texture only materials of Off meshes use is not listed (the hidden-entries note counts it)
-- per row: a small thumbnail of its first source, a checkbox with the file name, the materials using it, the source
-  size, the max size (a dropdown: "For all (2048 px)" then every size), the size it is written at (accent colour when
-  it is scaled down), the compression (dropdown, task 129: "For all: Auto (DXT1 / BC1)" then every intent offered,
+- per row: a checkbox at the very left, under "Select all" (task 139), the thumbnail of its first source (a click
+  opens it large), the file name, "Material" (those using it), "Source size", the max size (a dropdown: "For all (2048 px)" then every size), "Result size", the size it is
+  written at, centred in its column (accent colour when it is scaled down), the compression (dropdown, task 129: "For all: Auto (DXT1 / BC1)" then every intent offered,
   each with the concrete format this texture gets in parentheses: one name when both platforms agree ("High
   quality (BC7)", "Auto (DXT1 / BC1)": DXT1 and BC1 are one format), both where they differ ("Auto (Unity BC4 ·
   Resonite BC1)"), only its own platform's for a texture only one platform uses or a one-platform project ("Auto

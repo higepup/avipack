@@ -144,8 +144,8 @@ impl Tone {
     }
 }
 
-/// Where a material's textures come from, in plain words (doc/ui/textures.md, design: "Body in Example.spp · same name",
-/// "Hair_1 · similar name, check this"), how it reads, and an explanation for the ⓘ.
+/// Where a material's textures come from, in plain words (doc/ui/textures.md, design: "same name · Body in Example.spp",
+/// "similar name, check this · Hair_1"), how it reads, and an explanation for the ⓘ.
 pub fn match_text(
     i18n: &Localizer,
     derived: &DerivedData,
@@ -389,7 +389,7 @@ impl State {
         self.picked(p);
         // The maps in use, as thumbnails; each one's menu uses it elsewhere or puts another file in its place.
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0;
+            ui.spacing_mut().item_spacing.x = c.metrics.thumbnail_gap;
             if let Some(a) = used {
                 for (role, path) in &a.maps {
                     let r = c.thumbnail_target(ui, path).on_hover_text(format!(

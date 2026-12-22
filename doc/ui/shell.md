@@ -132,12 +132,16 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   the note as the row's description (`widgets::list_row_layout`). Before, the note was drawn at full width and the
   name clipped under it ("Breast.R" read as "Breast.F" next to "under Breast-root"). The list is 240 px wide (was
   210) so the usual "under <bone>" notes fit whole.
-  Entries can be put in the user's own order: `[ ▴ ] [ ▾ ]` under the list move the picked entry (greyed at the
-  edges; hover says the shortcut), and Alt+↑ / Alt+↓ do the same while no text field has the keyboard. Rows keep
-  their keyboard focus when they move (ids follow the entry); plain ↑ / ↓ move the focus between rows as in egui.
-  Buttons rather than drag and drop: they fit the TUI look and work from the keyboard and screen readers. Reordered:
+  The picked row is in inverse video and nothing else (task 139: no `▸` before it, also not in dropdowns and
+  menus), so a name never moves when it is picked.
+  Entries can be put in the user's own order with the keys (task 139; the `[ ▴ ] [ ▾ ]` buttons under the lists are
+  gone): Up / Down, also with Alt, move the picked entry one place (`config::move_keys`); several toggles picked
+  together move together ([toggles.md](toggles.md)). They are the list's only while nothing else has the keyboard,
+  or the picked row has it: a text field, a dropdown, a slider, a preview, an open menu or dialog keep them, and with
+  another row or button focused they move the focus as in egui. The moved row stays picked, in view, and keeps the
+  keyboard (`config::keep_arrows`: egui's ids go by position, so the focus is handed on to it). Reordered:
   toggles, variants (the Base stays first; the Statistics tab's variant boxes and a variant's toggle start states follow the
-  order), PhysBone chains and colliders (each its own order, one pair of buttons for the picked entry). Not
+  order), PhysBone chains and colliders (each its own order). Not
   reordered: shape keys and meshes (model order, grouped by mesh / section), texture materials (model order), mesh
   copies (made by the variants editor, not listed). The order is display only (doc/config/basics.md, list order)
 - **not shown any more** (037): "done" / "saved" / "cancelled" status messages (kept in `AppState::status`, not drawn), the
@@ -214,7 +218,7 @@ A project is a folder `<name>.avipack`, by default next to the model (doc/storag
   switches (tables: drag to paint, below)
     - Meshes & variants, the Base's and a variant's meshes: Mesh, Triangles
     - Shape keys: Shape key, within each mesh / section group (the groups stay in model order)
-    - Textures, sizes per texture: Texture, Used by, Source size, Memory (VRChat). A size or format picked moves its
+    - Textures, sizes per texture: Texture, Material, Source size, Memory (VRChat). A size or format picked moves its
       row once when the table is sorted by memory
 - not (yet): the lists edited like a file tree (Toggles, PhysBones), which have their own order the user moves rows
   in; the results and validation tables

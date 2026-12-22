@@ -472,21 +472,9 @@ pub(super) fn shift_in_level(
 ) -> bool {
     let len = config.toggles.len();
     let mut shown = avipack_core::config::ListOrder::resolve(&config.list_order.toggles, len);
-    let Some(at) = shown.iter().position(|i| *i == index) else {
-        return false;
-    };
-    let level = item_path(config, sections, Item::Toggle(index));
-    // hidden entries (task 072) are passed over: a move always changes what the tree shows
-    let same = |i: usize| {
-        item_path(config, sections, Item::Toggle(i)) == level
-            && !item_hidden(config, sections, Item::Toggle(i))
-    };
-    let to = if down {
-        (at + 1..len).find(|&n| same(shown[n]))
-    } else {
-        (0..at).rev().find(|&n| same(shown[n]))
-    };
-    let Some(to) = to else {
+    let place = |of: usize| shown.iter().position(|i| *i == of);
+    let to = next_in_level(config, sections, index, down).and_then(place);
+    let (Some(at), Some(to)) = (place(index), to) else {
         return false;
     };
     let entry = shown.remove(at);
@@ -498,13 +486,49 @@ pub(super) fn shift_in_level(
     true
 }
 
-/// Whether toggle `index` can move up / down on its level ([`shift_in_level`]).
-pub(super) fn can_shift(config: &AvatarConfig, sections: &Sections, index: usize) -> (bool, bool) {
-    let mut probe = config.clone();
-    let up = shift_in_level(&mut probe, sections, index, false);
-    let mut probe = config.clone();
-    let down = shift_in_level(&mut probe, sections, index, true);
-    (up, down)
+/// Moves the toggles `group` one place up or down ([`shift_in_level`]), each on its own level, keeping their order: the
+/// one in front moves first, and one that would pass another of the group that can't go further stays behind it.
+pub(super) fn shift_group(
+    config: &mut AvatarConfig,
+    sections: &Sections,
+    group: &[usize],
+    down: bool,
+) -> bool {
+    let len = config.toggles.len();
+    let mut order = avipack_core::config::ListOrder::resolve(&config.list_order.toggles, len);
+    order.retain(|i| group.contains(i));
+    if down {
+        order.reverse();
+    }
+    let mut moved = false;
+    for i in order {
+        let blocked = next_in_level(config, sections, i, down).is_none_or(|n| group.contains(&n));
+        moved |= !blocked && shift_in_level(config, sections, i, down);
+    }
+    moved
+}
+
+/// The toggle shown next to `index` on its level, above or below it.
+fn next_in_level(
+    config: &AvatarConfig,
+    sections: &Sections,
+    index: usize,
+    down: bool,
+) -> Option<usize> {
+    let len = config.toggles.len();
+    let shown = avipack_core::config::ListOrder::resolve(&config.list_order.toggles, len);
+    let at = shown.iter().position(|i| *i == index)?;
+    let level = item_path(config, sections, Item::Toggle(index));
+    // hidden entries (task 072) are passed over: a move always changes what the tree shows
+    let same = |i: &&usize| {
+        item_path(config, sections, Item::Toggle(**i)) == level
+            && !item_hidden(config, sections, Item::Toggle(**i))
+    };
+    if down {
+        shown[at + 1..].iter().find(same).copied()
+    } else {
+        shown[..at].iter().rev().find(same).copied()
+    }
 }
 
 // ---------------------------------------------------------------- copy, paste, duplicate, move (task 069)
@@ -1055,13 +1079,14 @@ mod tests {
         let mut c = config();
         c.toggles.push(toggle("Gloves", "Clothes"));
         // Shirt (2) and Gloves (3) are in Clothes; Coat (1) is not.
-        assert_eq!(can_shift(&c, &sections(), 3), (true, false));
+        assert!(!shift_in_level(&mut c, &sections(), 3, true));
         assert!(shift_in_level(&mut c, &sections(), 3, false));
         assert_eq!(c.list_order.toggles, [0, 1, 3, 2]);
         assert!(!shift_in_level(&mut c, &sections(), 3, false));
         assert!(shift_in_level(&mut c, &sections(), 3, true));
         assert!(c.list_order.toggles.is_empty());
-        assert_eq!(can_shift(&c, &sections(), 0), (false, false));
+        assert!(!shift_in_level(&mut c, &sections(), 0, false));
+        assert!(!shift_in_level(&mut c, &sections(), 0, true));
     }
 
     fn labels(c: &AvatarConfig) -> Vec<(String, String)> {

@@ -25,8 +25,8 @@ use super::in_game::InGame;
 use super::material_preview::{self, BaseColors};
 use super::mesh_preview;
 use super::{
-    Ctx, Side, can_move, error_line, list_row, made_for, move_buttons, seg_choice, split,
-    stale_list, unique_name,
+    Ctx, Side, error_line, list_row, made_for, move_keys, seg_choice, split, stale_list,
+    unique_name,
 };
 use super::{list_edit, quick_toggle, sort};
 use crate::views::wire_view;
@@ -557,6 +557,8 @@ pub struct State {
     selected: Option<usize>,
     /// The mesh whose name was clicked (task 062); none = the first.
     picked: Option<String>,
+    /// The picked row was moved: scroll it into view when next drawn.
+    reveal: bool,
     preview: mesh_preview::Preview,
     /// The base colour textures for the textured preview, made again when the derived data or the choices change.
     bases: crate::views::wire_view::BaseColorCache,
@@ -640,7 +642,7 @@ impl State {
         let order = ListOrder::resolve(&config.list_order.variants, config.variants.len());
         let mut pick = None;
         let mut add = false;
-        let mut move_down = None;
+        let reveal = std::mem::take(&mut self.reveal);
         let bases = preview_under.then(|| self.bases(c, config));
         let selected = self.selected;
         let mut table = MeshTable {
@@ -673,17 +675,16 @@ impl State {
                 for &i in &order {
                     let v = &config.variants[i];
                     let note = format!("{} ▵", grouped(variant_triangles(c, config, v)));
-                    if list_row(ui, ("variant", i), &v.name, &note, self.selected == Some(i))
-                        .clicked()
-                    {
+                    let current = self.selected == Some(i);
+                    let r = list_row(ui, ("variant", i), &v.name, &note, current);
+                    if reveal && current {
+                        r.scroll_to_me(None);
+                    }
+                    if r.clicked() {
                         pick = Some(Some(i));
                     }
                 }
                 add = widgets::link(ui, true, c.tr("config-variant-add")).clicked();
-                if order.len() > 1 {
-                    widgets::rule(ui);
-                    move_down = move_buttons(ui, c, can_move(&order, self.selected));
-                }
             }
             Side::Detail => match self.selected {
                 None => base_ui(ui, c, config, &mut table),
@@ -703,9 +704,12 @@ impl State {
         if let Some(m) = clicked {
             self.picked = Some(m);
         }
-        if let (Some(down), Some(i)) = (move_down, self.selected) {
+        // the Base stays first: it is not in the order, and nothing moves while it is picked
+        if let Some(i) = self.selected
+            && let Some(down) = move_keys(ui)
+        {
             let len = config.variants.len();
-            ListOrder::shift(&mut config.list_order.variants, len, i, down);
+            self.reveal = ListOrder::shift(&mut config.list_order.variants, len, i, down);
         }
         if let Some(p) = pick {
             self.selected = p;

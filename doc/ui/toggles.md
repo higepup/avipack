@@ -17,7 +17,7 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
   own is in its key's Blender section's submenu, as the writers place it
 - **pick a level**: the top, a submenu, or an entry (an entry's level is its own). "Add toggle" and "New submenu"
   under the tree add on the picked level (hover says which); a new submenu is named "Submenu" ("Submenu 2" when
-  taken), stored in `menu.submenus` and picked, ready to rename. `[ ▴ ] [ ▾ ]` move the picked toggle among the
+  taken), stored in `menu.submenus` and picked, ready to rename. Up / Down move the picked toggle among the
   toggles of its own level (display order only, as before)
 - **top menu** (picked first): Name (placeholder: the avatar's name, which is the default), Icon (thumbnail, the path,
   `[ Browse… ]` with a PNG / JPG filter, ✕ to remove, "missing" when the file is gone), Colour (egui's colour
@@ -120,6 +120,9 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
 - dragging one of them moves them all: in the tree's order, the first where it is dropped, each next one after
   the one before (into a submenu: all of them there). They can't be dropped onto one of themselves. One undo step.
   The drag shows `Name +n` by the pointer
+- Up / Down move them all one place (task 139), each on its own level and in their order: one at the top or bottom
+  of its level stays there and the others close up behind it. A slider and a submenu have no order to move in. One
+  undo step per key press
 - submenus aren't picked together; the other commands (copy, delete, ...) still act on the picked one only. Adding
   or deleting entries, undo and redo end the selection
 

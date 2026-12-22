@@ -1132,7 +1132,7 @@ pub fn menu_heading(ui: &mut Ui, text: &str) -> Response {
     ui.label(RichText::new(text.to_uppercase()).small().color(p.muted))
 }
 
-/// A row of a dropdown or context menu: `▸ text   note`, inverse when selected, outlined while it has the
+/// A row of a dropdown or context menu: `text   note`, inverse when selected, outlined while it has the
 /// keyboard focus. The note is also the row's description for screen readers.
 pub fn menu_row(
     ui: &mut Ui,
@@ -1167,7 +1167,7 @@ fn menu_row_marked(
         ui.painter()
             .layout_no_wrap(n.to_owned(), font, Color32::PLACEHOLDER)
     });
-    let prefix = 14.0;
+    let prefix = ROW_PAD;
     let width = (prefix + main.size().x + note_g.as_ref().map_or(0.0, |g| g.size().x + 16.0) + 8.0)
         .max(ui.available_width());
     let sense = if enabled {
@@ -1196,15 +1196,6 @@ fn menu_row_marked(
             (color.unwrap_or(p.text), p.muted)
         };
         let y = rect.center().y;
-        if selected {
-            ui.painter().text(
-                pos2(rect.left() + 3.0, y),
-                Align2::LEFT_CENTER,
-                "▸",
-                TextStyle::Body.resolve(ui.style()),
-                fg,
-            );
-        }
         ui.painter().galley(
             pos2(rect.left() + prefix, y - main.size().y / 2.0),
             main,
@@ -1649,9 +1640,8 @@ pub struct ListRowLayout {
     pub note_cut: bool,
 }
 
-/// Left padding of a list row, and the room the current row's `▸` takes.
+/// Left padding of a list row.
 pub(crate) const ROW_PAD: f32 = 8.0;
-const ROW_MARK: f32 = 14.0;
 const ROW_PAD_RIGHT: f32 = 6.0;
 /// Space between the text and the note.
 const ROW_GAP: f32 = 10.0;
@@ -1666,9 +1656,8 @@ pub fn list_row_layout(
     width: f32,
     text: &str,
     note: &str,
-    current: bool,
 ) -> ListRowLayout {
-    let left = ROW_PAD + if current { ROW_MARK } else { 0.0 };
+    let left = ROW_PAD;
     let main_width = (width - left - ROW_PAD_RIGHT).max(20.0);
     let mut job = LayoutJob::simple(
         text.to_owned(),
@@ -1715,13 +1704,13 @@ pub fn list_row_layout(
 }
 
 /// A row of a list in a list / detail split: the text, a muted note on the right; the current one in inverse
-/// video with `▸`. Full width. The text is always shown whole (wrapped if it has to be); the note gets the space
+/// video. Full width. The text is always shown whole (wrapped if it has to be); the note gets the space
 /// left and is elided, with the full note on hover and for screen readers.
 pub fn list_item(ui: &mut Ui, text: &str, note: &str, current: bool) -> Response {
     list_item_icon(ui, None, text, note, current)
 }
 
-/// [`list_item`] with an icon before the text (after the `▸` of the current row).
+/// [`list_item`] with an icon before the text.
 pub fn list_item_icon(
     ui: &mut Ui,
     icon: Option<Icon>,
@@ -1736,7 +1725,7 @@ pub fn list_item_icon(
     } else {
         0.0
     };
-    let mut layout = list_row_layout(ui.ctx(), ui.style(), width - icon_w, text, note, current);
+    let mut layout = list_row_layout(ui.ctx(), ui.style(), width - icon_w, text, note);
     layout.main_pos.x += icon_w;
     if let Some((_, pos)) = &mut layout.note {
         pos.x += icon_w;
@@ -1757,16 +1746,6 @@ pub fn list_item_icon(
             (if hovered { p.accent } else { p.text }, p.muted)
         };
         let main_pos = rect.min + layout.main_pos;
-        if current {
-            let first_row = layout.main.rows.first().map_or(0.0, |r| r.rect().height());
-            ui.painter().text(
-                pos2(rect.left() + ROW_PAD, main_pos.y + first_row / 2.0),
-                Align2::LEFT_CENTER,
-                "▸",
-                font(ui),
-                fg,
-            );
-        }
         if let Some(icon) = icon {
             let first_row = layout.main.rows.first().map_or(0.0, |r| r.rect().height());
             let bg = if current { p.accent } else { p.bg };

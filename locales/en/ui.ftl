@@ -299,10 +299,10 @@ config-shader = Shader
 match-set-in = { $set } in { $source }
 match-loose-files = single files
 match-nothing = no textures found
-match-same-name = { $what } · same name
+match-same-name = same name · { $what }
 match-similar-hint = The material is called { $material }, the texture set { $set }: the names only match in part.
 match-word-hint = Nothing is named like the material { $material }; these textures were picked because some words of their names match. Choose others if they don't fit.
-match-chosen = { $what } (chosen)
+match-chosen = chosen · { $what }
 
 ## validation
 validation-meshes = Meshes

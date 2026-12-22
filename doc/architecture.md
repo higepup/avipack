@@ -129,7 +129,7 @@ The UI is split so the layout and the look can be redone later without touching 
   `AvatarConfig` and hands it back through `AppState::set_config` when it changed (that saves `avatar.json`);
   `AppState::fill_config_from_defaults` runs the default rules. Editors get a `Ctx` (translations, palette, metrics,
   derived data, targets) and share small helpers (`name_dropdown` over derived names, `choice_dropdown` and
-  `seg_choice` over enum values with Fluent keys from `labels.rs`, `made_for`, `Ctx::tr_count` for plural strings, `split` for a list / detail part, `list_row` / `move_buttons` / `can_move` for its rows in the
+  `seg_choice` over enum values with Fluent keys from `labels.rs`, `made_for`, `Ctx::tr_count` for plural strings, `split` for a list / detail part, `list_row` / `move_keys` / `keep_arrows` for its rows in the
   user's order). `texture_menu` is the right-click / Shift+F10 menu of textures, sets and materials (also used by
   the Inputs tab through `config::input_texture_menu`); it writes through `textures`' own write functions. Every field is labelled for accessibility (`labelled_by`), which the kittest
   accessibility check needs and the tests use to find fields. `menu_tree` is the toggles' menu as levels and the edits on them (task 057; the Toggles part draws it), also copy /

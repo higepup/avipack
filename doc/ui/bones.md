@@ -92,7 +92,7 @@ Part of the UI docs ([index](../ui.md)): chains and colliders, the default syste
   goes back to the row. The toggles tree gets the same, the menu being shared (`views/config/list_edit.rs`)
 - **undo**: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y as in the toggles tree, for every change made in PhysBones (the same
   history: one step per field typed in or pointer drag, started again by a change made elsewhere, not saved)
-- no drag and drop of chains (the move buttons and Alt+↑ / Alt+↓ stay)
+- no drag and drop of chains (Up / Down move the picked one, [shell.md](shell.md), lists)
 
 ## in-game values, Take and Send (task 132)
 Decided with the user 2026-12-22: syncing is not a separate box on the In-world avatar page but sits on the Bones

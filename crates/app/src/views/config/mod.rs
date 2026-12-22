@@ -716,51 +716,77 @@ pub(super) fn stale_list(
     remove
 }
 
-/// Where entry `index` (a position in its config list) sits in a list shown in `order` (positions in display
-/// order, [`avipack_core::config::ListOrder::resolve`]): whether it can move up and down.
-pub(super) fn can_move(order: &[usize], index: Option<usize>) -> (bool, bool) {
-    match index.and_then(|i| order.iter().position(|o| *o == i)) {
-        Some(at) => (at > 0, at + 1 < order.len()),
-        None => (false, false),
+/// Up / Down pressed for a list whose entries have the user's own order (doc/ui/shell.md, lists), also with Alt:
+/// `Some(down)` when the picked entry is to move. Not while something else uses the arrow keys: a text field, a
+/// slider, a dropdown or a preview with the keyboard, an open menu or dialog, or another row of the list (Up / Down
+/// then move the focus). The order is display only ([`avipack_core::config::ListOrder`]).
+pub(super) fn move_keys(ui: &egui::Ui) -> Option<bool> {
+    let ctx = ui.ctx();
+    let focused = ctx.memory(|m| m.focused());
+    let row = ctx.data(|d| d.get_temp::<egui::Id>(row_id()));
+    if !ui.is_enabled()
+        || focused.is_some_and(|f| row != Some(f))
+        || egui::Popup::is_any_open(ctx)
+        || ctx.memory(|m| m.top_modal_layer().is_some())
+    {
+        return None;
     }
+    let pressed = |key| {
+        ui.input_mut(|i| {
+            !i.modifiers.shift
+                && (i.consume_key(egui::Modifiers::ALT, key)
+                    || i.consume_key(egui::Modifiers::NONE, key))
+        })
+    };
+    let (up, down) = (pressed(egui::Key::ArrowUp), pressed(egui::Key::ArrowDown));
+    if up || down {
+        // egui must not also move the focus with this press; the row's ids go by position, so the focus is handed
+        // to the row again where it is drawn next
+        ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+        if focused.is_some() {
+            ctx.data_mut(|d| d.insert_temp(row_id().with("follow"), true));
+        }
+    }
+    (up != down).then_some(down)
 }
 
-/// Moves the picked entry of a list (doc/ui/shell.md, lists): `[ ▴ ] [ ▾ ]` under the list, and Alt+↑ / Alt+↓ while no
-/// text field has the keyboard. Returns `Some(down)` when the entry is to move. The order is display only
-/// ([`avipack_core::config::ListOrder`]).
-pub(super) fn move_buttons(ui: &mut egui::Ui, c: &Ctx, (up, down): (bool, bool)) -> Option<bool> {
-    let mut out = None;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        let label = c.tr("config-move-up");
-        let hover = c.tr("config-move-up-hint");
-        if widgets::icon_button(ui, up, "▴", &label, &hover).clicked() {
-            out = Some(false);
-        }
-        let label = c.tr("config-move-down");
-        let hover = c.tr("config-move-down-hint");
-        if widgets::icon_button(ui, down, "▾", &label, &hover).clicked() {
-            out = Some(true);
-        }
-    });
-    if ui.is_enabled() && !ui.ctx().egui_wants_keyboard_input() {
-        let (key_up, key_down) = ui.input_mut(|i| {
-            (
-                i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowUp),
-                i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown),
-            )
+/// Where the picked row that has the keyboard is noted ([`keep_arrows`]).
+fn row_id() -> egui::Id {
+    egui::Id::unique("list-row-focus")
+}
+
+/// The picked row of a list takes Up / Down for [`move_keys`] while it has the keyboard, instead of handing the
+/// focus on, and gets the keyboard back after they moved it.
+pub(super) fn keep_arrows(ui: &egui::Ui, r: &egui::Response, current: bool) {
+    let follow = current
+        && ui
+            .data_mut(|d| d.remove_temp::<bool>(row_id().with("follow")))
+            .is_some();
+    if follow {
+        r.request_focus();
+    }
+    if current && (follow || r.has_focus()) {
+        ui.data_mut(|d| d.insert_temp(row_id(), r.id));
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                r.id,
+                egui::EventFilter {
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            );
         });
-        if key_up && up {
-            out = Some(false);
-        } else if key_down && down {
-            out = Some(true);
-        }
+    } else {
+        ui.data_mut(|d| {
+            if d.get_temp::<egui::Id>(row_id()) == Some(r.id) {
+                d.remove::<egui::Id>(row_id());
+            }
+        });
     }
-    out
 }
 
-/// A [`widgets::list_item`] whose id follows the entry (`salt`, its position in the config list), so keyboard
-/// focus stays on it when it moves.
+/// A [`widgets::list_item`] of an entry (`salt`, its position in the config list) that Up / Down can move
+/// ([`keep_arrows`]).
 pub(super) fn list_row(
     ui: &mut egui::Ui,
     salt: impl egui::AsIdSalt,
@@ -768,8 +794,11 @@ pub(super) fn list_row(
     note: &str,
     current: bool,
 ) -> egui::Response {
-    ui.push_id(salt, |ui| widgets::list_item(ui, text, note, current))
-        .inner
+    let r = ui
+        .push_id(salt, |ui| widgets::list_item(ui, text, note, current))
+        .inner;
+    keep_arrows(ui, &r, current);
+    r
 }
 
 /// The side of a [`split`] being drawn.

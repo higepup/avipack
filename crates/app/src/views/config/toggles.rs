@@ -26,7 +26,7 @@ use super::colour::{self, FORMATS, Format};
 use super::list_edit::{self, History};
 use super::menu_tree::{self, Clip, Drop, Item, Pasted, Place, Sections, Target};
 use super::{
-    Ctx, Side, choice_dropdown, error_line, left_out, made_for, move_buttons, name_dropdown,
+    Ctx, Side, choice_dropdown, error_line, left_out, made_for, move_keys, name_dropdown,
     seg_choice, split, unique_name,
 };
 use crate::widgets::{self, Detail, DropMark, Dropdown, Icon, MenuEntry, Section, TreeRowState};
@@ -184,6 +184,8 @@ pub struct State {
     colour_format: Format,
     /// The picked row is scrolled into view when next drawn (opened from a mesh's toggle icon, task 096).
     reveal: bool,
+    /// The picked row was moved with the keys: kept in view, the list not scrolled further than that.
+    moved: bool,
     /// Entries picked together (task 101): Ctrl+click adds or takes away one, Shift+click picks the rows from the
     /// picked one to it. Holds the picked entry too; empty while one row is picked. Dragging one of them moves all.
     selected: Vec<Item>,
@@ -356,6 +358,7 @@ impl State {
                     dragged: self.drag.as_ref(),
                     can_paste: self.clip.is_some(),
                     reveal: std::mem::take(&mut self.reveal),
+                    moved: std::mem::take(&mut self.moved),
                     selected: &self.selected,
                     detail_col: widgets::tree_detail_column(
                         ui.max_rect().left(),
@@ -404,15 +407,6 @@ impl State {
                     "config-menu-add-where",
                     &[("level", level_text(c, &top_name, &level))],
                 ));
-                if let Pick::Item(Item::Toggle(i)) = self.picked
-                    && config.toggles.len() > 1
-                {
-                    widgets::rule(ui);
-                    let can = menu_tree::can_shift(config, &sections, i);
-                    if let Some(down) = move_buttons(ui, c, can) {
-                        menu_tree::shift_in_level(config, &sections, i, down);
-                    }
-                }
             }
             Side::Detail => match self.picked.clone() {
                 Pick::Top => top_ui(ui, c, config, &mut self.focus_name, &mut self.colour_format),
@@ -540,6 +534,21 @@ impl State {
         }
         if !typing {
             self.keys(ui, &mut acts);
+        }
+        // Up / Down move the picked toggle, or the ones picked together (a slider and a submenu have no order)
+        if self.confirm.is_none()
+            && let Pick::Item(item) = self.picked
+            && let Some(down) = move_keys(ui)
+        {
+            let group: Vec<usize> = self
+                .group(item)
+                .into_iter()
+                .filter_map(|i| match i {
+                    Item::Toggle(i) => Some(i),
+                    Item::Key(_) => None,
+                })
+                .collect();
+            self.moved = menu_tree::shift_group(config, &sections, &group, down);
         }
         self.confirm_ui(ui, c, config, &all_items, &mut acts);
         let mut restored = false;
@@ -1098,6 +1107,8 @@ struct TreeCtx<'a, 'c> {
     rows: std::cell::RefCell<Vec<(egui::Rect, Pick)>>,
     /// Scroll the picked row into view ([`State::reveal`]).
     reveal: bool,
+    /// Keep the picked row in view ([`State::moved`]).
+    moved: bool,
     /// The entries picked together ([`State::selected`]).
     selected: &'a [Item],
     /// Where the entries' details start, the same x for every row ([`detail_column`], task 102).
@@ -1290,8 +1301,13 @@ impl TreeCtx<'_, '_> {
     /// A row's click (pick), right-click (pick and the menu) and drag; notes where it is for dropping.
     fn row_events(&self, ui: &egui::Ui, r: &egui::Response, pick: Pick, acts: &mut Vec<Act>) {
         self.rows.borrow_mut().push((r.rect, pick.clone()));
-        if self.reveal && self.picked == &pick {
-            r.scroll_to_me(Some(egui::Align::Center));
+        super::keep_arrows(ui, r, self.picked == &pick);
+        if self.picked == &pick {
+            if self.reveal {
+                r.scroll_to_me(Some(egui::Align::Center));
+            } else if self.moved {
+                r.scroll_to_me(None);
+            }
         }
         if r.drag_started() && pick != Pick::Top {
             acts.push(Act::Drag(pick.clone()));

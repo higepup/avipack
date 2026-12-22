@@ -226,7 +226,6 @@ impl State {
             }
             let n = self.selected.len();
             if n == 0 {
-                c.muted(ui, c.tr("config-texture-select-hint"));
                 return;
             }
             c.muted(ui, c.tr_count("config-texture-selected", n));
@@ -283,6 +282,12 @@ impl State {
         formats: &[(TextureQuality, &str)],
     ) {
         let out = &mut config.textures.output;
+        // the result sizes are centred in their column: as wide as its widest text
+        let output_title = RichText::new(c.tr("config-texture-output-size")).color(c.palette.muted);
+        let output_width = rows
+            .iter()
+            .map(|r| text_width(ui, dims(r.output_size)))
+            .fold(text_width(ui, output_title.text().to_owned()), f32::max);
         egui::Grid::new("texture-sizes")
             .spacing(c.metrics.grid_spacing)
             .show(ui, |ui| {
@@ -293,7 +298,7 @@ impl State {
                 sort::header(ui, c, TABLE, 1, "config-texture-used-by");
                 sort::header(ui, c, TABLE, 2, "config-texture-source-size");
                 c.label(ui, "config-texture-max-size");
-                c.label(ui, "config-texture-output-size");
+                centred(ui, output_width, output_title.clone());
                 c.label(ui, "config-texture-format");
                 if c.unity() {
                     sort::header(ui, c, TABLE, 3, "config-texture-memory")
@@ -309,42 +314,27 @@ impl State {
                 });
                 for r in rows {
                     let name = &r.file_name;
-                    match r.sources.first() {
-                        Some(source) => {
-                            crate::thumbnails::show(
-                                ui,
-                                c.thumbs,
-                                std::path::Path::new(source),
-                                c.metrics.small_thumbnail_size,
-                                &c.palette,
-                                c.i18n,
-                            );
-                        }
-                        None => {
-                            ui.label("");
-                        }
-                    }
-                    // the whole name on one line (a grid cell would wrap it to last frame's width)
-                    let text_width = ui
-                        .painter()
-                        .layout_no_wrap(
-                            name.clone(),
-                            egui::TextStyle::Body.resolve(ui.style()),
-                            egui::Color32::PLACEHOLDER,
-                        )
-                        .size()
-                        .x;
-                    ui.scope(|ui| {
-                        ui.set_min_width(text_width + c.metrics.checkbox_size + 8.0);
+                    ui.horizontal(|ui| {
+                        // unlabelled, so a drag paints the column; the name is there for screen readers
                         let mut on = self.selected.contains(name);
-                        if widgets::checkbox(ui, &mut on, name).changed() {
+                        let check = ui
+                            .push_id((name, "select"), |ui| widgets::checkbox(ui, &mut on, ""))
+                            .inner;
+                        ui.ctx()
+                            .accesskit_node_builder(check.id, |b| b.set_label(name.clone()));
+                        if check.changed() {
                             if on {
                                 self.selected.insert(name.clone());
                             } else {
                                 self.selected.remove(name);
                             }
                         }
+                        if let Some(source) = r.sources.first() {
+                            c.thumbnail_target(ui, source);
+                        }
                     });
+                    // the whole name on one line (a grid cell would wrap it to last frame's width)
+                    ui.add(egui::Label::new(name).extend());
                     ui.label(r.materials.join(", "));
                     ui.label(dims(r.source_size));
                     ui.push_id((name, "size"), |ui| {
@@ -376,11 +366,12 @@ impl State {
                     });
                     let scaled = r.output_size != r.source_size;
                     let text = RichText::new(dims(r.output_size));
-                    ui.label(if scaled {
+                    let text = if scaled {
                         text.color(c.palette.accent)
                     } else {
                         text
-                    });
+                    };
+                    centred(ui, output_width, text);
                     ui.push_id((name, "format"), |ui| {
                         let mut pick = if r.own_quality {
                             Pick::Own(r.quality)
@@ -413,6 +404,25 @@ impl State {
                 }
             });
     }
+}
+
+/// Width of `text` on one line.
+fn text_width(ui: &egui::Ui, text: String) -> f32 {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    ui.painter()
+        .layout_no_wrap(text, font, egui::Color32::PLACEHOLDER)
+        .size()
+        .x
+}
+
+/// A grid cell with `text` centred in a column `width` wide.
+fn centred(ui: &mut egui::Ui, width: f32, text: RichText) {
+    let pad = (width - text_width(ui, text.text().to_owned())) / 2.0;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_space(pad.max(0.0));
+        ui.add(egui::Label::new(text).extend());
+    });
 }
 
 /// "n textures · ≈x MB in VRChat (PC)" under the table.

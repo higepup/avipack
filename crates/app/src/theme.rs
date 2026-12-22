@@ -146,8 +146,8 @@ pub struct Metrics {
     pub dialog_width: f32,
     /// Edge of a texture thumbnail (logical points; decoded at this size times the pixel density).
     pub thumbnail_size: f32,
-    /// Edge of the small thumbnails in a list of texture slots.
-    pub small_thumbnail_size: f32,
+    /// Space between thumbnails side by side.
+    pub thumbnail_gap: f32,
     /// Longer side of the texture preview in a thumbnail's hover tooltip (task 074).
     pub texture_preview_size: f32,
     /// The material preview's 3D view (task 049).
@@ -180,7 +180,7 @@ impl Default for Metrics {
             drawer_height: 200.0,
             severity_width: 64.0,
             thumbnail_size: 22.0,
-            small_thumbnail_size: 16.0,
+            thumbnail_gap: 4.0,
             texture_preview_size: 192.0,
             preview_size: Vec2::new(240.0, 260.0),
             preview_line_width: 1.0,

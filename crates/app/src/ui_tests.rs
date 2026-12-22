@@ -29,6 +29,7 @@ use crate::views::ViewId;
 
 mod collider_gizmos;
 mod link;
+mod list_keys;
 mod project_folder;
 mod slot_picker;
 mod standard_slots;
@@ -2225,14 +2226,12 @@ fn row_shows_whole_name(h: &Harness<'_, AvipackApp>, label: &str) -> f64 {
     let a = node.accesskit_node();
     let rect = a.bounding_box().expect("row on screen");
     let note = a.description().unwrap_or_default();
-    let current = a.is_selected().unwrap_or(false);
     let layout = crate::widgets::list_row_layout(
         &h.ctx,
         &h.ctx.global_style(),
         rect.width() as f32,
         label,
         &note,
-        current,
     );
     assert_eq!(layout.main.text(), label);
     assert!(!layout.main.elided, "{label} cut off");
@@ -2296,18 +2295,12 @@ fn list_rows_show_whole_names_and_can_be_reordered() {
     let breast = h.get(by().label("Breast.R").role(Role::Button));
     let width = breast.accesskit_node().bounding_box().unwrap().width() as f32;
     let style = h.ctx.global_style();
-    let row = crate::widgets::list_row_layout(
-        &h.ctx,
-        &style,
-        width,
-        "Breast.R",
-        "under Breast-root",
-        false,
-    );
+    let row =
+        crate::widgets::list_row_layout(&h.ctx, &style, width, "Breast.R", "under Breast-root");
     assert!(!row.note_cut);
     // The long name wraps onto a second line instead of being cut.
     let long = CHAIN_BONES[5].0;
-    let row = crate::widgets::list_row_layout(&h.ctx, &style, width, long, "", false);
+    let row = crate::widgets::list_row_layout(&h.ctx, &style, width, long, "");
     assert!(row.main.rows.len() > 1 && !row.main.elided);
     // The note is still there for screen readers (and on hover when it is cut).
     assert_eq!(
@@ -2315,18 +2308,18 @@ fn list_rows_show_whole_names_and_can_be_reordered() {
         Some("under Breast-root")
     );
 
-    // Breast.R up with the button: only the shown order changes, not the chains.
+    // Breast.R up with the Up key: only the shown order changes, not the chains.
     click(&mut h, "Breast.R");
     assert!(row_shows_whole_name(&h, "Breast.R") > row_shows_whole_name(&h, "Breast.L"));
-    click(&mut h, "Move up");
+    press(&mut h, egui::Key::ArrowUp);
     let cfg = saved_config(&h);
     assert_eq!(cfg.list_order.chains, [1, 0, 2, 3, 4]);
     assert_eq!(cfg.physbones, before.physbones);
     assert!(row_shows_whole_name(&h, "Breast.R") < row_shows_whole_name(&h, "Breast.L"));
     snapshot(&mut h, "list-2-moved");
     // At the top it can't go further up.
-    let up = h.get(by().label("Move up").role(Role::Button));
-    assert!(up.accesskit_node().is_disabled());
+    press(&mut h, egui::Key::ArrowUp);
+    assert_eq!(saved_config(&h).list_order.chains, [1, 0, 2, 3, 4]);
     // Alt+Down moves it back: the stored order again, so nothing is stored.
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowDown);
     h.run_steps(2);
@@ -2344,7 +2337,7 @@ fn list_rows_show_whole_names_and_can_be_reordered() {
     assert!(cfg.list_order.chains.is_empty(), "back to the stored order");
     // Colliders have their own order.
     click(&mut h, "Collider: Upper leg");
-    click(&mut h, "Move up");
+    press(&mut h, egui::Key::ArrowUp);
     assert_eq!(saved_config(&h).list_order.colliders, [1, 0]);
     assert!(
         row_shows_whole_name(&h, "Collider: Upper leg")
@@ -2357,7 +2350,7 @@ fn list_rows_show_whole_names_and_can_be_reordered() {
     click(&mut h, "Add toggle");
     let toggles = saved_config(&h).toggles;
     assert_eq!(toggles.len(), 3); // the guessed Jacket first
-    click(&mut h, "Move up"); // the new one is picked
+    press(&mut h, egui::Key::ArrowUp); // the new one is picked
     let cfg = saved_config(&h);
     assert_eq!(cfg.list_order.toggles, [0, 2, 1]);
     assert_eq!(cfg.toggles, toggles);
@@ -2369,14 +2362,15 @@ fn list_rows_show_whole_names_and_can_be_reordered() {
     click(&mut h, "Add variant");
     click(&mut h, "Add variant");
     let variants = saved_config(&h).variants;
-    click(&mut h, "Move up");
+    press(&mut h, egui::Key::ArrowUp);
     let cfg = saved_config(&h);
     assert_eq!(cfg.list_order.variants, [1, 0]);
     assert_eq!(cfg.variants, variants);
     assert!(row_shows_whole_name(&h, "Base") < row_shows_whole_name(&h, "Variant 2"));
     assert!(row_shows_whole_name(&h, "Variant 2") < row_shows_whole_name(&h, "Variant"));
-    let up = h.get(by().label("Move up").role(Role::Button));
-    assert!(up.accesskit_node().is_disabled(), "never above the Base");
+    press(&mut h, egui::Key::ArrowUp);
+    let still = saved_config(&h).list_order.variants;
+    assert_eq!(still, [1, 0], "never above the Base");
     snapshot(&mut h, "list-4-variants");
     let top = |h: &Harness<'_, AvipackApp>, l: &str| {
         h.get_all(by().label(l))
@@ -3025,7 +3019,7 @@ fn textures_project(dir: &Path) -> (Harness<'static, AvipackApp>, Vec<String>) {
     (h, paths)
 }
 
-/// A material's name in the Textures page's materials table (the first label with it: the size table's "Used by"
+/// A material's name in the Textures page's materials table (the first label with it: the size table's "Material"
 /// names materials too).
 fn material_name<'a>(h: &'a Harness<'_, AvipackApp>, material: &'a str) -> egui_kittest::Node<'a> {
     h.get_all(by().label(material).role(Role::Label))

@@ -27,8 +27,8 @@ use super::list_edit::{self, History};
 use super::material_preview::under_table_size;
 use super::physbone_preview::{self, Subject};
 use super::{
-    Ctx, Side, can_move, error_line, list_row, menu_tree, move_buttons, name_dropdown, seg_choice,
-    split, unique_name,
+    Ctx, Side, error_line, list_row, menu_tree, move_keys, name_dropdown, seg_choice, split,
+    unique_name,
 };
 use crate::views::wire_view;
 use crate::widgets::{self, Icon, Section, Slider};
@@ -81,6 +81,8 @@ pub struct State {
     /// The edit history of this part.
     history: History,
     preview: physbone_preview::Preview,
+    /// The picked row was moved: scroll it into view when next drawn.
+    reveal: bool,
     /// A type picked on a Custom chain (chain index, type): the question which platform's values it replaces.
     pending_preset: Option<(usize, ChainKind)>,
 }
@@ -298,7 +300,7 @@ impl State {
         }
         let mut pick = None;
         let (mut add_chain, mut add_collider) = (false, false);
-        let mut move_down = None;
+        let reveal = std::mem::take(&mut self.reveal);
         let mut acts = Vec::new();
         // the avatar in the world (task 132): Take all, Send all, Refresh, and what a Send writes
         if let Some(hook) = c.in_game.filter(|h| c.resonite() && h.active()) {
@@ -321,6 +323,9 @@ impl State {
             Side::List => {
                 // A row's click and right-click pick it; its menu acts on it.
                 let mut row_events = |ui: &egui::Ui, r: &egui::Response, row: Picked| {
+                    if reveal && picked == row {
+                        r.scroll_to_me(None);
+                    }
                     let mut chosen = None;
                     let by_key = list_edit::row_menu(ui, r, picked == row, |menu| {
                         chosen = row_menu(menu, c, self.clip.as_ref(), row);
@@ -383,13 +388,6 @@ impl State {
                 }
                 add_collider =
                     widgets::link(ui, !bones.is_empty(), c.tr("config-collider-add")).clicked();
-                widgets::rule(ui);
-                let movable = match picked {
-                    Picked::Chain(i) => can_move(&chain_order, Some(i)),
-                    Picked::Collider(i) => can_move(&collider_order, Some(i)),
-                    Picked::None => (false, false),
-                };
-                move_down = move_buttons(ui, c, movable);
             }
             Side::Detail => match picked {
                 Picked::None => {
@@ -410,7 +408,8 @@ impl State {
                 }
             },
         });
-        if let Some(down) = move_down {
+        if let Some(down) = move_keys(ui).filter(|_| self.pending_preset.is_none()) {
+            self.reveal = true;
             match picked {
                 Picked::Chain(i) => {
                     shift_past_hidden(&mut order.chains, pb.chains.len(), i, down, |n| {
@@ -2158,6 +2157,14 @@ fn shift_past_hidden(
     down: bool,
     hidden: impl Fn(usize) -> bool,
 ) {
+    let shown = ListOrder::resolve(order, len);
+    let Some(at) = shown.iter().position(|i| *i == index) else {
+        return;
+    };
+    let beyond = if down { &shown[at + 1..] } else { &shown[..at] };
+    if beyond.iter().all(|i| hidden(*i)) {
+        return;
+    }
     loop {
         let before = ListOrder::resolve(order, len);
         let Some(at) = before.iter().position(|i| *i == index) else {
@@ -2186,9 +2193,9 @@ mod tests {
         // down again: after 0, which is shown
         shift_past_hidden(&mut order, 3, 2, true, |i| i == 1);
         assert_eq!(ListOrder::resolve(&order, 3), [0, 2, 1]);
-        // only hidden ones below: it passes them (the buttons don't offer this move)
+        // only hidden ones below: nothing would change to see, so nothing moves
         shift_past_hidden(&mut order, 3, 2, true, |i| i == 1);
-        assert!(order.is_empty(), "back in stored order");
+        assert_eq!(ListOrder::resolve(&order, 3), [0, 2, 1]);
     }
 
     #[test]
