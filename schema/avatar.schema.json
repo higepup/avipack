@@ -1142,12 +1142,12 @@
       "description": "A mesh's first person setting ([`ResoniteConfig::first_person`]).",
       "oneOf": [
         {
-          "description": "Hide what moves with the head in the wearer's own view.",
+          "description": "Hide what moves with the head in the wearer's own view, as without a setting.",
           "type": "string",
           "const": "hide"
         },
         {
-          "description": "Always show it.",
+          "description": "Keep it whole.",
           "type": "string",
           "const": "show"
         }
@@ -1854,7 +1854,7 @@
           }
         },
         "firstPerson": {
-          "description": "Per mesh whether the parts that move with the head are hidden in the wearer's own view (the head's\n`RenderTransformOverride`). A mesh not listed follows the rule: hidden when it is weighted to the head bone\nor a bone below it; a copy not listed follows its source mesh.",
+          "description": "Meshes that stay whole on the wearer's head in first person (`show`). Of every other mesh the parts that move\nwith the head are hidden in the wearer's own view (the head's `RenderTransformOverride`). A copy not listed\nfollows its source mesh; `hide` is for a copy of a shown mesh and means nothing on other meshes.",
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/FirstPerson"

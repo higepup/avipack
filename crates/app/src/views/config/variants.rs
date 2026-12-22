@@ -241,7 +241,7 @@ pub fn set_variant_ratio(config: &mut AvatarConfig, index: usize, mesh: &str, ra
 }
 
 /// Deletes the mesh copies nothing uses: not shown in the Base, removed from every variant, and named by no
-/// toggle. Their names leave the variants' `removed` too.
+/// toggle. Their names leave the variants' `removed` and the first person settings too.
 pub fn remove_unused_copies(config: &mut AvatarConfig) {
     let used_by_toggle = |name: &str, config: &AvatarConfig| {
         config.toggles.iter().any(|t| {
@@ -267,6 +267,10 @@ pub fn remove_unused_copies(config: &mut AvatarConfig) {
         return;
     }
     config.clones.retain(|k| !unused.contains(&k.name));
+    config
+        .resonite
+        .first_person
+        .retain(|n, _| !unused.contains(n));
     for v in &mut config.variants {
         for n in &unused {
             v.removed.remove(n);

@@ -117,16 +117,40 @@ impl AvatarConfig {
         serde_json::to_string_pretty(self).expect("config always serializes")
     }
 
-    /// The first person setting of a mesh or copy (Resonite): its own, else its source mesh's for a copy; `None`
-    /// follows the rule (hidden when weighted to the head).
-    pub fn first_person(&self, mesh: &str) -> Option<FirstPerson> {
-        let own = &self.resonite.first_person;
-        own.get(mesh).copied().or_else(|| {
-            self.clones
-                .iter()
-                .find(|c| c.name == mesh)
-                .and_then(|c| own.get(&c.source).copied())
+    /// Whether a mesh or copy stays whole on the wearer's head in first person (Resonite): its own setting, else its
+    /// source mesh's for a copy. Otherwise its head parts are hidden.
+    pub fn shown_in_first_person(&self, mesh: &str) -> bool {
+        match self.resonite.first_person.get(mesh) {
+            Some(f) => *f == FirstPerson::Show,
+            None => self.follows_in_first_person(mesh),
+        }
+    }
+
+    /// What [`Self::shown_in_first_person`] is without a setting of the mesh's own.
+    fn follows_in_first_person(&self, mesh: &str) -> bool {
+        self.clones.iter().any(|c| {
+            c.name == mesh && self.resonite.first_person.get(&c.source) == Some(&FirstPerson::Show)
         })
+    }
+
+    /// Sets [`Self::shown_in_first_person`]. Only a value the mesh would not have anyway is stored; a copy whose own
+    /// value is now its source's follows it again.
+    pub fn show_in_first_person(&mut self, mesh: &str, show: bool) {
+        let value = if show {
+            FirstPerson::Show
+        } else {
+            FirstPerson::Hide
+        };
+        self.resonite.first_person.insert(mesh.to_owned(), value);
+        let copies = self.clones.iter().filter(|c| c.source == mesh);
+        let names: Vec<String> = std::iter::once(mesh.to_owned())
+            .chain(copies.map(|c| c.name.clone()))
+            .collect();
+        for n in names {
+            if self.shown_in_first_person(&n) == self.follows_in_first_person(&n) {
+                self.resonite.first_person.remove(&n);
+            }
+        }
     }
 }
 
@@ -2215,9 +2239,9 @@ pub struct ResoniteConfig {
     /// Avatar protection (`SimpleAvatarProtection` on the root and every mesh): only whoever imports the package
     /// can wear or save it (doc/resonite_avatar.md, avatar root).
     pub avatar_protection: bool,
-    /// Per mesh whether the parts that move with the head are hidden in the wearer's own view (the head's
-    /// `RenderTransformOverride`). A mesh not listed follows the rule: hidden when it is weighted to the head bone
-    /// or a bone below it; a copy not listed follows its source mesh.
+    /// Meshes that stay whole on the wearer's head in first person (`show`). Of every other mesh the parts that move
+    /// with the head are hidden in the wearer's own view (the head's `RenderTransformOverride`). A copy not listed
+    /// follows its source mesh; `hide` is for a copy of a shown mesh and means nothing on other meshes.
     pub first_person: BTreeMap<String, FirstPerson>,
     /// The Resonite avatar standard's dynamic variables (doc/resonite_avatar.md, avatar standard); left out of the
     /// JSON while untouched.
@@ -2734,9 +2758,9 @@ impl Default for AvatarStandard {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum FirstPerson {
-    /// Hide what moves with the head in the wearer's own view.
+    /// Hide what moves with the head in the wearer's own view, as without a setting.
     Hide,
-    /// Always show it.
+    /// Keep it whole.
     Show,
 }
 

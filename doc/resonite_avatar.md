@@ -140,10 +140,12 @@ These are not part of the avatar setup, but they differ in how they are built:
 Nothing is required: every part above has a default the app can derive. Settings worth offering (task 040; built,
 fields in doc/config/resonite.md, Resonite avatar setup, UI in doc/ui/resonite_pages.md, task 040):
 - avatar protection on / off (default on)
-- which meshes hide in first person, per mesh Auto / Hide / Show (Auto, the rule: a mesh with any vertex weighted to
-  the head bone or a bone below it is listed in the head's `RenderTransformOverride`. Scaling the head bone to
-  nothing only hides those vertices, so listing a whole body mesh hides just its head; "mostly weighted" is not
-  needed. The derived data has no bone weights, so the UI says "Auto" rather than the rule's answer)
+- which meshes stay whole on the wearer's head in first person, a box per mesh, off by default (task 158). The rule
+  for the others: a mesh whose skin has the head bone or a bone below it is listed in the head's
+  `RenderTransformOverride`. Scaling the head bone to nothing only hides the vertices weighted to it, so listing a
+  whole body mesh hides just its head. There is no "always hide": being listed does nothing else. The renderer
+  (`Renderite.Unity.dll`, read 2026-12-22) only sets Unity's `forceMatrixRecalculationPerRender` on a listed mesh,
+  so that it follows the head bone's override in that view; without head weights it looks the same listed or not
 - the blink keys (the config eyelids, also editable on Resonite's Avatar page). Eye look is no choice (task 141): it
   is always set up when the eye bones map
 - face tracking: which shape key drives which expression (the `expression` shape key purpose, default from names,

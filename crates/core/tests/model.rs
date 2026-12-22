@@ -614,18 +614,49 @@ fn a_copy_follows_its_source_in_first_person() {
         decimation: None,
         enabled: false,
     });
-    assert_eq!(config.first_person("Body_Light"), None);
-    config
-        .resonite
-        .first_person
-        .insert("Body".into(), FirstPerson::Show);
-    assert_eq!(config.first_person("Body_Light"), Some(FirstPerson::Show));
-    config
-        .resonite
-        .first_person
-        .insert("Body_Light".into(), FirstPerson::Hide);
-    assert_eq!(config.first_person("Body_Light"), Some(FirstPerson::Hide));
-    assert_eq!(config.first_person("Hair"), None);
+    let stored = |c: &AvatarConfig| {
+        c.resonite
+            .first_person
+            .clone()
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    assert!(!config.shown_in_first_person("Body_Light"));
+    config.show_in_first_person("Body", true);
+    assert!(config.shown_in_first_person("Body_Light"));
+    assert!(!config.shown_in_first_person("Hair"));
+    assert_eq!(stored(&config), [("Body".into(), FirstPerson::Show)]);
+    // the copy's own box, off while the original's is on: stored, and back
+    config.show_in_first_person("Body_Light", false);
+    assert!(config.shown_in_first_person("Body") && !config.shown_in_first_person("Body_Light"));
+    assert_eq!(
+        config.resonite.first_person["Body_Light"],
+        FirstPerson::Hide
+    );
+    config.show_in_first_person("Body_Light", true);
+    assert_eq!(stored(&config), [("Body".into(), FirstPerson::Show)]);
+    // the original gets the copy's value: nothing left to store
+    config.show_in_first_person("Body_Light", false);
+    config.show_in_first_person("Body", false);
+    assert_eq!(stored(&config), []);
+    // a copy alone
+    config.show_in_first_person("Body_Light", true);
+    assert!(!config.shown_in_first_person("Body"));
+    assert_eq!(stored(&config), [("Body_Light".into(), FirstPerson::Show)]);
+}
+
+/// Files from before task 158, with Auto / Hide / Show per mesh.
+#[test]
+fn an_older_first_person_choice_loads() {
+    let mut config = AvatarConfig::from_json(
+        r#"{"formatVersion": 1, "resonite": {"firstPerson": {"Body": "hide", "Hat": "show"}}}"#,
+    )
+    .unwrap();
+    assert!(!config.shown_in_first_person("Body"));
+    assert!(config.shown_in_first_person("Hat"));
+    config.show_in_first_person("Body", true);
+    config.show_in_first_person("Body", false);
+    assert!(!config.resonite.first_person.contains_key("Body"));
 }
 
 #[test]

@@ -32,7 +32,7 @@ use members::{Members, doc, list, n, obj, s, v};
 use super::bson::Value;
 use super::record::{ComponentIds, M, SlotId, Tree};
 use super::{Built, assets, codes, warning};
-use crate::config::{AvatarConfig, Eyelid, FirstPerson, ShapeKeyPurpose, Variant};
+use crate::config::{AvatarConfig, Eyelid, ShapeKeyPurpose, Variant};
 use crate::derived::{DerivedData, Severity, Warning};
 use crate::unity::meta::{Finger, HumanBone, HumanoidMap, Limb, Side, map_humanoid};
 
@@ -322,10 +322,10 @@ pub fn add(
     let keys = face::FaceKeys::of(config, variant, built, driven);
     let settings = Settings {
         protection: config.resonite.avatar_protection,
-        first_person: built
+        shown_in_first_person: built
             .meshes
             .iter()
-            .map(|m| config.first_person(&m.name))
+            .map(|m| config.shown_in_first_person(&m.name))
             .collect(),
     };
     let (proxies, w) = assets::slot(
@@ -439,8 +439,8 @@ pub fn missing(
 struct Settings {
     /// `SimpleAvatarProtection` on the root and every mesh.
     protection: bool,
-    /// Per built mesh its first person setting (`None`: the rule).
-    first_person: Vec<Option<FirstPerson>>,
+    /// Per built mesh whether it stays whole on the wearer's head in first person.
+    shown_in_first_person: Vec<bool>,
 }
 
 /// A proxy's slot and its `Target`.
@@ -1243,18 +1243,15 @@ impl<'a> Writer<'a> {
             .val("Radius", r);
         let ids = self.comp(head, "SphereCollider", m);
         self.collider(head, &ids);
-        // first person: the meshes that move with the head, unless the user chose otherwise
+        // first person: the meshes that move with the head, except the ones the user wants to see. Being listed only
+        // lets a mesh follow the head bone's scale below (Unity's `forceMatrixRecalculationPerRender`)
         let head_bones = self.below(head);
         let renderers: Vec<String> = self
             .built
             .meshes
             .iter()
-            .zip(&self.settings.first_person)
-            .filter(|(m, setting)| match setting {
-                Some(FirstPerson::Hide) => true,
-                Some(FirstPerson::Show) => false,
-                None => m.bones.iter().any(|b| head_bones.contains(b)),
-            })
+            .zip(&self.settings.shown_in_first_person)
+            .filter(|(m, shown)| !**shown && m.bones.iter().any(|b| head_bones.contains(b)))
             .map(|(m, _)| m.renderer.id.clone())
             .collect();
         let mut rto = members::render_transform_override();

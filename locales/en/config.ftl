@@ -897,14 +897,18 @@ config-blink-keys-hint =
 config-blink-none = None
 config-first-person = First person
 config-first-person-hint =
-    In your own view the parts of these meshes that move with the head are hidden, so the head doesn't block what you see.
+    In first person your own head is hidden from you, with everything that moves with it, so it doesn't block your view.
 
-    - Auto: meshes weighted to the head bone.
-    - A copy of a mesh follows the mesh.
+    - Checked: you see all of this mesh, also what is on your head. For a hat brim or hair you want to see.
+    - Copies: a copy of a mesh follows the mesh until you change the copy's own box.
+
+    Others always see everything.
 config-first-person-stale = Meshes set up but no longer in the model
-first-person-auto = Auto
-first-person-hide = Hide
-first-person-show = Show
+config-first-person-show = Show on my head in first person
+# The box's name for screen readers
+config-first-person-show-mesh = Show { $mesh } on my head in first person
+# After a copy's name
+config-first-person-copy = copy of { $mesh }
 shader-same-as-all = Same as all
 shader-xiexe = XiexeToon
 shader-pbs-metallic = PBS Metallic

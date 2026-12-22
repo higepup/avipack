@@ -9,9 +9,8 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use avipack_core::config::{
-    AvatarConfig, ChainOrigin, Decimation, Eyelid, FaceExpression, FirstPerson, Platform,
-    ResoniteShader, ShapeKeyPurpose, Targets, TextureAssignment, TextureQuality, Toggle,
-    ToggleAction, Viseme,
+    AvatarConfig, ChainOrigin, Decimation, Eyelid, FaceExpression, Platform, ResoniteShader,
+    ShapeKeyPurpose, Targets, TextureAssignment, TextureQuality, Toggle, ToggleAction, Viseme,
 };
 use avipack_core::derived::TextureRole;
 use avipack_core::storage::{Folders, Storage};
@@ -1814,8 +1813,46 @@ fn shape_key_value_sets_the_default_value() {
     assert!(states.iter().any(|(_, disabled)| *disabled), "{states:?}");
 }
 
-/// The Resonite avatar settings (task 040): face tracking per shape key, protection, eye look, blink keys, first
-/// person, and Statistics's wearable status.
+/// First person (task 158): a box per mesh and copy; a copy's box shows its original's value until it is changed.
+#[test]
+fn first_person_boxes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    setup(&mut h, "Meshes & variants");
+    click(&mut h, "Add variant");
+    choose(&mut h, "Decimated", 1);
+    let copy = saved_config(&h).clones[0].name.clone();
+    let source = saved_config(&h).clones[0].source.clone();
+    let name = |mesh: &str| format!("Show {mesh} on my head in first person");
+    let on = |h: &Harness<'_, AvipackApp>, mesh: &str| checkbox_state(h, &name(mesh), 0).0;
+
+    setup(&mut h, "Avatar");
+    assert!(!on(&h, &source) && !on(&h, &copy));
+    checkbox_nth(&mut h, &name(&source), 0);
+    h.get(by().label(&name(&source))).scroll_to_me();
+    h.run_steps(3);
+    snapshot(&mut h, "first-person-1-copy-follows");
+    assert!(on(&h, &source) && on(&h, &copy));
+    assert_eq!(saved_config(&h).resonite.first_person.len(), 1);
+    checkbox_nth(&mut h, &name(&copy), 0);
+    snapshot(&mut h, "first-person-2-copy-off");
+    assert!(on(&h, &source) && !on(&h, &copy));
+    assert!(!saved_config(&h).shown_in_first_person(&copy));
+
+    // the copy goes, its setting with it
+    setup(&mut h, "Meshes & variants");
+    choose(&mut h, "Unchanged", 1);
+    let c = saved_config(&h);
+    assert!(c.clones.is_empty());
+    assert_eq!(
+        c.resonite.first_person.into_keys().collect::<Vec<_>>(),
+        [source]
+    );
+}
+
+/// The Resonite avatar settings (task 040): face tracking per shape key, protection, eye look, blink keys, and
+/// Statistics's wearable status.
 #[test]
 fn resonite_avatar_settings() {
     let dir = tempfile::tempdir().unwrap();
@@ -1877,15 +1914,7 @@ fn resonite_avatar_settings() {
     );
     assert_eq!(purpose(&h, "Blink"), Some(ShapeKeyPurpose::Unassigned));
 
-    // First person: Body always shown, Hair hidden.
-    choose(&mut h, "Show", 0);
-    choose(&mut h, "Hide", 1);
     snapshot(&mut h, "resonite-2-avatar");
-    let fp = saved_config(&h).resonite.first_person;
-    assert_eq!(fp["Body"], FirstPerson::Show);
-    assert_eq!(fp["Hair"], FirstPerson::Hide);
-    choose(&mut h, "Auto", 0);
-    assert!(!saved_config(&h).resonite.first_person.contains_key("Body"));
     h.set_size(egui::vec2(1920.0, 1040.0));
     h.run_steps(3);
     snapshot(&mut h, "resonite-2-avatar-wide");

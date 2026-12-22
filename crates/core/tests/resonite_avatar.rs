@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use avipack_core::config::{
-    AvatarConfig, CustomSpace, CustomValue, CustomVariable, Eyelid, FaceExpression, FirstPerson,
-    ShapeKeyConfig, ShapeKeyPurpose, SlotRef, Toggle, ToggleAction, Variant, Viseme,
+    AvatarConfig, CustomSpace, CustomValue, CustomVariable, Eyelid, FaceExpression, ShapeKeyConfig,
+    ShapeKeyPurpose, SlotRef, Toggle, ToggleAction, Variant, Viseme,
 };
 use avipack_core::derived::{Armature, Bone, DerivedData, Mesh, ModelData, ModelKind};
 use avipack_core::resonite::avatar::math::{Pose, Q, rotate};
@@ -1950,20 +1950,14 @@ fn avatar_settings_change_the_package() {
             .collect()
     };
 
-    // first person: by the rule the meshes on the head; the user's choice wins
+    // first person: the meshes on the head, not the ones the user wants to see
     let rule = first_person(&base);
     assert!(rule.contains("Glasses") && rule.contains("Hat"), "{rule:?}");
     let mut c = config();
-    c.resonite
-        .first_person
-        .insert("Glasses".into(), FirstPerson::Show);
-    c.resonite
-        .first_person
-        .insert("Body".into(), FirstPerson::Hide);
+    c.show_in_first_person("Glasses", true);
     let (ours, _) = write_with(&model, &d, &c, dir.path());
     let mut expected = rule.clone();
     expected.remove("Glasses");
-    expected.insert("Body".into());
     assert_eq!(first_person(&ours), expected);
 
     // avatar protection off: on neither the root nor the meshes

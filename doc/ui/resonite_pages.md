@@ -10,9 +10,11 @@ Earlier: Avatar Standards with editable names (task 087): [history](../history/u
     - Blink keys: Blink (both eyes), Blink left, Blink right, each a dropdown over every shape key ("mesh / key",
       None). Picking one sets that key's eyelid purpose and unassigns the key that had it (the same purpose
       VRChat uses)
-    - First person: per mesh that is not Off, Auto | Hide | Show (Auto: the rule, hidden when weighted to the head
-      bone). Copies follow their mesh and are not listed; settings for meshes that are gone are listed with a remove
-      button
+    - First person (task 158): the line "Show on my head in first person", then `☐ mesh` per mesh that is not Off, each
+      followed by its copies (`☐ name  copy of <mesh>`). Off by default: what moves with the head is hidden in the
+      wearer's own view. A copy's box shows its original's value until its own is changed. Dragging over the boxes
+      paints them; each box's spoken name is "Show <mesh> on my head in first person". Settings for meshes that are gone
+      are listed with a remove button. Before: Auto | Hide | Show per mesh, where Hide did the same as Auto
     - Materials: one table, the shader for all materials first, then per material (Same as all or its own)
     - Context menu: buttons per menu
 - layout: the Avatar box beside the blink keys, equally tall, where they fit (from 780 points), the rest under each

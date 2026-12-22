@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use avipack_core::config::{
-    AvatarConfig, AvatarStandard, CustomValue, Eyelid, FirstPerson, ResoniteConfig, ResoniteShader,
+    AvatarConfig, AvatarStandard, CustomValue, Eyelid, ResoniteConfig, ResoniteShader,
     ShapeKeyConfig, ShapeKeyPurpose, SlotPick, SlotRef, SlotTarget, default_placement,
     suffix_parts,
 };
@@ -24,13 +24,6 @@ use super::slot_preview::{self, Edit, Placing, Target};
 use super::{Ctx, colour, seg_choice, stale_list};
 use crate::state::ResonitePage as Page;
 use crate::widgets::{self, Check, Dropdown, Fold, MenuEntry, Rows, Section, SlotPickKind};
-
-/// The first person choices: `None` follows the rule.
-const FIRST_PERSON: [(Option<FirstPerson>, &str); 3] = [
-    (None, "first-person-auto"),
-    (Some(FirstPerson::Hide), "first-person-hide"),
-    (Some(FirstPerson::Show), "first-person-show"),
-];
 
 /// Which parts of the Avatar Standards page are open, while the app runs: at first "All" and its sections are and
 /// the contexts are not.
@@ -1234,45 +1227,54 @@ fn set_eyelid(config: &mut AvatarConfig, eyelid: Eyelid, to: Option<(String, Str
     }
 }
 
-/// Per mesh whether what moves with the head is hidden in the wearer's own view.
+/// Per mesh and copy whether it stays whole on the wearer's head in first person.
 fn first_person_section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
-    let meshes: Vec<String> = c
-        .mesh_names()
-        .into_iter()
-        .filter(|m| !config.excluded_meshes.contains(m))
-        .collect();
-    let r = &mut config.resonite;
+    let all = c.mesh_names();
+    // each mesh, then its copies
+    let mut meshes: Vec<(String, Option<String>)> = Vec::new();
+    for m in all.iter().filter(|m| !config.excluded_meshes.contains(m)) {
+        let copies = config.clones.iter().filter(|k| &k.source == m);
+        meshes.push((m.clone(), None));
+        meshes.extend(copies.map(|k| (k.name.clone(), Some(m.clone()))));
+    }
     Section::new(c.tr("config-first-person"))
         .icon(widgets::Icon::Mesh)
         .tip(c.tr("config-first-person-hint"))
         .show(ui, |ui| {
             if meshes.is_empty() {
                 c.muted(ui, c.tr("config-no-model"));
+                return;
             }
-            egui::Grid::new("first-person")
-                .spacing(c.metrics.grid_spacing)
-                .show(ui, |ui| {
-                    let mut rows = Rows::grid(ui, "meshes", c.version, meshes.len(), 2);
-                    for m in &meshes {
-                        rows.row(ui, m, |ui| {
-                            ui.label(m);
-                            let mut current = r.first_person.get(m).copied();
-                            ui.push_id(("first-person", m), |ui| {
-                                if seg_choice(ui, c, &mut current, &FIRST_PERSON) {
-                                    match current {
-                                        Some(f) => r.first_person.insert(m.clone(), f),
-                                        None => r.first_person.remove(m),
-                                    };
-                                }
-                            });
-                        });
-                    }
-                    rows.end(ui);
+            c.label(ui, "config-first-person-show");
+            let mut rows = Rows::new(ui, "first-person", c.version, meshes.len());
+            for (m, source) in &meshes {
+                rows.row(ui, m, |ui| {
+                    ui.horizontal(|ui| {
+                        // unlabelled, so a drag paints the column; the name is there for screen readers
+                        let mut on = config.shown_in_first_person(m);
+                        let check = ui.push_id(m, |ui| widgets::checkbox(ui, &mut on, "")).inner;
+                        let name =
+                            c.tr_args("config-first-person-show-mesh", &[("mesh", m.clone())]);
+                        ui.ctx()
+                            .accesskit_node_builder(check.id, |b| b.set_label(name));
+                        if check.changed() {
+                            config.show_in_first_person(m, on);
+                        }
+                        ui.label(m);
+                        if let Some(source) = source {
+                            c.muted(
+                                ui,
+                                c.tr_args("config-first-person-copy", &[("mesh", source.clone())]),
+                            );
+                        }
+                    });
                 });
+            }
+            rows.end(ui);
         });
-    // Settings for meshes the model no longer has (copies follow their source and are not listed).
-    let all = c.mesh_names();
-    let stale: Vec<String> = r
+    // Settings for meshes the model no longer has.
+    let stale: Vec<String> = config
+        .resonite
         .first_person
         .keys()
         .filter(|m| !all.contains(m) && !config.clones.iter().any(|k| &k.name == *m))
