@@ -33,6 +33,7 @@ mod project_folder;
 mod slot_picker;
 mod standard_slots;
 mod toggle_tree;
+mod window_frame;
 
 #[derive(Debug)]
 struct TestFile(PathBuf);
@@ -3562,7 +3563,8 @@ fn texture_thumbnails_preview_on_hover_and_open_the_lightbox() {
     h.get(thumb()).click();
     h.run_steps(2);
     assert!(open(&h));
-    let corner = egui::pos2(2.0, 2.0);
+    // beside it, under the title bar and off the window's edge, which stay usable over a dialog
+    let corner = egui::pos2(8.0, 100.0);
     h.hover_at(corner);
     h.run_steps(1);
     h.drag_at(corner);

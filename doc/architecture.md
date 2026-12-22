@@ -68,6 +68,9 @@ The UI is split so the layout and the look can be redone later without touching 
   in what order. Rearranging the screen means editing `Layout::default` only. Side panels and the centre each
   scroll on their own; the drawer is one line when closed and gives its views a fixed, resizable height when open
   (the messages use `ScrollArea::show_rows`).
+- `window_frame.rs`: the window without the system's title bar (task 138, doc/ui/shell.md, title bar): its own
+  minimize / maximize / close, moving it by the top bar (`TopBar` notes where its controls are, `set_held`), the edges
+  that resize it. Tests: `ui_tests/window_frame.rs`, on the viewport commands sent.
 - `views/`: one module per piece of UI, implementing `View::ui(ui, state)`. A view does not know where it is
   placed. New view: module, `ViewId` variant (and `ViewId::ALL`), field in `Views`, entry in the layout.
 - `state.rs`: `AppState` shared by the views (translations, theme, storage, settings, project list and start

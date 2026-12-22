@@ -114,7 +114,7 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   per project: name, model file and number of texture inputs, when it was last read, its platforms. Dropping a model
   file on the start screen starts a project named after the file. A project whose folder is gone: "Not found" and
   where it was, with Locate… and Remove (task 125, below)
-- **top bar**: app name, the project menu (Rename…, Reset avatar setup…, the project folder's entries (task 125,
+- **top bar** (since task 138 also the window's title bar, below): app name, the project menu (Rename…, Reset avatar setup…, the project folder's entries (task 125,
   below), Close project, Delete project…; Rename, Reset and Delete with a dialog), the "Make for" chips, Settings (a window). Renaming the project also renames the avatar
   (`config.name`: Unity folder, package names), so there is no separate avatar name field any more
 - **tabs**: Inputs, Avatar setup (badge), Statistics (was Validation, renamed 2026-12-19 with a bar-chart icon,
@@ -142,6 +142,39 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   copies (made by the variants editor, not listed). The order is display only (doc/config/basics.md, list order)
 - **not shown any more** (037): "done" / "saved" / "cancelled" status messages (kept in `AppState::status`, not drawn), the
   welcome text, the separate mesh copies editor (copies are made by the variants editor)
+
+## title bar (task 138)
+Asked for by the user (2026-12-22): "move the very top row of the app, into the top app bar". The top bar is the
+window's title bar, on the start screen too; there is no title strip of the system above it (`window_frame.rs`).
+- **Windows, Linux**: an undecorated window. Minimize, maximize / restore and close are at the bar's right end, drawn
+  as lines, 40 px wide and as high as the bar (hover: accent, close: error colour), with their names on hover and for
+  screen readers. Close makes the same request as the system's own (Alt+F4, the taskbar)
+- **macOS**: the system's three buttons stay, over the bar's left end (72 px left free, none in full screen); the
+  system resizes the window
+- **move**: drag the bar's empty space or a text in it; double click maximizes / restores. A press that starts on a
+  control, also a greyed one, never moves the window (`set_held`: the project menu to the chips, and everything from
+  the update button or Settings to the right)
+- **resize**: strips of 5 px along every edge; the last 12 px to a corner resize both ways. None while maximized or in
+  full screen. They lie over the content, so nothing loses more than those 5 px; scroll bars are further in
+- **dialogs** cover the bar, but moving, the window buttons and resizing go on working (drawn over them)
+- **narrow window**: the bar leaves texts out so the window buttons and 48 px to drag by always stay, in this order:
+  the project's name cut to 160 px, "Settings" (icon only), "Make for" and its ⓘ, the update's text (icon only), the
+  app's name; then the project's name is cut further (its full name is on hover)
+- the window keeps its title for the taskbar. The app does not save the window's size or position: it opens maximized
+- not offered: the system menu on a right click on the bar (Alt+Space opens it) and Windows 11's snap layouts when the
+  pointer rests on maximize (Win+Z opens them)
+
+Checked live on Windows 11 (2026-12-22): the three buttons, and that the maximized window leaves the taskbar free.
+Live check list for a person, after changes here (Windows; Linux on X11 and Wayland, macOS when there is one):
+1. drag the window by the empty space and by the app's name; drag a maximized window down: it restores under the pointer
+2. double click the empty space: maximizes, again: restores
+3. resize on each of the 4 edges and 4 corners: right pointer shape, the window follows; maximized: no resizing
+4. snap: drag to the left, right and top edge of the screen, Win+arrow keys
+5. minimize and restore from the taskbar; close with the button, with Alt+F4 and from the taskbar
+6. drag to a second monitor with other scaling: sharp, same size of the bar, buttons and edges still where they show;
+   maximize there: the taskbar stays free
+7. click the scroll bar at the right and the drawer's "Show" at the bottom right: they work next to the edges
+8. macOS: the three buttons don't touch the app's name; full screen leaves no gap for them
 
 ## the project folder (task 125)
 A project is a folder `<name>.avipack`, by default next to the model (doc/storage.md, project folder).

@@ -5,6 +5,7 @@
 //! - [`layout`]: which view sits in which screen region, in what order
 //! - [`views`]: self-contained pieces of UI, each drawing itself from [`state::AppState`]
 //! - [`widgets`]: the controls of the TUI look (buttons, checkboxes, dropdowns, sliders, section boxes)
+//! - [`window_frame`]: the window's own title bar buttons, moving and resizing it
 //! - [`state`]: what the views share (translations, theme, storage, settings, the open project, the running job)
 //! - [`thumbnails`]: texture previews decoded off the UI thread and cached as egui textures
 //!
@@ -29,17 +30,20 @@ mod thumbnails;
 mod update;
 mod views;
 mod widgets;
+mod window_frame;
 
 use avipack_core::identity;
 use eframe::egui;
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title(identity::window_title())
-            .with_inner_size([1100.0, 720.0])
-            .with_maximized(true)
-            .with_min_inner_size([480.0, 320.0]),
+        viewport: window_frame::viewport(
+            egui::ViewportBuilder::default()
+                .with_title(identity::window_title())
+                .with_inner_size([1100.0, 720.0])
+                .with_maximized(true)
+                .with_min_inner_size([480.0, 320.0]),
+        ),
         ..Default::default()
     };
     eframe::run_native(
@@ -81,6 +85,8 @@ impl AvipackApp {
         self.views.link.update(ui.ctx(), &self.state);
         handle_dropped_files(ui, &mut self.state);
         self.layout.show(ui, &mut self.views, &mut self.state);
+        let palette = self.state.theme.palette(ui);
+        window_frame::controls(ui.ctx(), &self.state.i18n, palette);
     }
 }
 

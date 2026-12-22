@@ -796,6 +796,7 @@ pub struct Dropdown<'a> {
     salt: egui::IdSalt,
     shown: String,
     width: Option<f32>,
+    max_width: Option<f32>,
     warn: bool,
     hover: Option<&'a str>,
     search_hint: Option<String>,
@@ -811,6 +812,7 @@ impl<'a> Dropdown<'a> {
             salt: egui::IdSalt::new(id_salt),
             shown: shown.into(),
             width: None,
+            max_width: None,
             warn: false,
             hover: None,
             search_hint: None,
@@ -826,6 +828,12 @@ impl<'a> Dropdown<'a> {
 
     pub fn width(mut self, w: f32) -> Self {
         self.width = Some(w);
+        self
+    }
+
+    /// Never wider than this: a longer text ends in `…` (else the field grows with its text).
+    pub fn max_width(mut self, w: f32) -> Self {
+        self.max_width = Some(w);
         self
     }
 
@@ -866,7 +874,8 @@ impl<'a> Dropdown<'a> {
             .layout_no_wrap(format!("[ {} ▾ ]", self.shown), font(ui), p.text)
             .size()
             .x;
-        let size = vec2(width.max(text_width + 4.0), m.row_height);
+        let max_width = self.max_width.unwrap_or(f32::INFINITY);
+        let size = vec2(width.max(text_width + 4.0).min(max_width), m.row_height);
         let sense = if enabled {
             Sense::click()
         } else {
@@ -918,7 +927,11 @@ impl<'a> Dropdown<'a> {
             );
             let text_rect =
                 Rect::from_x_y_ranges((left.right() + 6.0)..=(right.left() - 4.0), rect.y_range());
-            let galley = painter.layout(self.shown.clone(), font, main, f32::INFINITY);
+            let mut text = LayoutJob::simple(self.shown.clone(), font, main, f32::INFINITY);
+            if text_width + 4.0 > max_width {
+                text.wrap = egui::text::TextWrapping::truncate_at_width(text_rect.width());
+            }
+            let galley = painter.layout_job(text);
             painter.with_clip_rect(text_rect).galley(
                 pos2(text_rect.left(), y - galley.size().y / 2.0),
                 galley,

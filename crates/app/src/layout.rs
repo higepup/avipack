@@ -9,6 +9,7 @@ use eframe::egui;
 use crate::state::{AppState, ProjectTab};
 use crate::theme;
 use crate::views::{ViewId, Views};
+use crate::window_frame;
 
 /// A screen region. Bars lay their views out in a row, side panels and the centre in a column. Side panels and
 /// the centre scroll on their own; the drawer gives its views a fixed, resizable height while open and they
@@ -152,10 +153,12 @@ impl Layout {
                 Region::Drawer => egui::Panel::bottom(salt).resizable(false).frame(bar),
                 Region::Center | Region::Window | Region::Overlay => unreachable!(),
             };
-            panel.show(ui, |ui| match region {
-                Region::TopBar | Region::TabBar | Region::BottomBar => {
+            let shown = panel.show(ui, |ui| match region {
+                Region::TopBar => {
+                    window_frame::bar(ui);
                     draw(ui, true, &ids, views, state)
                 }
+                Region::TabBar | Region::BottomBar => draw(ui, true, &ids, views, state),
                 Region::Drawer => draw(ui, false, &ids, views, state),
                 _ => {
                     egui::ScrollArea::vertical()
@@ -163,6 +166,9 @@ impl Layout {
                         .show(ui, |ui| draw(ui, false, &ids, views, state));
                 }
             });
+            if region == Region::TopBar {
+                window_frame::set_bar(ui.ctx(), shown.response.rect);
+            }
         }
         let ids = self.views_in(Region::Center, state);
         egui::CentralPanel::default().frame(page).show(ui, |ui| {

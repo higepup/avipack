@@ -1,6 +1,12 @@
 # The layout and screens of the designed UI (doc/ui/shell.md, design): start screen, project menu, tabs, setup list,
 # Validation and Build, and the editors' new parts.
 
+## the window's buttons in the top bar
+window-minimize = Minimize window
+window-maximize = Maximize window
+window-restore = Restore window
+window-close = Close window
+
 ## start screen
 project-new = New avatar
 project-new-hint = Or drop a model file anywhere on this window.
