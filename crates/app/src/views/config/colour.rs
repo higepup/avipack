@@ -74,6 +74,7 @@ pub(super) fn well(ui: &mut eframe::egui::Ui, c: &super::Ctx, value: &mut String
         value: &rgb.map_or_else(|| c.tr("slot-picker-no-color"), to_hex),
         named: &c.tr("color-named"),
         no_color: None,
+        disabled: None,
     };
     match color_well(ui, rgb, marked.map(|m| m.name), &text) {
         Some(ColorPick::Named(n)) => *value = to_hex(n.rgb),

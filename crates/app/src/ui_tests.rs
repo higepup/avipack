@@ -723,23 +723,20 @@ fn config_editors_save_avatar_json() {
         .query_all(by().role(Role::ComboBox).value("New slot"))
         .count()
         - 1;
-    // task 127: a slot of the avatar is picked with the slot picker, the avatar root until another is picked
+    // task 127: a slot of the avatar is picked with the slot picker, `Variables` below the avatar root at first
     pick_nth(&mut h, "New slot", last, "A slot of the avatar");
-    let note =
-        "Components are better not added to the avatar root: pick a slot or type a path below it";
-    assert!(h.query_by_label(note).is_some(), "the avatar root note");
     let last = h
         .query_all(by().role(Role::ComboBox).value("Avatar root"))
         .count()
         - 1;
     pick_nth(&mut h, "Avatar root", last, "Systems slot");
-    assert!(h.query_by_label(note).is_none());
     assert_eq!(
         spaces(&h)[0].placement,
         Some(avipack_core::config::Placement::Slot(
             avipack_core::config::SlotPick {
                 slot: avipack_core::config::SlotRef::Systems,
-                ..Default::default()
+                suffix: "Variables".into(),
+                color: None,
             }
         ))
     );

@@ -7,8 +7,9 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use avipack_core::config::{
-    AvatarConfig, AvatarStandard, CustomValue, Eyelid, FirstPerson, Placement, ResoniteConfig,
-    ResoniteShader, ShapeKeyConfig, ShapeKeyPurpose, SlotPick, SlotRef, SlotTarget, suffix_parts,
+    AvatarConfig, AvatarStandard, CustomValue, DEFAULT_PLACEMENT_SLOT, Eyelid, FirstPerson,
+    Placement, ResoniteConfig, ResoniteShader, ShapeKeyConfig, ShapeKeyPurpose, SlotPick, SlotRef,
+    SlotTarget, suffix_parts,
 };
 use avipack_core::resonite::standard::{
     self, Context, Entry, Key, Reason, Section as StdSection, Status, Switch,
@@ -660,7 +661,7 @@ fn placement_picker(
 
 /// "Add to [ ... ]": where a box's or custom space's variables are added: a new slot (the default, `Variables`
 /// under the root), each on its part, or a slot of the avatar; a new slot and a slot are picked with the slot picker
-/// (task 127: a new slot needs a path, a slot may have one). `stored` is what the project file holds: `None` is the
+/// (task 127: a new slot needs a name, a slot may have one). `stored` is what the project file holds: `None` is the
 /// default ([`Placement::default_new_slot`]), and coming back to it leaves the file. `title` names the box for
 /// screen readers ("Add to: <title>"). Returns whether `stored` changed.
 pub(super) fn add_to_picker(
@@ -689,6 +690,28 @@ pub(super) fn add_to_picker(
         .collect();
     let label = format!("{}: {}", c.tr("standard-place"), title);
     let mut changed = false;
+    let mut now = None;
+    // the picker, below in a narrow window: whether it changed what is picked
+    let pick = |ui: &mut egui::Ui, now: &mut Placement| {
+        let (kind, pick) = match now {
+            Placement::Own => return false,
+            Placement::NewSlot(p) => (SlotPickKind::NewSlot, p),
+            Placement::Slot(p) => (SlotPickKind::Target, p),
+        };
+        super::custom_spaces::pick_slot(
+            ui,
+            c,
+            found,
+            ("place-slot", id),
+            kind,
+            &label,
+            &mut pick.slot,
+            &mut pick.suffix,
+            &mut pick.color,
+        )
+    };
+    let mut picked = false;
+    let mut below = false;
     ui.horizontal(|ui| {
         let l = ui.label(c.tr("standard-place"));
         l.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &label));
@@ -700,36 +723,28 @@ pub(super) fn add_to_picker(
                 Place::Own => Some(Placement::Own),
                 // the default: left out of the project file
                 Place::New => None,
-                // the avatar root until another slot is picked
-                Place::Slot => Some(Placement::Slot(SlotPick::default())),
+                // a named slot: the bare avatar root is not a good target (task 145)
+                Place::Slot => Some(Placement::Slot(SlotPick::root(DEFAULT_PLACEMENT_SLOT))),
             };
             changed = true;
         }
-        let mut now = stored.clone().unwrap_or_else(Placement::default_new_slot);
-        let picked = match &mut now {
-            Placement::Own => None,
-            Placement::NewSlot(p) => Some((SlotPickKind::NewSlot, p)),
-            Placement::Slot(p) => Some((SlotPickKind::Target, p)),
-        };
-        if let Some((kind, pick)) = picked
-            && super::custom_spaces::pick_slot(
-                ui,
-                c,
-                found,
-                ("place-slot", id),
-                kind,
-                &label,
-                &mut pick.slot,
-                &mut pick.suffix,
-                &mut pick.color,
-            )
-        {
+        widgets::tip(ui, c.tr("standard-place-hint"));
+        let now = now.insert(stored.clone().unwrap_or_else(Placement::default_new_slot));
+        below = !widgets::slot_picker_fits(ui);
+        if !below {
+            picked = pick(ui, now);
+        }
+    });
+    if let Some(mut now) = now {
+        if below {
+            picked = pick(ui, &mut now);
+        }
+        if picked {
             // the default new slot is the default: left out of the project file
             *stored = (now != Placement::default_new_slot()).then_some(now);
             changed = true;
         }
-        widgets::tip(ui, c.tr("standard-place-hint"));
-    });
+    }
     changed
 }
 

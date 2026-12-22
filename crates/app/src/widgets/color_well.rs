@@ -24,6 +24,8 @@ pub struct ColorWellText<'a> {
     pub named: &'a str,
     /// The popup's button that takes the colour away; none: no such button.
     pub no_color: Option<&'a str>,
+    /// Set: the well can't be used, this says why on hover.
+    pub disabled: Option<&'a str>,
 }
 
 /// What was picked in the popup.
@@ -47,15 +49,23 @@ pub fn color_well(
     let p = theme::palette(ui);
     let h = row_height(ui);
     let current = current.map(|[r, g, b]| Color32::from_rgb(r, g, b));
-    let (rect, r) = ui.allocate_exact_size(vec2(h, h), Sense::click());
+    let enabled = text.disabled.is_none();
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, r) = ui.allocate_exact_size(vec2(h, h), sense);
     r.widget_info(|| {
-        let mut info = WidgetInfo::labeled(Role::ColorWell, true, text.name);
+        let mut info = WidgetInfo::labeled(Role::ColorWell, enabled, text.name);
         info.current_text_value = Some(text.value.to_owned());
         info
     });
     if ui.is_rect_visible(rect) {
         let square = rect.shrink(3.0);
-        let line = if r.hovered() || r.has_focus() {
+        let line = if !enabled {
+            p.disabled
+        } else if r.hovered() || r.has_focus() {
             p.accent
         } else {
             p.muted
@@ -63,18 +73,22 @@ pub fn color_well(
         let painter = ui.painter();
         match current {
             Some(c) => {
+                let c = if enabled { c } else { c.gamma_multiply(0.4) };
                 painter.rect_filled(square, 0.0, c);
             }
             None => {
                 painter.line_segment(
                     [square.left_bottom(), square.right_top()],
-                    Stroke::new(1.0, p.muted),
+                    Stroke::new(1.0, if enabled { p.muted } else { p.disabled }),
                 );
             }
         }
         painter.rect_stroke(square, 0.0, Stroke::new(1.0, line), StrokeKind::Inside);
     }
-    let r = r.on_hover_text(text.value);
+    let r = r.on_hover_text(text.disabled.unwrap_or(text.value));
+    if !enabled {
+        return None;
+    }
     let mut picked = None;
     Popup::menu(&r)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)

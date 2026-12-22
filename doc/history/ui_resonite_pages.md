@@ -32,3 +32,10 @@ What the UI once had and replaced; not read by default. The current state is in 
   "User-Assigned" was called "Filled when worn"
 - **Proposals**: a closed box at the end (`▸`), "n variables", with "Write these" since task 094
 - a box **Custom spaces** with "n spaces", then a box per space beside it, none of them folding
+
+## the slot picker as first built (task 127; replaced by task 145)
+- the text field was called "path" ("Path below (optional)" for a target). The colour square was hidden for a target
+  with an empty path, so the row moved while typing
+- "A slot of the avatar" started on the avatar root with an empty path; under the row an info note said "Components are
+  better not added to the avatar root: pick a slot or type a path below it"
+- the ⓘ of "Add to" was after the picker

@@ -48,6 +48,8 @@ Part of the config docs; index: [config.md](../config.md).
   the root when left out; `suffix`: the path below it, `/` between levels, left out while empty; `color`:
   one of Resonite's names (`purple`, `hero.cyan`; `colors::NAMED_COLORS`, task 144) or `#rrggbb`, left out while none;
   anything else is no colour) in every place that picks a new slot or a target:
+  - the UI calls `suffix` the name and fills it in at first; root with no suffix still reads and builds (a target), the
+    picker warns about it (task 145)
   - `Placement` (a standard box's or custom space's): `{"type":"own"}`, `{"type":"slot", …SlotPick}` (a target: the
     suffix may be empty) or `{"type":"newSlot", …SlotPick}` (a new slot: the suffix is required, its last part the
     new slot's name). Default `Placement::default_new_slot()`: root + `Variables`

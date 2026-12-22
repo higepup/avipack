@@ -3,7 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use avipack_core::config::{AvatarConfig, CustomSpace, CustomValue, CustomVariable, SlotRef};
+use avipack_core::config::{
+    AvatarConfig, CustomSpace, CustomValue, CustomVariable, SlotRef, suffix_parts,
+};
 use avipack_core::resonite::custom::{self, Problem};
 use avipack_core::resonite::standard::{self, Found};
 use eframe::egui::{self, RichText};
@@ -47,6 +49,9 @@ const HOLDS: [Holds; 9] = [
     Holds::Material,
 ];
 
+/// The name a new variable gets, and its new slot while the variable has none.
+const NEW_VARIABLE: &str = "Variable";
+
 /// How a choice reads: its Resonite type (`Slot`, `bool`, `IAssetProvider<Material>`, ...); a new slot is a `Slot`
 /// too, marked as new.
 fn holds_text(c: &Ctx, h: Holds, found: &Found) -> String {
@@ -78,7 +83,7 @@ fn fresh(h: Holds, found: &Found) -> CustomValue {
         },
         Holds::NewSlot => CustomValue::NewSlot {
             slot: SlotRef::Root,
-            suffix: String::new(),
+            suffix: NEW_VARIABLE.to_owned(),
             color: None,
             position: [0.0; 3],
             rotation: [0.0; 3],
@@ -182,7 +187,7 @@ pub(super) fn slot_entries(c: &Ctx, found: &Found) -> Vec<MenuEntry<SlotRef>> {
     e
 }
 
-/// The slot picker (task 127, `widgets::SlotPicker`) on a slot of the avatar, the path below it and its colour:
+/// The slot picker (task 127, `widgets::SlotPicker`) on a slot of the avatar, the name below it and its colour:
 /// where a new slot goes (`kind` new slot) or what variables are added to (target). `label` names it for screen
 /// readers. Returns whether anything changed.
 #[allow(clippy::too_many_arguments)]
@@ -203,13 +208,15 @@ pub(super) fn pick_slot(
         color: c.tr("slot-picker-color"),
         named: c.tr("color-named"),
         no_color: c.tr("slot-picker-no-color"),
-        path: c.tr("slot-picker-path"),
-        path_hint: c.tr(match kind {
-            SlotPickKind::NewSlot => "slot-picker-path-hint-new",
-            SlotPickKind::Target => "slot-picker-path-hint-target",
+        color_disabled: c.tr("slot-picker-color-disabled"),
+        name: c.tr("slot-picker-name"),
+        name_hint: c.tr("slot-picker-name-hint"),
+        name_tip: c.tr(match kind {
+            SlotPickKind::NewSlot => "slot-picker-name-tip-new",
+            SlotPickKind::Target => "slot-picker-name-tip-target",
         }),
-        path_required: c.tr("slot-picker-path-required"),
-        root_note: c.tr("slot-picker-root-note"),
+        name_required: c.tr("slot-picker-name-required"),
+        root_warning: c.tr("slot-picker-root-warning"),
         search_hint: c.tr("config-search"),
     };
     SlotPicker::new(
@@ -392,7 +399,9 @@ fn space_body(
         place = None;
     }
     if widgets::button(ui, c.tr("custom-variable-add")).clicked() {
-        let name = unique("Variable", |n| space.variables.iter().any(|v| v.name == n));
+        let name = unique(NEW_VARIABLE, |n| {
+            space.variables.iter().any(|v| v.name == n)
+        });
         space.variables.push(CustomVariable {
             name,
             value: CustomValue::Slot {
@@ -459,8 +468,10 @@ fn variable_row(
         && h != holds(&v.value)
     {
         v.value = fresh(h, found);
-        // a new slot is named after the variable until its path is changed (task 127)
-        if let CustomValue::NewSlot { suffix, .. } = &mut v.value {
+        // a new slot is named after the variable until its name is changed (task 127)
+        if let CustomValue::NewSlot { suffix, .. } = &mut v.value
+            && !suffix_parts(&v.name).is_empty()
+        {
             *suffix = v.name.trim().to_owned();
         }
     }

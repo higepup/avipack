@@ -14,7 +14,7 @@
 //! - [`filter_chip`] (a coloured dot and a count that switch a kind of message on and off), [`chevron`] (`▸` / `▾`)
 //! - [`tree_row`] (icon, name and `(n)`, no `▸` on the picked row), [`command_row`] (a right-click menu row with
 //!   an icon and its key), [`Icon`], [`paint_drop`] (where a dragged row lands): `widgets/tree.rs`
-//! - [`SlotPicker`]: `[colour][slot ▾] / [path]`, where a new slot goes or what things are added to (task 127):
+//! - [`SlotPicker`]: `[colour][slot ▾] / [name]`, where a new slot goes or what things are added to (task 127):
 //!   `widgets/slot_picker.rs`
 //! - [`color_well`]: the colour square whose popup has the free picker and Resonite's named colours (task 144):
 //!   `widgets/color_well.rs`
@@ -26,7 +26,7 @@ mod color_well;
 mod slot_picker;
 mod tree;
 pub use color_well::{ColorPick, ColorWellText, color_well, name_format};
-pub use slot_picker::{SlotPickKind, SlotPicker, SlotPickerText};
+pub use slot_picker::{SlotPickKind, SlotPicker, SlotPickerText, slot_picker_fits};
 pub use tree::{
     Detail, DropMark, ICON_WIDTH, Icon, TreeRowState, command_row, icon_link, paint_drop,
     paint_icon, tree_detail_column, tree_row, tree_row_text_end,

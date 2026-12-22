@@ -78,6 +78,8 @@ pub enum Icon {
     Take,
     /// An arrow going up out of a tray: send something out to the game (the live link's Send, task 132).
     Send,
+    /// A triangle with an exclamation mark: a warning (the slot picker's bare avatar root, task 145).
+    Warning,
     /// Nothing: a menu row without a mark (an unticked check row, task 116).
     Blank,
 }
@@ -414,6 +416,12 @@ pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Co
                     Stroke::NONE,
                 ));
             }
+        }
+        Icon::Warning => {
+            let pts = vec![c + vec2(0.0, -5.5), c + vec2(6.0, 5.0), c + vec2(-6.0, 5.0)];
+            painter.add(Shape::closed_line(pts, s));
+            painter.line_segment([c + vec2(0.0, -1.8), c + vec2(0.0, 1.6)], s);
+            painter.circle_filled(c + vec2(0.0, 3.3), 0.8, color);
         }
         Icon::Play => {
             let pts = vec![
