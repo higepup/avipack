@@ -31,6 +31,7 @@ mod collider_gizmos;
 mod hints;
 mod link;
 mod list_keys;
+mod preview_lens;
 mod preview_width;
 mod project_folder;
 mod resonite_assets;
@@ -3243,8 +3244,9 @@ fn preview_camera_zooms_toward_the_pointer_and_frames_the_focus() {
         let q = v.project(p, [rect.width(), rect.height()]);
         rect.min + egui::vec2(q.x, q.y)
     };
-    // a corner of the square, off the middle
-    let corner = [1.0, 0.0, 1.0];
+    assert_eq!(view(&h).lens, Default::default());
+    // a point off the middle at the centre's depth
+    let corner = view(&h).projector([1.0, 1.0]).across(1.0, 1.0);
     let at = on_screen(&view(&h), corner);
     assert!((at - rect.center()).length() > 50.0, "{at:?} {rect:?}");
     h.input_mut().events.push(egui::Event::PointerMoved(at));
@@ -3813,17 +3815,18 @@ fn additional_models_are_placed_with_an_offset() {
 fn material_preview_shows_the_texture() {
     let dir = tempfile::tempdir().unwrap();
     let (mut h, _) = textures_project(dir.path());
-    // wide enough for the switch's note beside it: with less room the note takes a line of the view
-    h.set_size(egui::vec2(2200.0, 1000.0));
+    h.set_size(egui::vec2(1600.0, 1000.0));
     setup(&mut h, "Textures");
     h.run_steps(2);
     assert!(h.query_by_label("Wireframe").is_some());
     let wire_rect = h.get(by().label("Preview of Skin")).rect();
     choose(&mut h, "Texture", 0);
-    // still the same view, a little shorter for the switch's note
-    let view = h.get(by().label("Preview of Skin"));
-    assert!(view.rect().height() > 300.0, "{:?}", view.rect());
-    assert!((view.rect().top() - wire_rect.top()).abs() < 1.0);
+    // the note goes over the view's corner: the view keeps its place and size
+    let note = h
+        .get(by().label("no base colour texture: shaded only"))
+        .rect();
+    assert_eq!(h.get(by().label("Preview of Skin")).rect(), wire_rect);
+    assert!(wire_rect.contains_rect(note), "{note:?} {wire_rect:?}");
     let base = |h: &Harness<'_, AvipackApp>, m: &str| {
         h.state()
             .state
@@ -3863,7 +3866,9 @@ fn material_preview_shows_the_texture() {
     assert!(h.query_by_label_contains("no base colour").is_none());
     assert!(h.query_by_label_contains("could not be read").is_none());
     snapshot(&mut h, "material-preview-texture");
-    // one without: shaded only, said beside the switch
+    choose(&mut h, "Orthographic", 0);
+    snapshot(&mut h, "material-preview-texture-orthographic");
+    // one without: shaded only, said over the view
     if let Some(plain) = ["Skin", "Cloth", "Hair"]
         .into_iter()
         .find(|m| base(&h, m).is_none())

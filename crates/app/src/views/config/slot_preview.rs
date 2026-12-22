@@ -21,7 +21,7 @@ use avipack_core::model::wireframe::rig::Frame;
 use avipack_core::model::wireframe::{Bounds, View};
 use avipack_core::resonite::custom::euler;
 use avipack_core::resonite::standard::Found;
-use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, vec2};
 
 use super::Ctx;
 use super::material_preview::{surface, whole_bounds};
@@ -141,13 +141,15 @@ impl Placing {
             color,
         };
         let (p, m) = (&c.palette, &c.metrics);
-        ui.horizontal(|ui| {
+        ui.set_max_width(VIEW_SIZE.x);
+        ui.horizontal_wrapped(|ui| {
             let modes = [
                 SegItem::new(Mode::Move, c.tr("slot-place-move")),
                 SegItem::new(Mode::Rotate, c.tr("slot-place-rotate")),
             ];
             widgets::seg(ui, &mut self.mode, &modes);
             wire_view::look_switch(ui, c.i18n, &mut self.look);
+            wire_view::lens_switch(ui, c.i18n);
             widgets::tip(ui, c.tr("slot-place-hint"));
         });
         // the picked slot's frame: the slots a path makes along the way sit at its origin, unturned
@@ -454,10 +456,12 @@ struct Gizmo<'a> {
 /// What a frame's handles look like on screen.
 struct Drawn {
     centre: Pos2,
-    /// The parent's origin.
-    parent: Pos2,
-    /// Per axis: the arrow's tip (none when it points at the viewer) and the screen offset of one metre along it.
-    arrows: [(Option<Pos2>, Vec2); 3],
+    /// The slot's place in the preview's space.
+    origin: [f32; 3],
+    /// The line from the parent's origin to the slot (the part in front of the camera).
+    parent: Option<[Pos2; 2]>,
+    /// Per axis: the arrow's tip (none when it points at the viewer) and its direction in the preview's space.
+    arrows: [(Option<Pos2>, [f32; 3]); 3],
     /// Per Euler angle: the ring's points and their angles.
     rings: [Vec<(Pos2, f32)>; 3],
     /// The slot's own axes' ends.
@@ -465,26 +469,32 @@ struct Drawn {
 }
 
 impl Gizmo<'_> {
-    fn drawn(&self, view: &View, rect: Rect) -> Drawn {
+    /// None while the slot is behind the camera.
+    fn drawn(&self, view: &View, rect: Rect) -> Option<Drawn> {
         let size = [rect.width(), rect.height()];
         let pr = view.projector(size);
-        let screen = |p: [f32; 3]| {
-            let q = pr.project(p);
-            pos2(rect.min.x + q.x, rect.min.y + q.y)
-        };
-        let per_px = 1.0 / view.scale(size).max(1e-6);
+        let screen = |v: [f32; 3]| rect.min + Vec2::from(pr.to_screen(v));
         let origin = self.frame.local(*self.position);
+        if !pr.in_front(origin) {
+            return None;
+        }
+        let at = pr.to_view(origin);
+        let parent = pr
+            .clip(pr.to_view(self.frame.origin), at)
+            .map(|(a, b)| [screen(a), screen(b)]);
+        let screen = |p: [f32; 3]| screen(pr.to_view(p));
+        let per_px = 1.0 / pr.scale_at(at[2]).max(1e-6);
         let centre = screen(origin);
         let along = |d: [f32; 3], len: f32| screen([0, 1, 2].map(|i| origin[i] + d[i] * len));
         let arrows = [0, 1, 2].map(|i| {
             let mut e = [0.0; 3];
             e[i] = 1.0;
             let d = direction(&self.frame, e);
-            let metre = along(d, 1.0) - centre;
+            let metre = Vec2::from(pr.tangent(origin, d));
             let px = metre.length() * per_px;
             // an axis seen end-on has no arrow to grab
             let tip = (px > 0.25).then(|| centre + metre.normalized() * ARROW);
-            (tip, metre)
+            (tip, d)
         });
         let q = euler(*self.rotation);
         let axes = [0, 1, 2].map(|i| {
@@ -503,13 +513,14 @@ impl Gizmo<'_> {
                 })
                 .collect()
         });
-        Drawn {
+        Some(Drawn {
             centre,
-            parent: screen(self.frame.origin),
+            origin,
+            parent,
             arrows,
             rings,
             axes,
-        }
+        })
     }
 
     /// The handle under `p`, if any, and the ring angle there.
@@ -554,7 +565,10 @@ fn ring_point(ring: &[(Pos2, f32)], p: Pos2) -> (f32, f32) {
 
 impl Overlay for Gizmo<'_> {
     fn input(&mut self, ui: &egui::Ui, r: &egui::Response, view: &View, rect: Rect) -> bool {
-        let d = self.drawn(view, rect);
+        let Some(d) = self.drawn(view, rect) else {
+            *self.drag = None;
+            return false;
+        };
         let pointer = r.interact_pointer_pos();
         if r.drag_started_by(egui::PointerButton::Primary)
             && !ui.input(|i| i.modifiers.shift)
@@ -573,11 +587,8 @@ impl Overlay for Gizmo<'_> {
         }
         match handle {
             Handle::Move(i) => {
-                let metre = d.arrows[i].1;
-                let len2 = metre.length_sq();
-                if len2 > 1e-6 {
-                    self.position[i] += r.drag_delta().dot(metre) / len2;
-                }
+                let pr = view.projector([rect.width(), rect.height()]);
+                self.position[i] += pr.slide(d.origin, d.arrows[i].1, r.drag_delta().into());
             }
             Handle::Rotate(i) => {
                 if let Some(p) = pointer {
@@ -593,7 +604,10 @@ impl Overlay for Gizmo<'_> {
     }
 
     fn paint(&mut self, painter: &egui::Painter, view: &View, rect: Rect) {
-        let d = self.drawn(view, rect);
+        self.handles.clear();
+        let Some(d) = self.drawn(view, rect) else {
+            return;
+        };
         let active = self.drag.map(|(h, _)| h);
         let color = |h: Handle, i: usize| {
             if active == Some(h) {
@@ -603,11 +617,12 @@ impl Overlay for Gizmo<'_> {
             }
         };
         // a thin line from the parent, the slot's own axes, then the handles
-        painter.line_segment([d.parent, d.centre], Stroke::new(1.0, self.muted));
+        if let Some(line) = d.parent {
+            painter.line_segment(line, Stroke::new(1.0, self.muted));
+        }
         for (i, end) in d.axes.iter().enumerate() {
             painter.line_segment([d.centre, *end], Stroke::new(1.0, self.colors[i]));
         }
-        self.handles.clear();
         match self.mode {
             Mode::Move => {
                 for (i, (tip, _)) in d.arrows.iter().enumerate() {
@@ -648,6 +663,7 @@ impl Overlay for Gizmo<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eframe::egui::pos2;
 
     fn close(a: [f32; 3], b: [f32; 3]) -> bool {
         a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-5)

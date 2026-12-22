@@ -170,7 +170,7 @@ The UI is split so the layout and the look can be redone later without touching 
 ## the gizmo (task 094)
 Decided: the move / rotate handles of a new slot are drawn by the app on the preview's painter
 (`views/config/slot_preview.rs`), not taken from a gizmo crate such as `transform-gizmo-egui`. The previews have
-their own orthographic camera (`model::wireframe::View`) and no GPU callback; a crate would need its view and
+their own camera (`model::wireframe::View`) and no GPU callback; a crate would need its view and
 projection matrices built from it, brings its own look (filled 3D arrows and planes) and handles the app doesn't
 need (scale, planes, screen space), and its rotation works on a quaternion, while the user edits Euler angles. Drawn
 by the app the handles match the TUI look (thin lines, square tips, the palette's colours), each ring changes exactly

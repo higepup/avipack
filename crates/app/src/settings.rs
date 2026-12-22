@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use avipack_core::model::wireframe::Lens;
 use avipack_core::storage::{ProjectId, Storage};
 use serde::{Deserialize, Serialize};
 
@@ -32,13 +33,13 @@ pub struct Settings {
         std::collections::BTreeMap<String, std::collections::BTreeMap<String, f32>>,
     /// How much of its page's width a preview has, for the pages whose preview the user resized (task 151): per page
     /// (the name it gives [`crate::views::page::with_preview`]), more than 0 and less than 1.
-    #[serde(
-        skip_serializing_if = "std::collections::BTreeMap::is_empty",
-        deserialize_with = "shares"
-    )]
+    #[serde(skip_serializing_if = "is_default", deserialize_with = "shares")]
     pub preview_shares: std::collections::BTreeMap<String, f32>,
     /// The Avatar setup's list shows only its icons (task 142).
     pub setup_nav_collapsed: bool,
+    /// How every 3D preview draws depth (task 152); left out while it is the default, an unknown value is ignored.
+    #[serde(skip_serializing_if = "is_default", deserialize_with = "or_default")]
+    pub preview_lens: Lens,
     /// Output folder per project id, once the user picked one (else `Documents/<app>/<avatar>`).
     pub output_dirs: std::collections::BTreeMap<String, PathBuf>,
     /// Fields written by other parts of the app (or a newer version) are kept as they are.
@@ -46,16 +47,28 @@ pub struct Settings {
     pub other: serde_json::Map<String, serde_json::Value>,
 }
 
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
+/// The value, or the default when it can't be read (the other settings stay).
+fn or_default<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + serde::de::DeserializeOwned,
+{
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
 /// The shares that are ones; anything else in the file is left out instead of making all of it unreadable.
 fn shares<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<std::collections::BTreeMap<String, f32>, D::Error> {
-    let value = serde_json::Value::deserialize(d)?;
-    Ok(value
-        .as_object()
+    let entries: std::collections::BTreeMap<String, serde_json::Value> = or_default(d)?;
+    Ok(entries
         .into_iter()
-        .flatten()
-        .filter_map(|(page, v)| Some((page.clone(), v.as_f64()? as f32)))
+        .filter_map(|(page, v)| Some((page, v.as_f64()? as f32)))
         .filter(|(_, share)| *share > 0.0 && *share < 1.0)
         .collect())
 }
@@ -75,6 +88,7 @@ impl Default for Settings {
             side_list_widths: Default::default(),
             preview_shares: Default::default(),
             setup_nav_collapsed: false,
+            preview_lens: Lens::default(),
             other: serde_json::Map::new(),
         }
     }
@@ -175,5 +189,27 @@ mod tests {
         assert_eq!(s.preview_shares, [("toggles".to_owned(), 0.5)].into());
         assert_eq!(s.language.as_deref(), Some("en"));
         assert!(read(serde_json::json!(3)).preview_shares.is_empty());
+    }
+
+    /// Task 152: perspective unless picked otherwise, left out of the file while it is, and a value the app doesn't
+    /// know costs no other setting.
+    #[test]
+    fn the_preview_lens_is_kept_and_a_bad_one_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        let storage = storage(dir.path());
+        let mut s = Settings::default();
+        assert_eq!(s.preview_lens, Lens::Perspective);
+        s.save(&storage).unwrap();
+        let raw = storage.read_settings().unwrap().unwrap();
+        assert!(raw.get("previewLens").is_none(), "{raw}");
+        s.preview_lens = Lens::Orthographic;
+        s.save(&storage).unwrap();
+        assert_eq!(Settings::load(&storage), s);
+        storage
+            .write_settings(&serde_json::json!({"blenderPath": "/b", "previewLens": 7}))
+            .unwrap();
+        let s = Settings::load(&storage);
+        assert_eq!(s.preview_lens, Lens::Perspective);
+        assert_eq!(s.blender_path, Some(PathBuf::from("/b")));
     }
 }

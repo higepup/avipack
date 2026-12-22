@@ -1,5 +1,5 @@
 # 3D previews
-Part of the UI docs ([index](../ui.md)): the material preview, the mesh preview, Wireframe / Solid / Texture, Off meshes left out, the preview camera (shared by every 3D preview).
+Part of the UI docs ([index](../ui.md)): the material preview, the mesh preview, Wireframe / Solid / Texture, Off meshes left out, the preview camera and its lens, perspective or orthographic (shared by every 3D preview).
 
 ## material preview (task 049)
 - **what**: in Avatar setup › Textures, a box "Preview · <material>" shows the faces the material is on as a
@@ -15,7 +15,7 @@ Part of the UI docs ([index](../ui.md)): the material preview, the mesh preview,
   when un-maximized
 - **which material**: the first one, until a material's name in the table is clicked (left click; the right-click
   menu of task 042 stays); the shown one's name is in inverse video. The pick is kept while the app runs (not saved)
-- **view**: orthographic, auto-framed on the material's bounds (its bounding sphere fills 90 % of the view's smaller
+- **view**: perspective or orthographic (task 152, see "perspective and orthographic" below), auto-framed on the material's bounds (its bounding sphere fills 90 % of the view's smaller
   side, so it fits at any angle), starting a little from the character's right and from above. Drag turns it
   (about the up axis, tilt limited to straight above / below), Shift+drag or a middle drag moves it, scrolling over
   it zooms (the page does not scroll meanwhile), a double-click frames it again. A picked material starts framed
@@ -39,18 +39,17 @@ Part of the UI docs ([index](../ui.md)): the material preview, the mesh preview,
   now, the user's choice included), loaded off the UI thread at up to 1024 px (the thumbnail cache, with repeating
   sampling so UVs past 0..1 tile), with the faint model still around it. egui has no depth buffer: the triangles are
   sorted back to front and each is shaded flat by how much it faces the viewer (45 % at the edge), which is enough to
-  read the shape. Beside the switch: "no base colour texture: shaded only" (faces in the text colour), "loading the
+  read the shape. Over the view's corner: "no base colour texture: shaded only" (faces in the text colour), "loading the
   texture…", or why the file could not be read. A preview file from before has no faces: "No faces to fill yet.
   Read the files again to see them filled." (the next derive reads the model again for it). Decided: only the base
   colour; normal maps or lighting would not help to recognise the part
 - **whole avatar** (task 053): a second switch left of the first, `[ Material | Whole avatar ] [ Wireframe | Texture ]`
-  (Material at first, kept while the app runs; the switches and the note stay on one line, the note cut short with
-  the rest on hover, so the view never jumps). Whole avatar frames the whole model (every material's bounds) with a
+  (Material at first, kept while the app runs). Whole avatar frames the whole model (every material's bounds) with a
   camera of its own, so switching back and forth keeps both views; the title reads "Preview · whole avatar".
   Wireframe: the picked material's edges in purple on the faint model (picking another material keeps the camera).
   Texture: every material's faces, each with its own base colour texture (plain grey without one), all triangles
   sorted back to front together so materials overlap rightly; a new egui mesh starts wherever the texture changes
-  in that order. No edges in that mode (the faces hide the model). Beside the switches: "loading the textures…", or
+  in that order. No edges in that mode (the faces hide the model). Over the view's corner: "loading the textures…", or
   how many could not be read
 
 ## mesh preview (task 062)
@@ -77,7 +76,7 @@ Part of the UI docs ([index](../ui.md)): the material preview, the mesh preview,
   the triangles'. An estimate made in the app (generation/material_preview.md, material preview: decimated), not Blender's result;
   the box's tip says so. Off at first because it costs a simplification per mesh and ratio (cached, so dragging a
   ratio only redoes that mesh)
-- **note** beside the switches: "not in <variant>" when the picked mesh is removed (or Off in the Base); else the
+- **note** over the view's corner: "not in <variant>" when the picked mesh is removed (or Off in the Base); else the
   textures' note in Texture
 - **data**: the meshes come out of the material preview's file (generation/material_preview.md, material preview: meshes), picked
   again only when the data revision, the mesh or the kept meshes change. "No preview yet…" with "Read files again"
@@ -87,9 +86,10 @@ Part of the UI docs ([index](../ui.md)): the material preview, the mesh preview,
 - **switch**: the placement preview on the Inputs tab has the switch `[ Wireframe | Solid | Texture ]` at the top of
   its box (Wireframe at first, kept while the app runs). The material preview's `[ Wireframe | Texture ]` became the
   same three-way switch (decided: it fell out of the shared code for free, and a plain fill shows the part's shape
-  without a texture's pattern in the way). One control and one note row for both: `wire_view::look_switch`,
-  `wire_view::switch_row` (the note on one line, cut short with the rest on hover, so the view never jumps) and
-  `wire_view::textures_note` ("loading the textures…", or how many could not be read); the keys `preview-*`
+  without a texture's pattern in the way). One control and one note for both: `wire_view::look_switch`,
+  `wire_view::switch_row` with `Under::note` (one line over the view's bottom left corner, cut short with the rest on
+  hover: the previews are narrow by default (task 151), where a note in the row of switches took a line of its own and
+  moved the view when it came or went; the pointer still turns the view through it) and `wire_view::textures_note` ("loading the textures…", or how many could not be read); the keys `preview-*`
 - **placement, Solid**: every material's faces of the main model and of every read additional model (each moved by
   its offset), all triangles sorted back to front together, no edges (the faces hide them). The main model and the
   other additional models in the light grey text colour, the shown one in the accent colour, so it stays apart
@@ -98,7 +98,7 @@ Part of the UI docs ([index](../ui.md)): the material preview, the mesh preview,
   derive's automatic assignment with the user's choices of `avatar.json` applied (`textures::assign::assign`,
   made again when the derived data or the texture choices change), else the derive's own `assignments`; an
   additional model's materials are found by their merged names (its clashing names renamed as the last derive did).
-  Beside the switch: "loading the textures…", how many could not be read, or "no base colour textures found yet:
+  Over the view's corner: "loading the textures…", how many could not be read, or "no base colour textures found yet:
   shaded only" when none is assigned (e.g. before textures were added)
 - **material preview, Solid**: the material's faces in the accent colour (its wireframe's colour) on the faint model;
   with Whole avatar every material's faces in the light grey. No note in Solid
@@ -151,3 +151,30 @@ selection", and better camera controls. One camera for every 3D preview (`wire_v
   text field takes the keys, so picking a row in a list and pressing F frames what was picked (2026-12-20)
 - a drag, scroll or arrow key during a glide stops it where it is (turning about the focus from there), so nothing
   jumps. The hint texts name the controls
+
+## perspective and orthographic (task 152)
+Asked for 2026-12-22: "add perspective view to previews, add a toggle for it, [perspective | orthographic], make
+perspective default".
+- **switch**: `[ Perspective | Orthographic ]` after each 3D preview's other switches (`wire_view::lens_switch`): Textures,
+  Meshes & variants, Toggles, Bones, the placement preview on Inputs, the new slot's window. A row too long for a
+  narrow preview goes on in the next line, a switch never broken in two; at the usual width each switch has a line
+- **one choice** for every preview, kept in `settings.json` (`previewLens`, left out while it is perspective; an unknown
+  value counts as perspective). While a frame is drawn it is in the egui context (`wire_view::with_lens`), so a new
+  preview needs only the switch
+- **the camera** (`wireframe::View`, `Lens`): both lenses show the plane through the pivot that faces the viewer at the
+  same scale. So switching keeps the angle, the pivot and its size, a framed part fills the view about the same, and
+  moving and zooming use the same sums; in perspective the point under the pointer stays under it exactly at the
+  pivot's depth, and nearly so in front of it and behind it
+- **field of view**: 36° across the view's smaller side (the framed part spans about 32°), so the perspective does not
+  depend on how tall the preview's column is
+- **zooming in** brings the camera nearer, down to 1.2 radii from the pivot (about zoom 2.9); from there on the lens gets
+  longer instead. Decided: a camera that only moves ends up inside the model when zoomed in on a detail, one that only
+  gets longer makes every close look flat
+- **behind the camera**: with a small part framed the rest of the model can reach past the camera. Edges and faces are
+  cut at a tenth of the camera's distance; dots and handles behind it are not drawn
+- **textures**: egui spreads a texture evenly over a triangle's pixels, without a depth, which is wrong in perspective.
+  A triangle whose texture would be off by more than 0.75 px along an edge is halved there until it is not
+  (`wire_view::add_textured`). A dense model needs next to no extra triangles, a large flat box some dozens
+- **handles**: the arrows, the radius and the height handle move their point along its direction by what keeps it under
+  the pointer at its own depth (`Projector::slide`); it stops before the camera and far behind the pivot. Sizes in
+  pixels (arrows, rings, dots, lines) are the same in both

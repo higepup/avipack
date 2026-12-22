@@ -554,6 +554,8 @@ build-error-write = Could not write { $file }: { $detail }
 
 ## 3D previews (the material preview and the placement preview, task 054)
 preview-wireframe = Wireframe
+preview-perspective = Perspective
+preview-orthographic = Orthographic
 preview-solid = Solid
 preview-texture = Texture
 preview-no-surface = No faces to fill yet. Read the files again to see them filled.

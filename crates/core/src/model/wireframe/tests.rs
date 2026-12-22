@@ -395,6 +395,8 @@ fn for_model_reads_main_and_additional_files() {
     assert!(for_input(&cache, &inputs, &dir.path().join("other.fbx")).is_none());
 }
 
+const LENSES: [Lens; 2] = [Lens::Perspective, Lens::Orthographic];
+
 fn unit_view() -> View {
     View::framed(Bounds {
         min: [-1.0; 3],
@@ -643,21 +645,29 @@ fn zooming_keeps_the_point_under_the_pointer() {
     let mut v = unit_view();
     v.orbit(20.0, 10.0);
     v.pan_by(-15.0, 8.0, size);
-    let q = [0.5, 0.2, -0.4];
-    let at = {
+    for lens in LENSES {
+        let mut v = View { lens, ..v };
+        // at the centre's depth, where both lenses are exact
+        let q = v.projector(size).across(0.6, -0.4);
+        let at = {
+            let s = v.project(q, size);
+            [s.x, s.y]
+        };
+        for factor in [1.3, 0.6, 1e6, 1e-6] {
+            v.zoom_at(factor, at, size);
+            let s = v.project(q, size);
+            assert!(
+                (s.x - at[0]).abs() < 1e-2 && (s.y - at[1]).abs() < 1e-2,
+                "{lens:?} {factor}: {s:?} {at:?}"
+            );
+        }
+        assert_eq!(v.zoom, MIN_ZOOM);
+        // moving: the point goes with the pointer
         let s = v.project(q, size);
-        [s.x, s.y]
-    };
-    for factor in [1.3, 0.6, 1e6, 1e-6] {
-        v.zoom_at(factor, at, size);
-        let s = v.project(q, size);
-        assert!(
-            (s.x - at[0]).abs() < 1e-2 && (s.y - at[1]).abs() < 1e-2,
-            "{factor}: {s:?} {at:?}"
-        );
+        v.pan_by(12.0, 7.0, size);
+        let m = v.project(q, size);
+        assert!((m.x - s.x - 12.0).abs() < 1e-2 && (m.y - s.y - 7.0).abs() < 1e-2);
     }
-    assert_eq!(v.zoom, MIN_ZOOM);
-    assert!(v.scale(size) > 0.0);
 }
 
 /// Task 118: a glide starts where it was, eases out (more than half way at half time) and ends exactly at its target,
@@ -690,4 +700,125 @@ fn a_glide_reaches_its_target() {
     );
     assert!(g.done(10.0 + GLIDE_SECONDS as f64));
     assert_eq!(g.at(11.0), to);
+}
+
+/// Task 152: a place on the screen and its depth lead back to the point, in both lenses, turned, moved and zoomed.
+#[test]
+fn a_projected_point_leads_back_to_itself() {
+    let size = [300.0, 200.0];
+    for lens in LENSES {
+        for zoom in [0.3, 1.0, 5.0, 40.0] {
+            let mut v = View {
+                lens,
+                ..unit_view()
+            };
+            v.orbit(130.0, 40.0);
+            v.pan_by(-25.0, 12.0, size);
+            v.zoom = zoom;
+            let pr = v.projector(size);
+            for p in [[0.5, 0.2, -0.4], [-0.6, 0.7, 0.3], [0.1, -0.9, 0.2]] {
+                let view = pr.to_view(p);
+                let [x, y] = pr.to_screen(view);
+                let s = pr.scale_at(view[2]);
+                let right = (x - size[0] / 2.0) / s - v.pan[0];
+                let up = (size[1] / 2.0 - y) / s - v.pan[1];
+                let across = pr.across(right, up);
+                // what is left is along the line of sight: none of it across
+                let left = [0, 1, 2].map(|i| p[i] - v.center[i] - across[i]);
+                for side in [pr.across(1.0, 0.0), pr.across(0.0, 1.0)] {
+                    let off: f32 = (0..3).map(|i| left[i] * side[i]).sum();
+                    assert!(off.abs() < 1e-3, "{lens:?} {zoom}: {off}");
+                }
+                let depth = left.iter().map(|x| x * x).sum::<f32>().sqrt();
+                assert!((depth - view[2].abs()).abs() < 1e-3, "{depth} {view:?}");
+            }
+        }
+    }
+}
+
+/// Task 152: the lens keeps the scale at the centre, near parts are larger in perspective, and however far the view
+/// is zoomed in what is framed stays in front of the camera.
+#[test]
+fn perspective_enlarges_near_parts_and_stays_outside() {
+    let size = [300.0, 200.0];
+    let mut v = unit_view();
+    (v.yaw, v.pitch) = (0.0, 0.0);
+    let ortho = View {
+        lens: Lens::Orthographic,
+        ..v
+    };
+    let x = |v: &View, y: f32| v.project([0.5, y, 0.0], size).x - 150.0;
+    assert!((x(&v, 0.0) - x(&ortho, 0.0)).abs() < 1e-3);
+    assert!(x(&v, -1.0) > x(&ortho, -1.0) * 1.2);
+    assert!(x(&v, 1.0) < x(&ortho, 1.0) * 0.9);
+    let mut before = 0.0;
+    for step in 0..100 {
+        v.zoom_at(1.08, [150.0, 100.0], size);
+        let pr = v.projector(size);
+        assert!(pr.in_front([0.0, -v.radius, 0.0]), "zoom {}", v.zoom);
+        let now = x(&v, -1.0);
+        assert!(now > before || v.zoom == MAX_ZOOM, "step {step}");
+        before = now;
+    }
+}
+
+/// Task 152: a point behind the camera is not drawn mirrored; a line to it ends at the near plane.
+#[test]
+fn a_line_past_the_camera_is_cut() {
+    let size = [300.0, 200.0];
+    let mut v = unit_view();
+    (v.yaw, v.pitch) = (0.0, 0.0);
+    let pr = v.projector(size);
+    let (far, behind) = ([0.5, 0.0, 0.5], [0.5, -20.0, 0.5]);
+    assert!(pr.in_front(far) && !pr.in_front(behind));
+    let (a, b) = pr
+        .clip(pr.to_view(behind), pr.to_view(far))
+        .expect("partly in front");
+    assert!((a[2] - pr.near()).abs() < 1e-3);
+    assert_eq!(b, pr.to_view(far));
+    for q in [pr.project(behind), {
+        let [x, y] = pr.to_screen(a);
+        Projected { x, y, depth: 0.0 }
+    }] {
+        assert!(q.x > 150.0 && q.y < 100.0, "{q:?}");
+    }
+    let b = pr.to_view(behind);
+    assert!(pr.clip(b, b).is_none());
+    // orthographic: nothing is ever behind
+    v.lens = Lens::Orthographic;
+    assert!(v.projector(size).in_front(behind));
+}
+
+/// Task 152: a drag moves a point by the distance that keeps it under the pointer, off the middle and at any depth,
+/// and never through the camera.
+#[test]
+fn a_point_dragged_along_a_direction_follows_the_pointer() {
+    let size = [300.0, 200.0];
+    for lens in LENSES {
+        let mut v = View {
+            lens,
+            ..unit_view()
+        };
+        v.orbit(30.0, 15.0);
+        v.zoom = 2.0;
+        let pr = v.projector(size);
+        for p in [[0.7, -0.6, 0.5], [-0.8, 0.9, -0.3]] {
+            for d in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] {
+                for by in [0.25, -0.15] {
+                    let to = [0, 1, 2].map(|i| p[i] + d[i] * by);
+                    let (a, b) = (pr.project(p), pr.project(to));
+                    let t = pr.slide(p, d, [b.x - a.x, b.y - a.y]);
+                    assert!((t - by).abs() < 1e-3, "{lens:?} {p:?} {d:?}: {t} for {by}");
+                }
+            }
+        }
+    }
+    let mut v = unit_view();
+    (v.yaw, v.pitch) = (0.0, 0.0);
+    let pr = v.projector(size);
+    let (p, toward) = ([0.5, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    for drag in [-1e4, 1e4] {
+        let t = pr.slide(p, toward, [drag, 0.0]);
+        assert!(t.is_finite() && pr.in_front([p[0], p[1] + t, p[2]]), "{t}");
+    }
 }

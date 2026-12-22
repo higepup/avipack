@@ -13,11 +13,14 @@
 //! comes from ([`MeshPart`]), so the meshes page can show one mesh, or what a variant keeps ([`ModelWireframe::meshes`]).
 //!
 //! [`for_input`] reads one file alone (the placement preview of the Inputs tab). [`View`] is the preview's camera:
-//! an orthographic orbit around the material's bounds, auto-framed so the material fits at any angle.
+//! an orbit around the material's bounds, in perspective or orthographic ([`Lens`], task 152), auto-framed so the
+//! material fits at any angle.
 
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
 
 use crate::derived::DerivedData;
 use crate::storage::Inputs;
@@ -1038,6 +1041,14 @@ pub const DEFAULT_PITCH: f32 = 0.25;
 /// The zoom's limits.
 pub const MIN_ZOOM: f32 = 0.2;
 pub const MAX_ZOOM: f32 = 50.0;
+/// The perspective camera's distance from the centre at zoom 1, in radii: the framed sphere then spans about 32 of
+/// the 36 degrees the view's smaller side sees.
+const DISTANCE: f32 = 3.42;
+/// Zooming in brings the camera this near (in radii) and no nearer, so it never gets into what is framed; from there
+/// on the lens gets longer instead.
+const MIN_DISTANCE: f32 = 1.2;
+/// What is nearer to the camera than this share of its distance is cut off.
+const NEAR: f32 = 0.1;
 /// How long a [`Glide`] takes (seconds).
 pub const GLIDE_SECONDS: f32 = 0.25;
 
@@ -1071,8 +1082,20 @@ impl Glide {
     }
 }
 
-/// An orthographic orbit camera around `center`. Yaw turns about the up axis (Z), pitch tilts the view from above
-/// (positive) or below; zoom 1 fits a sphere of `radius` in the view.
+/// How a [`View`] draws depth (task 152).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Lens {
+    /// Near parts larger, as the eye sees them.
+    #[default]
+    Perspective,
+    /// Every part at the same scale, however near.
+    Orthographic,
+}
+
+/// An orbit camera around `center`. Yaw turns about the up axis (Z), pitch tilts the view from above (positive) or
+/// below; zoom 1 fits a sphere of `radius` in the view. Both lenses show the plane through `center` that faces the
+/// viewer at the same scale ([`View::scale`]), so changing the lens, moving and zooming mean the same there.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct View {
     pub center: [f32; 3],
@@ -1082,6 +1105,7 @@ pub struct View {
     pub zoom: f32,
     /// Moved sideways / up, in world units on the screen plane.
     pub pan: [f32; 2],
+    pub lens: Lens,
 }
 
 /// A projected point: position in the view (pixels from its top left) and depth (-1 nearest to 1 farthest, inside
@@ -1103,6 +1127,7 @@ impl View {
             pitch: DEFAULT_PITCH,
             zoom: 1.0,
             pan: [0.0, 0.0],
+            lens: Lens::default(),
         }
     }
 
@@ -1125,7 +1150,8 @@ impl View {
     }
 
     /// Zooms by `factor` (above 1 = closer) about the point `at` (pixels from the view's top left) in a view of
-    /// `size`: what is under `at` stays under it (task 118). The zoom keeps its limits.
+    /// `size`: what is under `at` stays under it (task 118; in perspective what is there at the centre's depth). The
+    /// zoom keeps its limits.
     pub fn zoom_at(&mut self, factor: f32, at: [f32; 2], size: [f32; 2]) {
         let half = [size[0] / 2.0, size[1] / 2.0];
         let s = self.scale(size);
@@ -1138,7 +1164,8 @@ impl View {
     }
 
     /// The same picture turning about `pivot` instead (task 118): the pivot becomes the centre and the pan makes
-    /// up for it, so nothing moves on the screen.
+    /// up for it, so nothing moves on the screen. In perspective the camera stays where it is: its distance to the
+    /// pivot is another one, and the radius (which it is measured in) changes with it.
     pub fn with_pivot(&self, pivot: [f32; 3]) -> View {
         let d = [0, 1, 2].map(|i| pivot[i] - self.center[i]);
         let (sy, cy) = self.yaw.sin_cos();
@@ -1146,8 +1173,17 @@ impl View {
         let x1 = d[0] * cy - d[1] * sy;
         let y1 = d[0] * sy + d[1] * cy;
         let up = d[2] * cp + y1 * sp;
+        let radius = match self.lens {
+            Lens::Orthographic => self.radius,
+            Lens::Perspective => {
+                let depth = y1 * cp - d[2] * sp;
+                // a pivot behind the camera (or nearly) would turn it round
+                self.radius * (1.0 + depth / self.distance()).max(NEAR)
+            }
+        };
         View {
             center: pivot,
+            radius,
             pan: [self.pan[0] + x1, self.pan[1] + up],
             ..*self
         }
@@ -1168,10 +1204,17 @@ impl View {
             pitch: mix(a.pitch, b.pitch),
             zoom: (a.zoom.ln() + (b.zoom.ln() - a.zoom.ln()) * t).exp(),
             pan: [mix(a.pan[0], b.pan[0]), mix(a.pan[1], b.pan[1])],
+            lens: b.lens,
         }
     }
 
-    /// Pixels per world unit in a view of `size`.
+    /// The perspective camera's distance from the plane through the centre: nearer with the zoom, down to
+    /// [`MIN_DISTANCE`].
+    fn distance(&self) -> f32 {
+        self.radius * (DISTANCE / self.zoom).max(MIN_DISTANCE)
+    }
+
+    /// Pixels per world unit in a view of `size` (in perspective: at the centre's depth).
     pub fn scale(&self, size: [f32; 2]) -> f32 {
         self.zoom * MARGIN * size[0].min(size[1]) / (2.0 * self.radius)
     }
@@ -1192,12 +1235,17 @@ impl View {
             sp,
             cp,
             scale: self.scale(size),
+            distance: match self.lens {
+                Lens::Perspective => Some(self.distance()),
+                Lens::Orthographic => None,
+            },
             half: [size[0] / 2.0, size[1] / 2.0],
         }
     }
 }
 
-/// [`View::projector`].
+/// [`View::projector`]. Its view space: x right, y up, z the depth from the plane through the view's centre (farther
+/// is larger), in world units, the pan included.
 #[derive(Debug, Clone, Copy)]
 pub struct Projector {
     view: View,
@@ -1206,24 +1254,147 @@ pub struct Projector {
     sp: f32,
     cp: f32,
     scale: f32,
+    /// The camera's distance from the plane through the centre; none: orthographic.
+    distance: Option<f32>,
     half: [f32; 2],
 }
 
 impl Projector {
     pub fn project(&self, p: [f32; 3]) -> Projected {
+        let v = self.to_view(p);
+        let [x, y] = self.to_screen(v);
+        Projected {
+            x,
+            y,
+            depth: self.shade_depth(v[2]),
+        }
+    }
+
+    /// `p` in the view space.
+    pub fn to_view(&self, p: [f32; 3]) -> [f32; 3] {
         let c = self.view.center;
-        let (x, y, z) = (p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+        let v = self.turned([p[0] - c[0], p[1] - c[1], p[2] - c[2]]);
+        [v[0] + self.view.pan[0], v[1] + self.view.pan[1], v[2]]
+    }
+
+    /// The direction `d` in the view space.
+    fn turned(&self, d: [f32; 3]) -> [f32; 3] {
+        let [x, y, z] = d;
         // about Z: the camera starts in front of the character (at -Y, looking along +Y)
         let x1 = x * self.cy - y * self.sy;
         let y1 = x * self.sy + y * self.cy;
         // tilt: from above, farther points rise on the screen
-        let up = z * self.cp + y1 * self.sp;
-        let depth = y1 * self.cp - z * self.sp;
-        Projected {
-            x: self.half[0] + (x1 + self.view.pan[0]) * self.scale,
-            y: self.half[1] - (up + self.view.pan[1]) * self.scale,
-            depth: (depth / self.view.radius).clamp(-1.0, 1.0),
+        [x1, z * self.cp + y1 * self.sp, y1 * self.cp - z * self.sp]
+    }
+
+    /// The world direction that goes `right` and `up` on the screen, at one depth.
+    pub fn across(&self, right: f32, up: f32) -> [f32; 3] {
+        [
+            right * self.cy + up * self.sy * self.sp,
+            -right * self.sy + up * self.cy * self.sp,
+            up * self.cp,
+        ]
+    }
+
+    /// Where a point of the view space lands (pixels). One behind the camera (see [`Self::near`]) is taken as just
+    /// in front of it, so it never lands mirrored.
+    pub fn to_screen(&self, v: [f32; 3]) -> [f32; 2] {
+        let s = self.scale_at(v[2]);
+        [self.half[0] + v[0] * s, self.half[1] - v[1] * s]
+    }
+
+    /// Pixels per world unit at the depth `z` of the view space.
+    pub fn scale_at(&self, z: f32) -> f32 {
+        match self.distance {
+            Some(d) => self.scale * d / (d + z).max(d * NEAR),
+            None => self.scale,
         }
+    }
+
+    /// The nearest depth of the view space that is drawn.
+    pub fn near(&self) -> f32 {
+        self.distance
+            .map_or(f32::NEG_INFINITY, |d| d * (NEAR - 1.0))
+    }
+
+    /// Whether `p` is in front of the camera.
+    pub fn in_front(&self, p: [f32; 3]) -> bool {
+        // a handle dragged up to the near plane is still there
+        self.to_view(p)[2] >= self.near() * 1.001
+    }
+
+    /// The camera's distance from the plane through the centre in perspective.
+    pub fn distance(&self) -> Option<f32> {
+        self.distance
+    }
+
+    /// [`Projected::depth`] of a depth of the view space.
+    pub fn shade_depth(&self, z: f32) -> f32 {
+        (z / self.view.radius).clamp(-1.0, 1.0)
+    }
+
+    /// The part of the segment `a`-`b` (view space) in front of the camera.
+    pub fn clip(&self, a: [f32; 3], b: [f32; 3]) -> Option<([f32; 3], [f32; 3])> {
+        let near = self.near();
+        match (a[2] >= near, b[2] >= near) {
+            (true, true) => Some((a, b)),
+            (false, false) => None,
+            (true, false) => Some((a, self.at_near(a, b).0)),
+            (false, true) => Some((self.at_near(a, b).0, b)),
+        }
+    }
+
+    /// Where the segment `a`-`b` (view space, one end behind the near plane) meets it, and the share of the way.
+    pub fn at_near(&self, a: [f32; 3], b: [f32; 3]) -> ([f32; 3], f32) {
+        let t = (self.near() - a[2]) / (b[2] - a[2]);
+        ([0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t), t)
+    }
+
+    /// How a point at `p` moves on the screen going along the world direction `d`: pixels per world unit, there.
+    pub fn tangent(&self, p: [f32; 3], d: [f32; 3]) -> [f32; 2] {
+        let (v, d) = (self.to_view(p), self.turned(d));
+        let s = self.scale_at(v[2]);
+        // the picture also spreads from the middle as the point comes nearer
+        let spread = self.distance.map_or(0.0, |dist| d[2] / (dist + v[2]));
+        [(d[0] - v[0] * spread) * s, -(d[1] - v[1] * spread) * s]
+    }
+
+    /// How far (world units) a point at `p` goes along the world direction `d` for a drag by `delta` pixels, so it
+    /// keeps up with the pointer along that direction at any depth. It stays in front of the camera, and comes to a
+    /// stop far behind the centre when the pointer passes the direction's vanishing point.
+    pub fn slide(&self, p: [f32; 3], d: [f32; 3], delta: [f32; 2]) -> f32 {
+        let [tx, ty] = self.tangent(p, d);
+        let len = tx.hypot(ty);
+        if len < 1e-6 {
+            return 0.0;
+        }
+        // along the direction's line on the screen
+        let (ex, ey) = (tx / len, ty / len);
+        let pixels = delta[0] * ex + delta[1] * ey;
+        let Some(dist) = self.distance else {
+            return pixels / len;
+        };
+        let (v, d) = (self.to_view(p), self.turned(d));
+        let w = dist + v[2];
+        let near = dist * NEAR;
+        if w < near * 0.99 {
+            return 0.0;
+        }
+        // solves f·(a + b·t) / (w + d·t) = its place now + pixels
+        let f = self.scale * dist;
+        let (a, b) = (v[0] * ex - v[1] * ey, d[0] * ex - d[1] * ey);
+        let to = f * a / w + pixels;
+        let k = f * b - to * d[2];
+        let t = if k > 1e-6 * f {
+            pixels * w / k
+        } else {
+            f32::INFINITY.copysign(pixels)
+        };
+        if d[2].abs() < 1e-6 {
+            return if t.is_finite() { t } else { 0.0 };
+        }
+        let ends = [near, (4.0 * dist).max(w)].map(|end| (end - w) / d[2]);
+        t.clamp(ends[0].min(ends[1]).min(0.0), ends[0].max(ends[1]).max(0.0))
     }
 }
 

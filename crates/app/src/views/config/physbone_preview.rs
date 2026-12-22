@@ -217,7 +217,7 @@ impl Preview {
         let has_bones = c.model().and_then(|m| m.armature.as_ref()).is_some();
         let mut edit = None;
         wire_view::boxed(ui, &c.metrics, title, hint.clone(), outer, |ui, size| {
-            let mut size = wire_view::switch_row(ui, &c.palette, size, |ui| {
+            let under = wire_view::switch_row(ui, size, |ui| {
                 if both {
                     let items = [Platform::Unity, Platform::Resonite]
                         .map(|p| SegItem::new(p, c.tr(platform_key(p))));
@@ -240,6 +240,7 @@ impl Preview {
                         );
                     }
                 }
+                wire_view::lens_switch(ui, c.i18n);
                 let rig = self.rig.as_ref().map(|(_, r)| r)?;
                 if !rig.dropped.is_empty() {
                     Some(c.tr_args(
@@ -252,10 +253,12 @@ impl Preview {
                     None
                 }
             });
+            let mut size = under.size;
             if subject.chain.is_some() && !subject.depths.is_empty() {
                 size = self.depth_row(ui, c, subject, size);
             }
             edit = self.body(ui, c, subject, platform, &hint, size);
+            under.note(ui, &c.palette);
         });
         self.platform = Some(platform);
         edit
@@ -308,7 +311,7 @@ impl Preview {
             .wireframe
             .as_deref()
             .is_some_and(|w| w.materials.iter().any(|m| !m.weights.is_empty()));
-        wire_view::switch_row(ui, &c.palette, size, |ui| {
+        let under = wire_view::switch_row(ui, size, |ui| {
             let label = c.tr("physbone-preview-depth");
             ui.label(&label);
             ui.spacing_mut().slider_width = DEPTH_SLIDER_WIDTH;
@@ -329,15 +332,16 @@ impl Preview {
                     )
                     .truncate(),
                 );
-                return None;
-            }
-            subject.depths.get(self.depth).map(|b| {
-                c.tr_args(
+            } else if let Some(b) = subject.depths.get(self.depth) {
+                let bones = c.tr_args(
                     "physbone-preview-depth-bones",
                     &[("depth", self.depth.to_string()), ("bones", b.join(", "))],
-                )
-            })
-        })
+                );
+                wire_view::row_text(ui, &c.palette, bones);
+            }
+            None
+        });
+        under.size
     }
 
     /// The whole model (the meshes On), made again when the data or the meshes change.
@@ -814,6 +818,9 @@ impl Overlay for Dots {
     fn paint(&mut self, painter: &egui::Painter, view: &View, rect: Rect) {
         let pr = view.projector([rect.width(), rect.height()]);
         for (p, color, r) in &self.0 {
+            if !pr.in_front(*p) {
+                continue;
+            }
             let q = pr.project(*p);
             painter.circle_filled(pos2(rect.min.x + q.x, rect.min.y + q.y), *r, *color);
         }

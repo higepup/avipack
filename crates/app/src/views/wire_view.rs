@@ -3,7 +3,8 @@
 //!
 //! The edges come from the derive step ([`avipack_core::model::wireframe`]) as layers, each in its colour and moved
 //! by its offset. Drawn with egui's painter (no GPU callback): every edge is a thin quad of one mesh, its
-//! brightness falling off with depth. The projection is orthographic ([`View`]); drag turns it, Shift+drag or a
+//! brightness falling off with depth. The projection is [`View`]'s, in perspective or orthographic as the one
+//! `[ Perspective | Orthographic ]` switch of every preview says ([`lens_switch`], task 152); drag turns it, Shift+drag or a
 //! middle drag moves it, scroll (or a pinch, Ctrl+scroll) zooms toward the pointer, a double-click frames the focused
 //! part again; with the keyboard focus the arrow keys turn, `+` / `-` zoom and F or Home frame again. The view always
 //! turns about the centre of the scene's focus (task 118), and a new focus moves the pivot there in a short glide.
@@ -14,14 +15,14 @@
 //! how much they face the viewer.
 //!
 //! Both previews have the same `[ Wireframe | Solid | Texture ]` switch ([`Look`], task 054) in a row of switches
-//! over the view ([`switch_row`]), with a one-line note beside them ([`textures_note`]).
+//! over the view ([`switch_row`]), with a one-line note over the view's corner ([`Under::note`]).
 
 use crate::widgets::HintExt as _;
 use std::sync::Arc;
 
 use avipack_core::config::AvatarConfig;
 use avipack_core::derived::DerivedData;
-use avipack_core::model::wireframe::{Bounds, Glide, MaterialWire, Projector, Surface, View};
+use avipack_core::model::wireframe::{Bounds, Glide, Lens, MaterialWire, Projector, Surface, View};
 use eframe::egui::{
     self, Color32, Key, Mesh, PointerButton, Pos2, Rect, Sense, Shape, Vec2, WidgetInfo, pos2, vec2,
 };
@@ -64,6 +65,11 @@ pub struct SurfaceLayer<'a> {
 
 /// The darkest a face turned away from the viewer gets (share of its colour).
 const SURFACE_AMBIENT: f32 = 0.45;
+
+/// How far a texture may be from its right place in perspective, in pixels, and how often a triangle is halved for it
+/// at most ([`add_textured`]).
+const MAX_SLIP: f32 = 0.75;
+const MAX_CUTS: u8 = 14;
 
 /// What a view shows and says: `subject` names what is framed (a new subject gets a fresh view framed on
 /// `frame`), `content` changes whenever the layers' data does (with the subject, it decides when the mesh is built
@@ -135,7 +141,25 @@ impl Camera {
 
     /// Frames the focus again (default angles, zoom 1) in a glide.
     fn frame_again(&mut self, now: f64) {
-        self.glide_to(View::framed(self.focus), now);
+        let lens = self.view.lens;
+        self.glide_to(framed(self.focus, lens), now);
+    }
+
+    /// Changes the lens at once: the angles, the pivot and the scale there stay.
+    fn set_lens(&mut self, lens: Lens) {
+        self.view.lens = lens;
+        if let Some(g) = &mut self.glide {
+            g.from.lens = lens;
+            g.to.lens = lens;
+        }
+    }
+}
+
+/// [`View::framed`] through `lens`.
+fn framed(bounds: Bounds, lens: Lens) -> View {
+    View {
+        lens,
+        ..View::framed(bounds)
     }
 }
 
@@ -196,6 +220,7 @@ impl WireView {
     ) -> egui::Response {
         let now = ui.input(|i| i.time);
         let focus = scene.focus.unwrap_or(scene.frame);
+        let lens = lens(ui.ctx());
         match self.view.as_mut() {
             Some(cam) if cam.subject == scene.subject => {
                 if cam.focus != focus {
@@ -212,7 +237,7 @@ impl WireView {
                 self.view = Some(Camera {
                     subject: scene.subject.to_owned(),
                     focus,
-                    view: View::framed(scene.frame).with_pivot(focus.center()),
+                    view: framed(scene.frame, lens).with_pivot(focus.center()),
                     glide: None,
                 });
             }
@@ -221,6 +246,7 @@ impl WireView {
         let label = scene.label.to_owned();
         response.widget_info(|| WidgetInfo::labeled(egui::accesskit::Role::Canvas, true, &label));
         let cam = self.view.as_mut().expect("set above");
+        cam.set_lens(lens);
         if let Some(g) = cam.glide {
             cam.view = g.at(now);
             if g.done(now) {
@@ -377,46 +403,110 @@ pub fn look_switch(ui: &mut egui::Ui, i18n: &Localizer, look: &mut Look) -> bool
     widgets::seg(ui, look, &items)
 }
 
-/// The least room for a note beside the switches; with less it gets a line of its own.
-const NOTE_MIN: f32 = 60.0;
+/// Where the lens of every preview is kept in the egui context.
+fn lens_id() -> egui::Id {
+    egui::Id::unique("preview-lens")
+}
+
+/// The lens every preview uses.
+fn lens(ctx: &egui::Context) -> Lens {
+    ctx.data(|d| d.get_temp(lens_id())).unwrap_or_default()
+}
+
+/// Draws a frame (`show`) with the previews' lens from the settings, and returns the lens picked in it.
+pub fn with_lens(ctx: &egui::Context, saved: Lens, show: impl FnOnce()) -> Lens {
+    ctx.data_mut(|d| d.insert_temp(lens_id(), saved));
+    show();
+    lens(ctx)
+}
+
+/// The `[ Perspective | Orthographic ]` switch (task 152): one choice for every preview, kept in the settings.
+pub fn lens_switch(ui: &mut egui::Ui, i18n: &Localizer) {
+    let items = [
+        SegItem::new(Lens::Perspective, i18n.tr("preview-perspective")),
+        SegItem::new(Lens::Orthographic, i18n.tr("preview-orthographic")),
+    ];
+    let mut picked = lens(ui.ctx());
+    if widgets::seg(ui, &mut picked, &items) {
+        ui.ctx().data_mut(|d| d.insert_temp(lens_id(), picked));
+    }
+}
+
+/// The space the row of switches left for the view, and the note to draw over it ([`Under::note`]).
+#[must_use]
+pub struct Under {
+    pub size: Vec2,
+    rect: Rect,
+    note: Option<String>,
+}
 
 /// The row of switches over a view of `size` (on more lines in a narrow preview): `switches` draws them and returns
-/// the note beside them, cut short to what is left of the line (the whole note on hover), so the view never jumps
-/// when a note comes or goes. Returns the
-/// size left for the view under the row.
+/// the view's note, which goes over the view's corner, so the view never moves when a note comes or goes.
 pub fn switch_row(
     ui: &mut egui::Ui,
-    p: &Palette,
     size: Vec2,
     switches: impl FnOnce(&mut egui::Ui) -> Option<String>,
-) -> Vec2 {
-    let top = ui.cursor().top();
-    let row = ui
-        .horizontal_wrapped(|ui| {
-            if let Some(note) = switches(ui) {
-                // on what is left of the line: the note never moves the view by a line, unless there is no room
-                let left = ui.available_size_before_wrap().x;
-                if left < NOTE_MIN {
-                    ui.end_row();
-                }
-                let left = ui.available_size_before_wrap().x;
-                let text = egui::WidgetText::from(egui::RichText::new(&note).color(p.muted));
-                let galley = text.into_galley(
-                    ui,
-                    Some(egui::TextWrapMode::Truncate),
-                    left - 1.0,
-                    egui::TextStyle::Body,
-                );
-                let cut = galley.elided;
-                let r = ui.add(egui::Label::new(galley));
-                if cut {
-                    r.on_hover_hint(note);
-                }
-            }
-        })
-        .response;
-    let used = row.rect.bottom() - top + ui.spacing().item_spacing.y;
-    vec2(size.x, (size.y - used).max(MIN_HEIGHT / 2.0))
+) -> Under {
+    let whole = Rect::from_min_size(ui.cursor().min, size);
+    let row = ui.horizontal_wrapped(switches);
+    let top = row.response.rect.bottom() + ui.spacing().item_spacing.y;
+    let size = vec2(size.x, (whole.bottom() - top).max(MIN_HEIGHT / 2.0));
+    Under {
+        size,
+        rect: Rect::from_min_size(pos2(whole.left(), top), size),
+        note: row.inner,
+    }
+}
+
+impl Under {
+    /// Draws the note in the bottom left corner of the space, once the view is drawn: one line, cut short to the
+    /// view's width (the whole note on hover).
+    pub fn note(self, ui: &mut egui::Ui, p: &Palette) {
+        let Some(note) = self.note else {
+            return;
+        };
+        let pad = ui.spacing().item_spacing.y / 2.0;
+        let text = egui::WidgetText::from(egui::RichText::new(&note).color(p.muted));
+        let galley = text.into_galley(
+            ui,
+            Some(egui::TextWrapMode::Truncate),
+            self.rect.width() - 4.0 * pad,
+            egui::TextStyle::Body,
+        );
+        let cut = galley.elided;
+        let size = galley.size() + Vec2::splat(2.0 * pad);
+        let at = Rect::from_min_size(self.rect.left_bottom() + vec2(pad, -pad - size.y), size);
+        ui.painter()
+            .rect_filled(at, 0.0, p.field.gamma_multiply(0.85));
+        // no part of the page's layout; the pointer still turns the view through it
+        let mut over = ui.new_child(egui::UiBuilder::new().max_rect(at.shrink(pad)));
+        let r = over.add(egui::Label::new(galley).selectable(false));
+        if cut {
+            r.on_hover_hint(note);
+        }
+    }
+}
+
+/// The least room for a text beside the controls of a [`switch_row`]; with less it gets a line of its own.
+const TEXT_MIN: f32 = 60.0;
+
+/// A muted text after the controls of a [`switch_row`], on what is left of the line, cut short there (all of it on
+/// hover).
+pub fn row_text(ui: &mut egui::Ui, p: &Palette, text: String) {
+    if ui.available_size_before_wrap().x < TEXT_MIN {
+        ui.end_row();
+    }
+    let galley = egui::WidgetText::from(egui::RichText::new(&text).color(p.muted)).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Truncate),
+        ui.available_size_before_wrap().x - 1.0,
+        egui::TextStyle::Body,
+    );
+    let cut = galley.elided;
+    let r = ui.add(egui::Label::new(galley));
+    if cut {
+        r.on_hover_hint(text);
+    }
 }
 
 /// The base colour texture a material uses now: its path and the size it is loaded at.
@@ -500,7 +590,7 @@ pub fn texture(ui: &egui::Ui, thumbs: &Thumbnails, base: &BaseColor) -> Option<e
     }
 }
 
-/// The note beside the switches while several textures are shown: still loading, else how many could not be read.
+/// The view's note while several textures are shown: still loading, else how many could not be read.
 pub fn textures_note<'a>(
     ui: &egui::Ui,
     i18n: &Localizer,
@@ -634,23 +724,37 @@ pub fn build_surface(layer: &SurfaceLayer<'_>, view: &View, rect: Rect) -> Mesh 
 
 /// The meshes of the surfaces: every triangle of every layer sorted together back to front (so faces of different
 /// materials overlap rightly), each shaded flat by how much it faces the viewer, with the UVs flipped to egui's
-/// convention (v down). A mesh has one texture: a new one starts wherever the next triangle's texture differs.
+/// convention (v down). A mesh has one texture: a new one starts wherever the next triangle's texture differs. In
+/// perspective what is behind the camera is cut off, and [`add_textured`] keeps the textures in place.
 pub fn build_surfaces(layers: &[SurfaceLayer<'_>], view: &View, rect: Rect) -> Vec<Mesh> {
-    let size = [rect.width(), rect.height()];
-    let pr = view.projector(size);
-    // depth in pixels, so the normal is worked out in one unit
-    let depth_px = view.radius * view.scale(size);
-    let points: Vec<Vec<[f32; 3]>> = layers
+    let pr = view.projector([rect.width(), rect.height()]);
+    let near = pr.near();
+    let corner = |v: [f32; 3], uv: Pos2| {
+        let [x, y] = pr.to_screen(v);
+        Corner {
+            view: v,
+            at: pos2(rect.min.x + x, rect.min.y + y),
+            uv,
+        }
+    };
+    // without a texture: the default texture's white pixel (anywhere else is the font atlas)
+    let points: Vec<Vec<Corner>> = layers
         .iter()
         .map(|layer| {
             let o = layer.offset;
-            layer
-                .surface
-                .positions
+            let sf = layer.surface;
+            sf.positions
                 .iter()
-                .map(|p| {
-                    let q = pr.project([p[0] + o[0], p[1] + o[1], p[2] + o[2]]);
-                    [rect.min.x + q.x, rect.min.y + q.y, q.depth * depth_px]
+                .enumerate()
+                .map(|(i, p)| {
+                    let uv = match layer.texture {
+                        Some(_) => {
+                            let uv = sf.uvs.get(i).copied().unwrap_or_default();
+                            pos2(uv[0], 1.0 - uv[1])
+                        }
+                        None => egui::epaint::WHITE_UV,
+                    };
+                    corner(pr.to_view([p[0] + o[0], p[1] + o[1], p[2] + o[2]]), uv)
                 })
                 .collect()
         })
@@ -665,7 +769,9 @@ pub fn build_surfaces(layers: &[SurfaceLayer<'_>], view: &View, rect: Rect) -> V
                 .iter()
                 .enumerate()
                 .filter(|(_, t)| t.iter().all(|&i| (i as usize) < pts.len()))
-                .map(|(n, t)| (t.iter().map(|&i| pts[i as usize][2]).sum::<f32>(), l, n)),
+                .map(|(n, t)| (t.map(|i| pts[i as usize].view[2]), l, n))
+                .filter(|(z, _, _)| z.iter().any(|z| *z >= near))
+                .map(|(z, l, n)| (z.iter().sum::<f32>(), l, n)),
         );
     }
     // farthest first (larger depth is farther)
@@ -678,67 +784,150 @@ pub fn build_surfaces(layers: &[SurfaceLayer<'_>], view: &View, rect: Rect) -> V
             meshes.push(Mesh::with_texture(texture));
         }
         let mesh = meshes.last_mut().expect("pushed above");
-        let sf = layer.surface;
-        let t = sf.triangles[n];
-        let [a, b, c] = t.map(|i| points[l][i as usize]);
-        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        let normal = [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ];
-        let len = (normal[0].powi(2) + normal[1].powi(2) + normal[2].powi(2)).sqrt();
-        let facing = if len > 1e-9 {
-            normal[2].abs() / len
-        } else {
-            0.0
-        };
-        let shade = SURFACE_AMBIENT + (1.0 - SURFACE_AMBIENT) * facing;
+        let t = layer.surface.triangles[n].map(|i| points[l][i as usize]);
+        let shade = SURFACE_AMBIENT + (1.0 - SURFACE_AMBIENT) * facing(&t, pr.distance());
         // opaque: only the colour darkens (gamma_multiply would make the face see-through)
         let k = |c: u8| (c as f32 * shade).round() as u8;
         let tint = layer.tint;
         let color = Color32::from_rgb(k(tint.r()), k(tint.g()), k(tint.b()));
-        let i = mesh.vertices.len() as u32;
-        for (k, corner) in t.iter().enumerate() {
-            let p = [a, b, c][k];
-            // without a texture: the default texture's white pixel (anywhere else is the font atlas)
-            let uv = match layer.texture {
-                Some(_) => {
-                    let uv = sf.uvs.get(*corner as usize).copied().unwrap_or_default();
-                    pos2(uv[0], 1.0 - uv[1])
-                }
-                None => egui::epaint::WHITE_UV,
-            };
-            mesh.vertices.push(egui::epaint::Vertex {
-                pos: pos2(p[0], p[1]),
-                uv,
-                color,
-            });
+        // only a perspective view squeezes a texture toward the far side
+        let stretched = pr.distance().filter(|_| layer.texture.is_some());
+        let mut add = |t: [Corner; 3]| match stretched {
+            Some(distance) => add_textured(mesh, t, distance, color, MAX_CUTS),
+            None => add_corners(mesh, &t, color),
+        };
+        if t.iter().all(|c| c.view[2] >= near) {
+            add(t);
+            continue;
         }
-        mesh.add_triangle(i, i + 1, i + 2);
+        // the part in front of the camera: three or four corners
+        let mut front: Vec<Corner> = Vec::with_capacity(4);
+        for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+            let (a_in, b_in) = (a.view[2] >= near, b.view[2] >= near);
+            if a_in {
+                front.push(a);
+            }
+            if a_in != b_in {
+                let (v, share) = pr.at_near(a.view, b.view);
+                front.push(corner(v, a.uv + (b.uv - a.uv) * share));
+            }
+        }
+        for k in 2..front.len() {
+            add([front[0], front[k - 1], front[k]]);
+        }
     }
     meshes
+}
+
+/// A triangle's corner: its place in the view space and on the screen, and its place in the texture.
+#[derive(Clone, Copy)]
+struct Corner {
+    view: [f32; 3],
+    at: Pos2,
+    uv: Pos2,
+}
+
+/// How much a triangle faces the viewer: 1 straight on, 0 edge-on. In perspective (the camera `distance` before the
+/// centre) that is measured along the line from the camera to it.
+fn facing(t: &[Corner; 3], distance: Option<f32>) -> f32 {
+    let [a, b, c] = t.map(|c| c.view);
+    let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let normal = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
+    let toward = match distance {
+        Some(d) => [
+            (a[0] + b[0] + c[0]) / 3.0,
+            (a[1] + b[1] + c[1]) / 3.0,
+            d + (a[2] + b[2] + c[2]) / 3.0,
+        ],
+        None => [0.0, 0.0, 1.0],
+    };
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let len = (dot(normal, normal) * dot(toward, toward)).sqrt();
+    if len > 0.0 {
+        (dot(normal, toward).abs() / len).min(1.0)
+    } else {
+        0.0
+    }
+}
+
+fn add_corners(mesh: &mut Mesh, t: &[Corner; 3], color: Color32) {
+    let i = mesh.vertices.len() as u32;
+    mesh.vertices.extend(t.iter().map(|c| egui::epaint::Vertex {
+        pos: c.at,
+        uv: c.uv,
+        color,
+    }));
+    mesh.add_triangle(i, i + 1, i + 2);
+}
+
+/// Adds a textured triangle seen in perspective. egui spreads a texture evenly over a triangle's pixels, while its
+/// far side has to show more of it: a large tilted triangle would have its texture in the wrong place, sliding as the
+/// view turns. So the edge along which the texture would be off the most is halved until none is off by more than
+/// [`MAX_SLIP`]. Whether an edge is cut depends on that edge only, so neighbours cut a shared one alike and no gap
+/// opens; a dense model's triangles are too small to need any.
+fn add_textured(mesh: &mut Mesh, t: [Corner; 3], distance: f32, color: Color32, cuts: u8) {
+    // at the middle of the edge on the screen, in pixels (squared)
+    let slip = |a: &Corner, b: &Corner| {
+        let near_far = (a.view[2] - b.view[2]) / (2.0 * distance + a.view[2] + b.view[2]);
+        (a.at - b.at).length_sq() * near_far * near_far / 4.0
+    };
+    let slips = [slip(&t[0], &t[1]), slip(&t[1], &t[2]), slip(&t[2], &t[0])];
+    let mut k = 0;
+    for i in 1..3 {
+        if slips[i] > slips[k] {
+            k = i;
+        }
+    }
+    if cuts == 0 || slips[k] <= MAX_SLIP * MAX_SLIP {
+        add_corners(mesh, &t, color);
+        return;
+    }
+    let (a, b, c) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
+    // the middle in space, which on the screen lies on the same line nearer to the far end
+    let (wa, wb) = (distance + a.view[2], distance + b.view[2]);
+    let middle = Corner {
+        view: [0, 1, 2].map(|i| (a.view[i] + b.view[i]) / 2.0),
+        at: a.at + (b.at - a.at) * (wb / (wa + wb)),
+        uv: a.uv + (b.uv - a.uv) / 2.0,
+    };
+    add_textured(mesh, [a, middle, c], distance, color, cuts - 1);
+    add_textured(mesh, [middle, b, c], distance, color, cuts - 1);
 }
 
 /// Adds each edge of `layer` as a quad of `width` points.
 fn add_edges(mesh: &mut Mesh, layer: &Layer<'_>, pr: &Projector, origin: Pos2, width: f32) {
     let o = layer.offset;
-    let points: Vec<(Pos2, f32)> = layer
-        .wire
-        .positions
-        .iter()
-        .map(|p| {
-            let q = pr.project([p[0] + o[0], p[1] + o[1], p[2] + o[2]]);
-            (pos2(origin.x + q.x, origin.y + q.y), q.depth)
-        })
+    let view = |i: u32| {
+        let p = layer.wire.positions[i as usize];
+        pr.to_view([p[0] + o[0], p[1] + o[1], p[2] + o[2]])
+    };
+    let screen = |v: [f32; 3]| {
+        let [x, y] = pr.to_screen(v);
+        (pos2(origin.x + x, origin.y + y), v[2])
+    };
+    let points: Vec<(Pos2, f32)> = (0..layer.wire.positions.len() as u32)
+        .map(|i| screen(view(i)))
         .collect();
+    let near = pr.near();
     let half = width / 2.0;
     for [a, b] in &layer.wire.edges {
-        let (Some(&(pa, da)), Some(&(pb, db))) = (points.get(*a as usize), points.get(*b as usize))
+        let (Some(&(mut pa, mut da)), Some(&(mut pb, mut db))) =
+            (points.get(*a as usize), points.get(*b as usize))
         else {
             continue;
         };
+        if da < near || db < near {
+            // only the part in front of the camera
+            let Some((a, b)) = pr.clip(view(*a), view(*b)) else {
+                continue;
+            };
+            ((pa, da), (pb, db)) = (screen(a), screen(b));
+        }
         let d = pb - pa;
         let len = d.length();
         // A point-sized edge still shows as a dot.
@@ -753,7 +942,8 @@ fn add_edges(mesh: &mut Mesh, layer: &Layer<'_>, pr: &Projector, origin: Pos2, w
             vec2(0.0, half)
         };
         // nearest (-1) full colour, farthest (1) faded
-        let shade = 1.0 - DEPTH_FADE * ((da + db) / 2.0 + 1.0) / 2.0;
+        let shade =
+            1.0 - DEPTH_FADE * ((pr.shade_depth(da) + pr.shade_depth(db)) / 2.0 + 1.0) / 2.0;
         let c = layer.color.gamma_multiply(shade);
         let i = mesh.vertices.len() as u32;
         mesh.colored_vertex(pa + n - along * 0.5, c);
@@ -908,6 +1098,7 @@ mod tests {
             tint: Color32::WHITE,
             offset: [0.0; 3],
         };
+        view.lens = Lens::Orthographic; // the third is seen edge-on only so
         let mesh = build_surface(&layer, &view, rect);
         assert_eq!(mesh.vertices.len(), 9);
         assert_eq!(mesh.indices.len(), 9);
@@ -972,6 +1163,101 @@ mod tests {
         assert!(meshes.iter().all(|m| m.indices.len() == 3));
         // one texture: one mesh
         assert_eq!(build_surfaces(&[layer(&one, 1)], &view, rect).len(), 1);
+    }
+
+    /// Straight from the front, the unit box framed.
+    fn front(lens: Lens) -> View {
+        View {
+            lens,
+            yaw: 0.0,
+            pitch: 0.0,
+            ..View::framed(Bounds {
+                min: [-1.0; 3],
+                max: [1.0; 3],
+            })
+        }
+    }
+
+    /// Task 152: a triangle and an edge that go past the camera are cut there, on their own side of the screen.
+    #[test]
+    fn what_goes_behind_the_camera_is_cut_off() {
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(200.0, 200.0));
+        let sf = Surface {
+            positions: vec![[0.2, 0.0, 0.2], [0.6, 0.0, 0.2], [0.4, -30.0, 0.2]],
+            uvs: vec![[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]],
+            triangles: vec![[0, 1, 2]],
+        };
+        let wire = MaterialWire {
+            positions: sf.positions.clone(),
+            edges: vec![[0, 2], [2, 2]],
+            ..Default::default()
+        };
+        let view = front(Lens::Perspective);
+        let plain = SurfaceLayer {
+            surface: &sf,
+            texture: None,
+            tint: Color32::WHITE,
+            offset: [0.0; 3],
+        };
+        let mesh = build_surface(&plain, &view, rect);
+        assert_eq!(mesh.indices.len(), 6, "four corners are left");
+        let layer = Layer {
+            wire: &wire,
+            color: Color32::WHITE,
+            offset: [0.0; 3],
+        };
+        let edges = build(&[layer], &view, rect, 1.0);
+        assert_eq!(edges.indices.len(), 6, "the edge behind is gone");
+        for v in mesh.vertices.iter().chain(&edges.vertices) {
+            assert!(v.pos.x > 100.0 && v.pos.y < 100.0, "{:?}", v.pos);
+            assert!(v.pos.x < 2000.0 && v.pos.y > -2000.0, "{:?}", v.pos);
+        }
+        // all of it behind: nothing
+        let behind = SurfaceLayer {
+            offset: [0.0, -40.0, 0.0],
+            ..plain
+        };
+        assert!(build_surfaces(&[behind], &view, rect).is_empty());
+    }
+
+    /// Task 152: over a large floor going into the depth the texture is in its right place everywhere in
+    /// perspective; orthographic needs no more triangles than there are.
+    #[test]
+    fn a_texture_keeps_its_place_in_perspective() {
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(400.0, 400.0));
+        let sf = Surface {
+            positions: vec![
+                [-1.0, -1.0, -0.6],
+                [1.0, -1.0, -0.6],
+                [1.0, 1.0, -0.6],
+                [-1.0, 1.0, -0.6],
+            ],
+            uvs: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+            triangles: vec![[0, 1, 2], [0, 2, 3]],
+        };
+        let layer = SurfaceLayer {
+            surface: &sf,
+            texture: Some(egui::TextureId::User(1)),
+            tint: Color32::WHITE,
+            offset: [0.0; 3],
+        };
+        let flat = build_surface(&layer, &front(Lens::Orthographic), rect);
+        assert_eq!(flat.indices.len(), 6);
+        let view = front(Lens::Perspective);
+        let mesh = build_surface(&layer, &view, rect);
+        let count = mesh.indices.len() / 3;
+        assert!(count > 2 && count < 500, "{count}");
+        for t in mesh.indices.chunks(3) {
+            let t = [t[0], t[1], t[2]].map(|i| mesh.vertices[i as usize]);
+            // the middle of the drawn triangle: the floor's point that its texture place names lands there
+            let mid = |f: fn(&egui::epaint::Vertex) -> Pos2| {
+                ((f(&t[0]).to_vec2() + f(&t[1]).to_vec2() + f(&t[2]).to_vec2()) / 3.0).to_pos2()
+            };
+            let (at, uv) = (mid(|v| v.pos), mid(|v| v.uv));
+            let p = [uv.x * 2.0 - 1.0, (1.0 - uv.y) * 2.0 - 1.0, -0.6];
+            let q = view.project(p, [400.0, 400.0]);
+            assert!((pos2(q.x, q.y) - at).length() < 1.5, "{q:?} {at:?}");
+        }
     }
 
     #[test]

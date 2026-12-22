@@ -469,6 +469,8 @@ config-preview = Preview · { $material }
     - Move: Shift+drag, or drag with the middle button
     - Zoom toward the pointer: scroll, pinch or Ctrl+scroll, or + and -
     - Frame it again: double-click, F or Home
+    - Perspective: near parts look larger, as the eye sees them
+    - Orthographic: every part at the same scale, to compare sizes
 config-preview-hint =
     The faces this material is on, with the rest of the model faint behind them. Click a material's name to show it here.
 

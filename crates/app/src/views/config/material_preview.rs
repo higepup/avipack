@@ -59,13 +59,14 @@ impl Preview {
             c.tr("config-preview-hint"),
             outer,
             |ui, size| {
-                let size = wire_view::switch_row(ui, &c.palette, size, |ui| {
+                let under = wire_view::switch_row(ui, size, |ui| {
                     let framing = [
                         SegItem::new(false, c.tr("config-preview-material")),
                         SegItem::new(true, c.tr("config-preview-whole")),
                     ];
                     widgets::seg(ui, &mut self.whole, &framing);
                     wire_view::look_switch(ui, c.i18n, &mut self.look);
+                    wire_view::lens_switch(ui, c.i18n);
                     if self.look != Look::Texture {
                         None
                     } else if self.whole {
@@ -74,7 +75,8 @@ impl Preview {
                         texture_note(ui, c, bases.get(material))
                     }
                 });
-                self.body(ui, c, material, bases, size)
+                self.body(ui, c, material, bases, under.size);
+                under.note(ui, &c.palette);
             },
         );
     }
@@ -227,7 +229,7 @@ pub(super) fn read_again(ui: &mut egui::Ui, c: &Ctx) -> bool {
     clicked
 }
 
-/// A note beside the switch in texture mode: no base colour texture, still loading, or unreadable.
+/// The view's note in texture mode: no base colour texture, still loading, or unreadable.
 fn texture_note(
     ui: &egui::Ui,
     c: &Ctx,

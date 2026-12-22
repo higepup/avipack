@@ -84,7 +84,14 @@ impl AvipackApp {
         self.state.poll_updates(ui.ctx());
         self.views.link.update(ui.ctx(), &self.state);
         handle_dropped_files(ui, &mut self.state);
-        self.layout.show(ui, &mut self.views, &mut self.state);
+        let saved = self.state.settings.preview_lens;
+        let lens = views::wire_view::with_lens(&ui.ctx().clone(), saved, || {
+            self.layout.show(ui, &mut self.views, &mut self.state);
+        });
+        if lens != saved {
+            self.state.settings.preview_lens = lens;
+            self.state.save_settings();
+        }
         let palette = self.state.theme.palette(ui);
         window_frame::controls(ui.ctx(), &self.state.i18n, palette);
     }

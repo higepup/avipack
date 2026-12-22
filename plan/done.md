@@ -143,3 +143,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 149 | [texture preview: RGBA, RGB and single channels](149-preview-channels.md) | ui | 074 |
 | 150 | [the Toggles list behaves like the real toggles](150-toggle-simulation.md) | ui | 103, 106, 128 |
 | 151 | [smaller previews, dragged wider or narrower per page](151-preview-width.md) | ui | 137, 142 |
+| 152 | [perspective view in the 3D previews, with a switch to orthographic](152-perspective.md) | ui | 118, 119, 094 |

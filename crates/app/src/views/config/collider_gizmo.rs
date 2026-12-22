@@ -66,8 +66,10 @@ struct Placed {
     handle: Handle,
     at: Pos2,
     centre: Pos2,
-    /// The screen offset of one metre along what the handle changes.
-    metre: Vec2,
+    /// The point it moves and the direction it moves it in, in the preview's space (a drag slides the point along it:
+    /// `Projector::slide`).
+    from: [f32; 3],
+    along: [f32; 3],
 }
 
 /// The handles over the view: they read and change the targets.
@@ -97,18 +99,22 @@ impl Gizmo<'_> {
             let q = pr.project(p);
             pos2(rect.min.x + q.x, rect.min.y + q.y)
         };
-        let scale = view.scale(size).max(1e-6);
         let active = self.active_target();
         let mut out = Vec::new();
         for (k, t) in self.targets.iter().enumerate() {
             let origin = t.frame.local(t.offset);
+            if !pr.in_front(origin) {
+                continue;
+            }
             let centre = screen(origin);
-            let along = |d: [f32; 3]| screen([0, 1, 2].map(|i| origin[i] + d[i])) - centre;
+            let scale = pr.scale_at(pr.to_view(origin)[2]).max(1e-6);
+            let on = |d: [f32; 3], by: f32| [0, 1, 2].map(|i| origin[i] + d[i] * by);
             if Some(k) == active {
                 for i in 0..3 {
                     let mut e = [0.0; 3];
                     e[i] = 1.0;
-                    let metre = along(direction(&t.frame, e));
+                    let along = direction(&t.frame, e);
+                    let metre = Vec2::from(pr.tangent(origin, along));
                     // an axis seen end-on has no arrow to grab
                     if metre.length() / scale > 0.25 {
                         out.push(Placed {
@@ -116,7 +122,8 @@ impl Gizmo<'_> {
                             handle: Handle::Move(i),
                             at: centre + metre.normalized() * ARROW,
                             centre,
-                            metre,
+                            from: origin,
+                            along,
                         });
                     }
                 }
@@ -133,18 +140,22 @@ impl Gizmo<'_> {
                         handle: Handle::Radius,
                         at: centre + diag * (r * scale).max(RADIUS_MIN_PX),
                         centre,
-                        metre: diag * scale,
+                        from: origin,
+                        along: pr.across(diag.x, -diag.y),
                     });
                 }
                 if let ColliderShape::Capsule { height, .. } = t.shape {
-                    let metre = along(direction(&t.frame, [0.0, 1.0, 0.0]));
-                    if metre.length() / scale > 0.25 {
+                    let along = direction(&t.frame, [0.0, 1.0, 0.0]);
+                    let metre = Vec2::from(pr.tangent(origin, along));
+                    let end = on(along, height / 2.0);
+                    if metre.length() / scale > 0.25 && pr.in_front(end) {
                         out.push(Placed {
                             target: k,
                             handle: Handle::Height,
-                            at: centre + metre * (height / 2.0),
+                            at: screen(end),
                             centre,
-                            metre,
+                            from: end,
+                            along,
                         });
                     }
                 }
@@ -154,7 +165,8 @@ impl Gizmo<'_> {
                 handle: Handle::Centre,
                 at: centre,
                 centre,
-                metre: Vec2::ZERO,
+                from: origin,
+                along: [0.0; 3],
             });
         }
         out
@@ -199,13 +211,8 @@ fn to_segment(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     (a + d * t - p).length()
 }
 
-/// Changes `t` by a drag of `delta` on `handle`, whose metre on the screen is `metre`.
-pub fn apply(t: &mut Target, handle: Handle, delta: Vec2, metre: Vec2) {
-    let len2 = metre.length_sq();
-    if len2 < 1e-9 {
-        return;
-    }
-    let along = delta.dot(metre) / len2;
+/// Changes `t` by a drag of `handle` by `along` metres.
+pub fn apply(t: &mut Target, handle: Handle, along: f32) {
     match (handle, &mut t.shape) {
         (Handle::Move(i), _) => t.offset[i] += along,
         (Handle::Radius, ColliderShape::Sphere { radius }) => {
@@ -269,8 +276,9 @@ impl Overlay for Gizmo<'_> {
             .iter()
             .find(|h| self.targets[h.target].index == index && h.handle == handle);
         if let Some(h) = found {
-            let (target, metre) = (h.target, h.metre);
-            apply(&mut self.targets[target], handle, r.drag_delta(), metre);
+            let pr = view.projector([rect.width(), rect.height()]);
+            let along = pr.slide(h.from, h.along, r.drag_delta().into());
+            apply(&mut self.targets[h.target], handle, along);
         }
         ui.ctx().request_repaint();
         true
@@ -353,11 +361,10 @@ mod tests {
             radius: 0.05,
             height: 0.2,
         });
-        // 100 px a metre: 10 px along the arrow is 10 cm
-        apply(&mut t, Handle::Move(1), vec2(0.0, -10.0), vec2(0.0, -100.0));
+        apply(&mut t, Handle::Move(1), 0.1);
         assert!((t.offset[1] - 0.1).abs() < 1e-6, "{:?}", t.offset);
         // the height never below twice the radius
-        apply(&mut t, Handle::Height, vec2(0.0, 50.0), vec2(0.0, -100.0));
+        apply(&mut t, Handle::Height, -0.5);
         assert_eq!(
             t.shape,
             ColliderShape::Capsule {
@@ -366,14 +373,14 @@ mod tests {
             }
         );
         // a bigger radius makes the capsule longer with it
-        apply(&mut t, Handle::Radius, vec2(10.0, 0.0), vec2(100.0, 0.0));
+        apply(&mut t, Handle::Radius, 0.1);
         let ColliderShape::Capsule { radius, height } = t.shape else {
             unreachable!()
         };
         assert!((radius - 0.15).abs() < 1e-6 && (height - 0.3).abs() < 1e-6);
         // a radius never below the smallest
         let mut s = target(ColliderShape::Sphere { radius: 0.05 });
-        apply(&mut s, Handle::Radius, vec2(-100.0, 0.0), vec2(100.0, 0.0));
+        apply(&mut s, Handle::Radius, -1.0);
         assert_eq!(s.shape, ColliderShape::Sphere { radius: MIN_RADIUS });
     }
 }

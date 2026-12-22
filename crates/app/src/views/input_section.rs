@@ -1037,8 +1037,9 @@ fn placement_box(
         outer,
         |ui, size| {
             let look = &mut placer.look;
-            let size = wire_view::switch_row(ui, &p, size, |ui| {
+            let under = wire_view::switch_row(ui, size, |ui| {
                 wire_view::look_switch(ui, &state.i18n, look);
+                wire_view::lens_switch(ui, &state.i18n);
                 match shown.bases {
                     Some(b) if *look == Look::Texture && b.is_empty() => {
                         Some(state.i18n.tr("inputs-placement-no-textures"))
@@ -1049,6 +1050,7 @@ fn placement_box(
                     _ => None,
                 }
             });
+            let size = under.size;
             let look = placer.look;
             let view = &mut placer.view;
             let mut placeholder = |ui: &mut egui::Ui, text: &str| {
@@ -1171,6 +1173,7 @@ fn placement_box(
             view.show(ui, &p, &m, size, &scene, |v| {
                 wire_view::describe(tr_args, v)
             });
+            under.note(ui, &p);
         },
     );
 }

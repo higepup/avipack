@@ -110,7 +110,7 @@ impl Preview {
             c.tr("mesh-preview-hint"),
             outer,
             |ui, size| {
-                let size = wire_view::switch_row(ui, &c.palette, size, |ui| {
+                let under = wire_view::switch_row(ui, size, |ui| {
                     let framing = [
                         SegItem::new(false, c.tr("mesh-preview-mesh")),
                         SegItem::new(true, c.tr("config-preview-whole")),
@@ -125,6 +125,7 @@ impl Preview {
                             disabled: None,
                         }],
                     );
+                    wire_view::lens_switch(ui, c.i18n);
                     if !subject.kept.contains(subject.mesh) {
                         return Some(c.tr_args(
                             "mesh-preview-not-kept",
@@ -145,7 +146,8 @@ impl Preview {
                         _ => None,
                     }
                 });
-                self.body(ui, c, subject, bases, size);
+                self.body(ui, c, subject, bases, under.size);
+                under.note(ui, &c.palette);
             },
         );
     }

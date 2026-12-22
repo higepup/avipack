@@ -202,8 +202,9 @@ impl Preview {
             };
             let mut test = self.test(subject);
             let mut name = String::new();
-            let size = wire_view::switch_row(ui, &c.palette, size, |ui| {
+            let under = wire_view::switch_row(ui, size, |ui| {
                 name = control(ui, c, subject, &mut test);
+                wire_view::lens_switch(ui, c.i18n);
                 None
             });
             self.test = Some((subject.index, test));
@@ -213,7 +214,7 @@ impl Preview {
                 &changes(c, config, subject, test),
                 subject,
                 &name,
-                size,
+                under.size,
             );
         });
     }
