@@ -67,9 +67,6 @@ pub fn icon(tab: SetupTab) -> widgets::Icon {
         SetupTab::PhysBones => widgets::Icon::Bone,
         SetupTab::Textures => widgets::Icon::Image,
         SetupTab::Resonite(ResonitePage::Avatar) => widgets::Icon::Bone,
-        SetupTab::Resonite(ResonitePage::FirstPerson) => widgets::Icon::Mesh,
-        SetupTab::Resonite(ResonitePage::Materials) => widgets::Icon::Image,
-        SetupTab::Resonite(ResonitePage::Menu) => widgets::Icon::Folder,
         SetupTab::Resonite(ResonitePage::Standards) => widgets::Icon::Setup,
         SetupTab::Link => widgets::Icon::Avatar,
     }

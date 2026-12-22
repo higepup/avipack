@@ -1,44 +1,42 @@
 # Resonite's pages
-Part of the UI docs ([index](../ui.md)): Platforms > Resonite: the pages in the setup list, Avatar / First person / Materials / Menu, Avatar Standards, custom spaces, placing a new slot, the slot picker.
+Part of the UI docs ([index](../ui.md)): Platforms > Resonite: the pages in the setup list, Avatar (protection, blink keys, first person, materials, context menu), Avatar Standards, custom spaces, placing a new slot, the slot picker.
 
 Earlier: Avatar Standards with editable names (task 087): [history](../history/ui_resonite_pages.md).
 
-## Avatar, blink keys, first person (task 040)
-- **Platforms > Resonite** (`views/config/resonite.rs`; since task 087 on pages of their own, see below), before the
-  shader parts:
-    - Avatar: what was found for the setup (humanoid bones, eye bones, visemes "n of 15", face tracking keys; "not
-      found" for the humanoid in the warning colour with the reason on hover), "Avatar protection" and "Eyes look
-      around" (both on by default)
+## the Avatar page (tasks 040, 141)
+- **Platforms > Resonite > Avatar** (`views/config/resonite.rs`, `avatar_page`): one page with a section each, in this
+  order (the user, 2026-12-22: First person, Materials and Menu were pages of their own before):
+    - Avatar: "Avatar protection" (on by default)
     - Blink keys: Blink (both eyes), Blink left, Blink right, each a dropdown over every shape key ("mesh / key",
       None). Picking one sets that key's eyelid purpose and unassigns the key that had it (the same purpose
       VRChat uses)
     - First person: per mesh that is not Off, Auto | Hide | Show (Auto: the rule, hidden when weighted to the head
       bone). Copies follow their mesh and are not listed; settings for meshes that are gone are listed with a remove
       button
+    - Materials: one table, the shader for all materials first, then per material (Same as all or its own)
+    - Context menu: buttons per menu
+- layout: the Avatar box beside the blink keys, equally tall, where they fit (from 780 points), the rest under each
+  other; on a wide page (from 1350) two columns, Avatar / Blink keys / First person and Materials / Context menu
+- what was found in the model (humanoid bones, eye bones, visemes, face tracking keys) is not shown here (task 141).
+  Statistics says whether the package is wearable, why not, and which face parts it goes without; a missing humanoid
+  is also a warning of the build, with the bones it needs in its text
+- eye look has no switch (task 141): it is always set up when there are eye bones
 
-## Resonite's pages in the setup list (task 091)
-- decided with the user (2026-12-18): the row of tabs at the top of Platforms > Resonite is gone. Resonite's pages
-  are entries of the setup list, indented under Resonite: Avatar, First person, Materials, Menu, Avatar Standards
-  (`SetupTab::Resonite(ResonitePage)`, `state.rs`). Resonite itself is a heading (never shown selected) that opens
-  its first page; the selected page is the setup list's selection (`state.setup_tab`), kept while the app runs like
-  the other entries
+## Resonite's pages in the setup list (tasks 091, 141)
+- decided with the user (2026-12-18): no row of tabs at the top of Platforms > Resonite. Resonite's pages are entries
+  of the setup list, indented under Resonite: Avatar, Avatar Standards (`SetupTab::Resonite(ResonitePage)`,
+  `state.rs`), then In-world avatar. Resonite itself is a heading (never shown selected) that opens its first page;
+  the selected page is the setup list's selection (`state.setup_tab`), kept while the app runs like the other entries
 - badges: a warning counts on the entry where it is fixed (`fix_tab`), Resonite's heading shows the sum of its
   pages' badges. Badges count what the last build said too (as the messages drawer shows it), so the writers'
   warnings have badges: the Resonite writer's count where their setup is made, a toggle's (material swap, driven
   twice, key missing, menu icons) under Toggles, a chain's or collider's under PhysBones, an unreadable texture under
   Textures, and "no humanoid" on Resonite's Avatar page
 - icons: the app's existing ones, no new icons (the user, 2026-12-18): Resonite keeps `Avatar`; Avatar `Bone` (rig,
-  IK, proxies, eye look), First person `Mesh` (which meshes the wearer sees), Materials `Image`, Menu `Folder` (the
-  toggles tree's menu mark), Avatar Standards `Setup`
+  IK, proxies, eye look), Avatar Standards `Setup`; on the Avatar page First person `Mesh` (which meshes the wearer
+  sees), Materials `Image`, Context menu `Folder` (the toggles tree's menu mark)
 - Resonite off: no Resonite heading and no Resonite pages in the list; an open Resonite page falls back to the first
   entry (Meshes & variants)
-
-## Resonite's pages (task 087)
-- **pages** (a row of tabs until task 091, now setup list entries, task 091 above): **Avatar** (what was found, protection,
-  eye look, the blink keys), **First person**, **Materials** (the shader for all and per material), **Menu** (buttons
-  per menu), **Avatar Standards**
-- the Materials ⓘ says what the drivers do and what they cost: a slot a toggle swaps is left to the toggle, and the
-  grey look of an away wearer can't replace slots that follow the variables
 
 ## Avatar Standards lists every variable (task 088)
 - the box "Resonite avatar standard" (master switch, "n variables written") stays first. Then a heading per section

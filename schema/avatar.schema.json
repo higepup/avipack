@@ -61,7 +61,6 @@
       "$ref": "#/$defs/ResoniteConfig",
       "default": {
         "avatarProtection": true,
-        "eyeLook": true,
         "firstPerson": {},
         "materialShaders": {},
         "menuPageSize": 8,
@@ -1909,11 +1908,6 @@
           "items": {
             "$ref": "#/$defs/CustomSpace"
           }
-        },
-        "eyeLook": {
-          "description": "The eyes follow where the wearer looks (`EyeRotationDriver`, when the eye bones map). Blinking stays on\nwhile there are blink keys.",
-          "type": "boolean",
-          "default": true
         },
         "firstPerson": {
           "description": "Per mesh whether the parts that move with the head are hidden in the wearer's own view (the head's\n`RenderTransformOverride`). A mesh not listed follows the rule: hidden when it is weighted to the head bone\nor a bone below it; a copy not listed follows its source mesh.",

@@ -105,9 +105,6 @@ setup-physbones = Bones
 setup-textures = Textures
 setup-resonite = Resonite
 setup-resonite-avatar = Avatar
-setup-resonite-first-person = First person
-setup-resonite-materials = Materials
-setup-resonite-menu = Menu
 setup-resonite-standards = Avatar Standards
 setup-badge-hint = Warnings you can fix here
 warnings-show = Show ▴
@@ -293,7 +290,6 @@ texture-menu-other-file = Another file as { $role }…
 texture-menu-no-textures = No textures
 texture-menu-set-map = Set a single map…
 config-advanced = Advanced
-config-shader = Shader
 
 ## how a material's textures were matched (doc/ui/textures.md, design: plain words)
 match-set-in = { $set } in { $source }

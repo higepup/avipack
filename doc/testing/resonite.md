@@ -176,7 +176,7 @@ The comparison with the project (task 124), on an avatar avipack built:
     active"
 19. drop a variant's package that removes a mesh, pick it: against Base avatar that mesh is "Only in the project";
     pick the variant in the dropdown: all same
-20. change something in the project (a material's shader in Resonite > Materials), Refresh: the export runs again
+20. change something in the project (a material's shader in Resonite > Avatar), Refresh: the export runs again
     and the row shows the difference
 21. a worn Avatar Creator avatar: rows only where the slot paths match avipack's (`Model/<mesh>`), the rest only in
     one side; note what the materials' rows say (outside assets, by slot name)

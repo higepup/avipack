@@ -52,3 +52,7 @@ module here. As it was:
 - the comparison runs again on the read after the write by itself, so the synced rows show Same
 - the texts that said the page only reads now say nothing is written until the user syncs and confirms (the title
   box's ⓘ, the avatar list's ⓘ, the comparison's ⓘ, the last condition)
+
+## the box "Before you connect" (task 121; replaced by task 141)
+- the conditions were a box of their own at the bottom of the page, a list of five lines. The user (2026-12-22) moved
+  them into the ⓘ of Connect to Resonite

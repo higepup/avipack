@@ -100,6 +100,10 @@ impl AvatarConfig {
         if let Some(fields) = value.as_object_mut() {
             fields.remove("ownToggles");
         }
+        // "Eyes look around", removed by task 141: read over, the eyes are always set up
+        if let Some(fields) = value.get_mut("resonite").and_then(|r| r.as_object_mut()) {
+            fields.remove("eyeLook");
+        }
         let mut config: Self = versioned::from_value(value, FORMAT_VERSION)?;
         // height maps are not used for now (doc/generation/textures.md, height maps)
         for a in config.textures.assignments.values_mut() {
@@ -2179,9 +2183,6 @@ pub struct ResoniteConfig {
     /// Avatar protection (`SimpleAvatarProtection` on the root and every mesh): only whoever imports the package
     /// can wear or save it (doc/resonite_avatar.md, avatar root).
     pub avatar_protection: bool,
-    /// The eyes follow where the wearer looks (`EyeRotationDriver`, when the eye bones map). Blinking stays on
-    /// while there are blink keys.
-    pub eye_look: bool,
     /// Per mesh whether the parts that move with the head are hidden in the wearer's own view (the head's
     /// `RenderTransformOverride`). A mesh not listed follows the rule: hidden when it is weighted to the head bone
     /// or a bone below it; a copy not listed follows its source mesh.
@@ -2613,7 +2614,6 @@ impl Default for ResoniteConfig {
             material_shaders: BTreeMap::new(),
             menu_page_size: Self::MENU_PAGE_SIZE,
             avatar_protection: true,
-            eye_look: true,
             first_person: BTreeMap::new(),
             standard: AvatarStandard::default(),
             custom_spaces: Vec::new(),

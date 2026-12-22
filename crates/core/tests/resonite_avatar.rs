@@ -1974,19 +1974,14 @@ fn avatar_settings_change_the_package() {
     assert!(types(&ours).iter().all(|t| t != "SimpleAvatarProtection"));
     assert!(types(&ours).iter().any(|t| t == "SimpleAwayIndicator"));
 
-    // eye look off: no pivots and no rotation driver, the eye bones stay where they are; blinking stays
+    // a file from before task 141 with "Eyes look around" off: the eyes are set up, the next save drops the field
     assert!(types(&base).iter().any(|t| t == "EyeRotationDriver"));
-    let mut c = config();
-    c.resonite.eye_look = false;
-    let (ours, _) = write_with(&model, &d, &c, dir.path());
-    assert!(ours.slots.iter().all(|(p, _)| !p.contains("Eye Pivot")));
-    assert!(types(&ours).iter().all(|t| t != "EyeRotationDriver"));
-    ours.component(ours.slot("Eye Manager"), "EyeLinearDriver");
-    // ...and without blink keys no Eye Manager at all
-    c.shape_keys
-        .retain(|k| !matches!(k.purpose, ShapeKeyPurpose::Eyelid { .. }));
-    let (ours, _) = write_with(&model, &d, &c, dir.path());
-    assert!(ours.slots.iter().all(|(p, _)| !p.contains("Eye Manager")));
+    let mut old: serde_json::Value = serde_json::from_str(&config().to_json()).unwrap();
+    old["resonite"]["eyeLook"] = false.into();
+    let read = AvatarConfig::from_json(&old.to_string()).unwrap();
+    assert!(!read.to_json().contains("eyeLook"));
+    let (ours, _) = write_with(&model, &d, &read, dir.path());
+    assert!(types(&ours).iter().any(|t| t == "EyeRotationDriver"));
 }
 
 /// What Validation says about each package (task 040): wearable, and which face parts are missing.
@@ -2023,15 +2018,12 @@ fn missing_parts_of_the_avatar() {
         missing(&light, Some(&light.variants[0]), &d),
         [Missing::Visemes, Missing::BlinkKeys]
     );
-    // no eye bones: missing while eye look is on
+    // no eye bones
     let mut no_eyes = d.clone();
     if let Some(a) = no_eyes.model.as_mut().and_then(|m| m.armature.as_mut()) {
         a.bones.retain(|b| !b.name.starts_with("Eye"));
     }
     assert_eq!(missing(&config, None, &no_eyes), [Missing::EyeBones]);
-    let mut off = config.clone();
-    off.resonite.eye_look = false;
-    assert_eq!(missing(&off, None, &no_eyes), []);
     // no humanoid: nothing else counts
     let mut flat = d.clone();
     if let Some(a) = flat.model.as_mut().and_then(|m| m.armature.as_mut()) {

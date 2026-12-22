@@ -3,7 +3,15 @@
 setup-link = In-world avatar
 
 link-title = Connect to Resonite
-link-title-hint = Connects to your running Resonite through ResoniteLink, to look at an avatar that is in your world and write changes to it. The package stays the way to bring the avatar into Resonite; nothing is written until you press Send on a module's page and confirm.
+link-title-hint =
+    Connects to your running Resonite through ResoniteLink, to look at an avatar that is in your world and write changes to it. The package stays the way to bring the avatar into Resonite.
+
+    Before you connect:
+    · Host the session yourself, as Builder or Admin (your home works, a friend's session does not).
+    · The world must allow ResoniteLink.
+    · Switch ResoniteLink on in each session: Dash > Session > Settings > Enable ResoniteLink. Resonite then shows the port; type it here (it changes every time).
+    · Run { $app } on the same computer as Resonite.
+    · Nothing in your world is changed until you press Send and confirm. { $app } never saves: save the avatar in Resonite to keep a change.
 link-port = Port
 link-port-placeholder = e.g. 41234
 link-port-invalid = A port is a number from 1 to 65535.
@@ -18,6 +26,7 @@ link-state-connected = Connected to port { $port }
 link-state-no-session = Connected to port { $port }, but Resonite did not say which version it is
 link-state-dropped = The connection was lost. Trying again in { $seconds } s…
 link-state-not-reached = Resonite was not reached on port { $port }. Trying again in { $seconds } s…
+link-state-check = Check that ResoniteLink is switched on in your session and that this is the port it shows (it changes every time).
 link-resonite-version = Resonite
 link-link-version = ResoniteLink
 link-version-unchecked = { $app } was checked with ResoniteLink { $checked }. With this version something may not work.
@@ -152,13 +161,6 @@ link-sync-refused = Nothing was sent: the write would have changed something out
 link-sync-batch-error = The write failed as a whole: { $error }
 link-sync-save = The change is in your world only: save the avatar in Resonite to keep it ({ $app } never saves).
 link-sync-stale = The avatar was read again since you pressed Send: press Send again to see what would change now.
-
-link-conditions = Before you connect
-link-condition-host = Host the session yourself, as Builder or Admin (your home works, a friend's session does not).
-link-condition-world = The world must allow ResoniteLink.
-link-condition-switch = Switch ResoniteLink on in each session: Dash > Session > Settings > Enable ResoniteLink. Resonite then shows the port; type it above (it changes every time).
-link-condition-same-pc = Run { $app } on the same computer as Resonite.
-link-condition-read-only = Nothing in your world is changed until you press Send and confirm. { $app } never saves: save the avatar in Resonite to keep a change.
 
 # the in-game values on the module pages (task 132)
 link-module-line = { $module }: { $counts }

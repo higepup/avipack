@@ -12,3 +12,13 @@ What the UI once had and replaced; not read by default. The current state is in 
   context or the master is off. A context with more than 12 variables (bones, body parts) starts closed behind
   "Show the list" / "Hide the list", so the switch stays reachable
 
+
+## First person, Materials and Menu as pages, what was found, the eye look switch (tasks 040, 087, 091; replaced by task 141)
+- the setup list had five Resonite pages: Avatar, First person, Materials (a box for all materials, a box per
+  material), Menu, Avatar Standards. The user (2026-12-22) moved First person, Materials and Menu into Avatar as
+  sections
+- the Avatar box listed what was found for the setup: humanoid bones ("not found" in the warning colour, the reason on
+  hover), eye bones, visemes "n of 15", face tracking keys. Removed by the user; the humanoid's reason went into the
+  warning `warn-resonite-no-humanoid`
+- "Eyes look around" (`resonite.eyeLook`, on by default; off: no eye pivots and no `EyeRotationDriver`). Removed: eye
+  look is always set up ([config/resonite.md](../config/resonite.md), avatar setup)

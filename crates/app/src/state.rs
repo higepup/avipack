@@ -378,39 +378,26 @@ pub enum SetupTab {
 /// The pages of Platforms > Resonite, in the setup list's order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ResonitePage {
-    /// What was found for the avatar setup, protection, eye look, the blink keys.
+    /// Protection, the blink keys, first person, the materials' shaders and the context menu, a section each.
     #[default]
     Avatar,
-    FirstPerson,
-    /// The shader for all and per material.
-    Materials,
-    Menu,
     /// The avatar standard's variables (task 087).
     Standards,
 }
 
 impl ResonitePage {
-    pub const ALL: [ResonitePage; 5] = [
-        ResonitePage::Avatar,
-        ResonitePage::FirstPerson,
-        ResonitePage::Materials,
-        ResonitePage::Menu,
-        ResonitePage::Standards,
-    ];
+    pub const ALL: [ResonitePage; 2] = [ResonitePage::Avatar, ResonitePage::Standards];
 }
 
 impl SetupTab {
     /// Every entry of the list, in its order: the avatar's parts, then Resonite's pages.
-    pub const ALL: [SetupTab; 11] = [
+    pub const ALL: [SetupTab; 8] = [
         SetupTab::Variants,
         SetupTab::ShapeKeys,
         SetupTab::Toggles,
         SetupTab::PhysBones,
         SetupTab::Textures,
         SetupTab::Resonite(ResonitePage::Avatar),
-        SetupTab::Resonite(ResonitePage::FirstPerson),
-        SetupTab::Resonite(ResonitePage::Materials),
-        SetupTab::Resonite(ResonitePage::Menu),
         SetupTab::Resonite(ResonitePage::Standards),
         SetupTab::Link,
     ];
@@ -423,9 +410,6 @@ impl SetupTab {
             SetupTab::PhysBones => "setup-physbones",
             SetupTab::Textures => "setup-textures",
             SetupTab::Resonite(ResonitePage::Avatar) => "setup-resonite-avatar",
-            SetupTab::Resonite(ResonitePage::FirstPerson) => "setup-resonite-first-person",
-            SetupTab::Resonite(ResonitePage::Materials) => "setup-resonite-materials",
-            SetupTab::Resonite(ResonitePage::Menu) => "setup-resonite-menu",
             SetupTab::Resonite(ResonitePage::Standards) => "setup-resonite-standards",
             SetupTab::Link => "setup-link",
         }

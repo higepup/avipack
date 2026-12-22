@@ -128,6 +128,13 @@ impl View for LinkView {
                             ui.end_row();
                         }
                     });
+                // also while it tries again, so the line does not come and go
+                if matches!(
+                    conn_state,
+                    State::Lost { .. } | State::Connecting { retry: true, .. }
+                ) {
+                    ui.label(RichText::new(i18n.tr("link-state-check")).color(p.warning));
+                }
                 if let Some(s) = conn_state.session()
                     && !s.link_version_checked()
                 {
@@ -157,21 +164,6 @@ impl View for LinkView {
             }
             picker::show(ui, i18n, &mut self.link.world, &session_id);
         }
-        widgets::gap(ui);
-        Section::new(i18n.tr("link-conditions")).show(ui, |ui| {
-            for key in [
-                "link-condition-host",
-                "link-condition-world",
-                "link-condition-switch",
-                "link-condition-same-pc",
-                "link-condition-read-only",
-            ] {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("·").color(p.muted));
-                    ui.label(i18n.tr(key));
-                });
-            }
-        });
         self.link.port_text = Some(text);
         if let Some(tab) = open {
             state.setup_tab = tab;

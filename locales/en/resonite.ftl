@@ -13,5 +13,5 @@ warn-resonite-bone-missing = Bone { $bone } is not in the model, so its dynamic 
 warn-resonite-chain-empty = Bone { $bone } has no bones below or above it to move, so it gets no dynamic bones in Resonite.
 warn-resonite-collider-missing = A PhysBone uses the collider { $collider }, which isn't set up, so it is left out in Resonite.
 warn-resonite-collider-plane = Collider { $collider } is a plane; Resonite only has sphere colliders, so it is left out there.
-warn-resonite-no-humanoid = The bones don't map to a humanoid, so the Resonite package gets no avatar setup: it can't be worn until it is set up in Resonite's Avatar Creator.
+warn-resonite-no-humanoid = The bones don't map to a humanoid (hips, spine, head, arms and legs), so the Resonite package gets no avatar setup: it can't be worn until it is set up in Resonite's Avatar Creator.
 warn-resonite-menu-icon = The menu icons of { $menus } are not in the Resonite package yet; the menus show their names and colours only.

@@ -46,10 +46,14 @@ fn typing_a_port_and_connect_shows_the_versions() {
     setup(&mut h, "In-world avatar");
     assert_eq!(h.state().state.setup_tab, SetupTab::Link);
     assert!(h.query_by_label("Not connected").is_some());
-    assert!(
-        h.query_by_label_contains("Dash > Session > Settings > Enable ResoniteLink")
-            .is_some()
-    );
+    // what connecting needs is the title's hint, a line per point, not a box of its own
+    let hint = h.get(by().label_contains("Dash > Session > Settings > Enable ResoniteLink"));
+    let lines = hint.accesskit_node().value().unwrap_or_default();
+    assert_eq!(lines.matches("\n· ").count(), 5, "{lines}");
+    assert!(h.query_by_label("Before you connect").is_none());
+    hint.hover();
+    h.run_steps(30);
+    snapshot(&mut h, "link-hint");
     // a port that is not one
     type_into(&mut h, "Port", "70000");
     assert!(
@@ -93,6 +97,11 @@ fn typing_a_port_and_connect_shows_the_versions() {
         h.query_by_label_contains("The connection was lost. Trying again in")
             .is_some()
     });
+    assert!(
+        h.query_by_label_contains("Check that ResoniteLink is switched on")
+            .is_some()
+    );
+    snapshot(&mut h, "link-lost");
     click(&mut h, "Disconnect");
     assert!(h.query_by_label("Not connected").is_some());
     assert_eq!(fake.open_sockets(), 0);

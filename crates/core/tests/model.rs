@@ -193,7 +193,6 @@ fn full_config() -> AvatarConfig {
             material_shaders: BTreeMap::from([("Eyes".into(), ResoniteShader::PbsSpecular)]),
             menu_page_size: 6,
             avatar_protection: false,
-            eye_look: false,
             first_person: BTreeMap::from([("Glasses".into(), FirstPerson::Show)]),
             standard: AvatarStandard {
                 bones: false,
@@ -431,13 +430,13 @@ fn minimal_config_gets_defaults() {
     assert_eq!(config.targets, Targets::BOTH);
     let toggle: Toggle = serde_json::from_str(r#"{"label": "Hat", "actions": []}"#).unwrap();
     assert!(toggle.unity && toggle.resonite);
-    // An older file without the Resonite avatar settings (task 040): protection and eye look on, first person
-    // by the rule.
+    // An older file without the Resonite avatar settings (task 040): protection on, first person by the
+    // rule.
     let config = AvatarConfig::from_json(
         r#"{"formatVersion": 1, "resonite": {"shader": "pbsMetallic", "menuPageSize": 8}}"#,
     )
     .unwrap();
-    assert!(config.resonite.avatar_protection && config.resonite.eye_look);
+    assert!(config.resonite.avatar_protection);
     assert!(config.resonite.first_person.is_empty());
 }
 

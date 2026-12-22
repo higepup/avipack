@@ -1,17 +1,15 @@
 //! Resonite settings, one page per entry under Resonite in the setup list (doc/ui/resonite_pages.md, Resonite's pages in the
-//! setup list): the avatar setup (doc/resonite_avatar.md, task 040: what the app found for it, avatar protection,
-//! eye look and the blink keys), which meshes are hidden in first person, the material shader for all materials and
-//! per material (doc/mapping.md, materials), the context menu's page size (doc/mapping.md, toggles), and the avatar
-//! standard's variables (task 087).
+//! setup list): the Avatar page (task 141: avatar protection, the blink keys, which meshes are hidden in
+//! first person, the material shader for all materials and per material (doc/mapping.md, materials) and the context
+//! menu's page size (doc/mapping.md, toggles), a section each) and the avatar standard's variables (task 087).
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use avipack_core::config::{
     AvatarConfig, AvatarStandard, CustomValue, Eyelid, FirstPerson, Placement, ResoniteConfig,
-    ResoniteShader, ShapeKeyConfig, ShapeKeyPurpose, SlotPick, SlotRef, SlotTarget, Viseme,
-    suffix_parts,
+    ResoniteShader, ShapeKeyConfig, ShapeKeyPurpose, SlotPick, SlotRef, SlotTarget, suffix_parts,
 };
-use avipack_core::resonite::avatar::{self, Missing};
 use avipack_core::resonite::standard::{
     self, Context, Entry, Key, Reason, Section as StdSection, Status, Switch,
 };
@@ -52,65 +50,129 @@ impl State {
     /// The Resonite page picked in the setup list.
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, page: Page) {
         match page {
-            Page::Avatar => avatar_section(ui, c, config),
-            Page::FirstPerson => first_person_section(ui, c, config),
-            Page::Materials => materials_tab(ui, c, config),
-            Page::Menu => menu_tab(ui, c, config),
+            Page::Avatar => avatar_page(ui, c, config),
             Page::Standards => standards_tab(ui, c, config, self),
         }
     }
 }
 
+/// The page is at least this wide for two columns: a material's name and its shader choices fit in half of it.
+const TWO_COLUMNS: f32 = 1350.0;
+/// ...and this wide for the Avatar box beside the blink keys (their label and dropdown in half of it).
+const AVATAR_BESIDE_BLINK: f32 = 780.0;
+
+/// The Avatar page: a section each for protection, the blink keys, first person, the materials' shaders and the
+/// context menu, in this order down the page, or down two columns where it is wide enough.
+fn avatar_page(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+    let wide = ui.available_width() >= TWO_COLUMNS;
+    // both columns change the config, one after the other
+    let config = RefCell::new(config);
+    let wearer = |ui: &mut egui::Ui| {
+        let config = &mut **config.borrow_mut();
+        avatar_and_blink(ui, c, config);
+        c.gap(ui);
+        first_person_section(ui, c, config);
+    };
+    let look = |ui: &mut egui::Ui| {
+        let config = &mut **config.borrow_mut();
+        materials_section(ui, c, config);
+        c.gap(ui);
+        menu_section(ui, c, config);
+    };
+    if wide {
+        columns(ui, c, wearer, look);
+    } else {
+        wearer(ui);
+        c.gap(ui);
+        look(ui);
+    }
+}
+
+/// [`widgets::columns2`] with the usual space between the widgets inside a column.
+fn columns(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    left: impl FnOnce(&mut egui::Ui),
+    right: impl FnOnce(&mut egui::Ui),
+) {
+    let spacing = c.metrics.item_spacing;
+    widgets::columns2(
+        ui,
+        false,
+        |ui| {
+            ui.spacing_mut().item_spacing = spacing;
+            left(ui)
+        },
+        |ui| {
+            ui.spacing_mut().item_spacing = spacing;
+            right(ui)
+        },
+    );
+}
+
+/// The Avatar box and the blink keys, side by side (equally tall) where they fit.
+fn avatar_and_blink(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+    if ui.available_width() < AVATAR_BESIDE_BLINK {
+        avatar_section(ui, c, config, 0.0);
+        c.gap(ui);
+        blink_section(ui, c, config);
+        return;
+    }
+    let height = BLINK_KEYS as f32 * c.metrics.row_height
+        + (BLINK_KEYS - 1) as f32 * c.metrics.grid_spacing.y;
+    let config = RefCell::new(config);
+    columns(
+        ui,
+        c,
+        |ui| avatar_section(ui, c, &mut config.borrow_mut(), height),
+        |ui| blink_section(ui, c, &mut config.borrow_mut()),
+    );
+}
+
 /// The shader for all materials and per material.
-fn materials_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+fn materials_section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
     let r = &mut config.resonite;
-    Section::new(c.tr("config-shader"))
-        .tip(c.tr("config-resonite-hint"))
-        .show(ui, |ui| {
-            egui::Grid::new("shader-all")
-                .spacing(c.metrics.grid_spacing)
-                .show(ui, |ui| {
-                    c.label(ui, "config-shader-all");
-                    seg_choice(ui, c, &mut r.shader, &SHADERS);
-                    ui.end_row();
-                });
-        });
-    c.gap(ui);
     // materials only meshes that are Off use are hidden, their shader kept (task 072)
     let materials = c.shown_material_names();
     let model_materials = c.material_names();
     // `None` = same as all materials.
     let mut choices: Vec<(Option<ResoniteShader>, &str)> = vec![(None, "shader-same-as-all")];
     choices.extend(SHADERS.iter().map(|(s, k)| (Some(*s), *k)));
-    Section::new(c.tr("config-shader-per-material")).show(ui, |ui| {
-        if materials.is_empty() {
-            c.muted(ui, c.tr("config-no-materials"));
-        }
-        egui::Grid::new("shaders")
-            .spacing(c.metrics.grid_spacing)
-            .show(ui, |ui| {
-                for m in &materials {
-                    ui.label(m);
-                    let mut current = r.material_shaders.get(m).copied();
-                    ui.push_id(m, |ui| {
-                        if seg_choice(ui, c, &mut current, &choices) {
-                            match current {
-                                Some(s) => r.material_shaders.insert(m.clone(), s),
-                                None => r.material_shaders.remove(m),
-                            };
-                        }
-                    });
+    Section::new(c.tr("config-resonite-materials"))
+        .icon(widgets::Icon::Image)
+        .tip(c.tr("config-resonite-hint"))
+        .show(ui, |ui| {
+            egui::Grid::new("shaders")
+                .spacing(c.metrics.grid_spacing)
+                .show(ui, |ui| {
+                    c.label(ui, "config-shader-all");
+                    seg_choice(ui, c, &mut r.shader, &SHADERS);
                     ui.end_row();
-                }
-            });
-        c.hidden_note(ui, model_materials.len() - materials.len());
-    });
+                    for m in &materials {
+                        ui.label(m);
+                        let mut current = r.material_shaders.get(m).copied();
+                        ui.push_id(m, |ui| {
+                            if seg_choice(ui, c, &mut current, &choices) {
+                                match current {
+                                    Some(s) => r.material_shaders.insert(m.clone(), s),
+                                    None => r.material_shaders.remove(m),
+                                };
+                            }
+                        });
+                        ui.end_row();
+                    }
+                });
+            if materials.is_empty() {
+                c.muted(ui, c.tr("config-no-materials"));
+            }
+            c.hidden_note(ui, model_materials.len() - materials.len());
+        });
     // Shaders of materials the model no longer has are kept, not listed (task 073): a material that comes back
     // gets its old shader.
 }
 
 /// The context menu's page size.
-fn menu_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+fn menu_section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
     let r = &mut config.resonite;
     Section::new(c.tr("config-resonite-menu"))
         .icon(crate::widgets::Icon::Folder)
@@ -1021,100 +1083,26 @@ fn slot_target_field(
     clicked
 }
 
-/// What the app found for the avatar setup, avatar protection, eye look and the blink keys.
-fn avatar_section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
-    let missing = c
-        .derived
-        .map(|d| avatar::missing(config, None, d))
-        .unwrap_or_else(|| vec![Missing::Humanoid]);
-    let found = |m: Missing| !missing.contains(&m);
-    let humanoid = found(Missing::Humanoid);
-    let visemes = Viseme::ALL
-        .iter()
-        .filter(|v| {
-            config
-                .shape_keys
-                .iter()
-                .any(|k| k.purpose == ShapeKeyPurpose::Viseme { viseme: **v })
-        })
-        .count();
-    let expressions = config
-        .shape_keys
-        .iter()
-        .filter(|k| matches!(k.purpose, ShapeKeyPurpose::Expression { .. }))
-        .count();
-    let eye_bones = c
-        .model()
-        .and_then(|m| m.armature.as_ref())
-        .and_then(|a| avipack_core::unity::meta::map_humanoid(a).0)
-        .is_some_and(|map| {
-            [
-                avipack_core::unity::meta::Side::Left,
-                avipack_core::unity::meta::Side::Right,
-            ]
-            .into_iter()
-            .any(|s| {
-                map.get(avipack_core::unity::meta::HumanBone::Limb(
-                    s,
-                    avipack_core::unity::meta::Limb::Eye,
-                ))
-                .is_some()
-            })
-        });
-    let r = &mut config.resonite;
+/// Avatar protection.
+fn avatar_section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, min_height: f32) {
     Section::new(c.tr("config-resonite-avatar"))
-        .icon(crate::widgets::Icon::Avatar)
+        .icon(widgets::Icon::Avatar)
         .tip(c.tr("config-resonite-avatar-hint"))
         .show(ui, |ui| {
-            egui::Grid::new("avatar-found")
-                .spacing(c.metrics.grid_spacing)
-                .show(ui, |ui| {
-                    let yes_no = |ui: &mut egui::Ui, ok: bool, warn: bool| {
-                        let (text, color) = match (ok, warn) {
-                            (true, _) => (c.tr("config-found-yes"), c.palette.success),
-                            (false, true) => (c.tr("config-found-no"), c.palette.warning),
-                            (false, false) => (c.tr("config-found-no"), c.palette.muted),
-                        };
-                        ui.label(RichText::new(text).color(color));
-                    };
-                    c.label(ui, "config-found-humanoid");
-                    ui.horizontal(|ui| {
-                        yes_no(ui, humanoid, true);
-                        if !humanoid {
-                            widgets::tip(ui, c.tr("config-found-humanoid-no-hint"));
-                        }
-                    });
-                    ui.end_row();
-                    c.label(ui, "config-found-eye-bones");
-                    yes_no(ui, eye_bones, false);
-                    ui.end_row();
-                    c.label(ui, "config-found-visemes");
-                    ui.label(c.tr_args(
-                        "config-found-visemes-count",
-                        &[("count", visemes.to_string())],
-                    ));
-                    ui.end_row();
-                    c.label(ui, "config-found-expressions");
-                    ui.label(expressions.to_string());
-                    ui.end_row();
-                });
-            ui.add_space(4.0);
+            ui.set_min_height(min_height);
             ui.horizontal(|ui| {
                 widgets::checkbox(
                     ui,
-                    &mut r.avatar_protection,
+                    &mut config.resonite.avatar_protection,
                     c.tr("config-avatar-protection"),
                 );
                 widgets::tip(ui, c.tr("config-avatar-protection-hint"));
             });
-            ui.horizontal(|ui| {
-                widgets::checkbox(ui, &mut r.eye_look, c.tr("config-eye-look"));
-                widgets::tip(ui, c.tr("config-eye-look-hint"));
-            });
         });
-    c.gap(ui);
-    blink_section(ui, c, config);
 }
+
+/// How many of [`EYELIDS`] close the eyes: Blink, Blink left, Blink right.
+const BLINK_KEYS: usize = 3;
 
 /// The blink keys: the eyelid purposes Blink / Blink left / Blink right (shared with VRChat's Avatar Descriptor).
 fn blink_section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
@@ -1140,7 +1128,7 @@ fn blink_section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
             egui::Grid::new("blink-keys")
                 .spacing(c.metrics.grid_spacing)
                 .show(ui, |ui| {
-                    for (eyelid, name) in &EYELIDS[..3] {
+                    for (eyelid, name) in &EYELIDS[..BLINK_KEYS] {
                         let mut current = config
                             .shape_keys
                             .iter()
@@ -1204,6 +1192,7 @@ fn first_person_section(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         .collect();
     let r = &mut config.resonite;
     Section::new(c.tr("config-first-person"))
+        .icon(widgets::Icon::Mesh)
         .tip(c.tr("config-first-person-hint"))
         .show(ui, |ui| {
             if meshes.is_empty() {

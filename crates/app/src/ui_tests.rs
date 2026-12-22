@@ -579,17 +579,10 @@ fn config_editors_save_avatar_json() {
         h.state().state.setup_tab,
         SetupTab::Resonite(ResonitePage::Avatar)
     );
-    for t in [
-        "Avatar",
-        "First person",
-        "Materials",
-        "Menu",
-        "Avatar Standards",
-    ] {
+    for t in ["Avatar", "Avatar Standards"] {
         assert!(has_setup(&h, t), "entry {t}");
         assert!(h.query_all(by().label(t).role(Role::Tab)).next().is_none());
     }
-    setup(&mut h, "Materials");
     choose(&mut h, "PBS Metallic", 0);
     choose(&mut h, "PBS Specular", 2); // all, Skin, Cloth
     let r = saved_config(&h).resonite;
@@ -1741,7 +1734,7 @@ fn a_unity_only_project_hides_resonite() {
     assert_eq!(cfg.targets, Targets::only(Platform::Unity));
     assert!(!cfg.shape_keys.is_empty());
     assert!(!has_setup(&h, "Resonite"));
-    for page in ["First person", "Avatar Standards"] {
+    for page in ["Avatar", "Avatar Standards"] {
         assert!(!has_setup(&h, page), "no Resonite page {page}");
     }
     assert!(has_setup(&h, "Textures"));
@@ -1836,17 +1829,11 @@ fn resonite_avatar_settings() {
         })
     );
 
-    // Resonite: what was found (the sample's bones are no humanoid), protection and eye look off.
+    // Resonite: protection off.
     setup(&mut h, "Resonite");
-    assert!(h.query_by_label("Humanoid bones").is_some());
-    assert!(h.query_all_by_label("not found").count() >= 2);
-    assert!(h.query_by_label("1 of 15").is_some());
-    let r = saved_config(&h).resonite;
-    assert!(r.avatar_protection && r.eye_look);
+    assert!(saved_config(&h).resonite.avatar_protection);
     click(&mut h, "Avatar protection");
-    click(&mut h, "Eyes look around");
-    let r = saved_config(&h).resonite;
-    assert!(!r.avatar_protection && !r.eye_look);
+    assert!(!saved_config(&h).resonite.avatar_protection);
 
     // Blink keys: Blink (both eyes) is the guessed one; Jacket_off becomes the left eye's, Blink none.
     assert_eq!(
@@ -1865,8 +1852,7 @@ fn resonite_avatar_settings() {
     );
     assert_eq!(purpose(&h, "Blink"), Some(ShapeKeyPurpose::Unassigned));
 
-    // First person (its own page): Body always shown, Hair hidden.
-    setup(&mut h, "First person");
+    // First person: Body always shown, Hair hidden.
     choose(&mut h, "Show", 0);
     choose(&mut h, "Hide", 1);
     snapshot(&mut h, "resonite-2-avatar");
@@ -1875,6 +1861,15 @@ fn resonite_avatar_settings() {
     assert_eq!(fp["Hair"], FirstPerson::Hide);
     choose(&mut h, "Auto", 0);
     assert!(!saved_config(&h).resonite.first_person.contains_key("Body"));
+    h.set_size(egui::vec2(1920.0, 1040.0));
+    h.run_steps(3);
+    snapshot(&mut h, "resonite-2-avatar-wide");
+    // two columns: the materials beside the blink keys, all inside the window
+    let blink = h.get(by().label("Blink keys")).rect();
+    let materials = h.get(by().label("All materials").role(Role::Label)).rect();
+    assert!(materials.left() > blink.right() + 300.0);
+    h.set_size(egui::vec2(1100.0, 760.0));
+    h.run_steps(3);
 
     // Statistics: the package can't be worn, and why; a Quest variant gets no Resonite package.
     setup(&mut h, "Meshes & variants");
@@ -1912,17 +1907,13 @@ fn resonite_pages_are_setup_list_entries_with_badges() {
         h.state().state.setup_tab,
         SetupTab::Resonite(ResonitePage::Avatar)
     );
-    assert!(h.query_by_label("Humanoid bones").is_some());
     for (entry, page, shows) in [
-        ("First person", ResonitePage::FirstPerson, "Body"),
-        ("Materials", ResonitePage::Materials, "PBS Metallic"),
-        ("Menu", ResonitePage::Menu, "Buttons per menu"),
         (
             "Avatar Standards",
             ResonitePage::Standards,
             "Follow the avatar standard",
         ),
-        ("Avatar", ResonitePage::Avatar, "Humanoid bones"),
+        ("Avatar", ResonitePage::Avatar, "Avatar protection"),
     ] {
         setup(&mut h, entry);
         assert_eq!(
@@ -1977,14 +1968,10 @@ fn resonite_pages_are_setup_list_entries_with_badges() {
         badge_count(st, Some(SetupTab::Resonite(ResonitePage::Avatar))),
         1
     );
-    for page in [
-        ResonitePage::FirstPerson,
-        ResonitePage::Materials,
-        ResonitePage::Menu,
-        ResonitePage::Standards,
-    ] {
-        assert_eq!(badge_count(st, Some(SetupTab::Resonite(page))), 0);
-    }
+    assert_eq!(
+        badge_count(st, Some(SetupTab::Resonite(ResonitePage::Standards))),
+        0
+    );
     assert_eq!(resonite_badge_count(st), 1);
     // two new badges: the Avatar page's and the heading's (the Avatar setup tab's only counts one more)
     assert_eq!(h.query_all_by_label(hint).count(), badges + 2);
@@ -2003,7 +1990,7 @@ fn resonite_pages_are_setup_list_entries_with_badges() {
             .has(Platform::Resonite)
     );
     assert!(!has_setup(&h, "Resonite"));
-    for page in ["First person", "Avatar Standards"] {
+    for page in ["Avatar", "Avatar Standards"] {
         assert!(!has_setup(&h, page), "no Resonite page {page}");
     }
     assert_eq!(resonite_badge_count(&h.state().state), 0);

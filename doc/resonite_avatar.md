@@ -136,8 +136,8 @@ fields in doc/config/resonite.md, Resonite avatar setup, UI in doc/ui/resonite_p
   the head bone or a bone below it is listed in the head's `RenderTransformOverride`. Scaling the head bone to
   nothing only hides those vertices, so listing a whole body mesh hides just its head; "mostly weighted" is not
   needed. The derived data has no bone weights, so the UI says "Auto" rather than the rule's answer)
-- eye look on / off (default on; off: no eye pivots and no `EyeRotationDriver`) and the blink keys (the config
-  eyelids, also editable in the Resonite part)
+- the blink keys (the config eyelids, also editable on Resonite's Avatar page). Eye look is no choice (task 141): it
+  is always set up when the eye bones map
 - face tracking: which shape key drives which expression (the `expression` shape key purpose, default from names,
   picked in Shape keys' Resonite column)
 - avatar height / scale: none. The model's height at scale 1 is what Resonite uses; the user scales in Resonite

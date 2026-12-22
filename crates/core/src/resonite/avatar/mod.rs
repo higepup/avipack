@@ -322,7 +322,6 @@ pub fn add(
     let keys = face::FaceKeys::of(config, variant, built, driven);
     let settings = Settings {
         protection: config.resonite.avatar_protection,
-        eye_look: config.resonite.eye_look,
         first_person: built
             .meshes
             .iter()
@@ -372,7 +371,7 @@ fn humanoid(model: &crate::derived::ModelData) -> Option<HumanoidMap> {
 pub enum Missing {
     /// The bones don't map to a humanoid: no avatar setup at all, the package can't be worn.
     Humanoid,
-    /// No eye bones: the eyes don't look around (only checked while eye look is on).
+    /// No eye bones: the eyes don't look around.
     EyeBones,
     /// No viseme keys in the package: no lip sync.
     Visemes,
@@ -395,7 +394,7 @@ pub fn missing(
     };
     let mut out = Vec::new();
     let eye = |s| map.get(HumanBone::Limb(s, Limb::Eye)).is_some();
-    if config.resonite.eye_look && !eye(Side::Left) && !eye(Side::Right) {
+    if !eye(Side::Left) && !eye(Side::Right) {
         out.push(Missing::EyeBones);
     }
     // a key counts when its mesh (or the copy shown in its place) is in the package
@@ -434,8 +433,6 @@ pub fn missing(
 struct Settings {
     /// `SimpleAvatarProtection` on the root and every mesh.
     protection: bool,
-    /// The eye pivots and `EyeRotationDriver`.
-    eye_look: bool,
     /// Per built mesh its first person setting (`None`: the rule).
     first_person: Vec<Option<FirstPerson>>,
 }

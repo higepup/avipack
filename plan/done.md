@@ -133,3 +133,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 138 | [the top bar is the window's title bar](138-title-bar.md) | ui | 037 |
 | 139 | [lists moved with the arrow keys, tidier texture tables](139-list-keys-texture-tables.md) | ui | 069, 080, 101 |
 | 140 | [toggle editor: order and delete buttons first, aligned labels, no empty boxes](140-toggle-editor-tidy.md) | ui | 078, 128, 137, 139 |
+| 141 | [Resonite's Avatar page: first person, materials and menu as sections](141-resonite-avatar-page.md) | ui | 040, 091, 121, 137 |

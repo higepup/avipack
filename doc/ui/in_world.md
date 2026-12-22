@@ -5,7 +5,7 @@ Part of the UI docs ([index](../ui.md)): the In-world avatar page: connecting, t
 - the last entry under Resonite in the setup list, **In-world avatar** (icon `Avatar`, no badge), only while Resonite
   is a target; drawn by `views/link/` (doc/resonite_link.md), not by the config editors, and it needs no read
   project. A project without Resonite has no entry; an open page falls back to Meshes & variants
-- box **Connect to Resonite** (ⓘ: what it is for, that it only reads): a grid
+- box **Connect to Resonite** (ⓘ: what it is for, then "Before you connect:" and a line per condition, below): a grid
   - **Port**: a text field (placeholder `e.g. 41234`; warning line and "A port is a number from 1 to 65535." while
     the text is not one), then `[ Connect ]` (primary, greyed while there is no port; Enter in the field also
     connects) or, while connected, connecting or retrying, `[ Disconnect ]` (Enter with another port connects to
@@ -20,9 +20,13 @@ Part of the UI docs ([index](../ui.md)): the In-world avatar page: connecting, t
   - under the grid, in the warning colour, when ResoniteLink is not the version the app was checked with (0.13.1.0):
     "<app> was checked with ResoniteLink 0.13.1.0. With this version something may not work." Only the ResoniteLink
     version is compared: the Resonite version changes with every release, a note for it would always show
-- box **Before you connect**: the conditions as a list: host the session as Builder or Admin; the world must allow
-  ResoniteLink; switch it on in each session (Dash > Session > Settings > Enable ResoniteLink), type the port it
-  shows; the app on the same computer as Resonite; nothing in the world is changed, the app only reads
+  - under the grid, in the warning colour, while the connection is lost or not reached and while it tries again:
+    "Check that ResoniteLink is switched on in your session and that this is the port it shows (it changes every
+    time)."
+- the conditions in the ⓘ (a box of their own until task 141; one text, so a screen reader reads them with the tip):
+  host the session as Builder or Admin; the world must allow ResoniteLink; switch it on in each session (Dash >
+  Session > Settings > Enable ResoniteLink), type the port it shows; the app on the same computer as Resonite;
+  nothing in the world is changed until Send is pressed and confirmed, and the app never saves
 
 ## the avatar list (task 122)
 - box **Avatars in your world** (ⓘ: what it lists, that nothing is written), under Connect to Resonite while the

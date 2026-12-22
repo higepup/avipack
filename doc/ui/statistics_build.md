@@ -34,7 +34,7 @@ Part of the UI docs ([index](../ui.md)): the variant boxes (validation), what th
 ## validation: the Resonite avatar (task 040)
 - **validation**: the Resonite column of each variant box says "Avatar wearable" or "not wearable" with the reason
   (the bones don't map to a humanoid), and "Without" the face parts the package goes without: eye look (no eye
-  bones, only while eye look is on), lip sync (no visemes in that variant), blinking (no blink keys)
+  bones), lip sync (no visemes in that variant), blinking (no blink keys)
   (`resonite::avatar::missing`). A Quest variant's Resonite column says "Not made for Resonite" and that a Quest
   variant is made for VRChat only
 
