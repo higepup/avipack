@@ -39,27 +39,43 @@ Earlier: Avatar Standards with editable names (task 087): [history](../history/u
   entry (Meshes & variants)
 
 ## Avatar Standards lists every variable (task 088)
-- the box "Resonite avatar standard" (master switch, "n variables written") stays first. Then a heading per section
-  with an ⓘ: **Filled when worn** (The wearer), **Armature** (Bones, Body parts, Proxies, Tool anchors, Colliders),
-  **Avatar** (Avatar, Materials, Meshes, Shape keys, Voice, Menu); a box per context as before ("Write these", read
-  out as "Write these: <context>"; more than 12 rows start closed). A context with nothing is not shown, except Shape
-  keys (its picker)
 - the table: `☑ | Avatar/<name> | Type | Status | Target` (task 093: the name is fixed text, "Points at" is now
   "Target"). The checkbox only on switched rows (on by default or
   off until switched on); a value row or a never-written row has none and is read out by its variable. Status:
-  "Written" (green), "Off" (muted), "Needs a value" (warning), "Not written" (muted) with an ⓘ saying why. Points
+  "Written" (green), "Off" (muted), "Needs a value" (muted since task 143), "Not written" (muted) with an ⓘ saying why. Points
   at: what the variable holds, or the field that sets it: Base / Base.Variant a text field, `Material.<n>.Away` a
   dropdown of the package's materials (None), `Menu` colorX the top menu's colour as `#rrggbb` (the same value as the
   toggles tree's menu), `Blendshape.<key>` "The key's weight, on every mesh that has it" and a Remove button. A never-written row shows its name muted, no field
 - Shape keys: a dropdown "Add a shape key" (searchable) of the free keys (no toggle, slider, cycler or face purpose
   moves them, so no visemes); each picked key is a row
 - the Type column: each type in Resonite's type colour (resonite_avatar.md, type colours), always written out
-- **Proposals**: a closed box at the end (`▸`), "n variables"; open, a table `Variable | Type | Status | Proposal`,
-  every row "Not written, a proposal". Custom spaces (task 089) follow it
+
+## Avatar Standards as nested parts (task 143)
+Asked for by the user (2026-12-22). Earlier: [history](../history/ui_resonite_pages.md).
+- one box holds the part **All** (`▾ ☑ All ⓘ`; its checkbox is the master switch `enabled`, its ⓘ says what the
+  standard is). In it the sections with an ⓘ: **User-Assigned** (The wearer), **Armature** (Bones, Body parts,
+  Proxies, Tool anchors, Colliders), **Avatar** (Avatar, Materials, Meshes, Shape keys, Voice, Menu) and
+  **Proposals**, which holds its table directly. A context with nothing is not shown, except Shape keys (its picker)
+- every part is a `widgets::Fold`: triangle, checkbox, bold title, ⓘ on one line, the body indented under it along a
+  thin line, no box of its own. The triangle and the title open and close it, the checkbox only switches. At first
+  All and the sections are open, the contexts and Proposals closed; kept while the app runs, not in the project
+- **closed only**: "n variables", those that will be written ("none written" for zero: switched off, All off, or
+  nothing in it can be written yet), and a `!` (the reason on hover) when something in it that is switched on has to
+  be fixed (`Entry::to_fix`): text that is no colour, a new slot without a name, a slot or material that is gone.
+  An optional value that was never set gives no mark, so a fresh project has none. Open, its rows show both
+- **All off**: nothing is written; the parts stay, greyed, still open and close, and keep their choices
+- **a section's checkbox** is worked out from its contexts (no field in the project): on, off, or mixed (a bar in the
+  box). A click on off or mixed switches all of them on, on on all off, also contexts not shown (no menu yet)
+- **User-Assigned** follows the same rule, but its variables are each off until switched on in the list: the checkbox
+  only allows those to be written and switches none on (the ⓘ says so), so it can be on with "none written"
+- read out: the triangle a button with the part's name, expanded or collapsed; the checkboxes "Write Bones", "Write
+  All", a section's "Write all of Armature" (checked, unchecked, mixed). Tab reaches both, Space or Enter uses them
+- **Custom spaces** have no on / off setting, so no checkbox; the box and each space fold the same way (open at
+  first). A space's count leaves out variables with a problem, a closed one has the `!` with the problem on hover
 
 ## Avatar Standards: fixed names, a slot per box (tasks 093, 108)
 - decided with the user (2026-12-18): the standard's variable names can't be edited, that is the point of the
-  standard; the name is plain text. Instead each context box has "Add to [ ... ]" under "Write these": **Each on its
+  standard; the name is plain text. Instead each context has "Add to [ ... ]" above its list: **Each on its
   part** (default: a bone's variable on the bone, a material's on its slot), **A new slot** (a name field follows,
   `Variables` at first; made under the root, boxes naming the same slot share it) or any slot of the avatar (the
   custom spaces' slot list: root, Systems, the context menu, proxies, meshes, bones). Read out as "Add to:
@@ -71,8 +87,9 @@ Earlier: Avatar Standards with editable names (task 087): [history](../history/u
   strength", "Wearer (when worn)")
 - the last column is "Target"
 - no Status column (the user): the first column says it. A switched row has its checkbox (hover: Written / Off); a
-  row that needs a value has a warning `!` (hover: fill in its field under Target); a row that can't be written has
-  a muted `–` read out as "Not supported" (hover: why); a value row that is written a green `√`. The proposals'
+  row whose optional value is not set has a muted `–` read out as "Needs a value" (hover: fill in its field under
+  Target); a row whose value has to be fixed has a warning `!` (hover: why; task 143); a row that can't be written
+  has a muted `–` read out as "Not supported" (hover: why); a value row that is written a green `√`. The proposals'
   table drops the column too (every proposal is not written). Custom space variables the same: `√`, or `!` with the
   problem on hover, in the first column
 
@@ -87,8 +104,8 @@ Earlier: Avatar Standards with editable names (task 087): [history](../history/u
   list). A new slot shows the slot picker (task 127, below; its path starts as the variable's name), the
   position sliders (`X cm` ..., ±50 cm dragged, 10 m typed) and rotation sliders (`X °` ...), and **Place in
   preview**. A custom space's `Slot (new)` has the same fields and button
-- **Proposals**: the box (still closed at first) has "Write these" and "Add to" like the contexts, then the table
-  `mark | Variable | Type | Target` in the wiki's order: the writable ones as the other rows (`!` until set, `√`
+- **Proposals**: the part (closed at first) has its checkbox and "Add to" like the contexts, then the table
+  `mark | Variable | Type | Target` in the wiki's order: the writable ones as the other rows (`–` until set, `√`
   once written), the rest a muted `–` read out as "Not supported", the reason on hover, and the proposal's name
   under Target. A value row that is set while its context is off shows a muted `·` ("Off"; it showed `√` before)
 - **placement window** ("Place <name>", `views/config/slot_preview.rs`): a floating window (egui `Window`, one at
@@ -111,10 +128,10 @@ Earlier: Avatar Standards with editable names (task 087): [history](../history/u
 - the Avatar Standards page now reads the preview's wireframe like the Textures page (only while it is shown)
 
 ## custom spaces (task 089)
-- after the proposals, a box **Custom spaces** with an ⓘ (what a space is for), "n spaces", "No custom space. Add
+- below "All", a box **Custom spaces** that folds (task 143) with an ⓘ (what a space is for), "n spaces", "No custom space. Add
   one when a system you wear needs it." while there is none, and **Add a space** (named `AvatarExt`, then
   `AvatarExt2`, ...)
-- a box per space, "Space <name>" with a red **Remove the space** and "n variables": the name field ("Space name";
+- in it a part per space that folds, "Space <name>" with a red **Remove the space** and "n variables": the name field ("Space name";
   a problem in warning colour after it: no name, taken, `Avatar` is the standard's), then (task 109) "Add to
   [ New slot ▾ ] Variables" as a standard box has, then a table
   `Variable | Type | Value / points at | Status`: `<space>/` and the name field (what the character rule writes,

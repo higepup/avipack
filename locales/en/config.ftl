@@ -495,20 +495,15 @@ role-mask = Mask (unknown use)
 
 ## resonite
 config-resonite-hint = XiexeToon is a toon shader; PBS looks realistic.
-standard-title = Resonite avatar standard
-standard-hint = The community's avatar standard: the avatar's parts get names other items and systems look for (Avatar/Material.Skin, Avatar/Bone.Hips, ...). Each name can be changed or switched off.
-standard-enabled = Follow the avatar standard
-standard-count = { $count ->
-    [one] 1 variable written
-   *[other] { $count } variables written
-}
+standard-all = All
+standard-all-hint = The community's Resonite avatar standard: the avatar's parts get fixed names other items and systems look for (Avatar/Material.Skin, Avatar/Bone.Hips, ...). Off, none of it is written; what you chose below is kept.
 standard-variables = { $count ->
+    [0] none written
     [one] 1 variable
    *[other] { $count } variables
 }
-standard-context-on = Write these
-standard-show-list = Show the list
-standard-hide-list = Hide the list
+standard-write = Write { $name }
+standard-write-all = Write all of { $name }
 standard-column-variable = Variable
 standard-column-type = Type
 standard-column-target = Target
@@ -569,8 +564,8 @@ standard-reason-menu-icons = Menu icons are not built for Resonite yet
 standard-reason-key-moved = A toggle, slider, cycler or the face moves this key already
 standard-reason-key-missing = No mesh in the package has this key
 standard-reason-material-missing = The away material is not in the package
-standard-section-equip = Filled when worn
-standard-section-equip-hint = Resonite fills these when someone wears the avatar. Each needs a component on the avatar, so each is off until you switch it on.
+standard-section-equip = User-Assigned
+standard-section-equip-hint = Resonite fills these when someone wears the avatar. Each needs a component on the avatar, so each is off until you switch it on in the list; the checkbox here only allows those to be written, it switches none on.
 standard-section-armature = Armature
 standard-section-armature-hint = The bones, body parts, proxies, tool anchors and the colliders' switches.
 standard-section-avatar = Avatar

@@ -7,6 +7,7 @@
 //!   Resonite switch)
 //! - [`Dropdown`]: `[ name ▾ ]` with a boxed menu, optional search, groups, notes and greyed items
 //! - [`slider`]: a square slider with a plain fill; drag to change, click to type (keeps its size while typed in)
+//! - [`Fold`]: a part that folds, with an optional (mixed) checkbox, for nesting without boxes in boxes
 //! - [`Section`]: a box with its title set into the top line, optionally collapsible (`▸` / `▾`)
 //! - [`tip`] (ⓘ with the text on hover), [`tag`], [`badge`], [`chip`] (● / ○), [`list_item`] (its layout:
 //!   [`list_row_layout`]), [`icon_button`] (`[ ▴ ]`), [`text_field`]
@@ -374,6 +375,11 @@ pub fn checkbox_enabled(
     text: impl AsRef<str>,
 ) -> Response {
     let text = text.as_ref();
+    checkbox_kind(ui, enabled, on, text, text)
+}
+
+/// [`checkbox_enabled`]; a drag paints over the boxes of the same `kind` in the same column.
+fn checkbox_kind(ui: &mut Ui, enabled: bool, on: &mut bool, text: &str, kind: &str) -> Response {
     let p = theme::palette(ui);
     let m = theme::metrics(ui.ctx());
     let enabled = enabled && ui.is_enabled();
@@ -419,7 +425,7 @@ pub fn checkbox_enabled(
     } else if !ui.input(|i| i.pointer.primary_down()) {
         ui.ctx().data_mut(|d| d.remove::<bool>(flipped));
     }
-    let kind = egui::Id::unique(("checkbox-paint", text));
+    let kind = egui::Id::unique(("checkbox-paint", kind));
     if let Some(v) = paint_target(ui, rect, kind, pressed, |_| enabled)
         && *on != (v == 1)
     {
@@ -1639,10 +1645,14 @@ pub fn filter_chip(
     response.on_hover_text(hover)
 }
 
+/// The width of a [`chevron`].
+const CHEVRON_WIDTH: f32 = 14.0;
+
 /// `▸` closed / `▾` open: shows or hides more of a row. Reported as a button labelled `label`.
 pub fn chevron(ui: &mut Ui, open: bool, label: &str) -> Response {
     let p = theme::palette(ui);
-    let (rect, response) = ui.allocate_exact_size(vec2(14.0, row_height(ui)), Sense::click());
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(CHEVRON_WIDTH, row_height(ui)), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
     if ui.is_rect_visible(rect) {
         let c = if response.hovered() {
@@ -2148,6 +2158,224 @@ impl Section {
             toggled: toggled && !checkable,
             checked: toggled && checkable,
         }
+    }
+}
+
+// ---------------------------------------------------------------- foldable parts
+
+/// What a checkbox over several switches shows: all off, all on, or some of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Check {
+    Off,
+    On,
+    Mixed,
+}
+
+impl Check {
+    /// The state over `parts`: on when all are on, off when none is (or there are none).
+    pub fn of(parts: impl IntoIterator<Item = bool>) -> Self {
+        let (mut on, mut off) = (false, false);
+        for p in parts {
+            if p {
+                on = true;
+            } else {
+                off = true;
+            }
+        }
+        match (on, off) {
+            (true, true) => Check::Mixed,
+            (true, false) => Check::On,
+            _ => Check::Off,
+        }
+    }
+}
+
+/// A checkbox without text that can be mixed (a bar instead of the filled square), read out as `label`. A click
+/// gives the new value: off and mixed become on, on becomes off.
+pub fn check_mixed(ui: &mut Ui, enabled: bool, state: Check, label: &str) -> Option<bool> {
+    let p = theme::palette(ui);
+    let m = theme::metrics(ui.ctx());
+    let enabled = enabled && ui.is_enabled();
+    let mut on = state == Check::On;
+    let r = checkbox_kind(ui, enabled, &mut on, "", "check-mixed");
+    let changed = r.changed();
+    let mixed = state == Check::Mixed && !changed;
+    r.widget_info(|| WidgetInfo {
+        selected: (!mixed).then_some(on),
+        ..WidgetInfo::selected(Role::CheckBox, enabled, on, label)
+    });
+    if mixed {
+        let color = if enabled { p.accent } else { p.disabled };
+        let b = Rect::from_min_size(
+            pos2(
+                r.rect.left(),
+                r.rect.top() + (m.row_height - m.checkbox_size) / 2.0,
+            ),
+            Vec2::splat(m.checkbox_size),
+        );
+        ui.painter()
+            .rect_stroke(b, 0.0, Stroke::new(1.0, color), StrokeKind::Inside);
+        let bar = Rect::from_center_size(b.center(), vec2(b.width() - 6.0, 2.0));
+        ui.painter().rect_filled(bar, 0.0, color);
+    }
+    focus_frame(ui, &r);
+    changed.then_some(on)
+}
+
+/// The accent frame around a small control that has the keyboard.
+fn focus_frame(ui: &Ui, r: &Response) {
+    if r.has_focus() {
+        let stroke = Stroke::new(1.0, theme::palette(ui).accent);
+        ui.painter()
+            .rect_stroke(r.rect.expand(1.0), 0.0, stroke, StrokeKind::Outside);
+    }
+}
+
+/// A part of a page that folds, for nesting (`▾ ☑ Title ⓘ`, its body indented under it along a thin line); no box
+/// of its own, so parts in parts stay compact. The triangle and the title open and close it, the checkbox only
+/// switches. The note and the warning mark show only while it is closed.
+pub struct Fold {
+    id: egui::Id,
+    title: String,
+    open: bool,
+    check: Option<(Check, String)>,
+    enabled: bool,
+    tip: Option<String>,
+    note: Option<String>,
+    warning: Option<String>,
+    delete: Option<String>,
+}
+
+/// What was clicked on a [`Fold`]'s title line.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FoldResponse {
+    /// The triangle or the title: open it, or close it.
+    pub toggled: bool,
+    /// The checkbox's new value.
+    pub checked: Option<bool>,
+    pub delete_clicked: bool,
+}
+
+impl Fold {
+    pub fn new(
+        id: impl std::hash::Hash + std::fmt::Debug,
+        title: impl Into<String>,
+        open: bool,
+    ) -> Self {
+        Self {
+            id: egui::Id::unique(id),
+            title: title.into(),
+            open,
+            check: None,
+            enabled: true,
+            tip: None,
+            note: None,
+            warning: None,
+            delete: None,
+        }
+    }
+
+    /// A checkbox before the title, read out as `label`.
+    pub fn check(mut self, state: Check, label: impl Into<String>) -> Self {
+        self.check = Some((state, label.into()));
+        self
+    }
+
+    /// Off: the checkbox and the title are greyed; it still opens and closes.
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    /// An ⓘ after the title.
+    pub fn tip(mut self, text: impl Into<String>) -> Self {
+        self.tip = Some(text.into());
+        self
+    }
+
+    /// Muted text at the end of the title line while closed.
+    pub fn note(mut self, text: impl Into<String>) -> Self {
+        self.note = Some(text.into());
+        self
+    }
+
+    /// A warning `!` at the end of the title line while closed, `text` on hover.
+    pub fn warning(mut self, text: Option<String>) -> Self {
+        self.warning = text;
+        self
+    }
+
+    /// A red `[ text ]` after the title and its ⓘ.
+    pub fn delete(mut self, text: impl Into<String>) -> Self {
+        self.delete = Some(text.into());
+        self
+    }
+
+    pub fn show(self, ui: &mut Ui, body: impl FnOnce(&mut Ui)) -> FoldResponse {
+        ui.push_id(self.id, |ui| {
+            let (out, center) = ui.horizontal(|ui| self.title_line(ui)).inner;
+            if self.open {
+                let p = theme::palette(ui);
+                // the body starts under what follows the triangle
+                let indent = CHEVRON_WIDTH + ui.spacing().item_spacing.x;
+                let rect = ui
+                    .horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        ui.add_space(indent);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing = theme::metrics(ui.ctx()).item_spacing;
+                            body(ui)
+                        });
+                    })
+                    .response
+                    .rect;
+                ui.painter()
+                    .vline(center, rect.y_range(), Stroke::new(1.0, p.line));
+            }
+            out
+        })
+        .inner
+    }
+
+    /// Draws the title line; what was clicked, and the triangle's centre.
+    fn title_line(&self, ui: &mut Ui) -> (FoldResponse, f32) {
+        let p = theme::palette(ui);
+        let mut out = FoldResponse::default();
+        let arrow = chevron(ui, self.open, &self.title);
+        ui.ctx()
+            .accesskit_node_builder(arrow.id, |b| b.set_expanded(self.open));
+        focus_frame(ui, &arrow);
+        if let Some((state, label)) = &self.check {
+            out.checked = check_mixed(ui, self.enabled, *state, label);
+        }
+        let color = if self.enabled { p.text } else { p.disabled };
+        // clicked with the pointer only: the triangle is the one stop for the keyboard
+        let title = ui.add(
+            egui::Label::new(RichText::new(&self.title).strong().color(color))
+                .selectable(false)
+                .sense(Sense::CLICK),
+        );
+        out.toggled = arrow.clicked() || title.clicked();
+        if let Some(t) = &self.tip {
+            tip(ui, t.clone());
+        }
+        if let Some(d) = &self.delete {
+            out.delete_clicked = danger(ui, d).clicked();
+        }
+        if !self.open {
+            if let Some(n) = &self.note {
+                ui.label(RichText::new(n).color(p.muted));
+            }
+            if let Some(w) = &self.warning {
+                let r = ui
+                    .add(
+                        egui::Label::new(RichText::new("!").color(p.warning)).sense(Sense::hover()),
+                    )
+                    .on_hover_text(w);
+                r.widget_info(|| WidgetInfo::labeled(Role::Label, true, w));
+            }
+        }
+        (out, arrow.rect.center().x)
     }
 }
 

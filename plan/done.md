@@ -135,3 +135,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 140 | [toggle editor: order and delete buttons first, aligned labels, no empty boxes](140-toggle-editor-tidy.md) | ui | 078, 128, 137, 139 |
 | 141 | [Resonite's Avatar page: first person, materials and menu as sections](141-resonite-avatar-page.md) | ui | 040, 091, 121, 137 |
 | 142 | [the setup list collapses to icons, title bar and tab bar the same size](142-collapsible-sidebar.md) | ui | 137, 138 |
+| 143 | [Avatar Standards as nested sections with checkboxes](143-standards-sections.md) | ui | 088, 089, 094 |

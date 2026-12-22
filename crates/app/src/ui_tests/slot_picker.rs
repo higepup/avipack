@@ -30,7 +30,8 @@ fn slot_pickers_place_new_slots_and_targets() {
     h.set_size(egui::vec2(1700.0, 1400.0));
     read_inputs(&mut h);
     setup(&mut h, "Avatar Standards");
-    click_nth(&mut h, Role::Button, "Proposals", 0);
+    open_part(&mut h, "Meshes");
+    open_part(&mut h, "Proposals");
     let standard = |h: &Harness<'_, AvipackApp>| saved_config(h).resonite.standard;
 
     // a box's new slot (the default, Variables under the root): colour, slot and path; the path is required
@@ -119,6 +120,9 @@ fn slot_pickers_place_new_slots_and_targets() {
     }
     assert!(has(&h, "Variable colour"));
     assert_eq!(h.query_all_by_label("Variable path").count(), 1);
+    click(&mut h, "Add a variable");
+    open_part(&mut h, "All");
+    snapshot(&mut h, "custom-space-variables");
     // the placement window edits it with the same picker
     let n = h
         .query_all(by().label("Place in preview").role(Role::Button))

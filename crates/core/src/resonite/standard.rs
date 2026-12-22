@@ -67,13 +67,13 @@ pub enum Section {
     Equip,
     Armature,
     Avatar,
-    /// The proposals (task 094: the ones that can be set are written); drawn in a box of their own at the end, so
+    /// The proposals (task 094: the ones that can be set are written); drawn as one part at the end, so
     /// not in [`Section::ALL`].
     Proposals,
 }
 
 impl Section {
-    /// The sections drawn as headings with a box per context.
+    /// The sections with a part per context.
     pub const ALL: [Section; 3] = [Section::Equip, Section::Armature, Section::Avatar];
 }
 
@@ -429,6 +429,20 @@ impl Entry {
     /// The full variable name, `Avatar/<name>`.
     pub fn variable(&self) -> String {
         format!("{SPACE}/{}", self.name)
+    }
+
+    /// What the user has to fix before it can be written: something they set that is not a colour, is gone from the
+    /// package or has no name. None for an optional value that was never set ([`Status::NeedsValue`]).
+    pub fn to_fix(&self) -> Option<Reason> {
+        match self.status {
+            Status::NotWritten(
+                r @ (Reason::NoSlotName
+                | Reason::BadColor
+                | Reason::SlotMissing
+                | Reason::MaterialMissing),
+            ) => Some(r),
+            _ => None,
+        }
     }
 }
 

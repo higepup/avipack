@@ -33,6 +33,7 @@ mod list_keys;
 mod project_folder;
 mod setup_nav;
 mod slot_picker;
+mod standard_parts;
 mod standard_slots;
 mod toggle_tree;
 mod window_frame;
@@ -182,6 +183,12 @@ fn setup(h: &mut Harness<'_, AvipackApp>, name: &str) {
         tab(h, "Avatar setup");
     }
     click_nth(h, Role::Button, name, 0);
+}
+
+/// Opens or closes the part `name` of the page (its triangle; the last button of that name, after the setup list's).
+fn open_part(h: &mut Harness<'_, AvipackApp>, name: &str) {
+    let n = h.query_all(by().label(name).role(Role::Button)).count();
+    click_nth(h, Role::Button, name, n - 1);
 }
 
 /// Whether the setup list has an entry `name`.
@@ -335,7 +342,10 @@ fn inputs_derive_and_settings_through_the_window() {
     );
     assert!(h.query_by_label_contains("Inputs read").is_none());
 
-    // Read again and cancel.
+    // Read again and cancel; this read is too slow to end before the click on Cancel, however busy the machine is.
+    h.state_mut().state.set_deriver(Arc::new(StubDeriver {
+        tool_step: Duration::from_millis(500),
+    }));
     tab(&mut h, "Inputs");
     click(&mut h, "Read files again");
     h.run_steps(1);
@@ -597,6 +607,24 @@ fn config_editors_save_avatar_json() {
     // a new slot (task 093: names are fixed, a slot per box), open the proposals, then the whole standard off.
     setup(&mut h, "Avatar Standards");
     snapshot(&mut h, "config-8-avatar-standards");
+    assert!(
+        h.query_all(by().label("Material.Skin")).next().is_none(),
+        "the lists start closed"
+    );
+    for part in [
+        "The wearer",
+        "Body parts",
+        "Proxies",
+        "Tool anchors",
+        "Colliders",
+        "Meshes",
+        "Shape keys",
+        "Voice",
+        "Materials",
+        "Avatar",
+    ] {
+        open_part(&mut h, part);
+    }
     for v in [
         "Root",
         "Name",
@@ -634,7 +662,7 @@ fn config_editors_save_avatar_json() {
         );
     }
     for t in [
-        "Filled when worn",
+        "User-Assigned",
         "Armature",
         "IAssetProvider<Material>",
         "IWorldAudioDataSource",
@@ -654,7 +682,7 @@ fn config_editors_save_avatar_json() {
     click_nth(&mut h, Role::Button, "Proposals", 0);
     assert!(h.query_by_label("Avatar/IsBooped").is_some());
     assert!(h.query_by_label("Avatar/Font.Display").is_some());
-    checkbox_nth(&mut h, "Write these: Meshes", 0);
+    checkbox_nth(&mut h, "Write Meshes", 0);
     click_nth(&mut h, Role::CheckBox, "Root", 0);
     // the standard's names can't be edited
     assert!(
@@ -742,7 +770,7 @@ fn config_editors_save_avatar_json() {
     click(&mut h, "Remove the space");
     assert!(spaces(&h).is_empty());
 
-    click(&mut h, "Follow the avatar standard");
+    checkbox_nth(&mut h, "Write All", 0);
     assert!(!saved_config(&h).resonite.standard.enabled);
 
     // Statistics: a box per variant and the texture slots.
@@ -1909,11 +1937,7 @@ fn resonite_pages_are_setup_list_entries_with_badges() {
         SetupTab::Resonite(ResonitePage::Avatar)
     );
     for (entry, page, shows) in [
-        (
-            "Avatar Standards",
-            ResonitePage::Standards,
-            "Follow the avatar standard",
-        ),
+        ("Avatar Standards", ResonitePage::Standards, "Armature"),
         ("Avatar", ResonitePage::Avatar, "Avatar protection"),
     ] {
         setup(&mut h, entry);

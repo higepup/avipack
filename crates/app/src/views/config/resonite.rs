@@ -19,7 +19,7 @@ use super::labels::{EYELIDS, SHADERS};
 use super::slot_preview::{self, Edit, Placing, Target};
 use super::{Ctx, colour, seg_choice, stale_list};
 use crate::state::ResonitePage as Page;
-use crate::widgets::{self, Dropdown, MenuEntry, Section, SlotPickKind};
+use crate::widgets::{self, Check, Dropdown, Fold, MenuEntry, Section, SlotPickKind};
 
 /// The first person choices: `None` follows the rule.
 const FIRST_PERSON: [(Option<FirstPerson>, &str); 3] = [
@@ -28,11 +28,14 @@ const FIRST_PERSON: [(Option<FirstPerson>, &str); 3] = [
     (Some(FirstPerson::Show), "first-person-show"),
 ];
 
-/// Which long lists of the standard are open, and whether its proposals are.
+/// Which parts of the Avatar Standards page are open, while the app runs: at first "All" and its sections are and
+/// the contexts are not.
 #[derive(Default)]
 pub struct State {
+    all_closed: bool,
+    closed: BTreeSet<StdSection>,
     open: BTreeSet<Context>,
-    proposals_open: bool,
+    custom: super::custom_spaces::State,
     /// The new slot being placed in the preview window (task 094), while the window is open.
     placing: Option<Placing>,
 }
@@ -350,12 +353,10 @@ fn lift(r: f32, g: f32, b: f32, min: f32) -> [f32; 3] {
     [r1 + m, g1 + m, b1 + m]
 }
 
-/// Lists of more entries than this start closed.
-const LONG_LIST: usize = 12;
-
-/// The avatar standard: every variable it names, by section and context, each with its status: written, switched
-/// off, needing a value (with the field that sets it) or not written and why; the proposals in a closed box at the
-/// end (doc/resonite_avatar.md, the standard page).
+/// The avatar standard: one part "All" (the master switch) with a part per section (User-Assigned, Armature,
+/// Avatar, Proposals), in them a part per context with every variable it names, each with its status: written,
+/// switched off, needing a value (with the field that sets it) or not written and why (doc/resonite_avatar.md, the
+/// standard page). Below it the user's own spaces.
 fn standards_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, state: &mut State) {
     let found = c
         .derived
@@ -370,102 +371,49 @@ fn standards_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, state: &
     let mut materials: Vec<String> = found.materials.iter().flatten().cloned().collect();
     materials.sort();
     let entries = standard::entries(&config.resonite.standard, &found);
-    {
-        let s = &mut config.resonite.standard;
-        Section::new(c.tr("standard-title"))
-            .tip(c.tr("standard-hint"))
-            .show(ui, |ui| {
-                widgets::checkbox(ui, &mut s.enabled, c.tr("standard-enabled"));
-                let count = entries.iter().filter(|e| e.on).count();
-                c.muted(ui, c.tr_count("standard-count", count));
-            });
-    }
-    for section in StdSection::ALL {
-        c.gap(ui);
-        let (title, hint) = section_keys(section);
-        ui.horizontal(|ui| {
-            ui.heading(c.tr(title));
-            widgets::tip(ui, c.tr(hint));
-        });
-        for ctx in Context::ALL.into_iter().filter(|x| x.section() == section) {
-            let list: Vec<&Entry> = entries.iter().filter(|e| e.context == ctx).collect();
-            if list.is_empty() && ctx != Context::Blendshapes {
-                continue;
+    let lists = Lists {
+        entries: &entries,
+        found: &found,
+        materials: &materials,
+        free_keys: &free_keys,
+    };
+    let mut place = None;
+    let enabled = config.resonite.standard.enabled;
+    let title = c.tr("standard-all");
+    Section::untitled().show(ui, |ui| {
+        let all: Vec<&Entry> = entries.iter().collect();
+        let r = summed(
+            Fold::new("standard-all", title.clone(), !state.all_closed),
+            c,
+            &config.resonite.standard,
+            &all,
+        )
+        // off, it is the one that switches the rest back on
+        .enabled(true)
+        .check(Check::of([enabled]), write_label(c, &title))
+        .tip(c.tr("standard-all-hint"))
+        .show(ui, |ui| {
+            for (i, section) in StdSection::ALL.into_iter().enumerate() {
+                if i > 0 {
+                    widgets::half_gap(ui);
+                }
+                section_part(ui, c, config, state, section, &lists);
             }
-            c.gap(ui);
-            let (title, hint) = context_keys(ctx);
-            let long = list.len() > LONG_LIST;
-            let count = c.tr_count("standard-variables", list.len());
-            ui.push_id(("standard", ctx), |ui| {
-                Section::new(c.tr(title))
-                    .tip(c.tr(hint))
-                    .note(RichText::new(count.clone()).color(c.palette.muted))
-                    .show(ui, |ui| {
-                        let s = &mut config.resonite.standard;
-                        ui.add_enabled_ui(s.enabled, |ui| {
-                            let on = ctx.switch(s);
-                            let r = widgets::checkbox(ui, on, c.tr("standard-context-on"));
-                            // read out with the context's name ("Write these: Meshes")
-                            let (now, label) = (
-                                *on,
-                                format!("{}: {}", c.tr("standard-context-on"), c.tr(title)),
-                            );
-                            r.widget_info(|| {
-                                egui::WidgetInfo::selected(
-                                    egui::accesskit::Role::CheckBox,
-                                    true,
-                                    now,
-                                    &label,
-                                )
-                            });
-                        });
-                        let group_on = s.enabled && ctx.on(s);
-                        ui.add_enabled_ui(group_on, |ui| {
-                            placement_picker(ui, c, s, ctx, title, &found);
-                        });
-                        if ctx == Context::Blendshapes {
-                            ui.add_enabled_ui(group_on, |ui| {
-                                blendshape_picker(ui, c, s, &free_keys);
-                            });
-                        }
-                        if list.is_empty() {
-                            return;
-                        }
-                        let show = |ui: &mut egui::Ui, config: &mut AvatarConfig| {
-                            ui.add_enabled_ui(group_on, |ui| {
-                                entry_grid(ui, c, config, ctx, &list, &materials, &found);
-                            });
-                        };
-                        if !long {
-                            show(ui, config);
-                            return;
-                        }
-                        // a long list (bones) starts closed
-                        let is_open = state.open.contains(&ctx);
-                        let label = c.tr(if is_open {
-                            "standard-hide-list"
-                        } else {
-                            "standard-show-list"
-                        });
-                        if widgets::button(ui, label).clicked() {
-                            if is_open {
-                                state.open.remove(&ctx);
-                            } else {
-                                state.open.insert(ctx);
-                            }
-                        }
-                        if is_open {
-                            show(ui, config);
-                        }
-                    });
-            });
+            widgets::half_gap(ui);
+            place = context_part(ui, c, config, state, Context::Proposals, &lists);
+        });
+        if r.toggled {
+            state.all_closed = !state.all_closed;
         }
-    }
-    c.gap(ui);
-    let mut place = proposals_box(ui, c, config, &entries, &found, &mut state.proposals_open);
+        if let Some(on) = r.checked {
+            config.resonite.standard.enabled = on;
+        }
+    });
     // the user's own spaces (task 089), a section of their own
     c.gap(ui);
-    if let Some((space, variable)) = super::custom_spaces::section(ui, c, config, &found) {
+    if let Some((space, variable)) =
+        super::custom_spaces::section(ui, c, config, &found, &mut state.custom)
+    {
         place = Some(Target::Custom { space, variable });
     }
     // a new slot placed in the preview window (task 094)
@@ -481,6 +429,143 @@ fn standards_tab(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, state: &
             state.placing = None;
         }
     }
+}
+
+/// What the standard's parts list, computed once per frame.
+struct Lists<'a> {
+    entries: &'a [Entry],
+    found: &'a standard::Found,
+    /// The package's materials, sorted.
+    materials: &'a [String],
+    /// The shape keys nothing moves yet.
+    free_keys: &'a [String],
+}
+
+/// What a standard part's checkbox is read out as: "Write Bones".
+fn write_label(c: &Ctx, title: &str) -> String {
+    c.tr_args("standard-write", &[("name", title.to_owned())])
+}
+
+/// `fold` with what shows while it is closed: how many of `list` are written, and a warning with the first problem
+/// the user has to fix in one that is switched on. An optional value that is not set is no problem.
+fn summed(fold: Fold, c: &Ctx, s: &AvatarStandard, list: &[&Entry]) -> Fold {
+    let problem = list
+        .iter()
+        .filter(|e| s.enabled && e.context.on(s))
+        .find_map(|e| e.to_fix());
+    fold.enabled(s.enabled)
+        .note(c.tr_count("standard-variables", list.iter().filter(|e| e.on).count()))
+        .warning(problem.map(|r| c.tr(reason_key(r))))
+}
+
+/// Opens or closes `x` in the set of those that are not as they start.
+fn flip<T: Ord>(set: &mut BTreeSet<T>, x: T) {
+    if !set.remove(&x) {
+        set.insert(x);
+    }
+}
+
+/// A section of the standard with its contexts' parts. Its checkbox is theirs together: on or off when all are,
+/// else mixed.
+fn section_part(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    config: &mut AvatarConfig,
+    state: &mut State,
+    section: StdSection,
+    lists: &Lists,
+) {
+    let contexts = || Context::ALL.into_iter().filter(|x| x.section() == section);
+    let list: Vec<&Entry> = lists
+        .entries
+        .iter()
+        .filter(|e| e.context.section() == section)
+        .collect();
+    // a context with nothing in it is not shown, except the shape keys (their picker)
+    let shown: Vec<Context> = contexts()
+        .filter(|x| *x == Context::Blendshapes || list.iter().any(|e| e.context == *x))
+        .collect();
+    let s = &config.resonite.standard;
+    let (title, hint) = section_keys(section);
+    let title = c.tr(title);
+    let r = summed(
+        Fold::new(
+            ("standard-section", section),
+            title.clone(),
+            !state.closed.contains(&section),
+        ),
+        c,
+        s,
+        &list,
+    )
+    .check(
+        Check::of(shown.iter().map(|x| x.on(s))),
+        c.tr_args("standard-write-all", &[("name", title)]),
+    )
+    .tip(c.tr(hint))
+    .show(ui, |ui| {
+        for ctx in shown {
+            // only the proposals have a slot to place
+            context_part(ui, c, config, state, ctx, lists);
+        }
+    });
+    if r.toggled {
+        flip(&mut state.closed, section);
+    }
+    if let Some(on) = r.checked {
+        // the ones not shown too, so none comes back on its own
+        for ctx in contexts() {
+            *ctx.switch(&mut config.resonite.standard) = on;
+        }
+    }
+}
+
+/// A context: its switch, where its variables are added and their table (the proposals: all of them, also the ones
+/// that are never written). Returns a new slot to place in the preview, when its button was clicked.
+fn context_part(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    config: &mut AvatarConfig,
+    state: &mut State,
+    ctx: Context,
+    lists: &Lists,
+) -> Option<Target> {
+    let list: Vec<&Entry> = lists.entries.iter().filter(|e| e.context == ctx).collect();
+    let s = &config.resonite.standard;
+    let on = ctx.on(s);
+    let group_on = s.enabled && on;
+    let (title, hint) = context_keys(ctx);
+    let mut place = None;
+    let r = summed(
+        Fold::new(("standard", ctx), c.tr(title), state.open.contains(&ctx)),
+        c,
+        s,
+        &list,
+    )
+    .check(Check::of([on]), write_label(c, &c.tr(title)))
+    .tip(c.tr(hint))
+    .show(ui, |ui| {
+        ui.add_enabled_ui(group_on, |ui| {
+            let s = &mut config.resonite.standard;
+            placement_picker(ui, c, s, ctx, title, lists.found);
+            if ctx == Context::Blendshapes {
+                blendshape_picker(ui, c, s, lists.free_keys);
+            }
+            if ctx == Context::Proposals {
+                proposals_grid(ui, c, config, &list, lists.found, &mut place);
+            } else if !list.is_empty() {
+                entry_grid(ui, c, config, ctx, &list, lists.materials, lists.found);
+            }
+        });
+        widgets::half_gap(ui);
+    });
+    if r.toggled {
+        flip(&mut state.open, ctx);
+    }
+    if let Some(on) = r.checked {
+        *ctx.switch(&mut config.resonite.standard) = on;
+    }
+    place
 }
 
 /// The new slot a placement window edits; none when it is gone (removed, or no longer a new slot).
@@ -671,73 +756,35 @@ fn blendshape_picker(ui: &mut egui::Ui, c: &Ctx, s: &mut AvatarStandard, free: &
     });
 }
 
-/// The proposals, closed until opened: the ones that need only a slot or a colour (`Booper`, `MenuToggles`,
-/// `Color.*`; task 094) with their field under Target, written once set; the others marked "Not supported" with
-/// the reason on hover. Returns a new slot to place in the preview, when its button was clicked.
-fn proposals_box(
+/// The proposals: the ones that need only a slot or a colour (`Booper`, `MenuToggles`, `Color.*`; task 094) with
+/// their field under Target, written once set; the others marked "Not supported" with the reason on hover.
+/// `place` gets a new slot to place in the preview, when its button was clicked.
+fn proposals_grid(
     ui: &mut egui::Ui,
     c: &Ctx,
     config: &mut AvatarConfig,
-    entries: &[Entry],
+    list: &[&Entry],
     found: &standard::Found,
-    open: &mut bool,
-) -> Option<Target> {
-    let list: Vec<&Entry> = entries
-        .iter()
-        .filter(|e| e.context == Context::Proposals)
-        .collect();
-    let mut place = None;
-    let title = "standard-proposals";
-    let r = Section::new(c.tr(title))
-        .tip(c.tr("standard-proposals-hint"))
-        .collapsible(*open, c.tr(title))
-        .note(
-            RichText::new(c.tr_count("standard-variables", standard::PROPOSALS.len()))
-                .color(c.palette.muted),
-        )
+    place: &mut Option<Target>,
+) {
+    egui::Grid::new("standard-proposals")
+        .spacing(c.metrics.grid_spacing)
         .show(ui, |ui| {
-            let s = &mut config.resonite.standard;
-            ui.add_enabled_ui(s.enabled, |ui| {
-                let on = Context::Proposals.switch(s);
-                let r = widgets::checkbox(ui, on, c.tr("standard-context-on"));
-                let (now, label) = (
-                    *on,
-                    format!("{}: {}", c.tr("standard-context-on"), c.tr(title)),
-                );
-                r.widget_info(|| {
-                    egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, true, now, &label)
-                });
-            });
-            let group_on = s.enabled && s.proposals;
-            ui.add_enabled_ui(group_on, |ui| {
-                placement_picker(ui, c, s, Context::Proposals, title, found);
-            });
-            ui.add_enabled_ui(group_on, |ui| {
-                egui::Grid::new("standard-proposals")
-                    .spacing(c.metrics.grid_spacing)
-                    .show(ui, |ui| {
-                        c.muted(ui, "");
-                        c.muted(ui, c.tr("standard-column-variable"));
-                        c.muted(ui, c.tr("standard-column-type"));
-                        c.muted(ui, c.tr("standard-column-target"));
-                        ui.end_row();
-                        for p in standard::PROPOSALS {
-                            if let Some(e) = list.iter().find(|e| e.id == p.name) {
-                                ui.push_id(("proposal", p.name), |ui| {
-                                    entry_row(ui, c, config, e, &[], found, &mut place);
-                                });
-                            } else {
-                                not_supported(ui, c, p);
-                            }
-                            ui.end_row();
-                        }
-                    });
-            });
+            c.muted(ui, "");
+            c.muted(ui, c.tr("standard-column-variable"));
+            c.muted(ui, c.tr("standard-column-type"));
+            c.muted(ui, c.tr("standard-column-target"));
+            ui.end_row();
+            for p in standard::PROPOSALS {
+                if let Some(e) = list.iter().find(|e| e.id == p.name) {
+                    // no id scope around it: it would put the whole row in one cell
+                    entry_row(ui, c, config, e, &[], found, place);
+                } else {
+                    not_supported(ui, c, p);
+                }
+                ui.end_row();
+            }
         });
-    if r.toggled {
-        *open = !*open;
-    }
-    place
 }
 
 /// A proposal that is never written: a muted `–` read out as "Not supported" (why on hover), its name muted, its
@@ -805,10 +852,15 @@ fn entry_row(
             r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &label));
         };
     match (e.switch, e.status) {
+        _ if let Some(r) = e.to_fix() => {
+            let text = c.tr(reason_key(r));
+            mark(ui, "!", c.palette.warning, text.clone(), text);
+        }
+        // optional: nothing is wrong while it is not set
         (_, Status::NeedsValue) => mark(
             ui,
-            "!",
-            c.palette.warning,
+            "–",
+            c.palette.muted,
             c.tr("standard-status-needs-value"),
             c.tr("standard-status-needs-value-hint"),
         ),

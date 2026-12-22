@@ -12,7 +12,6 @@ What the UI once had and replaced; not read by default. The current state is in 
   context or the master is off. A context with more than 12 variables (bones, body parts) starts closed behind
   "Show the list" / "Hide the list", so the switch stays reachable
 
-
 ## First person, Materials and Menu as pages, what was found, the eye look switch (tasks 040, 087, 091; replaced by task 141)
 - the setup list had five Resonite pages: Avatar, First person, Materials (a box for all materials, a box per
   material), Menu, Avatar Standards. The user (2026-12-22) moved First person, Materials and Menu into Avatar as
@@ -22,3 +21,14 @@ What the UI once had and replaced; not read by default. The current state is in 
   warning `warn-resonite-no-humanoid`
 - "Eyes look around" (`resonite.eyeLook`, on by default; off: no eye pivots and no `EyeRotationDriver`). Removed: eye
   look is always set up ([config/resonite.md](../config/resonite.md), avatar setup)
+
+## Avatar Standards as a list of boxes (task 088; replaced by the nested parts of task 143)
+- the box "Resonite avatar standard" (master switch, "n variables written") stays first. Then a heading per section
+  with an ⓘ: **Filled when worn** (The wearer), **Armature** (Bones, Body parts, Proxies, Tool anchors, Colliders),
+  **Avatar** (Avatar, Materials, Meshes, Shape keys, Voice, Menu); a box per context as before ("Write these", read
+  out as "Write these: <context>"; more than 12 rows start closed). A context with nothing is not shown, except Shape
+  keys (its picker)
+- "Show the list" / "Hide the list" opened a long table; the count was every variable listed, written or not.
+  "User-Assigned" was called "Filled when worn"
+- **Proposals**: a closed box at the end (`▸`), "n variables", with "Write these" since task 094
+- a box **Custom spaces** with "n spaces", then a box per space beside it, none of them folding

@@ -1,6 +1,8 @@
 //! Custom spaces on the Avatar Standards page (task 089; doc/ui/resonite_pages.md, custom spaces; doc/resonite_avatar.md, custom
 //! spaces beside the standard): the user's own dynamic variable spaces and their variables, after the proposals.
 
+use std::collections::BTreeSet;
+
 use avipack_core::config::{AvatarConfig, CustomSpace, CustomValue, CustomVariable, SlotRef};
 use avipack_core::resonite::custom::{self, Problem};
 use avipack_core::resonite::standard::{self, Found};
@@ -9,7 +11,7 @@ use eframe::egui::{self, RichText};
 use super::Ctx;
 use super::resonite::type_color;
 use crate::widgets::{
-    self, Dropdown, MenuEntry, Section, Slider, SlotPickKind, SlotPicker, SlotPickerText,
+    self, Dropdown, Fold, MenuEntry, Section, Slider, SlotPickKind, SlotPicker, SlotPickerText,
 };
 
 /// A variable's row asks for this after drawing.
@@ -227,6 +229,20 @@ fn hidden_label(ui: &mut egui::Ui, name: &str) -> egui::Id {
     r.id
 }
 
+/// Which parts are closed, while the app runs: at first none is.
+#[derive(Default)]
+pub struct State {
+    closed: bool,
+    /// The closed spaces, by their place in the list.
+    spaces: BTreeSet<usize>,
+}
+
+/// The first problem in a space, for its closed title line.
+fn first_problem(check: &custom::SpaceCheck) -> Option<Problem> {
+    let mut variables = check.variables.iter().map(|v| v.problem);
+    check.problem.or_else(|| variables.find_map(|p| p))
+}
+
 /// The custom spaces: add, rename and remove spaces and their variables. Returns the `(space, variable)` whose new
 /// slot's "Place in preview" was clicked (task 094).
 pub(super) fn section(
@@ -234,50 +250,70 @@ pub(super) fn section(
     c: &Ctx,
     config: &mut AvatarConfig,
     found: &Found,
+    state: &mut State,
 ) -> Option<(usize, usize)> {
     let checks = custom::check(&config.resonite.custom_spaces, found);
     let spaces = &mut config.resonite.custom_spaces;
-    let mut add = false;
-    Section::new(c.tr("custom-spaces"))
-        .tip(c.tr("custom-spaces-hint"))
-        .note(RichText::new(c.tr_count("custom-space-count", spaces.len())).color(c.palette.muted))
-        .show(ui, |ui| {
-            if spaces.is_empty() {
-                c.muted(ui, c.tr("custom-spaces-none"));
-            }
-            add = widgets::button(ui, c.tr("custom-space-add")).clicked();
-        });
-    if add {
-        let name = unique("AvatarExt", |n| spaces.iter().any(|s| s.name == n));
-        spaces.push(CustomSpace {
-            name,
-            ..Default::default()
-        });
-    }
     let mut remove = None;
     let mut place = None;
-    for (i, (space, check)) in spaces.iter_mut().zip(&checks).enumerate() {
-        c.gap(ui);
-        ui.push_id(("custom-space", i), |ui| {
-            let mut placed = None;
-            let title = c.tr_args("custom-space-title", &[("name", check.name.clone())]);
-            let r = Section::new(title)
-                .delete(c.tr("custom-space-remove"))
-                .note(
-                    RichText::new(c.tr_count("standard-variables", space.variables.len()))
-                        .color(c.palette.muted),
-                )
-                .show(ui, |ui| placed = space_body(ui, c, space, check, found));
-            if r.delete_clicked {
-                remove = Some(i);
-            }
-            if let Some(v) = placed {
-                place = Some((i, v));
-            }
-        });
-    }
+    Section::untitled().show(ui, |ui| {
+        let problem = checks.iter().find_map(first_problem);
+        let r = Fold::new("custom-spaces", c.tr("custom-spaces"), !state.closed)
+            .tip(c.tr("custom-spaces-hint"))
+            .note(c.tr_count("custom-space-count", spaces.len()))
+            .warning(problem.map(|p| c.tr(problem_key(p))))
+            .show(ui, |ui| {
+                if spaces.is_empty() {
+                    c.muted(ui, c.tr("custom-spaces-none"));
+                }
+                if widgets::button(ui, c.tr("custom-space-add")).clicked() {
+                    let name = unique("AvatarExt", |n| spaces.iter().any(|s| s.name == n));
+                    spaces.push(CustomSpace {
+                        name,
+                        ..Default::default()
+                    });
+                }
+                for (i, (space, check)) in spaces.iter_mut().zip(&checks).enumerate() {
+                    let written = match check.problem {
+                        Some(_) => 0,
+                        None => check
+                            .variables
+                            .iter()
+                            .filter(|v| v.problem.is_none())
+                            .count(),
+                    };
+                    let title = c.tr_args("custom-space-title", &[("name", check.name.clone())]);
+                    let open = !state.spaces.contains(&i);
+                    let r = Fold::new(("custom-space", i), title, open)
+                        .delete(c.tr("custom-space-remove"))
+                        .note(c.tr_count("standard-variables", written))
+                        .warning(first_problem(check).map(|p| c.tr(problem_key(p))))
+                        .show(ui, |ui| {
+                            if let Some(v) = space_body(ui, c, space, check, found) {
+                                place = Some((i, v));
+                            }
+                            widgets::half_gap(ui);
+                        });
+                    if r.delete_clicked {
+                        remove = Some(i);
+                    }
+                    if r.toggled && !state.spaces.remove(&i) {
+                        state.spaces.insert(i);
+                    }
+                }
+            });
+        if r.toggled {
+            state.closed = !state.closed;
+        }
+    });
     if let Some(i) = remove {
         spaces.remove(i);
+        // the spaces after it move up one
+        state.spaces = std::mem::take(&mut state.spaces)
+            .into_iter()
+            .filter(|x| *x != i)
+            .map(|x| if x > i { x - 1 } else { x })
+            .collect();
         return None;
     }
     place
@@ -338,15 +374,14 @@ fn space_body(
                 }
                 ui.end_row();
                 for (i, (v, vc)) in space.variables.iter_mut().zip(&check.variables).enumerate() {
-                    ui.push_id(("custom-variable", i), |ui| {
-                        let out = variable_row(ui, c, &check.name, v, vc, found);
-                        if out.remove {
-                            remove = Some(i);
-                        }
-                        if out.place {
-                            place = Some(i);
-                        }
-                    });
+                    // no id scope around it: it would put the whole row in one cell
+                    let out = variable_row(ui, c, &check.name, i, v, vc, found);
+                    if out.remove {
+                        remove = Some(i);
+                    }
+                    if out.place {
+                        place = Some(i);
+                    }
                     ui.end_row();
                 }
             });
@@ -367,12 +402,13 @@ fn space_body(
     place
 }
 
-/// One variable's cells (each a cell of its own: status mark, name, type, value and Remove); whether Remove or
+/// The `i`th variable's cells (each a cell of its own: status mark, name, type, value and Remove); whether Remove or
 /// "Place in preview" was clicked.
 fn variable_row(
     ui: &mut egui::Ui,
     c: &Ctx,
     space: &str,
+    i: usize,
     v: &mut CustomVariable,
     vc: &custom::VariableCheck,
     found: &Found,
@@ -415,7 +451,7 @@ fn variable_row(
             MenuEntry::item(*x, holds_text(c, *x, found)).colored(type_color(c, t))
         })
         .collect();
-    if Dropdown::new("holds", holds_text(c, h, found))
+    if Dropdown::new(("holds", i), holds_text(c, h, found))
         .width(200.0)
         .color(type_color(c, ty))
         .show(ui, &mut h, &entries)
@@ -429,7 +465,10 @@ fn variable_row(
     }
     // the value or what it points at
     let place = ui
-        .vertical(|ui| value_editor(ui, c, &v.name, &mut v.value, found))
+        .push_id(("custom-value", i), |ui| {
+            ui.vertical(|ui| value_editor(ui, c, &v.name, &mut v.value, found))
+                .inner
+        })
         .inner;
     RowOut {
         remove: widgets::button(ui, c.tr("custom-variable-remove")).clicked(),
