@@ -368,14 +368,14 @@ pub enum SetupTab {
     Toggles,
     PhysBones,
     Textures,
-    /// One of Resonite's pages, listed indented under the "Resonite" heading under "Platforms"; only while the
+    /// One of Resonite's pages, listed under the "Resonite" heading; only while the
     /// project is built for Resonite (doc/ui/resonite_pages.md, Resonite's pages in the setup list).
     Resonite(ResonitePage),
     /// The live link to Resonite (doc/resonite_link.md), listed last under Resonite; drawn by `views::link`.
     Link,
 }
 
-/// The pages of Platforms > Resonite, in the setup list's order.
+/// The pages under Resonite, in the setup list's order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ResonitePage {
     /// Protection, the blink keys, first person, the materials' shaders and the context menu, a section each.

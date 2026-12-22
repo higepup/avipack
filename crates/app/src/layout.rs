@@ -8,7 +8,7 @@ use eframe::egui;
 
 use crate::state::{AppState, ProjectTab};
 use crate::theme;
-use crate::views::{ViewId, Views, page};
+use crate::views::{ViewId, Views, page, setup_nav};
 use crate::window_frame;
 
 /// A screen region. Bars lay their views out in a row, side panels and the centre in a column. Side panels and
@@ -138,6 +138,7 @@ impl Layout {
                 continue;
             }
             let salt = format!("{region:?}");
+            let window = ui.available_width();
             let panel = match region {
                 // the title bar and the tabs under it: the same height and padding (doc/ui/shell.md, margins). The
                 // separator line under each is on top of that
@@ -146,7 +147,7 @@ impl Layout {
                     .frame(bar),
                 Region::BottomBar => egui::Panel::bottom(salt).frame(bar),
                 Region::Left => egui::Panel::left(salt)
-                    .exact_size(m.setup_nav_width(state.settings.setup_nav_collapsed))
+                    .exact_size(setup_nav::width(&state.settings, window, &m))
                     .resizable(false)
                     .frame(page),
                 Region::Right => egui::Panel::right(salt)
@@ -175,6 +176,9 @@ impl Layout {
             });
             if region == Region::TopBar {
                 window_frame::set_bar(ui.ctx(), shown.response.rect);
+            }
+            if region == Region::Left {
+                setup_nav::edge(ui, state, shown.response.rect, window);
             }
         }
         let ids = self.views_in(Region::Center, state);

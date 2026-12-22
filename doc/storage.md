@@ -14,7 +14,7 @@ Resolved with the `directories` crate (`ProjectDirs`), so each OS gets its own c
 All names come from the app identity constants (see Naming in distribution.md), never hard-coded. The bundle id is `<org>.avipack`; the org part is still to decide.
 
 ## what goes where
-- **config**: app settings in `settings.json` (Blender / Painter install paths, last used folders, UI state such as the side lists' widths per project and page `sideListWidths`, the setup list collapsed to its icons `setupNavCollapsed`, the previews the user resized `previewShares` (page name: share of the page's width; bad values are ignored) and the 3D previews' lens `previewLens` while it is not perspective, language).
+- **config**: app settings in `settings.json` (Blender / Painter install paths, last used folders, UI state such as the side lists' widths per project and page `sideListWidths`, the setup list's width `setupNavWidth` once it was dragged (a bad value is ignored) and whether it is collapsed to its icons `setupNavCollapsed`, the previews the user resized `previewShares` (page name: share of the page's width; bad values are ignored) and the 3D previews' lens `previewLens` while it is not perspective, language).
 - **data**: the project list `projects.json` (project id -> where its project folder is on this computer, and the
   name last seen, for a folder that is not found; see project folder below), and `projects/<project id>/` for the
   projects that live in the app folders: those from before task 125, and a new one until its main model is picked

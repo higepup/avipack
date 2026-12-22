@@ -1907,7 +1907,49 @@ pub fn list_item_icon(
     }
 }
 
-/// A [`list_item_icon`] of which only the icon shows, `width` wide and as high as a row of one line: `name` on hover
+/// A row of the setup list: a [`list_item_icon`] that is always one line high; a `name` it has no room for is cut
+/// with `…`, whole on hover and for screen readers.
+pub fn nav_item(ui: &mut Ui, icon: Icon, name: &str, current: bool) -> Response {
+    let p = theme::palette(ui);
+    let width = ui.available_width();
+    let height = list_row_layout(ui.ctx(), ui.style(), f32::INFINITY, name, "").height;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(Role::Button, true, current, name));
+    let (fg, bg) = if current {
+        (p.on_accent, p.accent)
+    } else if response.hovered() {
+        (p.accent, p.bg)
+    } else {
+        (p.text, p.bg)
+    };
+    let left = ROW_PAD + tree::ICON_WIDTH;
+    let font = TextStyle::Body.resolve(ui.style());
+    let room = (width - left - ROW_PAD_RIGHT).max(0.0);
+    let mut job = LayoutJob::simple(name.to_owned(), font, fg, room);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+    let text = ui.painter().layout_job(job);
+    let cut = text.elided;
+    if ui.is_rect_visible(rect) {
+        if current {
+            ui.painter().rect_filled(rect, 0.0, p.accent);
+        }
+        let x = rect.left() + ROW_PAD + (tree::ICON_WIDTH - 4.0) / 2.0;
+        tree::paint_icon(ui.painter(), pos2(x, rect.center().y), icon, fg, bg);
+        let at = pos2(rect.left() + left, rect.center().y - text.size().y / 2.0);
+        ui.painter().galley(at, text, fg);
+        if response.has_focus() {
+            ui.painter()
+                .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
+        }
+    }
+    if cut {
+        response.on_hover_hint(name)
+    } else {
+        response
+    }
+}
+
+/// A [`nav_item`] of which only the icon shows, `width` wide and as high as a row of one line: `name` on hover
 /// and for screen readers; the current one in inverse video. `mark` (a dot in the warning colour on the icon's corner)
 /// says what it stands for, on hover too.
 pub fn icon_item(

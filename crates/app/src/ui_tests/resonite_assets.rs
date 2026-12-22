@@ -1,7 +1,7 @@
 //! Task 147: Resonite's Assets page: a slot picker each for materials, textures, proxies and toggle logic.
 
 use super::*;
-use crate::views::setup_nav::{badge_count, resonite_badge_count};
+use crate::views::setup_nav::badge_count;
 use avipack_core::config::{AssetSlots, SlotPick, SlotRef};
 use avipack_core::derived::{Severity, Warning};
 
@@ -156,7 +156,6 @@ fn the_assets_page_picks_a_slot_per_row() {
     let st = &h.state().state;
     let page = SetupTab::Resonite(ResonitePage::Assets);
     assert_eq!(badge_count(st, Some(page)), 1);
-    assert_eq!(resonite_badge_count(st), 1);
 
     for width in [1700.0, 640.0, 480.0] {
         h.set_size(egui::vec2(width, 760.0));

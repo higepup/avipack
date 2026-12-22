@@ -37,6 +37,13 @@ pub struct Settings {
     pub preview_shares: std::collections::BTreeMap<String, f32>,
     /// The Avatar setup's list shows only its icons (task 142).
     pub setup_nav_collapsed: bool,
+    /// Width of the Avatar setup's list with its names once the user dragged its edge (task 155), also while it is
+    /// collapsed; a value that isn't a number is ignored.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "or_default"
+    )]
+    pub setup_nav_width: Option<f32>,
     /// How every 3D preview draws depth (task 152); left out while it is the default, an unknown value is ignored.
     #[serde(skip_serializing_if = "is_default", deserialize_with = "or_default")]
     pub preview_lens: Lens,
@@ -88,6 +95,7 @@ impl Default for Settings {
             side_list_widths: Default::default(),
             preview_shares: Default::default(),
             setup_nav_collapsed: false,
+            setup_nav_width: None,
             preview_lens: Lens::default(),
             other: serde_json::Map::new(),
         }
@@ -189,6 +197,19 @@ mod tests {
         assert_eq!(s.preview_shares, [("toggles".to_owned(), 0.5)].into());
         assert_eq!(s.language.as_deref(), Some("en"));
         assert!(read(serde_json::json!(3)).preview_shares.is_empty());
+    }
+
+    /// Settings from before the setup list had a width (task 155) keep it collapsed; a bad width costs nothing else.
+    #[test]
+    fn the_setup_list_stays_collapsed_without_or_with_a_bad_width() {
+        for file in [
+            serde_json::json!({"setupNavCollapsed": true}),
+            serde_json::json!({"setupNavCollapsed": true, "setupNavWidth": "wide"}),
+        ] {
+            let s = serde_json::from_value::<Settings>(file).unwrap();
+            assert!(s.setup_nav_collapsed);
+            assert_eq!(s.setup_nav_width, None);
+        }
     }
 
     /// Task 152: perspective unless picked otherwise, left out of the file while it is, and a value the app doesn't

@@ -591,7 +591,7 @@ fn config_editors_save_avatar_json() {
 
     // Resonite: PBS Metallic for all, PBS Specular for Cloth (Hair's mesh is Off: its material is not listed).
     // Its pages are setup list entries under the Resonite heading (task 091), with no row of tabs.
-    setup(&mut h, "Resonite");
+    setup(&mut h, "Avatar");
     assert_eq!(
         h.state().state.setup_tab,
         SetupTab::Resonite(ResonitePage::Avatar)
@@ -1670,7 +1670,7 @@ fn a_resonite_only_project_hides_unity() {
     // the size is for every target (task 080); high quality too (task 129: Resonite's BC7)
     assert!(h.query_by_label("Max size for all").is_some());
     assert!(h.query_by_label("High quality").is_some());
-    assert!(has_setup(&h, "Resonite"));
+    assert!(has_setup(&h, "Assets"));
     // The last platform that is on stays on.
     assert!(
         h.get_all(by().label("Resonite").role(Role::CheckBox))
@@ -1765,7 +1765,7 @@ fn a_unity_only_project_hides_resonite() {
     let cfg = saved_config(&h);
     assert_eq!(cfg.targets, Targets::only(Platform::Unity));
     assert!(!cfg.shape_keys.is_empty());
-    assert!(!has_setup(&h, "Resonite"));
+    assert!(h.query_by_label("RESONITE").is_none(), "no empty group");
     for page in ["Avatar", "Assets", "Avatar Standards"] {
         assert!(!has_setup(&h, page), "no Resonite page {page}");
     }
@@ -1862,7 +1862,7 @@ fn resonite_avatar_settings() {
     );
 
     // Resonite: protection off.
-    setup(&mut h, "Resonite");
+    setup(&mut h, "Avatar");
     assert!(saved_config(&h).resonite.avatar_protection);
     click(&mut h, "Avatar protection");
     assert!(!saved_config(&h).resonite.avatar_protection);
@@ -1923,18 +1923,25 @@ fn resonite_avatar_settings() {
 }
 
 /// Resonite's pages in the setup list (task 091): each opens its page; a Resonite warning's badge is on the page
-/// that fixes it and summed on the Resonite heading; a project without Resonite has neither.
+/// that fixes it; a project without Resonite has neither.
 #[test]
 fn resonite_pages_are_setup_list_entries_with_badges() {
-    use crate::views::setup_nav::{badge_count, resonite_badge_count};
+    use crate::views::setup_nav::badge_count;
     use avipack_core::derived::{Severity, Warning};
     let dir = tempfile::tempdir().unwrap();
     let mut h = derived_project(dir.path(), &[]);
     read_inputs(&mut h);
     setup(&mut h, "Toggles");
 
-    // The heading opens the first page; each entry opens its own.
-    setup(&mut h, "Resonite");
+    // Directly under the group's heading, as far in as the avatar's parts; each entry opens its own page.
+    assert!(h.query_by_label("RESONITE").is_some());
+    assert!(!has_setup(&h, "Resonite"));
+    let left = |h: &Harness<'_, AvipackApp>, name| {
+        let mut all = h.get_all(by().role(Role::Button).label(name));
+        all.next().unwrap().rect().left()
+    };
+    assert_eq!(left(&h, "Assets"), left(&h, "Toggles"));
+    setup(&mut h, "Avatar");
     assert_eq!(
         h.state().state.setup_tab,
         SetupTab::Resonite(ResonitePage::Avatar)
@@ -1962,7 +1969,7 @@ fn resonite_pages_are_setup_list_entries_with_badges() {
     }
 
     // What the last build said counts where it is fixed: a plane collider under PhysBones, the rig on Resonite's
-    // Avatar page and, summed, on the Resonite heading.
+    // Avatar page.
     let warning = |code: &str| Warning {
         severity: Severity::Warning,
         code: code.into(),
@@ -1986,7 +1993,6 @@ fn resonite_pages_are_setup_list_entries_with_badges() {
     set_build(&mut h, &["warn-resonite-collider-plane"]);
     let st = &h.state().state;
     assert_eq!(badge_count(st, Some(SetupTab::PhysBones)), physbones + 1);
-    assert_eq!(resonite_badge_count(st), 0);
     let badges = h.query_all_by_label(hint).count();
     set_build(
         &mut h,
@@ -2001,9 +2007,8 @@ fn resonite_pages_are_setup_list_entries_with_badges() {
         badge_count(st, Some(SetupTab::Resonite(ResonitePage::Standards))),
         0
     );
-    assert_eq!(resonite_badge_count(st), 1);
-    // two new badges: the Avatar page's and the heading's (the Avatar setup tab's only counts one more)
-    assert_eq!(h.query_all_by_label(hint).count(), badges + 2);
+    // one new badge, the Avatar page's (the Avatar setup tab's only counts one more)
+    assert_eq!(h.query_all_by_label(hint).count(), badges + 1);
     snapshot(&mut h, "resonite-setup-list");
 
     // Without Resonite: no heading, no pages, no Resonite warning counted; an open page falls back to the first
@@ -2018,11 +2023,10 @@ fn resonite_pages_are_setup_list_entries_with_badges() {
             .targets()
             .has(Platform::Resonite)
     );
-    assert!(!has_setup(&h, "Resonite"));
+    assert!(h.query_by_label("RESONITE").is_none(), "no empty group");
     for page in ["Avatar", "Assets", "Avatar Standards"] {
         assert!(!has_setup(&h, page), "no Resonite page {page}");
     }
-    assert_eq!(resonite_badge_count(&h.state().state), 0);
     assert_eq!(h.state().state.setup_tab, SetupTab::Variants);
     // the Resonite writer's warnings are not counted anywhere (the plane collider's under PhysBones neither)
     assert_eq!(
@@ -5515,7 +5519,7 @@ fn an_off_mesh_hides_its_setup_and_keeps_it() {
             .is_none()
     );
     assert!(h.query_by_label_contains("2 entries hidden").is_some());
-    setup(&mut h, "Resonite");
+    setup(&mut h, "Avatar");
     assert!(h.query_by_label("Cloth").is_none());
     assert!(
         h.query_by_label_contains("no longer in the model")
@@ -5601,7 +5605,7 @@ fn settings_of_a_material_no_longer_in_the_model_are_kept_unlisted() {
     h.state_mut().state.set_config(cfg);
     h.run_steps(2);
     let before = saved_config(&h);
-    for part in ["Textures", "Resonite"] {
+    for part in ["Textures", "Avatar"] {
         setup(&mut h, part);
         assert!(
             h.query_by_label_contains("no longer in the model")

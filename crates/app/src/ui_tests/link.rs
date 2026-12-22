@@ -1,4 +1,4 @@
-//! The live link to Resonite (tasks 121-126): the "In-world avatar" entry under Platforms > Resonite, against
+//! The live link to Resonite (tasks 121-126): the "In-world avatar" entry under Avatar setup > Resonite, against
 //! the fake Resonite of `avipack-link`.
 
 use super::*;

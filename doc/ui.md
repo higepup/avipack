@@ -15,7 +15,7 @@ What was replaced is kept in [history/](history/) (not read by default).
 | [ui/previews.md](ui/previews.md) | the 3D previews in general: material preview, mesh preview, Wireframe / Solid / Texture, Off meshes left out, the preview camera | any 3D preview, the shared view |
 | [ui/bones_preview.md](ui/bones_preview.md) | the Bones preview: bones and colliders per platform, weight paint, Resonite's chain simulated, dances and clips, bone dots, collider gizmos | the Bones preview |
 | [ui/textures.md](ui/textures.md) | Textures: thumbnails and the lightbox, match text, size / format, right-click assignment, unused files | the Textures page, thumbnails |
-| [ui/resonite_pages.md](ui/resonite_pages.md) | Platforms > Resonite: its pages in the setup list, Avatar (protection, blink keys, first person, materials, context menu), Avatar Standards, custom spaces, placing a new slot, the slot picker | Resonite's pages |
+| [ui/resonite_pages.md](ui/resonite_pages.md) | Avatar setup > Resonite: its pages in the setup list, Avatar (protection, blink keys, first person, materials, context menu), Avatar Standards, custom spaces, placing a new slot, the slot picker | Resonite's pages |
 | [ui/in_world.md](ui/in_world.md) | the In-world avatar page (live link): connect, avatar list, picked avatar's read, comparison (count lines; the rows, Take and Send on the module pages since task 132) | the live link's UI ([resonite_link.md](resonite_link.md) for the link itself) |
 | [ui/statistics_build.md](ui/statistics_build.md) | Statistics (variant boxes, results, dependencies) and the Build tab | Statistics, Build |
 | [ui/messages.md](ui/messages.md) | the messages drawer: rows, copy, filters | messages, warnings shown |

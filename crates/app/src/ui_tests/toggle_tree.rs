@@ -694,13 +694,13 @@ fn the_side_list_is_resized() {
         st.settings.list_width(&id, page)
     };
     let saved = width(&h, "setup-toggles").unwrap();
-    assert!((saved - 400.0).abs() < 2.0, "{saved}");
+    assert!((saved - 395.0).abs() < 2.0, "{saved}");
     // another page has the usual width; back on Toggles the dragged one
     assert_eq!(width(&h, "setup-physbones"), None);
     setup(&mut h, "Bones");
     h.run_steps(2);
     // (which the Toggles page starts wider than, for its columns)
-    assert!((list(&h).center().x - before.center().x + 60.0).abs() < 2.0);
+    assert!((list(&h).center().x - before.center().x + 55.0).abs() < 2.0);
     setup(&mut h, "Toggles");
     h.run_steps(2);
     assert!((list(&h).center().x - after.center().x).abs() < 2.0);
@@ -714,7 +714,7 @@ fn the_side_list_is_resized() {
     h.run_steps(1);
     keys(&mut h, egui::Modifiers::NONE, egui::Key::ArrowLeft);
     let saved = width(&h, "setup-toggles").unwrap();
-    assert!((saved - 384.0).abs() < 2.0, "{saved}");
+    assert!((saved - 379.0).abs() < 2.0, "{saved}");
 }
 
 /// Task 102: the entries' details start in one column, whatever the length of the name before them and in every

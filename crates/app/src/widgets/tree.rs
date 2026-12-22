@@ -61,14 +61,8 @@ pub enum Icon {
     Avatar,
     /// Two arrows in a circle: read again.
     Refresh,
-    /// A globe: a platform (Resonite's heading in the setup list).
-    Globe,
     /// Two links of a chain: the live link to the game (In-world avatar).
     Link,
-    /// A window's side list with an arrow to the left: collapse the list to its icons (task 142).
-    CollapseList,
-    /// The same with the arrow to the right: expand it.
-    ExpandList,
     /// A gear: settings.
     Gear,
     /// A triangle pointing right: play (the Bones preview's dances, task 117).
@@ -361,11 +355,6 @@ pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Co
                 .collect();
             painter.add(Shape::line(pts, s));
         }
-        Icon::Globe => {
-            painter.circle_stroke(c, 5.8, s);
-            painter.add(egui::epaint::EllipseShape::stroke(c, vec2(2.6, 5.8), s));
-            painter.line_segment([c - vec2(5.8, 0.0), c + vec2(5.8, 0.0)], s);
-        }
         Icon::Link => {
             // two long rings on the diagonal, each reaching into the other
             for side in [-1.0, 1.0] {
@@ -380,21 +369,6 @@ pub fn paint_icon(painter: &Painter, c: Pos2, icon: Icon, color: Color32, bg: Co
                     .collect();
                 painter.add(Shape::closed_line(pts, s));
             }
-        }
-        Icon::CollapseList | Icon::ExpandList => {
-            sheet(Rect::from_center_size(c, vec2(13.0, 11.0)));
-            painter.line_segment([c + vec2(-2.5, -5.5), c + vec2(-2.5, 5.5)], s);
-            let way = if icon == Icon::ExpandList { 1.0 } else { -1.0 };
-            let mid = c + vec2(2.0, 0.0);
-            painter.add(Shape::convex_polygon(
-                vec![
-                    mid + vec2(1.8 * way, 0.0),
-                    mid + vec2(-1.4 * way, -2.8),
-                    mid + vec2(-1.4 * way, 2.8),
-                ],
-                color,
-                Stroke::NONE,
-            ));
         }
         Icon::Refresh => {
             let r = 5.0;

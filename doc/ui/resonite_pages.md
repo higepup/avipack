@@ -1,10 +1,10 @@
 # Resonite's pages
-Part of the UI docs ([index](../ui.md)): Platforms > Resonite: the pages in the setup list, Avatar (protection, blink keys, first person, materials, context menu), Assets, Avatar Standards, custom spaces, placing a new slot, the slot picker.
+Part of the UI docs ([index](../ui.md)): Avatar setup > Resonite: the pages in the setup list, Avatar (protection, blink keys, first person, materials, context menu), Assets, Avatar Standards, custom spaces, placing a new slot, the slot picker.
 
 Earlier: Avatar Standards with editable names (task 087): [history](../history/ui_resonite_pages.md).
 
 ## the Avatar page (tasks 040, 141)
-- **Platforms > Resonite > Avatar** (`views/config/resonite.rs`, `avatar_page`): one page with a section each, in this
+- **Avatar setup > Resonite > Avatar** (`views/config/resonite.rs`, `avatar_page`): one page with a section each, in this
   order (the user, 2026-12-22: First person, Materials and Menu were pages of their own before):
     - Avatar: "Avatar protection" (on by default)
     - Blink keys: Blink (both eyes), Blink left, Blink right, each a dropdown over every shape key ("mesh / key",
@@ -24,7 +24,7 @@ Earlier: Avatar Standards with editable names (task 087): [history](../history/u
 
 ## the Assets page (task 147)
 Asked for by the user (2026-12-22): pick the slots things are placed under.
-- **Platforms > Resonite > Assets** (`views/config/resonite_assets.rs`): one section with an ⓘ, a grid of four rows
+- **Avatar setup > Resonite > Assets** (`views/config/resonite_assets.rs`): one section with an ⓘ, a grid of four rows
   `label | slot picker` (below, a target): Materials, Textures, Proxies, Toggles. What each holds is in the ⓘ
 - each row's slot list has only what the row can go on (config/resonite.md, asset slots): the avatar root, Systems and,
   except for Proxies, the bones; headings left empty are not shown. A pick no longer in the list still shows its name
@@ -32,16 +32,15 @@ Asked for by the user (2026-12-22): pick the slots things are placed under.
   used instead (wrapped at the page's edge). The badge comes from the last build's `warn-resonite-asset-slot`
 
 ## Resonite's pages in the setup list (tasks 091, 141, 147)
-- decided with the user (2026-12-18): no row of tabs at the top of Platforms > Resonite. Resonite's pages are entries
-  of the setup list, indented under Resonite: Avatar, Assets, Avatar Standards (`SetupTab::Resonite(ResonitePage)`,
-  `state.rs`), then In-world avatar. Resonite itself is a heading (never shown selected) that opens its first page;
+- decided with the user (2026-12-18): no row of tabs for Resonite's pages. They are entries
+  of the setup list, directly under its heading Resonite (task 155): Avatar, Assets, Avatar Standards (`SetupTab::Resonite(ResonitePage)`,
+  `state.rs`), then In-world avatar. The heading is only text;
   the selected page is the setup list's selection (`state.setup_tab`), kept while the app runs like the other entries
-- badges: a warning counts on the entry where it is fixed (`fix_tab`), Resonite's heading shows the sum of its
-  pages' badges. Badges count what the last build said too (as the messages drawer shows it), so the writers'
+- badges: a warning counts on the entry where it is fixed (`fix_tab`). Badges count what the last build said too (as the messages drawer shows it), so the writers'
   warnings have badges: the Resonite writer's count where their setup is made, a toggle's (material swap, driven
   twice, key missing, menu icons) under Toggles, a chain's or collider's under PhysBones, an unreadable texture under
   Textures, "no humanoid" on Resonite's Avatar page, and a slot that can't be used under Assets
-- icons: in the list each entry has its own (task 142, [shell.md](shell.md)): Resonite `Globe`, Avatar `Avatar`, Assets
+- icons: in the list each entry has its own (task 142, [shell.md](shell.md)): Avatar `Avatar`, Assets
   `Package`, Avatar Standards `Setup`, In-world avatar `Link`; on the Avatar page First person `Mesh` (which meshes the wearer sees),
   Materials `Image`, Context menu `Folder` (the toggles tree's menu mark)
 - Resonite off: no Resonite heading and no Resonite pages in the list; an open Resonite page falls back to the first

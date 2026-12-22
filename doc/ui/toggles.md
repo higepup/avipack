@@ -68,7 +68,7 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
 - **icons across the app** (decided 2026-12-17, "use more icons"): the same line-drawn set, in the text colour
   of what they are on. Project tabs: a file (Inputs), three sliders (Avatar setup), a bar chart (Statistics), a box
   (Build). The setup list: a wire cube (Meshes & variants), a diamond with a dot (Shape keys, Blender's shape key
-  mark), a switch (Toggles), a bone (PhysBones), a picture (Textures), a head and shoulders (Resonite; the list is
+  mark), a switch (Toggles), a bone (PhysBones), a picture (Textures), a head and shoulders (Resonite's Avatar page; the list is
   18 px wider for them). Buttons carry one inside their brackets (`widgets::button_icon`, `primary_icon`,
   `ghost_icon`, `danger_icon`): read / read again two arrows in a circle, picking a model or file a file, texture
   files a picture, a folder (choose / open) a folder, Build packages a box, Settings a gear, delete a bin. Section

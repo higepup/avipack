@@ -100,19 +100,19 @@ tab-setup = Avatar setup
 tab-statistics = Statistics
 tab-build = Build
 setup-group-avatar = Avatar
-setup-group-platforms = Platforms
+setup-group-resonite = Resonite
 setup-variants = Meshes & variants
 setup-shape-keys = Shape keys
 setup-toggles = Toggles
 setup-physbones = Bones
 setup-textures = Textures
-setup-resonite = Resonite
 setup-resonite-avatar = Avatar
 setup-resonite-assets = Assets
 setup-resonite-standards = Avatar Standards
 setup-badge-hint = Warnings you can fix here
-setup-nav-collapse = Show only the icons
-setup-nav-expand = Show the names
+setup-nav-resize = Resize the setup list
+setup-nav-resize-hint = Drag to make the list wider or narrower, far to the left to show only the icons. Double-click for the usual width.
+setup-nav-expand-hint = Drag to the right or double-click to show the names.
 setup-nav-warnings = { $count ->
     [one] 1 warning you can fix here
    *[other] { $count } warnings you can fix here

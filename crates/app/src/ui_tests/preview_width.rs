@@ -128,7 +128,7 @@ fn a_small_window_keeps_room_for_the_content_and_the_preview() {
     read_inputs(&mut h);
     setup(&mut h, "Toggles");
     h.run_steps(2);
-    let (left, right) = (234.0, 1100.0);
+    let (left, right) = (240.0, 1100.0);
     drag_line(&mut h, -2000.0);
     let x = line(&h).x;
     assert!(x > left + 320.0 && x < left + 350.0, "{x}");

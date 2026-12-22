@@ -147,3 +147,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 152 | [perspective view in the 3D previews, with a switch to orthographic](152-perspective.md) | ui | 118, 119, 094 |
 | 153 | [curve editor: a double-click changes the tangent type](153-curve-double-click.md) | ui | 116, 146 |
 | 154 | [long lists stay smooth](154-long-lists.md) | ui | 089, 098, 147 |
+| 155 | [the setup list is dragged wider, narrower or down to its icons](155-draggable-sidebar.md) | ui | 142, 151 |

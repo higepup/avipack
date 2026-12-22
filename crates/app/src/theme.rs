@@ -145,9 +145,9 @@ pub struct Metrics {
     pub page_padding: f32,
     /// Padding above and below the content of a bar (title bar, tabs, messages, running step).
     pub bar_padding: f32,
-    /// Width of the Avatar setup list on the left.
+    /// Width of the Avatar setup list on the left until the user drags its edge.
     pub setup_nav_width: f32,
-    /// Edge of an icon's cell in the setup list collapsed to its icons, and the width of its collapse button.
+    /// Edge of an icon's cell in the setup list collapsed to its icons.
     pub setup_nav_icon: f32,
     /// Width of the list in a list / detail split (variants, toggles, PhysBones).
     pub list_width: f32,
@@ -190,15 +190,6 @@ impl Metrics {
     pub fn bar_height(&self) -> f32 {
         self.row_height + 2.0 * self.bar_padding
     }
-
-    /// Width of the Avatar setup list's region, `collapsed` to its icons or not.
-    pub fn setup_nav_width(&self, collapsed: bool) -> f32 {
-        if collapsed {
-            self.setup_nav_icon + 2.0 * self.page_padding
-        } else {
-            self.setup_nav_width
-        }
-    }
 }
 
 impl Default for Metrics {
@@ -213,7 +204,7 @@ impl Default for Metrics {
             section_padding: 8.0,
             page_padding: 12.0,
             bar_padding: 6.0,
-            setup_nav_width: 226.0,
+            setup_nav_width: 232.0,
             setup_nav_icon: 26.0,
             list_width: 240.0,
             slider_width: 120.0,

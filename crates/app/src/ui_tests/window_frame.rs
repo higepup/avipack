@@ -269,8 +269,9 @@ fn the_title_bar_and_the_tab_bar_are_the_same_size() {
     read_inputs(&mut h);
     let m = crate::theme::metrics(&h.ctx);
     let title = window_button(&h, "Close window");
-    // the tab bar ends where the page starts: at the setup list's first row
-    let page = window_button(&h, "Show only the icons").top() - m.page_padding;
+    // the tab bar ends where the page starts: at the setup list's edge
+    let edge = by().role(Role::Splitter).label("Resize the setup list");
+    let page = h.get(edge).rect().top();
     let line = 1.0;
     assert_eq!(title.height(), m.bar_height() + line);
     assert_eq!(page - title.bottom(), title.height());

@@ -24,3 +24,10 @@ sendable (doc/storage.md, project file).
 ## the previews' size (task 137; replaced by task 151)
 - the preview was 40 % of the page's width, up to 1200 points, and gave way to the content until that had 1010 points,
   down to 30 % of the page and 280 points; it could not be resized
+
+## the setup list's collapse button and "Platforms" (tasks 091, 142; replaced by task 155)
+- a button at the list's top left (a window with a side list and an arrow; "Show only the icons" / "Show the names")
+  switched between the names, 226 points wide, and the icons. Now the list's edge is dragged
+- a name too long for the list went on a second line
+- Resonite's pages were indented under an entry "Resonite" (a globe) in a group "Platforms"; the entry opened the first
+  page and had the sum of the pages' badges. Now the group is called Resonite and holds the pages

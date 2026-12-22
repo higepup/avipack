@@ -14,8 +14,8 @@ on 2026-11-29: the collider editor, Build, Settings and the Painter / reset dial
 built and where it differs from the mockups is under "the app as built from the mockups (task 037)" below and in the other area files. Decided:
 - **layout**: no project column; projects on a start screen (cards) and in a project menu in the top bar. The open
   project has four tabs: Inputs, Avatar setup, Statistics, Build. No Next / Back buttons; only real actions (e.g. "Read
-  files again"). Avatar setup lists its parts (Meshes, Shape keys, Toggles, Variants, PhysBones, Textures; Resonite
-  under Platforms) down the left, so longer translated names fit
+  files again"). Avatar setup lists its parts (Meshes, Shape keys, Toggles, Variants, PhysBones, Textures; under
+  Resonite its pages) down the left, so longer translated names fit
 - **platforms**: "Make for" with VRChat and Resonite chips in the top bar (clickable, off = outlined and struck
   through). No platform logos: neither VRChat nor Resonite clearly allows their use in a third-party app (Resonite
   calls its icon files protected property); revisit only with written permission
@@ -45,7 +45,7 @@ built and where it differs from the mockups is under "the app as built from the 
   half switches on its own; sliders fill with the accent, can be dragged and clicked to type (egui `DragValue`)
 - labels sit next to their values (no stretched rows); tables are only as wide as their content
 - texture previews: checkerboard while loading and behind transparency
-- the setup list indents its entries under their group headings (Avatar, Platforms)
+- the setup list indents its entries under their group headings (Avatar, Resonite)
 - "Start over" moves to the project menu (top left) as "Reset avatar setup…": puts every setting back to what the app
   guessed from the files
 - an "Advanced" section holds what most people don't need (now: also writing the FBX and PNG files next to the
@@ -82,7 +82,7 @@ fills it from the default rules (keeping the targets). Unity off: the Unity proj
 read, its `inputs.json` record unchanged, so it comes back when Unity is turned on; switching Unity with a Unity
 project given marks the inputs as changed), a Unity project dropped meanwhile is refused; the editors hide UV tile
 discard and saved parameters (visemes and eyelids stay: Resonite uses them too, task 040).
-Resonite off: no Resonite entry in the setup list, no slider step, no face tracking purpose (a key that has it keeps
+Resonite off: no Resonite group in the setup list, no slider step, no face tracking purpose (a key that has it keeps
 it), no plane-collider note. Per toggle / slider a "Made for"
 VRChat | Resonite switch with one part per target (greyed out where the user sets up that platform's toggles) and a
 note where it is left out; variants offer only the targets that are on and mark start states of toggles not built
@@ -101,7 +101,7 @@ The editors (task 025, `crates/app/src/views/config/`):
 - an `avatar.json` that can't be read (a broken hand edit) is never overwritten: the editors are off and the error
   is shown, with a button that replaces it with the default rules' guess
 - one part per entry of the setup list (task 037 layout, see the design decisions above): Meshes & variants, Shape keys, Toggles,
-  PhysBones, Textures, and Resonite under Platforms
+  PhysBones, Textures, and Resonite's pages under Resonite
 - choices come from the derived data. A name in the config the inputs no longer have stays selected and is shown
   as "not in the model"; settings for meshes / keys / materials that are gone are listed with a remove button
 - renaming a toggle or collider carries its references along (variant start states, chain colliders); editing a
@@ -140,8 +140,9 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
 - **tabs**: Inputs, Avatar setup (badge), Statistics (was Validation, renamed 2026-12-19 with a bar-chart icon,
   `Icon::Chart`; task 112), Build, current in inverse video. A project that has a setup
   opens on Avatar setup, a new one on Inputs; the first read switches to Avatar setup
-- **setup list**: Avatar (Meshes & variants, Shape keys, Toggles, PhysBones, Textures) and Platforms (Resonite, with
-  its pages indented under it, task 091, and last "In-world avatar", the live link, task 121); badges count warnings (not notes, the last build's included) by where they
+- **setup list**: Avatar (Meshes & variants, Shape keys, Toggles, PhysBones, Textures) and, for a project made
+  for Resonite, Resonite (its pages Avatar, Assets, Avatar Standards, task 091, and last "In-world avatar", the live
+  link, task 121), every entry as far in as the others (task 155); badges count warnings (not notes, the last build's included) by where they
   are fixed (`views/setup_nav.rs`, `fix_tab`: assignment and repack warnings under Textures, viseme / UV discard ones
   under Shape keys, PhysBone rules under PhysBones, decimation and copy export warnings under Meshes & variants, the
   Resonite writer's as in task 091); the Avatar setup tab's badge is their sum
@@ -218,17 +219,26 @@ A project is a folder `<name>.avipack`, by default next to the model (doc/storag
   folder that is another project, an old linked project file that is gone or broken
 - the Delete dialog says the project folder is deleted with it, for a project folder
 
-## the setup list collapsed to its icons (task 142)
-Asked for by the user (2026-12-22): "Make the side bar collapsible, so only icons show".
-- the button at the list's top left (a window with a side list and an arrow, `Icon::CollapseList` / `ExpandList`; "Show
-  only the icons" / "Show the names") switches it; it is at the same place in both states and keeps the keyboard focus
-- collapsed, the list is 50 px wide and the page gets the rest. The same rows at the same heights: an icon per entry
-  (the current one in inverse video), the group headings as lines. An entry's name is on hover and for screen readers
+## the setup list is resizable and collapses to its icons (tasks 142, 155)
+Asked for by the user (2026-12-22): "the left sidepanel should be draggable, and moving it to the left too much would
+collapse it into buttons".
+- its right edge, as tall as the page, is dragged (resize cursor, an accent line while hovered, dragged or focused; 8
+  points to grab, in both forms), or moved by 16 with Left / Right while it has the focus (`setup_nav::edge`)
+- 180 to 400 points wide, 232 until it is dragged; the page beside it keeps 320 points, so a small window narrows the
+  list down to 180 without changing what is saved. It never collapses by itself
+- held left of 110 points the list snaps to its icons, right of 130 it opens again, in the same drag too; between the
+  two it stays as it is. With the keys it collapses with Left at 180 and opens with Right
+- a double-click puts the usual width back; on the collapsed list it shows the names again, as wide as before
+- a name the list is too narrow for is cut with `…`, whole on hover and for screen readers; a row is always one line
+- collapsed, the list is 50 points wide and the page gets the rest. The same rows at the same heights: an icon per entry
+  (the current one in inverse video), the group headings as lines (the group's name on hover). An entry's name is on
+  hover and for screen readers
 - a badge becomes a dot in the warning colour on the icon; the hover text (and the description for screen readers) says
   how many warnings can be fixed there
-- the entries' icons differ, also under Resonite: its heading is a globe, its Avatar page the head and shoulders, the
-  In-world avatar a chain (`setup_nav::icon`). A new entry needs an icon no other entry has
-- kept in `settings.json` (`setupNavCollapsed`), for every project on this computer; expanded by default
+- the entries' icons differ: Resonite's Avatar page is the head and shoulders, the In-world avatar a chain
+  (`setup_nav::icon`). A new entry needs an icon no other entry has
+- kept in `settings.json` once the edge is let go (`setupNavWidth`, `setupNavCollapsed`), for every project on this
+  computer; collapsing keeps the width it had
 
 ## margins (task 137)
 One set, in `theme::Metrics`, used by every page:
@@ -248,7 +258,7 @@ One set, in `theme::Metrics`, used by every page:
   a narrow window too, as tall as the page. Only the content on its left scrolls (`views/page.rs`,
   `page::with_preview`); the preview never moves, and the wheel over it zooms
 - the usual size, the same on every page: 21 % of the page's width, 280 to 720 points. In a window 1600 wide with the
-  setup list open the content then has about 1040 points, enough for every page without scrolling sideways
+  setup list open the content then has about 1035 points, enough for every page without scrolling sideways
 - the line between content and preview resizes the preview (task 151, asked for by the user): dragged (resize cursor, an
   accent line while hovered, dragged or focused; 8 points to grab, in the middle of the gap, so the margins stay), or
   moved by 16 with Left / Right while it has the focus. A double-click puts the usual size back

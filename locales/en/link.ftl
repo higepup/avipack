@@ -1,4 +1,4 @@
-# The live link to Resonite (doc/resonite_link.md): the "In-world avatar" page under Platforms > Resonite.
+# The live link to Resonite (doc/resonite_link.md): the "In-world avatar" page under Avatar setup > Resonite.
 
 setup-link = In-world avatar
 
