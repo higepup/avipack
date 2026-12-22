@@ -221,14 +221,63 @@ fn a_model_in_a_unity_project_asks_for_another_folder() {
             .in_app_folders()
     );
     snapshot(&mut h, "project-folder-4-unity");
-    let parent = std::path::absolute(dir.path()).unwrap();
-    let name = parent.file_name().unwrap().to_string_lossy().into_owned();
-    click(&mut h, &format!("Use {name}"));
-    assert_eq!(project_dir(&h), parent.join("Fox.avipack"));
+    assert!(
+        h.query_by_label_contains("in the Assets folder of the Unity project")
+            .is_some()
+    );
+    // next to Assets: Unity imports nothing there
+    click(&mut h, "Use MyUnity");
+    assert_eq!(project_dir(&h), unity.join("Fox.avipack"));
     assert_eq!(
         std::fs::read_dir(&assets).unwrap().count(),
         1,
         "only the model"
+    );
+
+    // the Unity project as an input does not block its root, only Unity's own folders in it
+    drop_files(&mut h, std::slice::from_ref(&unity));
+    let state = &mut h.state_mut().state;
+    assert_eq!(
+        state.project.as_ref().unwrap().inputs.unity_project,
+        Some(unity.clone())
+    );
+    let elsewhere = unity.join("Avatars");
+    std::fs::create_dir(&elsewhere).unwrap();
+    state.move_project_to(&elsewhere);
+    assert_eq!(state.dialog, None);
+    state.move_project_to(&unity);
+    assert_eq!(state.dialog, None);
+    state.move_project_to(&assets);
+    assert!(matches!(
+        state.dialog,
+        Some(crate::state::Dialog::Refused(_))
+    ));
+    assert_eq!(project_dir(&h), unity.join("Fox.avipack"));
+
+    // the same for the output folder; the default one is not in Assets
+    let state = &mut h.state_mut().state;
+    state.dialog = None;
+    assert!(!state.output_dir().unwrap().starts_with(&unity));
+    for (rel, conflict) in [
+        ("", None),
+        ("Builds", None),
+        ("assets/Fox", Some("build-folder-in-unity")),
+        ("LIBRARY", Some("build-folder-in-unity")),
+    ] {
+        state.set_output_dir(unity.join(rel));
+        assert_eq!(state.output_conflict(), conflict, "{rel}");
+    }
+    // a texture folder stays refused, in the Unity project too
+    drop_files(&mut h, std::slice::from_ref(&elsewhere));
+    let state = &mut h.state_mut().state;
+    state.set_output_dir(elsewhere.join("out"));
+    assert_eq!(state.output_conflict(), Some("build-folder-in-inputs"));
+    state.move_project_to(&elsewhere);
+    assert_eq!(
+        state.dialog,
+        Some(crate::state::Dialog::Refused(
+            avipack_core::storage::PlaceRefusal::InputFolder(elsewhere)
+        ))
     );
 }
 

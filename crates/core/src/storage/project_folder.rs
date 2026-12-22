@@ -57,35 +57,88 @@ pub(crate) fn folder_of(path: &Path) -> PathBuf {
 pub enum PlaceRefusal {
     /// The folder can't be written to.
     ReadOnly(PathBuf),
-    /// The folder is (in) an input folder: a texture folder or the Unity project the user gave; inputs are only read.
+    /// The folder is (in) a texture folder the user gave; inputs are only read.
     InputFolder(PathBuf),
-    /// The folder is inside a Unity project, which would import the project folder (and add `.meta` files);
-    /// `suggestion` is the Unity project's parent.
+    /// The folder is (in) `folder`, one of Unity's own folders of the Unity project `project`
+    /// ([`unity_own_folder`]); `suggestion` is the nearest allowed place from the Unity project's root up.
     UnityProject {
         project: PathBuf,
+        folder: &'static str,
         suggestion: PathBuf,
     },
 }
 
-/// The Unity project `dir` is in (or is): the nearest folder up the tree with `Assets/` and `ProjectSettings/`.
-pub fn unity_project_around(dir: &Path) -> Option<PathBuf> {
-    dir.ancestors()
-        .find(|a| a.join("Assets").is_dir() && a.join("ProjectSettings").is_dir())
-        .map(Path::to_path_buf)
+/// The folders in a Unity project's root that are Unity's: it imports `Assets` and `Packages` (and adds `.meta`
+/// files), and manages, or may clear, the others. Everything else in the root is ignored by Unity.
+const UNITY_FOLDERS: [&str; 8] = [
+    "Assets",
+    "Packages",
+    "Library",
+    "Temp",
+    "Logs",
+    "obj",
+    "ProjectSettings",
+    "UserSettings",
+];
+
+/// The part of `path` below `base` (empty when they are the same folder), or `None` when it is not in it. By the text
+/// of the paths, case ignored where [`super::same_file`] ignores it; neither has to exist.
+fn below<'a>(base: &Path, path: &'a Path) -> Option<&'a Path> {
+    let mut rest = path.components();
+    for part in base.components() {
+        if !super::same_file(part.as_ref(), rest.next()?.as_ref()) {
+            return None;
+        }
+    }
+    Some(rest.as_path())
 }
 
-/// Whether a project folder may be made in `parent` (doc/storage.md, project folder): not in a Unity project, not in
-/// one of the `inputs` folders (texture folders, the Unity project), not in a read-only folder. Nothing is written.
-pub fn check_placement(parent: &Path, inputs: &[PathBuf]) -> Result<()> {
+/// The name of the folder of the Unity project `project` that `dir` is (in) and nothing may be written to: one of
+/// Unity's own folders in its root (`Assets`, `Packages`, `Library`, ..., found in any case). `None` for the root itself, any other
+/// folder in it and places outside. Both paths absolute; `dir` need not exist.
+pub fn unity_own_folder(project: &Path, dir: &Path) -> Option<&'static str> {
+    let first = below(project, dir)?.components().next()?;
+    let name = first.as_os_str().to_str()?;
+    UNITY_FOLDERS
+        .into_iter()
+        .find(|f| f.eq_ignore_ascii_case(name))
+}
+
+fn is_unity_project(dir: &Path) -> bool {
+    dir.join("Assets").is_dir() && dir.join("ProjectSettings").is_dir()
+}
+
+/// The Unity project (nearest first, one can lie in another) in whose own folders `dir` is, and that folder.
+fn unity_folder_around(dir: &Path) -> Option<(PathBuf, &'static str)> {
+    dir.ancestors().find_map(|project| {
+        let folder = unity_own_folder(project, dir)?;
+        is_unity_project(project).then(|| (project.to_path_buf(), folder))
+    })
+}
+
+fn texture_folder_around<'a>(dir: &Path, texture_folders: &'a [PathBuf]) -> Option<&'a PathBuf> {
+    texture_folders.iter().find(|t| below(t, dir).is_some())
+}
+
+/// Whether a project folder may be made in `parent` (doc/storage.md, project folder): not in one of Unity's own
+/// folders of a Unity project (next to `Assets` is fine), not in one of the `texture_folders` given as inputs, not in
+/// a read-only folder. Nothing is written.
+pub fn check_placement(parent: &Path, texture_folders: &[PathBuf]) -> Result<()> {
     let parent = std::path::absolute(parent).map_err(|e| StorageError::io(parent, e))?;
-    if let Some(project) = unity_project_around(&parent) {
-        let suggestion = project.parent().unwrap_or(&project).to_path_buf();
+    if let Some((project, folder)) = unity_folder_around(&parent) {
+        let suggestion = project
+            .ancestors()
+            .find(|a| check_placement(a, texture_folders).is_ok())
+            .or(project.parent())
+            .unwrap_or(&project)
+            .to_path_buf();
         return Err(StorageError::Refused(PlaceRefusal::UnityProject {
             project,
+            folder,
             suggestion,
         }));
     }
-    if let Some(input) = inputs.iter().find(|i| parent.starts_with(i)) {
+    if let Some(input) = texture_folder_around(&parent, texture_folders) {
         return Err(StorageError::Refused(PlaceRefusal::InputFolder(
             input.clone(),
         )));

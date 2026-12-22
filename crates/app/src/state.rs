@@ -10,8 +10,8 @@ use std::sync::Arc;
 use avipack_core::config::{AvatarConfig, Platform, Targets};
 use avipack_core::derived::{DerivedData, Severity, Warning};
 use avipack_core::storage::{
-    FileSync, InputKind, Inputs, PlaceRefusal, Project, ProjectEntry, ProjectId, Storage,
-    StorageError, is_project_file_name, is_project_path,
+    FileSync, Inputs, PlaceRefusal, Project, ProjectEntry, ProjectId, Storage, StorageError,
+    is_project_file_name, is_project_path, unity_own_folder,
 };
 use avipack_i18n::{FALLBACK_LANGUAGE, FluentArgs, Language, Localizer, available_languages};
 use eframe::egui;
@@ -155,16 +155,19 @@ fn same_path(a: &Path, b: &Path) -> bool {
     path_key(a) == path_key(b)
 }
 
-/// The input folder (a texture folder, the Unity project) that `dir` is, or is in. A texture file input never
+/// Why nothing may be built into `dir`: it is (in) a texture folder input, or one of Unity's own folders of the Unity
+/// project input (next to `Assets` is fine, like for the project folder). A Fluent key. A texture file input never
 /// matches (a folder can't be in a file).
-fn input_folder_of<'a>(inputs: &'a InputSet, dir: &Path) -> Option<&'a Path> {
+fn input_folder_conflict(inputs: &InputSet, dir: &Path) -> Option<&'static str> {
     let dir = path_key(dir);
+    if inputs.textures.iter().any(|f| dir.starts_with(path_key(f))) {
+        return Some("build-folder-in-inputs");
+    }
     inputs
-        .textures
-        .iter()
-        .chain(&inputs.unity_project)
-        .map(PathBuf::as_path)
-        .find(|f| dir.starts_with(path_key(f)))
+        .unity_project
+        .as_ref()
+        .and_then(|u| unity_own_folder(&path_key(u), &dir))
+        .map(|_| "build-folder-in-unity")
 }
 
 fn only_targets(c: &AvatarConfig) -> bool {
@@ -1072,30 +1075,17 @@ impl AppState {
             && self.model_folder().as_deref() == open.project.dir().parent()
     }
 
-    /// The input folders a project folder must not go into: the texture folders and the Unity project.
-    fn input_folders(&self) -> Vec<PathBuf> {
-        let Some(open) = &self.project else {
-            return Vec::new();
-        };
-        open.records
-            .inputs
-            .iter()
-            .filter(|r| r.kind == InputKind::Directory)
-            .map(|r| r.path.clone())
-            .chain(open.inputs.unity_project.clone())
-            .collect()
-    }
-
     /// Moves the open project's folder into `parent` (doc/storage.md, project folder). A folder it must not go into
     /// asks for another one ([`Dialog::Refused`]).
     pub fn move_project_to(&mut self, parent: &Path) {
         if self.job.is_some() {
             return;
         }
-        let forbidden = self.input_folders();
         let Some(open) = &mut self.project else {
             return;
         };
+        // Unity's folders are found around `parent`, whether that Unity project is an input or not
+        let textures = open.inputs.textures.clone();
         // a change held back during a drag goes with it
         if open.config_unsaved
             && let Some(c) = open.config.clone()
@@ -1105,7 +1095,7 @@ impl AppState {
         let (Some(open), Some(storage)) = (&mut self.project, &self.storage) else {
             return;
         };
-        match storage.move_project(&mut open.project, parent, &forbidden) {
+        match storage.move_project(&mut open.project, parent, &textures) {
             Ok(()) => {
                 let folder = open.project.dir().display().to_string();
                 self.dialog = None;
@@ -1646,8 +1636,8 @@ impl AppState {
     // ------------------------------------------------------------ build
 
     /// The output folder of the open project (doc/storage.md, outputs): the one picked for it, else the model's
-    /// folder, else `Documents/<app>/<avatar>` (no model yet, or the model's folder is in an input folder, which a
-    /// build must not change).
+    /// folder, else `Documents/<app>/<avatar>` (no model yet, or the model's folder is in a texture folder input
+    /// or in the Unity project's `Assets` or another of Unity's own folders, which a build must not change).
     pub fn output_dir(&self) -> Option<PathBuf> {
         let open = self.project.as_ref()?;
         if let Some(d) = self.settings.output_dirs.get(open.project.id().as_str()) {
@@ -1658,7 +1648,9 @@ impl AppState {
             .model
             .as_deref()
             .and_then(Path::parent)
-            .filter(|d| !d.as_os_str().is_empty() && input_folder_of(&open.inputs, d).is_none())
+            .filter(|d| {
+                !d.as_os_str().is_empty() && input_folder_conflict(&open.inputs, d).is_none()
+            })
         {
             return Some(dir.to_owned());
         }
@@ -1697,14 +1689,14 @@ impl AppState {
             && self.output_conflict().is_none()
     }
 
-    /// Why the output folder can't be built into: it is in an input folder (texture folder, Unity project), or a
-    /// file the build writes is an input file (e.g. the loose `<avatar>.fbx` next to a model of that name). Input
+    /// Why the output folder can't be built into: it is in a texture folder input or one of Unity's own folders of the
+    /// Unity project input, or a file the build writes is an input file (e.g. the loose `<avatar>.fbx` next to a model of that name). Input
     /// files are never written to (specification.md). A Fluent key.
     pub fn output_conflict(&self) -> Option<&'static str> {
         let open = self.project.as_ref()?;
         let dir = self.output_dir()?;
-        if input_folder_of(&open.inputs, &dir).is_some() {
-            return Some("build-folder-in-inputs");
+        if let Some(why) = input_folder_conflict(&open.inputs, &dir) {
+            return Some(why);
         }
         let files: Vec<&Path> = open
             .inputs

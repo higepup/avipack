@@ -2750,7 +2750,7 @@ fn the_output_folder_defaults_to_the_models_folder() {
     assert!(!h.state().state.can_build());
     assert!(
         h.query_by_label(
-            "The output folder is in a texture folder or the Unity project you gave: choose another folder."
+            "The output folder is in a texture folder you gave: choose another folder."
         )
         .is_some()
     );

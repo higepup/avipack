@@ -830,7 +830,7 @@ mod project_folder {
     }
 
     #[test]
-    fn unity_projects_input_folders_and_read_only_folders_are_refused() {
+    fn unity_assets_texture_folders_and_read_only_folders_are_refused() {
         let dir = tempfile::tempdir().unwrap();
         let s = storage(&dir.path().join("app"));
         let unity = dir.path().join("MyUnity");
@@ -840,10 +840,12 @@ mod project_folder {
         match s.create_project_in(&assets, "Fox", &[]) {
             Err(StorageError::Refused(PlaceRefusal::UnityProject {
                 project,
+                folder,
                 suggestion,
             })) => {
                 assert_eq!(project, unity);
-                assert_eq!(suggestion, dir.path());
+                assert_eq!(folder, "Assets");
+                assert_eq!(suggestion, unity, "next to Assets");
             }
             other => panic!("{other:?}"),
         }
@@ -871,6 +873,123 @@ mod project_folder {
         let mut p = s.create_project("Fox").unwrap();
         assert!(s.move_project(&mut p, &assets, &[]).is_err());
         assert!(p.in_app_folders() && p.dir().is_dir());
+    }
+
+    fn unity_at(root: &Path) -> PathBuf {
+        fs::create_dir_all(root.join("Assets")).unwrap();
+        fs::create_dir_all(root.join("ProjectSettings")).unwrap();
+        root.to_path_buf()
+    }
+
+    #[test]
+    fn only_unitys_own_folders_are_refused_in_a_unity_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let unity = unity_at(&dir.path().join("MyUnity"));
+        let own = |rel: &str| unity_own_folder(&unity, &unity.join(rel));
+        for rel in [
+            "Assets",
+            "assets/Fox",
+            "PACKAGES",
+            "Library/PackageCache",
+            "library",
+            "Temp",
+            "logs",
+            "Obj",
+            "ProjectSettings",
+            "usersettings/x",
+        ] {
+            // none of these but two exist: the name decides
+            let first = rel.split('/').next().unwrap();
+            assert!(own(rel).unwrap().eq_ignore_ascii_case(first), "{rel}");
+            assert!(
+                matches!(
+                    check_placement(&unity.join(rel), &[]),
+                    Err(StorageError::Refused(PlaceRefusal::UnityProject { .. }))
+                ),
+                "{rel}"
+            );
+        }
+        for rel in ["", "Avatars", "Avatars/Assets", "Assets2", "Builds/Library"] {
+            assert_eq!(own(rel), None, "{rel}");
+            fs::create_dir_all(unity.join(rel)).unwrap();
+            check_placement(&unity.join(rel), &[]).unwrap();
+        }
+        assert_eq!(unity_own_folder(&unity, dir.path()), None);
+        assert_eq!(
+            unity_own_folder(&unity, &dir.path().join("Other/Assets")),
+            None
+        );
+        if cfg!(any(windows, target_os = "macos")) {
+            let shouted = PathBuf::from(unity.to_string_lossy().to_uppercase());
+            assert!(unity_own_folder(&unity, &shouted.join("ASSETS")).is_some());
+        }
+
+        // a texture folder given as an input stays refused, in a Unity project too, and is not suggested
+        let refused = |at: &Path, textures: &Path| match check_placement(at, &[textures.into()]) {
+            Err(StorageError::Refused(r)) => r,
+            other => panic!("{other:?}"),
+        };
+        let avatars = unity.join("Avatars");
+        assert_eq!(
+            refused(&avatars, &avatars),
+            PlaceRefusal::InputFolder(avatars.clone())
+        );
+        assert!(matches!(
+            refused(&unity.join("Assets"), &unity),
+            PlaceRefusal::UnityProject { suggestion, .. } if suggestion == dir.path()
+        ));
+
+        // a Unity project in another one's Assets: only outside of both, or next to the outer Assets
+        let inner = unity_at(&unity.join("Assets").join("Inner"));
+        for (at, project) in [(inner.join("Assets"), &inner), (inner.clone(), &unity)] {
+            match refused(&at, &dir.path().join("none")) {
+                PlaceRefusal::UnityProject {
+                    project: p,
+                    suggestion,
+                    ..
+                } => {
+                    assert_eq!(&p, project);
+                    assert_eq!(suggestion, unity);
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_project_folder_and_outputs_next_to_assets_leave_the_unity_project_unchanged() {
+        use crate::unity::project::fingerprint;
+        let dir = tempfile::tempdir().unwrap();
+        let s = storage(&dir.path().join("app"));
+        let unity = unity_at(&dir.path().join("MyUnity"));
+        let model = unity.join("Assets").join("Fox.fbx");
+        fs::write(&model, b"fox").unwrap();
+        fs::write(unity.join("Assets").join("Fox.fbx.meta"), b"guid: 1").unwrap();
+        let before = fingerprint(&unity, "Fox").unwrap();
+
+        // moved there from elsewhere
+        let mut p = s.create_project_in(dir.path(), "Fox", &[]).unwrap();
+        let inputs = Inputs {
+            inputs: vec![
+                record(&model),
+                InputRecord {
+                    hash: before.clone(),
+                    ..record(&unity)
+                },
+            ],
+        };
+        p.write_inputs(&inputs).unwrap();
+        s.move_project(&mut p, &unity, &[]).unwrap();
+        assert_eq!(p.dir(), unity.join("Fox.avipack"));
+        fs::write(unity.join("Fox.unitypackage"), b"out").unwrap();
+        assert_eq!(fingerprint(&unity, "Fox").unwrap(), before);
+
+        // the model is relative to the folder; the Unity project, which holds it, stays absolute
+        let json = raw(&p.inputs_file());
+        assert_eq!(json["inputs"][0]["relative"], "../Assets/Fox.fbx");
+        assert!(json["inputs"][1].get("relative").is_none());
+        let back = s.open_project(p.id()).unwrap().read_inputs().unwrap();
+        assert_eq!(back, inputs);
     }
 
     #[test]

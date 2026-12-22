@@ -214,8 +214,9 @@ A project is a folder `<name>.avipack`, by default next to the model (doc/storag
   and "Remove"
 - **dialogs** (modal, like the project menu's): an old project with a model, when it opens: "Keep this project in a
   folder of its own?" with Next to the model / Pick a folder… / Not now; a folder the project folder can't go into
-  (read-only, an input folder, inside a Unity project): the reason, "Use <folder>" for the Unity project's parent,
-  Pick a folder… / Not now; inputs found by neither path: the list, "Locate…" (pick a folder to search) / Not now
+  (read-only, a texture folder input, Unity's own folders like `Assets` or `Library` in a Unity project): the reason,
+  "Use <folder>" for the Unity project's root (next to `Assets`), Pick a folder… / Not now; inputs found by
+  neither path: the list, "Locate…" (pick a folder to search) / Not now
 - **messages**: the folder moved (info), inputs found again / none found, a project that can't be opened, a located
   folder that is another project, an old linked project file that is gone or broken
 - the Delete dialog says the project folder is deleted with it, for a project folder

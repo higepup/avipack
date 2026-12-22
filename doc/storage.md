@@ -57,8 +57,8 @@ All names come from the app identity constants (see Naming in distribution.md), 
   them). The folder picked per project is kept in `settings.json` (`outputDirs`, by project id); without one the
   default is used: the folder of the model input (decided 2026-12-01, at the user's request), or
   `Documents/Avipack/<avatar>` while there is no model or when the model's folder is (in) a texture folder input or
-  the Unity project, which a build must not change (`AppState::output_dir`). Once the user picked a folder, theirs
-  is kept
+  one of Unity's own folders of the Unity project input (`Assets`, ...; see refused places), which a build must not
+  change (`AppState::output_dir`). Once the user picked a folder, theirs is kept
 
 ## project folder (built, task 125; replaces the project file below)
 Asked for by the user (2026-12-20): a project should start next to the model it is made from, so the whole project
@@ -80,8 +80,9 @@ Decided (task 125):
   caches, previews, output folder, list widths and other UI state stay in the app folders by project id
 - the app folders keep the project list (id to folder); a folder that is gone shows as "not found" with Locate and
   Remove. A copied folder whose id is already known at another existing path gets a new id
-- never made inside a read-only folder, a texture folder input or a Unity project (Unity would import it and add
-  `.meta` files): the app asks for another folder and suggests the Unity project's parent
+- never made inside a read-only folder, a texture folder input or Unity's own folders of a Unity project (Unity would
+  import it and add `.meta` files, or clear it): the app asks for another folder and suggests the Unity project's
+  root, next to `Assets` (task 161; before, the whole Unity project was refused)
 - old projects (in the app folders, or kept in a `.avipack.json` project file) keep working; when one opens the app
   offers to move it into a project folder next to its model or where the user picks. An old project file opens and
   becomes a folder. The single project file (below) is no longer written
@@ -118,10 +119,18 @@ Built (task 125, `storage::project_folder`, `Storage::create_project_in` / `move
   "Remove" (off the list, nothing deleted). A folder whose id is listed at another place that still has that
   project, or that is a project in the app folders, gets a new id (`project.json` rewritten), so a copy keeps its own
   cache and settings
-- refused places (`check_placement`): inside a Unity project (any folder up the tree with `Assets/` and
-  `ProjectSettings/`; the dialog offers "Use <the Unity project's parent>"), in a texture folder or the Unity project
-  given as inputs, a read-only folder (the read-only flag, or creating the folder fails with permission denied). A
-  project folder inside an input folder (e.g. a texture folder added later around it) is left out of that folder's
+- refused places (`check_placement`): in Unity's own folders of a Unity project (any folder up the tree with
+  `Assets/` and `ProjectSettings/`, given as an input or not), in a texture folder given as an input, a read-only
+  folder (the read-only flag, or creating the folder fails with permission denied).
+  - Unity's own folders (`unity_own_folder`, task 161), directly in the root and in any case: `Assets` and `Packages`
+    (imported), `Library`, `Temp`, `Logs`, `obj`, `ProjectSettings`, `UserSettings` (managed or cleared by Unity). The
+    root and any other folder in it are allowed; nothing there is in the Unity project's hash
+  - the dialog offers "Use <the Unity project's root>"; where that is refused itself (a texture folder input, a Unity
+    project in another one's `Assets`), the nearest allowed folder above it
+  - paths are compared by their text: a link or junction elsewhere that points into `Assets` is not followed
+  - a Unity project input that holds the project folder is stored by its absolute path only (`..` would name whatever
+    folder the project folder is moved to), so after moving both it has to be picked again
+- a project folder inside an input folder (e.g. a texture folder added later around it) is left out of that folder's
   hash, so editing the project does not mark the textures changed
 - an old project in the app folders that has a model offers, when it opens, "Next to the model", "Pick a folder…" or
   "Not now" ("Not now" is not asked again until the app starts again)
@@ -176,9 +185,9 @@ Asked for by the user (2026-12-16): the avatar's settings should be findable and
   only when something in it changed. The final outputs are the other exception: they default to the
   model's folder (2026-12-01, the user's choice). Only the output files go there (each written through
   `<file>.tmp` and a rename, so nothing else stays); the generation's work files stay in the cache
-- never write into an input folder (a texture folder, the Unity project folder: the user imports the `.unitypackage`
-  themselves) and never over an input file (e.g. the loose `<avatar>.fbx` next to a model of that name): the Build tab
-  refuses such a folder with the reason (`AppState::output_conflict`)
+- never write into an input folder (a texture folder, Unity's own folders of the Unity project, see refused places: the
+  user imports the `.unitypackage` themselves; next to `Assets` is allowed, `unity_own_folder`) and never
+  over an input file (e.g. the loose `<avatar>.fbx` next to a model of that name): the Build tab refuses such a folder with the reason (`AppState::output_conflict`)
 - an output folder is only written to after the user picks it (or builds into the default one shown in the Build
   tab); existing files there are replaced only after asking: the Build tab asks before it starts, and
   `generate::run` refuses (`GenerateError::WouldReplace`, before writing anything) unless the request says the

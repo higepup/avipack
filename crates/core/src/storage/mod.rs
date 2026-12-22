@@ -34,7 +34,7 @@ pub use project_file::{
 };
 pub use project_folder::{
     CACHE_KEY, PROJECT_KEY, PlaceRefusal, check_placement, is_project_folder, is_project_path,
-    locate_inputs, project_folder_name, project_folder_suffix, relative_form, unity_project_around,
+    locate_inputs, project_folder_name, project_folder_suffix, relative_form, unity_own_folder,
 };
 
 use std::collections::BTreeMap;
@@ -178,15 +178,15 @@ impl Storage {
     }
 
     /// Creates a new project folder `<name>.avipack` (`<name> 2.avipack`, ... when taken) in `parent`, after
-    /// [`check_placement`] with the input folders `inputs`, and adds it to the project list.
+    /// [`check_placement`] with the texture folders given as inputs, and adds it to the project list.
     pub fn create_project_in(
         &self,
         parent: &Path,
         name: &str,
-        inputs: &[PathBuf],
+        texture_folders: &[PathBuf],
     ) -> Result<Project> {
         let parent = std::path::absolute(parent).map_err(|e| StorageError::io(parent, e))?;
-        check_placement(&parent, inputs)?;
+        check_placement(&parent, texture_folders)?;
         let dir = project_folder::free_folder(&parent, name, None);
         std::fs::create_dir(&dir)
             .map_err(|e| project_folder::refusal_for(&parent, StorageError::io(&dir, e)))?;
@@ -208,19 +208,19 @@ impl Storage {
     }
 
     /// Moves a project into a project folder in `parent` (from the app folders, or from where its folder is now),
-    /// after [`check_placement`] with the input folders `inputs`. Its input paths are written again for the new place
+    /// after [`check_placement`] with the texture folders given as inputs. Its input paths are written again for the new place
     /// (relative where they can be), the project list follows. Nothing happens when it is already there.
     pub fn move_project(
         &self,
         project: &mut Project,
         parent: &Path,
-        inputs: &[PathBuf],
+        texture_folders: &[PathBuf],
     ) -> Result<()> {
         let parent = std::path::absolute(parent).map_err(|e| StorageError::io(parent, e))?;
         if !project.in_app_folders() && project.dir().parent() == Some(parent.as_path()) {
             return Ok(());
         }
-        check_placement(&parent, inputs)?;
+        check_placement(&parent, texture_folders)?;
         let records = project.read_inputs()?;
         let derived = project.read_derived()?;
         let target = project_folder::free_folder(&parent, &project.info().name, None);

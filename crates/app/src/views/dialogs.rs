@@ -210,10 +210,18 @@ impl View for Dialogs {
                             }
                             PlaceRefusal::UnityProject {
                                 project,
+                                folder,
                                 suggestion,
                             } => {
+                                args.set("folder", *folder);
                                 args.set("unity", project.display().to_string());
-                                ("dialog-refused-unity", Some(suggestion.clone()))
+                                // in a Unity project that lies in another one, only a place outside both works
+                                let key = if suggestion == project {
+                                    "dialog-refused-unity"
+                                } else {
+                                    "dialog-refused-unity-outside"
+                                };
+                                (key, Some(suggestion.clone()))
                             }
                         };
                         ui.label(state.i18n.tr_args(key, &args));
