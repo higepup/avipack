@@ -190,7 +190,7 @@ fn config() -> AvatarConfig {
                 label: "Hat".into(),
                 menu: "Clothes".into(),
                 default_on: false,
-                exclusive_group: String::new(),
+                exclusive_groups: Vec::new(),
                 options: Vec::new(),
                 start_option: 0,
                 takeover: None,
@@ -220,7 +220,7 @@ fn config() -> AvatarConfig {
                 label: "No glasses".into(),
                 menu: String::new(),
                 default_on: false,
-                exclusive_group: "Face".into(),
+                exclusive_groups: vec!["Face".into(), "Worn".into()],
                 options: Vec::new(),
                 start_option: 0,
                 takeover: None,
@@ -781,7 +781,7 @@ fn the_base_components() {
     );
     let glasses = toggles.iter().find(|d| name(d) == "No glasses").unwrap();
     let data = &glasses.body["references"]["RefIds"][0]["data"];
-    assert_eq!(data["exclusiveTag"].as_str(), Some("Face"));
+    assert_eq!(data["exclusiveTag"].as_str(), Some("Face, Worn"));
     assert_eq!(data["saved"].as_i64(), Some(0));
     assert_eq!(
         glasses.body["references"]["RefIds"][1]["data"]["mode"].as_i64(),
@@ -1502,7 +1502,7 @@ fn an_additional_models_meshes_are_ordinary_meshes() {
         label: "Shirt".into(),
         menu: "Clothes".into(),
         default_on: false,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         options: Vec::new(),
         start_option: 0,
         takeover: None,
@@ -1833,7 +1833,7 @@ fn a_cycler_is_a_submenu_of_exclusive_toggles() {
         label: "Glove".into(),
         menu: "Hands".into(),
         default_on: false,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         options: vec![
             option("glove", vec![smile(1.0)]),
             option(
@@ -1962,7 +1962,7 @@ fn takeovers_come_after_the_toggles_and_play_their_clip() {
         label: label.into(),
         menu: String::new(),
         default_on: false,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         options: Vec::new(),
         start_option: 0,
         takeover: Some(Takeover { takes, order }),

@@ -11,6 +11,7 @@
 //! - [`Section`]: a box with its title set into the top line, optionally collapsible (`▸` / `▾`)
 //! - [`tip`] (ⓘ with the text on hover), [`tag`], [`badge`], [`chip`] (● / ○), [`list_item`] (its layout:
 //!   [`list_row_layout`]), [`icon_button`] (`[ ▴ ]`), [`text_field`]
+//! - [`removable_chip`] (a name in a thin box with a `✕`: one of a short list of names)
 //! - [`filter_chip`] (a coloured dot and a count that switch a kind of message on and off), [`chevron`] (`▸` / `▾`)
 //! - [`HintExt`]: the text shown on hover, with paragraphs and lists (task 146): `widgets/hint.rs`
 //! - [`tree_row`] (icon, name and `(n)`, no `▸` on the picked row), [`command_row`] (a right-click menu row with
@@ -1594,6 +1595,55 @@ pub fn badge(ui: &mut Ui, count: usize, hover: &str) -> Response {
         Color32::from_rgb(0x11, 0x11, 0x11),
     );
     response.on_hover_hint(hover)
+}
+
+/// The width of a [`removable_chip`].
+pub fn removable_chip_width(ui: &Ui, text: &str, max_width: f32) -> f32 {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font(ui), Color32::PLACEHOLDER);
+    (galley.size().x.ceil() + CHIP_PAD + row_height(ui) * 0.8).min(max_width)
+}
+
+const CHIP_PAD: f32 = 6.0;
+
+/// A name in a thin box with a `✕` to take it away, labelled `remove`; cut at `max_width`, the whole name on hover
+/// then. Returns whether the `✕` was clicked.
+pub fn removable_chip(ui: &mut Ui, text: &str, remove: &str, max_width: f32) -> bool {
+    let p = theme::palette(ui);
+    let size = vec2(removable_chip_width(ui, text, max_width), row_height(ui));
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    let frame = rect.shrink2(vec2(0.5, 2.5));
+    ui.painter().rect_stroke(
+        frame,
+        0.0,
+        Stroke::new(1.0, p.line),
+        egui::StrokeKind::Inside,
+    );
+    let cross = Rect::from_min_max(pos2(rect.right() - size.y * 0.8, rect.top()), rect.max);
+    let name = Rect::from_min_max(rect.min, cross.left_bottom());
+    let galley = egui::WidgetText::from(text).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Truncate),
+        name.width() - CHIP_PAD + 1.0,
+        font(ui),
+    );
+    let cut = galley.elided;
+    ui.painter().galley(
+        pos2(
+            name.left() + CHIP_PAD,
+            name.center().y - galley.size().y / 2.0,
+        ),
+        galley,
+        p.text,
+    );
+    let r = ui.interact(name, ui.next_auto_id().with("name"), Sense::hover());
+    r.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
+    if cut {
+        r.on_hover_hint(text);
+    }
+    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(cross));
+    close_button(&mut ui, remove).clicked()
 }
 
 /// A platform chip: `● name` in the accent colour when on, `○ name` muted when off. Clicking switches it.

@@ -6,7 +6,7 @@ fn toggle(label: &str, menu: &str) -> Toggle {
         label: label.into(),
         menu: menu.into(),
         default_on: false,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         options: Vec::new(),
         start_option: 0,
         takeover: None,

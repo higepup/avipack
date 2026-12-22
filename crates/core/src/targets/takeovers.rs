@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::config::{AvatarConfig, TakeTarget, Toggle, Variant};
+use crate::config::{AvatarConfig, TakeTarget, Toggle, Variant, split_groups};
 
 /// One field a takeover takes and what it gets while the takeover is on, as the package has it (meshes through
 /// [`AvatarConfig::acted_on`], groups as their toggles).
@@ -86,15 +86,15 @@ impl AvatarConfig {
         for target in &takeover.takes {
             match target {
                 TakeTarget::Group { group, on } => {
-                    let group = group.trim();
-                    if group.is_empty() {
+                    // an older file's name with a comma: the toggles that had it are in all of its parts now
+                    let names = split_groups(group);
+                    if names.is_empty() {
                         continue;
                     }
-                    for x in self
-                        .toggles
-                        .iter()
-                        .filter(|x| x.is_plain() && x.exclusive_group.trim() == group)
-                    {
+                    for x in self.toggles.iter().filter(|x| {
+                        let groups = x.exclusive_groups();
+                        names.iter().all(|n| groups.contains(&n.as_str()))
+                    }) {
                         push(Take::Toggle {
                             toggle: x.label.clone(),
                             on: *on,
@@ -189,7 +189,7 @@ mod tests {
             label: label.into(),
             menu: String::new(),
             default_on: false,
-            exclusive_group: group.into(),
+            exclusive_groups: crate::config::split_groups(group),
             saved: true,
             unity: true,
             resonite: true,

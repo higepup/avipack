@@ -341,9 +341,9 @@ export function states(ix) {
       const field = target && target.match(/^(.*#ValueField<(bool|float|int)>(?:\[\d+\])?)\.Value$/);
       if (!field) continue;
       let s = out.find((x) => x.field === field[1]);
-      if (!s) out.push((s = { field: field[1], type: field[2], buttons: [], values: [] }));
+      if (!s) out.push((s = { field: field[1], type: field[2], buttons: [], values: [], sets: [] }));
       s.buttons.push(`${loc}.${k}`);
-      if (/^ButtonValueSet/.test(comp.type)) { const v = val(comp.members.SetValue); if (typeof v === 'number') s.values.push(v); }
+      if (/^ButtonValueSet/.test(comp.type)) { const v = val(comp.members.SetValue); if (typeof v === 'number') { s.values.push(v); s.sets.push({ slot: loc.split('#')[0], value: v }); } }
       if (/^ButtonValueShift/.test(comp.type)) { s.min = val(comp.members.Min); s.max = val(comp.members.Max); s.delta = val(comp.members.Delta); }
     }
   }
@@ -424,14 +424,28 @@ async function exercise(link, itemId, P, wantStates) {
       // a cycler (ButtonValueShift<int>): every option; an exclusive group: every SetValue and none (-1)
       : s.delta !== undefined ? Array.from({ length: s.max - s.min + 1 }, (_, k) => s.min + k).filter((v) => v !== startValue)
       : [...new Set([...s.values, -1])].filter((v) => v !== startValue);
+    // a toggle in several exclusive groups is on only while all of them point at it: with one group's value go the
+    // values its button writes into the others
+    const together = (v) => {
+      const slots = s.sets.filter((x) => x.value === v && v !== -1).map((x) => x.slot);
+      return wantStates.filter((o) => o !== s && ix.compAt.has(o.field)).flatMap((o) => {
+        const set = o.sets.find((x) => slots.includes(x.slot) && x.value !== -1);
+        return set ? [{ comp: ix.compAt.get(o.field).comp, field: o.field, value: set.value }] : [];
+      });
+    };
+    const put = (c, value) => link.send('updateComponent', { data: { id: c.id, members: { Value: { $type: c.members.Value.$type ?? s.type, value } } } });
     const r = { label: s.label, field: cl, type: s.type, cycler: s.type === 'int' && s.delta !== undefined, start: startValue, steps: [] };
     for (const v of tries) {
-      await link.send('updateComponent', { data: { id: comp.id, members: { Value: { $type: vm.$type ?? s.type, value: v } } } });
+      const others = together(v);
+      await put(comp, v);
+      for (const o of others) await put(o.comp, o.value);
       await sleep(400);
       const now = flat(await read());
-      r.steps.push({ value: v, changes: diff(start, now, P).filter((d) => d.at !== `${cl}.Value`) });
+      const set = [cl, ...others.map((o) => o.field)].map((f) => `${f}.Value`);
+      r.steps.push({ value: v, changes: diff(start, now, P).filter((d) => !set.includes(d.at)) });
+      for (const o of others) await put(o.comp, o.comp.members.Value.value);
     }
-    await link.send('updateComponent', { data: { id: comp.id, members: { Value: { $type: vm.$type ?? s.type, value: startValue } } } });
+    await put(comp, startValue);
     await sleep(400);
     results.push(r);
   }

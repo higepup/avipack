@@ -114,7 +114,7 @@ pub fn new_toggle(mesh: &str, key: &str, section: Option<&str>, toggles: &[Toggl
         label: unique_label(label_for(key), |n| toggles.iter().any(|t| t.label == n)),
         menu: section.unwrap_or_default().to_owned(),
         default_on,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         saved: true,
         unity: true,
         resonite: true,

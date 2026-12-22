@@ -2415,7 +2415,7 @@
           "type": "object",
           "properties": {
             "group": {
-              "description": "The toggles' `exclusiveGroup`.",
+              "description": "A name in the toggles' `exclusiveGroups`.",
               "type": "string"
             },
             "on": {
@@ -2843,10 +2843,12 @@
           "type": "boolean",
           "default": false
         },
-        "exclusiveGroup": {
-          "description": "Toggles with the same non-empty group are exclusive: turning one on turns the others off.",
-          "type": "string",
-          "default": ""
+        "exclusiveGroups": {
+          "description": "The exclusive groups it is in: turning it on turns off every toggle that shares one with it. A name holds no\ncomma. Left out of the file when empty; files from before task 148 have one name as `exclusiveGroup`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "label": {
           "description": "Menu label, also the toggle's id (unique among toggles).",
@@ -2858,7 +2860,7 @@
           "default": ""
         },
         "options": {
-          "description": "A toggle with options is a cycler (task 078; doc/mapping.md, cyclers): one menu entry that steps through\nthe options, each a set of actions. Its `actions`, `defaultOn` and `exclusiveGroup` are not used. Left out\nof the file when empty.",
+          "description": "A toggle with options is a cycler (task 078; doc/mapping.md, cyclers): one menu entry that steps through\nthe options, each a set of actions. Its `actions`, `defaultOn` and `exclusiveGroups` are not used. Left out\nof the file when empty.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/CyclerOption"
@@ -2881,7 +2883,7 @@
           "minimum": 0
         },
         "takeover": {
-          "description": "A toggle with this is a takeover (task 128; doc/mapping.md, takeovers): while it is on, what it takes wins\nover the targets' own state; off, every target shows its own state again. Its `actions`, `options` and\n`exclusiveGroup` are not used. Left out of the file when none.",
+          "description": "A toggle with this is a takeover (task 128; doc/mapping.md, takeovers): while it is on, what it takes wins\nover the targets' own state; off, every target shows its own state again. Its `actions`, `options` and\n`exclusiveGroups` are not used. Left out of the file when none.",
           "anyOf": [
             {
               "$ref": "#/$defs/Takeover"

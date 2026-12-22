@@ -971,6 +971,8 @@ impl<'a> Cx<'a> {
                         }
                     }
                 }
+                // VRCFury takes the names between commas as one tag each
+                let tags = toggle.exclusive_groups().join(", ");
                 (
                     toggle.label.clone(),
                     toggle.menu.clone(),
@@ -978,7 +980,7 @@ impl<'a> Cx<'a> {
                     false,
                     toggle.default_on,
                     0.0,
-                    (!toggle.exclusive_group.is_empty()).then(|| toggle.exclusive_group.clone()),
+                    (!tags.is_empty()).then_some(tags),
                 )
             }
             ToggleRef::Slider { mesh, key, slider } => {

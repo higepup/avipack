@@ -778,9 +778,15 @@ pub struct Toggle {
     /// Toggle state the avatar starts in.
     #[serde(default)]
     pub default_on: bool,
-    /// Toggles with the same non-empty group are exclusive: turning one on turns the others off.
-    #[serde(default)]
-    pub exclusive_group: String,
+    /// The exclusive groups it is in: turning it on turns off every toggle that shares one with it. A name holds no
+    /// comma. Left out of the file when empty; files from before task 148 have one name as `exclusiveGroup`.
+    #[serde(
+        default,
+        alias = "exclusiveGroup",
+        deserialize_with = "group_names",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub exclusive_groups: Vec<String>,
     /// Keep the state across worlds and avatar changes (VRChat saved parameter).
     #[serde(default = "yes")]
     pub saved: bool,
@@ -793,7 +799,7 @@ pub struct Toggle {
     /// What changes when the toggle is on. Not used by a cycler (it has `options`).
     pub actions: Vec<ToggleAction>,
     /// A toggle with options is a cycler (task 078; doc/mapping.md, cyclers): one menu entry that steps through
-    /// the options, each a set of actions. Its `actions`, `defaultOn` and `exclusiveGroup` are not used. Left out
+    /// the options, each a set of actions. Its `actions`, `defaultOn` and `exclusiveGroups` are not used. Left out
     /// of the file when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<CyclerOption>,
@@ -803,7 +809,7 @@ pub struct Toggle {
     pub start_option: usize,
     /// A toggle with this is a takeover (task 128; doc/mapping.md, takeovers): while it is on, what it takes wins
     /// over the targets' own state; off, every target shows its own state again. Its `actions`, `options` and
-    /// `exclusiveGroup` are not used. Left out of the file when none.
+    /// `exclusiveGroups` are not used. Left out of the file when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub takeover: Option<Takeover>,
 }
@@ -832,6 +838,32 @@ impl Toggle {
             0
         }
     }
+}
+
+/// The exclusive groups in a text: the names between its commas, trimmed, empty and repeated ones left out.
+pub fn split_groups(names: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for name in names.split(',').map(str::trim) {
+        if !name.is_empty() && !out.iter().any(|x| x == name) {
+            out.push(name.to_owned());
+        }
+    }
+    out
+}
+
+/// Reads [`Toggle::exclusive_groups`]: a list, or the one text of older files (VRCFury took a comma in it as several
+/// groups already).
+fn group_names<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Names {
+        One(String),
+        Many(Vec<String>),
+    }
+    Ok(match Names::deserialize(d)? {
+        Names::One(name) => split_groups(&name),
+        Names::Many(names) => split_groups(&names.join(",")),
+    })
 }
 
 fn is_zero_index(v: &usize) -> bool {
@@ -927,7 +959,7 @@ pub struct Takeover {
 pub enum TakeTarget {
     /// Every toggle of an exclusive group, forced off or on.
     Group {
-        /// The toggles' `exclusiveGroup`.
+        /// A name in the toggles' `exclusiveGroups`.
         group: String,
         /// Whether they are forced on (else off).
         on: bool,

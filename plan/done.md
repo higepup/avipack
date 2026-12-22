@@ -140,6 +140,7 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 145 | [slot picker: always colour, slot and name, a warning for the bare avatar root](145-slot-picker-rework.md) | ui | 127, 144 |
 | 146 | [readable hints: paragraphs and lists](146-readable-hints.md) | ui | 037 |
 | 147 | [Resonite's Assets page: slots for materials, textures, proxies and toggle logic](147-resonite-assets-page.md) | resonite | 145 |
+| 148 | [a toggle in several exclusive groups](148-several-exclusive-groups.md) | toggles | 147, 150 |
 | 149 | [texture preview: RGBA, RGB and single channels](149-preview-channels.md) | ui | 074 |
 | 150 | [the Toggles list behaves like the real toggles](150-toggle-simulation.md) | ui | 103, 106, 128 |
 | 151 | [smaller previews, dragged wider or narrower per page](151-preview-width.md) | ui | 137, 142 |

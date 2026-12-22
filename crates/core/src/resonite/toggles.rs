@@ -9,7 +9,7 @@
 //!     Back          first in every submenu: ContextMenuItemSource + ContextMenuSubmenu on the menu it came from
 //!     <toggle>      ContextMenuItemSource + ButtonToggle on the state, and BooleanValueDriver<colorX> +
 //!                   ValueCopy<bool>: the item is green while on, red while off
-//!     <exclusive>   the same with ButtonValueSet<int> instead of ButtonToggle (sets the group to its index)
+//!     <exclusive>   the same with ButtonValueSet<int> instead of ButtonToggle (sets the group to its index; one per group)
 //!     <slider>      ContextMenuItemSource + ButtonValueShift<float> on the state (step, 0-1, wraps)
 //!     <cycler>      ContextMenuItemSource + ButtonValueShift<int> on the option (1, wraps), and
 //!                   ValueMultiplexer<string> on the label ("<label>: <option>") + ValueCopy<int>
@@ -28,7 +28,8 @@
 //!                   takeover: see [`takeover_layer`]
 //!                   in an exclusive group: a ValueEqualityDriver<int> (group == index) on its state and a
 //!                   BooleanValueDriver<int> on its ButtonValueSet's SetValue (index, -1 while on: a second
-//!                   press turns it off)
+//!                   press turns it off). In several: a ButtonValueSet and a ValueEqualityDriver per group, joined
+//!                   by [`all_of`], the BooleanValueDriver<int> on the first group's ButtonValueSet only
 //!     <group>       an exclusive group, in the deepest folder all its items share: only ValueField<int> (index of
 //!                   the item that is on, -1 none)
 //! ```
@@ -135,8 +136,8 @@ pub struct Item {
     pub menu: Vec<String>,
     pub kind: ItemKind,
     pub targets: Vec<Target>,
-    /// Exclusive group: turning this item on turns the others of the group off.
-    pub group: Option<String>,
+    /// Exclusive groups: turning this item on turns off every other item that shares one.
+    pub groups: Vec<String>,
 }
 
 /// What the meshes of a package look like, for [`resolve`].
@@ -223,12 +224,14 @@ pub fn resolve(
                 },
             });
         };
-        let mut group = None;
+        let mut groups = Vec::new();
         let kind = match t {
             ToggleRef::Toggle(toggle) => {
-                if !toggle.exclusive_group.trim().is_empty() {
-                    group = Some(toggle.exclusive_group.trim().to_owned());
-                }
+                groups = toggle
+                    .exclusive_groups()
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect();
                 for a in &toggle.actions {
                     for mesh in config.acted_on(action_mesh(a), variant) {
                         if !meshes.has_mesh(&mesh) {
@@ -470,7 +473,7 @@ pub fn resolve(
             menu: crate::menu::toggle_menu(&t, derived),
             kind,
             targets,
-            group,
+            groups,
         });
     }
     // a takeover's toggle that is not in the menu has nothing to force; a takeover left with nothing is not either
@@ -767,15 +770,14 @@ fn logic_slots(tree: &mut super::record::Tree, base: SlotId, items: &[Item]) -> 
                 .or_insert_with(|| tree.add_item(at, &it.menu[n - 1]));
         }
         slots.items.insert(i, tree.add_item(at, &it.label));
-        let Some(g) = it.group.as_deref() else {
-            continue;
-        };
-        match groups.iter_mut().find(|(name, _)| *name == g) {
-            Some((_, path)) => {
-                let shared = path.iter().zip(&it.menu).take_while(|(a, b)| a == b);
-                *path = &path[..shared.count()];
+        for g in &it.groups {
+            match groups.iter_mut().find(|(name, _)| name == g) {
+                Some((_, path)) => {
+                    let shared = path.iter().zip(&it.menu).take_while(|(a, b)| a == b);
+                    *path = &path[..shared.count()];
+                }
+                None => groups.push((g, &it.menu)),
             }
-            None => groups.push((g, &it.menu)),
         }
     }
     for (g, path) in groups {
@@ -982,30 +984,28 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
     );
     let item_slots = layout.slots;
 
-    // exclusive groups: the group's index field, each member's index in it
-    let mut group_field: BTreeMap<&str, String> = BTreeMap::new();
-    let mut group_index: BTreeMap<usize, i32> = BTreeMap::new();
-    let mut group_sizes: BTreeMap<&str, i32> = BTreeMap::new();
+    // exclusive groups in first-use order, each with its members (a member's index is its place there)
+    let mut members: Vec<(&str, Vec<usize>)> = Vec::new();
     for (i, it) in items.iter().enumerate() {
-        if let (Some(g), ItemKind::Toggle { .. }) = (&it.group, &it.kind) {
-            let n = group_sizes.entry(g.as_str()).or_default();
-            group_index.insert(i, *n);
-            *n += 1;
+        for g in &it.groups {
+            match members.iter_mut().find(|(name, _)| name == g) {
+                Some((_, m)) => m.push(i),
+                None => members.push((g, vec![i])),
+            }
         }
     }
-    for (i, it) in items.iter().enumerate() {
-        let Some(g) = it.group.as_deref() else {
-            continue;
-        };
-        if group_field.contains_key(g) || !group_index.contains_key(&i) {
-            continue;
+    // item -> per group it is in the group's index field and its own index there
+    let mut item_groups: BTreeMap<usize, Vec<(String, i32)>> = BTreeMap::new();
+    for (g, members) in &members {
+        let on = members
+            .iter()
+            .position(|i| matches!(items[*i].kind, ItemKind::Toggle { start: true }))
+            .map_or(-1, |at| at as i32);
+        let field = value_field(tree, logic_slots.groups[*g], "int", on);
+        for (at, i) in members.iter().enumerate() {
+            let own = item_groups.entry(*i).or_default();
+            own.push((field.clone(), at as i32));
         }
-        let on = items.iter().enumerate().find_map(|(j, x)| {
-            (x.group.as_deref() == Some(g) && matches!(x.kind, ItemKind::Toggle { start: true }))
-                .then(|| group_index[&j])
-        });
-        let id = value_field(tree, logic_slots.groups[g], "int", on.unwrap_or(-1));
-        group_field.insert(g, id);
     }
 
     // every item's state, first on its logic slot
@@ -1054,24 +1054,24 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                 .member("Color")
                 .unwrap_or_default()
                 .to_owned();
-                let group = it
-                    .group
-                    .as_deref()
-                    .and_then(|g| Some((group_field.get(g)?.clone(), *group_index.get(&i)?)));
-                let set_value = match &group {
-                    Some((field, index)) => {
-                        let mut c = tree.component(slot, "ButtonValueSet<int>");
-                        c.reference("TargetValue", Some(field))
-                            .value("SetValue", if *start { -1 } else { *index });
-                        Some(c.finish().member("SetValue").unwrap_or_default().to_owned())
+                let groups = item_groups.remove(&i).unwrap_or_default();
+                // a press points every group at the item; while it is on, the first group at none instead, which is
+                // enough to turn it off
+                let mut set_value = None;
+                for (n, (field, index)) in groups.iter().enumerate() {
+                    let mut c = tree.component(slot, "ButtonValueSet<int>");
+                    c.reference("TargetValue", Some(field))
+                        .value("SetValue", if *start && n == 0 { -1 } else { *index });
+                    let ids = c.finish();
+                    if n == 0 {
+                        set_value = ids.member("SetValue").map(str::to_owned);
                     }
-                    None => {
-                        let mut c = tree.component(slot, "ButtonToggle");
-                        c.reference("TargetValue", Some(state));
-                        c.finish();
-                        None
-                    }
-                };
+                }
+                if groups.is_empty() {
+                    let mut c = tree.component(slot, "ButtonToggle");
+                    c.reference("TargetValue", Some(state));
+                    c.finish();
+                }
                 // green while on, red while off
                 let color_state = {
                     let mut c = tree.component(slot, "BooleanValueDriver<colorX>");
@@ -1082,12 +1082,14 @@ pub fn add(built: &mut Built, items: &[Item], style: &MenuStyle<'_>) {
                     c.finish().member("State").unwrap_or_default().to_owned()
                 };
                 value_copy(tree, slot, "bool", state, &color_state);
-                if let (Some((field, index)), Some(set_value)) = (&group, &set_value) {
-                    {
+                if let (Some((_, index)), Some(set_value)) = (groups.first(), &set_value) {
+                    // on while every group points at it: each group's comparison drives one input of the chain
+                    let inputs = all_of(tree, logic, state, groups.len(), *start);
+                    for ((field, index), input) in groups.iter().zip(&inputs) {
                         let mut c = tree.component(logic, "ValueEqualityDriver<int>");
                         c.reference("TargetValue", Some(field))
                             .value("Reference", *index)
-                            .reference("Target", Some(state))
+                            .reference("Target", Some(input))
                             .value("Invert", false)
                             .value("UseApproximateComparison", true);
                         c.finish();
@@ -1650,6 +1652,32 @@ fn submenu_of(tree: &mut super::record::Tree, slot: SlotId, items_root: &str) {
     c.finish();
 }
 
+/// Drives the bool `target` with "all of `n` inputs"; returns the members that take the inputs. One input is the
+/// target itself; each further one adds a `BooleanValueDriver<bool>`: `State` takes an input, `TrueValue` the rest,
+/// `FalseValue` is false. `on`: whether all of them are true at the start.
+fn all_of(
+    tree: &mut super::record::Tree,
+    slot: SlotId,
+    target: &str,
+    n: usize,
+    on: bool,
+) -> Vec<String> {
+    let mut inputs = Vec::new();
+    let mut rest = target.to_owned();
+    for _ in 1..n {
+        let mut c = tree.component(slot, "BooleanValueDriver<bool>");
+        c.value("State", on)
+            .reference("TargetField", Some(&rest))
+            .value("FalseValue", false)
+            .value("TrueValue", on);
+        let ids = c.finish();
+        inputs.push(ids.member("State").unwrap_or_default().to_owned());
+        rest = ids.member("TrueValue").unwrap_or_default().to_owned();
+    }
+    inputs.push(rest);
+    inputs
+}
+
 /// A `ValueField<T>` holding `v`; returns its `Value` member.
 fn value_field(
     tree: &mut super::record::Tree,
@@ -1680,7 +1708,7 @@ mod tests {
             menu: menu.iter().map(|s| (*s).to_owned()).collect(),
             kind: ItemKind::Toggle { start: false },
             targets: vec![],
-            group: None,
+            groups: Vec::new(),
         }
     }
 

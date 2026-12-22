@@ -48,6 +48,14 @@ still sets its key to `ignored`.
   (egui puts it at the top when the field is in a column). The error of a Label (empty or taken) is a row of its own
   under the field, so the label stays beside the field
 
+## exclusive groups (task 148)
+- a toggle can be in several: each group a chip `Tops ✕` (`widgets::removable_chip`; a name wider than a field is cut,
+  the whole on hover), as many on a line as fit in a field's width, then the field "Add a group" and `[ Pick ▾ ]` with the
+  groups in use that it doesn't have yet. Without groups there is only the field's line
+- a typed name counts at a comma, on Enter, or when the field loses the keyboard (also by picking another row), never per
+  letter: typing may pass through another group's name. A name it has already is not added twice
+- under them `Turns off: Shirt, Pants` for all groups together
+
 ## cyclers (task 078)
 - **add**: `+ Add cycler` next to `+ Add toggle` under the tree, and in the right-click menu (a cycler icon with a
   plus). A new cycler is named "Cycler" (numbered when taken) with three options: "Off", which

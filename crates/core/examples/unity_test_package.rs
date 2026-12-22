@@ -475,7 +475,7 @@ fn prefab_config(config: &mut AvatarConfig, with_quest: bool, with_takeover: boo
         label: label.into(),
         menu: menu.into(),
         default_on: false,
-        exclusive_group: group.into(),
+        exclusive_groups: avipack_core::config::split_groups(group),
         options: Vec::new(),
         start_option: 0,
         takeover: None,

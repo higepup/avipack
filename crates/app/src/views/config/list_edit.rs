@@ -92,14 +92,17 @@ pub(super) struct History {
 }
 
 impl History {
-    /// Call before the part draws: forgets the history when the config was changed elsewhere.
-    pub fn begin(&mut self, config: &AvatarConfig) {
-        if self.last.as_ref().is_some_and(|l| l != config) {
+    /// Call before the part draws: forgets the history when the config was changed elsewhere, and returns whether it
+    /// was.
+    pub fn begin(&mut self, config: &AvatarConfig) -> bool {
+        let changed = self.last.as_ref().is_some_and(|l| l != config);
+        if changed {
             self.undo.clear();
             self.redo.clear();
             self.group = None;
             self.last = Some(config.clone());
         }
+        changed
     }
 
     /// Puts the config back as it was before the last change. Returns whether there was one.
@@ -118,11 +121,6 @@ impl History {
         };
         self.undo.push(std::mem::replace(config, after));
         true
-    }
-
-    /// Makes the change just made part of the last undo step (one that follows from it).
-    pub fn amend(&mut self, config: &AvatarConfig) {
-        self.last = Some(config.clone());
     }
 
     /// Call after the part's changes: keeps the config before a change made this frame as an undo step; changes

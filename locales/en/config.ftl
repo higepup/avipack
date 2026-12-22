@@ -159,9 +159,16 @@ config-toggle-delete-title = Delete { $name }?
 config-toggle-delete-text = Its actions and settings go with it. Ctrl+Z in the tree brings it back.
 config-key-delete-text = The shape key { $key } is then ignored, also when the files are read again. Shape keys can make it a toggle or slider again, with new settings.
 config-toggle-delete-ok = Delete toggle
-config-exclusive-group = Exclusive group
-config-exclusive-group-hint = Toggles in the same group turn each other off, e.g. one of several outfits.
-config-exclusive-none = None
+config-exclusive-group = Exclusive groups
+config-exclusive-group-hint =
+    Turning this toggle on turns off every other toggle that shares a group with it.
+
+    - One group: the outfits of a set, only one is on.
+    - Several groups: a dress in Tops and Bottoms turns off the shirt and the pants, but those two stay on together.
+    - New group: type its name and press Enter or a comma.
+    - Pick: the groups other toggles are in.
+config-exclusive-add = Add a group
+config-exclusive-remove = Remove from { $group }
 config-exclusive-turns-off = Turns off: { $toggles }
 config-exclusive-pick = Pick
 config-actions = Actions
@@ -296,10 +303,10 @@ config-starts-heading-hint =
     Ticked: the toggle is on when the avatar loads. Drag over the boxes to set several.
 
     The boxes work like the menu in game:
-    - Exclusive groups: turning a toggle on turns the others in its group off
+    - Exclusive groups: turning a toggle on turns the others in its groups off
     - Takeovers: ticked, one forces the toggles it takes over, shown in a column of its own
 config-groups-heading = Exclusive groups
-config-groups-heading-hint = Toggles in the same exclusive group turn each other off, so only one of them is on.
+config-groups-heading-hint = Toggles that share an exclusive group turn each other off, so only one of a group is on.
 config-groups-of = { $toggle }, exclusive groups: { $groups }
 config-forced-heading = Forced
 config-forced-heading-hint =

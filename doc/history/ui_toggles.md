@@ -15,6 +15,10 @@ What the UI once had and replaced; not read by default. The current state is in 
   two views side by side, Off and On, for one that moves shape keys; sliders had none. Now it is on the right of the
   page with one view and a switch for the state ([ui/toggle_editor.md](../ui/toggle_editor.md))
 
+## one exclusive group per toggle (until task 148)
+- the group was a text field with a "Pick" dropdown beside it, written into the toggle letter by letter; the start states
+  followed once the field was left. A comma in the name made several groups on VRChat and one on Resonite
+
 ## start states and the preview without the menu's logic (tasks 103, 106; replaced by task 150)
 - the start boxes were each toggle's stored `defaultOn` alone: several of an exclusive group could be ticked. Resonite
   then started with the first one only, VRChat with all of them on

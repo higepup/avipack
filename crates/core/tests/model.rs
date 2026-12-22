@@ -64,7 +64,7 @@ fn full_config() -> AvatarConfig {
                 label: "Hat".into(),
                 menu: "Outfit".into(),
                 default_on: false,
-                exclusive_group: "head".into(),
+                exclusive_groups: vec!["head".into()],
                 options: Vec::new(),
                 start_option: 0,
                 takeover: None,
@@ -95,7 +95,7 @@ fn full_config() -> AvatarConfig {
                 label: "Jacket".into(),
                 menu: String::new(),
                 default_on: true,
-                exclusive_group: String::new(),
+                exclusive_groups: Vec::new(),
                 options: Vec::new(),
                 start_option: 0,
                 takeover: None,
@@ -710,6 +710,36 @@ fn check_schema(file: &str, schema: schemars::Schema) {
         checked_in == generated,
         "schema/{file} is out of date; run `UPDATE_SCHEMA=1 cargo test -p avipack-core --test integration model::`"
     );
+}
+
+/// Exclusive groups (task 148): a list, or one text in older files, where a comma parted several for VRCFury.
+#[test]
+fn exclusive_groups_read_from_older_files() {
+    let read = |field: &str| {
+        let json = format!(r#"{{ "label": "Dress", "actions": [], {field} }}"#);
+        serde_json::from_str::<Toggle>(&json).unwrap()
+    };
+    let none: [&str; 0] = [];
+    for (field, groups) in [
+        (r#""exclusiveGroup": "outfit""#, &["outfit"][..]),
+        (r#""exclusiveGroup": "" "#, &none),
+        (
+            r#""exclusiveGroup": "Tops, Bottoms,Tops,""#,
+            &["Tops", "Bottoms"],
+        ),
+        (
+            r#""exclusiveGroups": [" Tops ", "", "Bottoms", "Tops"]"#,
+            &["Tops", "Bottoms"],
+        ),
+        (r#""saved": true"#, &none),
+    ] {
+        let t = read(field);
+        assert_eq!(t.exclusive_groups, groups, "{field}");
+        let written = serde_json::to_value(&t).unwrap();
+        assert!(written.get("exclusiveGroup").is_none());
+        assert_eq!(written.get("exclusiveGroups").is_some(), !groups.is_empty());
+        assert_eq!(serde_json::from_value::<Toggle>(written).unwrap(), t);
+    }
 }
 
 #[test]

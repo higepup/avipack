@@ -143,6 +143,26 @@ Built (task 023, `avipack_core::resonite::toggles`), following the reference pac
   when they share none); the toggles stay in their own menu folders. Each member keeps its `ValueField<bool>` state and drivers; a `ValueEqualityDriver<int>` (group == its index)
   drives that state, and its button is `ButtonValueSet<int>` (sets the group to its index) whose `SetValue` a
   `BooleanValueDriver<int>` turns to -1 while it is on, so a second press turns it off, as a VRCFury toggle does
+- **a toggle in several exclusive groups** (task 148) is on while every one of its groups holds its index; no slot moves,
+  and a toggle in one group has the components above, unchanged
+    - state: a `ValueEqualityDriver<int>` per group, joined by `BooleanValueDriver<bool>`: the first comparison drives its
+      `State`, the second its `TrueValue`, `FalseValue` is false, it drives the state. A third group: one more of them in
+      front of that `TrueValue`
+    - button: a `ButtonValueSet<int>` per group on the item's slot, each writing its index. Only the first one's
+      `SetValue` is driven to -1 while the toggle is on: one group is enough to turn it off
+    - a group may go on holding the index of a toggle that is off: Shirt takes `Tops` from Dress, `Bottoms` still holds
+      Dress. It does no harm: only Dress's own button writes Dress's index, into all its groups, so the next press turns it
+      on whatever they held, and Pants overwrites it
+    - tested by pressing the written package's buttons and running its drivers against the app's simulation, every
+      sequence of 5 presses of Dress / Shirt / Pants / Shoes, also with three groups and a start state, and of 4 with a
+      takeover (`several_exclusive_groups_do_what_the_simulation_does`, `resonite_writer`)
+    - several `ButtonValueSet` on one slot: the Resonite wiki (Button Events, read 2026-12-22) says a press calls every
+      receiver on the slot, in no defined order, and the engine's update order (FrooxEngine) has input before the stage in
+      which components react to changed values. So all of them write what was driven before the press. A design with one
+      button component would need an index per combination of toggles. Not checked in Resonite yet (doc/testing/resonite.md,
+      several exclusive groups)
+    - Unity: the names joined with `, ` in VRCFury's `exclusiveTag`; it parts them at commas, trims them and builds a
+      layer per tag that turns the tag's other toggles off (its `ToggleBuilder.cs`, read 2026-12-22)
 - start states: of an exclusive group at most one toggle starts on, the same one on VRChat and Resonite
   (`AvatarConfig::starts`, doc/config/toggles.md, what is on; task 150). VRCFury itself would load with every one on
 - material swap: an `AssetMultiplexer<Material>` on the toggle's logic slot drives the renderer's `Materials` element
@@ -257,8 +277,8 @@ shows its own state again (what it is now, not a reset). In the config it is a t
 (doc/config/toggles.md, takeovers). Example: "Bikini" shows the bikini mesh, sets "Chubby tummy" to 1 and forces the toggles
 of the exclusive group `clothes` off; turned off, the clothes that were on are on again and the tummy slider shows
 its own value.
-- **targets** (`AvatarConfig::takes`, `targets::Take`): a group of toggles (each toggle with actions whose
-  `exclusiveGroup` it names) or one toggle, forced off or on; a mesh shown or hidden; a shape key at a value; a
+- **targets** (`AvatarConfig::takes`, `targets::Take`): a group of toggles (each toggle with actions that
+  has it among its `exclusiveGroups`, so forcing `Tops` off forces a dress in `Tops` and `Bottoms` too) or one toggle, forced off or on; a mesh shown or hidden; a shape key at a value; a
   material in a slot. Meshes through `acted_on` (a removed mesh's clone in a variant, or nothing). A field taken
   twice by one takeover keeps the first; a cycler or another takeover can't be forced
 - **wins over** toggles, sliders and cyclers on the same field, and their own state is never written: a forced

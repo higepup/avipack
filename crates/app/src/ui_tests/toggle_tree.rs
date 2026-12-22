@@ -469,7 +469,7 @@ fn a_picked_entry_has_aligned_fields_and_no_empty_box() {
     tree_row(&mut h, "Jacket");
     h.run_steps(2);
     assert_on_one_line(&h, "Label", 1);
-    assert_on_one_line(&h, "Exclusive group", 1);
+    assert_on_one_line(&h, "Exclusive groups", 1);
     assert!(h.query_by_label("Saved between worlds").is_some());
     assert_eq!(resonite(&h), without);
     snapshot(&mut h, "140-toggle");
@@ -729,7 +729,7 @@ fn toggle_details_start_in_one_column() {
         label: label.into(),
         menu: String::new(),
         default_on: true,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         saved: true,
         unity: true,
         resonite: true,
@@ -813,7 +813,7 @@ fn a_toggle_shows_its_preview() {
         label: label.into(),
         menu: String::new(),
         default_on: true,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         saved: true,
         unity: true,
         resonite: true,
@@ -894,7 +894,7 @@ fn toggle_rows_set_their_start_state() {
             label: label.into(),
             menu: String::new(),
             default_on: true,
-            exclusive_group: String::new(),
+            exclusive_groups: Vec::new(),
             saved: true,
             unity: true,
             resonite: true,
@@ -978,7 +978,7 @@ fn toggles_on_what_the_model_lost_are_archived() {
         label: label.into(),
         menu: String::new(),
         default_on: false,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         saved: true,
         unity: true,
         resonite: true,
@@ -1151,7 +1151,7 @@ fn grouped(label: &str, mesh: &str, group: &str, on: bool) -> avipack_core::conf
         label: label.into(),
         menu: String::new(),
         default_on: on,
-        exclusive_group: group.into(),
+        exclusive_groups: avipack_core::config::split_groups(group),
         saved: true,
         unity: true,
         resonite: true,
@@ -1215,7 +1215,8 @@ fn the_toggles_list_follows_exclusive_groups() {
         cfg.toggles,
         "opening writes nothing"
     );
-    assert!(h.query_by_label("Exclusive groups").is_some());
+    let heading = |h: &Harness<'_, AvipackApp>| h.query_all_by_label("Exclusive groups").count();
+    assert_eq!(heading(&h), 1);
     let in_groups = |h: &Harness<'_, AvipackApp>, label: &str| {
         h.query_by_label(&format!("{label}, exclusive groups: clothes"))
             .is_some()
@@ -1231,22 +1232,25 @@ fn the_toggles_list_follows_exclusive_groups() {
     // the picked toggle joins while it is on: it stays on, once the field is left
     tree_row(&mut h, "Hat");
     assert!(h.query_by_label_contains("Turns off").is_none());
-    type_into(&mut h, "Exclusive group", "clothes");
-    assert!(h.query_by_label("Turns off: Shirt, Pants").is_some());
-    snapshot(&mut h, "150-groups");
+    type_into(&mut h, "Exclusive groups", "clothes");
+    assert!(
+        h.query_by_label_contains("Turns off").is_none(),
+        "half typed"
+    );
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
+    assert!(h.query_by_label("Turns off: Shirt, Pants").is_some());
     assert_eq!(stored_on(&h), ["Hat"]);
     assert!(!ticked(&h, "Shirt") && ticked(&h, "Hat"));
     keys(&mut h, CMD, egui::Key::Z);
     assert_eq!(stored_on(&h), ["Shirt", "Hat"]);
-    assert_eq!(saved_config(&h).toggles[2].exclusive_group, "");
+    assert!(saved_config(&h).toggles[2].exclusive_groups.is_empty());
 
     // a name too long for the column is shown whole on hover
-    let long = "everything worn over the shirt and the pants, in any season";
+    let long = "everything worn over the shirt and the pants in any season";
     let mut cfg = saved_config(&h);
     for t in &mut cfg.toggles[..2] {
-        t.exclusive_group = long.into();
+        t.exclusive_groups = vec![long.into()];
     }
     h.state_mut().state.set_config(cfg);
     h.run_steps(2);
@@ -1263,6 +1267,71 @@ fn the_toggles_list_follows_exclusive_groups() {
     tree_row(&mut h, "Shirt");
     keys(&mut h, CMD, egui::Key::D);
     assert_eq!(stored_on(&h), ["Shirt", "Hat"]);
+}
+
+/// Task 148: a toggle in several exclusive groups. Names are typed (a comma or Enter ends one, so does picking another
+/// row) or picked from those in use, each with a button to take it away; the "Turns off" line and the column cover
+/// all of them, and joining keeps the picked toggle on.
+#[test]
+fn a_toggle_goes_in_several_exclusive_groups() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    h.set_size(egui::vec2(1600.0, 900.0));
+    let mut cfg = saved_config(&h);
+    cfg.toggles = vec![
+        grouped("Shirt", "Hair", "Tops", true),
+        grouped("Pants", "Body", "Bottoms", true),
+        grouped("Dress", "Body", "", true),
+        grouped("Shoes", "Hair", "Shoes", true),
+    ];
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    let groups = |h: &Harness<'_, AvipackApp>| saved_config(h).toggles[2].exclusive_groups.clone();
+    let shots = |h: &mut Harness<'_, AvipackApp>, n: usize| {
+        for (size, name) in [(1600.0, "wide"), (1100.0, "1100")] {
+            h.set_size(egui::vec2(size, 900.0));
+            h.run_steps(3);
+            snapshot(h, &format!("148-{n}-groups-{name}"));
+        }
+        h.set_size(egui::vec2(1600.0, 900.0));
+        h.run_steps(3);
+    };
+    tree_row(&mut h, "Dress");
+    shots(&mut h, 0);
+
+    // typed: the comma ends the first name, Enter the second
+    type_into(&mut h, "Exclusive groups", "Tops,");
+    assert_eq!(groups(&h), ["Tops"]);
+    assert_eq!(stored_on(&h), ["Pants", "Dress", "Shoes"]);
+    shots(&mut h, 1);
+    pick(&mut h, "Pick", "Bottoms");
+    assert_eq!(groups(&h), ["Tops", "Bottoms"]);
+    assert_eq!(stored_on(&h), ["Dress", "Shoes"]);
+    assert!(h.query_by_label("Turns off: Shirt, Pants").is_some());
+    assert!(
+        h.query_by_label("Dress, exclusive groups: Tops, Bottoms")
+            .is_some()
+    );
+    // one it has is not added again; another row picked while typing keeps the name
+    type_into(&mut h, "Exclusive groups", "Tops, Long festive clothes");
+    tree_row(&mut h, "Shirt");
+    h.run_steps(2);
+    assert_eq!(groups(&h), ["Tops", "Bottoms", "Long festive clothes"]);
+    tree_row(&mut h, "Dress");
+    shots(&mut h, 3);
+
+    // the list: shirt and pants go on together, the dress turns both off
+    press_box(&mut h, "Shirt");
+    press_box(&mut h, "Pants");
+    assert_eq!(stored_on(&h), ["Shirt", "Pants", "Shoes"]);
+    press_box(&mut h, "Dress");
+    assert_eq!(stored_on(&h), ["Dress", "Shoes"]);
+
+    click(&mut h, "Remove from Tops");
+    assert_eq!(groups(&h), ["Bottoms", "Long festive clothes"]);
+    assert!(h.query_by_label("Turns off: Pants").is_some());
+    keys(&mut h, CMD, egui::Key::Z);
+    assert_eq!(groups(&h).len(), 3);
 }
 
 /// Task 150: a takeover ticked in the list forces its toggles, named in a column of its own; pressing a forced

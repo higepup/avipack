@@ -894,7 +894,7 @@ fn full_sample(dir: &std::path::Path) -> (AvatarConfig, DerivedData, Repack) {
         label: "Hat".into(),
         menu: "Clothes/Head".into(),
         default_on: true,
-        exclusive_group: "hats".into(),
+        exclusive_groups: vec!["hats".into()],
         options: Vec::new(),
         start_option: 0,
         takeover: None,
@@ -1824,7 +1824,7 @@ fn a_cycler_steps_its_fields_through_the_options() {
             label: "Glove".into(),
             menu: String::new(),
             default_on: false,
-            exclusive_group: String::new(),
+            exclusive_groups: Vec::new(),
             options: vec![
                 option("glove", vec![smile(1.0)]),
                 option(
@@ -2007,7 +2007,7 @@ fn cycler_types_have_the_members_resonite_has() {
             label: "Glove".into(),
             menu: String::new(),
             default_on: false,
-            exclusive_group: String::new(),
+            exclusive_groups: Vec::new(),
             options: ["a", "b"]
                 .iter()
                 .map(|n| CyclerOption {
@@ -2794,10 +2794,8 @@ impl Live {
                     writes.push((target("Target"), v(target("Source").as_str())));
                 } else if ty.starts_with("BooleanValueDriver<") {
                     let on = v(id(c.at("State"))) == Bson::Bool(true);
-                    let value = c
-                        .at(if on { "TrueValue" } else { "FalseValue" })
-                        .data()
-                        .clone();
+                    // a member of its own, which another driver may drive
+                    let value = v(id(c.at(if on { "TrueValue" } else { "FalseValue" })));
                     writes.push((target("TargetField"), value));
                 } else if ty.starts_with("ValueMultiplexer<") || ty.starts_with("AssetMultiplexer<")
                 {
@@ -2842,17 +2840,27 @@ impl Live {
         self.values.insert(member.to_owned(), v);
     }
 
-    /// Presses the button of a toggle's menu item, then runs the drivers.
+    /// Presses the button of a toggle's menu item, then runs the drivers: every button component on the slot gets the
+    /// press, before the drivers follow (doc/mapping.md, toggles).
     fn press(&mut self, tree: &Tree, item: &Bson) {
-        let button = |ty| components_of(item, &tree.types, ty).first().map(|b| b.1);
-        if let Some(b) = button("ButtonToggle") {
+        let buttons = |ty| {
+            components_of(item, &tree.types, ty)
+                .into_iter()
+                .map(|b| b.1)
+        };
+        let mut writes = Vec::new();
+        for b in buttons("ButtonToggle") {
             let state = b.at("TargetValue").data().str();
             let on = self.values[state] == Bson::Bool(true);
-            self.set(state, Bson::Bool(!on));
-        } else {
-            let b = button("ButtonValueSet<int>").expect("a toggle's button");
+            writes.push((state, Bson::Bool(!on)));
+        }
+        for b in buttons("ButtonValueSet<int>") {
             let v = self.values[id(b.at("SetValue"))].clone();
-            self.set(b.at("TargetValue").data().str(), v);
+            writes.push((b.at("TargetValue").data().str(), v));
+        }
+        assert!(!writes.is_empty(), "a toggle's button");
+        for (member, v) in writes {
+            self.set(member, v);
         }
         self.evaluate();
     }
@@ -2869,7 +2877,7 @@ fn takeovers_take_over_while_on_and_give_back_while_off() {
         label: label.into(),
         menu: String::new(),
         default_on: false,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         saved: true,
         unity: true,
         resonite: true,
@@ -2983,7 +2991,7 @@ fn toggle(
     avipack_core::config::Toggle {
         label: label.into(),
         menu: menu.into(),
-        exclusive_group: group.into(),
+        exclusive_groups: avipack_core::config::split_groups(group),
         actions: vec![action],
         ..avipack_core::config::key_toggles::new_toggle("Body", "Smile", None, &[])
     }
@@ -3145,6 +3153,151 @@ fn groups_sit_beside_their_toggles_and_equal_labels_stay_apart() {
     }
 }
 
+/// Toggles in several exclusive groups (task 148): every way of pressing a few of them, in the written package, leaves
+/// on what the app's simulation leaves on, whatever groups still point at a toggle that went off, with a takeover
+/// on top, and from a start with one on.
+#[test]
+fn several_exclusive_groups_do_what_the_simulation_does() {
+    use avipack_core::config::{TakeTarget, Takeover, Toggle, ToggleAction};
+    use avipack_core::targets::State;
+
+    /// Presses the toggles in `pressed` in both, comparing after each one.
+    fn follow(config: &AvatarConfig, tree: &Tree, pressed: &[usize]) {
+        let states: Vec<(String, String)> = config
+            .toggles
+            .iter()
+            .map(|t| {
+                let logic = tree.slot(&format!("Test Avatar/Toggles/{}", t.label));
+                let bools = components_of(&logic, &tree.types, "ValueField<bool>");
+                let of = |c: &(String, &Bson)| id(c.1.at("Value")).to_owned();
+                // own, and what its targets follow (a second field when a takeover can force it)
+                (of(&bools[0]), of(bools.last().unwrap()))
+            })
+            .collect();
+        let mut live = Live::of(tree);
+        live.evaluate();
+        let mut menu = config.simulate(None, None);
+        let check = |live: &Live, menu: &avipack_core::targets::Simulation, at: usize| {
+            for (i, (own, effective)) in states.iter().enumerate() {
+                let is = |m: &String| State::On(live.values[m] == Bson::Bool(true));
+                let label = &config.toggles[i].label;
+                let found = (is(own), is(effective));
+                let expected = (menu.items[i].own, menu.items[i].effective);
+                assert_eq!(found, expected, "{label} after {:?}", &pressed[..at]);
+            }
+        };
+        check(&live, &menu, 0);
+        for (n, i) in pressed.iter().enumerate() {
+            let label = &config.toggles[*i].label;
+            live.press(
+                tree,
+                &tree.slot(&format!("Test Avatar/Context menu/{label}")),
+            );
+            menu.press(*i, State::On(menu.items[*i].own != State::On(true)));
+            check(&live, &menu, n + 1);
+        }
+    }
+
+    let key = |key: &str| ToggleAction::ShapeKey {
+        mesh: "Body".into(),
+        key: key.into(),
+        off_value: 0.0,
+        on_value: 1.0,
+        uv_discard: false,
+    };
+    let mesh = |mesh: &str| ToggleAction::Mesh {
+        mesh: mesh.into(),
+        on: true,
+    };
+    let swap = ToggleAction::Material {
+        mesh: "Body".into(),
+        slot: 0,
+        material: "Cloth".into(),
+    };
+    let write = |toggles: Vec<Toggle>| {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = None;
+        let (pkgs, _) = write_full_with(dir.path(), |c| {
+            c.shape_keys.clear();
+            c.toggles = toggles;
+            config = Some(c.clone());
+        });
+        let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+        (config.unwrap(), tree)
+    };
+    // every sequence of `n` presses of the first `of` toggles
+    let sequences = |of: usize, n: u32| {
+        (0..of.pow(n)).map(move |x| (0..n).map(|k| x / of.pow(k) % of).collect::<Vec<_>>())
+    };
+
+    let clothes = |dress: &str| {
+        vec![
+            toggle("Shirt", "", "Tops", mesh("Hat")),
+            toggle("Pants", "", "Bottoms", key("Smile")),
+            toggle("Dress", "", dress, key("Sparse")),
+            toggle("Shoes", "", "Shoes", swap.clone()),
+        ]
+    };
+    let (config, tree) = write(clothes("Tops, Bottoms"));
+    for pressed in sequences(4, 5) {
+        follow(&config, &tree, &pressed);
+    }
+    // one group: the components of before; two: one more button and comparison, and what joins them
+    let types = |path: &str| {
+        slot_types(&tree, &format!("Test Avatar/{path}"))
+            .remove(0)
+            .1
+    };
+    let buttons = |path: &str| {
+        let types = types(&format!("Context menu/{path}"));
+        types.iter().filter(|t| t.starts_with("Button")).count()
+    };
+    assert_eq!((buttons("Shirt"), buttons("Dress")), (1, 2));
+    let driver = ["BooleanValueDriver<float>", "ValueCopy<bool>"];
+    let own = ["BooleanValueDriver<int>", "ValueCopy<bool>"];
+    let equal = "ValueEqualityDriver<int>";
+    assert_eq!(
+        types("Toggles/Pants"),
+        [&["ValueField<bool>", equal], &own[..], &driver].concat()
+    );
+    assert_eq!(
+        types("Toggles/Dress"),
+        [
+            &["ValueField<bool>", "BooleanValueDriver<bool>", equal, equal],
+            &own[..],
+            &driver
+        ]
+        .concat()
+    );
+
+    // three groups, chained with a second toggle in two of them; one starts on
+    let mut toggles = clothes("Tops, Bottoms, Shoes");
+    toggles[1].exclusive_groups.push("Shoes".into());
+    toggles[2].default_on = true;
+    let (config, tree) = write(toggles);
+    for pressed in sequences(4, 5) {
+        follow(&config, &tree, &pressed);
+    }
+
+    // a takeover forces one of the dress's groups off
+    let mut toggles = clothes("Tops, Bottoms");
+    toggles.push(Toggle {
+        actions: Vec::new(),
+        takeover: Some(Takeover {
+            takes: vec![TakeTarget::Group {
+                group: "Tops".into(),
+                on: false,
+            }],
+            order: 0,
+        }),
+        ..toggle("Bikini", "", "", mesh("Hat"))
+    });
+    let (config, tree) = write(toggles);
+    for pressed in sequences(5, 4) {
+        follow(&config, &tree, &pressed);
+    }
+}
+
 /// The logic goes under the slot picked, with everything it points at still there; a pick that can't be used gives
 /// the default and a warning; no items, no slot.
 #[test]
@@ -3249,7 +3402,7 @@ fn the_expected_tree_has_the_takeovers() {
         label: "Bikini".into(),
         menu: String::new(),
         default_on: true,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         saved: true,
         unity: true,
         resonite: true,

@@ -53,7 +53,8 @@ Both trees are turned into one form and every slot, component and member gets a 
 - **menu states**: the `Value` of every `ValueField<bool|float|int>` a `Button*` component targets (`ButtonToggle`,
   `ButtonValueShift`, `ButtonValueSet` of an exclusive group). Bool: flipped; float: max and middle; int: every
   `SetValue` of its buttons and -1, or for a cycler (`ButtonValueShift<int>`, task 078) every option from `Min` to
-  `Max`, which must change something. After each step the whole item is read again and diffed against the start
+  `Max`, which must change something. A toggle in several exclusive groups (task 148) is on only while all of them hold its
+  index, so with one group's value go the ones its button writes into the others. After each step the whole item is read again and diffed against the start
   (slot transforms left out: dynamic bones move them); blendshape weight changes carry the blendshape's name from
   the package's MeshX. A bool / float state that changes nothing, a weight index without a name, or a state that
   isn't back at the start afterwards is a failure
@@ -278,6 +279,23 @@ the written package (`takeovers_take_over_while_on_and_give_back_while_off`, `re
 6. Inspect the takeovers' slots under `Toggles`: the multiplexers in front of each field, none of them driving a toggle's own state
    `ValueField<bool>`; no "driven twice" field
 7. note the Resonite version and the result here (mapping.md, takeovers, "not checked in Resonite yet")
+
+## several exclusive groups (task 148): checked by hand
+Built without a Resonite to check against; offline the written buttons and drivers do what the app's list does. Once in
+Resonite:
+1. a project with four toggles that each show a mesh: Shirt (group `Tops`), Pants (`Bottoms`), Dress (`Tops`, `Bottoms`),
+   Shoes (`Shoes`), all starting off. Build, drop the base package into a world you host
+2. the open question first: Dress on (one press runs both `ButtonValueSet` on its button's slot). Under `Toggles`
+   the `ValueField<int>` of `Tops` and of `Bottoms` both hold Dress's index; the Dress shows
+3. Shirt and Pants on: both show together, no Dress. Dress on: both go off. Shirt on: Dress goes off, Pants stays off
+4. now `Bottoms` still holds Dress's index: press Dress: it goes on with one press and Shirt off. Press Dress again: off, and
+   nothing comes back. Press it once more: on
+5. Dress on, then Pants, then Dress (now `Tops` still holds it): on with one press
+6. Shoes changes none of the others at any point, and none of them changes Shoes
+7. a third group for Dress (`Shoes`): Dress also turns Shoes off and Shoes turns Dress off; repeat 4
+8. a takeover that forces `Tops` off: on, Shirt and Dress are hidden, Pants still works; off, what was on shows again
+9. press fast and as another user in the session: never two of one group on
+10. note the Resonite version and the result here (mapping.md, toggles, "not checked in Resonite yet")
 
 ## texture compression (task 129): checked by hand
 Built without a Resonite to check against; the writer's members are tested offline

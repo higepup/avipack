@@ -238,7 +238,8 @@ turn on) and `BlendShapeAction` (`version: 0`, `blendShape` name, `blendShapeVal
 `allRenderers: 0`); both have `desktopActive`, `androidActive`, `localOnly`, `remoteOnly` 0. A slider is a toggle
 with `slider: 1`. A cycler (task 078; mapping.md, cyclers) is one toggle per option with a shared exclusive tag
 (`enableExclusiveTag: 1`, `exclusiveTag`) and `exclusiveOffState: 1` on its start option (VRCFury turns that toggle
-on whenever every other toggle of the tag is off); other toggles write `exclusiveOffState: 0`.
+on whenever every other toggle of the tag is off); other toggles write `exclusiveOffState: 0`. A toggle in several
+exclusive groups has their names in `exclusiveTag` with `, ` between them (task 148).
 VRCFury upgrades older `version`s on load; writing the current ones avoids that.
 
 **VRCFury menu features** (task 056, mapping.md, menus): one component per feature on the `Toggles` object, the same header as a

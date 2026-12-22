@@ -19,7 +19,7 @@ use std::path::Path;
 
 use avipack_core::config::{
     AvatarConfig, CyclerAction, CyclerOption, ListOrder, Platform, ShapeKeyPurpose, TakeTarget,
-    Takeover, Toggle, ToggleAction, key_toggles, parse_rgb,
+    Takeover, Toggle, ToggleAction, key_toggles, parse_rgb, split_groups,
 };
 use avipack_core::targets::{ItemState, State as Menu};
 use eframe::egui::{self, RichText};
@@ -185,9 +185,9 @@ pub struct State {
     /// Entries picked together (task 101): Ctrl+click adds or takes away one, Shift+click picks the rows from the
     /// picked one to it. Holds the picked entry too; empty while one row is picked. Dragging one of them moves all.
     selected: Vec<Item>,
-    /// The toggle (its label) whose exclusive group is being typed: once the field is left, the group keeps one
-    /// toggle that starts on (not per letter typed, which may pass through another group's name).
-    joining: Option<String>,
+    /// (toggle's label, name typed) of the exclusive group being typed: added on Enter, at a comma, or when the field
+    /// loses the keyboard, so a half-typed name never joins a group.
+    group_draft: Option<(String, String)>,
     /// The entries in the order the tree last showed them (for Shift+click).
     shown_order: Vec<Item>,
     /// The picked toggle's preview (task 103).
@@ -295,7 +295,9 @@ impl State {
         // A text field that had the keyboard before this frame keeps its keys (Escape there only leaves the field).
         let typing = std::mem::take(&mut self.typing) || ui.ctx().egui_wants_keyboard_input();
         // Changed elsewhere (another part, reading the files, another project): the history no longer fits it.
-        self.history.begin(config);
+        if self.history.begin(config) {
+            self.group_draft = None;
+        }
         // Meshes and clones can be turned on and off; not those that are Off in Meshes & variants (task 072).
         let mut meshes = c.mesh_names();
         meshes.extend(config.clones.iter().map(|k| k.name.clone()));
@@ -304,8 +306,8 @@ impl State {
         let groups: BTreeSet<String> = config
             .toggles
             .iter()
-            .map(|t| t.exclusive_group.clone())
-            .filter(|g| !g.is_empty())
+            .flat_map(|t| t.exclusive_groups())
+            .map(str::to_owned)
             .collect();
         let labels: Vec<String> = config.toggles.iter().map(|t| t.label.clone()).collect();
         let sections = Sections::of(c.model());
@@ -371,11 +373,19 @@ impl State {
         let top_name = top_name(c, config);
         // what is on, with the exclusive groups and takeovers applied (task 150)
         let menu = config.simulate(None, None).items;
-        let groups_before: Vec<String> = config
+        let groups_before: Vec<Vec<String>> = config
             .toggles
             .iter()
-            .map(|t| t.exclusive_group.clone())
+            .map(|t| t.exclusive_groups.clone())
             .collect();
+        // a name typed for a toggle whose box is not shown any more (another row was clicked) still counts
+        if let Some((label, name)) = &self.group_draft
+            && let Some(i) = config.toggles.iter().position(|t| t.label == *label)
+            && self.picked != Pick::Item(Item::Toggle(i))
+        {
+            add_groups(&mut config.toggles[i], name);
+            self.group_draft = None;
+        }
 
         let mut acts = Vec::new();
         // not dragged: wider than the other pages' lists, for the columns (dragged, the settings keep its width)
@@ -521,8 +531,14 @@ impl State {
                         .collect();
                     let own = menu[i].own == Menu::On(true);
                     let mut starts = own;
+                    let mut typed = self
+                        .group_draft
+                        .take()
+                        .map(|(_, name)| name)
+                        .unwrap_or_default();
                     let state = ToggleState {
                         groups: &groups,
+                        typed: &mut typed,
                         turns_off: &turns_off,
                         forced: forced_text(c, config, &menu[i]),
                         starts: &mut starts,
@@ -539,6 +555,9 @@ impl State {
                         &mut self.focus_name,
                     ) {
                         acts.push(Act::AskDelete(Item::Toggle(i)));
+                    }
+                    if !typed.is_empty() {
+                        self.group_draft = Some((config.toggles[i].label.clone(), typed));
                     }
                     if starts != own {
                         acts.push(Act::SetStarts(i, starts));
@@ -590,23 +609,13 @@ impl State {
             }
         }
         // A toggle that joined a group stays on there if it is on, else the first one that is (task 150).
-        if let Some(t) = config
+        if let Some(i) = config
             .toggles
             .iter()
             .zip(&groups_before)
-            .find(|(t, before)| t.exclusive_group != **before)
-            .map(|(t, _)| t)
+            .position(|(t, before)| t.exclusive_groups != *before)
         {
-            self.joining = Some(t.label.clone());
-        }
-        if !ui.ctx().egui_wants_keyboard_input()
-            && let Some(label) = self.joining.take()
-            && let Some(i) = config.toggles.iter().position(|t| t.label == label)
-            && config.settle_groups(&[i])
-            && config.toggles[i].exclusive_group == groups_before[i]
-        {
-            // the same undo step as the name typed
-            self.history.amend(config);
+            config.settle_groups(&[i]);
         }
         if !typing {
             self.keys(ui, &mut acts);
@@ -995,7 +1004,7 @@ impl State {
                     label,
                     menu: level.to_owned(),
                     default_on: false,
-                    exclusive_group: String::new(),
+                    exclusive_groups: Vec::new(),
                     options: Vec::new(),
                     start_option: 0,
                     takeover: None,
@@ -1019,7 +1028,7 @@ impl State {
                     label,
                     menu: level.to_owned(),
                     default_on: false,
-                    exclusive_group: String::new(),
+                    exclusive_groups: Vec::new(),
                     options: names
                         .map(|name| CyclerOption {
                             name,
@@ -1052,7 +1061,7 @@ impl State {
                     label,
                     menu: level.to_owned(),
                     default_on: false,
-                    exclusive_group: String::new(),
+                    exclusive_groups: Vec::new(),
                     options: Vec::new(),
                     start_option: 0,
                     takeover: Some(Takeover {
@@ -2168,6 +2177,8 @@ fn key_ui(
 struct ToggleState<'a> {
     /// The exclusive groups in use.
     groups: &'a BTreeSet<String>,
+    /// The name typed for another group.
+    typed: &'a mut String,
     /// The toggles it turns off (labels).
     turns_off: &'a [String],
     /// What a takeover that is on forces it to ([`forced_text`]).
@@ -2209,31 +2220,7 @@ fn toggle_ui(
                     c.label(ui, "config-menu");
                     level_dropdown(ui, c, level);
                     ui.end_row();
-                    let l = c.label(ui, "config-exclusive-group");
-                    ui.horizontal(|ui| {
-                        widgets::text_field(
-                            ui,
-                            &mut toggle.exclusive_group,
-                            &c.tr("config-exclusive-none"),
-                            c.metrics.field_width * 0.7,
-                            false,
-                        )
-                        .labelled_by(l.id);
-                        // Pick an existing group instead of typing it again.
-                        let others: Vec<MenuEntry<String>> = state
-                            .groups
-                            .iter()
-                            .filter(|g| **g != toggle.exclusive_group)
-                            .map(|g| MenuEntry::item(g.clone(), g.clone()))
-                            .collect();
-                        if !others.is_empty() {
-                            Dropdown::new("groups", c.tr("config-exclusive-pick"))
-                                .width(100.0)
-                                .show(ui, &mut toggle.exclusive_group, &others);
-                        }
-                        widgets::tip(ui, c.tr("config-exclusive-group-hint"));
-                    });
-                    ui.end_row();
+                    group_rows(ui, c, toggle, state.groups, state.typed);
                     let note = |ui: &mut egui::Ui, text: String| {
                         ui.label("");
                         ui.scope(|ui| {
@@ -2274,6 +2261,86 @@ fn toggle_ui(
             actions_ui(ui, c, toggle, labels, meshes, materials)
         });
     delete
+}
+
+/// Puts a toggle in the exclusive groups named in `text` (between its commas) that it is not in yet.
+fn add_groups(toggle: &mut Toggle, text: &str) {
+    for name in split_groups(text) {
+        if !toggle.exclusive_groups.contains(&name) {
+            toggle.exclusive_groups.push(name);
+        }
+    }
+}
+
+/// The picked toggle's exclusive groups: a chip each with a `✕`, on as many rows of the grid as they need, then the
+/// field for another name with the groups in use to pick from. `typed`: the name in the field.
+fn group_rows(
+    ui: &mut egui::Ui,
+    c: &Ctx,
+    toggle: &mut Toggle,
+    in_use: &BTreeSet<String>,
+    typed: &mut String,
+) {
+    let l = c.label(ui, "config-exclusive-group");
+    let room = c.metrics.field_width;
+    let gap = ui.spacing().item_spacing.x;
+    let mut rows: Vec<Vec<&String>> = Vec::new();
+    let mut used = f32::INFINITY;
+    for g in &toggle.exclusive_groups {
+        let w = widgets::removable_chip_width(ui, g, room);
+        match rows.last_mut() {
+            Some(row) if used + gap + w <= room => {
+                row.push(g);
+                used += gap + w;
+            }
+            _ => {
+                rows.push(vec![g]);
+                used = w;
+            }
+        }
+    }
+    let mut removed = None;
+    for row in rows {
+        ui.horizontal(|ui| {
+            for g in row {
+                let remove = c.tr_args("config-exclusive-remove", &[("group", g.clone())]);
+                if widgets::removable_chip(ui, g, &remove, room) {
+                    removed = Some(g.clone());
+                }
+            }
+        });
+        ui.end_row();
+        ui.label("");
+    }
+    ui.horizontal(|ui| {
+        let r = widgets::text_field(ui, typed, &c.tr("config-exclusive-add"), room * 0.7, false)
+            .labelled_by(l.id);
+        if !r.has_focus() {
+            add_groups(toggle, typed);
+            typed.clear();
+        } else if let Some((names, rest)) = typed.rsplit_once(',') {
+            add_groups(toggle, names);
+            *typed = rest.trim_start().to_owned();
+        }
+        // Pick an existing group instead of typing it again.
+        let others: Vec<MenuEntry<String>> = in_use
+            .iter()
+            .filter(|g| !toggle.exclusive_groups.contains(g))
+            .map(|g| MenuEntry::item(g.clone(), g.clone()))
+            .collect();
+        if !others.is_empty() {
+            let mut picked = String::new();
+            Dropdown::new("groups", c.tr("config-exclusive-pick"))
+                .width(100.0)
+                .show(ui, &mut picked, &others);
+            add_groups(toggle, &picked);
+        }
+        widgets::tip(ui, c.tr("config-exclusive-group-hint"));
+    });
+    ui.end_row();
+    if let Some(name) = removed {
+        toggle.exclusive_groups.retain(|g| *g != name);
+    }
 }
 
 /// What only one platform uses, a box per platform that has such a setting: VRChat's saved parameter. Resonite has

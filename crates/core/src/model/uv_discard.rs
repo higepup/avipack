@@ -418,7 +418,7 @@ mod tests {
                     label: "Outfit".into(),
                     menu: String::new(),
                     default_on: false,
-                    exclusive_group: String::new(),
+                    exclusive_groups: Vec::new(),
                     options: Vec::new(),
                     start_option: 0,
                     takeover: None,

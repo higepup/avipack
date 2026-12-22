@@ -151,7 +151,7 @@ fn full_generation() {
         label: mesh.into(),
         menu: "Clothes".into(),
         default_on: true,
-        exclusive_group: "Extras".into(),
+        exclusive_groups: vec!["Extras".into()],
         options: Vec::new(),
         start_option: 0,
         takeover: None,

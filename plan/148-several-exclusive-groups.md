@@ -1,5 +1,5 @@
 # 148 a toggle in several exclusive groups
-status: todo
+status: done
 depends: 147, 150
 
 ## goal
@@ -28,6 +28,7 @@ Turning Dress off again brings nothing back (as today in one group).
   states and list column work on all of a toggle's groups already. Still on the single field: `unity/prefab/mod.rs`,
   `resonite/toggles.rs`, `targets/takeovers.rs`, the toggle editor
 - older files: `exclusiveGroup` (one string) is still read into the list, never written
+- (built) a takeover's group with a comma means the toggles that are in all of its parts, as before
 - a name can't hold a comma (it separates them in VRCFury): typing one starts the next group. An older name with a
   comma is split when read: Unity already took it as several groups, Resonite as one
 
@@ -44,14 +45,13 @@ of its groups points at it:
 | Part | One group (as built) | Several |
 | --- | --- | --- |
 | button | `ButtonValueSet<int>` on the group's index | one per group |
-| `SetValue` of each | index, -1 while on (`BooleanValueDriver<int>`) | the same, one driver each |
+| `SetValue` of each | index, -1 while on (`BooleanValueDriver<int>`) | the first the same, the others always their index: one group at -1 is enough to turn it off |
 | state | `ValueEqualityDriver<int>` drives it | one per group, joined by `BooleanValueDriver<bool>`: the first drives its `State`, the second its `TrueValue`, `FalseValue` is false, its target is the state. A third group: another one in front of `TrueValue` |
 
 - Shirt turned on while Dress is on: Tops points at Shirt, so Dress is off; Bottoms still points at Dress. That does no
   harm: Dress needs both, and Tops points at Dress again only when Dress is pressed. Pants just overwrite it
-- only component types already in use. **Not verified**, check live first: that one press runs several
-  `ButtonValueSet` on a slot, and that the second still writes its old `SetValue` when the first already changed the
-  state
+- only component types already in use. That one press runs several `ButtonValueSet` on a slot, and that they all write
+  what was driven before the press, is backed by the Resonite wiki (doc/mapping.md, toggles) but not checked live
 - not chosen: every toggle's button writing `false` into the others' states (components grow with the square of the
   group, and a state changed by anything but the button is not exclusive)
 - `toggles::Item::group` becomes a list; `Built` and the logic slots stay. The world check
@@ -66,8 +66,8 @@ of its groups points at it:
 - decided by the user (2026-12-22): of several toggles of a group that start on, the currently selected one stays on,
   else the first in the list; the others go off. Built in task 150 as a core simulation of the toggles that the toggle
   list and both writers use (`AvatarConfig::starts`); it looks at every group `exclusive_groups()` returns
-- a warning on the later toggle, new code `warn-toggle-group-start` (args `toggle`, `other`, `group`), fixed on the
-  Toggles page
+- no warning (`warn-toggle-group-start` was planned here): the user chose a silent rule in the list, whose start boxes show
+  the outcome already
 
 ### the toggle editor
 - **Exclusive groups**: each group as a chip with a remove button, then a field to type a new one and the "Pick"
@@ -82,7 +82,7 @@ of its groups points at it:
 - both writers with the table's toggles: Unity's tags are `Tops, Bottoms`; the drivers run over the
   Resonite package turn off exactly what the table says, also for Shirt, Dress, Pants, Dress, off
 - toggles with one group write the same packages as before
-- two starting on in one group: the same start states on both platforms and the warning
+- two starting on in one group: the same start states on both platforms
 - a takeover forcing Tops off forces Dress too
 - UI test: add by typing and by picking, remove, the "Turns off" line
 - live in Resonite and in VRChat: the table, by pressing

@@ -11,7 +11,7 @@ fn toggle(label: &str, default_on: bool, actions: Vec<ToggleAction>) -> Toggle {
         label: label.into(),
         menu: String::new(),
         default_on,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         options: Vec::new(),
         start_option: 0,
         takeover: None,

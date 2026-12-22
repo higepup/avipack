@@ -44,7 +44,7 @@ fn full_config(assets: AssetSlots) -> AvatarConfig {
         label: "Fur".into(),
         menu: String::new(),
         default_on: false,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         saved: true,
         unity: true,
         resonite: true,
@@ -344,7 +344,7 @@ fn toggle(label: &str, menu: &str, group: &str, actions: Vec<ToggleAction>) -> T
     Toggle {
         label: label.into(),
         menu: menu.into(),
-        exclusive_group: group.into(),
+        exclusive_groups: avipack_core::config::split_groups(group),
         actions,
         ..key_toggles::new_toggle("Body", "Blink", None, &[])
     }

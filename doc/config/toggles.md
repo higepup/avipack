@@ -2,15 +2,24 @@
 Part of the config docs; index: [config.md](../config.md).
 
 ## shape key purposes and shape key toggles
-- shape key purposes (`shapeKeys`): unassigned, ignored, viseme, eyelid, toggle, slider, expression. Visemes and eyelids are used by both platforms (Unity: the Avatar Descriptor; Resonite: lip sync and blinking, task 039); `expression` (`{"type": "expression", "expression": "JawOpen"}`, Resonite's `AvatarExpression` names, `config::FaceExpression`) is Resonite only: face tracking drives the key, Unity leaves it alone. A slider on a single key is set right on the key. Every toggle is in `toggles`, each with `actions` (mesh on/off, shape keys, material swaps), a toggle on a single shape key too (decided 2026-12-16, so a key's toggle is the same type as any other, edited on the Toggles page like the rest): the purpose `toggle` (`{"type": "toggle"}`, no settings) only says the key is moved by a toggle. Picking Toggle for a key makes a toggle with one shape key action (`config::key_toggles::new_toggle`, `AvatarConfig::make_key_toggle`): labelled after the key (numbered when taken), in the key's Blender section (its `menu` set to it; empty without one), its values from the key's name (default rules, toggles); none is made when a toggle moves the key already. "Add toggle" in a key's right-click menu (task 095, doc/ui/toggle_editor.md) makes the same toggle but in the top menu, starting nearest the key's `defaultValue`, and only while no toggle does nothing but move that key. Picking another purpose deletes the toggles that only moved that key (`remove_key_toggles`); toggles that do more keep their action. Toggles with the same `exclusiveGroup` exclude each other. Deleting a slider in the Toggles part, or a toggle that only moved a key with the toggle purpose that no other toggle moves, sets its key to `ignored` (task 058): the default rules run only on the first read and on "Reset avatar setup…", so a re-derive never brings a deleted guess back
+- shape key purposes (`shapeKeys`): unassigned, ignored, viseme, eyelid, toggle, slider, expression. Visemes and eyelids are used by both platforms (Unity: the Avatar Descriptor; Resonite: lip sync and blinking, task 039); `expression` (`{"type": "expression", "expression": "JawOpen"}`, Resonite's `AvatarExpression` names, `config::FaceExpression`) is Resonite only: face tracking drives the key, Unity leaves it alone. A slider on a single key is set right on the key. Every toggle is in `toggles`, each with `actions` (mesh on/off, shape keys, material swaps), a toggle on a single shape key too (decided 2026-12-16, so a key's toggle is the same type as any other, edited on the Toggles page like the rest): the purpose `toggle` (`{"type": "toggle"}`, no settings) only says the key is moved by a toggle. Picking Toggle for a key makes a toggle with one shape key action (`config::key_toggles::new_toggle`, `AvatarConfig::make_key_toggle`): labelled after the key (numbered when taken), in the key's Blender section (its `menu` set to it; empty without one), its values from the key's name (default rules, toggles); none is made when a toggle moves the key already. "Add toggle" in a key's right-click menu (task 095, doc/ui/toggle_editor.md) makes the same toggle but in the top menu, starting nearest the key's `defaultValue`, and only while no toggle does nothing but move that key. Picking another purpose deletes the toggles that only moved that key (`remove_key_toggles`); toggles that do more keep their action. Toggles that share an exclusive group exclude each other (below). Deleting a slider in the Toggles part, or a toggle that only moved a key with the toggle purpose that no other toggle moves, sets its key to `ignored` (task 058): the default rules run only on the first read and on "Reset avatar setup…", so a re-derive never brings a deleted guess back
 - files from before 2026-12-16 set a toggle right on the key (`{"type": "toggle", "label", "menu", "offValue", "onValue", "defaultOn", "uvDiscard", "saved", "unity", "resonite"}`). Reading one (`AvatarConfig::from_json_with_sections`, `key_toggles::migrate`) turns each into a toggle at the end of `toggles`: an empty label becomes the key name without its on/off word, a taken one is numbered; an empty menu becomes the key's Blender section (the app passes the derived sections when it opens a project; `from_json` alone has none and puts it on the top level); the variants' `toggleDefaults` under `<mesh>/<key>` move to the new label. No format version change: the old shape is recognised by its fields, and the next save writes the new one
+
+## exclusive groups
+- `exclusiveGroups` (task 148): the names of the groups a toggle is in, left out while empty. Two toggles exclude each
+  other when they share at least one: Dress in `Tops` and `Bottoms` turns off Shirt (`Tops`) and Pants (`Bottoms`),
+  Shirt turns off Dress only. Turning a toggle off brings nothing back
+- a name holds no comma (it parts them in VRCFury). Reading trims names and drops empty and repeated ones
+- older files have one text, `exclusiveGroup`: read into the list, never written. One with a comma becomes several groups
+  (VRCFury took it so already, Resonite took it as one name); a takeover's `group` with that same text then means the
+  toggles that are in all of its parts, so those that had it before
 
 ## cyclers
 - **cyclers** (task 078): an entry of `toggles` with `options` is a cycler: one menu entry stepping through the
   options (doc/mapping.md, cyclers). Each option has a `name` and `actions` (`mesh` with `shown`, `shapeKey` with
   `value`, `material` with `slot` and `material`: what the option sets, not an on / off pair); `startOption` is
   the option it starts with (one past the end means the first). It keeps the toggle's label, `menu`, `saved` and
-  the per-platform flags; its `actions`, `defaultOn` and `exclusiveGroup` are not used. `options` and
+  the per-platform flags; its `actions`, `defaultOn` and `exclusiveGroups` are not used. `options` and
   `startOption` are left out of the JSON when empty / 0, so older files load unchanged. Decided over a separate
   `cyclers` list (the plan's first idea): as a toggle it is in the menu tree, list order, copy / paste, undo,
   renames and variants' label handling with no new plumbing; the writers tell the two apart through
@@ -19,11 +28,11 @@ Part of the config docs; index: [config.md](../config.md).
 ## takeovers
 - **takeovers** (task 128): an entry of `toggles` with `takeover` is a takeover: while it is on, its targets win
   over their own state (doc/mapping.md, takeovers). `takeover.takes` lists the targets, tagged by `type`: `group`
-  (`group`: an `exclusiveGroup`, `on`: forced on, else off), `toggle` (`toggle`: a label, `on`), `mesh` (`mesh`,
+  (`group`: a name in the toggles' `exclusiveGroups`, `on`: forced on, else off), `toggle` (`toggle`: a label, `on`), `mesh` (`mesh`,
   `shown`), `shapeKey` (`mesh`, `key`, `value`), `material` (`mesh`, `slot`, `material`); `takeover.order` is its
   place in the takeovers' order (0 the top; the editor numbers them 0, 1, 2, ... when one is moved; a tie: first
   in `toggles` wins). It keeps the toggle's label, `menu`, `defaultOn` (its start state, variants' `toggleDefaults`
-  too), `saved` and the platform flags; its `actions`, `options` and `exclusiveGroup` are not used. Left out of the
+  too), `saved` and the platform flags; its `actions`, `options` and `exclusiveGroups` are not used. Left out of the
   JSON when none, so older files load unchanged. A takeover is a toggle for the same reasons as a cycler (menu tree,
   order, copy / paste, undo, renames); the writers tell it apart through `targets::ToggleRef::Takeover`.
   `Toggle::is_plain` is a toggle with actions (neither). Its mesh and material names are renamed with the rest
@@ -35,14 +44,16 @@ Part of the config docs; index: [config.md](../config.md).
   start states ask it. `AvatarConfig::simulate` is the menu after loading, one state per entry (own, effective, the
   takeover that forces it); `Simulation::press` presses an entry; `Simulation::fields` is what every mesh, shape
   key and material slot shows then. The rules are those of doc/mapping.md (exclusive groups, takeovers)
-- **an exclusive group starts with one toggle on at most** (`AvatarConfig::starts`, used by `starts_on` and `baked`).
+- **an exclusive group starts with one toggle on at most** (`AvatarConfig::starts`, used by `starts_on` and `baked`): in
+  that order each toggle that shares no group with one already kept stays on, so no group ends with two.
   When the file has several with `defaultOn`, the first in the list's order counts, on both platforms; the file is
   not rewritten for it. In a variant a toggle its `toggleDefaults` turns on goes before one that is on in the Base. A
   toggle on nothing but Off meshes takes no part
 - **the editors keep it so**: `set_starts_on` (turning one on writes `defaultOn: false` to the others of its group;
   turning it off leaves them), `set_variant_starts_on` (drops the variant's own "on" of the others), `settle_groups`
   (after a toggle joined a group: that one stays on if it is, else the first)
-- `Toggle::exclusive_groups` is a list, though the config holds one group so far
+- no message says that a toggle was turned off this way (task 148): the start boxes in the list show what is on, on both
+  platforms alike
 
 ## toggle labels, slider steps, UV discard
 - a toggle's `label` is its id (unique among toggles). Nothing in the file marks a label as the default one: the

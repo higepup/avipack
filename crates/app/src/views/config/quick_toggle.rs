@@ -78,7 +78,7 @@ pub(super) fn new_mesh_toggle(config: &AvatarConfig, mesh: &str) -> Toggle {
         label: unique_name(mesh, |n| config.toggles.iter().any(|t| t.label == n)),
         menu: String::new(),
         default_on: true,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         saved: true,
         unity: true,
         resonite: true,

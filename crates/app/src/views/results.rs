@@ -676,12 +676,13 @@ pub fn resonite_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Detail
                                     .tr_args("results-step", &args1("step", format!("{step:.2}")))
                             );
                         }
-                        if let Some(g) = &it.group {
+                        if !it.groups.is_empty() {
                             text = format!(
                                 "{text} · {}",
-                                state
-                                    .i18n
-                                    .tr_args("results-group", &args1("group", g.clone()))
+                                state.i18n.tr_args(
+                                    "results-group",
+                                    &args1("group", it.groups.join(", "))
+                                )
                             );
                         }
                         ui.label(RichText::new(text).color(p.muted));

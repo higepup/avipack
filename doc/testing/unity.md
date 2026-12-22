@@ -78,6 +78,16 @@ python test/unity2022/import_check.py --project <test project> --package <out>/a
   the Hat shows, Smile at 100, the tail hidden; Bikini off: all back; Hat on and Bikini on, then Hat off: the Hat
   still shows until Bikini is off. Not done yet
 
+## several exclusive groups (task 148): checked by hand
+Not done yet. In Unity's play mode with the avatar (Gesture Manager or Av3Emulator) or in VRChat:
+1. a project with four toggles that each show a mesh: Shirt (group `Tops`), Pants (`Bottoms`), Dress (`Tops`, `Bottoms`),
+   Shoes (`Shoes`). Import the package: Dress's VRCFury toggle shows Exclusive Tags `Tops, Bottoms`
+2. Shirt and Pants on: both show. Dress on: both go off, in the menu too. Shirt on: Dress goes off, Pants stays off
+3. Dress on again: on with one press, Shirt off; Dress off: nothing comes back
+4. Dress on, Pants on, Dress on: on with one press, Pants off
+5. Shoes changes none of the others, and none of them changes Shoes
+6. two of a group set to start on in an older project: the avatar loads with the one the app's list ticks
+
 ## Quest variant (2022.3, Android, batchmode)
 Task 032:
 ```

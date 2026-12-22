@@ -517,12 +517,12 @@ fn config_editors_save_avatar_json() {
     setup(&mut h, "Toggles");
     click(&mut h, "Add toggle");
     click(&mut h, "Add action");
-    type_into(&mut h, "Exclusive group", "Outfits");
+    type_into(&mut h, "Exclusive groups", "Outfits,");
     // after the guessed toggle on the shape key Jacket_off
     let cfg = saved_config(&h);
     assert_eq!(cfg.toggles.len(), 2);
     assert_eq!(cfg.toggles[1].label, "Toggle");
-    assert_eq!(cfg.toggles[1].exclusive_group, "Outfits");
+    assert_eq!(cfg.toggles[1].exclusive_groups, ["Outfits"]);
     assert_eq!(
         cfg.toggles[1].actions,
         [ToggleAction::Mesh {
@@ -5448,7 +5448,7 @@ fn an_off_mesh_hides_its_setup_and_keeps_it() {
         label: label.into(),
         menu: "Outfit".into(),
         default_on: false,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         options: Vec::new(),
         start_option: 0,
         takeover: None,
@@ -6006,7 +6006,7 @@ fn a_mesh_toggle_icon_opens_its_toggle() {
         label: label.into(),
         menu: menu.into(),
         default_on: true,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         saved: true,
         unity: true,
         resonite: true,
@@ -6064,7 +6064,7 @@ fn toggle_rows_show_what_they_change() {
         label: label.into(),
         menu: String::new(),
         default_on: true,
-        exclusive_group: String::new(),
+        exclusive_groups: Vec::new(),
         saved: true,
         unity: true,
         resonite: true,

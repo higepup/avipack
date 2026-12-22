@@ -39,14 +39,17 @@ pub struct Simulation<'a> {
 }
 
 impl Toggle {
-    /// The exclusive groups the toggle is in (trimmed; none for a cycler or takeover, which use none).
+    /// The exclusive groups the toggle is in (trimmed, each once; none for a cycler or takeover, which use none).
     pub fn exclusive_groups(&self) -> Vec<&str> {
-        let group = self.exclusive_group.trim();
-        if group.is_empty() || !self.is_plain() {
-            Vec::new()
-        } else {
-            vec![group]
+        let mut out: Vec<&str> = Vec::new();
+        if self.is_plain() {
+            for name in self.exclusive_groups.iter().map(|g| g.trim()) {
+                if !name.is_empty() && !out.contains(&name) {
+                    out.push(name);
+                }
+            }
         }
+        out
     }
 
     /// Whether the two share an exclusive group.
@@ -390,7 +393,7 @@ mod tests {
             label: label.into(),
             menu: String::new(),
             default_on: on,
-            exclusive_group: group.into(),
+            exclusive_groups: crate::config::split_groups(group),
             saved: true,
             unity: true,
             resonite: true,
@@ -510,10 +513,48 @@ mod tests {
         assert_eq!(raw(&older), [false, false, false, true]);
         c.set_starts_on(2, true);
         assert_eq!(raw(&c), [false, false, true, true]);
-        c.toggles[3].exclusive_group = "clothes".into();
+        c.toggles[3].exclusive_groups = vec!["clothes".into()];
         assert!(c.settle_groups(&[3]));
         assert_eq!(raw(&c), [false, false, false, true]);
         assert!(!c.settle_groups(&[]));
+    }
+
+    /// Toggles in several groups: a dress in two of them turns off what is in either, and each of those only the
+    /// dress; of several that start on, the picked one stays, then each in the list's order that still fits.
+    #[test]
+    fn a_toggle_in_several_groups_excludes_all_of_them() {
+        let mut c = config(vec![
+            toggle("Shirt", "Tops", true),
+            toggle("Dress", "Tops, Bottoms", true),
+            toggle("Pants", "Bottoms", true),
+            toggle("Shoes", "Shoes", true),
+        ]);
+        assert_eq!(c.excluded_by(1), [0, 2]);
+        assert_eq!(c.excluded_by(0), [1]);
+        assert!(c.excluded_by(3).is_empty());
+        assert_eq!(c.starts(None, None), [true, false, true, true]);
+        let mut joined = c.clone();
+        joined.settle_groups(&[1]);
+        assert_eq!(joined.starts(None, None), [false, true, false, true]);
+        joined.set_starts_on(2, true);
+        assert_eq!(joined.starts(None, None), [false, false, true, true]);
+        // "Tops" forced off takes the dress along; an older takeover on a name with a comma means only the toggles
+        // that had that very name
+        let forced = |c: &AvatarConfig| -> Vec<bool> {
+            let s = c.simulate(None, None);
+            s.items.iter().map(|i| i.forced_by.is_some()).collect()
+        };
+        let mut takes = |name: &str| {
+            let take = TakeTarget::Group {
+                group: name.into(),
+                on: false,
+            };
+            c.toggles.truncate(4);
+            c.toggles.push(takeover("Bikini", 0, true, vec![take]));
+            forced(&c)
+        };
+        assert_eq!(takes("Tops"), [true, true, false, false, false]);
+        assert_eq!(takes("Tops, Bottoms"), [false, true, false, false, false]);
     }
 
     /// In a variant its own "on" goes before one that is on in the base; the setter drops what it replaces.

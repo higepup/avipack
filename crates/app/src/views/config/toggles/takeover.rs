@@ -309,7 +309,7 @@ mod tests {
             label: label.into(),
             menu: String::new(),
             default_on: false,
-            exclusive_group: String::new(),
+            exclusive_groups: Vec::new(),
             saved: true,
             unity: true,
             resonite: true,

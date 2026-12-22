@@ -1063,7 +1063,7 @@ fn the_writers_toggles_match_an_avatar_in_the_old_layout() {
     let toggle = |label: &str, menu: &str, group: &str, mesh: &str| Toggle {
         label: label.into(),
         menu: menu.into(),
-        exclusive_group: group.into(),
+        exclusive_groups: avipack_core::config::split_groups(group),
         actions: vec![ToggleAction::Mesh {
             mesh: mesh.into(),
             on: true,
