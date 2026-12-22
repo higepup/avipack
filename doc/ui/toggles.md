@@ -33,7 +33,8 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
   where it has none. Delete moves its entries and submenus up into its parent (`menu_tree::delete_level`, no
   question: nothing is lost, and a submenu named like one in the parent merges with it)
 - **toggle**: as before, but Menu is a dropdown of the levels ("Example (top)", "Outfits / Winter", with a search
-  field) instead of free text; the shape key editor keeps its free-text Menu field. A slider picked in the tree
+  field) instead of free text; which platform boxes it has, and how its labels line up:
+  [toggle_editor.md](toggle_editor.md) (task 140); the shape key editor keeps its free-text Menu field. A slider picked in the tree
   shows its label and Menu dropdown (since task 058 all its settings). Putting a slider whose key is in a Blender
   section on the top stores the menu `/` (doc/config/toggles.md, toggles), on its own section an empty menu
 - no undo: the app has no undo; every edit is saved at once as in the other editors (`AppState::set_config`).

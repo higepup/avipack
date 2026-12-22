@@ -1,5 +1,5 @@
 # Toggles page: a picked entry
-Part of the UI docs ([index](../ui.md)): a toggle's label from its action, guessed toggles and sliders, the delete button and keys, cyclers, takeovers, "Add toggle" from a mesh or key, the toggle preview, the menu colour's formats.
+Part of the UI docs ([index](../ui.md)): a toggle's label from its action, guessed toggles and sliders, the delete button and keys, the platform boxes and aligned labels, cyclers, takeovers, "Add toggle" from a mesh or key, the toggle preview, the menu colour's formats.
 
 ## a toggle's label from its action (task 047)
 - **toggle label from its action** (task 047): a new toggle is labelled "Toggle" ("Toggle 2", ... when taken,
@@ -40,6 +40,14 @@ still sets its key to `ignored`.
   or Name of a submenu / the top menu), Escape picks the top menu again (clears the selection). Up / Down (also with Alt)
   move the picked toggle
 
+## what only one platform uses, labels and fields (task 140)
+- **a platform's box** under a picked toggle, cycler or takeover is there only when it has a setting in it: VRChat's
+  has "Saved between worlds", as wide as the page's other boxes; Resonite has none for them, so no box. A slider
+  keeps its Resonite row (Step)
+- **a label and its field's text** are on one line: `widgets::text_field` puts its text in the middle of the field
+  (egui puts it at the top when the field is in a column). The error of a Label (empty or taken) is a row of its own
+  under the field, so the label stays beside the field
+
 ## cyclers (task 078)
 - **add**: `+ Add cycler` next to `+ Add toggle` under the tree, and in the right-click menu (a cycler icon with a
   plus). A new cycler is named "Cycler" (numbered when taken) with three options: "Off", which
@@ -48,13 +56,14 @@ still sets its key to `ignored`.
 - **tree row**: a cycler icon (three quarters of a ring with an arrow head) and the note "n options"; it moves,
   copies, pastes, duplicates, deletes and undoes like a toggle (it is one in the config)
 - **detail**: the box (tip: what a cycler is for, the glove example, VRChat's submenu) with Label, Menu, "Starts
-  with" (a dropdown of the options), Made for; the VRChat / Resonite columns (Saved); then **Options**: one box per
-  option with its Name (an error line when empty or the same as another), `[ ▴ ] [ ▾ ]` to move it (the start
-  option stays the same option) and `×` to remove it (not the last one: a toggle without options is a toggle),
-  then its actions in the toggle's action row (kind, mesh, key / slot, a single **Value** slider for a key,
+  with" (a dropdown of the options), Made for; the VRChat box (Saved); then **Options**: one box per
+  option, its row starting with the buttons (task 140): a red `[ Delete ]` (not for the last one: a toggle without
+  options is a toggle; its name for screen readers and on hover says which option), `[ ▴ ] [ ▾ ]` to move it (the
+  start option stays the same option), then its Name (an error line when empty or the same as another; the field gets
+  narrower before the row would wrap), then its actions in the toggle's action row (kind, mesh, key / slot, a single **Value** slider for a key,
   **Shown** for a mesh, "shows" a material), `+ Add action` (a shape key on the last action's mesh), and under the
   options `+ Add option`. The Options tip says what an option that doesn't set something gets (doc/mapping.md,
-  cyclers). An option without actions says "This option sets nothing of its own: everything is at its default."
+  cyclers). An option without actions shows only `+ Add action` (task 140; a grey line said so before)
 - **results**: VRChat's toggles list and Resonite's context menu show a cycler as one row, "cycler, n options,
   starts at <option>"
 - not done: turning an existing toggle into a cycler (a new cycler and its options are set up by hand); a start
@@ -69,14 +78,14 @@ still sets its key to `ignored`.
   switch icon and its label, a group as "group <name>" with the switch icon, meshes, keys and materials as a
   toggle's. It moves, copies, pastes, duplicates, deletes and undoes like a toggle
 - **detail** (`views/config/toggles/takeover.rs`): the box (tip: what a takeover does, the bikini example) with
-  Label, Menu, Starts, Made for; the VRChat / Resonite columns (Saved); then **Takes over**: one row per target, the
+  Label, Menu, Starts, Made for; the VRChat box (Saved); then **Takes over**: one row per target, the
   action row of toggles and cyclers with two more kinds: `[ Group of toggles | Toggle | Show / hide mesh | Set shape
   key | Swap material ]`, then for a group its name (the exclusive groups in use) and `forced [ Off | On ]`, for a
   toggle its label (toggles with actions only) and `forced [ Off | On ]`, for a mesh the mesh and **Shown**, for a
   key mesh, key and **Value**, for a material mesh, slot and "shows" material; `×` removes one; `+ Add target` adds
   a group (the first one in use) as the first target, else a mesh (the last target's). The tip says a forced
   toggle can still be pressed and remembers its state. Then **Order**: every takeover in the takeovers' order,
-  "1. Bikini", the picked one in the accent colour with `[ ▴ ] [ ▾ ]` to move it (the others are renumbered 0, 1,
+  "1. Bikini", the picked one in the accent colour with `[ ▴ ] [ ▾ ]` before it to move it, the names lined up (the others are renumbered 0, 1,
   2, ...); the tip says the higher one wins where two take the same thing. Decided over dragging in the tree: the
   tree's order is the menu's, the takeovers' order is another one
 - **preview** (task 103): what it takes as a toggle would show it: the meshes it shows or hides, its keys Off (the

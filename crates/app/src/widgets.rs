@@ -269,6 +269,13 @@ pub fn danger(ui: &mut Ui, text: impl AsRef<str>) -> Response {
     button_impl(ui, text.as_ref(), ButtonKind::Danger, ui.is_enabled())
 }
 
+/// [`danger`] in a list with one per row: `label` says which one it deletes, for screen readers and on hover.
+pub fn danger_labelled(ui: &mut Ui, text: impl AsRef<str>, label: &str) -> Response {
+    let enabled = ui.is_enabled();
+    button_labelled(ui, text.as_ref(), ButtonKind::Danger, enabled, label, None)
+        .on_hover_text(label)
+}
+
 /// An "add" action in the accent colour: `＋ text`.
 pub fn link(ui: &mut Ui, enabled: bool, text: impl AsRef<str>) -> Response {
     button_impl(
@@ -743,6 +750,8 @@ pub fn text_field(ui: &mut Ui, text: &mut String, hint: &str, width: f32, warn: 
             .hint_text(RichText::new(hint).color(p.muted))
             .frame(egui::Frame::NONE)
             .margin(egui::Margin::symmetric(4, 3))
+            // in the middle, on one line with the label beside it; egui's default in a column is the top
+            .align(Align2::LEFT_CENTER)
             .min_size(vec2(width, row_height(ui)))
             .desired_width(width),
     );
@@ -1805,6 +1814,13 @@ pub fn list_item_icon(
 pub fn icon_button(ui: &mut Ui, enabled: bool, glyph: &str, label: &str, hover: &str) -> Response {
     let enabled = enabled && ui.is_enabled();
     button_labelled(ui, glyph, ButtonKind::Bracketed, enabled, label, None).on_hover_text(hover)
+}
+
+/// The width of an [`icon_button`], for a row that leaves its place free.
+pub fn icon_button_width(ui: &Ui, glyph: &str) -> f32 {
+    let text = format!("[ {glyph} ]");
+    let galley = ui.painter().layout_job(job(ui, &[(&text, Color32::WHITE)]));
+    galley.size().x + 4.0
 }
 
 /// Text in the disabled colour, struck through (something not part of the current choice).

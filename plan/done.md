@@ -132,3 +132,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 137 | [UI layout pass: previews on the right, margins](137-ui-layout-pass.md) | ui | 037, 100, 103, 128, 129, 136 |
 | 138 | [the top bar is the window's title bar](138-title-bar.md) | ui | 037 |
 | 139 | [lists moved with the arrow keys, tidier texture tables](139-list-keys-texture-tables.md) | ui | 069, 080, 101 |
+| 140 | [toggle editor: order and delete buttons first, aligned labels, no empty boxes](140-toggle-editor-tidy.md) | ui | 078, 128, 137, 139 |

@@ -1942,24 +1942,7 @@ fn toggle_ui(
             egui::Grid::new("toggle")
                 .spacing(c.metrics.grid_spacing)
                 .show(ui, |ui| {
-                    let l = c.label(ui, "config-label");
-                    ui.vertical(|ui| {
-                        let r = widgets::text_field(
-                            ui,
-                            &mut toggle.label,
-                            "",
-                            c.metrics.field_width,
-                            false,
-                        )
-                        .labelled_by(l.id);
-                        take_focus(&r, focus);
-                        if toggle.label.trim().is_empty()
-                            || labels.iter().filter(|l| **l == toggle.label).count() > 1
-                        {
-                            error_line(ui, c, "config-toggle-label-taken");
-                        }
-                    });
-                    ui.end_row();
+                    label_row(ui, c, &mut toggle.label, labels, focus);
                     c.label(ui, "config-menu");
                     level_dropdown(ui, c, level);
                     ui.end_row();
@@ -2002,8 +1985,7 @@ fn toggle_ui(
         })
         .delete_clicked;
     c.gap(ui);
-    platform_columns(ui, c, toggle);
-    c.gap(ui);
+    platform_box(ui, c, toggle);
     Section::new(c.tr("config-actions"))
         .icon(crate::widgets::Icon::Toggle)
         .tip(c.tr("config-actions-hint"))
@@ -2013,33 +1995,48 @@ fn toggle_ui(
     delete
 }
 
-/// What only one platform uses, a column per platform: VRChat's saved parameter.
-fn platform_columns(ui: &mut egui::Ui, c: &Ctx, toggle: &mut Toggle) {
-    let platforms: Vec<Platform> = c.targets.platforms().collect();
-    let column = |ui: &mut egui::Ui, p: Platform, toggle: &mut Toggle| {
-        Section::untitled().show(ui, |ui| {
-            widgets::heading(ui, c.tr(super::platform_key(p)));
-            match p {
-                Platform::Unity => {
-                    widgets::checkbox(ui, &mut toggle.saved, c.tr("config-saved-worlds"))
-                        .on_hover_text(c.tr("config-saved-hint"));
-                }
-                Platform::Resonite => {
-                    ui.label(RichText::new("—").color(c.palette.disabled));
-                }
-            }
-        });
-    };
-    if platforms.len() == 2 {
-        let t = std::cell::RefCell::new(&mut *toggle);
-        widgets::columns2(
-            ui,
-            false,
-            |ui| column(ui, Platform::Unity, &mut t.borrow_mut()),
-            |ui| column(ui, Platform::Resonite, &mut t.borrow_mut()),
-        );
-    } else if let Some(p) = platforms.first() {
-        column(ui, *p, toggle);
+/// What only one platform uses, a box per platform that has such a setting: VRChat's saved parameter. Resonite has
+/// none for a toggle, so it has no box (task 140).
+fn platform_box(ui: &mut egui::Ui, c: &Ctx, toggle: &mut Toggle) {
+    if !c.unity() {
+        return;
+    }
+    Section::untitled().show(ui, |ui| {
+        widgets::heading(ui, c.tr(super::platform_key(Platform::Unity)));
+        widgets::checkbox(ui, &mut toggle.saved, c.tr("config-saved-worlds"))
+            .on_hover_text(c.tr("config-saved-hint"));
+    });
+    c.gap(ui);
+}
+
+/// `[ ▴ ] [ ▾ ]` at the start of a row, moving it in its list. Returns whether it goes down, when pressed.
+fn move_buttons(ui: &mut egui::Ui, c: &Ctx, can_up: bool, can_down: bool) -> Option<bool> {
+    let mut moved = None;
+    let spacing = ui.spacing().item_spacing.x;
+    ui.spacing_mut().item_spacing.x = 2.0;
+    let up = c.tr("config-move-up");
+    if widgets::icon_button(ui, can_up, "▴", &up, &up).clicked() {
+        moved = Some(false);
+    }
+    ui.spacing_mut().item_spacing.x = spacing;
+    let down = c.tr("config-move-down");
+    if widgets::icon_button(ui, can_down, "▾", &down, &down).clicked() {
+        moved = Some(true);
+    }
+    moved
+}
+
+/// The Label row of a picked entry's grid; an error under the field when the label is empty or `labels` (every
+/// toggle's) has it twice. The error is a row of its own, so the label stays beside the field.
+fn label_row(ui: &mut egui::Ui, c: &Ctx, label: &mut String, labels: &[String], focus: &mut bool) {
+    let l = c.label(ui, "config-label");
+    let r = widgets::text_field(ui, label, "", c.metrics.field_width, false).labelled_by(l.id);
+    take_focus(&r, focus);
+    ui.end_row();
+    if label.trim().is_empty() || labels.iter().filter(|l| *l == label).count() > 1 {
+        ui.label("");
+        error_line(ui, c, "config-toggle-label-taken");
+        ui.end_row();
     }
 }
 
@@ -2071,24 +2068,7 @@ fn cycler_ui(
             egui::Grid::new("cycler")
                 .spacing(c.metrics.grid_spacing)
                 .show(ui, |ui| {
-                    let l = c.label(ui, "config-label");
-                    ui.vertical(|ui| {
-                        let r = widgets::text_field(
-                            ui,
-                            &mut toggle.label,
-                            "",
-                            c.metrics.field_width,
-                            false,
-                        )
-                        .labelled_by(l.id);
-                        take_focus(&r, focus);
-                        if toggle.label.trim().is_empty()
-                            || labels.iter().filter(|l| **l == toggle.label).count() > 1
-                        {
-                            error_line(ui, c, "config-toggle-label-taken");
-                        }
-                    });
-                    ui.end_row();
+                    label_row(ui, c, &mut toggle.label, labels, focus);
                     c.label(ui, "config-menu");
                     level_dropdown(ui, c, level);
                     ui.end_row();
@@ -2115,8 +2095,7 @@ fn cycler_ui(
         })
         .delete_clicked;
     c.gap(ui);
-    platform_columns(ui, c, toggle);
-    c.gap(ui);
+    platform_box(ui, c, toggle);
     Section::new(c.tr("config-cycler-options-title"))
         .icon(crate::widgets::Icon::Cycler)
         .tip(c.tr("config-cycler-options-hint"))
@@ -2130,7 +2109,7 @@ enum OptionEdit {
     Remove(usize),
 }
 
-/// A cycler's options: name, order, delete (not the last one), and each option's actions.
+/// A cycler's options: delete (not the last one), order, name, and each option's actions.
 fn options_ui(
     ui: &mut egui::Ui,
     c: &Ctx,
@@ -2144,30 +2123,24 @@ fn options_ui(
     for (i, option) in toggle.options.iter_mut().enumerate() {
         ui.push_id(("option", i), |ui| {
             Section::untitled().show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
+                ui.horizontal(|ui| {
+                    if n > 1 {
+                        let which = c.tr_args(
+                            "config-cycler-option-delete",
+                            &[("option", option.name.clone())],
+                        );
+                        if widgets::danger_labelled(ui, c.tr("config-delete"), &which).clicked() {
+                            edit = Some(OptionEdit::Remove(i));
+                        }
+                    }
+                    if let Some(down) = move_buttons(ui, c, i > 0, i + 1 < n) {
+                        edit = Some(OptionEdit::Move(i, down));
+                    }
                     let l = c.label(ui, "config-cycler-option-name");
-                    widgets::text_field(
-                        ui,
-                        &mut option.name,
-                        "",
-                        c.metrics.field_width * 0.8,
-                        false,
-                    )
-                    .labelled_by(l.id);
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    let up = c.tr("config-move-up");
-                    if widgets::icon_button(ui, i > 0, "▴", &up, &up).clicked() {
-                        edit = Some(OptionEdit::Move(i, false));
-                    }
-                    let down = c.tr("config-move-down");
-                    if widgets::icon_button(ui, i + 1 < n, "▾", &down, &down).clicked() {
-                        edit = Some(OptionEdit::Move(i, true));
-                    }
-                    if n > 1
-                        && widgets::close_button(ui, &c.tr("config-cycler-option-remove")).clicked()
-                    {
-                        edit = Some(OptionEdit::Remove(i));
-                    }
+                    // narrower rather than on a line of its own, away from its label
+                    let width = ui.available_width().min(c.metrics.field_width * 0.8);
+                    widgets::text_field(ui, &mut option.name, "", width.max(100.0), false)
+                        .labelled_by(l.id);
                 });
                 if option.name.trim().is_empty()
                     || names.iter().filter(|m| **m == option.name).count() > 1
@@ -2242,9 +2215,6 @@ fn option_actions_ui(
     meshes: &[String],
     materials: &[String],
 ) {
-    if option.actions.is_empty() {
-        c.muted(ui, c.tr("config-cycler-option-none"));
-    }
     let mut models = c.mesh_names();
     models.retain(|m| !c.mesh_off(m));
     let choices = |names: &[String], current: &str| -> Vec<String> {

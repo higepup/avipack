@@ -7,10 +7,8 @@ use std::collections::BTreeSet;
 use avipack_core::config::{AvatarConfig, TakeTarget, Toggle, ToggleAction};
 use eframe::egui::{self, RichText};
 
-use super::super::{
-    Ctx, choice_dropdown, error_line, left_out, made_for, name_dropdown, seg_choice,
-};
-use super::{LevelPick, level_dropdown, platform_columns, slot_dropdown, take_focus};
+use super::super::{Ctx, choice_dropdown, left_out, made_for, name_dropdown, seg_choice};
+use super::{LevelPick, label_row, level_dropdown, move_buttons, platform_box, slot_dropdown};
 use crate::widgets::{self, Icon, Section};
 
 /// The kinds of target a takeover takes.
@@ -101,24 +99,7 @@ pub(super) fn takeover_ui(
             egui::Grid::new("takeover")
                 .spacing(c.metrics.grid_spacing)
                 .show(ui, |ui| {
-                    let l = c.label(ui, "config-label");
-                    ui.vertical(|ui| {
-                        let r = widgets::text_field(
-                            ui,
-                            &mut toggle.label,
-                            "",
-                            c.metrics.field_width,
-                            false,
-                        )
-                        .labelled_by(l.id);
-                        take_focus(&r, focus);
-                        if toggle.label.trim().is_empty()
-                            || lists.labels.iter().filter(|l| **l == toggle.label).count() > 1
-                        {
-                            error_line(ui, c, "config-toggle-label-taken");
-                        }
-                    });
-                    ui.end_row();
+                    label_row(ui, c, &mut toggle.label, lists.labels, focus);
                     c.label(ui, "config-menu");
                     level_dropdown(ui, c, level);
                     ui.end_row();
@@ -137,8 +118,7 @@ pub(super) fn takeover_ui(
         })
         .delete_clicked;
     c.gap(ui);
-    platform_columns(ui, c, toggle);
-    c.gap(ui);
+    platform_box(ui, c, toggle);
     // the toggles it can force: toggles with actions, not itself, a cycler or another takeover
     let plain: Vec<String> = lists
         .labels
@@ -263,7 +243,8 @@ fn forced(ui: &mut egui::Ui, c: &Ctx, on: &mut bool) {
     seg_choice(ui, c, on, &[(false, "config-off"), (true, "config-on")]);
 }
 
-/// The takeovers in their order, the top one wins; `[ ▴ ] [ ▾ ]` move the picked one (`i`). Moving renumbers every
+/// The takeovers in their order, the top one wins; `[ ▴ ] [ ▾ ]` before the picked one (`i`) move it, the others
+/// leave their place free so that the names line up. Moving renumbers every
 /// takeover's `order` 0, 1, 2, …
 fn order_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, i: usize) {
     let rank: Vec<usize> = config
@@ -272,22 +253,23 @@ fn order_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, i: usize) {
         .filter_map(|t| config.toggles.iter().position(|x| std::ptr::eq(x, t)))
         .collect();
     let at = rank.iter().position(|x| *x == i).unwrap_or(0);
+    let buttons = widgets::icon_button_width(ui, "▴")
+        + 2.0
+        + widgets::icon_button_width(ui, "▾")
+        + ui.spacing().item_spacing.x;
     let mut moved = None;
     for (n, t) in rank.iter().enumerate() {
         ui.horizontal(|ui| {
             let text = format!("{}. {}", n + 1, config.toggles[*t].label);
             if *t == i {
+                match move_buttons(ui, c, at > 0, at + 1 < rank.len()) {
+                    Some(true) => moved = Some(at + 1),
+                    Some(false) => moved = Some(at - 1),
+                    None => {}
+                }
                 ui.label(RichText::new(text).color(c.palette.accent));
-                ui.spacing_mut().item_spacing.x = 2.0;
-                let up = c.tr("config-move-up");
-                if widgets::icon_button(ui, at > 0, "▴", &up, &up).clicked() {
-                    moved = Some(at - 1);
-                }
-                let down = c.tr("config-move-down");
-                if widgets::icon_button(ui, at + 1 < rank.len(), "▾", &down, &down).clicked() {
-                    moved = Some(at + 1);
-                }
             } else {
+                ui.add_space(buttons);
                 ui.label(text);
             }
         });

@@ -434,6 +434,76 @@ fn menu_colour_formats() {
     snapshot(&mut h, "070-colour-formats");
 }
 
+/// The `count` text fields labelled `label` show their text (or hint) on the same height as the label beside them.
+fn assert_on_one_line(h: &Harness<'_, AvipackApp>, label: &str, count: usize) {
+    let texts = texts(h);
+    let fields: Vec<egui::Rect> = h
+        .get_all(by().label(label).role(Role::TextInput))
+        .map(|n| n.rect())
+        .collect();
+    assert_eq!(fields.len(), count, "{label}");
+    for field in fields {
+        // every text is one row of the same font, so equal tops are equal baselines
+        let top = |inside: &dyn Fn(egui::Pos2, &str) -> bool| -> f32 {
+            let found = texts.iter().find(|(pos, t)| inside(*pos, t));
+            found.unwrap_or_else(|| panic!("{label}: no text")).0.y
+        };
+        let own = top(&|pos, _| field.contains(pos));
+        let beside = top(&|pos, t| t == label && field.y_range().contains(pos.y));
+        assert!((own - beside).abs() <= 1.0, "{label}: {own} and {beside}");
+    }
+}
+
+/// Task 140: a label and its field's text share a line, also with an error under the field; a platform has a box only
+/// when it has a setting: none for a toggle in Resonite, a slider keeps its step there.
+#[test]
+fn a_picked_entry_has_aligned_fields_and_no_empty_box() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    let resonite = |h: &Harness<'_, AvipackApp>| {
+        let texts = h.query_all(by().label("Resonite").role(Role::Label));
+        texts.count()
+    };
+    tree_row(&mut h, "Example");
+    let without = resonite(&h);
+    tree_row(&mut h, "Jacket");
+    h.run_steps(2);
+    assert_on_one_line(&h, "Label", 1);
+    assert_on_one_line(&h, "Exclusive group", 1);
+    assert!(h.query_by_label("Saved between worlds").is_some());
+    assert_eq!(resonite(&h), without);
+    snapshot(&mut h, "140-toggle");
+    // a second Jacket: the label is taken, said under the field
+    let mut cfg = saved_config(&h);
+    let copy = cfg.toggles[0].clone();
+    cfg.toggles.push(copy);
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    tree_row(&mut h, "Jacket");
+    h.run_steps(2);
+    assert!(texts(&h).iter().any(|(_, t)| t.contains("label must be")));
+    assert_on_one_line(&h, "Label", 1);
+    snapshot(&mut h, "140-toggle-error");
+
+    let mut cfg = saved_config(&h);
+    cfg.set_purpose(
+        "Body",
+        "Smile",
+        ShapeKeyPurpose::Slider(avipack_core::config::Slider {
+            label: "Smile".into(),
+            ..Default::default()
+        }),
+    );
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    tree_row(&mut h, "Smile");
+    h.run_steps(2);
+    assert_on_one_line(&h, "Label", 1);
+    assert_eq!(resonite(&h), without + 1);
+    assert!(h.query_by_label("Step").is_some());
+    snapshot(&mut h, "140-slider");
+}
+
 /// Task 078: "Add cycler" makes a cycler that starts with an empty "Off" option, and two more; options and their actions are added, the start option
 /// is picked, and Delete deletes it after asking.
 #[test]
@@ -479,8 +549,30 @@ fn a_cycler_is_added_edited_and_deleted() {
     assert_eq!(names(&h), ["Option 1", "Off", "Option 2", "Option"]);
     assert_eq!(saved_config(&h).toggles.last().unwrap().start_option, 0);
     // removing an option
-    click_nth(&mut h, Role::Button, "Remove option", 3);
+    click(&mut h, "Delete option \"Option\"");
     assert_eq!(names(&h), ["Option 1", "Off", "Option 2"]);
+    // an option's row: delete, up, down, then the name
+    let nth = |label: &str| {
+        let r = h.get_all(by().label(label).role(Role::Button)).next();
+        r.unwrap().rect()
+    };
+    let field = h.get_all(by().label("Name").role(Role::TextInput)).next();
+    let row = [
+        nth("Delete option \"Option 1\""),
+        nth("Move up"),
+        nth("Move down"),
+        field.unwrap().rect(),
+    ];
+    for pair in row.windows(2) {
+        assert!(pair[0].right() < pair[1].left(), "{row:?}");
+        assert!(pair[0].y_range().contains(pair[1].center().y), "{row:?}");
+    }
+    assert_on_one_line(&h, "Name", 3);
+    h.set_size(egui::vec2(1700.0, 760.0));
+    h.run_steps(2);
+    snapshot(&mut h, "140-cycler-wide");
+    h.set_size(egui::vec2(1100.0, 760.0));
+    h.run_steps(2);
     snapshot(&mut h, "078-cycler");
     // Delete asks first
     tree_row(&mut h, "Cycler");
@@ -1018,6 +1110,7 @@ fn a_takeover_is_added_with_every_target_kind_and_ordered() {
         .count();
     click_nth(&mut h, Role::Button, "Move up", ups - 1);
     assert_eq!(order(&h), ["Takeover 2", "Takeover"]);
+    snapshot(&mut h, "140-takeover-order");
 
     // the preview: a takeover that shows Hair and moves Jacket_off has Off and On views
     let mut cfg = saved_config(&h);
