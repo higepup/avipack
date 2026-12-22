@@ -323,7 +323,7 @@ pub fn tab_icon(ui: &mut Ui, text: &str, icon: Option<Icon>, current: bool) -> R
         egui::Color32::PLACEHOLDER,
     );
     let icon_w = if icon.is_some() { ICON_WIDTH } else { 0.0 };
-    let size = vec2(galley.size().x + 20.0 + icon_w, galley.size().y + 6.0);
+    let size = vec2(galley.size().x + 20.0 + icon_w, row_height(ui));
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
     r.widget_info(|| egui::WidgetInfo::selected(egui::accesskit::Role::Tab, true, current, text));
     let fg = if current {
@@ -1807,6 +1807,53 @@ pub fn list_item_icon(
     } else {
         response
     }
+}
+
+/// A [`list_item_icon`] of which only the icon shows, `width` wide and as high as a row of one line: `name` on hover
+/// and for screen readers; the current one in inverse video. `mark` (a dot in the warning colour on the icon's corner)
+/// says what it stands for, on hover too.
+pub fn icon_item(
+    ui: &mut Ui,
+    width: f32,
+    icon: Icon,
+    name: &str,
+    current: bool,
+    mark: Option<&str>,
+) -> Response {
+    let p = theme::palette(ui);
+    let height = list_row_layout(ui.ctx(), ui.style(), f32::INFINITY, name, "").height;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(Role::Button, true, current, name));
+    if let Some(mark) = mark {
+        ui.ctx().accesskit_node_builder(response.id, |b| {
+            b.set_description(mark.to_owned());
+        });
+    }
+    if ui.is_rect_visible(rect) {
+        let (fg, bg) = if current {
+            ui.painter().rect_filled(rect, 0.0, p.accent);
+            (p.on_accent, p.accent)
+        } else if response.hovered() {
+            (p.accent, p.bg)
+        } else {
+            (p.text, p.bg)
+        };
+        tree::paint_icon(ui.painter(), rect.center(), icon, fg, bg);
+        if mark.is_some() {
+            let at = rect.center() + vec2(7.0, -6.0);
+            // set off from the icon's lines
+            ui.painter().circle_filled(at, 4.5, bg);
+            ui.painter().circle_filled(at, 3.2, p.warning);
+        }
+        if response.has_focus() {
+            ui.painter()
+                .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
+        }
+    }
+    response.on_hover_text(match mark {
+        Some(mark) => format!("{name}\n{mark}"),
+        None => name.to_owned(),
+    })
 }
 
 /// A small bracketed glyph button `[ ▴ ]`, labelled `label` for screen readers and on hover (`hover`, which

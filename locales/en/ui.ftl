@@ -107,6 +107,12 @@ setup-resonite = Resonite
 setup-resonite-avatar = Avatar
 setup-resonite-standards = Avatar Standards
 setup-badge-hint = Warnings you can fix here
+setup-nav-collapse = Show only the icons
+setup-nav-expand = Show the names
+setup-nav-warnings = { $count ->
+    [one] 1 warning you can fix here
+   *[other] { $count } warnings you can fix here
+}
 warnings-show = Show ▴
 warnings-hide = Hide ▾
 messages-filter-errors = Errors

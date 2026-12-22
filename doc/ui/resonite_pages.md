@@ -32,9 +32,9 @@ Earlier: Avatar Standards with editable names (task 087): [history](../history/u
   warnings have badges: the Resonite writer's count where their setup is made, a toggle's (material swap, driven
   twice, key missing, menu icons) under Toggles, a chain's or collider's under PhysBones, an unreadable texture under
   Textures, and "no humanoid" on Resonite's Avatar page
-- icons: the app's existing ones, no new icons (the user, 2026-12-18): Resonite keeps `Avatar`; Avatar `Bone` (rig,
-  IK, proxies, eye look), Avatar Standards `Setup`; on the Avatar page First person `Mesh` (which meshes the wearer
-  sees), Materials `Image`, Context menu `Folder` (the toggles tree's menu mark)
+- icons: in the list each entry has its own (task 142, [shell.md](shell.md)): Resonite `Globe`, Avatar `Avatar`, Avatar
+  Standards `Setup`, In-world avatar `Link`; on the Avatar page First person `Mesh` (which meshes the wearer sees),
+  Materials `Image`, Context menu `Folder` (the toggles tree's menu mark)
 - Resonite off: no Resonite heading and no Resonite pages in the list; an open Resonite page falls back to the first
   entry (Meshes & variants)
 

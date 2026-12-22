@@ -30,6 +30,8 @@ pub struct Settings {
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub side_list_widths:
         std::collections::BTreeMap<String, std::collections::BTreeMap<String, f32>>,
+    /// The Avatar setup's list shows only its icons (task 142).
+    pub setup_nav_collapsed: bool,
     /// Output folder per project id, once the user picked one (else `Documents/<app>/<avatar>`).
     pub output_dirs: std::collections::BTreeMap<String, PathBuf>,
     /// Fields written by other parts of the app (or a newer version) are kept as they are.
@@ -50,6 +52,7 @@ impl Default for Settings {
             last_project: None,
             output_dirs: Default::default(),
             side_list_widths: Default::default(),
+            setup_nav_collapsed: false,
             other: serde_json::Map::new(),
         }
     }

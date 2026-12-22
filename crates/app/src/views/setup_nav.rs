@@ -1,4 +1,5 @@
 use avipack_core::derived::Severity;
+use avipack_i18n::FluentArgs;
 use eframe::egui::{self, RichText};
 
 use super::View;
@@ -11,6 +12,9 @@ use crate::widgets;
 /// The list of the Avatar setup's parts on its left, grouped under "Avatar" and "Platforms", each with a badge
 /// for the warnings that can be fixed there (doc/ui/shell.md, design: warnings). Resonite's pages are entries indented
 /// under a "Resonite" heading that opens the first of them and shows their badges' sum (task 091).
+///
+/// The button at its top collapses it to its icons and back (task 142, [`crate::settings::Settings::setup_nav_collapsed`]):
+/// the same rows at the same heights, the names on hover, a badge as a dot, the group headings as lines.
 #[derive(Default)]
 pub struct SetupNav;
 
@@ -58,7 +62,8 @@ pub fn fix_tab(code: &str) -> Option<SetupTab> {
     }
 }
 
-/// The icon of a part of the setup; Resonite's heading has [`widgets::Icon::Avatar`].
+/// The icon of a part of the setup, each its own (collapsed, the list is only icons); Resonite's heading has
+/// [`widgets::Icon::Globe`].
 pub fn icon(tab: SetupTab) -> widgets::Icon {
     match tab {
         SetupTab::Variants => widgets::Icon::Mesh,
@@ -66,9 +71,9 @@ pub fn icon(tab: SetupTab) -> widgets::Icon {
         SetupTab::Toggles => widgets::Icon::Toggle,
         SetupTab::PhysBones => widgets::Icon::Bone,
         SetupTab::Textures => widgets::Icon::Image,
-        SetupTab::Resonite(ResonitePage::Avatar) => widgets::Icon::Bone,
+        SetupTab::Resonite(ResonitePage::Avatar) => widgets::Icon::Avatar,
         SetupTab::Resonite(ResonitePage::Standards) => widgets::Icon::Setup,
-        SetupTab::Link => widgets::Icon::Avatar,
+        SetupTab::Link => widgets::Icon::Link,
     }
 }
 
@@ -103,16 +108,26 @@ fn badge_count_where(state: &AppState, pick: impl Fn(SetupTab) -> bool) -> usize
         .count()
 }
 
-/// One row of the list, `indent` from the left: the icon, the name, the badge; true when clicked.
+/// One row of the list, `indent` from the left: the icon, the name, the badge; with the list collapsed only the icon,
+/// with a dot for the badge. True when clicked.
 fn entry(
     ui: &mut egui::Ui,
+    state: &AppState,
     indent: f32,
     icon: widgets::Icon,
     text: &str,
     current: bool,
     count: usize,
-    badge_hint: &str,
 ) -> bool {
+    if state.settings.setup_nav_collapsed {
+        let mark = (count > 0).then(|| {
+            let mut args = FluentArgs::new();
+            args.set("count", count);
+            state.i18n.tr_args("setup-nav-warnings", &args)
+        });
+        let width = theme::metrics(ui.ctx()).setup_nav_icon;
+        return widgets::icon_item(ui, width, icon, text, current, mark.as_deref()).clicked();
+    }
     ui.horizontal(|ui| {
         ui.add_space(indent);
         let r = ui
@@ -124,7 +139,7 @@ fn entry(
             })
             .inner;
         if count > 0 {
-            widgets::badge(ui, count, badge_hint);
+            widgets::badge(ui, count, &state.i18n.tr("setup-badge-hint"));
         }
         r.clicked()
     })
@@ -135,40 +150,56 @@ fn entry(
 const INDENT: f32 = 8.0;
 const PAGE_INDENT: f32 = 24.0;
 
+/// The button that collapses the list to its icons and expands it; it stays where it is. True when clicked.
+fn collapse_button(ui: &mut egui::Ui, state: &AppState) -> bool {
+    let collapsed = state.settings.setup_nav_collapsed;
+    let (icon, name) = if collapsed {
+        (widgets::Icon::ExpandList, "setup-nav-expand")
+    } else {
+        (widgets::Icon::CollapseList, "setup-nav-collapse")
+    };
+    let width = theme::metrics(ui.ctx()).setup_nav_icon;
+    let name = state.i18n.tr(name);
+    widgets::icon_item(ui, width, icon, &name, false, None).clicked()
+}
+
 impl View for SetupNav {
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
         let Some(open) = &state.project else {
             return;
         };
         let targets = open.targets();
+        let switch = collapse_button(ui, state);
         let p = theme::palette(ui);
         if !state.setup_tab.shown(targets) {
             state.setup_tab = SetupTab::default();
         }
         let header = |ui: &mut egui::Ui, key: &str| {
             ui.add_space(4.0);
-            ui.label(
-                RichText::new(state.i18n.tr(key).to_uppercase())
-                    .small()
-                    .color(p.muted),
-            );
+            let text = RichText::new(state.i18n.tr(key).to_uppercase()).small();
+            if state.settings.setup_nav_collapsed {
+                // a line as high as the heading, so the rows stay where they are
+                let height = ui.text_style_height(&egui::TextStyle::Small).ceil();
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), height),
+                    egui::Sense::hover(),
+                );
+                ui.painter().hline(
+                    rect.x_range(),
+                    rect.center().y,
+                    egui::Stroke::new(1.0, p.line),
+                );
+            } else {
+                ui.label(text.color(p.muted));
+            }
         };
-        let hint = state.i18n.tr("setup-badge-hint");
         header(ui, "setup-group-avatar");
         let mut pick = None;
         let row = |ui: &mut egui::Ui, tab: SetupTab, indent: f32| {
             let text = state.i18n.tr(tab.key());
             let count = badge_count(state, Some(tab));
-            entry(
-                ui,
-                indent,
-                icon(tab),
-                &text,
-                state.setup_tab == tab,
-                count,
-                &hint,
-            )
-            .then_some(tab)
+            let current = state.setup_tab == tab;
+            entry(ui, state, indent, icon(tab), &text, current, count).then_some(tab)
         };
         for tab in SetupTab::ALL {
             if !matches!(tab, SetupTab::Resonite(_) | SetupTab::Link) {
@@ -181,15 +212,7 @@ impl View for SetupNav {
             // The heading: not a page of its own, it opens the first one.
             let text = state.i18n.tr("setup-resonite");
             let count = resonite_badge_count(state);
-            if entry(
-                ui,
-                INDENT,
-                widgets::Icon::Avatar,
-                &text,
-                false,
-                count,
-                &hint,
-            ) {
+            if entry(ui, state, INDENT, widgets::Icon::Globe, &text, false, count) {
                 pick = Some(SetupTab::Resonite(ResonitePage::default()));
             }
             for page in ResonitePage::ALL {
@@ -200,6 +223,12 @@ impl View for SetupNav {
         }
         if let Some(t) = pick {
             state.setup_tab = t;
+        }
+        // only now: the region already has its width for this frame
+        if switch {
+            state.settings.setup_nav_collapsed = !state.settings.setup_nav_collapsed;
+            state.save_settings();
+            ui.ctx().request_repaint();
         }
     }
 }
@@ -240,8 +269,12 @@ mod tests {
             assert!(fix_tab(code).is_some(), "{code}");
         }
         let i18n = avipack_i18n::Localizer::new("en");
+        let mut icons = vec![widgets::Icon::Globe];
         for t in SetupTab::ALL {
             assert!(i18n.has(t.key()), "{}", t.key());
+            // collapsed, only the icon tells the entries apart
+            assert!(!icons.contains(&icon(t)), "{}", t.key());
+            icons.push(icon(t));
         }
         for t in crate::state::ProjectTab::ALL {
             assert!(i18n.has(t.key()), "{}", t.key());

@@ -198,10 +198,25 @@ A project is a folder `<name>.avipack`, by default next to the model (doc/storag
   folder that is another project, an old linked project file that is gone or broken
 - the Delete dialog says the project folder is deleted with it, for a project folder
 
+## the setup list collapsed to its icons (task 142)
+Asked for by the user (2026-12-22): "Make the side bar collapsible, so only icons show".
+- the button at the list's top left (a window with a side list and an arrow, `Icon::CollapseList` / `ExpandList`; "Show
+  only the icons" / "Show the names") switches it; it is at the same place in both states and keeps the keyboard focus
+- collapsed, the list is 50 px wide and the page gets the rest. The same rows at the same heights: an icon per entry
+  (the current one in inverse video), the group headings as lines. An entry's name is on hover and for screen readers
+- a badge becomes a dot in the warning colour on the icon; the hover text (and the description for screen readers) says
+  how many warnings can be fixed there
+- the entries' icons differ, also under Resonite: its heading is a globe, its Avatar page the head and shoulders, the
+  In-world avatar a chain (`setup_nav::icon`). A new entry needs an icon no other entry has
+- kept in `settings.json` (`setupNavCollapsed`), for every project on this computer; expanded by default
+
 ## margins (task 137)
 One set, in `theme::Metrics`, used by every page:
 - `page_padding` (12): around a region's content (page, side list, and left and right in the bars)
-- `bar_padding` (4): above and below a bar's content
+- `bar_padding` (6, was 4 before task 142): above and below a bar's content
+- the title bar and the tab bar are the same height, `Metrics::bar_height()`: a control row (22) and `bar_padding` above
+  and below, 34, plus the line under each. Their controls, the tabs' fill too, are as high as the row. The window
+  buttons fill the bar
 - `section_gap` (12): between boxes, under each other (`widgets::gap`) and side by side (list, detail, preview); half
   of it (`widgets::half_gap`) between parts inside a box or a dialog
 - `section_padding`: inside a box; `grid_spacing`: between a table's cells

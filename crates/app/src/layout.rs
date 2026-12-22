@@ -139,10 +139,14 @@ impl Layout {
             }
             let salt = format!("{region:?}");
             let panel = match region {
-                Region::TopBar | Region::TabBar => egui::Panel::top(salt).frame(bar),
+                // the title bar and the tabs under it: the same height and padding (doc/ui/shell.md, margins). The
+                // separator line under each is on top of that
+                Region::TopBar | Region::TabBar => egui::Panel::top(salt)
+                    .exact_size(m.bar_height() + separator_width(ui))
+                    .frame(bar),
                 Region::BottomBar => egui::Panel::bottom(salt).frame(bar),
                 Region::Left => egui::Panel::left(salt)
-                    .exact_size(m.setup_nav_width)
+                    .exact_size(m.setup_nav_width(state.settings.setup_nav_collapsed))
                     .resizable(false)
                     .frame(page),
                 Region::Right => egui::Panel::right(salt)
@@ -201,6 +205,12 @@ impl Layout {
             views.show(id, ui, state);
         }
     }
+}
+
+/// The room a panel keeps for the line at its edge.
+fn separator_width(ui: &egui::Ui) -> f32 {
+    let widgets = &ui.style().visuals.widgets;
+    widgets.noninteractive.bg_stroke.width.round()
 }
 
 fn region_salt(region: Region) -> String {

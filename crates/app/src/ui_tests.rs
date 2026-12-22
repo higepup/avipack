@@ -31,6 +31,7 @@ mod collider_gizmos;
 mod link;
 mod list_keys;
 mod project_folder;
+mod setup_nav;
 mod slot_picker;
 mod standard_slots;
 mod toggle_tree;

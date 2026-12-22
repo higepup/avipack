@@ -260,3 +260,48 @@ fn a_narrow_window_keeps_its_buttons_and_space_to_drag_by() {
         );
     }
 }
+
+/// The title bar and the tab bar under it: the same height, their controls in the middle with the same space around.
+#[test]
+fn the_title_bar_and_the_tab_bar_are_the_same_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let m = crate::theme::metrics(&h.ctx);
+    let title = window_button(&h, "Close window");
+    // the tab bar ends where the page starts: at the setup list's first row
+    let page = window_button(&h, "Show only the icons").top() - m.page_padding;
+    let line = 1.0;
+    assert_eq!(title.height(), m.bar_height() + line);
+    assert_eq!(page - title.bottom(), title.height());
+    let name = h
+        .state()
+        .state
+        .project
+        .as_ref()
+        .unwrap()
+        .project
+        .info()
+        .name
+        .clone();
+    for (role, control, top) in [
+        (Role::ComboBox, name.as_str(), title.top()),
+        (Role::CheckBox, "Resonite", title.top()),
+        (Role::Button, "Settings", title.top()),
+        (Role::Tab, "Avatar setup", title.bottom()),
+        (Role::Tab, "Build", title.bottom()),
+    ] {
+        let by = by().role(role);
+        let by = if role == Role::ComboBox {
+            by.value(control)
+        } else {
+            by.label(control)
+        };
+        let rect = h.get_all(by).next().unwrap().rect();
+        assert_eq!(rect.top() - top, m.bar_padding, "{control}");
+        assert_eq!(rect.height(), m.row_height, "{control}");
+    }
+    let app_name = h.get_all_by_label("Avipack").next().unwrap().rect();
+    let tab = h.get(by().role(Role::Tab).label("Inputs")).rect();
+    assert_eq!(app_name.left(), tab.left());
+}
