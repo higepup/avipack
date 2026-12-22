@@ -103,7 +103,9 @@ impl Palette {
     }
 }
 
-/// Spacing and sizes.
+/// Spacing and sizes. The app's margins, used by every page (doc/ui/shell.md, margins): [`Self::page_padding`] around a
+/// region's content, [`Self::section_gap`] between boxes in both directions ([`crate::widgets::gap`] stacks them),
+/// [`Self::section_padding`] inside a box, [`Self::grid_spacing`] between a table's cells.
 #[derive(Clone, Debug)]
 pub struct Metrics {
     /// Text size of everything (one monospace size; titles are only stronger).
@@ -116,12 +118,14 @@ pub struct Metrics {
     pub item_spacing: Vec2,
     /// Global UI scale (1.0 = egui default).
     pub zoom: f32,
-    /// Space between sections of a view.
+    /// Space between the boxes of a page: under each other, and between a list, its detail and the preview.
     pub section_gap: f32,
     /// Padding inside a section box.
     pub section_padding: f32,
-    /// Padding around the content of a screen region.
+    /// Padding around the content of a screen region (the bars: on their left and right).
     pub page_padding: f32,
+    /// Padding above and below the content of a bar (title bar, tabs, messages, running step).
+    pub bar_padding: f32,
     /// Width of the Avatar setup list on the left.
     pub setup_nav_width: f32,
     /// Width of the list in a list / detail split (variants, toggles, PhysBones).
@@ -150,8 +154,11 @@ pub struct Metrics {
     pub thumbnail_gap: f32,
     /// Longer side of the texture preview in a thumbnail's hover tooltip (task 074).
     pub texture_preview_size: f32,
-    /// The material preview's 3D view (task 049).
-    pub preview_size: Vec2,
+    /// The narrowest a page's preview gets beside its content (box included).
+    pub preview_min_width: f32,
+    /// The width a page's content needs beside a preview (the Bones page's two columns), which the preview gives it
+    /// while it can; what is wider than its part scrolls sideways.
+    pub content_width: f32,
     /// Width of the preview's wireframe lines.
     pub preview_line_width: f32,
     /// Width and height of a project card on the start screen.
@@ -166,10 +173,11 @@ impl Default for Metrics {
             row_height: 22.0,
             item_spacing: Vec2::new(8.0, 5.0),
             zoom: 1.0,
-            section_gap: 8.0,
+            section_gap: 12.0,
             section_padding: 8.0,
             page_padding: 12.0,
-            setup_nav_width: 214.0,
+            bar_padding: 4.0,
+            setup_nav_width: 226.0,
             list_width: 240.0,
             slider_width: 120.0,
             dropdown_width: 150.0,
@@ -182,7 +190,8 @@ impl Default for Metrics {
             thumbnail_size: 22.0,
             thumbnail_gap: 4.0,
             texture_preview_size: 192.0,
-            preview_size: Vec2::new(240.0, 260.0),
+            preview_min_width: 280.0,
+            content_width: 1010.0,
             preview_line_width: 1.0,
             dialog_width: 460.0,
             card_size: Vec2::new(210.0, 104.0),

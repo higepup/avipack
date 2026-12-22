@@ -679,26 +679,40 @@ fn toggle_details_start_in_one_column() {
     snapshot(&mut h, "102-details-column");
 }
 
-/// Task 103: a toggle shows a preview under its settings: a shape key toggle its mesh Off and On, the key's edges
-/// moved between them; a mesh toggle one view; a key the preview file has no shape for a note to read the files
-/// again.
+/// Picks the state the toggle preview shows, by its switch (the last of that name on the page).
+fn preview_state(h: &mut Harness<'_, AvipackApp>, state: &str) {
+    let n = h
+        .query_all(by().label(state).role(Role::RadioButton))
+        .count();
+    click_nth(h, Role::RadioButton, state, n - 1);
+}
+
+/// Tasks 103, 137: the picked entry's preview, with a switch for the state it shows (Off or On, a cycler's option),
+/// which changes the preview and never the config; a key the preview file has no shape for gets a note to read the
+/// files again.
 #[test]
 fn a_toggle_shows_its_preview() {
-    use avipack_core::config::{Toggle, ToggleAction};
+    use avipack_core::config::{CyclerAction, CyclerOption, Toggle, ToggleAction};
     let dir = tempfile::tempdir().unwrap();
     let mut h = toggles_part(dir.path());
-    // the sample's guessed toggle on Body's Jacket_off: Off and On
+    let mesh = |h: &Harness<'_, AvipackApp>| h.state().views.config.toggle_preview_mesh();
+    // the sample's guessed toggle on Body's Jacket_off: On first, Off with the switch
     tree_row(&mut h, "Jacket");
     h.run_steps(2);
-    let off = h.query_by_label("Preview of Jacket, Off");
-    let on = h.query_by_label("Preview of Jacket, On");
-    assert!(off.is_some() && on.is_some());
+    let before = saved_config(&h);
+    assert!(h.query_by_label("Preview of Jacket, On").is_some());
+    let on = mesh(&h);
+    assert!(!on.is_empty());
     snapshot(&mut h, "103-key-toggle");
-    let [off, on] = h.state().views.config.toggle_preview_meshes();
-    assert!(!off.is_empty());
+    preview_state(&mut h, "Off");
+    assert!(h.query_by_label("Preview of Jacket, Off").is_some());
+    let off = mesh(&h);
     assert_ne!(off, on, "the key moves the mesh between Off and On");
+    preview_state(&mut h, "On");
+    assert_eq!(mesh(&h), on);
+    assert_eq!(saved_config(&h), before, "only the preview changed");
 
-    // a mesh toggle: one view
+    // a mesh toggle and a cycler
     let mut cfg = saved_config(&h);
     let toggle = |label: &str, actions: Vec<ToggleAction>| Toggle {
         label: label.into(),
@@ -737,15 +751,32 @@ fn a_toggle_shows_its_preview() {
             },
         ],
     ));
+    let mut cycler = toggle("Steps", Vec::new());
+    for (name, value) in [("None", 0.0), ("Half", 0.5), ("Full", 1.0)] {
+        cycler.options.push(CyclerOption {
+            name: name.into(),
+            actions: vec![CyclerAction::ShapeKey {
+                mesh: "Body".into(),
+                key: "Jacket_off".into(),
+                value,
+            }],
+        });
+    }
+    cfg.toggles.push(cycler);
     h.state_mut().state.set_config(cfg);
     h.run_steps(2);
     tree_row(&mut h, "Hair toggle");
     h.run_steps(2);
-    assert!(h.query_by_label("Preview of Hair toggle").is_some());
-    assert!(
-        h.query_by_label_contains("Preview of Hair toggle,")
-            .is_none()
-    );
+    assert!(h.query_by_label("Preview of Hair toggle, On").is_some());
+    tree_row(&mut h, "Steps");
+    h.run_steps(2);
+    assert!(h.query_by_label("Preview of Steps, None").is_some());
+    let none = mesh(&h);
+    let before = saved_config(&h);
+    preview_state(&mut h, "Half");
+    assert!(h.query_by_label("Preview of Steps, Half").is_some());
+    assert_ne!(mesh(&h), none);
+    assert_eq!(saved_config(&h), before);
     // a key the preview has no shape of
     tree_row(&mut h, "Wink");
     h.run_steps(2);
@@ -1010,8 +1041,10 @@ fn a_takeover_is_added_with_every_target_kind_and_ordered() {
     h.run_steps(2);
     tree_row(&mut h, "Takeover 2");
     h.run_steps(2);
-    assert!(h.query_by_label("Preview of Takeover 2, Off").is_some());
     assert!(h.query_by_label("Preview of Takeover 2, On").is_some());
-    let [off, on] = h.state().views.config.toggle_preview_meshes();
+    let on = h.state().views.config.toggle_preview_mesh();
+    preview_state(&mut h, "Off");
+    assert!(h.query_by_label("Preview of Takeover 2, Off").is_some());
+    let off = h.state().views.config.toggle_preview_mesh();
     assert_ne!(off, on, "the key moves between Off and On");
 }

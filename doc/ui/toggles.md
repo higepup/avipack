@@ -4,8 +4,7 @@ Part of the UI docs ([index](../ui.md)): the toggles' menu as a tree, its look, 
 Earlier: the kind icons at a row's end (task 097), replaced by the grey details: [history](../history/ui_toggles.md).
 
 ## the Toggles page (task 037)
-- **toggles**: the "set up toggles myself" switches stay above the list (not in the mockups); the list is the
-  menu as a tree since task 057 (task 057 below)
+- **toggles**: the list is the menu as a tree since task 057 (task 057 below)
 
 ## the toggles' menu as a tree (task 057)
 - **the list is the menu** (`views/config/toggles.rs`, the tree logic in `views/config/menu_tree.rs` with unit
@@ -56,10 +55,8 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
 
 ## the toggles tree's look (task 068)
 - **rows** (`widgets::tree_row`): `[▾][icon] name (n)`, the note on the right as before (a toggle's action count,
-  "shape key", "slider", "top menu"). The picked row is in inverse video **without** the `▸` that `list_item` puts
-  in front of the current row: in the tree `▸` / `▾` are only a submenu's open / close arrow (bug fixed
-  2026-12-06: a picked submenu read as `▸ Submenu`, like a closed one). The other lists (variants, PhysBones,
-  colliders, the setup list) keep `list_item` with its `▸`
+  "shape key", "slider", "top menu"). The picked row is in inverse video
+  only, as in every list (task 139): in the tree `▸` / `▾` are only a submenu's open / close arrow
 - **count**: a submenu (and the top menu) says what is in it, its entries and submenus, as `(n)` right after its
   name (`Submenu (1)`) instead of the note "1 entry" / "0 entries". For screen readers the row's label stays the name,
   its value is `(n)`

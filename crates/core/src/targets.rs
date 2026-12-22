@@ -3,8 +3,8 @@
 //! - which platforms are built ([`Targets`] in the config) and which variants each gets
 //!   ([`AvatarConfig::builds_variant`])
 //! - which toggles and sliders are built for a platform ([`AvatarConfig::builds`],
-//!   [`AvatarConfig::built_toggles`]); a toggle is built when its platform is a target, the user does not set up
-//!   that platform's toggles themselves (`ownToggles`) and the toggle itself is on for it
+//!   [`AvatarConfig::built_toggles`]); a toggle is built when its platform is a target and the toggle itself is on
+//!   for it
 //! - what a toggle left out of a platform leaves behind there: its start state, baked in ([`AvatarConfig::baked`])
 //! - which warnings only matter for one platform ([`warning_platform`])
 //!
@@ -128,18 +128,12 @@ impl AvatarConfig {
         out
     }
 
-    /// Whether any toggle or slider can be built for `platform`: it is a target and the user does not set up its
-    /// toggles themselves.
-    pub fn builds_toggles(&self, platform: Platform) -> bool {
-        self.targets.has(platform) && !self.own_toggles.get(platform)
-    }
-
     /// Whether `toggle` is built for `platform` (Unity: a VRCFury component; Resonite: a menu item with its state
     /// and drivers). A toggle that is not built keeps its start state there ([`Self::baked`]). A toggle that only
     /// acts on meshes that are Off ([`Self::toggle_excluded`]) is not built and bakes nothing: its meshes are not in
     /// the output.
     pub fn builds(&self, toggle: ToggleRef<'_>, platform: Platform) -> bool {
-        self.builds_toggles(platform) && toggle.wants(platform) && !self.toggle_excluded(toggle)
+        self.targets.has(platform) && toggle.wants(platform) && !self.toggle_excluded(toggle)
     }
 
     /// The toggles and sliders built for `platform`, in [`Self::all_toggles`] order.

@@ -40,13 +40,13 @@ pub(super) mod variants;
 
 use std::sync::Arc;
 
-use avipack_core::config::{AvatarConfig, Platform, PlatformFlags, Targets};
+use avipack_core::config::{AvatarConfig, Platform, Targets};
 use avipack_core::derived::{DerivedData, ModelData};
 use avipack_core::model::wireframe::ModelWireframe;
 use avipack_i18n::{FluentArgs, Localizer};
 use eframe::egui::{self, RichText};
 
-use super::{View, platform_key};
+use super::{View, page, platform_key};
 use crate::state::{AppState, SetupTab};
 use crate::theme::{self, Metrics, Palette};
 use crate::thumbnails::Thumbnails;
@@ -67,9 +67,9 @@ pub struct ConfigView {
 
 #[cfg(test)]
 impl ConfigView {
-    /// The toggle preview's Off and On views as last drawn (task 103): their vertices on the screen.
-    pub fn toggle_preview_meshes(&self) -> [Vec<egui::Pos2>; 2] {
-        self.toggles.preview_meshes()
+    /// The toggle preview as last drawn (task 103): its vertices on the screen.
+    pub fn toggle_preview_mesh(&self) -> Vec<egui::Pos2> {
+        self.toggles.preview_mesh()
     }
 
     /// The triangles of the mesh preview's picked mesh, as it shows them now (task 079).
@@ -127,8 +127,6 @@ pub(super) struct Ctx<'a> {
     pub thumbs: &'a Thumbnails,
     /// The platforms the project is built for; editors for the others are hidden.
     pub targets: Targets,
-    /// The config's "set up toggles myself" switches (as at the start of the frame).
-    pub own_toggles: PlatformFlags,
     /// The config as at the start of the frame: what is Off in Meshes & variants, whose shape keys, toggles,
     /// materials and PhysBones the other parts hide (task 072, [`Self::mesh_off`]).
     pub setup: &'a AvatarConfig,
@@ -326,11 +324,16 @@ impl Ctx<'_> {
 
     /// The gap between sections.
     pub fn gap(&self, ui: &mut egui::Ui) {
-        ui.add_space(self.metrics.section_gap);
+        widgets::gap(ui);
     }
 }
 
 impl View for ConfigView {
+    fn scrolls_itself(&self, state: &AppState) -> bool {
+        // the live link's page is not this view's
+        state.setup_tab != SetupTab::Link
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
         self.show(ui, state, None);
     }
@@ -401,7 +404,6 @@ impl ConfigView {
                 derived: open.derived.as_ref(),
                 thumbs: &state.thumbnails,
                 targets: original.targets,
-                own_toggles: original.own_toggles,
                 setup: &original,
                 revision: state.revision,
                 project_name: open.project.info().name.clone(),
@@ -416,11 +418,15 @@ impl ConfigView {
             let busy = state.job.is_some();
             ui.add_enabled_ui(!busy, |ui| match tab {
                 SetupTab::Variants => self.variants.ui(ui, &c, &mut config),
-                SetupTab::ShapeKeys => self.shape_keys.ui(ui, &c, &mut config),
+                SetupTab::ShapeKeys => page::scroll(ui, "shape-keys", |ui| {
+                    self.shape_keys.ui(ui, &c, &mut config)
+                }),
                 SetupTab::Toggles => self.toggles.ui(ui, &c, &mut config),
                 SetupTab::PhysBones => self.physbones.ui(ui, &c, &mut config),
                 SetupTab::Textures => self.textures.ui(ui, &c, &mut config),
-                SetupTab::Resonite(page) => self.resonite.ui(ui, &c, &mut config, page),
+                SetupTab::Resonite(p) => page::scroll(ui, SetupTab::Resonite(p).key(), |ui| {
+                    self.resonite.ui(ui, &c, &mut config, p)
+                }),
                 SetupTab::Link => {}
             });
             read = c.read_clicked.get();
@@ -511,7 +517,6 @@ pub(super) fn input_texture_menu(
         derived: Some(derived),
         thumbs: &state.thumbnails,
         targets: original.targets,
-        own_toggles: original.own_toggles,
         setup: original,
         revision: state.revision,
         project_name: open.project.info().name.clone(),
@@ -613,48 +618,42 @@ pub(super) fn seg_choice<T: PartialEq + Clone>(
 }
 
 /// The VRChat | Resonite switch of a toggle, slider or variant (doc/config/targets_variants.md, excluding toggles): one part per
-/// target that is on, each switching on its own. A part is greyed out where the user sets up that platform's
-/// toggles themselves (`own`), or with `na` (a reason) where the platform doesn't apply.
+/// target that is on, each switching on its own. A part is greyed out with `na` (a reason) where the platform doesn't
+/// apply.
 pub(super) fn made_for(
     ui: &mut egui::Ui,
     c: &Ctx,
     unity: &mut bool,
     resonite: &mut bool,
-    own: bool,
     na: [Option<String>; 2],
 ) -> bool {
     let [unity_na, resonite_na] = na;
-    let own_reason =
-        |p: Platform| (own && c.own_toggles.get(p)).then(|| c.tr("config-built-for-own"));
     let mut parts = Vec::new();
     if c.unity() {
         parts.push(SegToggle {
             on: unity,
             text: c.tr(platform_key(Platform::Unity)),
-            disabled: unity_na.or_else(|| own_reason(Platform::Unity)),
+            disabled: unity_na,
         });
     }
     if c.resonite() {
         parts.push(SegToggle {
             on: resonite,
             text: c.tr(platform_key(Platform::Resonite)),
-            disabled: resonite_na.or_else(|| own_reason(Platform::Resonite)),
+            disabled: resonite_na,
         });
     }
     widgets::seg_toggles(ui, &mut parts)
 }
 
-/// The platforms a toggle or slider is left out of (not made for them, or set up by the user there), translated
-/// and joined; empty when it is made for every target.
+/// The platforms a toggle or slider is left out of (not made for them), translated and
+/// joined; empty when it is made for every target.
 pub(super) fn left_out(c: &Ctx, unity: bool, resonite: bool) -> String {
     c.targets
         .platforms()
-        .filter(|p| {
-            c.own_toggles.get(*p)
-                || !match p {
-                    Platform::Unity => unity,
-                    Platform::Resonite => resonite,
-                }
+        .filter(|p| !match p {
+            Platform::Unity => unity,
+            Platform::Resonite => resonite,
         })
         .map(|p| c.tr(platform_key(p)))
         .collect::<Vec<_>>()
@@ -818,13 +817,19 @@ const LIST_MAX: f32 = 720.0;
 pub(super) fn split(ui: &mut egui::Ui, c: &Ctx, mut draw: impl FnMut(&mut egui::Ui, Side)) {
     let max = LIST_MAX.min(ui.available_width() * 0.7).max(LIST_MIN);
     let width = c.list_width.get().clamp(LIST_MIN, max);
+    let spacing = ui.spacing().item_spacing;
     ui.horizontal_top(|ui| {
+        // the handle is the gap between the two
+        ui.spacing_mut().item_spacing.x = 0.0;
         let list = ui
             .allocate_ui_with_layout(
                 egui::vec2(width, 0.0),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
                     ui.set_width(width);
+                    ui.spacing_mut().item_spacing = spacing;
+                    // level with the detail's first box, whose title sits in its top line
+                    ui.add_space(c.metrics.row_height / 2.0);
                     widgets::Section::untitled().show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         draw(ui, Side::List);
@@ -834,7 +839,7 @@ pub(super) fn split(ui: &mut egui::Ui, c: &Ctx, mut draw: impl FnMut(&mut egui::
             .response;
         // the handle: as tall as the list, between it and the detail
         let (rect, r) = ui.allocate_exact_size(
-            egui::vec2(8.0, list.rect.height()),
+            egui::vec2(c.metrics.section_gap, list.rect.height()),
             egui::Sense::click_and_drag(),
         );
         let label = c.tr("config-list-resize");
@@ -870,7 +875,10 @@ pub(super) fn split(ui: &mut egui::Ui, c: &Ctx, mut draw: impl FnMut(&mut egui::
                 egui::Stroke::new(2.0, c.palette.accent),
             );
         }
-        ui.vertical(|ui| draw(ui, Side::Detail));
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing = spacing;
+            draw(ui, Side::Detail);
+        });
     });
 }
 

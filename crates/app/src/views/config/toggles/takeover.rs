@@ -131,14 +131,7 @@ pub(super) fn takeover_ui(
                     );
                     ui.end_row();
                     c.label(ui, "config-built-for");
-                    made_for(
-                        ui,
-                        c,
-                        &mut toggle.unity,
-                        &mut toggle.resonite,
-                        true,
-                        [None, None],
-                    );
+                    made_for(ui, c, &mut toggle.unity, &mut toggle.resonite, [None, None]);
                     ui.end_row();
                 });
         })

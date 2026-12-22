@@ -17,9 +17,9 @@ impl View for JobQuestion {
         let modal = egui::Modal::new(egui::Id::unique("job-question")).show(ui.ctx(), |ui| {
             ui.set_max_width(crate::theme::metrics(ui.ctx()).dialog_width);
             ui.label(egui::RichText::new(state.text(&q.title)).strong());
-            ui.add_space(state.theme.metrics.section_gap / 2.0);
+            crate::widgets::half_gap(ui);
             ui.label(state.text(&q.text));
-            ui.add_space(state.theme.metrics.section_gap);
+            crate::widgets::gap(ui);
             ui.horizontal(|ui| {
                 if crate::widgets::primary(ui, true, state.text(&q.yes)).clicked() {
                     answer = Some(true);

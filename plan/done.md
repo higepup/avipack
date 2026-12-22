@@ -129,5 +129,6 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 134 | [ResoniteLink: compare from the read data, no Blender export](134-compare-without-export.md) | link | 124, 132 |
 | 135 | [ResoniteLink: find things after renames, a match score per module](135-fuzzy-matching.md) | link | 124, 126, 132, 134 |
 | 136 | [ResoniteLink: refresh the synced fields a page shows when it shows them](136-refresh-on-view.md) | link | 132, 135 |
+| 137 | [UI layout pass: previews on the right, margins](137-ui-layout-pass.md) | ui | 037, 100, 103, 128, 129, 136 |
 | 138 | [the top bar is the window's title bar](138-title-bar.md) | ui | 037 |
 | 139 | [lists moved with the arrow keys, tidier texture tables](139-list-keys-texture-tables.md) | ui | 069, 080, 101 |

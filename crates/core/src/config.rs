@@ -32,8 +32,6 @@ pub struct AvatarConfig {
     pub name: String,
     /// The platforms the project is built for (at least one).
     pub targets: Targets,
-    /// Per platform: the user sets up toggles and sliders there themselves, so none are built for it.
-    pub own_toggles: PlatformFlags,
     /// Meshes picked automatically for export that the user turned off.
     pub excluded_meshes: Vec<String>,
     /// What each shape key is used for. Keys not listed are unassigned.
@@ -67,7 +65,6 @@ impl Default for AvatarConfig {
             format_version: FORMAT_VERSION,
             name: String::new(),
             targets: Targets::BOTH,
-            own_toggles: PlatformFlags::NONE,
             excluded_meshes: Vec::new(),
             shape_keys: Vec::new(),
             toggles: Vec::new(),
@@ -99,6 +96,10 @@ impl AvatarConfig {
     ) -> Result<Self, FormatError> {
         let mut value: serde_json::Value = serde_json::from_str(json)?;
         key_toggles::migrate(&mut value, section);
+        // "I set up the toggles myself", removed by task 137: read over, the toggles are built
+        if let Some(fields) = value.as_object_mut() {
+            fields.remove("ownToggles");
+        }
         let mut config: Self = versioned::from_value(value, FORMAT_VERSION)?;
         // height maps are not used for now (doc/generation/textures.md, height maps)
         for a in config.textures.assignments.values_mut() {
@@ -316,40 +317,6 @@ pub enum Platform {
 impl Platform {
     /// Both platforms, Unity first.
     pub const ALL: [Platform; 2] = [Platform::Unity, Platform::Resonite];
-}
-
-/// One yes / no per platform.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
-pub struct PlatformFlags {
-    /// Unity (VRChat).
-    pub unity: bool,
-    /// Resonite.
-    pub resonite: bool,
-}
-
-impl PlatformFlags {
-    /// Off for both.
-    pub const NONE: Self = Self {
-        unity: false,
-        resonite: false,
-    };
-
-    /// The value for `platform`.
-    pub fn get(self, platform: Platform) -> bool {
-        match platform {
-            Platform::Unity => self.unity,
-            Platform::Resonite => self.resonite,
-        }
-    }
-
-    /// Sets the value for `platform`.
-    pub fn set(&mut self, platform: Platform, on: bool) {
-        match platform {
-            Platform::Unity => self.unity = on,
-            Platform::Resonite => self.resonite = on,
-        }
-    }
 }
 
 /// The platforms the project is built for (doc/config/targets_variants.md, targets): Unity, Resonite or both (the default), never

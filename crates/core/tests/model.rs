@@ -14,10 +14,6 @@ fn full_config() -> AvatarConfig {
     AvatarConfig {
         name: "Example".into(),
         targets: Targets::only(Platform::Resonite),
-        own_toggles: PlatformFlags {
-            unity: true,
-            resonite: false,
-        },
         excluded_meshes: vec!["Helper".into()],
         shape_keys: vec![
             ShapeKeyConfig {
@@ -431,9 +427,8 @@ fn minimal_config_gets_defaults() {
     assert_eq!(config.name, "A");
     assert_eq!(config.textures.output.max_size, 2048);
     assert_eq!(config.resonite.shader, ResoniteShader::XiexeToon);
-    // Built for both, every toggle on both, nobody sets up toggles by hand.
+    // Built for both, every toggle on both.
     assert_eq!(config.targets, Targets::BOTH);
-    assert_eq!(config.own_toggles, PlatformFlags::NONE);
     let toggle: Toggle = serde_json::from_str(r#"{"label": "Hat", "actions": []}"#).unwrap();
     assert!(toggle.unity && toggle.resonite);
     // An older file without the Resonite avatar settings (task 040): protection and eye look on, first person
@@ -651,7 +646,6 @@ fn json_uses_camel_case_and_type_tags() {
     "resonite": true
   }"#
     ));
-    assert!(json.contains(r#""ownToggles": {"#));
     // fields of tagged enum variants (ToggleAction::ShapeKey) are camelCase too
     assert!(json.contains(r#""offValue":"#));
     assert!(json.contains(r#""onValue":"#));

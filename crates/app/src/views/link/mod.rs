@@ -139,10 +139,10 @@ impl View for LinkView {
                 }
             });
         if let Some(session_id) = self.link.session_id() {
-            ui.add_space(m.section_gap);
+            widgets::gap(ui);
             if self.link.world.picked.is_some() {
                 summary::show(ui, i18n, &mut self.link.world);
-                ui.add_space(m.section_gap);
+                widgets::gap(ui);
                 if let Some(tab) =
                     compare::show(ui, state, &mut self.link.compare, &self.link.world)
                 {
@@ -153,11 +153,11 @@ impl View for LinkView {
                     self.link.show_item(ui.ctx(), refresh::Item::All);
                     inline::reread_marker(ui, i18n, self.link.marker(&refresh::Item::All));
                 }
-                ui.add_space(m.section_gap);
+                widgets::gap(ui);
             }
             picker::show(ui, i18n, &mut self.link.world, &session_id);
         }
-        ui.add_space(m.section_gap);
+        widgets::gap(ui);
         Section::new(i18n.tr("link-conditions")).show(ui, |ui| {
             for key in [
                 "link-condition-host",

@@ -44,7 +44,7 @@ impl View for UpdateDialog {
                 );
                 ui.label(RichText::new(state.i18n.tr_args("update-title", &args)).strong());
                 ui.label(RichText::new(state.i18n.tr_args("update-current", &args)).color(p.muted));
-                ui.add_space(m.section_gap / 2.0);
+                widgets::half_gap(ui);
                 if info.title != info.tag {
                     ui.label(RichText::new(&info.title).strong());
                 }
@@ -63,11 +63,11 @@ impl View for UpdateDialog {
                 if !info.page_url.is_empty() {
                     ui.hyperlink_to(state.i18n.tr("update-release-page"), &info.page_url);
                 }
-                ui.add_space(m.section_gap);
+                widgets::gap(ui);
                 match &state.updates.phase {
                     Phase::InstallFailed(msg) => {
                         ui.label(RichText::new(state.text(msg)).color(p.error));
-                        ui.add_space(m.section_gap / 2.0);
+                        widgets::half_gap(ui);
                     }
                     Phase::Downloading => {
                         if let Some(job) = &state.updates.job {
@@ -80,12 +80,12 @@ impl View for UpdateDialog {
                                 bar = bar.animate(true);
                             }
                             ui.add(bar);
-                            ui.add_space(m.section_gap / 2.0);
+                            widgets::half_gap(ui);
                         }
                     }
                     Phase::Restarting => {
                         ui.label(RichText::new(state.i18n.tr("update-restarting")).color(p.muted));
-                        ui.add_space(m.section_gap / 2.0);
+                        widgets::half_gap(ui);
                     }
                     _ => {}
                 }

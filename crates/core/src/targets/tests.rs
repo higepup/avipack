@@ -2,8 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 use crate::config::{
-    MeshClone, PlatformFlags, ShapeKeyConfig, ShapeKeyPurpose, Slider, Targets, Toggle,
-    ToggleAction, Variant,
+    MeshClone, ShapeKeyConfig, ShapeKeyPurpose, Slider, Targets, Toggle, ToggleAction, Variant,
 };
 use crate::derived::Severity;
 
@@ -156,11 +155,24 @@ fn config_without_targets_is_refused() {
     assert_eq!(c.targets, Targets::only(Platform::Resonite));
     let c = AvatarConfig::from_json(r#"{"formatVersion": 1}"#).unwrap();
     assert_eq!(c.targets, Targets::BOTH);
-    assert_eq!(c.own_toggles, PlatformFlags::NONE);
     // Typos are errors here too.
     assert!(
         AvatarConfig::from_json(r#"{"formatVersion": 1, "targets": {"untiy": false}}"#).is_err()
     );
+}
+
+/// A file from before task 137 with "I set up the toggles myself" on: read without the field, its toggles built.
+#[test]
+fn an_old_own_toggles_field_is_read_over() {
+    let c = config();
+    let mut old: serde_json::Value = serde_json::from_str(&c.to_json()).unwrap();
+    old["ownToggles"] = serde_json::json!({"unity": true, "resonite": true});
+    let read = AvatarConfig::from_json(&old.to_string()).unwrap();
+    assert_eq!(read, c);
+    for p in Platform::ALL {
+        assert!(!read.built_toggles(p).is_empty(), "{p:?}");
+    }
+    assert!(!read.to_json().contains("ownToggles"));
 }
 
 #[test]
@@ -176,13 +188,6 @@ fn toggles_are_built_per_platform() {
         ids(&c.built_toggles(Platform::Resonite)),
         ["Hat", "Glasses", "Body/Chest"]
     );
-
-    // "Set up toggles myself" leaves out every toggle of that platform only.
-    let mut own = c.clone();
-    own.own_toggles.resonite = true;
-    assert!(own.built_toggles(Platform::Resonite).is_empty());
-    assert_eq!(ids(&own.built_toggles(Platform::Unity)), ["Jacket"]);
-    assert!(!own.builds_toggles(Platform::Resonite));
 
     // A platform that is not a target builds nothing and bakes nothing.
     let mut unity_only = c.clone();

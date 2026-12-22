@@ -16,3 +16,7 @@ sendable (doc/storage.md, project file).
   tab as before)
 - the Delete dialog says the project file stays, when there is one
 
+## previews under the content on a narrow page (tasks 049, 050, 062, 081; replaced by task 137)
+- the preview was a column on the right (40 %, 320-1200 points) only while the content kept 760 points; on a narrower
+  page it went under the table at 240 x 260 points, and the whole page scrolled, the preview with it. Now it is always
+  on the right and only the content scrolls ([ui/shell.md](../ui/shell.md), pages with a preview)

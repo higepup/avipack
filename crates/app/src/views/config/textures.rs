@@ -21,7 +21,7 @@ use super::texture_menu::{self, Lists, Picked, Subject};
 use super::{Ctx, choice_dropdown, seg_choice};
 use crate::inputs::TEXTURE_EXTENSIONS;
 use crate::theme::Palette;
-use crate::views::wire_view;
+use crate::views::page;
 use crate::widgets::{self, Dropdown, MenuEntry, Section};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -289,24 +289,22 @@ impl State {
             .clone()
             .filter(|m| lists.materials.contains(m))
             .or_else(|| lists.materials.first().cloned());
-        // A wide page has the preview as a column on its right, as tall as the visible page (task 049 follow-up);
-        // a narrow one has it under the materials table.
-        let shown = shown.as_deref();
-        wire_view::with_column(
+        let Some(shown) = shown else {
+            page::scroll(ui, "textures", |ui| {
+                self.content(ui, c, config, &lists, None)
+            });
+            return;
+        };
+        page::with_preview(
             ui,
-            c.metrics.section_gap,
-            shown.is_some(),
+            "textures",
             self,
-            |s, ui, under| s.content(ui, c, config, &lists, shown, under),
-            |s, ui, outer| {
-                let shown = shown.expect("a column only with a material");
-                s.preview.ui(ui, c, shown, &bases, outer);
-            },
+            |s, ui| s.content(ui, c, config, &lists, Some(&shown)),
+            |s, ui, outer| s.preview.ui(ui, c, &shown, &bases, outer),
         );
     }
 
-    /// The materials table, the unused files and the output settings; `preview_under` puts the preview
-    /// of `shown` under the table (a page too narrow for the preview column).
+    /// The materials table (`shown`: the material in the preview), the unused files and the output settings.
     fn content(
         &mut self,
         ui: &mut egui::Ui,
@@ -314,7 +312,6 @@ impl State {
         config: &mut AvatarConfig,
         lists: &Lists,
         shown: Option<&str>,
-        preview_under: bool,
     ) {
         Section::new(c.tr("config-materials"))
             .icon(crate::widgets::Icon::Image)
@@ -337,11 +334,6 @@ impl State {
                         }
                     });
                 c.hidden_note(ui, c.material_names().len() - lists.materials.len());
-                if let Some(shown) = shown.filter(|_| preview_under) {
-                    let size = material_preview::under_table_size(ui, c);
-                    let bases = self.bases.get(c.revision, c.derived, Some(config));
-                    self.preview.ui(ui, c, shown, &bases, size);
-                }
             });
         // Settings of materials the model no longer has are kept, not listed (task 073): a material that comes back
         // gets its old setup.

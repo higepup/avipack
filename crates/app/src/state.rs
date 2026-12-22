@@ -1863,7 +1863,7 @@ impl AppState {
     }
 
     /// Replaces the config with what the default rules guess from the derived data (doc/config/default_rules.md, default
-    /// rules) and saves it, keeping the targets and the "set up toggles myself" switches. Also used after the
+    /// rules) and saves it, keeping the targets. Also used after the
     /// first derive, when there is no `avatar.json` yet.
     pub fn fill_config_from_defaults(&mut self) {
         let Some(open) = &mut self.project else {
@@ -1874,11 +1874,8 @@ impl AppState {
         };
         let name = open.project.info().name.clone();
         let mut defaults = avipack_core::rules::defaults(&name, derived);
-        // Not guesses: the platforms and who sets up their toggles stay as the user chose.
+        // Not a guess: the platforms stay as the user chose.
         defaults.config.targets = open.targets();
-        if let Some(c) = &open.config {
-            defaults.config.own_toggles = c.own_toggles;
-        }
         open.rule_warnings = defaults.warnings;
         open.config_error = None;
         self.revision += 1;

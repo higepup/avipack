@@ -134,7 +134,7 @@ impl View for Start {
                         }
                     }
                 });
-                ui.add_space(gap);
+                widgets::gap(ui);
             }
             // a project folder kept elsewhere or sent by someone, or an old project file (doc/storage.md, project
             // folder): its project.json is picked
@@ -150,7 +150,7 @@ impl View for Start {
                 open_file =
                     super::pick_path(state, |d| d.add_filter(filter, &["json"]).pick_file());
             }
-            ui.add_space(gap);
+            widgets::gap(ui);
             ui.horizontal(|ui| status_line(ui, state));
         });
         if let Some(id) = locate {

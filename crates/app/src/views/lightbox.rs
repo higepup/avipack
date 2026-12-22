@@ -39,7 +39,7 @@ impl View for Lightbox {
                     }
                 });
             });
-            ui.add_space(m.section_gap / 2.0);
+            crate::widgets::half_gap(ui);
             // As large as the window allows, leaving the dimmed app visible around it.
             let screen = ctx.content_rect().size();
             let max = egui::vec2(

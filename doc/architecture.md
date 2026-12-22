@@ -65,8 +65,9 @@ The UI is split so the layout and the look can be redone later without touching 
 - `layout.rs`: which view goes in which region (top bar, tab bar, bottom bar, left, right, centre, the messages
   drawer under the centre, a floating window shown while the view is in `AppState::open_windows`, or the overlay
   drawn last for modal dialogs), when (always, without a project, with one, on a project tab, while a step runs) and
-  in what order. Rearranging the screen means editing `Layout::default` only. Side panels and the centre each
-  scroll on their own; the drawer is one line when closed and gives its views a fixed, resizable height when open
+  in what order. Rearranging the screen means editing `Layout::default` only. Side panels scroll on their
+  own; so does the centre, unless its view scrolls itself (`View::scrolls_itself`: the pages with a preview, laid out by
+  `views/page.rs`, doc/ui/shell.md); the drawer is one line when closed and gives its views a fixed, resizable height when open
   (the messages use `ScrollArea::show_rows`).
 - `window_frame.rs`: the window without the system's title bar (task 138, doc/ui/shell.md, title bar): its own
   minimize / maximize / close, moving it by the top bar (`TopBar` notes where its controls are, `set_held`), the edges

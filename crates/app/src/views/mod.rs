@@ -16,6 +16,7 @@ mod job_status;
 mod lightbox;
 pub(crate) mod link;
 mod messages;
+pub(crate) mod page;
 mod project_tabs;
 mod results;
 mod settings;
@@ -35,6 +36,12 @@ use crate::state::AppState;
 
 pub trait View {
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState);
+
+    /// Whether the view scrolls its own content now ([`page`]: a page with a preview, which stays put); the layout
+    /// then gives it the whole region instead of a scroll area.
+    fn scrolls_itself(&self, _state: &AppState) -> bool {
+        false
+    }
 
     /// Title when the view is placed in a window.
     fn title(&self, _state: &AppState) -> String {
@@ -115,6 +122,26 @@ impl Views {
         }
     }
 
+    pub fn get(&self, id: ViewId) -> &dyn View {
+        match id {
+            ViewId::TopBar => &self.top_bar,
+            ViewId::ProjectTabs => &self.project_tabs,
+            ViewId::Start => &self.start,
+            ViewId::Inputs => &self.inputs,
+            ViewId::SetupNav => &self.setup_nav,
+            ViewId::Config => &self.config,
+            ViewId::Statistics => &self.validation,
+            ViewId::Build => &self.build,
+            ViewId::Messages => &self.messages,
+            ViewId::JobStatus => &self.job_status,
+            ViewId::JobQuestion => &self.job_question,
+            ViewId::Dialogs => &self.dialogs,
+            ViewId::UpdateDialog => &self.update_dialog,
+            ViewId::Lightbox => &self.lightbox,
+            ViewId::Settings => &self.settings,
+            ViewId::Link => &self.link,
+        }
+    }
     pub fn get_mut(&mut self, id: ViewId) -> &mut dyn View {
         match id {
             ViewId::TopBar => &mut self.top_bar,

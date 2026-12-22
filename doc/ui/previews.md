@@ -6,11 +6,9 @@ Part of the UI docs ([index](../ui.md)): the material preview, the mesh preview,
   wireframe in the accent purple, with the rest of the model in a very faint muted colour behind it for context
   (decided: without it a small part such as an eye or a strap floats in empty space and is hard to place). Materials
   are often called `Material.002`; seeing the part tells which texture it needs
-- **where** (changed after the first try): on a wide page the preview is a column of its own on the right, 40 % of
-  the page (320–1200 px), as tall as the visible page down to the messages bar; the materials table, the unused files
-  and the output / advanced settings stay in the column on its left. Decided because a 240 px box was too small to
-  tell parts apart, and the right side was empty. When the materials would get less than 760 px, the preview goes
-  under the materials table at the theme's `preview_size` (`material_preview::column_width`)
+- **where**: on the right of the page, always, at its full height, and it never scrolls; the materials table, the unused
+  files and the output / advanced settings scroll on its left (task 137, shell.md "pages with a preview"; before: under
+  the table on a narrow page, [history](../history/ui_shell.md))
 - **window**: the app opens maximized (`with_maximized`), so the column shows at once; 1100 x 720 stays the size
   when un-maximized
 - **which material**: the first one, until a material's name in the table is clicked (left click; the right-click
@@ -55,11 +53,11 @@ Part of the UI docs ([index](../ui.md)): the material preview, the mesh preview,
 
 ## mesh preview (task 062)
 - **what**: the Meshes & variants page has the Textures page's preview too (asked for after using it there: "same
-  concept"). The same box, view, column rule and look switch (`wire_view`; `config::mesh_preview`), titled
+  concept"). The same box, view, place and look switch (`wire_view`; `config::mesh_preview`), titled
   "Preview · <mesh>", with `[ Mesh | Whole avatar ] [ Wireframe | Solid | Texture ]` (Mesh and Wireframe at first,
   kept while the app runs, apart from the Textures page's)
-- **where**: on a wide page the column on the right of the whole page (the Base / variants list and the picked
-  entry's settings on its left); narrower, under the meshes table of the Base or the variant
+- **where**: on the right of the page, as on the Textures page (the Base / variants list and the picked entry's settings
+  on its left)
 - **which mesh**: the first, until a mesh's name in the Base's or a variant's meshes table is clicked (inverse video
   while shown, as the Textures page's materials). The pick stays when another entry of the list is picked
 - **Mesh**: the mesh's edges in the accent colour on the faint model (Solid: its faces in the accent colour;

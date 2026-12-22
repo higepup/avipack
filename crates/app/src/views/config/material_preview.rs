@@ -263,11 +263,6 @@ fn layers<'a>(
     ]
 }
 
-/// The box size of the preview under the materials table.
-pub(super) fn under_table_size(ui: &egui::Ui, c: &Ctx) -> Vec2 {
-    wire_view::inline_size(ui, &c.metrics)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,7 +333,6 @@ mod tests {
                     derived: None,
                     thumbs: &thumbs,
                     targets: Default::default(),
-                    own_toggles: Default::default(),
                     setup: &Default::default(),
                     revision: 0,
                     project_name: String::new(),
@@ -350,7 +344,7 @@ mod tests {
                     list_width: Default::default(),
                     in_game: None,
                 };
-                let size = under_table_size(ui, &c);
+                let size = vec2(300.0, 300.0);
                 preview.ui(ui, &c, "B", &BaseColors::new(), size);
             });
             out.textures_delta.clear();

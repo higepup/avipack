@@ -42,15 +42,8 @@ const ZOOM_PER_POINT: f32 = 0.003;
 /// A `+` / `-` press zooms by this (as a power of e).
 const KEY_ZOOM: f32 = 0.3;
 /// The smallest view, whatever the window leaves.
-pub const MIN_WIDTH: f32 = 200.0;
-pub const MIN_HEIGHT: f32 = 200.0;
-/// The preview column's share of the page's width beside the page's other content, and its limits.
-const COLUMN_SHARE: f32 = 0.4;
-const COLUMN_MIN: f32 = 320.0;
-const COLUMN_MAX: f32 = 1200.0;
-/// The page's other content needs this much width beside the preview column, else the preview goes under it.
-const CONTENT_MIN: f32 = 760.0;
-
+pub const MIN_WIDTH: f32 = 100.0;
+pub const MIN_HEIGHT: f32 = 80.0;
 /// One set of edges to draw: in `color`, moved by `offset` (world units).
 #[derive(Clone, Copy)]
 pub struct Layer<'a> {
@@ -354,59 +347,6 @@ pub fn boxed(
     );
 }
 
-/// The width of a preview column on the right of a page, or none when the page is too narrow for it beside its
-/// other content (the preview then goes under that content).
-pub fn column_width(available: f32) -> Option<f32> {
-    if available < COLUMN_MIN + CONTENT_MIN {
-        return None;
-    }
-    Some(
-        (available * COLUMN_SHARE)
-            .clamp(COLUMN_MIN, COLUMN_MAX)
-            .min(available - CONTENT_MIN),
-    )
-}
-
-/// The box size of a preview inside the page: the theme's preview size plus the box around it.
-pub fn inline_size(ui: &egui::Ui, m: &Metrics) -> Vec2 {
-    let chrome = 2.0 * m.section_padding + 2.0;
-    let title = ui.text_style_height(&egui::TextStyle::Body);
-    m.preview_size + vec2(chrome, chrome + title)
-}
-
-/// Lays a page out with a preview column on its right when it is wide enough (the column as tall as the visible
-/// page): `content(state, ui, false)` on the left, then `preview(state, ui, outer size)`. A narrow page gets
-/// `content(state, ui, true)` alone, which then draws the preview itself, under its content. `wanted` false draws
-/// the content alone, with `false`.
-pub fn with_column<S>(
-    ui: &mut egui::Ui,
-    gap: f32,
-    wanted: bool,
-    state: &mut S,
-    content: impl FnOnce(&mut S, &mut egui::Ui, bool),
-    preview: impl FnOnce(&mut S, &mut egui::Ui, Vec2),
-) {
-    let column = wanted.then(|| column_width(ui.available_width())).flatten();
-    let Some(column) = column else {
-        content(state, ui, wanted);
-        return;
-    };
-    let top = ui.cursor().top();
-    let visible = ui.clip_rect().bottom() - top - gap;
-    ui.horizontal_top(|ui| {
-        let left = ui.available_width() - column - ui.spacing().item_spacing.x;
-        ui.allocate_ui_with_layout(
-            vec2(left, 0.0),
-            egui::Layout::top_down(egui::Align::Min),
-            |ui| {
-                ui.set_width(left);
-                content(state, ui, false);
-            },
-        );
-        preview(state, ui, vec2(column, visible.max(0.0)));
-    });
-}
-
 /// How a preview draws the model (task 054; each preview keeps its own while the app runs).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Look {
@@ -436,8 +376,12 @@ pub fn look_switch(ui: &mut egui::Ui, i18n: &Localizer, look: &mut Look) -> bool
     widgets::seg(ui, look, &items)
 }
 
-/// The row of switches over a view of `size`: `switches` draws them and returns the note beside them, shown on
-/// one line cut short (the whole note on hover), so the view never jumps when a note comes or goes. Returns the
+/// The least room for a note beside the switches; with less it gets a line of its own.
+const NOTE_MIN: f32 = 60.0;
+
+/// The row of switches over a view of `size` (on more lines in a narrow preview): `switches` draws them and returns
+/// the note beside them, cut short to what is left of the line (the whole note on hover), so the view never jumps
+/// when a note comes or goes. Returns the
 /// size left for the view under the row.
 pub fn switch_row(
     ui: &mut egui::Ui,
@@ -447,9 +391,26 @@ pub fn switch_row(
 ) -> Vec2 {
     let top = ui.cursor().top();
     let row = ui
-        .horizontal(|ui| {
+        .horizontal_wrapped(|ui| {
             if let Some(note) = switches(ui) {
-                ui.add(egui::Label::new(egui::RichText::new(note).color(p.muted)).truncate());
+                // on what is left of the line: the note never moves the view by a line, unless there is no room
+                let left = ui.available_size_before_wrap().x;
+                if left < NOTE_MIN {
+                    ui.end_row();
+                }
+                let left = ui.available_size_before_wrap().x;
+                let text = egui::WidgetText::from(egui::RichText::new(&note).color(p.muted));
+                let galley = text.into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Truncate),
+                    left - 1.0,
+                    egui::TextStyle::Body,
+                );
+                let cut = galley.elided;
+                let r = ui.add(egui::Label::new(galley));
+                if cut {
+                    r.on_hover_text(note);
+                }
             }
         })
         .response;
@@ -1010,15 +971,6 @@ mod tests {
         assert!(meshes.iter().all(|m| m.indices.len() == 3));
         // one texture: one mesh
         assert_eq!(build_surfaces(&[layer(&one, 1)], &view, rect).len(), 1);
-    }
-
-    #[test]
-    fn the_column_takes_the_right_side_only_when_the_content_keeps_room() {
-        assert_eq!(column_width(900.0), None);
-        // 40 % of a wide page, the content keeping at least its minimum
-        assert_eq!(column_width(1700.0), Some(680.0));
-        assert_eq!(column_width(COLUMN_MIN + CONTENT_MIN), Some(COLUMN_MIN));
-        assert_eq!(column_width(5000.0), Some(COLUMN_MAX));
     }
 
     #[test]

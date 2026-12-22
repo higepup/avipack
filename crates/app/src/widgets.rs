@@ -520,6 +520,28 @@ fn seg_part(
     }
 }
 
+/// In a row that wraps (a preview's switches in a narrow column), starts a new line when the joined choices with
+/// these `texts` don't fit on this one.
+fn wrap_seg<'a>(ui: &mut Ui, texts: impl Iterator<Item = &'a str>) {
+    if !ui.layout().main_wrap() {
+        return;
+    }
+    let f = font(ui);
+    let width: f32 = texts
+        .map(|t| {
+            let g = ui
+                .painter()
+                .layout_no_wrap(t.to_owned(), f.clone(), Color32::PLACEHOLDER);
+            g.size().x + 13.0
+        })
+        .sum::<f32>()
+        + 2.0 * ui.fonts_mut(|x| x.glyph_width(&f, '['));
+    if ui.available_size_before_wrap().x < width && ui.cursor().left() > ui.max_rect().left() + 1.0
+    {
+        ui.end_row();
+    }
+}
+
 /// Draws `[ … ]` around the parts drawn by `parts`, with a line between them.
 fn seg_row<R>(ui: &mut Ui, parts: impl FnOnce(&mut Ui, &Palette) -> R) -> R {
     let p = theme::palette(ui);
@@ -542,6 +564,7 @@ fn seg_row<R>(ui: &mut Ui, parts: impl FnOnce(&mut Ui, &Palette) -> R) -> R {
 pub fn seg<T: PartialEq + Clone>(ui: &mut Ui, current: &mut T, items: &[SegItem<T>]) -> bool {
     let mut changed = false;
     let mut pressed = None;
+    wrap_seg(ui, items.iter().map(|i| i.text.as_str()));
     let row = seg_row(ui, |ui, p| {
         for (i, item) in items.iter().enumerate() {
             if i > 0 {
@@ -674,6 +697,7 @@ pub struct SegToggle<'a> {
 /// not applicable greyed and struck through (and never filled). Returns true when one changed.
 pub fn seg_toggles(ui: &mut Ui, items: &mut [SegToggle<'_>]) -> bool {
     let mut changed = false;
+    wrap_seg(ui, items.iter().map(|i| i.text.as_str()));
     seg_row(ui, |ui, p| {
         for (i, item) in items.iter_mut().enumerate() {
             if i > 0 {
@@ -1786,6 +1810,18 @@ pub fn icon_button(ui: &mut Ui, enabled: bool, glyph: &str, label: &str, hover: 
 /// Text in the disabled colour, struck through (something not part of the current choice).
 pub fn struck(text: impl Into<String>, p: &Palette) -> RichText {
     RichText::new(text).color(p.disabled).strikethrough()
+}
+
+/// The space between two boxes under each other: [`theme::Metrics::section_gap`], the spacing egui puts between
+/// widgets anyway taken off, so it is as wide as the space between boxes side by side.
+pub fn gap(ui: &mut Ui) {
+    let gap = theme::metrics(ui.ctx()).section_gap;
+    ui.add_space((gap - ui.spacing().item_spacing.y).max(0.0));
+}
+
+/// Half of [`gap`]'s space: between parts inside a box or a dialog.
+pub fn half_gap(ui: &mut Ui) {
+    ui.add_space(theme::metrics(ui.ctx()).section_gap / 2.0);
 }
 
 /// A thin horizontal line across the available width.

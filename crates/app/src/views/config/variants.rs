@@ -22,14 +22,14 @@ use avipack_core::config::{
 use eframe::egui::{self, RichText};
 
 use super::in_game::InGame;
-use super::material_preview::{self, BaseColors};
+use super::material_preview::BaseColors;
 use super::mesh_preview;
 use super::{
     Ctx, Side, error_line, list_row, made_for, move_keys, seg_choice, split, stale_list,
     unique_name,
 };
 use super::{list_edit, quick_toggle, sort};
-use crate::views::wire_view;
+use crate::views::page;
 use crate::widgets::{self, Section, Slider};
 
 /// Lowest share of triangles the UI offers.
@@ -413,17 +413,12 @@ fn preview_ui(
     preview.ui(ui, c, &subject, bases, outer);
 }
 
-/// Draws the mesh preview under a meshes table: the config and the shown mesh's name.
-type DrawPreview<'a> = Box<dyn FnMut(&mut egui::Ui, &AvatarConfig, &str) + 'a>;
-
-/// What a meshes table needs for the preview: the shown mesh (its name in inverse video), the name clicked, and
-/// the preview to draw under the table on a narrow page.
+/// What a meshes table needs for the preview: the shown mesh (its name in inverse video) and the name clicked.
 struct MeshTable<'a> {
     shown: Option<&'a str>,
     clicked: Option<String>,
     /// "Add toggle" picked in a name's right-click menu (task 095): the mesh.
     add_toggle: Option<String>,
-    preview: Option<DrawPreview<'a>>,
 }
 
 /// The toggle icon after a mesh's name (task 096), when toggles show or hide the mesh
@@ -516,13 +511,6 @@ impl MeshTable<'_> {
             quick_toggle::add(config, &quick_toggle::Target::Mesh(mesh));
         }
     }
-
-    /// The preview under the table, when the page is too narrow for the column.
-    fn under(&mut self, ui: &mut egui::Ui, config: &AvatarConfig) {
-        if let (Some(draw), Some(shown)) = (self.preview.as_mut(), self.shown) {
-            draw(ui, config, shown);
-        }
-    }
 }
 
 /// The meshes the Base (`None`) or a variant shows: not off in the Base, and kept by the variant or standing in
@@ -593,27 +581,18 @@ impl State {
         if self.selected.is_some_and(|i| i >= config.variants.len()) {
             self.selected = None;
         }
-        // A wide page has the preview as a column on its right (as the Textures page); a narrow one has it under
-        // the meshes table.
-        let shown = self.shown(c);
-        let config_cell = std::cell::RefCell::new(config);
-        wire_view::with_column(
+        let Some(shown) = self.shown(c) else {
+            page::scroll(ui, "variants", |ui| self.content(ui, c, config, None));
+            return;
+        };
+        let config = std::cell::RefCell::new(config);
+        page::with_preview(
             ui,
-            c.metrics.section_gap,
-            shown.is_some(),
+            "variants",
             self,
-            |s, ui, under| {
-                s.content(
-                    ui,
-                    c,
-                    &mut config_cell.borrow_mut(),
-                    shown.as_deref(),
-                    under,
-                )
-            },
+            |s, ui| s.content(ui, c, &mut config.borrow_mut(), Some(&shown)),
             |s, ui, outer| {
-                let shown = shown.as_deref().expect("a column only with a mesh");
-                let config = config_cell.borrow();
+                let config = config.borrow();
                 let bases = s.bases(c, &config);
                 preview_ui(
                     &mut s.preview,
@@ -621,7 +600,7 @@ impl State {
                     c,
                     &config,
                     s.selected,
-                    shown,
+                    &shown,
                     &bases,
                     outer,
                 );
@@ -629,34 +608,23 @@ impl State {
         );
     }
 
-    /// The list and the Base or the variant; `preview_under` puts the preview under the meshes table.
+    /// The list and the Base or the variant (`shown`: the mesh in the preview).
     fn content(
         &mut self,
         ui: &mut egui::Ui,
         c: &Ctx,
         config: &mut AvatarConfig,
         shown: Option<&str>,
-        preview_under: bool,
     ) {
         // The variants in the user's order, after the Base (display only, doc/config/basics.md, list order).
         let order = ListOrder::resolve(&config.list_order.variants, config.variants.len());
         let mut pick = None;
         let mut add = false;
         let reveal = std::mem::take(&mut self.reveal);
-        let bases = preview_under.then(|| self.bases(c, config));
-        let selected = self.selected;
         let mut table = MeshTable {
             shown,
             clicked: None,
             add_toggle: None,
-            preview: bases.as_ref().map(|bases| {
-                let preview = &mut self.preview;
-                let draw = move |ui: &mut egui::Ui, config: &AvatarConfig, shown: &str| {
-                    let size = material_preview::under_table_size(ui, c);
-                    preview_ui(preview, ui, c, config, selected, shown, bases, size);
-                };
-                Box::new(draw) as Box<dyn FnMut(&mut egui::Ui, &AvatarConfig, &str) + '_>
-            }),
         };
         split(ui, c, |ui, side| match side {
             Side::List => {
@@ -838,7 +806,6 @@ fn base_ui(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig, table: &mut Me
                     }
                     total_row(ui, c, total);
                 });
-            table.under(ui, config);
             if let Some(h) = c.in_game {
                 h.meshes_summary(ui, c.i18n, None);
                 h.meshes_only_in_game(ui, c.i18n, None);
@@ -1033,7 +1000,6 @@ fn variant_ui(
                                 c,
                                 &mut variant.unity,
                                 &mut variant.resonite,
-                                false,
                                 [None, quest_only],
                             );
                             if !c.targets.platforms().any(|p| variant.wants(p)) {
@@ -1141,7 +1107,6 @@ fn variant_ui(
                         }
                         total_row(ui, c, total);
                     });
-                table.under(ui, config);
                 if let Some(h) = c.in_game {
                     h.meshes_summary(ui, c.i18n, Some(&vname));
                     h.meshes_only_in_game(ui, c.i18n, Some(&vname));

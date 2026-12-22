@@ -80,7 +80,7 @@ still sets its key to `ignored`.
   2, ...); the tip says the higher one wins where two take the same thing. Decided over dragging in the tree: the
   tree's order is the menu's, the takeovers' order is another one
 - **preview** (task 103): what it takes as a toggle would show it: the meshes it shows or hides, its keys Off (the
-  key's default value) and On (the takeover's value), a forced toggle as its actions at that state
+  key's default value) and On (the takeover's value), a forced toggle as its actions at that state; `[ Off | On ]` over it picks which
 - renaming a toggle renames it in the takeovers that force it
 - not done: greying out a forced toggle's button (doc/mapping.md, takeovers)
 
@@ -106,21 +106,22 @@ still sets its key to `ignored`.
   meshes) doesn't count: a toggle of the mesh's own is still added
 - the toggle is an ordinary one: the Toggles page edits, moves and deletes it like any other
 
-## the toggle preview (task 103)
-- under a picked toggle's settings on the Toggles page (a cycler's too), a preview box "Preview · <toggle>" with
-  the model faint behind (`views/config/toggle_preview.rs`). The box takes the rest of the side panel: its full
-  width and the visible height under the settings (at least the usual inline preview size, decided 2026-12-19):
-    - a toggle that only shows or hides meshes (or a cycler): one view, every mesh it shows or hides in the accent
-      colour
-    - a toggle that moves shape keys: two views side by side, **Off** and **On**: each key's mesh (light grey) with
-      its keys at their off and on values, the edges a key moves in the accent colour, and the meshes the toggle
-      shows in that state in the accent colour. Both views are framed alike (on everything the toggle changes, in
-      either state), so they compare; each turns on its own
-- nothing for a toggle that changes nothing the preview draws (no actions set up, only material swaps)
+## the toggle preview (tasks 103, 137)
+- on the right of the Toggles page (shell.md, pages with a preview) a box "Preview · <entry>" shows what the picked
+  entry does, on the faint model (`views/config/toggle_preview.rs`)
+- **the state to look at** is picked over the view: `[ Off | On ]` for a toggle and a takeover (On first), the options of
+  a cycler (up to three side by side, more in a dropdown; its start option first), a 0-1 slider for a slider's value
+  (1 first). It only changes the preview, never the config, and starts over when another entry is picked
+- **drawn**: the meshes the entry shows in that state in the accent colour; each mesh whose shape keys it moves in light
+  grey with the keys at that state's values, the edges they move in the accent colour. A cycler's option as it is
+  built (`AvatarConfig::cycler_fields`: what an option leaves out gets the opposite of what the others set). Framed on
+  everything the entry changes, the same in every state, so they compare; the camera stays when the state changes
+- notes instead of the view: nothing picked ("Pick a toggle, ..."), nothing to draw (no actions set up, or only
+  material swaps), no preview file yet
 - the shapes come from the derive's preview file (generation/material_preview.md, material preview, shape keys); a key the file has
   no shape of (a file written before, a key gone) shows "The preview has no shapes for Body.Smile yet" with a
-  "Read files again" button instead of the views
-- the views turn, move and zoom like the other previews; Off meshes are left out (Ctx::wireframe)
+  "Read files again" button instead of the view
+- the view turns, moves and zooms like the other previews; Off meshes are left out (Ctx::wireframe)
 
 ## the menu colour's formats (task 070)
 - the colour row of the top menu and of a submenu: swatch (picker), the text field, ✕, a `[ HEX | RGB | HSV ]`

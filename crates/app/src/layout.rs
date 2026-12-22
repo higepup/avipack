@@ -8,7 +8,7 @@ use eframe::egui;
 
 use crate::state::{AppState, ProjectTab};
 use crate::theme;
-use crate::views::{ViewId, Views};
+use crate::views::{ViewId, Views, page};
 use crate::window_frame;
 
 /// A screen region. Bars lay their views out in a row, side panels and the centre in a column. Side panels and
@@ -117,7 +117,10 @@ impl Layout {
         let p = theme::palette(ui);
         let bar = egui::Frame::NONE
             .fill(p.bg)
-            .inner_margin(egui::Margin::symmetric(m.page_padding as i8 - 4, 3));
+            .inner_margin(egui::Margin::symmetric(
+                m.page_padding as i8,
+                m.bar_padding as i8,
+            ));
         let page = egui::Frame::NONE
             .fill(p.bg)
             .inner_margin(egui::Margin::same(m.page_padding as i8));
@@ -141,7 +144,7 @@ impl Layout {
                 Region::Left => egui::Panel::left(salt)
                     .exact_size(m.setup_nav_width)
                     .resizable(false)
-                    .frame(page.inner_margin(egui::Margin::symmetric(6, 10))),
+                    .frame(page),
                 Region::Right => egui::Panel::right(salt)
                     .default_size(m.list_width)
                     .resizable(true)
@@ -172,10 +175,11 @@ impl Layout {
         }
         let ids = self.views_in(Region::Center, state);
         egui::CentralPanel::default().frame(page).show(ui, |ui| {
-            egui::ScrollArea::vertical()
-                .id_salt(region_salt(Region::Center))
-                .auto_shrink([false, false])
-                .show(ui, |ui| draw(ui, false, &ids, views, state));
+            if ids.iter().any(|id| views.get(*id).scrolls_itself(state)) {
+                draw(ui, false, &ids, views, state);
+            } else {
+                page::scroll(ui, &ids, |ui| draw(ui, false, &ids, views, state));
+            }
         });
         for id in self.views_in(Region::Window, state) {
             let mut open = state.open_windows.contains(&id);

@@ -467,7 +467,6 @@ pub fn show(
     let busy = world.busy();
     let i18n = &state.i18n;
     let p = theme::palette(ui);
-    let m = theme::metrics(ui.ctx());
     let choices = variants(state);
     if !choices.contains(&c.variant) {
         c.variant = choices[0].clone();
@@ -535,7 +534,7 @@ pub fn show(
             if live.is_none_or(|l| l.at != result.read_at) {
                 return;
             }
-            ui.add_space(m.section_gap / 2.0);
+            widgets::half_gap(ui);
             for module in &result.modules {
                 if let Some(tab) = module_line(ui, i18n, &p, module) {
                     open = Some(tab);

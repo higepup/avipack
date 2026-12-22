@@ -10,3 +10,7 @@ What the UI once had and replaced; not read by default. The current state is in 
 - the kinds' names ("Shows or hides meshes", ...) are in the row's accessibility description after the note, and on
   hover over the icons (`widgets::tree_row`'s `kinds`)
 
+## the toggle preview under the settings (task 103; replaced by task 137)
+- the preview was a box under the picked toggle's settings: one view for a toggle or cycler that shows or hides meshes,
+  two views side by side, Off and On, for one that moves shape keys; sliders had none. Now it is on the right of the
+  page with one view and a switch for the state ([ui/toggle_editor.md](../ui/toggle_editor.md))

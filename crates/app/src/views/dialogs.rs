@@ -58,7 +58,7 @@ impl View for Dialogs {
                 match dialog {
                     Dialog::Rename(mut text) => {
                         ui.label(RichText::new(tr("dialog-rename-title")).strong());
-                        ui.add_space(m.section_gap);
+                        widgets::gap(ui);
                         let l = ui.label(tr("dialog-rename-name"));
                         let r = widgets::text_field(ui, &mut text, &name, m.field_width, false)
                             .labelled_by(l.id);
@@ -66,7 +66,7 @@ impl View for Dialogs {
                             r.request_focus();
                         }
                         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                        ui.add_space(m.section_gap);
+                        widgets::gap(ui);
                         ui.horizontal(|ui| {
                             let ok = !text.trim().is_empty();
                             if widgets::primary(ui, ok, tr("dialog-rename-ok")).clicked()
@@ -82,9 +82,9 @@ impl View for Dialogs {
                     }
                     Dialog::Reset => {
                         ui.label(RichText::new(tr("config-reset-confirm")).strong());
-                        ui.add_space(m.section_gap / 2.0);
+                        widgets::half_gap(ui);
                         ui.label(tr("config-reset-hint"));
-                        ui.add_space(m.section_gap);
+                        widgets::gap(ui);
                         ui.horizontal(|ui| {
                             if widgets::primary(ui, true, tr("config-reset-yes")).clicked() {
                                 answer = Some(Answer::Reset);
@@ -101,7 +101,7 @@ impl View for Dialogs {
                             RichText::new(state.i18n.tr_args("build-replace-title", &args))
                                 .strong(),
                         );
-                        ui.add_space(m.section_gap / 2.0);
+                        widgets::half_gap(ui);
                         for f in files.iter().take(8) {
                             ui.label(RichText::new(f.display().to_string()).color(p.muted));
                         }
@@ -113,7 +113,7 @@ impl View for Dialogs {
                                     .color(p.muted),
                             );
                         }
-                        ui.add_space(m.section_gap);
+                        widgets::gap(ui);
                         ui.horizontal(|ui| {
                             if widgets::primary(ui, true, tr("build-replace-ok")).clicked() {
                                 answer = Some(Answer::Replace);
@@ -130,14 +130,14 @@ impl View for Dialogs {
                             RichText::new(state.i18n.tr_args("dialog-delete-title", &args))
                                 .strong(),
                         );
-                        ui.add_space(m.section_gap / 2.0);
+                        widgets::half_gap(ui);
                         ui.label(tr("dialog-delete-text"));
                         if !open.project.in_app_folders() {
                             let mut args = FluentArgs::new();
                             args.set("folder", open.project.dir().display().to_string());
                             ui.label(state.i18n.tr_args("dialog-delete-folder", &args));
                         }
-                        ui.add_space(m.section_gap);
+                        widgets::gap(ui);
                         ui.horizontal(|ui| {
                             if widgets::primary_icon(
                                 ui,
@@ -156,12 +156,12 @@ impl View for Dialogs {
                     }
                     Dialog::Move(dir) => {
                         ui.label(RichText::new(tr("dialog-move-title")).strong());
-                        ui.add_space(m.section_gap / 2.0);
+                        widgets::half_gap(ui);
                         let mut args = FluentArgs::new();
                         args.set("name", name.clone());
                         args.set("folder", dir.display().to_string());
                         ui.label(state.i18n.tr_args("dialog-move-text", &args));
-                        ui.add_space(m.section_gap);
+                        widgets::gap(ui);
                         ui.horizontal(|ui| {
                             if widgets::primary(ui, true, tr("dialog-move-ok")).clicked() {
                                 answer = Some(Answer::Move(dir.clone()));
@@ -173,11 +173,11 @@ impl View for Dialogs {
                     }
                     Dialog::MoveOld => {
                         ui.label(RichText::new(tr("dialog-old-title")).strong());
-                        ui.add_space(m.section_gap / 2.0);
+                        widgets::half_gap(ui);
                         let mut args = FluentArgs::new();
                         args.set("name", name.clone());
                         ui.label(state.i18n.tr_args("dialog-old-text", &args));
-                        ui.add_space(m.section_gap);
+                        widgets::gap(ui);
                         ui.horizontal(|ui| {
                             if let Some(dir) = state.model_folder()
                                 && widgets::primary(ui, true, tr("dialog-old-model"))
@@ -196,7 +196,7 @@ impl View for Dialogs {
                     }
                     Dialog::Refused(refusal) => {
                         ui.label(RichText::new(tr("dialog-refused-title")).strong());
-                        ui.add_space(m.section_gap / 2.0);
+                        widgets::half_gap(ui);
                         let mut args = FluentArgs::new();
                         let (key, suggestion) = match &refusal {
                             PlaceRefusal::ReadOnly(f) => {
@@ -216,7 +216,7 @@ impl View for Dialogs {
                             }
                         };
                         ui.label(state.i18n.tr_args(key, &args));
-                        ui.add_space(m.section_gap);
+                        widgets::gap(ui);
                         ui.horizontal(|ui| {
                             if let Some(dir) = suggestion {
                                 let mut args = FluentArgs::new();
@@ -247,9 +247,9 @@ impl View for Dialogs {
                             RichText::new(state.i18n.tr_args("dialog-missing-title", &args))
                                 .strong(),
                         );
-                        ui.add_space(m.section_gap / 2.0);
+                        widgets::half_gap(ui);
                         ui.label(tr("dialog-missing-text"));
-                        ui.add_space(m.section_gap / 2.0);
+                        widgets::half_gap(ui);
                         for f in files.iter().take(8) {
                             ui.label(RichText::new(f.display().to_string()).color(p.muted));
                         }
@@ -261,7 +261,7 @@ impl View for Dialogs {
                                     .color(p.muted),
                             );
                         }
-                        ui.add_space(m.section_gap);
+                        widgets::gap(ui);
                         ui.horizontal(|ui| {
                             if widgets::primary(ui, true, tr("dialog-missing-locate")).clicked() {
                                 answer = Some(Answer::Locate);

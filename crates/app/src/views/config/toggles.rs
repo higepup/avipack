@@ -8,7 +8,7 @@
 //! paste and duplicate, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo (task 069). A right-click on a row opens a
 //! menu with the same commands, and rows are dragged to move them (into and out of submenus, before and after
 //! other rows). Undo covers every change made here; a change made elsewhere starts the history again.
-//! Per platform the user can set up the toggles themselves, and per toggle choose the platforms it is built for
+//! Per toggle the user chooses the platforms it is built for
 //! (doc/config/targets_variants.md, excluding toggles).
 
 mod takeover;
@@ -25,10 +25,12 @@ use eframe::egui::{self, RichText};
 use super::colour::{self, FORMATS, Format};
 use super::list_edit::{self, History};
 use super::menu_tree::{self, Clip, Drop, Item, Pasted, Place, Sections, Target};
+use super::toggle_preview::Subject;
 use super::{
     Ctx, Side, choice_dropdown, error_line, left_out, made_for, move_keys, name_dropdown,
     seg_choice, split, unique_name,
 };
+use crate::views::page;
 use crate::widgets::{self, Detail, DropMark, Dropdown, Icon, MenuEntry, Section, TreeRowState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,14 +141,6 @@ fn new_action(kind: ActionKind, mesh: String) -> ToggleAction {
     }
 }
 
-/// The Fluent key of the "set up toggles myself" switch of a platform.
-fn own_key(p: Platform) -> &'static str {
-    match p {
-        Platform::Unity => "config-own-toggles-unity",
-        Platform::Resonite => "config-own-toggles-resonite",
-    }
-}
-
 /// What is picked in the menu tree: the top menu, a submenu, or an entry (a toggle, or a shape key toggle /
 /// slider). The level new submenus and toggles go on is the picked one (an entry's own level).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -238,8 +232,8 @@ enum Act {
 
 impl State {
     #[cfg(test)]
-    pub fn preview_meshes(&self) -> [Vec<egui::Pos2>; 2] {
-        self.preview.meshes()
+    pub fn preview_mesh(&self) -> Vec<egui::Pos2> {
+        self.preview.mesh()
     }
 
     /// Picks toggle `i`, opens the submenus it is in and scrolls it into view when the page is next drawn: a
@@ -255,22 +249,47 @@ impl State {
         self.reveal = true;
     }
 
+    /// The menu tree and the picked entry on the left, the picked entry's preview on the right.
     pub fn ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
+        let cell = std::cell::RefCell::new(config);
+        page::with_preview(
+            ui,
+            "toggles",
+            self,
+            |s, ui| s.content(ui, c, &mut cell.borrow_mut()),
+            |s, ui, outer| s.preview_ui(ui, c, &cell.borrow(), outer),
+        );
+    }
+
+    fn preview_ui(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &AvatarConfig, outer: egui::Vec2) {
+        let taken;
+        let subject = match self.picked {
+            Pick::Item(Item::Toggle(i)) => match config.toggles.get(i) {
+                Some(t) if t.is_takeover() => {
+                    taken = takeover::preview_toggle(config, t);
+                    Some(Subject::Toggle(i, &taken))
+                }
+                t => t.map(|t| Subject::Toggle(i, t)),
+            },
+            Pick::Item(Item::Key(i)) => config.shape_keys.get(i).and_then(|k| match &k.purpose {
+                ShapeKeyPurpose::Slider(s) => Some(Subject::Slider {
+                    index: i,
+                    label: if s.label.is_empty() { &k.key } else { &s.label },
+                    mesh: &k.mesh,
+                    key: &k.key,
+                }),
+                _ => None,
+            }),
+            _ => None,
+        };
+        self.preview.ui(ui, c, config, subject.as_ref(), outer);
+    }
+
+    fn content(&mut self, ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
         // A text field that had the keyboard before this frame keeps its keys (Escape there only leaves the field).
         let typing = std::mem::take(&mut self.typing) || ui.ctx().egui_wants_keyboard_input();
         // Changed elsewhere (another part, reading the files, another project): the history no longer fits it.
         self.history.begin(config);
-        // Per platform: the user sets up all toggles there.
-        ui.horizontal_wrapped(|ui| {
-            for p in c.targets.platforms() {
-                let mut own = config.own_toggles.get(p);
-                if widgets::checkbox(ui, &mut own, c.tr(own_key(p))).changed() {
-                    config.own_toggles.set(p, own);
-                }
-            }
-            widgets::tip(ui, c.tr("config-own-toggles-hint"));
-        });
-        c.gap(ui);
         // Meshes and clones can be turned on and off; not those that are Off in Meshes & variants (task 072).
         let mut meshes = c.mesh_names();
         meshes.extend(config.clones.iter().map(|k| k.name.clone()));
@@ -445,10 +464,6 @@ impl State {
                     if at != level {
                         acts.push(Act::SetLevel(Item::Toggle(i), at));
                     }
-                    c.gap(ui);
-                    let width = ui.available_width();
-                    let shown = takeover::preview_toggle(config, &config.toggles[i]);
-                    self.preview.ui(ui, c, &shown, width);
                 }
                 Pick::Item(Item::Toggle(i)) if config.toggles[i].is_cycler() => {
                     let mut at = level.clone();
@@ -467,9 +482,6 @@ impl State {
                     if at != level {
                         acts.push(Act::SetLevel(Item::Toggle(i), at));
                     }
-                    c.gap(ui);
-                    let width = ui.available_width();
-                    self.preview.ui(ui, c, &config.toggles[i], width);
                 }
                 Pick::Item(Item::Toggle(i)) => {
                     let mut at = level.clone();
@@ -489,9 +501,6 @@ impl State {
                     if at != level {
                         acts.push(Act::SetLevel(Item::Toggle(i), at));
                     }
-                    c.gap(ui);
-                    let width = ui.available_width();
-                    self.preview.ui(ui, c, &config.toggles[i], width);
                 }
                 Pick::Item(Item::Key(i)) => {
                     let mut at = level.clone();
@@ -705,9 +714,9 @@ impl State {
                     RichText::new(c.tr_args("config-toggle-delete-title", &[("name", name)]))
                         .strong(),
                 );
-                ui.add_space(c.metrics.section_gap / 2.0);
+                widgets::half_gap(ui);
                 ui.label(text);
-                ui.add_space(c.metrics.section_gap);
+                widgets::gap(ui);
                 ui.horizontal(|ui| {
                     let yes = widgets::danger_icon(
                         ui,
@@ -1878,7 +1887,7 @@ fn key_ui(
                     level_dropdown(ui, c, level);
                     ui.end_row();
                     c.label(ui, "config-built-for");
-                    made_for(ui, c, unity, resonite, true, [None, None]);
+                    made_for(ui, c, unity, resonite, [None, None]);
                     ui.end_row();
                     if let ShapeKeyPurpose::Slider(s) = &mut k.purpose {
                         c.label(ui, "config-default-value");
@@ -1987,14 +1996,7 @@ fn toggle_ui(
                     );
                     ui.end_row();
                     c.label(ui, "config-built-for");
-                    made_for(
-                        ui,
-                        c,
-                        &mut toggle.unity,
-                        &mut toggle.resonite,
-                        true,
-                        [None, None],
-                    );
+                    made_for(ui, c, &mut toggle.unity, &mut toggle.resonite, [None, None]);
                     ui.end_row();
                 });
         })
@@ -2107,14 +2109,7 @@ fn cycler_ui(
                     }
                     ui.end_row();
                     c.label(ui, "config-built-for");
-                    made_for(
-                        ui,
-                        c,
-                        &mut toggle.unity,
-                        &mut toggle.resonite,
-                        true,
-                        [None, None],
-                    );
+                    made_for(ui, c, &mut toggle.unity, &mut toggle.resonite, [None, None]);
                     ui.end_row();
                 });
         })

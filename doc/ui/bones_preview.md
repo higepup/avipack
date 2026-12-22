@@ -3,7 +3,7 @@ Part of the UI docs ([index](../ui.md)): the Bones preview: bones and colliders 
 
 ## Bones preview (task 081)
 - **what**: the PhysBones page has the other pages' preview box (`config::physbone_preview`, the view of
-  `wire_view`), in a column on the right of a wide page, under the content on a narrow one. Asked for to see where a
+  `wire_view`), on the right of the page. Asked for to see where a
   collider ends up in Resonite
 - **shows**: the faint model, every bone as a line from its parent's head to its own (a bone with no child gets a
   5 cm stub along its axis), in grey; the picked chain's bones (root and below, without the left-out ones and what

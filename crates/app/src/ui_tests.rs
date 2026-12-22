@@ -287,9 +287,18 @@ fn inputs_derive_and_settings_through_the_window() {
 
     // Read: the progress bar and Cancel button show, then the setup with the sample warnings.
     click(&mut h, "Read files");
-    h.run_steps(1);
-    assert!(h.state().state.job.is_some());
-    h.run_steps(1);
+    // the model step comes from the job's own thread: wait for it, not for a number of frames
+    let start = Instant::now();
+    loop {
+        h.step();
+        let job = h.state().state.job.as_ref().expect("still reading");
+        if job.progress.step.key == "derive-step-model" {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    h.step();
     snapshot(&mut h, "4-running");
     assert!(h.query_by_label("Cancel").is_some());
     // which file of how many, and the file itself
@@ -1654,15 +1663,6 @@ fn a_resonite_only_project_hides_unity() {
     // "Made for" offers Resonite only (the chip at the top is the other VRChat checkbox).
     assert_eq!(checkboxes(&h, "VRChat"), 1);
     assert_eq!(checkboxes(&h, "Resonite"), 2);
-    setup(&mut h, "Toggles");
-    assert!(
-        h.query_by_label("I set up the toggles in Unity myself")
-            .is_none()
-    );
-    assert!(
-        h.query_by_label("I set up the toggles in Resonite myself")
-            .is_some()
-    );
     setup(&mut h, "Meshes & variants");
     click(&mut h, "Add variant");
     assert_eq!(checkboxes(&h, "VRChat"), 1);
@@ -1753,15 +1753,6 @@ fn a_unity_only_project_hides_resonite() {
     assert!(h.query_all_by_label("Start value").count() >= 1);
     assert!(h.query_by_label("Step").is_none());
     assert!(h.query_all_by_label("Saved").count() >= 1);
-    setup(&mut h, "Toggles");
-    assert!(
-        h.query_by_label("I set up the toggles in Unity myself")
-            .is_some()
-    );
-    assert!(
-        h.query_by_label("I set up the toggles in Resonite myself")
-            .is_none()
-    );
     setup(&mut h, "Meshes & variants");
     click(&mut h, "Add variant");
     assert_eq!(checkboxes(&h, "VRChat"), 2);
@@ -2074,30 +2065,6 @@ fn an_excluded_toggle_keeps_its_start_state() {
     assert!(!built(&cfg, Platform::Resonite).contains(&"Toggle".to_owned()));
     assert!(cfg.removed_for(Platform::Resonite, None).contains("Body"));
     assert!(cfg.removed_for(Platform::Unity, None).is_empty());
-
-    // "I set up the toggles in Resonite myself": nothing is built for Resonite, every start state is kept.
-    click(&mut h, "I set up the toggles in Resonite myself");
-    let cfg = saved_config(&h);
-    assert!(cfg.own_toggles.resonite);
-    assert!(cfg.built_toggles(Platform::Resonite).is_empty());
-    assert_eq!(built(&cfg, Platform::Unity), ["Toggle"]);
-    assert_eq!(
-        cfg.baked(Platform::Resonite, None)
-            .shape_keys
-            .get(&("Body".into(), "Jacket_off".into())),
-        Some(&0.0)
-    );
-    // The toggle's own Resonite choice is locked meanwhile.
-    let resonite = h
-        .get_all(by().label("Resonite").role(Role::CheckBox))
-        .nth(1)
-        .unwrap();
-    assert!(resonite.accesskit_node().is_disabled());
-
-    // Reset keeps who sets up the toggles.
-    project_menu(&mut h, "Reset avatar setup…");
-    click(&mut h, "Yes, start over");
-    assert!(saved_config(&h).own_toggles.resonite);
 }
 
 /// The `n`-th checkbox labelled `label`: (checked, enabled) as reported to AccessKit.
@@ -3107,13 +3074,14 @@ fn material_preview_fills_the_right_of_a_wide_page() {
     assert!(view.height() > 700.0, "{view:?}");
     snapshot(&mut h, "material-preview-wide");
 
-    // a narrow window puts it back under the table, at the theme's size
+    // on a narrow window it stays on the right, smaller, and doesn't cover the content
     h.set_size(egui::vec2(1100.0, 760.0));
     h.run_steps(2);
     let view = h.get(by().label("Preview of Skin")).rect();
     let table = material_name(&h, "Skin").rect();
-    assert!(view.top() > table.bottom(), "{view:?} {table:?}");
-    assert!(view.height() < 300.0, "{view:?}");
+    assert!(view.left() > table.right(), "{view:?} {table:?}");
+    assert!(view.right() < 1100.0 && view.width() > 200.0, "{view:?}");
+    assert!(view.height() > 450.0, "{view:?}");
     snapshot(&mut h, "material-preview-narrow");
 }
 
@@ -3626,7 +3594,7 @@ fn a_new_toggle_is_named_after_its_action() {
 }
 
 /// Task 050: the additional models are spaced, each has an offset, and the placement preview shows the picked one
-/// moved by it (under the box when narrow, a column on the right when wide).
+/// moved by it, on the right of the page.
 #[test]
 fn additional_models_are_placed_with_an_offset() {
     let dir = tempfile::tempdir().unwrap();
@@ -3644,10 +3612,10 @@ fn additional_models_are_placed_with_an_offset() {
     h.set_size(egui::vec2(1100.0, 900.0));
     h.run_steps(2);
 
-    // the first is shown, under the box; the rows have room between them
+    // the first is shown, on the right; the rows have room between them
     assert!(h.query_by_label("Placement · Hat.fbx").is_some());
     let view = h.get(by().label("Placement of Hat.fbx")).rect();
-    assert!(view.height() < 300.0, "{view:?}");
+    assert!(view.height() > 500.0, "{view:?}");
     let z = h
         .get_all(by().role(Role::SpinButton).label("Z"))
         .next()
@@ -3655,7 +3623,7 @@ fn additional_models_are_placed_with_an_offset() {
         .rect();
     let second = h.get(by().label("Bag.fbx").role(Role::Label)).rect();
     assert!(second.top() > z.bottom() + 8.0, "{z:?} {second:?}");
-    assert!(view.top() > second.bottom(), "{view:?} {second:?}");
+    assert!(view.left() > second.right(), "{view:?} {second:?}");
     assert_eq!(
         h.get(by().label("Placement of Hat.fbx"))
             .value()
@@ -3894,13 +3862,75 @@ fn mesh_preview_shows_the_picked_mesh_and_what_a_variant_keeps() {
     assert!(h.query_by_label("Preview of Body").is_some());
     assert!(h.query_by_label("not in Variant").is_none());
 
-    // a narrow page puts it under the meshes table
+    // a narrow page keeps it on the right
     h.set_size(egui::vec2(1100.0, 900.0));
     h.run_steps(2);
     let view = h.get(by().label("Preview of Body")).rect();
     let name = material_name(&h, "Hair").rect();
-    assert!(view.top() > name.bottom(), "{view:?} {name:?}");
+    assert!(view.left() > name.right(), "{view:?} {name:?}");
     snapshot(&mut h, "mesh-preview-narrow");
+}
+
+/// Task 137: a texture size table wider than its part scrolls sideways; the preview is inside the window whatever
+/// its width.
+#[test]
+fn a_wide_table_never_pushes_the_preview_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = sizes_project(dir.path());
+    setup(&mut h, "Textures");
+    for width in [1600.0, 1280.0, 800.0] {
+        h.set_size(egui::vec2(width, 900.0));
+        h.run_steps(3);
+        let view = h.get(by().label("Preview of Skin")).rect();
+        assert!(view.right() < width - 12.0, "{width}: {view:?}");
+        assert!(view.width() > 200.0, "{width}: {view:?}");
+        let name = material_name(&h, "Skin").rect();
+        assert!(view.left() > name.right(), "{width}: {view:?} {name:?}");
+        snapshot(&mut h, &format!("textures-{width}"));
+    }
+    // wider than its part: Shift + wheel shows the rest
+    let name = material_name(&h, "Skin").rect();
+    let view = h.get(by().label("Preview of Skin")).rect();
+    h.hover_at(name.center());
+    h.run_steps(1);
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(-150.0, 0.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(20);
+    let moved = material_name(&h, "Skin").rect();
+    assert!(moved.left() < name.left() - 50.0, "{name:?} {moved:?}");
+    assert_eq!(h.get(by().label("Preview of Skin")).rect(), view);
+}
+
+/// Task 137: the left side of a page with a preview scrolls on its own; the preview stays where it is, with its
+/// whole height in the window.
+#[test]
+fn the_preview_stays_while_the_left_side_scrolls() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _) = textures_project(dir.path());
+    h.set_size(egui::vec2(1100.0, 500.0));
+    setup(&mut h, "Textures");
+    h.run_steps(2);
+    let view = h.get(by().label("Preview of Skin")).rect();
+    let table = material_name(&h, "Skin").rect();
+    assert!(view.bottom() < 500.0, "{view:?}");
+    h.hover_at(table.center());
+    h.run_steps(1);
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -120.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(20);
+    let moved = material_name(&h, "Skin").rect();
+    assert!(moved.top() < table.top() - 50.0, "{table:?} {moved:?}");
+    assert_eq!(h.get(by().label("Preview of Skin")).rect(), view);
 }
 
 /// A mesh that is Off is left out of every preview at once (doc/ui/previews.md, previews leave Off meshes out): the whole

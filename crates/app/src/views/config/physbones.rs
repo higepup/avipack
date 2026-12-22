@@ -6,8 +6,7 @@
 //! A row's right-click menu (also the menu key / Shift+F10) and the keys (while no text field has the keyboard)
 //! copy and paste settings, duplicate and delete the chain or collider; Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo
 //! what was changed here (task 077, [`list_edit`], shared with the toggles tree).
-//! A preview of the picked chain or collider sits in a column on the right of a wide page, under the content on a
-//! narrow one (task 081, [`physbone_preview`]).
+//! A preview of the picked chain or collider sits on the right of the page (task 081, [`physbone_preview`]).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -24,13 +23,12 @@ use super::curve_editor::{curve_editor, curve_toggle};
 use super::in_game::{ChainRef, Existing, Field, InGame, NewChain};
 use super::labels::{self, CHAIN_KINDS};
 use super::list_edit::{self, History};
-use super::material_preview::under_table_size;
 use super::physbone_preview::{self, Subject};
 use super::{
     Ctx, Side, error_line, list_row, menu_tree, move_keys, name_dropdown, seg_choice, split,
     unique_name,
 };
-use crate::views::wire_view;
+use crate::views::page;
 use crate::widgets::{self, Icon, Section, Slider};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,22 +133,19 @@ impl State {
         let wanted = c.model().and_then(|m| m.armature.as_ref()).is_some();
         let cell = std::cell::RefCell::new(config);
         let mut restored = false;
-        wire_view::with_column(
-            ui,
-            c.metrics.section_gap,
-            wanted,
-            self,
-            |s, ui, under| {
-                let mut config = cell.borrow_mut();
-                restored = s.content(ui, c, &mut config);
-                if under {
-                    c.gap(ui);
-                    let size = under_table_size(ui, c);
-                    s.preview_ui(ui, c, &mut config, size);
-                }
-            },
-            |s, ui, outer| s.preview_ui(ui, c, &mut cell.borrow_mut(), outer),
-        );
+        if wanted {
+            page::with_preview(
+                ui,
+                "bones",
+                self,
+                |s, ui| restored = s.content(ui, c, &mut cell.borrow_mut()),
+                |s, ui, outer| s.preview_ui(ui, c, &mut cell.borrow_mut(), outer),
+            );
+        } else {
+            page::scroll(ui, "bones", |ui| {
+                restored = self.content(ui, c, &mut cell.borrow_mut());
+            });
+        }
         // after the preview too: a drag on a collider's handle is an edit of this part (one undo step a drag)
         self.history.record(ui, &cell.borrow(), restored);
     }
@@ -759,7 +754,7 @@ impl State {
                 bones: &shown,
             };
             let differs = hook.differs(&r, &bones_map::chain_settings(chain));
-            ui.add_space(c.metrics.section_gap / 2.0);
+            widgets::half_gap(ui);
             if hook.chain_bar(ui, c.i18n, &r, differs) {
                 take_chain(c, hook, chain);
             }
@@ -856,9 +851,9 @@ impl State {
                 ui.label(
                     RichText::new(c.tr_args("config-preset-title", &[("kind", name)])).strong(),
                 );
-                ui.add_space(c.metrics.section_gap / 2.0);
+                widgets::half_gap(ui);
                 ui.label(c.tr("config-preset-text"));
-                ui.add_space(c.metrics.section_gap);
+                widgets::gap(ui);
                 ui.horizontal_wrapped(|ui| {
                     let mut offer = |ui: &mut egui::Ui, key: &str, r: Replace| {
                         if widgets::button(ui, c.tr(key)).clicked() {
@@ -1336,7 +1331,7 @@ fn group(ui: &mut egui::Ui, c: &Ctx, key: &str, body: impl FnOnce(&mut egui::Ui)
     egui::Grid::new(key)
         .spacing(c.metrics.grid_spacing)
         .show(ui, body);
-    ui.add_space(c.metrics.section_gap / 2.0);
+    widgets::half_gap(ui);
 }
 
 /// A labelled slider with its curve button (task 113); a used curve's editor on the next row. `enabled` greys the
@@ -1763,7 +1758,7 @@ fn per_bone_ui(
                 }
             }
         });
-    ui.add_space(c.metrics.section_gap / 2.0);
+    widgets::half_gap(ui);
 }
 
 /// The bones of a chain below its root (left-out ones and what is under them left out), each with its place along

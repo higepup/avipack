@@ -10,7 +10,7 @@ Earlier: the project file of task 085, replaced by the project folder: [history]
 
 ## design decisions
 Mockups: [mockups/](../mockups/README.md) (`doc/mockups/index.html`, TUI look only; brought in line with what 037 built
-on 2026-11-29: toggles' "set up toggles myself", the collider editor, Build, Settings and the Painter / reset dialogs). Built into the app in task 037; what was
+on 2026-11-29: the collider editor, Build, Settings and the Painter / reset dialogs). Built into the app in task 037; what was
 built and where it differs from the mockups is under "the app as built from the mockups (task 037)" below and in the other area files. Decided:
 - **layout**: no project column; projects on a start screen (cards) and in a project menu in the top bar. The open
   project has four tabs: Inputs, Avatar setup, Statistics, Build. No Next / Back buttons; only real actions (e.g. "Read
@@ -53,7 +53,7 @@ built and where it differs from the mockups is under "the app as built from the 
 
 ## the avatar setup editors (tasks 025, 034)
 - targets: Unity (VRChat) and Resonite, as two switches at the top of the project (at least one on); a target that is off hides its editors, result views and warnings everywhere
-- toggles: per toggle / slider the platforms it is built for, and per platform a switch "set up toggles myself" that leaves them all out (doc/config/targets_variants.md)
+- toggles: per toggle / slider the platforms it is built for (doc/config/targets_variants.md)
 
 Targets (task 034, moved in 037): the target switches are the "Make for" chips in the top bar (`views/top_bar.rs`);
 the last one that is on can't be turned off (and the Base's "Made for" in Meshes & variants is the same switch). Chosen before the first derive, they are saved in an
@@ -197,6 +197,27 @@ A project is a folder `<name>.avipack`, by default next to the model (doc/storag
 - **messages**: the folder moved (info), inputs found again / none found, a project that can't be opened, a located
   folder that is another project, an old linked project file that is gone or broken
 - the Delete dialog says the project folder is deleted with it, for a project folder
+
+## margins (task 137)
+One set, in `theme::Metrics`, used by every page:
+- `page_padding` (12): around a region's content (page, side list, and left and right in the bars)
+- `bar_padding` (4): above and below a bar's content
+- `section_gap` (12): between boxes, under each other (`widgets::gap`) and side by side (list, detail, preview); half
+  of it (`widgets::half_gap`) between parts inside a box or a dialog
+- `section_padding`: inside a box; `grid_spacing`: between a table's cells
+- a list's box starts level with the top line of the first box beside it; every box of a page is as wide as the
+  widest one
+
+## pages with a preview (task 137)
+- Meshes & variants, Toggles, Bones, Textures and Inputs (with an additional model) have their preview on the right, in
+  a narrow window too, as tall as the page. Only the content on its left scrolls (`views/page.rs`,
+  `page::with_preview`); the preview never moves, and the wheel over it zooms
+- the preview is 40 % of the page's width, up to 1200 points. It gives way to the content until that has the 1010
+  points it needs (`Metrics::content_width`), down to 30 % of the page and 280 points; on a page too small for both
+  they get half each
+- content wider than its part (the texture table, the bone settings) scrolls sideways, with the bar always shown then
+- the switches over a preview go on more lines when it is narrow
+- a page without a preview scrolls as a whole (`page::scroll`); each page keeps its own scroll position
 
 ## the side list is resizable (tasks 100, 105)
 - the list on the left of Meshes & variants, Toggles and PhysBones (`config::split`) has a handle on its right edge:

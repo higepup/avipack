@@ -3,7 +3,7 @@
 config-not-derived = Read the inputs first: the setup is filled in from what is found in them.
 config-error-read = The saved setup (avatar.json) could not be read, so it is not changed: { $detail }
 config-reset-broken = Replace it with a new setup from the inputs
-config-reset-hint = Replace every setting below with what { $app } guesses from the inputs. The platforms and who sets up their toggles stay as they are.
+config-reset-hint = Replace every setting below with what { $app } guesses from the inputs. The platforms stay as they are.
 config-reset-confirm = Replace all your changes with the guessed setup?
 config-reset-yes = Yes, start over
 config-reset-no = Keep my changes
@@ -30,7 +30,6 @@ config-saved-hint = Keep the state when changing worlds or avatars (a saved VRCh
 config-uv-discard = Hide faces
 config-uv-discard-hint = Also hide the faces this shape key moves, with Poiyomi UV tile discard (VRChat only).
 config-built-for = Made for
-config-built-for-own = You set up the toggles for this platform yourself.
 config-left-out = Not made for { $platforms }: it stays as it starts there.
 
 ## meshes
@@ -91,9 +90,6 @@ config-expression-hint = The face tracking expression that moves this key in Res
 ## toggles
 config-toggles-hint = A menu item that turns things on and off together. A toggle for one shape key is set in Shape keys.
 config-toggle-add = Add toggle
-config-own-toggles-unity = I set up the toggles in Unity myself
-config-own-toggles-resonite = I set up the toggles in Resonite myself
-config-own-toggles-hint = No toggles or sliders are made for this platform. Each one stays as it starts: a mesh that starts hidden is left out, a shape key keeps its start value.
 config-toggle-default-label = Toggle
 config-toggle-label-taken = The menu label must be filled in and differ from every other toggle.
 
@@ -418,10 +414,14 @@ physbone-dance-waiting = Waiting
 mesh-preview-no-faces = This mesh has no faces in the preview.
 mesh-preview-not-kept = not in { $entry }
 toggle-preview = Preview · { $toggle }
-toggle-preview-hint = What the toggle changes, with the rest of the model faint behind it: the meshes it shows or hides in the accent colour. A toggle that moves shape keys shows its mesh twice, Off and On, with the keys at their off and on values and the edges they move in the accent colour. Drag to turn about what is shown, Shift+drag or the middle button to move, scroll (or pinch, Ctrl+scroll) to zoom toward the pointer, double-click to frame it again. With the keyboard: arrow keys turn, + and - zoom, F or Home frames it again.
+toggle-preview-hint = What the picked menu entry does, with the rest of the model faint behind it: the meshes it shows in the accent colour, and the meshes whose shape keys it moves, with the edges the keys move in the accent colour. Off and On (a cycler's options, a slider's value) only change what is shown here, not the avatar. Drag to turn about what is shown, Shift+drag or the middle button to move, scroll (or pinch, Ctrl+scroll) to zoom toward the pointer, double-click to frame it again. With the keyboard: arrow keys turn, + and - zoom, F or Home frames it again.
 toggle-preview-off = Off
 toggle-preview-on = On
-toggle-preview-label = Preview of { $toggle }
+toggle-preview-title = Preview
+toggle-preview-value = Value
+toggle-preview-pick = Pick a toggle, slider, cycler or takeover to see what it does.
+toggle-preview-nothing = Nothing to show: this entry shows no meshes and moves no shape keys. Material swaps are not drawn here.
+toggle-preview-no-model = No preview of the model yet. Read the files again to see it.
 toggle-preview-label-state = Preview of { $toggle }, { $state }
 toggle-preview-no-keys = The preview has no shapes for { $keys } yet. Read the files again to see them.
 config-texture-set-auto = As found

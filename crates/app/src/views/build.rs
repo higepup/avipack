@@ -92,7 +92,6 @@ impl View for Build {
             return;
         };
         let p = theme::palette(ui);
-        let gap = theme::metrics(ui.ctx()).section_gap;
         let Some(config) = open.config.clone() else {
             super::not_read(ui, state);
             return;
@@ -140,7 +139,7 @@ impl View for Build {
         if let Some(dir) = picked {
             state.set_output_dir(dir);
         }
-        ui.add_space(gap);
+        widgets::gap(ui);
 
         let files = self.files(state, &config).to_vec();
         let tr = |k: &str| state.i18n.tr(k);
@@ -149,7 +148,7 @@ impl View for Build {
             .show(ui, |ui| {
                 files_list(ui, state, &p, &files);
             });
-        ui.add_space(gap);
+        widgets::gap(ui);
 
         let open = state.project.as_ref().expect("checked above");
         let why_not = if state.job.is_some() {
@@ -192,7 +191,7 @@ impl View for Build {
         }
 
         if let Some(r) = state.project.as_ref().and_then(|o| o.last_build.clone()) {
-            ui.add_space(gap);
+            widgets::gap(ui);
             result(ui, state, &p, &r);
         }
     }
@@ -285,7 +284,7 @@ fn result(ui: &mut egui::Ui, state: &AppState, p: &Palette, r: &crate::generate:
                     open_folder(&r.out_dir);
                 }
             });
-            ui.add_space(m.section_gap / 2.0);
+            widgets::half_gap(ui);
             egui::Grid::new("build-written")
                 .spacing(m.grid_spacing)
                 .show(ui, |ui| {
@@ -329,7 +328,7 @@ fn result(ui: &mut egui::Ui, state: &AppState, p: &Palette, r: &crate::generate:
                 .filter(|w| w.severity != Severity::Info)
                 .collect();
             if !shown.is_empty() {
-                ui.add_space(m.section_gap / 2.0);
+                widgets::half_gap(ui);
                 let mut args = FluentArgs::new();
                 args.set("count", shown.len());
                 ui.label(

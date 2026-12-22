@@ -427,14 +427,14 @@ impl State {
             ShapeKeyPurpose::Toggle => match own_toggle {
                 Some(i) => {
                     let t = &mut config.toggles[i];
-                    made_for(ui, c, &mut t.unity, &mut t.resonite, true, [None, None]);
+                    made_for(ui, c, &mut t.unity, &mut t.resonite, [None, None]);
                 }
                 None => {
                     ui.label("");
                 }
             },
             ShapeKeyPurpose::Slider(s) => {
-                made_for(ui, c, &mut s.unity, &mut s.resonite, true, [None, None]);
+                made_for(ui, c, &mut s.unity, &mut s.resonite, [None, None]);
             }
             ShapeKeyPurpose::Viseme { .. } | ShapeKeyPurpose::Eyelid { .. } => {
                 let lower = matches!(
@@ -447,7 +447,7 @@ impl State {
                 let resonite_na = lower.then(|| c.tr("config-lower-lid-resonite"));
                 let (mut u, mut r) = (true, !lower);
                 ui.horizontal(|ui| {
-                    made_for(ui, c, &mut u, &mut r, false, [None, resonite_na]);
+                    made_for(ui, c, &mut u, &mut r, [None, resonite_na]);
                     if !lower {
                         widgets::tip(ui, c.tr("config-face-both"));
                     }
@@ -456,7 +456,7 @@ impl State {
             ShapeKeyPurpose::Expression { .. } => {
                 let why = c.tr("config-expression-unity");
                 let (mut u, mut r) = (false, true);
-                made_for(ui, c, &mut u, &mut r, false, [Some(why), None]);
+                made_for(ui, c, &mut u, &mut r, [Some(why), None]);
             }
             _ => {
                 ui.label("");

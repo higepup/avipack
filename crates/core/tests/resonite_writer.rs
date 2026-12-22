@@ -1572,9 +1572,6 @@ fn menu_item_count_matches_the_package() {
         writer::toggles::menu_items(&config, &derived, Some(light)),
         3
     );
-    let mut own = config.clone();
-    own.own_toggles.resonite = true;
-    assert_eq!(writer::toggles::menu_items(&own, &derived, None), 0);
 }
 
 /// The editors' list order is display only (doc/config/basics.md, list order): the packages don't change with it.

@@ -60,8 +60,8 @@ Part of the UI docs ([index](../ui.md)): the inputs (model, additional models, t
 - **placement preview**: a box "Placement · <file>" drawn like the material preview: the main model faint, the other
   additional models dimmer, the shown one in the accent colour, each moved by its offset as it is changed (live,
   before reading again; the view is framed on the model and the shown piece when the piece is picked, and does not
-  jump while the offset changes). On a wide page it is the column on the right of the Inputs tab (the same rule as
-  the material preview); narrower, it sits in the Additional models box under the models. Shown: the first model,
+  jump while the offset changes). It is on the right of the Inputs tab while there is an
+  additional model (shell.md, pages with a preview). Shown: the first model,
   or the one whose name was clicked or whose settings were changed last; with several, its name is in the accent
   colour. A model not read yet: "<file> was not read yet. Read the files again to see it here."; no main model's
   file: "No preview yet. Read the files to make it."

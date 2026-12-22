@@ -149,7 +149,6 @@ impl View for Statistics {
             super::not_read(ui, state);
             return;
         };
-        let gap = theme::metrics(ui.ctx()).section_gap;
         let name = if config.name.trim().is_empty() {
             open.project.info().name.clone()
         } else {
@@ -180,7 +179,7 @@ impl View for Statistics {
             ui.push_id(("variant", i), |ui| {
                 variant_box(ui, state, &p, derived, config, &name, v, rank.as_ref());
             });
-            ui.add_space(gap);
+            widgets::gap(ui);
         }
         let fresh = self
             .details
@@ -195,18 +194,18 @@ impl View for Statistics {
         }
         let details = &self.details.as_ref().expect("made above").2;
         super::results::meshes_box(ui, state, &p, details);
-        ui.add_space(gap);
+        widgets::gap(ui);
         if config.targets.has(Platform::Unity) {
             super::results::unity_box(ui, state, &p, details);
-            ui.add_space(gap);
+            widgets::gap(ui);
         }
         if config.targets.has(Platform::Resonite) {
             super::results::resonite_box(ui, state, &p, details);
-            ui.add_space(gap);
+            widgets::gap(ui);
         }
         textures_box(ui, state, &p, derived, config, plan);
         if config.targets.has(Platform::Unity) {
-            ui.add_space(gap);
+            widgets::gap(ui);
             super::results::dependencies_box(ui, state, &p, details);
         }
     }

@@ -578,7 +578,7 @@ pub fn unity_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Details) 
                     }
                 });
             }
-            ui.add_space(m.section_gap / 2.0);
+            widgets::half_gap(ui);
             widgets::heading(ui, tr("results-toggles"));
             if d.unity_toggles.is_empty() {
                 ui.label(RichText::new(tr("results-no-toggles")).color(p.muted));
@@ -685,7 +685,7 @@ pub fn resonite_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Detail
                         ui.end_row();
                     }
                 });
-            ui.add_space(m.section_gap / 2.0);
+            widgets::half_gap(ui);
             widgets::heading(ui, tr("results-dynamic-bones"));
             if d.chains.is_empty() {
                 ui.label(RichText::new(tr("results-no-chains")).color(p.muted));
@@ -696,7 +696,7 @@ pub fn resonite_box(ui: &mut egui::Ui, state: &AppState, p: &Palette, d: &Detail
                 a.set("count", *n);
                 ui.label(state.i18n.tr_args("results-chain", &a));
             }
-            ui.add_space(m.section_gap / 2.0);
+            widgets::half_gap(ui);
             widgets::heading(ui, tr("results-shaders"));
             egui::Grid::new("results-shaders")
                 .spacing(m.grid_spacing)

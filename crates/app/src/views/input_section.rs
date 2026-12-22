@@ -7,6 +7,7 @@ use avipack_i18n::FluentArgs;
 use eframe::egui::{self, Align2, RichText, Sense, Vec2, vec2};
 
 use super::config::texture_menu::Subject;
+use super::page;
 use super::wire_view::{self, BaseColors, Layer, Look, Scene, SurfaceLayer, WireView};
 use super::{View, config, file_dialog, file_name};
 use crate::inputs::{
@@ -323,6 +324,10 @@ fn texture_meta(state: &AppState, derived: Option<&DerivedData>, path: &Path) ->
 }
 
 impl View for InputSection {
+    fn scrolls_itself(&self, _: &AppState) -> bool {
+        true
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, state: &mut AppState) {
         let placement = state.placement_wireframes();
         let Some(open) = &state.project else {
@@ -331,7 +336,6 @@ impl View for InputSection {
         let busy = state.job.is_some();
         let inputs = &open.inputs;
         let p = theme::palette(ui);
-        let gap = theme::metrics(ui.ctx()).section_gap;
         let derived = open.derived.as_ref().filter(|_| !open.needs_derive);
         let tr = |k: &str| state.i18n.tr(k);
         let mut action = None;
@@ -359,396 +363,382 @@ impl View for InputSection {
             }
         };
 
-        wire_view::with_column(
-            ui,
-            gap,
-            picked.is_some(),
-            &mut self.placement,
-            |view, ui, under| {
-                ui.add_enabled_ui(!busy, |ui| {
-                    // Model
-                    Section::new(tr("inputs-model"))
-                        .icon(crate::widgets::Icon::Mesh)
-                        .tag(tr("inputs-required"), true)
-                        .tip(tr("inputs-drop-hint"))
-                        .show(ui, |ui| {
-                            let paths: Vec<PathBuf> = inputs.model.iter().cloned().collect();
-                            let mut again = false;
-                            input_row(ui, state, &paths, &mut again, |ui| match &inputs.model {
-                                Some(path) => {
-                                    icon(ui, &p, "3D");
-                                    let r = name(ui, state, &p, path);
-                                    if read_again_menu(state, &r, &paths) {
-                                        action = Some(Action::ReadAgain(paths.clone()));
-                                    }
-                                    // the model alone, without the additional models merged in
-                                    if let Some(model) = derived
-                                        .and_then(|d| d.main_model.as_ref().or(d.model.as_ref()))
-                                    {
-                                        let mut args = FluentArgs::new();
-                                        args.set("meshes", model.meshes.len());
-                                        args.set(
-                                            "bones",
-                                            model.armature.as_ref().map_or(0, |a| a.bones.len()),
-                                        );
-                                        ui.label(
-                                            RichText::new(
-                                                state.i18n.tr_args("inputs-model-read", &args),
-                                            )
-                                            .color(p.success),
-                                        );
-                                    } else {
-                                        ui.label(
-                                            RichText::new(tr("inputs-not-read")).color(p.muted),
-                                        );
-                                    }
-                                    // next to what was read; ✕ at the right edge
-                                    if read_again_button(ui, state, &paths) {
-                                        action = Some(Action::ReadAgain(paths.clone()));
-                                    }
-                                    if widgets::button_icon(
-                                        ui,
-                                        widgets::Icon::File,
-                                        tr("inputs-change-model"),
-                                    )
-                                    .clicked()
-                                        && let Some(p) = pick_model(state)
-                                    {
-                                        action = Some(Action::Add(Role::Model, vec![p]));
-                                    }
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            if widgets::close_button(ui, &remove).clicked() {
-                                                action = Some(Action::Remove(path.clone()));
-                                            }
-                                        },
-                                    );
+        let mut content = |ui: &mut egui::Ui| {
+            ui.add_enabled_ui(!busy, |ui| {
+                // Model
+                Section::new(tr("inputs-model"))
+                    .icon(crate::widgets::Icon::Mesh)
+                    .tag(tr("inputs-required"), true)
+                    .tip(tr("inputs-drop-hint"))
+                    .show(ui, |ui| {
+                        let paths: Vec<PathBuf> = inputs.model.iter().cloned().collect();
+                        let mut again = false;
+                        input_row(ui, state, &paths, &mut again, |ui| match &inputs.model {
+                            Some(path) => {
+                                icon(ui, &p, "3D");
+                                let r = name(ui, state, &p, path);
+                                if read_again_menu(state, &r, &paths) {
+                                    action = Some(Action::ReadAgain(paths.clone()));
                                 }
-                                None => {
+                                // the model alone, without the additional models merged in
+                                if let Some(model) =
+                                    derived.and_then(|d| d.main_model.as_ref().or(d.model.as_ref()))
+                                {
+                                    let mut args = FluentArgs::new();
+                                    args.set("meshes", model.meshes.len());
+                                    args.set(
+                                        "bones",
+                                        model.armature.as_ref().map_or(0, |a| a.bones.len()),
+                                    );
                                     ui.label(
-                                        RichText::new(tr("inputs-model-missing")).color(p.error),
+                                        RichText::new(
+                                            state.i18n.tr_args("inputs-model-read", &args),
+                                        )
+                                        .color(p.success),
                                     );
-                                    if widgets::button_icon(
-                                        ui,
-                                        widgets::Icon::File,
-                                        tr("inputs-pick-model"),
-                                    )
-                                    .clicked()
-                                        && let Some(p) = pick_model(state)
-                                    {
-                                        action = Some(Action::Add(Role::Model, vec![p]));
-                                    }
+                                } else {
+                                    ui.label(RichText::new(tr("inputs-not-read")).color(p.muted));
                                 }
-                            });
-                            if again {
-                                action = Some(Action::ReadAgain(paths.clone()));
-                            }
-                            if let Some(path) = &inputs.model
-                                && let Some(a) = collections_ui(
+                                // next to what was read; ✕ at the right edge
+                                if read_again_button(ui, state, &paths) {
+                                    action = Some(Action::ReadAgain(paths.clone()));
+                                }
+                                if widgets::button_icon(
                                     ui,
-                                    state,
-                                    &p,
-                                    open.derived.as_ref(),
-                                    path,
-                                    self.collections_open.contains(path),
+                                    widgets::Icon::File,
+                                    tr("inputs-change-model"),
                                 )
+                                .clicked()
+                                    && let Some(p) = pick_model(state)
+                                {
+                                    action = Some(Action::Add(Role::Model, vec![p]));
+                                }
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if widgets::close_button(ui, &remove).clicked() {
+                                            action = Some(Action::Remove(path.clone()));
+                                        }
+                                    },
+                                );
+                            }
+                            None => {
+                                ui.label(RichText::new(tr("inputs-model-missing")).color(p.error));
+                                if widgets::button_icon(
+                                    ui,
+                                    widgets::Icon::File,
+                                    tr("inputs-pick-model"),
+                                )
+                                .clicked()
+                                    && let Some(p) = pick_model(state)
+                                {
+                                    action = Some(Action::Add(Role::Model, vec![p]));
+                                }
+                            }
+                        });
+                        if again {
+                            action = Some(Action::ReadAgain(paths.clone()));
+                        }
+                        if let Some(path) = &inputs.model
+                            && let Some(a) = collections_ui(
+                                ui,
+                                state,
+                                &p,
+                                open.derived.as_ref(),
+                                path,
+                                self.collections_open.contains(path),
+                            )
+                        {
+                            action = Some(a);
+                        }
+                    });
+                widgets::gap(ui);
+
+                // Additional models (task 043)
+                Section::new(tr("inputs-additional"))
+                    .icon(crate::widgets::Icon::Mesh)
+                    .tag(tr("inputs-optional"), false)
+                    .tip(tr("inputs-additional-hint"))
+                    .show(ui, |ui| {
+                        let several = inputs.additional.len() > 1;
+                        for (i, add) in inputs.additional.iter().enumerate() {
+                            if i > 0 {
+                                // room between the models, and a line (task 050)
+                                widgets::half_gap(ui);
+                                widgets::rule(ui);
+                                widgets::half_gap(ui);
+                            }
+                            let last = open.derived.as_ref();
+                            let shown = several && picked.as_ref() == Some(&add.path);
+                            let row = Row {
+                                index: i,
+                                shown,
+                                remove: &remove,
+                                collections_open: self.collections_open.contains(&add.path),
+                            };
+                            if let Some(a) =
+                                additional_row(ui, state, &p, (derived, last), add, &row)
                             {
                                 action = Some(a);
                             }
-                        });
-                    ui.add_space(gap);
+                        }
+                        if !inputs.additional.is_empty() {
+                            widgets::gap(ui);
+                        }
+                        if widgets::button_icon(
+                            ui,
+                            widgets::Icon::File,
+                            tr("inputs-pick-additional"),
+                        )
+                        .clicked()
+                            && let Some(files) = file_dialog(state)
+                                .add_filter(tr("filter-models"), MODEL_EXTENSIONS)
+                                .pick_files()
+                        {
+                            action = Some(Action::Add(Role::AdditionalModel, files));
+                        }
+                    });
+                widgets::gap(ui);
 
-                    // Additional models (task 043)
-                    Section::new(tr("inputs-additional"))
-                        .icon(crate::widgets::Icon::Mesh)
-                        .tag(tr("inputs-optional"), false)
-                        .tip(tr("inputs-additional-hint"))
-                        .show(ui, |ui| {
-                            let several = inputs.additional.len() > 1;
-                            for (i, add) in inputs.additional.iter().enumerate() {
-                                if i > 0 {
-                                    // room between the models, and a line (task 050)
-                                    ui.add_space(gap / 2.0);
-                                    widgets::rule(ui);
-                                    ui.add_space(gap / 2.0);
+                // Textures
+                Section::new(tr("inputs-textures"))
+                    .icon(crate::widgets::Icon::Image)
+                    .tag(tr("inputs-optional"), false)
+                    .tip(tr("inputs-textures-hint"))
+                    .show(ui, |ui| {
+                        for path in &inputs.textures {
+                            let paths = vec![path.clone()];
+                            let mut again = false;
+                            input_row(ui, state, &paths, &mut again, |ui| {
+                                let subject = texture_subject(derived, path);
+                                let image =
+                                    avipack_core::textures::ingest::format_of(path).is_some();
+                                if image {
+                                    let r = crate::thumbnails::show_target(
+                                        ui,
+                                        &state.thumbnails,
+                                        path,
+                                        theme::metrics(ui.ctx()).thumbnail_size,
+                                        &p,
+                                        &state.i18n,
+                                        || {
+                                            config::texture_role_label(
+                                                &state.i18n,
+                                                derived,
+                                                &path.display().to_string(),
+                                            )
+                                        },
+                                    );
+                                    if let Some(s) = &subject {
+                                        config::input_texture_menu(
+                                            ui,
+                                            state,
+                                            &r,
+                                            s,
+                                            &mut menu_config,
+                                        );
+                                    }
+                                } else if path.is_dir() {
+                                    icon(ui, &p, "DIR");
+                                } else {
+                                    icon(ui, &p, "SP");
                                 }
-                                let last = open.derived.as_ref();
-                                let shown = several && picked.as_ref() == Some(&add.path);
-                                let row = Row {
-                                    index: i,
-                                    shown,
-                                    remove: &remove,
-                                    collections_open: self.collections_open.contains(&add.path),
-                                };
-                                if let Some(a) =
-                                    additional_row(ui, state, &p, (derived, last), add, &row)
-                                {
-                                    action = Some(a);
+                                match &subject {
+                                    // The name is the menu's target too (the only one of a `.spp` or folder).
+                                    Some(s) => {
+                                        let r = ui
+                                            .add(
+                                                egui::Label::new(file_name(path))
+                                                    .sense(egui::Sense::click()),
+                                            )
+                                            .on_hover_text(path.display().to_string());
+                                        config::input_texture_menu(
+                                            ui,
+                                            state,
+                                            &r,
+                                            s,
+                                            &mut menu_config,
+                                        );
+                                        if !path.exists() {
+                                            ui.colored_label(
+                                                p.error,
+                                                state.i18n.tr("inputs-missing"),
+                                            )
+                                            .on_hover_text(state.i18n.tr("inputs-missing-hint"));
+                                        }
+                                    }
+                                    None => {
+                                        let r = name(ui, state, &p, path);
+                                        if read_again_menu(state, &r, &paths) {
+                                            action = Some(Action::ReadAgain(paths.clone()));
+                                        }
+                                    }
                                 }
-                            }
-                            if !inputs.additional.is_empty() {
-                                ui.add_space(gap);
-                            }
-                            if under && picked.is_some() {
-                                preview(
-                                    view,
-                                    ui,
-                                    wire_view::inline_size(ui, &theme::metrics(ui.ctx())),
+                                match texture_meta(state, derived, path) {
+                                    Some(m) => {
+                                        ui.label(RichText::new(m).color(p.success));
+                                    }
+                                    None => {
+                                        let k = if image {
+                                            "inputs-texture-image"
+                                        } else if path.is_dir() {
+                                            "inputs-texture-folder"
+                                        } else {
+                                            "inputs-not-read"
+                                        };
+                                        ui.label(RichText::new(tr(k)).color(p.muted));
+                                    }
+                                }
+                                if read_again_button(ui, state, &paths) {
+                                    action = Some(Action::ReadAgain(paths.clone()));
+                                }
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if widgets::close_button(ui, &remove).clicked() {
+                                            action = Some(Action::Remove(path.clone()));
+                                        }
+                                    },
                                 );
-                                ui.add_space(gap);
+                            });
+                            if again {
+                                action = Some(Action::ReadAgain(paths));
                             }
+                        }
+                        ui.horizontal(|ui| {
                             if widgets::button_icon(
                                 ui,
-                                widgets::Icon::File,
-                                tr("inputs-pick-additional"),
+                                widgets::Icon::Image,
+                                tr("inputs-pick-texture-files"),
                             )
                             .clicked()
                                 && let Some(files) = file_dialog(state)
-                                    .add_filter(tr("filter-models"), MODEL_EXTENSIONS)
+                                    .add_filter(tr("filter-textures"), TEXTURE_EXTENSIONS)
                                     .pick_files()
                             {
-                                action = Some(Action::Add(Role::AdditionalModel, files));
+                                action = Some(Action::Add(Role::Texture, files));
                             }
-                        });
-                    ui.add_space(gap);
-
-                    // Textures
-                    Section::new(tr("inputs-textures"))
-                        .icon(crate::widgets::Icon::Image)
-                        .tag(tr("inputs-optional"), false)
-                        .tip(tr("inputs-textures-hint"))
-                        .show(ui, |ui| {
-                            for path in &inputs.textures {
-                                let paths = vec![path.clone()];
-                                let mut again = false;
-                                input_row(ui, state, &paths, &mut again, |ui| {
-                                    let subject = texture_subject(derived, path);
-                                    let image =
-                                        avipack_core::textures::ingest::format_of(path).is_some();
-                                    if image {
-                                        let r = crate::thumbnails::show_target(
+                            if widgets::button_icon(
+                                ui,
+                                widgets::Icon::Folder,
+                                tr("inputs-pick-texture-folder"),
+                            )
+                            .clicked()
+                                && let Some(dir) = file_dialog(state).pick_folder()
+                            {
+                                action = Some(Action::Add(Role::Texture, vec![dir]));
+                            }
+                            // every texture input at once (task 060)
+                            if inputs.textures.len() > 1 && state.can_read_again(&inputs.textures) {
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if widgets::button_icon(
                                             ui,
-                                            &state.thumbnails,
-                                            path,
-                                            theme::metrics(ui.ctx()).thumbnail_size,
-                                            &p,
-                                            &state.i18n,
-                                            || {
-                                                config::texture_role_label(
-                                                    &state.i18n,
-                                                    derived,
-                                                    &path.display().to_string(),
-                                                )
-                                            },
-                                        );
-                                        if let Some(s) = &subject {
-                                            config::input_texture_menu(
-                                                ui,
-                                                state,
-                                                &r,
-                                                s,
-                                                &mut menu_config,
-                                            );
+                                            widgets::Icon::Refresh,
+                                            tr("inputs-read-textures-again"),
+                                        )
+                                        .on_hover_text(tr("inputs-read-again-hint"))
+                                        .clicked()
+                                        {
+                                            action =
+                                                Some(Action::ReadAgain(inputs.textures.clone()));
                                         }
-                                    } else if path.is_dir() {
-                                        icon(ui, &p, "DIR");
-                                    } else {
-                                        icon(ui, &p, "SP");
-                                    }
-                                    match &subject {
-                                        // The name is the menu's target too (the only one of a `.spp` or folder).
-                                        Some(s) => {
-                                            let r = ui
-                                                .add(
-                                                    egui::Label::new(file_name(path))
-                                                        .sense(egui::Sense::click()),
-                                                )
-                                                .on_hover_text(path.display().to_string());
-                                            config::input_texture_menu(
-                                                ui,
-                                                state,
-                                                &r,
-                                                s,
-                                                &mut menu_config,
-                                            );
-                                            if !path.exists() {
-                                                ui.colored_label(
-                                                    p.error,
-                                                    state.i18n.tr("inputs-missing"),
-                                                )
-                                                .on_hover_text(
-                                                    state.i18n.tr("inputs-missing-hint"),
-                                                );
-                                            }
-                                        }
-                                        None => {
-                                            let r = name(ui, state, &p, path);
-                                            if read_again_menu(state, &r, &paths) {
-                                                action = Some(Action::ReadAgain(paths.clone()));
-                                            }
-                                        }
-                                    }
-                                    match texture_meta(state, derived, path) {
-                                        Some(m) => {
-                                            ui.label(RichText::new(m).color(p.success));
-                                        }
-                                        None => {
-                                            let k = if image {
-                                                "inputs-texture-image"
-                                            } else if path.is_dir() {
-                                                "inputs-texture-folder"
-                                            } else {
-                                                "inputs-not-read"
-                                            };
-                                            ui.label(RichText::new(tr(k)).color(p.muted));
-                                        }
-                                    }
-                                    if read_again_button(ui, state, &paths) {
-                                        action = Some(Action::ReadAgain(paths.clone()));
-                                    }
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            if widgets::close_button(ui, &remove).clicked() {
-                                                action = Some(Action::Remove(path.clone()));
-                                            }
-                                        },
-                                    );
-                                });
-                                if again {
-                                    action = Some(Action::ReadAgain(paths));
+                                    },
+                                );
+                            }
+                        });
+                    });
+
+                // Unity project: only read for Unity; while Unity is off it is kept but not shown.
+                if open.targets().has(Platform::Unity) {
+                    widgets::gap(ui);
+                    Section::new(tr("inputs-unity"))
+                        .icon(crate::widgets::Icon::Folder)
+                        .tag(tr("inputs-optional"), false)
+                        .tip(tr("inputs-unity-hint"))
+                        .inline()
+                        .show(ui, |ui| {
+                            let paths: Vec<PathBuf> =
+                                inputs.unity_project.iter().cloned().collect();
+                            if let Some(path) = &inputs.unity_project {
+                                let r = name(ui, state, &p, path);
+                                if read_again_menu(state, &r, &paths) {
+                                    action = Some(Action::ReadAgain(paths.clone()));
+                                }
+                                if path.exists() && !is_unity_project(path) {
+                                    ui.colored_label(p.warning, tr("inputs-unity-not-project"));
                                 }
                             }
-                            ui.horizontal(|ui| {
-                                if widgets::button_icon(
-                                    ui,
-                                    widgets::Icon::Image,
-                                    tr("inputs-pick-texture-files"),
-                                )
-                                .clicked()
-                                    && let Some(files) = file_dialog(state)
-                                        .add_filter(tr("filter-textures"), TEXTURE_EXTENSIONS)
-                                        .pick_files()
-                                {
-                                    action = Some(Action::Add(Role::Texture, files));
+                            let pick = if inputs.unity_project.is_some() {
+                                "inputs-change-unity"
+                            } else {
+                                "inputs-pick-unity"
+                            };
+                            if widgets::button_icon(ui, widgets::Icon::Folder, tr(pick)).clicked()
+                                && let Some(dir) = file_dialog(state).pick_folder()
+                            {
+                                action = Some(Action::Add(Role::UnityProject, vec![dir]));
+                            }
+                            if let Some(path) = &inputs.unity_project {
+                                if read_again_button(ui, state, &paths) {
+                                    action = Some(Action::ReadAgain(paths.clone()));
                                 }
-                                if widgets::button_icon(
-                                    ui,
-                                    widgets::Icon::Folder,
-                                    tr("inputs-pick-texture-folder"),
-                                )
-                                .clicked()
-                                    && let Some(dir) = file_dialog(state).pick_folder()
-                                {
-                                    action = Some(Action::Add(Role::Texture, vec![dir]));
-                                }
-                                // every texture input at once (task 060)
-                                if inputs.textures.len() > 1
-                                    && state.can_read_again(&inputs.textures)
-                                {
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            if widgets::button_icon(
-                                                ui,
-                                                widgets::Icon::Refresh,
-                                                tr("inputs-read-textures-again"),
-                                            )
-                                            .on_hover_text(tr("inputs-read-again-hint"))
-                                            .clicked()
-                                            {
-                                                action = Some(Action::ReadAgain(
-                                                    inputs.textures.clone(),
-                                                ));
-                                            }
-                                        },
-                                    );
-                                }
-                            });
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if widgets::close_button(ui, &remove).clicked() {
+                                            action = Some(Action::Remove(path.clone()));
+                                        }
+                                    },
+                                );
+                            }
                         });
+                }
+            });
 
-                    // Unity project: only read for Unity; while Unity is off it is kept but not shown.
-                    if open.targets().has(Platform::Unity) {
-                        ui.add_space(gap);
-                        Section::new(tr("inputs-unity"))
-                            .icon(crate::widgets::Icon::Folder)
-                            .tag(tr("inputs-optional"), false)
-                            .tip(tr("inputs-unity-hint"))
-                            .inline()
-                            .show(ui, |ui| {
-                                let paths: Vec<PathBuf> =
-                                    inputs.unity_project.iter().cloned().collect();
-                                if let Some(path) = &inputs.unity_project {
-                                    let r = name(ui, state, &p, path);
-                                    if read_again_menu(state, &r, &paths) {
-                                        action = Some(Action::ReadAgain(paths.clone()));
-                                    }
-                                    if path.exists() && !is_unity_project(path) {
-                                        ui.colored_label(p.warning, tr("inputs-unity-not-project"));
-                                    }
-                                }
-                                let pick = if inputs.unity_project.is_some() {
-                                    "inputs-change-unity"
-                                } else {
-                                    "inputs-pick-unity"
-                                };
-                                if widgets::button_icon(ui, widgets::Icon::Folder, tr(pick))
-                                    .clicked()
-                                    && let Some(dir) = file_dialog(state).pick_folder()
-                                {
-                                    action = Some(Action::Add(Role::UnityProject, vec![dir]));
-                                }
-                                if let Some(path) = &inputs.unity_project {
-                                    if read_again_button(ui, state, &paths) {
-                                        action = Some(Action::ReadAgain(paths.clone()));
-                                    }
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            if widgets::close_button(ui, &remove).clicked() {
-                                                action = Some(Action::Remove(path.clone()));
-                                            }
-                                        },
-                                    );
-                                }
-                            });
+            widgets::gap(ui);
+            let row = egui::vec2(ui.available_width(), theme::metrics(ui.ctx()).row_height);
+            ui.allocate_ui_with_layout(
+                row,
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    let label = if open.derived.is_some() {
+                        tr("derive-run-again")
+                    } else {
+                        tr("derive-run")
+                    };
+                    let r = widgets::primary_icon(
+                        ui,
+                        state.can_derive(),
+                        widgets::Icon::Refresh,
+                        label,
+                    );
+                    let r = if inputs.is_ready() {
+                        r
+                    } else {
+                        r.on_hover_text(tr("derive-needs-model"))
+                    };
+                    if r.clicked() {
+                        action = Some(Action::Derive);
                     }
-                });
-
-                ui.add_space(gap * 2.0);
-                let row = egui::vec2(ui.available_width(), theme::metrics(ui.ctx()).row_height);
-                ui.allocate_ui_with_layout(
-                    row,
-                    egui::Layout::right_to_left(egui::Align::Center),
-                    |ui| {
-                        let label = if open.derived.is_some() {
-                            tr("derive-run-again")
-                        } else {
-                            tr("derive-run")
-                        };
-                        let r = widgets::primary_icon(
-                            ui,
-                            state.can_derive(),
-                            widgets::Icon::Refresh,
-                            label,
-                        );
-                        let r = if inputs.is_ready() {
-                            r
-                        } else {
-                            r.on_hover_text(tr("derive-needs-model"))
-                        };
-                        if r.clicked() {
-                            action = Some(Action::Derive);
-                        }
-                        if open.needs_derive && inputs.is_ready() && !busy {
-                            ui.colored_label(p.warning, tr("derive-outdated"));
-                        }
-                    },
-                );
-            },
-            preview,
-        );
+                    if open.needs_derive && inputs.is_ready() && !busy {
+                        ui.colored_label(p.warning, tr("derive-outdated"));
+                    }
+                },
+            );
+        };
+        if picked.is_some() {
+            page::with_preview(
+                ui,
+                "inputs",
+                &mut self.placement,
+                |_, ui| content(ui),
+                preview,
+            );
+        } else {
+            page::scroll(ui, "inputs", content);
+        }
 
         if let Some(cfg) = menu_config {
             state.set_config(cfg);

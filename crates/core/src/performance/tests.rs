@@ -420,9 +420,8 @@ fn texture_memory_counts_each_file_of_the_kept_materials_once() {
     c.textures.output.compression = crate::config::TextureQuality::Auto;
 
     // a left-out toggle that swaps Body's slot to Hat at start keeps Hat's textures in the variant
-    c.own_toggles.unity = true;
     let swap: Toggle = serde_json::from_value(serde_json::json!({
-        "label": "Swap", "defaultOn": true,
+        "label": "Swap", "defaultOn": true, "unity": false,
         "actions": [{"type": "material", "mesh": "Body", "slot": 0, "material": "Hat"}]
     }))
     .unwrap();
