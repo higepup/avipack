@@ -1154,16 +1154,17 @@ fn a_quest_variant_sets_the_mobile_materials() {
     );
 }
 
-/// The editors' list order is display only (doc/config/basics.md, list order): the prefabs don't change with it.
+/// The editors' order of variants, chains and colliders is display only (doc/config/basics.md, list order): the prefabs
+/// don't change with it.
 #[test]
 fn the_list_order_changes_nothing() {
     let c = config();
     let mut moved = c.clone();
     moved.list_order = crate::config::ListOrder {
-        toggles: vec![1, 0],
         variants: vec![0],
         chains: vec![1, 0],
         colliders: vec![1, 0],
+        ..Default::default()
     };
     assert_eq!(
         make(&derived(), &c).prefabs,
@@ -1655,23 +1656,8 @@ fn the_top_menu_and_submenus_get_their_look() {
             ),
         ]
     );
-    // order: in the top menu Appearance is listed (first), Face is not; in Appearance only Accessories is
-    let order: Vec<(String, i64)> = of("ReorderMenuItem")
-        .iter()
-        .map(|d| {
-            (
-                d["path"].as_str().unwrap().to_owned(),
-                d["position"].as_i64().unwrap(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        order,
-        [
-            ("My\\/Avatar/Appearance".to_owned(), 0),
-            ("My\\/Avatar/Appearance/Accessories".to_owned(), 0),
-        ]
-    );
+    // VRCFury adds the buttons in the order of the list: nothing to reorder
+    assert!(of("ReorderMenuItem").is_empty());
     // colours as rich text renames, innermost first, the top menu last; the invalid colour is left out
     let moves: Vec<(String, String)> = of("MoveMenuItem")
         .iter()
@@ -2099,4 +2085,125 @@ fn guid_of_material(name: &str) -> String {
         .position(|n| *n == name)
         .unwrap();
     guid(10 + i as u8).to_string()
+}
+
+/// [`vrcfury_features`] in the order of the hierarchy, depth first.
+fn vrcfury_in_hierarchy(yaml: &str) -> Vec<(String, Yaml)> {
+    let f = parse(yaml);
+    let get = |v: &Yaml| f.get(v["fileID"].as_i64().unwrap()).unwrap();
+    let mut out = Vec::new();
+    // the `Toggles` object: its parent is the model's root
+    let mut next: Vec<&Doc> = f
+        .docs
+        .iter()
+        .filter(|d| d.class_id == 4 && !d.stripped && get(&d.body["m_Father"]).stripped)
+        .collect();
+    while let Some(transform) = next.pop() {
+        for c in get(&transform.body["m_GameObject"]).body["m_Component"]
+            .as_vec()
+            .unwrap()
+        {
+            let d = get(&c["component"]);
+            if d.class_id == 114 {
+                let r = &d.body["references"]["RefIds"][0];
+                let class = r["type"]["class"].as_str().unwrap().to_owned();
+                out.push((class, r["data"].clone()));
+            }
+        }
+        let children = transform.body["m_Children"].as_vec().unwrap();
+        next.extend(children.iter().rev().map(get));
+    }
+    out
+}
+
+/// The prefab's toggles in the order VRCFury finds their components: the hierarchy under the root, depth first.
+fn buttons_in_hierarchy(yaml: &str) -> Vec<String> {
+    vrcfury_in_hierarchy(yaml)
+        .iter()
+        .filter(|(c, _)| c == "Toggle")
+        .map(|(_, d)| d["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// The menu as VRCFury makes it (`MenuManager`): each button added in turn, a submenu with its first one, then the
+/// `ReorderMenuItem`s. Menu path -> what is on it.
+fn vrcfury_menu(yaml: &str) -> BTreeMap<String, Vec<String>> {
+    let mut menus: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for path in buttons_in_hierarchy(yaml) {
+        let mut menu = String::new();
+        for name in path.split('/') {
+            let on = menus.entry(menu.clone()).or_default();
+            if !on.iter().any(|n| n == name) {
+                on.push(name.to_owned());
+            }
+            menu = format!("{menu}/{name}").trim_start_matches('/').to_owned();
+        }
+    }
+    for (_, d) in vrcfury_in_hierarchy(yaml)
+        .iter()
+        .filter(|(c, _)| c == "ReorderMenuItem")
+    {
+        let path = d["path"].as_str().unwrap();
+        let (menu, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let on = menus.get_mut(menu).unwrap();
+        on.retain(|n| n != name);
+        let at = d["position"].as_i64().unwrap() as usize;
+        on.insert(at.min(on.len()), name.to_owned());
+    }
+    menus
+}
+
+/// Task 168: submenus stand among the toggles as on the Toggles page, a takeover (whose component comes last) and a
+/// cycler too.
+#[test]
+fn the_menu_has_the_lists_order() {
+    use crate::config::{MenuPlace, TakeTarget, Takeover};
+    let place = |s: &str| MenuPlace::Submenu(s.into());
+    let mut c = config();
+    let mut takeover = c.toggles[0].clone();
+    takeover.label = "Bikini".into();
+    takeover.menu = String::new();
+    takeover.actions.clear();
+    takeover.takeover = Some(Takeover {
+        takes: vec![TakeTarget::Toggle {
+            toggle: "Hat".into(),
+            on: false,
+        }],
+        order: 0,
+    });
+    c.toggles.push(takeover);
+
+    // not ordered: the toggles, the slider, then the submenus
+    let usual = vrcfury_menu(&make(&derived(), &c).prefabs.base.yaml);
+    assert_eq!(
+        usual[""],
+        ["No glasses", "Sock", "Bikini", "Clothes", "Face"]
+    );
+    // free: a submenu first, one between, the takeover between them
+    c.list_order.menu = vec![
+        place("Face"),
+        MenuPlace::Toggle(3),
+        place("Clothes"),
+        MenuPlace::Toggle(1),
+        MenuPlace::Toggle(0),
+    ];
+    let free = make(&derived(), &c).prefabs;
+    let menu = vrcfury_menu(&free.base.yaml);
+    assert_eq!(
+        menu[""],
+        ["Face", "Bikini", "Clothes", "No glasses", "Sock"]
+    );
+    // only the menu's order is another: every toggle does what it did
+    c.list_order.menu.clear();
+    let stored = make(&derived(), &c).prefabs;
+    let toggles = |yaml: &str| {
+        let mut t: Vec<String> = vrcfury_features(yaml)
+            .into_iter()
+            .filter(|(c, _)| c == "Toggle")
+            .map(|(_, d)| d["name"].as_str().unwrap().to_owned())
+            .collect();
+        t.sort();
+        t
+    };
+    assert_eq!(toggles(&stored.base.yaml), toggles(&free.base.yaml));
 }

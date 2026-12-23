@@ -3,7 +3,7 @@
 //! and both writers' start states ([`AvatarConfig::starts_on`]) come from here. Nothing here changes the config but
 //! the setters, which keep an exclusive group at one toggle that starts on.
 
-use crate::config::{AvatarConfig, ListOrder, Platform, Toggle, ToggleAction, Variant};
+use crate::config::{AvatarConfig, Platform, Toggle, ToggleAction, Variant};
 
 use super::{CyclerField, Take, ToggleRef, action_mesh};
 
@@ -64,7 +64,7 @@ impl AvatarConfig {
     /// order, and turns off each toggle that has a group in common with one already on. A toggle on nothing but Off
     /// meshes is in no output, so it takes no part.
     fn one_per_group(&self, on: &mut [bool], first: &[usize]) {
-        let order = ListOrder::resolve(&self.list_order.toggles, self.toggles.len());
+        let order = self.toggle_order();
         let mut kept: Vec<usize> = Vec::new();
         for &i in first.iter().chain(&order) {
             let Some(t) = self.toggles.get(i) else {
@@ -105,7 +105,7 @@ impl AvatarConfig {
                 own.push(i);
             }
         }
-        let order = ListOrder::resolve(&self.list_order.toggles, self.toggles.len());
+        let order = self.toggle_order();
         own.sort_by_key(|i| order.iter().position(|o| o == i));
         self.one_per_group(&mut on, &own);
         on
@@ -157,7 +157,7 @@ impl AvatarConfig {
     /// The toggles that turning toggle `i` on turns off: the others in its exclusive groups, in the list's order
     /// (not those on nothing but Off meshes).
     pub fn excluded_by(&self, i: usize) -> Vec<usize> {
-        ListOrder::resolve(&self.list_order.toggles, self.toggles.len())
+        self.toggle_order()
             .into_iter()
             .filter(|&o| {
                 let t = &self.toggles[o];

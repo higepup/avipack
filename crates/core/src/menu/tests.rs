@@ -46,33 +46,6 @@ fn paths_split_and_nest() {
         ["appearance", "accessories", "toggle1"]
     );
     assert!(split_path(" / ").is_empty());
-    let c = AvatarConfig {
-        toggles: vec![
-            toggle("a", "appearance/accessories"),
-            toggle("b", ""),
-            toggle("c", "clothes"),
-            toggle("d", "appearance/hair"),
-        ],
-        menu: MenuConfig {
-            submenus: vec![sub("clothes", "", ""), sub("gone", "", "")],
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    // listed first, then first use; parents included; a listed submenu no toggle uses is not in use
-    assert_eq!(
-        paths_in_use(&c, &DerivedData::default(), None),
-        [
-            "clothes",
-            "appearance",
-            "appearance/accessories",
-            "appearance/hair"
-        ]
-    );
-    assert_eq!(
-        submenu(&c.menu, &["clothes".to_owned()]).map(|(i, _)| i),
-        Some(0)
-    );
 }
 
 #[test]
@@ -124,4 +97,38 @@ fn bad_colours_and_icons_warn() {
     assert_eq!(icons.len(), 1);
     let png = image::load_from_memory(&icons[&good].png).unwrap();
     assert_eq!((png.width(), png.height()), (256, 128));
+}
+
+/// The menu's order (task 168) follows a deleted toggle and a renamed mesh.
+#[test]
+fn the_order_follows_deleted_toggles_and_renamed_meshes() {
+    use crate::config::{MenuPlace, NameKind};
+    let mut c = AvatarConfig {
+        toggles: ["a", "b", "c"].map(|l| toggle(l, "")).to_vec(),
+        ..Default::default()
+    };
+    let slider = |mesh: &str| MenuPlace::Slider {
+        mesh: mesh.into(),
+        key: "Tummy".into(),
+    };
+    let menu = MenuPlace::Submenu("Hats".into());
+    c.list_order.menu = vec![
+        MenuPlace::Toggle(2),
+        menu.clone(),
+        MenuPlace::Toggle(0),
+        slider("Body"),
+        MenuPlace::Toggle(1),
+    ];
+    assert_eq!(c.toggle_order(), [2, 0, 1]);
+    c.remove_toggle(0);
+    c.rename(NameKind::Mesh, "Body", "Torso");
+    assert_eq!(
+        c.list_order.menu,
+        [
+            MenuPlace::Toggle(1),
+            menu,
+            slider("Torso"),
+            MenuPlace::Toggle(0)
+        ]
+    );
 }

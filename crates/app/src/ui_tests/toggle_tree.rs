@@ -1,15 +1,13 @@
 //! The toggles' menu tree as a file tree (tasks 068, 069, 070): icons and `(n)` counts with no `▸` on the picked
 //! row, the right-click menu, Ctrl+C / V / D, Delete, undo and redo, drag and drop, and the colour formats.
 
-use avipack_core::config::ListOrder;
-
 use super::*;
 
-/// The toggles as `(label, menu)` in the order the tree lists them, but the sample's guessed toggle on the shape key
+/// The toggles as `(label, menu)`, on each level in the order the tree lists them, but the sample's guessed toggle on the shape key
 /// `Jacket_off`.
 fn toggles(h: &Harness<'_, AvipackApp>) -> Vec<(String, String)> {
     let c = saved_config(h);
-    ListOrder::resolve(&c.list_order.toggles, c.toggles.len())
+    c.toggle_order()
         .into_iter()
         .filter(|i| !c.toggles[*i].only_moves_key("Body", "Jacket_off"))
         .map(|i| (c.toggles[i].label.clone(), c.toggles[i].menu.clone()))
@@ -338,10 +336,10 @@ fn tree_rows_are_dragged() {
         toggles(&h),
         pairs(&[("Toggle 3", ""), ("Toggle 2", ""), ("Toggle", "")])
     );
-    // Toggle into Submenu (the row's lower part).
+    // Toggle into Submenu (the row's middle).
     let r = row(&h, "Submenu");
     let from = row(&h, "Toggle").center();
-    let to = r.center() + egui::vec2(0.0, r.height() * 0.3);
+    let to = r.center();
     drag_row(&mut h, from, to);
     assert_eq!(toggles(&h)[2], ("Toggle".into(), "Submenu".into()));
     snapshot(&mut h, "069-dragged-into");
@@ -353,17 +351,94 @@ fn tree_rows_are_dragged() {
     // Submenu 2 into Submenu; not Submenu into its own child.
     let r = row(&h, "Submenu");
     let from = row(&h, "Submenu 2").center();
-    let to = r.center() + egui::vec2(0.0, r.height() * 0.3);
+    let to = r.center();
     drag_row(&mut h, from, to);
     assert_eq!(submenus(&h), ["Submenu", "Submenu/Submenu 2"]);
     let r = row(&h, "Submenu 2");
     let from = row(&h, "Submenu").center();
-    let to = r.center() + egui::vec2(0.0, r.height() * 0.3);
+    let to = r.center();
     drag_row(&mut h, from, to);
     assert_eq!(submenus(&h), ["Submenu", "Submenu/Submenu 2"]);
     // One drag is one undo step.
     keys(&mut h, CMD, egui::Key::Z);
     assert_eq!(submenus(&h), ["Submenu", "Submenu 2"]);
+}
+
+/// Task 168: a submenu is dragged between the toggles and before the first one, a toggle after an open submenu (below
+/// what is in it), and Up / Down move the picked submenu past the toggles.
+#[test]
+fn a_submenu_stands_anywhere_among_the_toggles() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    for _ in 0..4 {
+        tree_row(&mut h, "Example");
+        click(&mut h, "Add toggle");
+    }
+    tree_row(&mut h, "Example");
+    click(&mut h, "New submenu");
+    let row = |h: &Harness<'_, AvipackApp>, label: &str| rect_of(h, label, Role::Button);
+    let to = row(&h, "Submenu").center();
+    let from = row(&h, "Toggle 4").center();
+    drag_row(&mut h, from, to);
+    let shown = |h: &Harness<'_, AvipackApp>| -> Vec<&'static str> {
+        let mut rows: Vec<_> = ["Toggle", "Toggle 2", "Toggle 3", "Toggle 4", "Submenu"]
+            .map(|l| (row(h, l).top(), l))
+            .to_vec();
+        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+        rows.into_iter().map(|(_, l)| l).collect()
+    };
+    let start = ["Toggle", "Toggle 2", "Toggle 3", "Submenu", "Toggle 4"];
+    assert_eq!(shown(&h), start);
+
+    // the submenu onto the upper half of Toggle 2, seen on the way
+    let from = row(&h, "Submenu").center();
+    let to = row(&h, "Toggle 2").center_top() + egui::vec2(0.0, 2.0);
+    h.hover_at(from);
+    h.run_steps(1);
+    h.drag_at(from);
+    h.run_steps(1);
+    for p in [from.lerp(to, 0.5), to] {
+        h.hover_at(p);
+        h.run_steps(1);
+    }
+    snapshot(&mut h, "168-dragging");
+    h.drop_at(to);
+    h.run_steps(2);
+    let between = ["Toggle", "Submenu", "Toggle 4", "Toggle 2", "Toggle 3"];
+    assert_eq!(shown(&h), between);
+    snapshot(&mut h, "168-between");
+
+    // a toggle after the open submenu: the lower edge of its row, the line below what is in it
+    let from = row(&h, "Toggle").center();
+    let to = row(&h, "Submenu").center_bottom() - egui::vec2(0.0, 1.0);
+    h.hover_at(from);
+    h.run_steps(1);
+    h.drag_at(from);
+    h.run_steps(1);
+    for p in [from.lerp(to, 0.5), to] {
+        h.hover_at(p);
+        h.run_steps(1);
+    }
+    snapshot(&mut h, "168-dragging-after-open");
+    h.drop_at(to);
+    h.run_steps(2);
+    assert_eq!(
+        shown(&h),
+        ["Submenu", "Toggle 4", "Toggle", "Toggle 2", "Toggle 3"]
+    );
+    assert_eq!(toggles(&h)[0], ("Toggle".into(), "".into()));
+    keys(&mut h, CMD, egui::Key::Z);
+    assert_eq!(shown(&h), between);
+
+    // with the keys: up past the first toggle, the guessed Jacket's submenu stays where it is
+    tree_row(&mut h, "Submenu");
+    keys(&mut h, egui::Modifiers::NONE, egui::Key::ArrowUp);
+    keys(&mut h, egui::Modifiers::NONE, egui::Key::ArrowUp);
+    assert_eq!(shown(&h)[..3], ["Submenu", "Toggle 4", "Toggle"]);
+    for _ in 0..3 {
+        keys(&mut h, egui::Modifiers::NONE, egui::Key::ArrowDown);
+    }
+    assert_eq!(shown(&h), start);
 }
 
 /// Puts the keyboard in the field labelled `label` with all its text selected.
@@ -619,15 +694,15 @@ fn several_toggles_are_picked_and_moved_together() {
     // dragging Toggle 3 into Submenu takes Toggle with it, Toggle first
     let r = row(&h, "Submenu");
     let from = row(&h, "Toggle 3").center();
-    let to = r.center() + egui::vec2(0.0, r.height() * 0.3);
+    let to = r.center();
     drag_row(&mut h, from, to);
     assert_eq!(
         toggles(&h),
         pairs(&[
-            ("Toggle 2", ""),
-            ("Toggle 4", ""),
             ("Toggle", "Submenu"),
+            ("Toggle 2", ""),
             ("Toggle 3", "Submenu"),
+            ("Toggle 4", ""),
         ])
     );
     // one undo step

@@ -135,8 +135,7 @@ Built (task 023, `avipack_core::resonite::toggles`), following the reference pac
 - menu size: `resonite.menuPageSize` (avatar.json, default 8, 3-16 in the UI, Avatar setup > Resonite) is the most
   buttons one menu shows, **the back button included**: the top menu shows up to that many entries, a submenu or page
   one fewer next to its back button. A longer menu is split into pages, submenus "<menu> (1/n)", paged again when
-  the pages don't fit (the default rules gave Example 39 items in one list). Entries keep their order (submenus and
-  items as first used; submenus `menu.submenus` lists first, see menus)
+  the pages don't fit (the default rules gave Example 39 items in one list). Entries keep their order (menus)
 - exclusive groups (not `BooleanSwitcher`, which drives a list of bools from an index and has no "none"): a
   `ValueField<int>`, alone on the group's slot, holds the index of the member that is on (-1 none; at most one member
   starts on, below). That slot is beside the toggles, in the deepest menu folder all its built members share (`Toggles` itself
@@ -181,9 +180,17 @@ Task 056; the config is `menu` (doc/config/toggles.md, menu), shared code in `av
   plus its label (`appearance/accessories/Hat`), VRCFury makes the submenus. Resonite: one submenu slot per level.
   Parts are trimmed and empty parts dropped on both (`menu::split_path`). Tested: `the_top_menu_and_submenus_get_their_look`
   (prefab tests), `the_menu_takes_its_look_from_the_config` (resonite_writer)
-- **order**: in every menu the submenus `menu.submenus` lists come first, in its order, then the other submenus and
-  the items in the order toggles first use them. A listed submenu no toggle uses (in the package or variant) builds
-  nothing
+- **order** (task 168): every menu has the order of the Toggles page, submenus among the entries (config/basics.md, list
+  order). A submenu no toggle uses (in the package or variant) builds nothing. The order decides only where the
+  buttons are; what drives what stays in config order. Tested: `the_menu_has_the_lists_order` (prefab tests,
+  resonite_writer); before: [history](history/config.md)
+  - Resonite: the order of the slots under `Context menu`; the pages of a split menu follow it
+  - Unity: VRCFury orders each menu by its components' order in the hierarchy, a submenu at its first button
+    (`MenuManager.SortMenu`), so the objects under `Toggles` are made in the menu's order. The takeovers' components have
+    to come last (takeovers), so only a menu whose order that changes gets `ReorderMenuItem`s (below). VRCFury splits a menu of
+    more than 8 into "Next" pages in that order
+  - Unity, two toggles on one thing: VRCFury's layers follow the hierarchy too, so while both are on the one
+    lower in the menu wins there
 - **Resonite**: the top `Context menu` item is labelled `menu.top.label`, else the avatar's name; its
   `ContextMenuItemSource.Color` is `menu.top.color`, else the purple it had. A submenu's colour is its entry's colour,
   else the same purple; pages of a split menu take the colour of the menu they split. **Icons are left out**: an
@@ -208,8 +215,9 @@ Task 056; the config is `menu` (doc/config/toggles.md, menu), shared code in `av
     Decided over putting the tag into the toggles' names: those become the parameter names and the menu paths,
     and a rename keeps them plain. VRCFury finds a menu by its name with tags ignored (`MenuManager.FindControlsWithName`),
     so the icon, order and deeper renames still find it; renames go innermost first, the top menu last
-  - order: `ReorderMenuItem` (position 0, 1, ... in its menu) for the listed submenus a toggle uses; the others keep
-    VRCFury's order (the toggles' component order)
+  - order: `ReorderMenuItem` in the menus where a takeover's button is not last (`reorders`): from the first button
+    or submenu out of place on, each gets its position (n, n + 1, ...). VRCFury applies them after sorting, in component
+    order, each a move to that index
   - a variant keeps the Base's features; one whose menu the variant no longer uses (all its toggles removed) is
     removed there (`m_RemovedComponents`)
   - not checked in Unity or VRChat yet (written from VRCFury 1.1526.0's sources: `SetIcon` version 1,

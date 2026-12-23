@@ -165,7 +165,8 @@ can render them (`AVIPACK_UI_SNAPSHOTS`).
   toggles, variants (the Base stays first; the Statistics tab's variant boxes and a variant's toggle start states follow the
   order), PhysBone chains and colliders (each its own order). Not
   reordered: shape keys and meshes (model order, grouped by mesh / section), texture materials (model order), mesh
-  copies (made by the variants editor, not listed). The order is display only (doc/config/basics.md, list order)
+  copies (made by the variants editor, not listed). The order is display only, but for the toggles', which is the
+  menu's in both packages (doc/config/basics.md, list order)
 - **not shown any more** (037): "done" / "saved" / "cancelled" status messages (kept in `AppState::status`, not drawn), the
   welcome text, the separate mesh copies editor (copies are made by the variants editor)
 

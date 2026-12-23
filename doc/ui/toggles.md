@@ -8,16 +8,16 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
 
 ## the toggles' menu as a tree (task 057)
 - **the list is the menu** (`views/config/toggles.rs`, the tree logic in `views/config/menu_tree.rs` with unit
-  tests): the top menu first (its name), its entries, then each submenu indented under its parent with
-  a `▸` / `▾` to close / open it (the top is always open) and its own entries. Entries are the toggles (in the
-  user's list order; since 2026-12-16 a toggle on one shape key is one of them), then the sliders of Shape keys
-  ("slider"); toggles come before the submenus of the same level. The submenus are `menu.submenus` plus every path
-  a toggle or slider names, with their parents (`menu_tree::levels`, parents first); a slider with no menu of its
+  tests): the top menu first (its name), then what is on it, each submenu indented under its parent with
+  a `▸` / `▾` to close / open it (the top is always open) and what is on it. Entries are the toggles (since 2026-12-16 a
+  toggle on one shape key is one of them) and the sliders of Shape keys ("slider"). Entries and submenus of a level are
+  in one order the user makes (task 168, below). The submenus are `menu.submenus` plus every path
+  a toggle or slider names, with their parents (`menu_tree::levels`, in the tree's order); a slider with no menu of its
   own is in its key's Blender section's submenu, as the writers place it
 - **pick a level**: the top, a submenu, or an entry (an entry's level is its own). "Add toggle" and "New submenu"
   under the tree add on the picked level (hover says which); a new submenu is named "Submenu" ("Submenu 2" when
-  taken), stored in `menu.submenus` and picked, ready to rename. Up / Down move the picked toggle among the
-  toggles of its own level (display order only, as before)
+  taken), stored in `menu.submenus` and picked, ready to rename. Up / Down move the picked row
+  on its own level (task 168)
 - **top menu** (picked first): Name (placeholder: the avatar's name, which is the default), Icon (thumbnail, the path,
   `[ Browse… ]` with a PNG / JPG filter, ✕ to remove, "missing" when the file is gone), Colour (egui's colour
   swatch opens the picker, the `#rrggbb` text beside it, ✕ back to the default, an error line for text that is no
@@ -30,7 +30,7 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
   toggle, slider and submenu inside it (`menu_tree::move_level`); onto a name that is there
   already the two merge, and the field says so in the warning colour before it is applied ("Outfit is here already:
   renaming merges the two submenus."); the merged entry keeps the first look and takes the other's icon / colour
-  where it has none. Delete moves its entries and submenus up into its parent (`menu_tree::delete_level`, no
+  where it has none. Delete moves its entries and submenus up into its parent, where it stood (`menu_tree::delete_level`, no
   question: nothing is lost, and a submenu named like one in the parent merges with it)
 - **toggle**: as before, but Menu is a dropdown of the levels ("Example (top)", "Outfits / Winter", with a search
   field) instead of free text; which platform boxes it has, and how its labels line up:
@@ -89,20 +89,20 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
   held no text before. Pasted text that is no such JSON pastes what was copied here. A toggle on one shape key is
   copied like any toggle (it is one since 2026-12-16); a **slider can't be copied** (a slider is the key's purpose; there is no slider action)
   and is left out of a copied submenu
-- **paste** goes into the picked submenu or the top menu (last there), or right after the picked toggle in the
-  user's list order (after a picked slider: last among its level's toggles, which come first).
-  **Duplicate** puts the copy right after the original: a toggle in the list order, a submenu after the original
-  (and what is in it) in `menu.submenus`. Copies get free names: a number the name ends in is dropped first, so a
+- **paste** goes into the picked submenu or the top menu (last there), or right after the picked entry (a submenu:
+  last on that level).
+  **Duplicate** puts the copy right after the original (a submenu's with the order inside it). Copies get free names: a number the name ends in is dropped first, so a
   copy of "Hat 2" is "Hat 3", not "Hat 2 2" (`menu_tree::copy_name`); a pasted submenu likewise. The copy is picked.
   Variant start states are not copied (a copy starts as its toggle says)
 - **drag and drop**: press a row (not the top menu) and drag. On an entry's row the upper half drops before it, the
-  lower half after it; on a submenu's row the upper third drops before it (in its parent), the rest into it (last);
-  on the top menu's row into the top. An accent line shows before / after, an accent outline into; the dragged
-  row is greyed and its name follows the pointer. A toggle dropped next to a toggle takes that place in the list
-  order; sliders follow the shape keys' order, so for them only the level changes. A submenu
-  dropped next to a submenu takes that place among its siblings (the siblings then get `menu.submenus` entries, so
-  their order can be stored); it never goes into itself or a submenu inside it, and a level that has its name
-  already gets it numbered (dragging never merges, unlike renaming). Let go elsewhere: nothing changes
+  lower half after it; on a submenu's row the upper quarter drops before it, the lower quarter after it, the middle
+  into it; on the top menu's row into the top. An accent line shows before / after, an accent outline into; the
+  dragged row is greyed and its name follows the pointer. Anything takes the place it is dropped at, next to entries and
+  submenus alike (task 168); dropped into a level a toggle goes after the last toggle there, a slider after the last
+  entry, a submenu last. After an open submenu means after everything in it: the line is drawn there, starting at the
+  submenu's own indent, while after its last entry is the same line at that entry's indent. A submenu never goes into
+  itself or a submenu inside it, and a level that has its name already gets it numbered (dragging never merges, unlike
+  renaming). Let go elsewhere: nothing changes
 - **undo** (`toggles::State`): the config before each change made in the Toggles part (the tree and the picked
   entry's settings), at most 200 steps; Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y walk them. Typing in one field, and anything
   done while the pointer is held (a drag, a slider), is one step. A change made anywhere else (another part, reading
@@ -119,10 +119,20 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
   the one before (into a submenu: all of them there). They can't be dropped onto one of themselves. One undo step.
   The drag shows `Name +n` by the pointer
 - Up / Down move them all one place (task 139), each on its own level and in their order: one at the top or bottom
-  of its level stays there and the others close up behind it. A slider and a submenu have no order to move in. One
+  of its level stays there and the others close up behind it. They pass toggles, sliders and submenus alike (a
+  submenu with all that is in it), and a picked submenu moves the same way (task 168). One
   undo step per key press
 - submenus aren't picked together; the other commands (copy, delete, ...) still act on the picked one only. Adding
   or deleting entries, undo and redo end the selection
+
+## one order per level (task 168)
+- asked for by the user 2026-12-23 ("i cant move the top folder anywhere"): a submenu can stand anywhere among the
+  toggles, cyclers, takeovers and sliders of its level. Both packages' menus have the order shown (../mapping.md, menus)
+- stored as ../config/basics.md, list order, says; a project from before shows the order it had: toggles, sliders,
+  submenus. Before: [history](../history/ui_toggles.md)
+- "Add toggle" puts the new one after the last toggle of the level, "New submenu" last; hidden and archived entries
+  keep their place and are passed over by a move
+- the two menu lists on Statistics are in this order too
 
 ## what a toggle changes, in grey after its name (tasks 097, 099, 102)
 - a toggles tree row reads `toggle icon · name · details`: the toggle's icon (switch, ring for a cycler, slider),

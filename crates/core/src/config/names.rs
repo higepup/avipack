@@ -145,6 +145,11 @@ impl AvatarConfig {
             .flat_map(|o| &mut o.actions);
         match kind {
             NameKind::Mesh => {
+                for p in &mut self.list_order.menu {
+                    if let super::MenuPlace::Slider { mesh, .. } = p {
+                        rename_in(mesh, from, to);
+                    }
+                }
                 for m in &mut self.excluded_meshes {
                     moved |= rename_in(m, from, to);
                 }

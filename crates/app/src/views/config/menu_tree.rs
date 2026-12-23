@@ -10,11 +10,16 @@
 //! Task 069 adds what the tree's right-click menu, keys and drag and drop do: copy an entry or a submenu ([`Clip`]),
 //! paste it into a level or right after an entry, duplicate, and move an entry or a submenu to where it is dropped
 //! ([`Drop`]).
+//!
+//! The order of a level's toggles, sliders and submenus is one free order (task 168), kept by
+//! [`avipack_core::menu::order`]: the functions here work out a level's new rows and store them there.
 
 use std::collections::{HashMap, HashSet};
 
-use avipack_core::config::{AvatarConfig, ListOrder, ShapeKeyPurpose, Submenu, Toggle};
+use avipack_core::config::{AvatarConfig, MenuPlace, ShapeKeyPurpose, Submenu, Toggle};
 use avipack_core::derived::ModelData;
+use avipack_core::menu::order::{self, Levels, Row};
+use avipack_core::setup_check::Entry;
 use serde::{Deserialize, Serialize};
 
 /// The Blender section of each shape key, by (mesh, key).
@@ -200,10 +205,65 @@ pub(super) fn set_item_path(
     }
 }
 
-/// Every submenu, parents before their children: the ones in `menu.submenus` in their order, then the ones only
-/// entries name, in the order of the entries. Each path's parents are listed too (a toggle in `a/b` makes `a`).
+/// The entries with their levels, the ones the tree hides last (so they decide no submenu's place).
+fn entries(config: &AvatarConfig, sections: &Sections) -> Vec<(Entry, String)> {
+    let (mut all, hidden): (Vec<Item>, Vec<Item>) = items(config)
+        .into_iter()
+        .partition(|i| !item_hidden(config, sections, *i));
+    all.extend(hidden);
+    all.into_iter()
+        .map(|i| (i.entry(), item_path(config, sections, i)))
+        .collect()
+}
+
+/// What is on every level, in order, the hidden entries too.
+fn all_rows(config: &AvatarConfig, sections: &Sections) -> Levels {
+    order::levels(config, &entries(config, sections))
+}
+
+/// What the tree shows on every level, in order: no hidden entries ([`item_hidden`]), no submenus only they make.
+pub(super) fn shown_rows(config: &AvatarConfig, sections: &Sections) -> Levels {
+    let mut levels = all_rows(config, sections);
+    let mut shown: HashSet<String> = HashSet::new();
+    let paths = config.menu.submenus.iter().map(|s| norm(&s.path));
+    let of_entries = items(config)
+        .into_iter()
+        .filter(|i| !item_hidden(config, sections, *i))
+        .map(|i| item_path(config, sections, i));
+    for mut path in paths.chain(of_entries) {
+        while !path.is_empty() && shown.insert(path.clone()) {
+            path = parent(&path);
+        }
+    }
+    levels.retain(|l, _| l.is_empty() || shown.contains(l));
+    for rows in levels.values_mut() {
+        rows.retain(|r| match r {
+            Row::Entry(e) => !item_hidden(config, sections, Item::of(*e)),
+            Row::Menu(p) => shown.contains(p),
+        });
+    }
+    levels
+}
+
+/// The submenus of `rows` in the tree's order.
+pub(super) fn submenus_of(rows: &Levels) -> Vec<String> {
+    let menus = order::walk(rows).into_iter().filter_map(|r| match r {
+        Row::Menu(p) => Some(p.clone()),
+        Row::Entry(_) => None,
+    });
+    menus.collect()
+}
+
+/// Every submenu in the tree's order, parents before their children: the ones in `menu.submenus` and the ones only
+/// entries name. Each path's parents are listed too (a toggle in `a/b` makes `a`).
 pub(super) fn levels(config: &AvatarConfig, sections: &Sections) -> Vec<String> {
-    levels_of(config, sections, &items(config))
+    submenus_of(&all_rows(config, sections))
+}
+
+/// Stores the order of one level.
+fn store(config: &mut AvatarConfig, sections: &Sections, level: &str, rows: Vec<Row>) {
+    let entries = entries(config, sections);
+    order::store(config, &entries, level, rows);
 }
 
 /// Whether the tree hides an entry: it only acts on meshes that are Off ([`item_off`]) or is archived
@@ -299,86 +359,17 @@ pub(super) fn item_off(config: &AvatarConfig, item: Item) -> bool {
     }
 }
 
-/// The submenus the tree shows: [`levels`], with only the entries that are not hidden ([`item_off`]) making
-/// submenus.
-pub(super) fn shown_levels(config: &AvatarConfig, sections: &Sections) -> Vec<String> {
-    let shown: Vec<Item> = items(config)
-        .into_iter()
-        .filter(|i| !item_hidden(config, sections, *i))
-        .collect();
-    levels_of(config, sections, &shown)
-}
-
-/// [`levels`] made from `items` (and every `menu.submenus` entry).
-fn levels_of(config: &AvatarConfig, sections: &Sections, items: &[Item]) -> Vec<String> {
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    let mut add = |path: String| {
-        let mut at = String::new();
-        for part in path.split('/').filter(|p| !p.is_empty()) {
-            at = join(&at, part);
-            if seen.insert(at.clone()) {
-                out.push(at.clone());
-            }
-        }
-    };
-    for s in &config.menu.submenus {
-        add(norm(&s.path));
-    }
-    for item in items {
-        add(item_path(config, sections, *item));
-    }
-    // Parents first, else listed order: a stable sort by the parent's place.
-    let place: HashMap<String, usize> = out
-        .iter()
-        .cloned()
-        .enumerate()
-        .map(|(i, p)| (p, i))
-        .collect();
-    let key = |p: &String| -> Vec<usize> {
-        let mut at = String::new();
-        p.split('/')
-            .map(|part| {
-                at = join(&at, part);
-                place[&at]
-            })
-            .collect()
-    };
-    out.sort_by_key(key);
-    out
-}
-
-/// Every entry in the order the tree shows them with everything open: per level the toggles in the user's order, then
-/// the sliders; the hidden ones (archived ones too) last.
+/// Every entry in the order the tree shows them with everything open; the hidden ones (archived ones too) last.
 pub(super) fn tree_order(config: &AvatarConfig, sections: &Sections) -> Vec<Item> {
-    let (shown, hidden): (Vec<Item>, Vec<Item>) = items(config)
-        .into_iter()
-        .partition(|i| !item_hidden(config, sections, *i));
-    let place: HashMap<String, usize> = std::iter::once(String::new())
-        .chain(shown_levels(config, sections))
-        .enumerate()
-        .map(|(n, path)| (path, n))
-        .collect();
-    let order = ListOrder::resolve(&config.list_order.toggles, config.toggles.len());
-    let mut at = vec![0; order.len()];
-    for (n, i) in order.into_iter().enumerate() {
-        at[i] = n;
-    }
-    let mut out = shown;
-    out.sort_by_cached_key(|i| {
-        let level = place.get(&item_path(config, sections, *i)).copied();
-        match i {
-            Item::Toggle(t) => (level, false, at[*t]),
-            Item::Key(k) => (level, true, *k),
-        }
+    let rows = shown_rows(config, sections);
+    let shown = order::walk(&rows).into_iter().filter_map(|r| match r {
+        Row::Entry(e) => Some(Item::of(*e)),
+        Row::Menu(_) => None,
     });
-    out.extend(hidden);
-    out
-}
-
-/// The direct submenus of `level`, in [`levels`] order.
-pub(super) fn children<'a>(levels: &'a [String], level: &str) -> Vec<&'a String> {
-    levels.iter().filter(|p| parent(p) == level).collect()
+    let hidden = items(config)
+        .into_iter()
+        .filter(|i| item_hidden(config, sections, *i));
+    shown.chain(hidden).collect()
 }
 
 /// The `menu.submenus` entry of `path`, made when it has none.
@@ -442,16 +433,23 @@ pub(super) fn move_level(
         }
     }
     dedupe(config);
+    config.list_order.submenus_moved(|p| rebase(p, old, &new));
+    if !merged && parent(old) != parent(&new) {
+        // on another level: last there
+        let place = MenuPlace::Submenu(new);
+        config.list_order.menu.retain(|p| *p != place);
+    }
     merged
 }
 
-/// Deletes level `path`: what is in it moves up to its parent (entries and submenus; a submenu named like one
-/// there merges with it).
+/// Deletes level `path`: what is in it moves up to its parent, to where the submenu was (entries and submenus; a
+/// submenu named like one there merges with it, in that one's place).
 pub(super) fn delete_level(config: &mut AvatarConfig, sections: &Sections, path: &str) {
     if path.is_empty() {
         return;
     }
     let up = parent(path);
+    let old = all_rows(config, sections);
     for item in items(config) {
         if let Some(rest) = below(&item_path(config, sections, item), path) {
             let p = join(&up, rest);
@@ -465,6 +463,29 @@ pub(super) fn delete_level(config: &mut AvatarConfig, sections: &Sections, path:
         }
     }
     dedupe(config);
+    let moved = |p: &str| below(p, path).map(|rest| join(&up, rest));
+    config
+        .list_order
+        .menu
+        .retain(|p| !matches!(p, MenuPlace::Submenu(p) if norm(p) == path));
+    config.list_order.submenus_moved(moved);
+    let mut rows: Vec<Row> = Vec::new();
+    let on = |level: &str| old.get(level).into_iter().flatten();
+    for row in on(&up) {
+        match row {
+            Row::Menu(p) if p == path => rows.extend(on(path).filter_map(|r| match r {
+                Row::Menu(p) => {
+                    let row = Row::Menu(moved(p)?);
+                    // one named like the deleted submenu itself takes its place
+                    let taken = row != Row::Menu(path.to_owned()) && on(&up).any(|r| *r == row);
+                    (!taken).then_some(row)
+                }
+                entry => Some(entry.clone()),
+            })),
+            row => rows.push(row.clone()),
+        }
+    }
+    store(config, sections, &up, rows);
 }
 
 /// One `menu.submenus` entry per path (the first; a later one's icon and colour fill what it leaves empty).
@@ -490,73 +511,65 @@ fn dedupe(config: &mut AvatarConfig) {
     config.menu.submenus = out;
 }
 
-/// Moves toggle `index` one place up or down among the toggles on its own level, in the editor's list order
-/// (display only, doc/config/basics.md, list order). Returns whether it moved.
-pub(super) fn shift_in_level(
+/// Moves the rows `group` one place up or down, each on its own level past the toggle, slider or submenu next to it,
+/// keeping their order: the one in front moves first, and one that would pass another of the group that can't go
+/// further stays behind it. Hidden rows are passed over: a move always changes what the tree shows. Returns whether
+/// any moved.
+pub(super) fn shift(
     config: &mut AvatarConfig,
     sections: &Sections,
-    index: usize,
+    group: &[Row],
     down: bool,
 ) -> bool {
-    let len = config.toggles.len();
-    let mut shown = avipack_core::config::ListOrder::resolve(&config.list_order.toggles, len);
-    let place = |of: usize| shown.iter().position(|i| *i == of);
-    let to = next_in_level(config, sections, index, down).and_then(place);
-    let (Some(at), Some(to)) = (place(index), to) else {
-        return false;
-    };
-    let entry = shown.remove(at);
-    shown.insert(to, entry);
-    if shown.iter().enumerate().all(|(n, i)| n == *i) {
-        shown.clear();
-    }
-    config.list_order.toggles = shown;
-    true
-}
-
-/// Moves the toggles `group` one place up or down ([`shift_in_level`]), each on its own level, keeping their order: the
-/// one in front moves first, and one that would pass another of the group that can't go further stays behind it.
-pub(super) fn shift_group(
-    config: &mut AvatarConfig,
-    sections: &Sections,
-    group: &[usize],
-    down: bool,
-) -> bool {
-    let len = config.toggles.len();
-    let mut order = avipack_core::config::ListOrder::resolve(&config.list_order.toggles, len);
-    order.retain(|i| group.contains(i));
-    if down {
-        order.reverse();
-    }
+    let shown = shown_rows(config, sections);
     let mut moved = false;
-    for i in order {
-        let blocked = next_in_level(config, sections, i, down).is_none_or(|n| group.contains(&n));
-        moved |= !blocked && shift_in_level(config, sections, i, down);
+    for (level, mut rows) in all_rows(config, sections) {
+        if !rows.iter().any(|r| group.contains(r)) {
+            continue;
+        }
+        let shown = shown.get(&level).map_or(&[][..], Vec::as_slice);
+        if down {
+            rows.reverse();
+        }
+        let mut changed = false;
+        for row in rows.clone().iter().filter(|r| group.contains(r)) {
+            let Some(at) = rows.iter().position(|r| r == row) else {
+                continue;
+            };
+            let to = rows[..at].iter().rposition(|r| shown.contains(r));
+            if let Some(to) = to.filter(|to| !group.contains(&rows[*to])) {
+                let row = rows.remove(at);
+                rows.insert(to, row);
+                changed = true;
+            }
+        }
+        if changed {
+            if down {
+                rows.reverse();
+            }
+            store(config, sections, &level, rows);
+            moved = true;
+        }
     }
     moved
 }
 
-/// The toggle shown next to `index` on its level, above or below it.
-fn next_in_level(
-    config: &AvatarConfig,
+/// Puts `row`, which is on `level` already, before or after the row `next_to` there, else in its usual place (an
+/// entry after the last one of its kind, a submenu last).
+fn put(
+    config: &mut AvatarConfig,
     sections: &Sections,
-    index: usize,
-    down: bool,
-) -> Option<usize> {
-    let len = config.toggles.len();
-    let shown = avipack_core::config::ListOrder::resolve(&config.list_order.toggles, len);
-    let at = shown.iter().position(|i| *i == index)?;
-    let level = item_path(config, sections, Item::Toggle(index));
-    // hidden entries (task 072) are passed over: a move always changes what the tree shows
-    let same = |i: &&usize| {
-        item_path(config, sections, Item::Toggle(**i)) == level
-            && !item_hidden(config, sections, Item::Toggle(**i))
-    };
-    if down {
-        shown[at + 1..].iter().find(same).copied()
-    } else {
-        shown[..at].iter().rev().find(same).copied()
-    }
+    level: &str,
+    row: Row,
+    next_to: Option<(&Row, bool)>,
+) {
+    let mut rows = all_rows(config, sections).remove(level).unwrap_or_default();
+    rows.retain(|r| *r != row);
+    let beside =
+        next_to.and_then(|(r, after)| Some(rows.iter().position(|x| x == r)? + usize::from(after)));
+    let at = beside.unwrap_or_else(|| order::usual_place(&rows, &row));
+    rows.insert(at, row);
+    store(config, sections, level, rows);
 }
 
 // ---------------------------------------------------------------- copy, paste, duplicate, move (task 069)
@@ -574,6 +587,9 @@ pub(super) struct Clip {
     pub name: Option<String>,
     pub submenus: Vec<Submenu>,
     pub toggles: Vec<Toggle>,
+    /// The order of what is in a copied submenu (its toggles by their position here).
+    #[serde(default)]
+    order: Vec<MenuPlace>,
 }
 
 const CLIP_KIND: &str = "avipack-menu";
@@ -615,6 +631,7 @@ pub(super) fn copy_item(config: &AvatarConfig, item: Item) -> Option<Clip> {
         name: None,
         submenus: Vec::new(),
         toggles: vec![as_toggle(config, item, String::new())?],
+        order: Vec::new(),
     })
 }
 
@@ -637,13 +654,27 @@ pub(super) fn copy_level(config: &AvatarConfig, sections: &Sections, path: &str)
             }
         })
         .collect();
-    let order = ListOrder::resolve(&config.list_order.toggles, config.toggles.len());
-    let toggles = order
+    let mut toggles = Vec::new();
+    let mut order = Vec::new();
+    for i in config.toggle_order() {
+        let item = Item::Toggle(i);
+        let at = item_path(config, sections, item);
+        if let Some(rel) = below(&at, path)
+            && let Some(t) = as_toggle(config, item, rel.to_owned())
+        {
+            toggles.push(t);
+            order.push(i);
+        }
+    }
+    let order = order::walk(&all_rows(config, sections))
         .into_iter()
-        .map(Item::Toggle)
-        .filter_map(|item| {
-            let rel = below(&item_path(config, sections, item), path)?.to_owned();
-            as_toggle(config, item, rel)
+        .filter_map(|r| match r {
+            Row::Entry(Entry::Toggle(i)) => {
+                let at = order.iter().position(|o| o == i)?;
+                Some(MenuPlace::Toggle(at))
+            }
+            Row::Menu(p) if p != path => Some(MenuPlace::Submenu(below(p, path)?.to_owned())),
+            _ => None,
         })
         .collect();
     Some(Clip {
@@ -651,6 +682,7 @@ pub(super) fn copy_level(config: &AvatarConfig, sections: &Sections, path: &str)
         name: Some(name(path).to_owned()),
         submenus,
         toggles,
+        order,
     })
 }
 
@@ -665,13 +697,11 @@ pub(super) fn copy_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
     super::unique_name(base, taken)
 }
 
-/// Where a paste goes: into `level`, after toggle `after` (in the user's list order) when given, and for a
-/// submenu right after the submenu `after_level` (a duplicate next to its original).
+/// Where a paste goes: into `level`, right after the row `after` when given.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Place {
     pub level: String,
-    pub after: Option<usize>,
-    pub after_level: Option<String>,
+    pub after: Option<Target>,
 }
 
 /// What a paste made: the entry or submenu to pick.
@@ -679,20 +709,6 @@ pub(super) struct Place {
 pub(super) enum Pasted {
     Item(Item),
     Level(String),
-}
-
-/// Puts toggle `index` right after toggle `after` in the user's list order (or last).
-fn order_after(config: &mut AvatarConfig, index: usize, after: Option<usize>) {
-    let len = config.toggles.len();
-    ListOrder::place_after(&mut config.list_order.toggles, len, index, after);
-}
-
-/// Stores a list order, empty when it is the stored order.
-fn set_order(config: &mut AvatarConfig, mut order: Vec<usize>) {
-    if order.iter().enumerate().all(|(n, i)| n == *i) {
-        order.clear();
-    }
-    config.list_order.toggles = order;
 }
 
 /// Pastes `clip` at `place`: toggles get free labels, a submenu a free name in its level. Returns what to pick.
@@ -712,35 +728,7 @@ pub(super) fn paste(
         }
         None => (level.clone(), None),
     };
-    if clip.name.is_some() {
-        // The submenus, right after the one the paste sits next to (or last).
-        let at = place
-            .after_level
-            .as_ref()
-            .map(|l| {
-                submenu_mut(config, l);
-                let last = config
-                    .menu
-                    .submenus
-                    .iter()
-                    .rposition(|s| is_within(&norm(&s.path), l))
-                    .unwrap_or_default();
-                last + 1
-            })
-            .unwrap_or(config.menu.submenus.len());
-        let copies = clip.submenus.iter().map(|s| Submenu {
-            path: join(&root, &s.path),
-            ..s.clone()
-        });
-        config.menu.submenus.splice(at..at, copies);
-        dedupe(config);
-    }
-    let mut after = if clip.name.is_some() {
-        None
-    } else {
-        place.after
-    };
-    let mut first = None;
+    let first_new = config.toggles.len();
     for t in &clip.toggles {
         let label = copy_name(&t.label, |n| config.toggles.iter().any(|t| t.label == n));
         config.toggles.push(Toggle {
@@ -748,17 +736,46 @@ pub(super) fn paste(
             menu: join(&root, &t.menu),
             ..t.clone()
         });
-        let index = config.toggles.len() - 1;
-        if after.is_some() {
-            order_after(config, index, after);
-            after = Some(index);
+    }
+    let first = (!clip.toggles.is_empty()).then_some(first_new);
+    let mut after = place.after.as_ref().map(Target::row);
+    if clip.name.is_some() {
+        let copies = clip.submenus.iter().map(|s| Submenu {
+            path: join(&root, &s.path),
+            ..s.clone()
+        });
+        config.menu.submenus.extend(copies);
+        dedupe(config);
+        let next_to = after.as_ref().map(|r| (r, true));
+        put(config, sections, &level, Row::Menu(root.clone()), next_to);
+        // inside it the order of the original
+        let order: Vec<Row> = clip
+            .order
+            .iter()
+            .filter_map(|p| match p {
+                MenuPlace::Toggle(i) => Some(Row::Entry(Entry::Toggle(first_new + i))),
+                MenuPlace::Submenu(p) => Some(Row::Menu(join(&root, p))),
+                MenuPlace::Slider { .. } => None,
+            })
+            .collect();
+        for (l, mut rows) in all_rows(config, sections) {
+            if is_within(&l, &root) && rows.len() > 1 {
+                rows.sort_by_key(|r| order.iter().position(|o| o == r));
+                store(config, sections, &l, rows);
+            }
         }
-        first.get_or_insert(index);
+    } else if after.is_some() {
+        for i in first_new..config.toggles.len() {
+            let row = Row::Entry(Entry::Toggle(i));
+            let next_to = after.as_ref().map(|r| (r, true));
+            put(config, sections, &level, row.clone(), next_to);
+            after = Some(row);
+        }
     }
     picked.or(first.map(|i| Pasted::Item(Item::Toggle(i))))
 }
 
-/// Where a dragged row is dropped: into a level (last there), or before / after a row.
+/// Where a dragged row is dropped: into a level (in its usual place there), or before / after a row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Drop {
     Into(String),
@@ -771,6 +788,26 @@ pub(super) enum Drop {
 pub(super) enum Target {
     Item(Item),
     Level(String),
+}
+
+impl Target {
+    pub fn row(&self) -> Row {
+        match self {
+            Target::Item(i) => Row::Entry(i.entry()),
+            Target::Level(p) => Row::Menu(norm(p)),
+        }
+    }
+}
+
+impl Drop {
+    /// The row it is next to, and whether after it.
+    fn next_to(&self) -> Option<(Row, bool)> {
+        match self {
+            Drop::Into(_) => None,
+            Drop::Before(t) => Some((t.row(), false)),
+            Drop::After(t) => Some((t.row(), true)),
+        }
+    }
 }
 
 /// Whether submenu `path` may be dropped at `drop` (not into itself or a submenu inside it).
@@ -795,47 +832,30 @@ fn drop_level(config: &AvatarConfig, sections: &Sections, drop: &Drop) -> String
     }
 }
 
-/// Moves an entry to where it was dropped: onto the drop's level, and a toggle dropped before / after another
-/// toggle next to it in the user's list order (else last among the toggles). Shape key toggles and sliders follow
-/// the shape keys' order, so for them only the level changes. Returns whether anything changed.
+/// Moves an entry to where it was dropped: onto the drop's level, before or after the row it was dropped next to.
+/// Returns whether anything changed.
 pub(super) fn drop_item(
     config: &mut AvatarConfig,
     sections: &Sections,
     item: Item,
     drop: &Drop,
 ) -> bool {
-    let before = config.clone();
-    let to = drop_level(config, sections, drop);
-    if drop == &Drop::Before(Target::Item(item)) || drop == &Drop::After(Target::Item(item)) {
+    let row = Row::Entry(item.entry());
+    let next_to = drop.next_to();
+    if next_to.as_ref().is_some_and(|(r, _)| *r == row) {
         return false;
     }
+    let before = config.clone();
+    let to = drop_level(config, sections, drop);
     set_item_path(config, sections, item, &to);
-    if let Item::Toggle(i) = item {
-        let mut order = ListOrder::resolve(&config.list_order.toggles, config.toggles.len());
-        order.retain(|x| *x != i);
-        let at = match drop {
-            Drop::Before(Target::Item(Item::Toggle(t))) => order.iter().position(|x| x == t),
-            Drop::After(Target::Item(Item::Toggle(t))) => {
-                order.iter().position(|x| x == t).map(|p| p + 1)
-            }
-            _ => None,
-        };
-        let at = at.unwrap_or_else(|| {
-            // Last among the toggles of the level.
-            order
-                .iter()
-                .rposition(|x| item_path(config, sections, Item::Toggle(*x)) == to)
-                .map_or(order.len(), |p| p + 1)
-        });
-        order.insert(at, i);
-        set_order(config, order);
-    }
+    let next_to = next_to.as_ref().map(|(r, after)| (r, *after));
+    put(config, sections, &to, row, next_to);
     *config != before
 }
 
 /// Moves submenu `path` to where it was dropped: into the drop's level under a free name (numbered when the level
-/// has one of that name; dragging never merges), and before / after the submenu it was dropped next to (else last
-/// in its level). Returns the submenu's new path, or `None` when it can't go there.
+/// has one of that name; dragging never merges), and before / after the row it was dropped next to (else last in
+/// its level). Returns the submenu's new path, or `None` when it can't go there.
 pub(super) fn drop_level_at(
     config: &mut AvatarConfig,
     sections: &Sections,
@@ -844,6 +864,13 @@ pub(super) fn drop_level_at(
 ) -> Option<String> {
     if !can_drop_level(config, sections, path, drop) {
         return None;
+    }
+    let next_to = drop.next_to();
+    if next_to
+        .as_ref()
+        .is_some_and(|(r, _)| *r == Row::Menu(path.to_owned()))
+    {
+        return Some(path.to_owned());
     }
     let to = drop_level(config, sections, drop);
     let new = if parent(path) == to {
@@ -854,55 +881,10 @@ pub(super) fn drop_level_at(
         join(&to, &n)
     };
     move_level(config, sections, path, &new);
-    // Every submenu of the level gets an entry, so the order can be set.
-    let siblings: Vec<String> = children(&levels(config, sections), &to)
-        .into_iter()
-        .cloned()
-        .collect();
-    for s in &siblings {
-        submenu_mut(config, s);
-    }
-    let moved: Vec<Submenu> = {
-        let mut out = Vec::new();
-        config.menu.submenus.retain(|s| {
-            let inside = is_within(&norm(&s.path), &new);
-            if inside {
-                out.push(s.clone());
-            }
-            !inside
-        });
-        out
-    };
-    let anchor = match drop {
-        Drop::Before(Target::Level(l)) if *l != new => config
-            .menu
-            .submenus
-            .iter()
-            .position(|s| norm(&s.path) == *l),
-        Drop::After(Target::Level(l)) if *l != new => config
-            .menu
-            .submenus
-            .iter()
-            .rposition(|s| is_within(&norm(&s.path), l))
-            .map(|p| p + 1),
-        _ => None,
-    };
-    let at = anchor.unwrap_or_else(|| {
-        // Last among its new siblings (with what is inside them).
-        config
-            .menu
-            .submenus
-            .iter()
-            .rposition(|s| {
-                siblings
-                    .iter()
-                    .any(|sib| *sib != new && is_within(&norm(&s.path), sib))
-            })
-            .map_or(config.menu.submenus.len(), |p| p + 1)
-    });
-    for (n, s) in moved.into_iter().enumerate() {
-        config.menu.submenus.insert(at + n, s);
-    }
+    // it keeps existing without the entries that made it
+    submenu_mut(config, &new);
+    let next_to = next_to.as_ref().map(|(r, after)| (r, *after));
+    put(config, sections, &to, Row::Menu(new.clone()), next_to);
     Some(new)
 }
 
@@ -981,6 +963,11 @@ mod tests {
             ],
             ..Default::default()
         }
+    }
+
+    /// The direct submenus of `level`, in [`levels`] order.
+    fn children<'a>(levels: &'a [String], level: &str) -> Vec<&'a String> {
+        levels.iter().filter(|p| parent(p) == level).collect()
     }
 
     fn paths(c: &AvatarConfig) -> Vec<String> {
@@ -1102,32 +1089,224 @@ mod tests {
         assert_eq!(jacket_menu(&c), "/");
     }
 
+    /// The whole tree in its order: labels, shape keys, and submenu paths with a `/` at the end.
+    fn tree(c: &AvatarConfig) -> Vec<String> {
+        order::walk(&all_rows(c, &sections()))
+            .into_iter()
+            .map(|r| match r {
+                Row::Entry(Entry::Toggle(i)) => c.toggles[*i].label.clone(),
+                Row::Entry(Entry::Slider(i)) => c.shape_keys[*i].key.clone(),
+                Row::Menu(p) => format!("{p}/"),
+            })
+            .collect()
+    }
+
+    fn t(i: usize) -> Row {
+        Row::Entry(Entry::Toggle(i))
+    }
+
+    fn menu(path: &str) -> Row {
+        Row::Menu(path.into())
+    }
+
+    /// Up and Down go past toggles, sliders and submenus of the level, and an order as before task 168 is stored as before.
     #[test]
-    fn toggles_move_among_their_own_level() {
+    fn everything_moves_past_everything_on_its_level() {
         let mut c = config();
         c.toggles.push(toggle("Gloves", "Clothes"));
-        // Shirt (2) and Gloves (3) are in Clothes; Coat (1) is not.
-        assert!(!shift_in_level(&mut c, &sections(), 3, true));
-        assert!(shift_in_level(&mut c, &sections(), 3, false));
+        let start = [
+            "Hat",
+            "Clothes/",
+            "Shirt",
+            "Gloves",
+            "Clothes/Winter/",
+            "Coat",
+            "Outfit/",
+            "Jacket_off",
+            "Face/",
+            "Smile",
+        ];
+        assert_eq!(tree(&c), start);
+        let s = sections();
+        assert!(shift(&mut c, &s, &[t(3)], false));
         assert_eq!(c.list_order.toggles, [0, 1, 3, 2]);
-        assert!(!shift_in_level(&mut c, &sections(), 3, false));
-        assert!(shift_in_level(&mut c, &sections(), 3, true));
-        assert!(c.list_order.toggles.is_empty());
-        assert!(!shift_in_level(&mut c, &sections(), 0, false));
-        assert!(!shift_in_level(&mut c, &sections(), 0, true));
+        assert!(!shift(&mut c, &s, &[t(3)], false), "the first");
+        assert!(shift(&mut c, &s, &[t(3)], true));
+        assert!(c.list_order.is_empty());
+        // past the submenu in its level
+        assert!(shift(&mut c, &s, &[t(3)], true));
+        assert_eq!(
+            tree(&c)[1..6],
+            ["Clothes/", "Shirt", "Clothes/Winter/", "Coat", "Gloves"]
+        );
+        assert!(!shift(&mut c, &s, &[t(3)], true), "the last");
+        // the submenu back down, and the top's submenu above the toggle
+        assert!(shift(&mut c, &s, &[menu("Clothes/Winter")], true));
+        assert!(c.list_order.is_empty());
+        assert_eq!(tree(&c), start);
+        assert!(shift(&mut c, &s, &[menu("Clothes")], false));
+        assert_eq!(tree(&c)[..2], ["Clothes/", "Shirt"]);
+        assert_eq!(tree(&c)[5], "Hat");
+        assert!(!shift(&mut c, &s, &[menu("Clothes")], false));
+        // mixed, together: the one in front is stopped, the other closes up
+        let group = [t(0), menu("Face")];
+        assert!(shift(&mut c, &s, &group, true));
+        assert_eq!(
+            tree(&c)[5..],
+            ["Outfit/", "Jacket_off", "Hat", "Face/", "Smile"]
+        );
+        assert!(!shift(&mut c, &s, &group, true));
     }
 
-    fn labels(c: &AvatarConfig) -> Vec<(String, String)> {
-        ListOrder::resolve(&c.list_order.toggles, c.toggles.len())
-            .into_iter()
-            .map(|i| (c.toggles[i].label.clone(), c.toggles[i].menu.clone()))
-            .collect()
+    /// Hidden entries are passed over, and the order of what is hidden is kept.
+    #[test]
+    fn moves_pass_over_hidden_entries() {
+        let mut c = config();
+        c.toggles.push(toggle("Off", ""));
+        c.toggles[3].actions = vec![avipack_core::config::ToggleAction::Mesh {
+            mesh: "Gone".into(),
+            on: true,
+        }];
+        c.excluded_meshes.push("Gone".into());
+        assert!(shift(&mut c, &sections(), &[menu("Clothes")], false));
+        assert_eq!(tree(&c)[..2], ["Clothes/", "Shirt"]);
+        let shown = shown_rows(&c, &sections());
+        assert_eq!(shown[""][..2], [menu("Clothes"), t(0)]);
+        assert!(!shift(&mut c, &sections(), &[menu("Clothes")], false));
     }
 
-    fn pairs(v: &[(&str, &str)]) -> Vec<(String, String)> {
-        v.iter()
-            .map(|(a, b)| (a.to_string(), b.to_string()))
-            .collect()
+    /// A submenu between toggles and before the first one, a toggle and a slider next to submenus.
+    #[test]
+    fn dropped_rows_stand_anywhere() {
+        let mut c = config();
+        let s = sections();
+        c.toggles.push(toggle("Belt", ""));
+        let before = |x| Drop::Before(Target::Item(Item::Toggle(x)));
+        drop_level_at(&mut c, &s, "Clothes", &before(3)).unwrap();
+        assert_eq!(
+            tree(&c)[..6],
+            [
+                "Hat",
+                "Clothes/",
+                "Shirt",
+                "Clothes/Winter/",
+                "Coat",
+                "Belt"
+            ]
+        );
+        drop_level_at(&mut c, &s, "Clothes", &before(0)).unwrap();
+        assert_eq!(tree(&c)[0], "Clothes/");
+        // out of its submenu, between the toggles
+        let after = Drop::After(Target::Item(Item::Toggle(0)));
+        assert_eq!(
+            drop_level_at(&mut c, &s, "Clothes/Winter", &after).unwrap(),
+            "Winter"
+        );
+        assert_eq!(
+            tree(&c)[..6],
+            ["Clothes/", "Shirt", "Hat", "Winter/", "Coat", "Belt"]
+        );
+        // a toggle and a slider after a submenu's row
+        let after = Drop::After(Target::Level("Winter".into()));
+        assert!(drop_item(&mut c, &s, Item::Toggle(2), &after));
+        assert!(drop_item(&mut c, &s, Item::Key(1), &after));
+        assert_eq!(
+            tree(&c),
+            [
+                "Clothes/",
+                "Hat",
+                "Winter/",
+                "Coat",
+                "Smile",
+                "Shirt",
+                "Belt",
+                "Outfit/",
+                "Jacket_off"
+            ]
+        );
+        // saved and read again: the same
+        let read = AvatarConfig::from_json(&c.to_json()).unwrap();
+        assert_eq!(tree(&read), tree(&c));
+        // a new toggle after the last toggle, a new submenu last
+        c.toggles.push(toggle("New", ""));
+        add_submenu(&mut c, &s, "", "Extra");
+        assert_eq!(
+            tree(&c)[6..],
+            ["Belt", "New", "Outfit/", "Jacket_off", "Extra/"]
+        );
+    }
+
+    /// The order follows renamed, moved, deleted and copied submenus.
+    #[test]
+    fn a_free_order_survives_other_edits() {
+        let mut c = config();
+        let s = sections();
+        shift(&mut c, &s, &[menu("Clothes")], false);
+        shift(&mut c, &s, &[menu("Clothes/Winter")], false);
+        assert_eq!(
+            tree(&c)[..5],
+            ["Clothes/", "Clothes/Winter/", "Coat", "Shirt", "Hat"]
+        );
+        // a duplicate has the original's order
+        let clip = copy_level(&c, &s, "Clothes").unwrap();
+        let clip = Clip::from_text(&clip.to_text()).unwrap();
+        let place = Place {
+            level: String::new(),
+            after: Some(Target::Level("Clothes".into())),
+        };
+        paste(&mut c, &s, &clip, &place);
+        assert_eq!(
+            tree(&c)[4..9],
+            [
+                "Clothes 2/",
+                "Clothes 2/Winter/",
+                "Coat 2",
+                "Shirt 2",
+                "Hat"
+            ]
+        );
+        move_level(&mut c, &s, "Clothes 2", "Spare");
+        assert_eq!(tree(&c)[4..6], ["Spare/", "Spare/Winter/"]);
+        c.remove_toggle(0);
+        assert_eq!(tree(&c)[7..9], ["Shirt 2", "Outfit/"]);
+        // deleted: what is in it stands where it stood
+        delete_level(&mut c, &s, "Spare");
+        assert_eq!(tree(&c)[4..7], ["Winter/", "Coat 2", "Shirt 2"]);
+        delete_level(&mut c, &s, "Clothes");
+        // its Winter is the one that is there already
+        assert_eq!(tree(&c)[..4], ["Shirt", "Winter/", "Coat", "Coat 2"]);
+        // into another level: last there
+        move_level(&mut c, &s, "Winter", "Face/Winter");
+        assert_eq!(tree(&c).last().unwrap(), "Coat 2");
+    }
+
+    /// Stale, repeated and missing names: every thing once, at its usual place when not named.
+    #[test]
+    fn a_broken_order_heals() {
+        let mut c = config();
+        c.list_order.menu = serde_json::from_str(
+            r#"["Face", 9, "Gone", " Face ", {"mesh": "Body", "key": "No"}, 2, 2, "Clothes"]"#,
+        )
+        .unwrap();
+        assert_eq!(
+            tree(&c),
+            [
+                "Hat",
+                "Face/",
+                "Smile",
+                "Clothes/",
+                "Shirt",
+                "Clothes/Winter/",
+                "Coat",
+                "Outfit/",
+                "Jacket_off"
+            ]
+        );
+        // the next edit stores only what is there
+        shift(&mut c, &sections(), &[menu("Face")], false);
+        let text = c.to_json();
+        assert!(!text.contains("Gone") && !text.contains("\"No\""));
+        assert_eq!(tree(&c)[..3], ["Face/", "Smile", "Hat"]);
     }
 
     #[test]
@@ -1137,22 +1316,13 @@ mod tests {
         // Next to the picked entry: right after it, on its level, numbered.
         let place = Place {
             level: String::new(),
-            after: Some(0),
-            after_level: None,
+            after: Some(Target::Item(Item::Toggle(0))),
         };
         assert_eq!(
             paste(&mut c, &sections(), &hat, &place),
             Some(Pasted::Item(Item::Toggle(3)))
         );
-        assert_eq!(
-            labels(&c),
-            pairs(&[
-                ("Hat", ""),
-                ("Hat 2", ""),
-                ("Coat", "Clothes/Winter"),
-                ("Shirt", "Clothes")
-            ])
-        );
+        assert_eq!(tree(&c)[..4], ["Hat", "Hat 2", "Clothes/", "Shirt"]);
         // Into a picked submenu: last.
         let place = Place {
             level: "Clothes".into(),
@@ -1198,8 +1368,7 @@ mod tests {
         // Duplicated next to the original: "Clothes 2" with its own copies.
         let place = Place {
             level: String::new(),
-            after: None,
-            after_level: Some("Clothes".into()),
+            after: Some(Target::Level("Clothes".into())),
         };
         assert_eq!(
             paste(&mut c, &sections(), &clip, &place),
@@ -1221,21 +1390,11 @@ mod tests {
         // Hat before Shirt: into Clothes, placed before it.
         let d = Drop::Before(Target::Item(Item::Toggle(2)));
         assert!(drop_item(&mut c, &sections(), Item::Toggle(0), &d));
-        assert_eq!(
-            labels(&c),
-            pairs(&[
-                ("Coat", "Clothes/Winter"),
-                ("Hat", "Clothes"),
-                ("Shirt", "Clothes")
-            ])
-        );
+        assert_eq!(tree(&c)[..3], ["Clothes/", "Hat", "Shirt"]);
         // After Shirt.
         let d = Drop::After(Target::Item(Item::Toggle(2)));
         drop_item(&mut c, &sections(), Item::Toggle(0), &d);
-        assert_eq!(
-            labels(&c)[1..],
-            pairs(&[("Shirt", "Clothes"), ("Hat", "Clothes")])
-        );
+        assert_eq!(tree(&c)[..3], ["Clothes/", "Shirt", "Hat"]);
         // Into the top, out of the submenu.
         drop_item(
             &mut c,
@@ -1244,7 +1403,7 @@ mod tests {
             &Drop::Into(String::new()),
         );
         assert_eq!(c.toggles[0].menu, "");
-        // A slider only changes level.
+        // A slider too.
         drop_item(
             &mut c,
             &sections(),

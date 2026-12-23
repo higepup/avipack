@@ -13,3 +13,7 @@ What the config docs once said and was replaced; not read by default. The curren
   platform left out all its toggles and sliders. Removed for both platforms by task 137: it should never have been an
   option, whoever sets the toggles up themselves can ignore the built ones
   ([config/targets_variants.md](../config/targets_variants.md), excluding toggles)
+- the toggles' list order was display only (until task 168): both packages' menus had the submenus `menu.submenus`
+  lists first, then the other submenus and the items as first used in config order, whatever the Toggles page
+  showed. Unity had a `ReorderMenuItem` for each listed submenu
+  ([config/basics.md](../config/basics.md), list order)

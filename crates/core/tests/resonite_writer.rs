@@ -1587,14 +1587,14 @@ fn menu_item_count_matches_the_package() {
     );
 }
 
-/// The editors' list order is display only (doc/config/basics.md, list order): the packages don't change with it.
+/// The editors' order of variants, chains and colliders is display only (doc/config/basics.md, list order): the
+/// packages don't change with it.
 #[test]
 fn the_list_order_changes_nothing() {
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (stored, _) = write_full(a.path());
     let (moved, _) = write_full_with(b.path(), |c| {
         let rev = |n: usize| (0..n).rev().collect::<Vec<_>>();
-        c.list_order.toggles = rev(c.toggles.len());
         c.list_order.variants = rev(c.variants.len());
         c.list_order.chains = rev(c.physbones.chains.len());
         c.list_order.colliders = rev(c.physbones.colliders.len());
@@ -1745,7 +1745,7 @@ fn the_menu_takes_its_look_from_the_config() {
         "Outfits"
     );
     assert_eq!(rgb(menu), [1.0, 0.0, 0.0]);
-    // the listed Face first, then Clothes and the Sparse slider as first used; nothing for the unused submenu
+    // the slider, then the submenus, the listed Face first; nothing for the unused submenu
     let names: Vec<String> = tree
         .slot(menu)
         .at("Children")
@@ -1753,7 +1753,7 @@ fn the_menu_takes_its_look_from_the_config() {
         .iter()
         .map(|c| c.at("Name").data().str().to_owned())
         .collect();
-    assert_eq!(names, ["Face", "Clothes", "Sparse"]);
+    assert_eq!(names, ["Sparse", "Face", "Clothes"]);
     assert_eq!(rgb(&format!("{menu}/Face")), [0.0, 1.0, 0.0]);
     assert_eq!(rgb(&format!("{menu}/Clothes/Head")), [0.0, 0.0, 1.0]);
     // a submenu without a look keeps the default colour
@@ -1774,6 +1774,47 @@ fn the_menu_takes_its_look_from_the_config() {
         "Test Avatar"
     );
     assert!(!warnings.contains(&writer::codes::MENU_ICON.to_owned()));
+}
+
+/// Task 168: submenus stand among the entries as on the Toggles page, over the pages of a split menu too.
+#[test]
+fn the_menu_has_the_lists_order() {
+    use avipack_core::config::MenuPlace;
+    let dir = tempfile::tempdir().unwrap();
+    let (pkgs, _) = write_full_with(dir.path(), |c| {
+        c.resonite.menu_page_size = 3;
+        let mut t = c.toggles[0].clone();
+        t.label = "Extra".into();
+        t.menu = String::new();
+        t.actions = vec![avipack_core::config::ToggleAction::Mesh {
+            mesh: "Body".into(),
+            on: true,
+        }];
+        c.toggles.push(t);
+        let (mesh, key) = ("Body".to_owned(), "Sparse".to_owned());
+        c.list_order.menu = vec![
+            MenuPlace::Submenu("Clothes".into()),
+            MenuPlace::Slider { mesh, key },
+            MenuPlace::Submenu("Face".into()),
+            MenuPlace::Toggle(c.toggles.len() - 1),
+        ];
+    });
+    let tree = Tree::of(&pkgs["Test Avatar.resonitepackage"]);
+    let menu = "Test Avatar/Context menu";
+    let on = |path: &str| -> Vec<String> {
+        let slot = tree.slot(path);
+        let children = slot.at("Children").arr().iter();
+        children
+            .map(|c| c.at("Name").data().str().to_owned())
+            .collect()
+    };
+    let pages = on(menu);
+    let shown: Vec<String> = pages
+        .iter()
+        .flat_map(|p| on(&format!("{menu}/{p}")))
+        .filter(|n| n != "Back")
+        .collect();
+    assert_eq!(shown, ["Clothes", "Sparse", "Face", "Extra"], "{pages:?}");
 }
 
 /// A toggle moved to the top level may store `menu: "/"` (files from before shape key toggles were ordinary

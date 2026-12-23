@@ -49,13 +49,28 @@ Choices made where the docs left things open (change freely, the schema follows 
 
 ## list order
 - **list order** (`listOrder`, 2026-12-01): the order the editors list `toggles`, `variants`, `physbones.chains` and
-  `physbones.colliders` in, as positions in those lists (`{"chains": [1, 0, 2]}`; doc/ui/shell.md, lists). Display only:
-  reordering never changes the lists themselves, because the writers read them in stored order and that order is
-  output: the VRCFury / Resonite menu order of toggles, the order of PhysBone / collider components on a bone and
-  of the prefab's component lists, which of several left-out toggles bakes a shared shape key (first in config
-  order), the order variants are written in. Keeping a separate display order means moving an entry changes no
-  package (tests `the_list_order_changes_nothing` for the Unity prefabs and Resonite packages). The field is left out
+  `physbones.colliders` in, as positions in those lists (`{"chains": [1, 0, 2]}`; doc/ui/shell.md, lists). Reordering
+  never changes the lists themselves, because the writers read them in stored order: which of two toggles on one
+  thing drives it on Resonite, which of several left-out toggles bakes a shared shape key, the order of PhysBone /
+  collider components on a bone and of the prefab's component lists, the order variants are written in. For
+  variants, chains and colliders it is display only (tests `the_list_order_changes_nothing`). The field is left out
   of `avatar.json` while every list is in stored order (also after moving an entry back), so files from before load
   unchanged; positions out of range or repeated (a hand edit) are skipped and entries not named follow in stored
-  order (`ListOrder::resolve`). Deleting an entry closes the gap (`ListOrder::removed`); new entries go last; "Reset
-  avatar setup…" drops it with the lists it ordered. Setting the menu order on purpose would be a separate feature
+  order (`ListOrder::resolve`). Deleting an entry closes the gap (`ListOrder::removed`, `toggle_removed`); new entries go
+  last; "Reset avatar setup…" drops it with the lists it ordered
+- **the toggles' menu has one order per level** (task 168, `avipack_core::menu::order`) for toggles, cyclers,
+  takeovers, sliders and submenus, the same on the Toggles page and in both packages (doc/mapping.md, menus):
+  - `listOrder.menu` is one list of everything in the menu: a number is a position in `toggles`, a text a submenu's path,
+    `{"mesh", "key"}` a slider (`["Hats", 1, 0, {"mesh": "Body", "key": "Tummy"}]`). A level's order is the list
+    without what is on other levels. One flat list and not one per level, so moving a thing to another level or
+    renaming a submenu changes no structure, and it says the toggles' order across levels too
+    (`AvatarConfig::toggle_order`: exclusive groups, variants' start states)
+  - what it doesn't name has its usual place: a toggle after the last toggle of its level, a slider after the last entry, a
+    submenu at the end. So without the list a level is its toggles (`listOrder.toggles`), its sliders (the shape
+    keys' order), its submenus (`menu.submenus`, then as first used), as every project showed them before; a stale,
+    repeated or missing name does no harm, and the next move writes only what is there
+  - it is only written when a level's order is not that usual one; else the order is stored as before
+    (`listOrder.toggles`, the order of `menu.submenus`) and `menu` is left out. While it is there `listOrder.toggles` is
+    left out and not used
+  - no new `formatVersion`: an older app refuses a file with `menu` in it as an unknown field, and opens every project
+    without a freely placed entry or submenu

@@ -2403,8 +2403,8 @@ fn list_rows_show_whole_names_and_can_be_reordered() {
     tab(&mut h, "Statistics");
     assert!(top(&h, "Variant 2") < top(&h, "Variant"));
 
-    // Everything generation reads is as without the moves: the same config but for the list order, which the
-    // writers don't read (core tests `the_list_order_changes_nothing`, Unity prefabs and Resonite packages).
+    // Everything else is as without the moves: the same config but for the list order, of which the writers read
+    // only the toggles' (core tests `the_list_order_changes_nothing`, Unity prefabs and Resonite packages).
     let cfg = saved_config(&h);
     assert!(!cfg.list_order.is_empty());
     let mut unordered = cfg.clone();

@@ -93,13 +93,13 @@ still work.
     image file, the user's, only read: PNG, JPG, TGA, TIFF, EXR or PSD; empty = none), `color` (`#rrggbb`, also
     without `#`, any case; empty = the platform's colour)
   - `submenus` (`Submenu`): `path` (the same path a toggle names; its label is the path's last part, so renaming
-    changes the path), `icon`, `color` as above. The list's order is the submenus' order in their menu (listed
-    ones first, then the others as toggles first use them). A submenu nothing uses builds nothing (kept for the
+    changes the path), `icon`, `color` as above. The list's order is the submenus' order in their menu (the others follow as toggles
+    first use them) unless `listOrder.menu` gives them another place (basics.md, list order). A submenu nothing uses builds nothing (kept for the
     editor). A path is compared part by part, trimmed (`" a / b "` is `a/b`)
   - `config::parse_rgb` reads a colour (`MenuLook::rgb`, `Submenu::rgb`); the field is left out of `avatar.json`
     while empty (`MenuConfig::is_empty`), so older files load unchanged
   - helpers in `avipack_core::menu` (for the writers and the UI): `top_label`, `split_path`, `toggle_menu` (a
-    toggle's path), `submenu` (the entry for a path), `submenu_order`, `paths_in_use(config, derived, platform)`
-    (every submenu path the toggles use, parents included, in menu order: the UI's submenu list), `read_icon` (the
+    toggle's path), `submenu` (the entry for a path), `order` (the order of
+    every level, for the UI, and `Places`, each entry's place, for the writers), `read_icon` (the
     image as a PNG of at most 256 px, `ICON_MAX_SIZE`), `check` (warnings `warn-menu-icon-unreadable` and
     `warn-menu-color-invalid`, `locales/en/menu.ftl`, given by the generation step for both platforms)

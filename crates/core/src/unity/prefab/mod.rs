@@ -298,7 +298,7 @@ struct MenuObject {
 
 /// The objects of a prefab's toggles: `Toggles` in the root, one object per submenu in it and one per toggle,
 /// nested like the menu (a cycler is a submenu of its options). VRCFury orders a menu by its components' order in
-/// the hierarchy; objects are made in first-use order, so that is the config's order in every menu.
+/// the hierarchy; objects are made in the menu's order.
 struct MenuObjects {
     root_name: String,
     objects: Vec<MenuObject>,
@@ -749,7 +749,13 @@ impl<'a> Cx<'a> {
             root_name: self.toggles_name.clone(),
             objects: Vec::new(),
         };
-        for t in &built {
+        let places = crate::menu::order::Places::of(config, self.derived);
+        // the toggles in the menu's order: VRCFury adds each one's button in turn, and a submenu with its first one
+        let mut in_menu = built.clone();
+        in_menu.sort_by_key(|t| places.get(t));
+        // each button's path with its place in the menu, in the order VRCFury adds them
+        let mut buttons: Vec<(String, Vec<usize>)> = Vec::new();
+        for t in &in_menu {
             if let ToggleRef::Takeover(_) = t {
                 continue;
             }
@@ -760,6 +766,9 @@ impl<'a> Cx<'a> {
                     .enumerate()
                 {
                     let key = format!("cycler\0{}\0{i}", c.label);
+                    let mut place = places.get(t);
+                    place.push(i);
+                    buttons.push((toggle.name.clone(), place));
                     components.push(Component {
                         owner: objects.toggle(&toggle, &key),
                         key,
@@ -782,6 +791,7 @@ impl<'a> Cx<'a> {
                 ToggleRef::Toggle(t) => format!("toggle\0{}", t.label),
                 _ => format!("key\0{}", t.id()),
             };
+            buttons.push((toggle.name.clone(), places.get(t)));
             components.push(Component {
                 owner: objects.toggle(&toggle, &key),
                 key,
@@ -815,6 +825,7 @@ impl<'a> Cx<'a> {
                 }
             };
             let key = format!("takeover\0{}", t.label);
+            buttons.push((toggle.name.clone(), places.get(&ToggleRef::Takeover(t))));
             components.push(Component {
                 owner: objects.takeover(&toggle, &key),
                 key,
@@ -829,7 +840,7 @@ impl<'a> Cx<'a> {
             })
             .collect();
         if !menus.is_empty() {
-            components.extend(self.menu_features(&menus, &objects.root()));
+            components.extend(self.menu_features(&menus, &buttons, &objects.root()));
         }
         State {
             present,
@@ -1135,11 +1146,16 @@ impl<'a> Cx<'a> {
 
     /// The VRCFury menu features for the menus the toggles of a prefab use (`menus`: each toggle's submenu path,
     /// in component order): the icons (`SetIcon`), the colours as a rich text rename (`MoveMenuItem` to
-    /// `<color=#rrggbb>name<\/color>`, innermost first) and the order of the submenus `menu.submenus` lists
-    /// (`ReorderMenuItem`, positions 0.. in their menu). A submenu no toggle uses gets nothing. All are on `owner`
+    /// `<color=#rrggbb>name<\/color>`, innermost first) and the order where VRCFury's own is another
+    /// (`ReorderMenuItem`, [`reorders`]). A submenu no toggle uses gets nothing. All are on `owner`
     /// (the `Toggles` object), not on their submenus' objects: the renames have to go innermost first, and the
     /// hierarchy's order is outermost first.
-    fn menu_features(&self, menus: &[Vec<String>], owner: &Obj) -> Vec<Component> {
+    fn menu_features(
+        &self,
+        menus: &[Vec<String>],
+        buttons: &[(String, Vec<usize>)],
+        owner: &Obj,
+    ) -> Vec<Component> {
         let menu = &self.config.menu;
         let top = self.top_menu();
         let mut out = Vec::new();
@@ -1193,30 +1209,11 @@ impl<'a> Cx<'a> {
                 );
             }
         }
-        // order of the listed submenus, per menu
-        let mut parents: Vec<&[String]> = Vec::new();
-        for p in &used {
-            let parent = &p[..p.len() - 1];
-            if !parents.contains(&parent) {
-                parents.push(parent);
-            }
-        }
-        for parent in parents {
-            let mut listed: Vec<(usize, &Vec<String>)> = used
-                .iter()
-                .filter(|p| &p[..p.len() - 1] == parent)
-                .filter_map(|p| Some((crate::menu::submenu(menu, p)?.0, p)))
-                .collect();
-            listed.sort_by_key(|(i, _)| *i);
-            for (position, (_, p)) in listed.into_iter().enumerate() {
-                push(
-                    format!("order\0{}", full(p)),
-                    MenuFeature::Reorder {
-                        path: full(p),
-                        position: position as i32,
-                    },
-                );
-            }
+        for (path, position) in reorders(buttons) {
+            push(
+                format!("order\0{path}"),
+                MenuFeature::Reorder { path, position },
+            );
         }
         // colours, innermost first, the top menu last
         let mut deepest = used.clone();
@@ -1440,6 +1437,48 @@ fn face_mesh(config: &AvatarConfig) -> Option<String> {
         .iter()
         .find(|s| matches!(s.purpose, ShapeKeyPurpose::Viseme { .. }))
         .map(|s| s.mesh.clone())
+}
+
+/// The buttons and submenus to move for every menu to have its order: `buttons` are the buttons' paths with their
+/// places in the menu, in the order VRCFury adds them. That is the menu's order but for the takeovers, whose
+/// components come last. In a menu with another order everything from the first difference on gets its position,
+/// first to last, as VRCFury applies them.
+fn reorders(buttons: &[(String, Vec<usize>)]) -> Vec<(String, i32)> {
+    // what is in each menu, once, in the order it is first named
+    let menus = |paths: &mut dyn Iterator<Item = &str>| -> Vec<(String, Vec<String>)> {
+        let mut out: Vec<(String, Vec<String>)> = Vec::new();
+        for path in paths {
+            // a slash in a name is escaped
+            let ends = path.match_indices('/').map(|(i, _)| i);
+            let ends = ends.filter(|i| !path[..*i].ends_with('\\'));
+            let mut menu = "";
+            for end in ends.chain([path.len()]) {
+                let child = &path[..end];
+                let at = out.iter().position(|(m, _)| m == menu).unwrap_or_else(|| {
+                    out.push((menu.to_owned(), Vec::new()));
+                    out.len() - 1
+                });
+                if !out[at].1.iter().any(|c| c == child) {
+                    out[at].1.push(child.to_owned());
+                }
+                menu = child;
+            }
+        }
+        out
+    };
+    let own = menus(&mut buttons.iter().map(|(p, _)| p.as_str()));
+    let mut sorted: Vec<&(String, Vec<usize>)> = buttons.iter().collect();
+    sorted.sort_by_key(|(_, place)| place);
+    let mut out = Vec::new();
+    for (menu, wanted) in menus(&mut sorted.into_iter().map(|(p, _)| p.as_str())) {
+        let Some((_, own)) = own.iter().find(|(m, _)| *m == menu) else {
+            continue;
+        };
+        let same = own.iter().zip(&wanted).take_while(|(a, b)| a == b).count();
+        let moved = wanted.into_iter().enumerate().skip(same);
+        out.extend(moved.map(|(n, path)| (path, n as i32)));
+    }
+    out
 }
 
 fn bone_missing(bone: &str) -> Warning {

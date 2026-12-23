@@ -51,7 +51,7 @@ pub struct AvatarConfig {
     pub textures: TextureConfig,
     /// Resonite-only settings.
     pub resonite: ResoniteConfig,
-    /// The order the editors list toggles, variants, chains and colliders in (display only, see [`ListOrder`]).
+    /// The order of the toggles' menu, and the one the editors list variants, chains and colliders in ([`ListOrder`]).
     #[serde(skip_serializing_if = "ListOrder::is_empty")]
     pub list_order: ListOrder,
     /// The toggles' menu: the top menu's name, icon and colour, and the submenus made in the editor (task 056).
@@ -235,16 +235,20 @@ pub fn parse_rgb(color: &str) -> Option<[u8; 3]> {
 // ---------------------------------------------------------------- list order
 
 /// The order the config editors list things in, as positions in the config's own lists (`toggles`, `variants`,
-/// `physbones.chains`, `physbones.colliders`). Display only: generation reads those lists in their stored order
-/// (which sets the menu order, component order...), so moving an entry in the editor changes nothing in the
-/// packages (doc/config/basics.md, list order). An empty list is the stored order; positions out of range or repeated
+/// `physbones.chains`, `physbones.colliders`). The toggles' is also the order of the menu in both packages
+/// ([`crate::menu::order`]); the others are display only, generation reads those lists in their stored order
+/// (doc/config/basics.md, list order). An empty list is the stored order; positions out of range or repeated
 /// are skipped and entries not named follow in stored order, so a hand-edited list never fails to load.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct ListOrder {
-    /// Order of [`AvatarConfig::toggles`].
+    /// Order of [`AvatarConfig::toggles`]; not used while `menu` is there.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub toggles: Vec<usize>,
+    /// Everything in the toggles' menu in one order, which gives each level its own. Only there when a level's order
+    /// is not toggles, sliders, submenus ([`crate::menu::order`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub menu: Vec<MenuPlace>,
     /// Order of [`AvatarConfig::variants`] (the base avatar always comes first).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub variants: Vec<usize>,
@@ -256,10 +260,23 @@ pub struct ListOrder {
     pub colliders: Vec<usize>,
 }
 
+/// Something in the toggles' menu, as [`ListOrder::menu`] names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum MenuPlace {
+    /// A toggle, cycler or takeover: its position in [`AvatarConfig::toggles`].
+    Toggle(usize),
+    /// A submenu: its path (`a/b`).
+    Submenu(String),
+    /// A shape key's slider.
+    Slider { mesh: String, key: String },
+}
+
 impl ListOrder {
     /// Whether every list is in stored order.
     pub fn is_empty(&self) -> bool {
         self.toggles.is_empty()
+            && self.menu.is_empty()
             && self.variants.is_empty()
             && self.chains.is_empty()
             && self.colliders.is_empty()

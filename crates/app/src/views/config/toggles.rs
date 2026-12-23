@@ -19,10 +19,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use avipack_core::config::{
-    AvatarConfig, CyclerAction, CyclerOption, ListOrder, Platform, ShapeKeyPurpose, TakeTarget,
-    Takeover, Toggle, ToggleAction, key_toggles, parse_rgb, split_groups,
+    AvatarConfig, CyclerAction, CyclerOption, Platform, ShapeKeyPurpose, TakeTarget, Takeover,
+    Toggle, ToggleAction, key_toggles, parse_rgb, split_groups,
 };
 use avipack_core::derived::ModelData;
+use avipack_core::menu::order::{Levels, Row};
 use avipack_core::setup_check::{ActionAt, Entry};
 use avipack_core::targets::{ItemState, State as Menu};
 use eframe::egui::{self, RichText};
@@ -348,7 +349,7 @@ impl State {
             .collect();
         // those can be picked too, from their own list
         let pickable: Vec<Item> = all_items.iter().chain(&archived).copied().collect();
-        let shown_levels = menu_tree::shown_levels(config, &sections);
+        let rows = menu_tree::shown_rows(config, &sections);
         // A pick that is gone (deleted, renamed elsewhere) falls back to the top.
         let valid = match &self.picked {
             Pick::Top => true,
@@ -387,25 +388,17 @@ impl State {
             };
         }
 
-        // The entries per level: toggles in the user's order, then shape key toggles and sliders.
-        let order = ListOrder::resolve(&config.list_order.toggles, config.toggles.len());
-        let mut on_level: HashMap<String, Vec<Item>> = HashMap::new();
-        for item in order
+        // the entries per level, for the counts, warnings and the details' column
+        let on_level: HashMap<String, Vec<Item>> = rows
             .iter()
-            .map(|i| Item::Toggle(*i))
-            .filter(|i| all_items.contains(i))
-            .chain(
-                all_items
-                    .iter()
-                    .copied()
-                    .filter(|i| matches!(i, Item::Key(_))),
-            )
-        {
-            on_level
-                .entry(menu_tree::item_path(config, &sections, item))
-                .or_default()
-                .push(item);
-        }
+            .map(|(level, rows)| {
+                let entries = rows.iter().filter_map(|r| match r {
+                    Row::Entry(e) => Some(Item::of(*e)),
+                    Row::Menu(_) => None,
+                });
+                (level.clone(), entries.collect())
+            })
+            .collect();
         let top_name = top_name(c, config);
         // what is on, with the exclusive groups and takeovers applied (task 150)
         let menu = config.simulate(None, None).items;
@@ -439,9 +432,7 @@ impl State {
         split(ui, c, |ui, side| match side {
             Side::List => {
                 let names = detail_column(ui, config, &sections, &on_level);
-                let entries = on_level.get("").map_or(0, Vec::len)
-                    + menu_tree::children(&shown_levels, "").len();
-                let top = widgets::tree_row_text(&top_name, Some(entries));
+                let top = widgets::tree_row_text(&top_name, Some(rows[""].len()));
                 let needed = names.max(widgets::tree_row_text_end(ui, &top));
                 let columns = Columns::new(ui, c, config, &menu, needed);
                 let left = ui.max_rect().left();
@@ -457,7 +448,7 @@ impl State {
                     menu: &menu,
                     columns,
                     on_level: &on_level,
-                    levels: &shown_levels,
+                    levels: &rows,
                     picked: &self.picked,
                     closed: &self.closed,
                     dragged: self.drag.as_ref(),
@@ -664,22 +655,21 @@ impl State {
         if !typing {
             self.keys(ui, &mut acts);
         }
-        // Up / Down move the picked toggle, or the ones picked together (a slider and a submenu have no order)
+        // Up / Down move the picked entry or submenu, or the entries picked together
+        let group: Vec<Row> = match &self.picked {
+            Pick::Item(i) if all_items.contains(i) => {
+                let group = self.group(*i);
+                group.into_iter().map(|i| Row::Entry(i.entry())).collect()
+            }
+            Pick::Level(p) => vec![Row::Menu(p.clone())],
+            _ => Vec::new(),
+        };
         if self.confirm.is_none()
-            && let Pick::Item(item) = self.picked
-            && all_items.contains(&item)
+            && !group.is_empty()
             && let Some(down) = move_keys(ui)
         {
-            let group: Vec<usize> = self
-                .group(item)
-                .into_iter()
-                .filter_map(|i| match i {
-                    Item::Toggle(i) => Some(i),
-                    Item::Key(_) => None,
-                })
-                .collect();
             config.settle_groups(&[]);
-            self.moved = menu_tree::shift_group(config, &sections, &group, down);
+            self.moved = menu_tree::shift(config, &sections, &group, down);
         }
         self.confirm_ui(ui, c, config, &pickable, &mut acts);
         let mut restored = false;
@@ -726,11 +716,7 @@ impl State {
             },
             Pick::Item(item) => Place {
                 level: menu_tree::item_path(config, sections, *item),
-                after: match item {
-                    Item::Toggle(i) => Some(*i),
-                    Item::Key(_) => None,
-                },
-                after_level: None,
+                after: Some(Target::Item(*item)),
             },
         }
     }
@@ -962,7 +948,11 @@ impl State {
                 let Some(clip) = from_clipboard.or_else(|| self.clip.clone()) else {
                     return;
                 };
-                let place = self.paste_place(config, sections);
+                let mut place = self.paste_place(config, sections);
+                if clip.name.is_some() {
+                    // a submenu goes last
+                    place.after = None;
+                }
                 let pasted = menu_tree::paste(config, sections, &clip, &place);
                 config.settle_groups(&there);
                 self.picked_pasted(pasted, &place.level);
@@ -974,8 +964,7 @@ impl State {
                 let place = match &self.picked {
                     Pick::Level(p) => Place {
                         level: menu_tree::parent(p),
-                        after: None,
-                        after_level: Some(p.clone()),
+                        after: Some(Target::Level(p.clone())),
                     },
                     _ => self.paste_place(config, sections),
                 };
@@ -1174,7 +1163,8 @@ impl State {
                 self.rename = None;
             }
             Act::SetLevel(item, path) => {
-                menu_tree::set_item_path(config, sections, item, &path);
+                config.settle_groups(&[]);
+                menu_tree::drop_item(config, sections, item, &Drop::Into(path.clone()));
                 self.open_to(&path);
             }
         }
@@ -1238,7 +1228,8 @@ struct TreeCtx<'a, 'c> {
     c: &'a Ctx<'c>,
     config: &'a AvatarConfig,
     on_level: &'a HashMap<String, Vec<Item>>,
-    levels: &'a [String],
+    /// What every level shows, in order.
+    levels: &'a Levels,
     picked: &'a Pick,
     closed: &'a HashSet<String>,
     /// The row being dragged.
@@ -1267,30 +1258,30 @@ impl TreeCtx<'_, '_> {
     /// Indent per level of the tree.
     const INDENT: f32 = 12.0;
 
-    /// The top menu, its entries, then each submenu with its entries (parents before children), skipping what a
-    /// closed submenu holds.
+    /// The top menu and what is on it, each open submenu followed by what is in it.
     fn tree(&self, ui: &mut egui::Ui, top_name: &str, acts: &mut Vec<Act>) {
         self.level_row(ui, "", top_name, acts);
-        self.entries(ui, "", acts);
-        for path in self.levels {
-            let hidden = self
-                .closed
-                .iter()
-                .any(|c| c != path && menu_tree::is_within(path, c));
-            if hidden {
-                continue;
-            }
-            self.level_row(ui, path, menu_tree::name(path), acts);
-            if !self.closed.contains(path) {
-                self.entries(ui, path, acts);
+        self.level(ui, "", acts);
+    }
+
+    /// What is on a level, in its order.
+    fn level(&self, ui: &mut egui::Ui, level: &str, acts: &mut Vec<Act>) {
+        for row in self.levels.get(level).into_iter().flatten() {
+            match row {
+                Row::Entry(e) => self.entry(ui, level, Item::of(*e), acts),
+                Row::Menu(path) => {
+                    self.level_row(ui, path, menu_tree::name(path), acts);
+                    if !self.closed.contains(path) {
+                        self.level(ui, path, acts);
+                    }
+                }
             }
         }
     }
 
     fn level_row(&self, ui: &mut egui::Ui, path: &str, text: &str, acts: &mut Vec<Act>) {
         let c = self.c;
-        let children = menu_tree::children(self.levels, path).len();
-        let entries = self.on_level.get(path).map_or(0, Vec::len);
+        let inside = self.levels.get(path).map_or(0, Vec::len);
         let pick = if path.is_empty() {
             Pick::Top
         } else {
@@ -1301,7 +1292,7 @@ impl TreeCtx<'_, '_> {
             ui.add_space(Self::INDENT * menu_tree::depth(path).saturating_sub(1) as f32);
             if path.is_empty() {
                 // The top is always open.
-            } else if children + entries > 0 {
+            } else if inside > 0 {
                 let open = !self.closed.contains(path);
                 let name = [("name", text.to_owned())];
                 let label = if open {
@@ -1324,7 +1315,7 @@ impl TreeCtx<'_, '_> {
                         ui,
                         Icon::Folder,
                         text,
-                        Some(children + entries),
+                        Some(inside),
                         &[],
                         0.0,
                         TreeRowState {
@@ -1496,79 +1487,77 @@ impl TreeCtx<'_, '_> {
         })
     }
 
-    fn entries(&self, ui: &mut egui::Ui, path: &str, acts: &mut Vec<Act>) {
+    fn entry(&self, ui: &mut egui::Ui, path: &str, item: Item, acts: &mut Vec<Act>) {
         let c = self.c;
-        for &item in self.on_level.get(path).into_iter().flatten() {
-            let Some((salt, icon, text, details)) = self.look(item) else {
-                continue;
+        let Some((salt, icon, text, details)) = self.look(item) else {
+            return;
+        };
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space(Self::INDENT * menu_tree::depth(path) as f32);
+            // a warning's triangle sits where a submenu has its chevron
+            if !c.mark_wide(ui, &Marked::Toggle(item.entry()), Some(MARK_WIDTH)) {
+                ui.add_space(MARK_WIDTH);
+            }
+            let pick = Pick::Item(item);
+            // the Starts switch on the right (not for a cycler or slider): every one at the same x, so a drag
+            // paints them (doc/ui/toggles.md, toggles tree)
+            let starts = match item {
+                Item::Toggle(i) if !self.config.toggles[i].is_cycler() => Some(i),
+                _ => None,
             };
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                ui.add_space(Self::INDENT * menu_tree::depth(path) as f32);
-                // a warning's triangle sits where a submenu has its chevron
-                if !c.mark_wide(ui, &Marked::Toggle(item.entry()), Some(MARK_WIDTH)) {
-                    ui.add_space(MARK_WIDTH);
-                }
-                let pick = Pick::Item(item);
-                // the Starts switch on the right (not for a cycler or slider): every one at the same x, so a drag
-                // paints them (doc/ui/toggles.md, toggles tree)
-                let starts = match item {
-                    Item::Toggle(i) if !self.config.toggles[i].is_cycler() => Some(i),
-                    _ => None,
-                };
-                let room = ui.max_rect().right() - self.columns.width() - ui.cursor().left();
-                let room = room.max(0.0);
-                let r = ui
-                    .push_id(salt, |ui| {
-                        ui.scope(|ui| {
-                            ui.set_max_width(room);
-                            widgets::tree_row(
-                                ui,
-                                icon,
-                                &text,
-                                None,
-                                &details,
-                                self.detail_col,
-                                self.row_state(&pick),
-                            )
-                        })
-                        .inner
+            let room = ui.max_rect().right() - self.columns.width() - ui.cursor().left();
+            let room = room.max(0.0);
+            let r = ui
+                .push_id(salt, |ui| {
+                    ui.scope(|ui| {
+                        ui.set_max_width(room);
+                        widgets::tree_row(
+                            ui,
+                            icon,
+                            &text,
+                            None,
+                            &details,
+                            self.detail_col,
+                            self.row_state(&pick),
+                        )
+                    })
+                    .inner
+                })
+                .inner;
+            if let Some(i) = starts {
+                let forced = self.state_cells(ui, i, acts);
+                // a checkbox centred under the "Default" heading; unlabelled, so every row's box paints
+                // together (the label names the toggle for screen readers)
+                let box_w = c.metrics.checkbox_size;
+                ui.add_space(COLUMN_GAP + (self.columns.starts - box_w) / 2.0);
+                let mut on = self.menu[i].own == Menu::On(true);
+                let mut r = ui
+                    .push_id(("starts", i), |ui| {
+                        // faint while a takeover decides what shows
+                        if forced.is_some() {
+                            ui.multiply_opacity(0.55);
+                        }
+                        widgets::checkbox(ui, &mut on, "")
                     })
                     .inner;
-                if let Some(i) = starts {
-                    let forced = self.state_cells(ui, i, acts);
-                    // a checkbox centred under the "Default" heading; unlabelled, so every row's box paints
-                    // together (the label names the toggle for screen readers)
-                    let box_w = c.metrics.checkbox_size;
-                    ui.add_space(COLUMN_GAP + (self.columns.starts - box_w) / 2.0);
-                    let mut on = self.menu[i].own == Menu::On(true);
-                    let mut r = ui
-                        .push_id(("starts", i), |ui| {
-                            // faint while a takeover decides what shows
-                            if forced.is_some() {
-                                ui.multiply_opacity(0.55);
-                            }
-                            widgets::checkbox(ui, &mut on, "")
-                        })
-                        .inner;
-                    if let Some(takeover) = forced {
-                        r = r.on_hover_hint(
-                            c.tr_args("config-forced-own-hint", &[("takeover", takeover)]),
-                        );
-                    }
-                    let label = c.tr_args(
-                        "config-starts-on",
-                        &[("toggle", self.config.toggles[i].label.clone())],
+                if let Some(takeover) = forced {
+                    r = r.on_hover_hint(
+                        c.tr_args("config-forced-own-hint", &[("takeover", takeover)]),
                     );
-                    ui.ctx()
-                        .accesskit_node_builder(r.id, |b| b.set_label(label.clone()));
-                    if r.changed() {
-                        acts.push(Act::SetStarts(i, on));
-                    }
                 }
-                self.row_events(ui, &r, pick, acts);
-            });
-        }
+                let label = c.tr_args(
+                    "config-starts-on",
+                    &[("toggle", self.config.toggles[i].label.clone())],
+                );
+                ui.ctx()
+                    .accesskit_node_builder(r.id, |b| b.set_label(label.clone()));
+                if r.changed() {
+                    acts.push(Act::SetStarts(i, on));
+                }
+            }
+            self.row_events(ui, &r, pick, acts);
+        });
     }
 
     /// The cells between a toggle's row and its start checkbox: its exclusive groups (a click picks the row), and
@@ -1754,8 +1743,9 @@ impl TreeCtx<'_, '_> {
         }
     }
 
-    /// The drop under pointer position `p`, and how to show it: on the top menu's row into it; on a submenu's
-    /// row before it (its upper third) or into it; on an entry's row before or after it (by half).
+    /// The drop under pointer position `p`, and how to show it: on the top menu's row into it; on a submenu's row
+    /// before it (its upper quarter), after it (its lower quarter) or into it; on an entry's row before or after it (by
+    /// half). After an open submenu is after what is in it: the line is drawn there, as far left as the submenu's row.
     fn drop_at(
         &self,
         p: egui::Pos2,
@@ -1772,17 +1762,38 @@ impl TreeCtx<'_, '_> {
             left: rect.left(),
             right: rect.right(),
         };
-        let (drop, mark) = match row {
-            Pick::Top => (Drop::Into(String::new()), DropMark::Into(*rect)),
-            Pick::Level(l) if frac < 0.3 => {
-                (Drop::Before(Target::Level(l.clone())), line(rect.top()))
+        let target = match row {
+            Pick::Top => None,
+            Pick::Level(l) => Some(Target::Level(l.clone())),
+            Pick::Item(i) => Some(Target::Item(*i)),
+        };
+        let edge = if matches!(row, Pick::Level(_)) {
+            0.25
+        } else {
+            0.5
+        };
+        let (drop, mark) = match (target, row) {
+            (Some(t), _) if frac < edge => (Drop::Before(t), line(rect.top())),
+            (Some(t), _) if frac >= 1.0 - edge => {
+                // below everything that is in it
+                let inside = |p: &Pick| match (row, p) {
+                    (Pick::Level(l), Pick::Level(p)) => menu_tree::is_within(p, l),
+                    (Pick::Level(l), Pick::Item(i)) => {
+                        menu_tree::is_within(&menu_tree::item_path(self.config, sections, *i), l)
+                    }
+                    _ => false,
+                };
+                let last = rows.iter().rev().find(|(_, p)| inside(p));
+                (Drop::After(t), line(last.map_or(rect, |(r, _)| r).bottom()))
             }
-            Pick::Level(l) => (Drop::Into(l.clone()), DropMark::Into(*rect)),
-            Pick::Item(i) if frac < 0.5 => (Drop::Before(Target::Item(*i)), line(rect.top())),
-            Pick::Item(i) => (Drop::After(Target::Item(*i)), line(rect.bottom())),
+            (_, Pick::Level(l)) => (Drop::Into(l.clone()), DropMark::Into(*rect)),
+            _ => (Drop::Into(String::new()), DropMark::Into(*rect)),
         };
         let ok = match dragged {
-            Pick::Level(path) => menu_tree::can_drop_level(self.config, sections, path, &drop),
+            // not next to itself either
+            Pick::Level(path) => {
+                row != dragged && menu_tree::can_drop_level(self.config, sections, path, &drop)
+            }
             Pick::Item(d) => match row {
                 // not onto a row that moves with it
                 Pick::Item(r) => {

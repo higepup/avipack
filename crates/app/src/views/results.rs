@@ -219,6 +219,7 @@ impl Details {
         if config.targets.has(Platform::Resonite) {
             let meshes = DerivedMeshes::new(config, derived, None);
             d.resonite_menu = toggles::resolve(config, derived, None, &meshes).0;
+            d.resonite_menu.sort_by(|a, b| a.place.cmp(&b.place));
             d.chains = config
                 .built_chains(derived)
                 .into_iter()
@@ -255,7 +256,10 @@ impl Details {
     fn unity(&mut self, derived: &DerivedData, config: &AvatarConfig) {
         let model = derived.model.as_ref().expect("checked by the caller");
         let built = config.built_toggles(Platform::Unity);
-        self.unity_toggles = built
+        let places = avipack_core::menu::order::Places::of(config, derived);
+        let mut in_menu = built.clone();
+        in_menu.sort_by_key(|t| places.get(t));
+        self.unity_toggles = in_menu
             .iter()
             .map(|t| {
                 let menu = menu(t, derived);

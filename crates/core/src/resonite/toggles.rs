@@ -134,6 +134,8 @@ pub struct Item {
     pub label: String,
     /// Submenu path, outermost first; empty = the top level.
     pub menu: Vec<String>,
+    /// Where it is in the menu ([`crate::menu::order::Places`]).
+    pub place: Vec<usize>,
     pub kind: ItemKind,
     pub targets: Vec<Target>,
     /// Exclusive groups: turning this item on turns off every other item that shares one.
@@ -168,6 +170,7 @@ pub fn resolve(
         .map(|m| m.materials.iter().map(|x| x.name.as_str()).collect())
         .unwrap_or_default();
     let rank = config.takeover_rank();
+    let places = crate::menu::order::Places::of(config, derived);
     for t in config.built_toggles(Platform::Resonite) {
         let start_on = config.starts_on(t, variant, Platform::Resonite);
         let label = toggle_label(&t);
@@ -471,6 +474,7 @@ pub fn resolve(
         items.push(Item {
             label,
             menu: crate::menu::toggle_menu(&t, derived),
+            place: places.get(&t),
             kind,
             targets,
             groups,
@@ -617,57 +621,30 @@ fn menu_color(color: &str, default: [f32; 4]) -> [f32; 4] {
     })
 }
 
-/// The menu tree of `items`. In every menu the submenus `menu.submenus` lists come first, in its order, then the
-/// other submenus and the items in first-use order; a submenu takes its colour from its entry there.
+/// The menu tree of `items`, every menu in the order of the Toggles page (its items and submenus by their place); a
+/// submenu takes its colour from its entry in `menu.submenus`.
 fn menu_tree(items: &[Item], menu: &MenuConfig) -> Vec<Entry> {
-    /// A menu while it is built: its own path, its entries (submenus by their index in `menus`).
-    enum Raw {
-        Item(usize),
-        Menu(usize),
-    }
-    let mut menus: Vec<(Vec<String>, Vec<Raw>)> = vec![(Vec::new(), Vec::new())];
-    for (i, it) in items.iter().enumerate() {
-        let mut at = 0;
-        for n in 1..=it.menu.len() {
-            let path = &it.menu[..n];
-            at = match menus.iter().position(|(p, _)| p.as_slice() == path) {
-                Some(m) => m,
-                None => {
-                    menus.push((path.to_vec(), Vec::new()));
-                    let m = menus.len() - 1;
-                    menus[at].1.push(Raw::Menu(m));
-                    m
-                }
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    order.sort_by_key(|i| &items[*i].place);
+    let mut top = Vec::new();
+    for i in order {
+        let path = &items[i].menu;
+        let mut at = &mut top;
+        for (n, name) in path.iter().enumerate() {
+            // in this order a submenu's items follow each other: it is the last entry, or not there yet
+            if !matches!(at.last(), Some(Entry::Menu(last, ..)) if last == name) {
+                let color = crate::menu::submenu(menu, &path[..=n])
+                    .map_or(ROOT_COLOR, |(_, s)| menu_color(&s.color, ROOT_COLOR));
+                at.push(Entry::Menu(name.clone(), color, Vec::new()));
+            }
+            let Some(Entry::Menu(_, _, inside)) = at.last_mut() else {
+                unreachable!("a submenu was just added");
             };
+            at = inside;
         }
-        menus[at].1.push(Raw::Item(i));
+        at.push(Entry::Item(i));
     }
-    fn build(menus: &mut Vec<(Vec<String>, Vec<Raw>)>, at: usize, menu: &MenuConfig) -> Vec<Entry> {
-        let raw = std::mem::take(&mut menus[at].1);
-        let paths: Vec<Vec<String>> = raw
-            .iter()
-            .map(|r| match r {
-                Raw::Menu(m) => menus[*m].0.clone(),
-                Raw::Item(_) => Vec::new(),
-            })
-            .collect();
-        // items sort with the unlisted submenus (an empty path is never listed)
-        let order = crate::menu::submenu_order(menu, &paths);
-        order
-            .into_iter()
-            .map(|k| match raw[k] {
-                Raw::Item(i) => Entry::Item(i),
-                Raw::Menu(m) => {
-                    let path = menus[m].0.clone();
-                    let color = crate::menu::submenu(menu, &path)
-                        .map_or(ROOT_COLOR, |(_, s)| menu_color(&s.color, ROOT_COLOR));
-                    let name = path.last().cloned().unwrap_or_default();
-                    Entry::Menu(name, color, build(menus, m, menu))
-                }
-            })
-            .collect()
-    }
-    build(&mut menus, 0, menu)
+    top
 }
 
 /// Splits a list that doesn't fit `fits` buttons into pages "<label> (k/n)" (in the menu's colour), each a
@@ -1702,10 +1679,11 @@ fn value_copy(tree: &mut super::record::Tree, slot: SlotId, ty: &str, source: &s
 mod tests {
     use super::*;
 
-    fn item(label: &str, menu: &[&str]) -> Item {
+    fn item(label: &str, menu: &[&str], place: &[usize]) -> Item {
         Item {
             label: label.to_owned(),
             menu: menu.iter().map(|s| (*s).to_owned()).collect(),
+            place: place.to_vec(),
             kind: ItemKind::Toggle { start: false },
             targets: vec![],
             groups: Vec::new(),
@@ -1736,24 +1714,13 @@ mod tests {
     }
 
     #[test]
-    fn menus_nest_in_first_use_order() {
+    fn submenus_stand_at_their_place_with_their_colour() {
         let items = [
-            item("a", &["X"]),
-            item("b", &[]),
-            item("c", &["X", "Y"]),
-            item("d", &["X"]),
-        ];
-        assert_eq!(shape(&tree(&items)), ["X[0,Y[2],3]", "1"]);
-    }
-
-    #[test]
-    fn listed_submenus_come_first_in_their_order_with_their_colour() {
-        let items = [
-            item("a", &["appearance", "hair"]),
-            item("b", &[]),
-            item("c", &["clothes"]),
-            item("d", &["appearance", "accessories"]),
-            item("e", &["appearance"]),
+            item("a", &["appearance", "hair"], &[1, 2, 0]),
+            item("b", &[], &[2]),
+            item("c", &["clothes"], &[0, 0]),
+            item("d", &["appearance", "accessories"], &[1, 0, 0]),
+            item("e", &["appearance"], &[1, 1]),
         ];
         let menu = MenuConfig {
             submenus: vec![
@@ -1764,11 +1731,10 @@ mod tests {
             ..MenuConfig::default()
         };
         let t = menu_tree(&items, &menu);
-        // listed first (clothes), then the rest in first-use order; inside appearance the listed accessories
-        // first, then hair and the item; the unused submenu builds nothing
+        // the unused submenu builds nothing
         assert_eq!(
             shape(&t),
-            ["clothes[2]", "appearance[accessories[3],hair[0],4]", "1"]
+            ["clothes[2]", "appearance[accessories[3],4,hair[0]]", "1"]
         );
         let Entry::Menu(_, red, _) = &t[0] else {
             panic!()
@@ -1785,7 +1751,7 @@ mod tests {
 
     #[test]
     fn pages_keep_the_menu_colour() {
-        let items: Vec<Item> = (0..10).map(|i| item(&i.to_string(), &[])).collect();
+        let items: Vec<Item> = (0..10).map(|i| item(&i.to_string(), &[], &[i])).collect();
         let red = [1.0, 0.0, 0.0, 1.0];
         let pages = paged(tree(&items), "A", red, 8, 7);
         assert!(
@@ -1798,7 +1764,7 @@ mod tests {
     #[test]
     fn long_menus_are_split_into_pages() {
         // 8 buttons per menu: the top level shows 8, a page 7 and its back button
-        let items: Vec<Item> = (0..20).map(|i| item(&i.to_string(), &[])).collect();
+        let items: Vec<Item> = (0..20).map(|i| item(&i.to_string(), &[], &[i])).collect();
         let pages = paged(tree(&items), "Avatar", ROOT_COLOR, 8, 7);
         assert_eq!(
             shape(&pages),
@@ -1812,7 +1778,7 @@ mod tests {
         // inside a submenu only 7 fit next to the back button
         assert_eq!(paged(tree(&items[..8]), "A", ROOT_COLOR, 7, 7).len(), 2);
         // more pages than fit: the pages are paged again
-        let many: Vec<Item> = (0..80).map(|i| item(&i.to_string(), &[])).collect();
+        let many: Vec<Item> = (0..80).map(|i| item(&i.to_string(), &[], &[i])).collect();
         let top = paged(tree(&many), "A", ROOT_COLOR, 8, 7);
         assert_eq!(top.len(), 2);
         assert!(matches!(&top[0], Entry::Menu(n, _, c) if n == "A (1/2)" && c.len() == 7));

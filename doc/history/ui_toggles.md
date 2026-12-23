@@ -24,3 +24,8 @@ What the UI once had and replaced; not read by default. The current state is in 
   then started with the first one only, VRChat with all of them on
 - the preview drew only the picked entry's own meshes and keys, whatever else was on; a takeover as a toggle with its
   targets as actions, off its meshes the opposite of what it sets
+
+## submenus after the entries (until task 168)
+- a level showed its toggles, then its sliders in the shape keys' order, then its submenus, ordered only among
+  themselves. A submenu dropped before or after an entry went last; Up / Down didn't move sliders and submenus; dropping
+  on a submenu's row had no "after"

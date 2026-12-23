@@ -6,10 +6,12 @@
 //! paths, the top menu's name, the submenus in use and their order, the icons read for the packages, and the
 //! warnings about icons and colours.
 
+pub mod order;
+
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::config::{AvatarConfig, MenuConfig, Platform, Submenu, parse_rgb};
+use crate::config::{AvatarConfig, MenuConfig, Submenu, parse_rgb};
 use crate::derived::{DerivedData, Severity, Warning};
 use crate::targets::ToggleRef;
 
@@ -79,46 +81,6 @@ pub fn submenu<'a>(menu: &'a MenuConfig, path: &[String]) -> Option<(usize, &'a 
         .iter()
         .enumerate()
         .find(|(_, s)| split_path(&s.path) == path)
-}
-
-/// The order of the submenus inside one menu: those listed in `menu.submenus` first, in that order, then the
-/// rest as they come (`paths` in first-use order). Returns indices into `paths`.
-pub fn submenu_order(menu: &MenuConfig, paths: &[Vec<String>]) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..paths.len()).collect();
-    order.sort_by_key(|i| submenu(menu, &paths[*i]).map_or(usize::MAX, |(pos, _)| pos));
-    order
-}
-
-/// Every submenu path the toggles and sliders built for `platform` (`None`: for any platform) use, parents
-/// included, as `a/b` strings: listed in `menu.submenus` first (in that order), then in first-use order. For the
-/// UI's submenu list; a submenu listed in the config but used by no toggle is not in it.
-pub fn paths_in_use(
-    config: &AvatarConfig,
-    derived: &DerivedData,
-    platform: Option<Platform>,
-) -> Vec<String> {
-    let toggles = match platform {
-        Some(p) => config.built_toggles(p),
-        None => config
-            .all_toggles()
-            .into_iter()
-            .filter(|t| Platform::ALL.iter().any(|p| config.builds(*t, *p)))
-            .collect(),
-    };
-    let mut paths: Vec<Vec<String>> = Vec::new();
-    for t in &toggles {
-        let menu = toggle_menu(t, derived);
-        for n in 1..=menu.len() {
-            let p = menu[..n].to_vec();
-            if !paths.contains(&p) {
-                paths.push(p);
-            }
-        }
-    }
-    submenu_order(&config.menu, &paths)
-        .into_iter()
-        .map(|i| paths[i].join("/"))
-        .collect()
 }
 
 /// `#rrggbb` (lowercase) of a valid colour.

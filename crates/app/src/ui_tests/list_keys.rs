@@ -1,8 +1,6 @@
 //! Lists in the user's own order moved with Up / Down (task 139, doc/ui/shell.md, lists), and the columns of the
 //! Textures page's size table.
 
-use avipack_core::config::ListOrder;
-
 use super::*;
 
 const NONE: egui::Modifiers = egui::Modifiers::NONE;
@@ -23,7 +21,7 @@ fn down(h: &mut Harness<'_, AvipackApp>) {
 /// The toggles' labels in the order the tree lists them, but the sample's guessed one.
 fn toggles(h: &Harness<'_, AvipackApp>) -> Vec<String> {
     let c = saved_config(h);
-    ListOrder::resolve(&c.list_order.toggles, c.toggles.len())
+    c.toggle_order()
         .into_iter()
         .filter(|i| !c.toggles[*i].only_moves_key("Body", "Jacket_off"))
         .map(|i| c.toggles[i].label.clone())
@@ -67,12 +65,13 @@ fn up_and_down_move_the_picked_toggle() {
     // with the keyboard on the row: the row moves, the focus stays on it
     h.get(by().label("Toggle 2").role(Role::Button)).focus();
     h.run_steps(3);
-    for _ in 0..3 {
-        down(&mut h); // the last one is at the bottom already
+    for _ in 0..4 {
+        down(&mut h); // past the submenu too, then it is at the bottom already
         let row = h.get(by().label("Toggle 2").role(Role::Button));
         assert!(row.is_focused(), "the focus went elsewhere");
     }
     assert_eq!(toggles(&h), ["Toggle", "Toggle 3", "Toggle 2"]);
+    up(&mut h);
     up(&mut h);
     assert_eq!(toggles(&h), ["Toggle", "Toggle 2", "Toggle 3"]);
 

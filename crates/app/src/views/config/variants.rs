@@ -1161,8 +1161,8 @@ struct ToggleRow {
 fn toggle_rows(config: &AvatarConfig) -> Vec<ToggleRow> {
     let mut all = config.all_toggles();
     // `all_toggles` starts with `toggles` in stored order.
-    let n = config.toggles.len().min(all.len());
-    let shown = ListOrder::resolve(&config.list_order.toggles, n);
+    let n = config.toggles.len();
+    let shown = config.toggle_order();
     let head: Vec<_> = shown.iter().map(|i| all[*i]).collect();
     all.splice(..n, head);
     all.into_iter()

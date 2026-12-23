@@ -36,7 +36,7 @@
       "minimum": 0
     },
     "listOrder": {
-      "description": "The order the editors list toggles, variants, chains and colliders in (display only, see [`ListOrder`]).",
+      "description": "The order of the toggles' menu, and the one the editors list variants, chains and colliders in ([`ListOrder`]).",
       "$ref": "#/$defs/ListOrder"
     },
     "menu": {
@@ -1154,7 +1154,7 @@
       ]
     },
     "ListOrder": {
-      "description": "The order the config editors list things in, as positions in the config's own lists (`toggles`, `variants`,\n`physbones.chains`, `physbones.colliders`). Display only: generation reads those lists in their stored order\n(which sets the menu order, component order...), so moving an entry in the editor changes nothing in the\npackages (doc/config/basics.md, list order). An empty list is the stored order; positions out of range or repeated\nare skipped and entries not named follow in stored order, so a hand-edited list never fails to load.",
+      "description": "The order the config editors list things in, as positions in the config's own lists (`toggles`, `variants`,\n`physbones.chains`, `physbones.colliders`). The toggles' is also the order of the menu in both packages\n([`crate::menu::order`]); the others are display only, generation reads those lists in their stored order\n(doc/config/basics.md, list order). An empty list is the stored order; positions out of range or repeated\nare skipped and entries not named follow in stored order, so a hand-edited list never fails to load.",
       "type": "object",
       "properties": {
         "chains": {
@@ -1175,8 +1175,15 @@
             "minimum": 0
           }
         },
+        "menu": {
+          "description": "Everything in the toggles' menu in one order, which gives each level its own. Only there when a level's order\nis not toggles, sliders, submenus ([`crate::menu::order`]).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MenuPlace"
+          }
+        },
         "toggles": {
-          "description": "Order of [`AvatarConfig::toggles`].",
+          "description": "Order of [`AvatarConfig::toggles`]; not used while `menu` is there.",
           "type": "array",
           "items": {
             "type": "integer",
@@ -1234,6 +1241,37 @@
         }
       },
       "additionalProperties": false
+    },
+    "MenuPlace": {
+      "description": "Something in the toggles' menu, as [`ListOrder::menu`] names it.",
+      "anyOf": [
+        {
+          "description": "A toggle, cycler or takeover: its position in [`AvatarConfig::toggles`].",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        {
+          "description": "A submenu: its path (`a/b`).",
+          "type": "string"
+        },
+        {
+          "description": "A shape key's slider.",
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "mesh": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "mesh",
+            "key"
+          ]
+        }
+      ]
     },
     "MeshClone": {
       "description": "A copy of a mesh exported next to the source, usually decimated, for variants.",

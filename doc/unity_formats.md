@@ -141,8 +141,8 @@ Code: `avipack_core::unity::prefab` (`prefabs`, `add_to_package`; component YAML
   slider holding its one VRCFury component, nested like the menu (`Toggles/Clothes/Hat`; a cycler is an object with
   one per option). The top menu is not a level of its own, and a `/` in a label is `-` in the object's name. The menu
   features are all on `Toggles`, because the colour renames have to go innermost first and the hierarchy's order is
-  outermost first. Siblings are in first-use order, so VRCFury's component order (depth first) keeps the config's
-  order in every menu. Only the `Toggles` Transform is in `m_AddedGameObjects` (target: the source's root Transform);
+  outermost first. Siblings are in the menu's order (mapping.md, menus), so VRCFury's component order (depth first)
+  is the menu's. Only the `Toggles` Transform is in `m_AddedGameObjects` (target: the source's root Transform);
   the rest are normal GameObject / Transform documents linked by `m_Children` / `m_Father`, their components in the
   GameObject's `m_Component` and not in `m_AddedComponents`. Without toggles there is no object
 - VRCFury: one component per toggle / slider built for Unity, menu path `<menu>/<label>` (with a top menu look,

@@ -230,7 +230,7 @@ impl AvatarConfig {
         for v in &mut self.variants {
             v.toggle_defaults.remove(&t.label);
         }
-        super::ListOrder::removed(&mut self.list_order.toggles, i);
+        self.list_order.toggle_removed(i);
     }
 
     /// Sets the purpose of a key, adding its entry when it has none.

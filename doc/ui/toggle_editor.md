@@ -42,7 +42,7 @@ still sets its key to `ignored`.
 - **keys in the tree** (while no text field has the keyboard, no dropdown is open and no question is shown): Delete
   deletes the picked entry (after asking) or submenu, F2 puts the keyboard in the picked entry's name field (Label,
   or Name of a submenu / the top menu), Escape picks the top menu again (clears the selection). Up / Down (also with Alt)
-  move the picked toggle
+  move the picked entry or submenu
 
 ## what only one platform uses, labels and fields (task 140)
 - **a platform's box** under a picked toggle, cycler or takeover is there only when it has a setting in it: VRChat's
