@@ -269,6 +269,22 @@ pub fn button_enabled(ui: &mut Ui, enabled: bool, text: impl AsRef<str>) -> Resp
     )
 }
 
+/// [`button_enabled`] that screen readers read as `label`.
+pub fn button_enabled_labelled(ui: &mut Ui, enabled: bool, text: &str, label: &str) -> Response {
+    let enabled = enabled && ui.is_enabled();
+    button_labelled(ui, text, ButtonKind::Bracketed, enabled, label, None)
+}
+
+/// The width of a [`button`] with `text`.
+pub fn button_width(ui: &Ui, text: &str) -> f32 {
+    let text = [
+        ("[ ", Color32::WHITE),
+        (text, Color32::WHITE),
+        (" ]", Color32::WHITE),
+    ];
+    ui.painter().layout_job(job(ui, &text)).size().x + 4.0
+}
+
 /// The main action of a screen: `[ text ]` on the accent colour.
 pub fn primary(ui: &mut Ui, enabled: bool, text: impl AsRef<str>) -> Response {
     button_impl(

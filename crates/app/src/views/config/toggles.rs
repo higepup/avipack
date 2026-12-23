@@ -192,9 +192,8 @@ pub struct State {
     /// Entries picked together (task 101): Ctrl+click adds or takes away one, Shift+click picks the rows from the
     /// picked one to it. Holds the picked entry too; empty while one row is picked. Dragging one of them moves all.
     selected: Vec<Item>,
-    /// (toggle's label, name typed) of the exclusive group being typed: added on Enter, at a comma, or when the field
-    /// loses the keyboard, so a half-typed name never joins a group.
-    group_draft: Option<(String, String)>,
+    /// The exclusive group being typed for the picked toggle.
+    group_draft: GroupDraft,
     /// The entries in the order the tree last showed them (for Shift+click).
     shown_order: Vec<Item>,
     /// The archived entries are listed under the tree (task 160).
@@ -203,6 +202,17 @@ pub struct State {
     archived_pick: bool,
     /// The picked toggle's preview (task 103).
     preview: super::toggle_preview::Preview,
+}
+
+/// The field for another exclusive group (task 169): what is typed there is kept while its toggle stays picked, and
+/// only `[ + Add ]` or Enter adds it.
+#[derive(Default)]
+struct GroupDraft {
+    /// The toggle it is for: its place in the config and its label (two toggles may have the same label).
+    of: Option<(usize, String)>,
+    text: String,
+    /// The names last added that the toggle was in already, until something else is typed.
+    had: Vec<String>,
 }
 
 /// A change to the tree, made after drawing.
@@ -321,7 +331,7 @@ impl State {
         let typing = std::mem::take(&mut self.typing) || ui.ctx().egui_wants_keyboard_input();
         // Changed elsewhere (another part, reading the files, another project): the history no longer fits it.
         if self.history.begin(config) {
-            self.group_draft = None;
+            self.group_draft = GroupDraft::default();
         }
         // Meshes and clones can be turned on and off; not those that are Off in Meshes & variants (task 072).
         let mut meshes = c.mesh_names();
@@ -407,16 +417,21 @@ impl State {
             .iter()
             .map(|t| t.exclusive_groups.clone())
             .collect();
-        // a name typed for a toggle whose box is not shown any more (another row was clicked) still counts
-        if let Some((label, name)) = &self.group_draft
-            && let Some(i) = config.toggles.iter().position(|t| t.label == *label)
-            && self.picked != Pick::Item(Item::Toggle(i))
-        {
-            add_groups(&mut config.toggles[i], name);
-            self.group_draft = None;
+        // a name typed but not added goes when another row is picked
+        let picked_toggle = match &self.picked {
+            Pick::Item(Item::Toggle(i)) => Some((*i, config.toggles[*i].label.clone())),
+            _ => None,
+        };
+        if self.group_draft.of != picked_toggle {
+            self.group_draft = GroupDraft {
+                of: picked_toggle,
+                ..Default::default()
+            };
         }
 
         let mut acts = Vec::new();
+        // the page's end in view, not the content's, which a wide row itself moves on
+        let view_right = ui.max_rect().left() + ui.clip_rect().width();
         // not dragged: wider than the other pages' lists, for the columns (dragged, the settings keep its width)
         // the page's width in view, not the content's, which the list itself widens
         let usual = c.metrics.list_width;
@@ -566,14 +581,10 @@ impl State {
                         .collect();
                     let own = menu[i].own == Menu::On(true);
                     let mut starts = own;
-                    let mut typed = self
-                        .group_draft
-                        .take()
-                        .map(|(_, name)| name)
-                        .unwrap_or_default();
                     let state = ToggleState {
                         groups: &groups,
-                        typed: &mut typed,
+                        draft: &mut self.group_draft,
+                        right: view_right - c.metrics.section_padding,
                         turns_off: &turns_off,
                         forced: forced_text(c, config, &menu[i]),
                         starts: &mut starts,
@@ -591,9 +602,8 @@ impl State {
                     ) {
                         acts.push(Act::AskDelete(Item::Toggle(i)));
                     }
-                    if !typed.is_empty() {
-                        self.group_draft = Some((config.toggles[i].label.clone(), typed));
-                    }
+                    // renamed, it is still the same toggle
+                    self.group_draft.of = Some((i, config.toggles[i].label.clone()));
                     if starts != own {
                         acts.push(Act::SetStarts(i, starts));
                     }
@@ -651,6 +661,8 @@ impl State {
             .position(|(t, before)| t.exclusive_groups != *before)
         {
             config.settle_groups(&[i]);
+            // names added one after the other with Enter are undone one by one
+            self.history.own_step();
         }
         if !typing {
             self.keys(ui, &mut acts);
@@ -2363,8 +2375,10 @@ fn key_ui(
 struct ToggleState<'a> {
     /// The exclusive groups in use.
     groups: &'a BTreeSet<String>,
-    /// The name typed for another group.
-    typed: &'a mut String,
+    /// The field for another group.
+    draft: &'a mut GroupDraft,
+    /// Where a box ends when the page is not scrolled sideways.
+    right: f32,
     /// The toggles it turns off (labels).
     turns_off: &'a [String],
     /// What a takeover that is on forces it to ([`forced_text`]).
@@ -2404,20 +2418,10 @@ fn toggle_ui(
                     c.label(ui, "config-menu");
                     level_dropdown(ui, c, level);
                     ui.end_row();
-                    group_rows(ui, c, toggle, state.groups, state.typed);
-                    let note = |ui: &mut egui::Ui, text: String| {
-                        ui.label("");
-                        ui.scope(|ui| {
-                            ui.set_max_width(c.metrics.field_width);
-                            ui.add(
-                                egui::Label::new(RichText::new(text).color(c.palette.muted)).wrap(),
-                            );
-                        });
-                        ui.end_row();
-                    };
+                    group_rows(ui, c, toggle, state.groups, state.draft, state.right);
                     if !state.turns_off.is_empty() {
                         let toggles = [("toggles", state.turns_off.join(", "))];
-                        note(ui, c.tr_args("config-exclusive-turns-off", &toggles));
+                        note_row(ui, c, c.tr_args("config-exclusive-turns-off", &toggles));
                     }
                     c.label(ui, "config-starts");
                     seg_choice(
@@ -2428,7 +2432,7 @@ fn toggle_ui(
                     );
                     ui.end_row();
                     if let Some(forced) = state.forced {
-                        note(ui, forced);
+                        note_row(ui, c, forced);
                     }
                     c.label(ui, "config-built-for");
                     made_for(ui, c, &mut toggle.unity, &mut toggle.resonite, [None, None]);
@@ -2447,23 +2451,54 @@ fn toggle_ui(
     delete
 }
 
-/// Puts a toggle in the exclusive groups named in `text` (between its commas) that it is not in yet.
-fn add_groups(toggle: &mut Toggle, text: &str) {
-    for name in split_groups(text) {
-        if !toggle.exclusive_groups.contains(&name) {
+/// A row of a box's grid with only a muted text, under the field it is about.
+fn note_row(ui: &mut egui::Ui, c: &Ctx, text: String) {
+    ui.label("");
+    ui.scope(|ui| {
+        ui.set_max_width(c.metrics.field_width);
+        ui.add(egui::Label::new(RichText::new(text).color(c.palette.muted)).wrap());
+    });
+    ui.end_row();
+}
+
+/// Puts a toggle in the exclusive groups named in `text` (between its commas). A name that differs from a group in
+/// use only in upper and lower case is that group. Returns the groups named that it was in already.
+fn add_groups(toggle: &mut Toggle, text: &str, in_use: &BTreeSet<String>) -> Vec<String> {
+    let mut had = Vec::new();
+    for typed in split_groups(text) {
+        let groups = || in_use.iter().chain(&toggle.exclusive_groups);
+        let same = |g: &&String| g.to_lowercase() == typed.to_lowercase();
+        let name = groups()
+            .find(|g| **g == typed)
+            .or_else(|| groups().find(same))
+            .cloned()
+            .unwrap_or(typed);
+        if toggle.exclusive_groups.contains(&name) {
+            had.push(name);
+        } else {
             toggle.exclusive_groups.push(name);
         }
     }
+    had
 }
 
+/// The width of the dropdown beside the field for another group, unless its text needs more.
+const PICK_WIDTH: f32 = 84.0;
+/// The field for another group is at least this wide.
+const GROUP_FIELD_MIN: f32 = 87.0;
+/// The width of [`widgets::tip`].
+const TIP_WIDTH: f32 = 14.0;
+
 /// The picked toggle's exclusive groups: a chip each with a `✕`, on as many rows of the grid as they need, then the
-/// field for another name with the groups in use to pick from. `typed`: the name in the field.
+/// field for another name with its `[ + Add ]` and the groups in use to pick from. Only the button, Enter and a pick
+/// add; losing the keyboard doesn't. `right`: where the box ends ([`ToggleState::right`]).
 fn group_rows(
     ui: &mut egui::Ui,
     c: &Ctx,
     toggle: &mut Toggle,
     in_use: &BTreeSet<String>,
-    typed: &mut String,
+    draft: &mut GroupDraft,
+    right: f32,
 ) {
     let l = c.label(ui, "config-exclusive-group");
     let room = c.metrics.field_width;
@@ -2496,32 +2531,70 @@ fn group_rows(
         ui.end_row();
         ui.label("");
     }
+    // Pick an existing group instead of typing it again.
+    let others: Vec<MenuEntry<String>> = in_use
+        .iter()
+        .filter(|g| !toggle.exclusive_groups.contains(g))
+        .map(|g| MenuEntry::item(g.clone(), g.clone()))
+        .collect();
     ui.horizontal(|ui| {
-        let r = widgets::text_field(ui, typed, &c.tr("config-exclusive-add"), room * 0.7, false)
-            .labelled_by(l.id);
-        if !r.has_focus() {
-            add_groups(toggle, typed);
-            typed.clear();
-        } else if let Some((names, rest)) = typed.rsplit_once(',') {
-            add_groups(toggle, names);
-            *typed = rest.trim_start().to_owned();
+        let add = c.tr("config-exclusive-add");
+        let pick = c.tr("config-exclusive-pick");
+        // the field and its button are as wide as the other fields; with the dropdown the field gives way when the
+        // window is narrow
+        let mut width = room - widgets::button_width(ui, &add) - gap;
+        if !others.is_empty() {
+            let rest = widgets::button_width(ui, &add) + PICK_WIDTH + TIP_WIDTH + 3.0 * gap;
+            width = width
+                .min(right - ui.cursor().left() - rest)
+                .max(GROUP_FIELD_MIN);
         }
-        // Pick an existing group instead of typing it again.
-        let others: Vec<MenuEntry<String>> = in_use
-            .iter()
-            .filter(|g| !toggle.exclusive_groups.contains(g))
-            .map(|g| MenuEntry::item(g.clone(), g.clone()))
-            .collect();
+        // an id of its own: the rows of chips above come and go while the field has the keyboard
+        let id = egui::Id::unique(("toggle-group", draft.of.as_ref().map(|(i, _)| *i)));
+        let hint = c.tr("config-exclusive-name");
+        let field = |ui: &mut egui::Ui| {
+            widgets::text_field(ui, &mut draft.text, &hint, width, false).labelled_by(l.id)
+        };
+        let r = ui
+            .scope_builder(egui::UiBuilder::new().scope_id(id), field)
+            .inner;
+        if r.changed() {
+            draft.had.clear();
+        }
+        let left_with = |key| r.lost_focus() && ui.input(|i| i.key_pressed(key));
+        let enter = left_with(egui::Key::Enter);
+        if enter {
+            // for the next name
+            r.request_focus();
+        }
+        if left_with(egui::Key::Escape) {
+            draft.text.clear();
+        }
+        let named = !split_groups(&draft.text).is_empty();
+        let label = c.tr("config-exclusive-add-label");
+        let clicked = widgets::button_enabled_labelled(ui, named, &add, &label).clicked();
+        if named && (enter || clicked) {
+            draft.had = add_groups(toggle, &draft.text, in_use);
+            draft.text.clear();
+        }
         if !others.is_empty() {
             let mut picked = String::new();
-            Dropdown::new("groups", c.tr("config-exclusive-pick"))
-                .width(100.0)
-                .show(ui, &mut picked, &others);
-            add_groups(toggle, &picked);
+            if Dropdown::new("groups", pick)
+                .width(PICK_WIDTH)
+                .show(ui, &mut picked, &others)
+            {
+                toggle.exclusive_groups.push(picked);
+                draft.had.clear();
+            }
         }
         widgets::tip(ui, c.tr("config-exclusive-group-hint"));
     });
     ui.end_row();
+    draft.had.retain(|g| removed.as_ref() != Some(g));
+    if !draft.had.is_empty() {
+        let groups = [("groups", draft.had.join(", "))];
+        note_row(ui, c, c.tr_args("config-exclusive-had", &groups));
+    }
     if let Some(name) = removed {
         toggle.exclusive_groups.retain(|g| *g != name);
     }

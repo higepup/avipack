@@ -1304,7 +1304,7 @@ fn the_toggles_list_follows_exclusive_groups() {
     assert_eq!(stored_on(&h), ["Hat"]);
     press_box(&mut h, "Shirt");
 
-    // the picked toggle joins while it is on: it stays on, once the field is left
+    // the picked toggle joins while it is on: it stays on, once the name is added
     tree_row(&mut h, "Hat");
     assert!(h.query_by_label_contains("Turns off").is_none());
     type_into(&mut h, "Exclusive groups", "clothes");
@@ -1317,6 +1317,7 @@ fn the_toggles_list_follows_exclusive_groups() {
     assert!(h.query_by_label("Turns off: Shirt, Pants").is_some());
     assert_eq!(stored_on(&h), ["Hat"]);
     assert!(!ticked(&h, "Shirt") && ticked(&h, "Hat"));
+    keys(&mut h, egui::Modifiers::NONE, egui::Key::Escape);
     keys(&mut h, CMD, egui::Key::Z);
     assert_eq!(stored_on(&h), ["Shirt", "Hat"]);
     assert!(saved_config(&h).toggles[2].exclusive_groups.is_empty());
@@ -1344,56 +1345,234 @@ fn the_toggles_list_follows_exclusive_groups() {
     assert_eq!(stored_on(&h), ["Shirt", "Hat"]);
 }
 
-/// Task 148: a toggle in several exclusive groups. Names are typed (a comma or Enter ends one, so does picking another
-/// row) or picked from those in use, each with a button to take it away; the "Turns off" line and the column cover
-/// all of them, and joining keeps the picked toggle on.
+/// Clicks into the text field `label` with the mouse, as a user does: the pointer moves there, presses and releases
+/// in frames of their own.
+fn click_into(h: &mut Harness<'_, AvipackApp>, label: &str) {
+    let at = rect_of(h, label, Role::TextInput).center();
+    h.hover_at(at);
+    h.run_steps(2);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(2);
+    }
+}
+
+/// Types `text` letter by letter as the window gets it: the key and its text in one frame, a few frames, the key
+/// let go, a few frames.
+fn type_letters(h: &mut Harness<'_, AvipackApp>, text: &str) {
+    for ch in text.chars() {
+        let key = egui::Key::from_name(&ch.to_uppercase().to_string());
+        let event = |key, pressed| egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        if let Some(key) = key {
+            h.event(event(key, true));
+        }
+        h.event(egui::Event::Text(ch.to_string()));
+        h.run_steps(4);
+        if let Some(key) = key {
+            h.event(event(key, false));
+        }
+        h.run_steps(4);
+    }
+}
+
+/// The text in the field `label`.
+fn typed_in(h: &Harness<'_, AvipackApp>, label: &str) -> String {
+    h.get(by().role(Role::TextInput).label(label))
+        .value()
+        .unwrap_or_default()
+}
+
+/// Whether the field `label` has the keyboard.
+fn typing_in(h: &Harness<'_, AvipackApp>, label: &str) -> bool {
+    h.get(by().role(Role::TextInput).label(label)).is_focused()
+}
+
+/// Task 169: letters typed into the field for another exclusive group stay there, one by one, without groups in the
+/// project and with some, and also when another toggle has the same label (each letter became a group of that one).
+#[test]
+fn letters_typed_for_a_group_add_nothing() {
+    const FIELD: &str = "Exclusive groups";
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    h.set_size(egui::vec2(1600.0, 900.0));
+    let sample = saved_config(&h);
+    for (group, other) in [("", "Shirt"), ("Tops", "Shirt"), ("", "Dress")] {
+        let mut cfg = sample.clone();
+        cfg.toggles = vec![
+            grouped(other, "Hair", group, true),
+            grouped("Dress", "Body", "", true),
+        ];
+        h.state_mut().state.set_config(cfg.clone());
+        h.run_steps(3);
+        let rows = h.query_all(by().label("Dress").role(Role::Button)).count();
+        click_nth(&mut h, Role::Button, "Dress", rows - 1);
+        click_into(&mut h, FIELD);
+        for (letter, so_far) in [("k", "k"), ("i", "ki"), ("f", "kif")] {
+            type_letters(&mut h, letter);
+            assert_eq!(typed_in(&h, FIELD), so_far, "{group:?} {other}");
+            assert!(typing_in(&h, FIELD));
+            assert_eq!(saved_config(&h).toggles, cfg.toggles);
+        }
+        h.key_press(egui::Key::Escape);
+        h.run_steps(2);
+        assert_eq!(typed_in(&h, FIELD), "");
+    }
+}
+
+/// Task 169: the page's other text fields keep the keyboard from letter to letter too, also while the label is one
+/// another toggle has (an error line shows under it).
+#[test]
+fn the_toggles_page_fields_keep_the_keyboard() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = toggles_part(dir.path());
+    h.set_size(egui::vec2(1600.0, 1200.0));
+    let mut cfg = saved_config(&h);
+    cfg.toggles = vec![
+        grouped("Kim", "Hair", "", true),
+        grouped("K", "Body", "", true),
+    ];
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    let types = |h: &mut Harness<'_, AvipackApp>, label: &str| {
+        click_into(h, label);
+        h.key_press_modifiers(CMD, egui::Key::A);
+        h.run_steps(1);
+        for (letter, so_far) in [("K", "K"), ("i", "Ki"), ("m", "Kim"), ("s", "Kims")] {
+            type_letters(h, letter);
+            assert_eq!(typed_in(h, label), so_far, "{label}");
+            assert!(typing_in(h, label), "{label}");
+        }
+        h.key_press(egui::Key::Escape);
+        h.run_steps(2);
+    };
+    tree_row(&mut h, "K");
+    types(&mut h, "Label");
+    click(&mut h, "New submenu");
+    types(&mut h, "Name");
+    click(&mut h, "Add cycler");
+    types(&mut h, "Label");
+}
+
+/// Tasks 148 and 169: a toggle in several exclusive groups. Names are typed and added with `[ + Add ]` or Enter, or
+/// picked from those in use, each with a button to take it away; the "Turns off" line and the column cover all of
+/// them, and joining keeps the picked toggle on.
 #[test]
 fn a_toggle_goes_in_several_exclusive_groups() {
+    const FIELD: &str = "Exclusive groups";
+    const ADD: &str = "Add the exclusive group";
     let dir = tempfile::tempdir().unwrap();
     let mut h = toggles_part(dir.path());
     h.set_size(egui::vec2(1600.0, 900.0));
     let mut cfg = saved_config(&h);
     cfg.toggles = vec![
-        grouped("Shirt", "Hair", "Tops", true),
-        grouped("Pants", "Body", "Bottoms", true),
+        grouped("Shirt", "Hair", "", true),
+        grouped("Pants", "Body", "", true),
         grouped("Dress", "Body", "", true),
-        grouped("Shoes", "Hair", "Shoes", true),
+        grouped("Shoes", "Hair", "", true),
     ];
-    h.state_mut().state.set_config(cfg);
+    h.state_mut().state.set_config(cfg.clone());
     h.run_steps(2);
     let groups = |h: &Harness<'_, AvipackApp>| saved_config(h).toggles[2].exclusive_groups.clone();
-    let shots = |h: &mut Harness<'_, AvipackApp>, n: usize| {
-        for (size, name) in [(1600.0, "wide"), (1100.0, "1100")] {
-            h.set_size(egui::vec2(size, 900.0));
-            h.run_steps(3);
-            snapshot(h, &format!("148-{n}-groups-{name}"));
+    let shots = |h: &mut Harness<'_, AvipackApp>, name: &str| {
+        for (size, wide) in [(1600.0, "wide"), (1100.0, "1100")] {
+            // as an edge dragged there: egui's grid knows its new widths a frame late
+            for w in [size + 1.0, size] {
+                h.set_size(egui::vec2(w, 900.0));
+                h.run_steps(3);
+            }
+            // the narrow page scrolls sideways to the end of the row
+            h.hover_at(egui::pos2(500.0, 600.0));
+            h.event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(-2000.0, 0.0),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(6);
+            snapshot(h, &format!("169-{name}-{wide}"));
         }
         h.set_size(egui::vec2(1600.0, 900.0));
         h.run_steps(3);
     };
+    let can_add = |h: &Harness<'_, AvipackApp>| {
+        let button = h.get(by().label(ADD).role(Role::Button));
+        !button.accesskit_node().is_disabled()
+    };
     tree_row(&mut h, "Dress");
-    shots(&mut h, 0);
+    assert!(!can_add(&h));
+    assert!(h.query_by_label("Pick").is_none());
+    shots(&mut h, "0-empty-no-groups");
 
-    // typed: the comma ends the first name, Enter the second
-    type_into(&mut h, "Exclusive groups", "Tops,");
+    for (i, group) in [(0, "Tops"), (1, "Bottoms"), (3, "Shoes")] {
+        cfg.toggles[i].exclusive_groups = vec![group.into()];
+    }
+    h.state_mut().state.set_config(cfg);
+    h.run_steps(2);
+    shots(&mut h, "1-empty");
+
+    // in a narrow window the field gives way: with `[ + Add ]` the row is no wider than it was without (task 169)
+    h.set_size(egui::vec2(1100.0, 900.0));
+    h.run_steps(3);
+    let field = rect_of(&h, FIELD, Role::TextInput);
+    let end = h
+        .get(by().role(Role::ComboBox).value("Pick"))
+        .rect()
+        .right();
+    assert!(end - field.left() <= 262.0, "{}", end - field.left());
+    h.set_size(egui::vec2(1600.0, 900.0));
+    h.run_steps(3);
+
+    // Enter adds and keeps the keyboard for the next name; the group in use is meant, whatever the case
+    type_into(&mut h, FIELD, " tops ");
+    assert!(groups(&h).is_empty() && can_add(&h));
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
     assert_eq!(groups(&h), ["Tops"]);
     assert_eq!(stored_on(&h), ["Pants", "Dress", "Shoes"]);
-    shots(&mut h, 1);
+    assert!(typing_in(&h, FIELD) && !can_add(&h));
+    // several at once with the button, one of them there already
+    type_letters(&mut h, "TOPS, Long festive clothes");
+    shots(&mut h, "2-typed");
+    assert_eq!(groups(&h), ["Tops"]);
+    click(&mut h, ADD);
+    assert_eq!(groups(&h), ["Tops", "Long festive clothes"]);
+    assert_eq!(typed_in(&h, FIELD), "");
+    assert!(h.query_by_label("Already in Tops").is_some());
+    shots(&mut h, "3-two-groups");
+    type_into(&mut h, FIELD, "B");
+    assert!(h.query_by_label("Already in Tops").is_none());
+
+    // left without adding: the name stays while the toggle is picked, and goes with another pick
+    click_into(&mut h, "Label");
+    assert_eq!(typed_in(&h, FIELD), "B");
+    assert_eq!(groups(&h).len(), 2);
+    keys(&mut h, egui::Modifiers::NONE, egui::Key::Escape);
+    tree_row(&mut h, "Shirt");
+    assert_eq!(typed_in(&h, FIELD), "");
+    tree_row(&mut h, "Dress");
+    assert_eq!(typed_in(&h, FIELD), "");
+    assert_eq!(groups(&h).len(), 2);
+
     pick(&mut h, "Pick", "Bottoms");
-    assert_eq!(groups(&h), ["Tops", "Bottoms"]);
+    assert_eq!(groups(&h), ["Tops", "Long festive clothes", "Bottoms"]);
     assert_eq!(stored_on(&h), ["Dress", "Shoes"]);
     assert!(h.query_by_label("Turns off: Shirt, Pants").is_some());
     assert!(
-        h.query_by_label("Dress, exclusive groups: Tops, Bottoms")
+        h.query_by_label("Dress, exclusive groups: Tops, Long festive clothes, Bottoms")
             .is_some()
     );
-    // one it has is not added again; another row picked while typing keeps the name
-    type_into(&mut h, "Exclusive groups", "Tops, Long festive clothes");
-    tree_row(&mut h, "Shirt");
-    h.run_steps(2);
-    assert_eq!(groups(&h), ["Tops", "Bottoms", "Long festive clothes"]);
-    tree_row(&mut h, "Dress");
-    shots(&mut h, 3);
 
     // the list: shirt and pants go on together, the dress turns both off
     press_box(&mut h, "Shirt");
@@ -1403,10 +1582,21 @@ fn a_toggle_goes_in_several_exclusive_groups() {
     assert_eq!(stored_on(&h), ["Dress", "Shoes"]);
 
     click(&mut h, "Remove from Tops");
-    assert_eq!(groups(&h), ["Bottoms", "Long festive clothes"]);
+    assert_eq!(groups(&h), ["Long festive clothes", "Bottoms"]);
     assert!(h.query_by_label("Turns off: Pants").is_some());
     keys(&mut h, CMD, egui::Key::Z);
     assert_eq!(groups(&h).len(), 3);
+
+    // names added one after the other are undone one by one
+    for name in ["One", "Two"] {
+        type_into(&mut h, FIELD, name);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(2);
+    }
+    assert_eq!(groups(&h).len(), 5);
+    keys(&mut h, egui::Modifiers::NONE, egui::Key::Escape);
+    keys(&mut h, CMD, egui::Key::Z);
+    assert_eq!(groups(&h).last().unwrap(), "One");
 }
 
 /// Task 150: a takeover ticked in the list forces its toggles, named in a column of its own; pressing a forced

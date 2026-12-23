@@ -168,9 +168,12 @@ config-exclusive-group-hint =
 
     - One group: the outfits of a set, only one is on.
     - Several groups: a dress in Tops and Bottoms turns off the shirt and the pants, but those two stay on together.
-    - New group: type its name and press Enter or a comma.
+    - New group: type its name, then Add or Enter. Commas add several at once.
     - Pick: the groups other toggles are in.
-config-exclusive-add = Add a group
+config-exclusive-name = Group name
+config-exclusive-add = + Add
+config-exclusive-add-label = Add the exclusive group
+config-exclusive-had = Already in { $groups }
 config-exclusive-remove = Remove from { $group }
 config-exclusive-turns-off = Turns off: { $toggles }
 config-exclusive-pick = Pick

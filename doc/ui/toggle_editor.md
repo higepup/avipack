@@ -52,12 +52,21 @@ still sets its key to `ignored`.
   (egui puts it at the top when the field is in a column). The error of a Label (empty or taken) is a row of its own
   under the field, so the label stays beside the field
 
-## exclusive groups (task 148)
+## exclusive groups (tasks 148, 169)
 - a toggle can be in several: each group a chip `Tops ✕` (`widgets::removable_chip`; a name wider than a field is cut,
-  the whole on hover), as many on a line as fit in a field's width, then the field "Add a group" and `[ Pick ▾ ]` with the
-  groups in use that it doesn't have yet. Without groups there is only the field's line
-- a typed name counts at a comma, on Enter, or when the field loses the keyboard (also by picking another row), never per
-  letter: typing may pass through another group's name. A name it has already is not added twice
+  the whole on hover), as many on a line as fit in a field's width, then the field "Group name", `[ + Add ]` and
+  `[ Pick ▾ ]` with the groups in use that it doesn't have yet. Without groups there is only the field's line
+- the field and `[ + Add ]` are together as wide as the other fields; beside `[ Pick ▾ ]` the field gets narrower when
+  the box has no room
+- only `[ + Add ]` (greyed while no name is typed), Enter and a pick add. Enter keeps the keyboard in the field for the
+  next name. A letter, a comma or losing the keyboard adds nothing: the name stays in the field while the toggle stays
+  picked, and goes when another row is picked. Escape empties the field
+- commas separate several names added at once. A name that differs from a group in use only in upper and lower case (or
+  spaces around it) is that group. One the toggle has already is not added twice; `Already in Tops` says so under the
+  field until something else is typed
+- each time names are added is an undo step of its own
+- what is typed belongs to the toggle by its place in the config, not only its label: two toggles can have the same
+  label while one is being renamed
 - under them `Turns off: Shirt, Pants` for all groups together
 
 ## cyclers (task 078)

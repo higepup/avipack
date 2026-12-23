@@ -123,6 +123,12 @@ impl History {
         true
     }
 
+    /// The change made this frame is an undo step of its own, also when it comes from the field the last one came
+    /// from. Call before [`Self::record`].
+    pub fn own_step(&mut self) {
+        self.group = None;
+    }
+
     /// Call after the part's changes: keeps the config before a change made this frame as an undo step; changes
     /// while typing in one field or holding the pointer down join the step they started. `restored`: this frame
     /// undid or redid.

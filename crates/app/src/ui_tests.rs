@@ -531,7 +531,8 @@ fn config_editors_save_avatar_json() {
     setup(&mut h, "Toggles");
     click(&mut h, "Add toggle");
     click(&mut h, "Add action");
-    type_into(&mut h, "Exclusive groups", "Outfits,");
+    type_into(&mut h, "Exclusive groups", "Outfits");
+    click(&mut h, "Add the exclusive group");
     // after the guessed toggle on the shape key Jacket_off
     let cfg = saved_config(&h);
     assert_eq!(cfg.toggles.len(), 2);
