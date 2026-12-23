@@ -9,6 +9,27 @@ The name must be easy to change, so it lives in one place:
 - **never derived from the name**: Unity GUIDs (derived from a fixed namespace UUID + avatar + path), project ids, config keys. Otherwise renaming the app would make reimports duplicate assets instead of overwriting them
 - after a rename, the app looks for the old storage folders once and moves them (the old identifier is kept in a list of previous names)
 
+## app icon
+Pixel art, drawn by hand at 16 and 32 px (task 162). Everything is in `assets/icon/`:
+- `icon-16.aseprite`, `icon-32.aseprite`: the sources (Aseprite, with layers)
+- `icon-16.png`, `icon-32.png`: the same drawings flattened, pixel for pixel
+- `icon.ico` (Windows), `icon.icns` (macOS): made from the two PNGs and committed, so builds need no extra tools
+
+**Rule**: other sizes are a drawing enlarged by a whole number, never smoothed: 48 from the 16 px drawing; 64, 128, 256, 512 and 1024 from the 32 px one. No whole step gives 20, 24 or 40, so the `.ico` leaves them out and Windows scales the next larger entry. At 24 px (the taskbar at 100 %) that is the 32 px drawing, a little soft but filling its place; the 16 px drawing centred in 24 px was sharp but clearly smaller than other apps' icons.
+
+After changing a drawing:
+```
+aseprite -b assets/icon/icon-16.aseprite --save-as assets/icon/icon-16.png
+aseprite -b assets/icon/icon-32.aseprite --save-as assets/icon/icon-32.png
+cargo run -p avipack --example app_icon
+```
+A test of the example fails while the committed `.ico` / `.icns` don't match the PNGs.
+
+Where each OS gets it:
+- **Windows**: `crates/app/build.rs` puts `icon.ico` and the version info (name and version only) into the exe with `winresource`; Explorer and shortcuts read it there. The window loads the same resource at the exact sizes (`crates/app/src/icon.rs`), because eframe would smooth one image to them. Without a resource compiler the build only warns, and the window gets the Linux icon; release builds set `AVIPACK_REQUIRE_ICON`, which makes it an error
+- **macOS**: `package.sh` copies `icon.icns` into the bundle, named in `Info.plist` (`CFBundleIconFile`). The app sets no icon at runtime, so the bundle's stays; the bare binary has none
+- **Linux**: the window icon on X11 (the 32 px drawing at 128 px). Wayland takes icons only from an installed `.desktop` file, and the tarball has none
+
 ## updates
 A core feature. The app checks GitHub releases, downloads the release for its OS, verifies it and replaces itself. Implemented in `avipack_core::update` with our own small code (GitHub API + `ureq`, `minisign-verify`, `self-replace`) instead of `self_update` / `axoupdater`, so the signature rules below are ours and the HTTP layer can be swapped for a local mock server in tests.
 - this is the only network access the app has; dependency data (Poiyomi, VRCFury, SDK) still ships with each release (offline)

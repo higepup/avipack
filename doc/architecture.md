@@ -26,6 +26,7 @@ Other folders:
   import check for Unity 2022.3 and Unity 6, reference avatar), `test/resonite/` (the in-Resonite check through
   ResoniteLink, doc/testing/resonite.md)
 - `crates/core/examples/`: dev tools for those workflows (`unity_test_package`, `unity_project_read`, `resonite_test_package`, `resonite_package_dump`), and `dance_clips` (BVH files to `assets/animations/`)
+- `crates/app/examples/app_icon.rs`: dev tool, makes the app icon's `.ico` and `.icns` from the drawings in `assets/icon/` (distribution.md, app icon)
 - `assets/animations/`: the Bones preview's dance clips (`.avclip`, embedded with `include_bytes!` by
   `model::wireframe::clip`; format in doc/generation/material_preview.md, dance clips); their own terms in `NOTICE.md`, not MIT
 - `references/`: example code only, not shipped

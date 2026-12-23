@@ -154,3 +154,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 159 | [Toggles page: no name above the Label field, column headings in the top menu's row](159-toggles-names-headings.md) | ui | 058, 068, 148, 150 |
 | 160 | [warnings counted by the badges are marked and found with a click](160-find-warnings.md) | ui | 107, 154 |
 | 161 | [a project folder or output next to a Unity project's Assets](161-beside-unity-assets.md) | rules | 125 |
+| 162 | [app icon](162-app-icon.md) | distribution | 001, 031 |

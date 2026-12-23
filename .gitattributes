@@ -8,6 +8,7 @@
 
 # Binary files: never touch line endings, no text diffs.
 *.png binary
+*.aseprite binary
 *.jpg binary
 *.jpeg binary
 *.tga binary

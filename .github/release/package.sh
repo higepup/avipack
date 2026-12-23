@@ -45,7 +45,8 @@ build() {
 case "$target" in
   *-windows-*)
     # Static CRT, so the exe runs without the Visual C++ redistributable.
-    RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static" build "$target"
+    # A release without its icon is an error (crates/app/build.rs).
+    AVIPACK_REQUIRE_ICON=1 RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static" build "$target"
     bin="target/$target/release/$id.exe"
     ;;
   universal-apple-darwin)
@@ -84,6 +85,7 @@ case "$target" in
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
     cp "$bin" "$app/Contents/MacOS/$id"
     chmod 755 "$app/Contents/MacOS/$id"
+    cp assets/icon/icon.icns "$app/Contents/Resources/$id.icns"
     licenses "$app/Contents/Resources"
     cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -93,6 +95,7 @@ case "$target" in
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleDisplayName</key><string>$display</string>
   <key>CFBundleExecutable</key><string>$id</string>
+  <key>CFBundleIconFile</key><string>$id</string>
   <key>CFBundleIdentifier</key><string>$org.$id</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>$display</string>

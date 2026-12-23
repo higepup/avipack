@@ -6,6 +6,7 @@
 //! - [`views`]: self-contained pieces of UI, each drawing itself from [`state::AppState`]
 //! - [`widgets`]: the controls of the TUI look (buttons, checkboxes, dropdowns, sliders, section boxes)
 //! - [`window_frame`]: the window's own title bar buttons, moving and resizing it
+//! - [`icon`]: the window's icon
 //! - [`state`]: what the views share (translations, theme, storage, settings, the open project, the running job)
 //! - [`texture_outputs`]: the files the texture repacking writes, looked up for the views
 //! - [`thumbnails`]: texture previews decoded off the UI thread and cached as egui textures
@@ -21,6 +22,7 @@
 mod derive;
 mod fuzzy;
 mod generate;
+mod icon;
 mod inputs;
 mod jobs;
 mod layout;
@@ -39,19 +41,22 @@ use eframe::egui;
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
-        viewport: window_frame::viewport(
+        viewport: icon::viewport(window_frame::viewport(
             egui::ViewportBuilder::default()
                 .with_title(identity::window_title())
                 .with_inner_size([1100.0, 720.0])
                 .with_maximized(true)
                 .with_min_inner_size([480.0, 320.0]),
-        ),
+        )),
         ..Default::default()
     };
     eframe::run_native(
         identity::IDENTIFIER,
         options,
-        Box::new(|_cc| Ok(Box::new(AvipackApp::new()))),
+        Box::new(|cc| {
+            icon::set_from_exe(cc);
+            Ok(Box::new(AvipackApp::new()))
+        }),
     )
 }
 

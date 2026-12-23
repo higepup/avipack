@@ -9,7 +9,7 @@ A version tag `vX.Y.Z` runs `.github/workflows/release.yml`, which creates a **d
 | --- | --- | --- |
 | Windows x64 | `avipack-X.Y.Z-x86_64-pc-windows-msvc.zip` | `avipack-X.Y.Z-x86_64-pc-windows-msvc/avipack.exe` (static CRT, no VC++ redistributable needed) + license files |
 | Linux x64 | `avipack-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` | `avipack-X.Y.Z-x86_64-unknown-linux-gnu/avipack` + license files; built on Ubuntu 22.04, so glibc 2.35 or newer |
-| macOS (Apple silicon + Intel) | `avipack-X.Y.Z-universal-apple-darwin.zip` | `Avipack.app` with one universal binary in `Contents/MacOS/avipack`, license files in `Contents/Resources` |
+| macOS (Apple silicon + Intel) | `avipack-X.Y.Z-universal-apple-darwin.zip` | `Avipack.app` with one universal binary in `Contents/MacOS/avipack`, the icon and license files in `Contents/Resources` |
 
 Each archive has a `<archive name>.minisig` next to it. License files in every archive:
 - `LICENSE.txt`: the app (MIT)
@@ -20,8 +20,11 @@ Each archive has a `<archive name>.minisig` next to it. License files in every a
 All names come from `avipack_core::identity` (`package.sh` reads the constants from `identity.rs`): the
 identifier in file names, the display name of the `.app`, the bundle id `<org>.<identifier>` in `Info.plist`.
 
+The icon (distribution.md, app icon) is inside the Windows exe and the macOS bundle; the Windows build fails if it can't
+be embedded.
+
 Not produced: an AppImage (the updater replaces its own executable, which can't be done inside a read-only AppImage
-mount; the tarball is enough for now), installers, `.dmg`, Linux/Windows ARM builds, OS code signing
+mount; the tarball is enough for now), installers, `.dmg`, a Linux `.desktop` file, Linux/Windows ARM builds, OS code signing
 (distribution.md, signing). Unsigned builds get SmartScreen / Gatekeeper warnings.
 
 ## workflow
