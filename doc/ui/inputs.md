@@ -10,16 +10,18 @@ Part of the UI docs ([index](../ui.md)): the inputs (model, additional models, t
     - used to reuse existing GUIDs and settings; without it nothing is derived from unity
 
 ## the Inputs tab (task 037)
-- **inputs**: one box each for model and textures (type mark or thumbnail, what was read: `√ read · 4 meshes, 92
-  bones`, `√ 5 texture sets`), the Unity project on one line; "Read files" / "Read files again" at the bottom right,
+- **inputs**: one box each for model and textures (type mark or thumbnail, what was read: `√ read`, `√ 5 texture
+  sets`), the Unity project on one line; "Read files" / "Read files again" at the bottom right,
   with the "inputs changed" note next to it
 - the Unity project input is one line (title, optional, Choose folder…); only one can be chosen
+- short rows (task 163): no mesh or bone counts after `√ read`, and no word for the kind of an input that its mark or
+  picture already shows (`folder` after `[DIR]`, `texture image` after a thumbnail). The `DIR` mark is only painted, so
+  "folder" is its accessible name
 
 ## additional models (task 043)
 - **inputs**: an "Additional models" box between the model and the textures (optional, ⓘ explains both modes and
-  the renaming). Per file: the type mark, the name, what was read (`√ read · 2 meshes, 2 bones added`, the model's
-  own row counts the main model only) and `· n names changed` in the warning colour with the old -> new names on
-  hover, the remove `✕`; under it the mode as joined choices `[ Follows the armature │ Attached to a bone ]` and,
+  the renaming). Per file: the type mark, the name, `√ read` and `· n names changed` in the warning colour with the
+  old -> new names on hover, the remove `✕`; under it the mode as joined choices `[ Follows the armature │ Attached to a bone ]` and,
   when attached, `Bone [ Automatic (Head) ▾ ]` over the main armature's bones (not the added ones; a bone that is gone
   is shown in the warning colour). "Add models…" opens the file dialog (several files at once). Changing a mode or
   bone marks the inputs as changed ("Read files again"; it needs no Blender run), also when the project is opened
@@ -29,12 +31,11 @@ Part of the UI docs ([index](../ui.md)): the inputs (model, additional models, t
 - the warnings of the merge go to the drawer; they have no badge (they are fixed in the Inputs tab, which has none)
 
 ## additional models: bones matched through the humanoid rig (task 044)
-- **inputs, additional models**: the read line counts the shared bones too (`√ read · 1 mesh, 30 bones matched, 2
-  bones added`); when some were matched through the humanoid rig, a muted `· n through the humanoid rig` follows, with
-  the file -> model bone pairs on hover (`J_Bip_C_Hips → Hips`). Those pairs are not "names changed" (that stays for
-  clashes). What could not be matched stays as before (`bones added`); a humanoid bone without a partner is also a
-  warning in the drawer (`warn-additional-bones-unmatched`), the pairs an info (`warn-additional-bones-humanoid`). The
-  ⓘ of the section says bones are found by name, else through the humanoid rig
+- **inputs, additional models**: when bones were matched through the humanoid rig, hovering `√ read` lists the
+  file -> model bone pairs (`J_Bip_C_Hips → Hips`). Those pairs are not "names changed" (that stays for
+  clashes). In the drawer, the pairs (`warn-additional-bones-humanoid`) and the bones that were added
+  (`warn-additional-bones-added`) are infos, a humanoid bone without a partner is also a warning
+  (`warn-additional-bones-unmatched`). The ⓘ of the section says bones are found by name, else through the humanoid rig
 
 ## additional models: change the file (task 045)
 - **inputs**: each additional model's row has "Change…" (after what was read; `✕` at the right edge), like the

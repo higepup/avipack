@@ -30,7 +30,7 @@ built and where it differs from the mockups is under "the app as built from the 
   through files: checking inputs, models, Painter projects, texture files), a bar across the rest of the line with
   what it is doing (the current file), Cancel at the right; no "done" or "saved" text
 - **less text**: no page headings that repeat the tab, no welcome text; explanations are ⓘ info circles with the
-  text on hover. Statuses that are results stay visible ("✓ read · 4 meshes")
+  text on hover. Statuses that are results stay visible ("√ read")
 - **look**: "compact": neutral greys (no blue tint), purple accent `#a259f0`, 12.5 px text, small spacing, 3 px
   corners, sections split by lines (no raised islands). The friendly (large, round) and combined (compact with
   islands) looks are dropped. **Decided (2026-11-29): the app uses the TUI look**, built on compact's colours and

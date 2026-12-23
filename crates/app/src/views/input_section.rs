@@ -98,10 +98,11 @@ const OFFSET_MAX: f32 = 1000.0;
 /// The width of one offset slider.
 const OFFSET_WIDTH: f32 = 110.0;
 
-/// A small box with a short type mark (`3D`, `SP`, `DIR`) in front of a file.
-fn icon(ui: &mut egui::Ui, p: &Palette, text: &str) {
+/// A small box with a short type mark (`3D`, `SP`, `DIR`) in front of a file. The mark is only painted: screen
+/// readers don't get it from here.
+fn icon(ui: &mut egui::Ui, p: &Palette, text: &str) -> egui::Response {
     let size = theme::metrics(ui.ctx()).thumbnail_size;
-    let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
     ui.painter()
         .rect_filled(rect, 0.0, p.accent.gamma_multiply(0.2));
     ui.painter().text(
@@ -111,6 +112,7 @@ fn icon(ui: &mut egui::Ui, p: &Palette, text: &str) {
         egui::FontId::monospace(9.0),
         p.accent,
     );
+    response
 }
 
 /// The file's name, its full path on hover, and a note when it no longer exists.
@@ -382,22 +384,10 @@ impl View for InputSection {
                                 if read_again_menu(state, &r, &paths) {
                                     action = Some(Action::ReadAgain(paths.clone()));
                                 }
-                                // the model alone, without the additional models merged in
-                                if let Some(model) =
-                                    derived.and_then(|d| d.main_model.as_ref().or(d.model.as_ref()))
-                                {
-                                    let mut args = FluentArgs::new();
-                                    args.set("meshes", model.meshes.len());
-                                    args.set(
-                                        "bones",
-                                        model.armature.as_ref().map_or(0, |a| a.bones.len()),
-                                    );
-                                    ui.label(
-                                        RichText::new(
-                                            state.i18n.tr_args("inputs-model-read", &args),
-                                        )
-                                        .color(p.success),
-                                    );
+                                let read = derived
+                                    .is_some_and(|d| d.main_model.is_some() || d.model.is_some());
+                                if read {
+                                    ui.label(RichText::new(tr("inputs-read")).color(p.success));
                                 } else {
                                     ui.label(RichText::new(tr("inputs-not-read")).color(p.muted));
                                 }
@@ -541,7 +531,14 @@ impl View for InputSection {
                                         );
                                     }
                                 } else if path.is_dir() {
-                                    icon(ui, &p, "DIR");
+                                    // a folder's name doesn't say what it is, unlike a file's extension
+                                    icon(ui, &p, "DIR").widget_info(|| {
+                                        egui::WidgetInfo::labeled(
+                                            egui::Role::Label,
+                                            true,
+                                            tr("inputs-texture-folder"),
+                                        )
+                                    });
                                 } else {
                                     icon(ui, &p, "SP");
                                 }
@@ -580,15 +577,12 @@ impl View for InputSection {
                                     Some(m) => {
                                         ui.label(RichText::new(m).color(p.success));
                                     }
+                                    // the picture or mark already says what an image or folder is
+                                    None if image || path.is_dir() => {}
                                     None => {
-                                        let k = if image {
-                                            "inputs-texture-image"
-                                        } else if path.is_dir() {
-                                            "inputs-texture-folder"
-                                        } else {
-                                            "inputs-not-read"
-                                        };
-                                        ui.label(RichText::new(tr(k)).color(p.muted));
+                                        ui.label(
+                                            RichText::new(tr("inputs-not-read")).color(p.muted),
+                                        );
                                     }
                                 }
                                 if read_again_button(ui, state, &paths) {
@@ -833,28 +827,15 @@ fn additional_row(
         }
         match read {
             Some(m) => {
-                let mut args = FluentArgs::new();
-                args.set("meshes", m.meshes.len());
-                args.set("bones", m.added_bones.len());
-                // shared bones: matched by name or through the humanoid rig (task 044)
-                args.set("matched", m.bones.len().saturating_sub(m.added_bones.len()));
-                ui.label(
-                    RichText::new(state.i18n.tr_args("inputs-additional-read", &args))
-                        .color(p.success),
-                );
+                let r = ui.label(RichText::new(tr("inputs-read")).color(p.success));
+                // the bones matched through the humanoid rig (task 044)
                 if !m.humanoid_bones.is_empty() {
-                    let mut args = FluentArgs::new();
-                    args.set("count", m.humanoid_bones.len());
                     let pairs: Vec<String> = m
                         .humanoid_bones
                         .iter()
                         .map(|(a, b)| format!("{a} → {b}"))
                         .collect();
-                    ui.label(
-                        RichText::new(state.i18n.tr_args("inputs-additional-humanoid", &args))
-                            .color(p.muted),
-                    )
-                    .on_hover_hint(widgets::hint_list(
+                    r.on_hover_hint(widgets::hint_list(
                         &tr("inputs-additional-humanoid-hint"),
                         &pairs,
                     ));

@@ -142,13 +142,7 @@ messages-copy-text-subject = { $severity } · { $subject }: { $text }
 inputs-change-model = Change…
 inputs-change-unity = Change…
 inputs-not-read = not read yet
-inputs-model-read = √ read · { $meshes ->
-    [one] 1 mesh
-   *[other] { $meshes } meshes
-}, { $bones ->
-    [one] 1 bone
-   *[other] { $bones } bones
-}
+inputs-read = √ read
 inputs-spp-read = √ { $count ->
     [one] 1 texture set
    *[other] { $count } texture sets
@@ -191,22 +185,6 @@ inputs-additional-bone = Bone
 inputs-additional-bone-auto = Automatic ({ $bone })
 inputs-additional-bone-auto-none = Automatic
 inputs-additional-bone-unknown = This bone is not in the model's armature: the automatic bone is used.
-inputs-additional-read = √ read · { $meshes ->
-    [one] 1 mesh
-   *[other] { $meshes } meshes
-}{ $matched ->
-    [0] {""}
-    [one] , 1 bone matched
-   *[other] , { $matched } bones matched
-}{ $bones ->
-    [0] {""}
-    [one] , 1 bone added
-   *[other] , { $bones } bones added
-}
-inputs-additional-humanoid = · { $count ->
-    [one] 1 through the humanoid rig
-   *[other] { $count } through the humanoid rig
-}
 inputs-additional-humanoid-hint = These bones are named differently from the model's; they were matched by what they are in a humanoid rig (hips, upper arm…):
 inputs-additional-renamed = · { $count ->
     [one] 1 name changed
@@ -236,7 +214,7 @@ inputs-placement-missing = No preview yet. Read the files to make it.
 inputs-placement-not-read = { $model } was not read yet. Read the files again to see it here.
 inputs-placement-off = Every mesh of { $model } is Off in Meshes & variants, so the preview leaves it out.
 inputs-placement-no-textures = no base colour textures found yet: shaded only
-inputs-texture-image = texture image
+# the DIR mark of a texture folder, for screen readers
 inputs-texture-folder = folder
 derive-run-again = Read files again
 inputs-read-again = Read again

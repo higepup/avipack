@@ -155,3 +155,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 160 | [warnings counted by the badges are marked and found with a click](160-find-warnings.md) | ui | 107, 154 |
 | 161 | [a project folder or output next to a Unity project's Assets](161-beside-unity-assets.md) | rules | 125 |
 | 162 | [app icon](162-app-icon.md) | distribution | 001, 031 |
+| 163 | [shorter rows on the Inputs tab](163-inputs-texts.md) | ui | 037, 043, 044 |

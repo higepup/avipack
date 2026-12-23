@@ -1373,7 +1373,9 @@ fn texture_inputs_show_thumbnails() {
         .unwrap();
     let broken = dir.path().join("Hair_BaseColor.png");
     std::fs::write(&broken, b"not a png").unwrap();
-    let mut h = derived_project(dir.path(), &[good, broken]);
+    let folder = dir.path().join("textures");
+    std::fs::create_dir(&folder).unwrap();
+    let mut h = derived_project(dir.path(), &[good, broken, folder]);
     let start = Instant::now();
     while h.state().state.thumbnails.finished() < 2 {
         assert!(
@@ -1390,6 +1392,8 @@ fn texture_inputs_show_thumbnails() {
         h.query_all_by_label_contains("could not be read").count(),
         1
     );
+    // the folder's mark is only painted: its accessible name says what it is (task 163)
+    assert!(h.query_by_label("folder").is_some());
     snapshot(&mut h, "thumbnails");
 }
 
@@ -1452,21 +1456,12 @@ fn additional_models_are_added_attached_and_listed() {
         Some("Spine")
     );
     assert!(h.query_by_label("· 1 name changed").is_some());
-    assert!(
-        h.query_by_label_contains("4 meshes").is_none(),
-        "the model's row counts its own meshes"
-    );
-    assert!(h.query_by_label_contains("1 bone added").is_some());
+    assert_eq!(h.query_all_by_label("√ read").count(), 3);
     // the jacket's `J_Bip_C_Hips` is the model's Hips through the humanoid rig (task 044): matched, not renamed
     assert_eq!(
         derived.additional_models[0].humanoid_bones["J_Bip_C_Hips"],
         "Hips"
     );
-    assert!(
-        h.query_by_label_contains("1 bone matched, 1 bone added")
-            .is_some()
-    );
-    assert!(h.query_by_label("· 1 through the humanoid rig").is_some());
     // saved in inputs.json with the settings
     let records = open.project.read_inputs().unwrap();
     let rec = records.get(&body).unwrap();
