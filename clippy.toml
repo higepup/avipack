@@ -1,0 +1,5 @@
+disallowed-methods = [
+    { path = "egui::ScrollArea::show", reason = "use `widgets::ScrollAreaExt::show_in`: the middle mouse button scrolls it too" },
+    { path = "egui::ScrollArea::show_viewport", reason = "use `widgets::ScrollAreaExt::show_viewport_in`: the middle mouse button scrolls it too" },
+    { path = "egui::ScrollArea::show_rows", reason = "use `widgets::ScrollAreaExt::show_viewport_in`: the middle mouse button scrolls it too" },
+]

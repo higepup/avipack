@@ -184,9 +184,11 @@ The UI is split so the layout and the look can be redone later without touching 
     5. nothing per row that searches or builds a list of all bones (a picker's entries): make it once per version
   When the page's width changes (the setup list or a preview is dragged), only the rows in view follow at once; the
   others are measured when it is let go, and `page::scroll` keeps what is in view in its place.
-  A list with one fixed row height can use `ScrollArea::show_rows` (the messages). The Toggles tree draws every row:
-  dropping needs every row's place, and its rows are cheap. `cargo test --release -p avipack frame_times -- --ignored
-  --nocapture` prints what a frame of each page costs with a large made-up avatar.
+  A list whose row heights are known can draw only what the viewport shows (`show_viewport_in`, the messages). The
+  Toggles tree draws every row: dropping needs every row's place, and its rows are cheap. `cargo test --release -p
+  avipack frame_times -- --ignored --nocapture` prints what a frame of each page costs with a large made-up avatar.
+- scroll areas are shown with `widgets::ScrollAreaExt` (`show_in`, `show_both_in`, `show_viewport_in`), never
+  `ScrollArea::show` (`clippy.toml`), so the middle mouse button scrolls them too (task 164, doc/ui/shell.md)
 - `ui_tests.rs`: the whole window driven through `egui_kittest` (clicks, typing, dropped files). The test
   deriver (`StubDeriver`) returns a small sample model (`derive::sample_derived`) for the config editors. With
   `AVIPACK_UI_SNAPSHOTS=<folder>` it also writes PNG renders of each step (needs a wgpu adapter).

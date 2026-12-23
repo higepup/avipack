@@ -1,4 +1,4 @@
-use crate::widgets::HintExt as _;
+use crate::widgets::{HintExt as _, ScrollAreaExt as _};
 use avipack_i18n::FluentArgs;
 use eframe::egui::{self, RichText};
 
@@ -50,9 +50,8 @@ impl View for UpdateDialog {
                     ui.label(RichText::new(&info.title).strong());
                 }
                 egui::ScrollArea::vertical()
-                    .id_salt("update-notes")
                     .max_height(m.drawer_height * 1.5)
-                    .show(ui, |ui| {
+                    .show_in(ui, "update-notes", |ui| {
                         if info.notes.trim().is_empty() {
                             ui.label(
                                 RichText::new(state.i18n.tr("update-no-notes")).color(p.muted),

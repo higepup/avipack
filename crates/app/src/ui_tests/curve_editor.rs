@@ -202,3 +202,38 @@ fn dragging_a_linear_point_makes_that_side_free() {
     assert!(k.broken && k.out_slope.abs() < 0.05, "{k:?}");
     assert_eq!((k.time, k.value), (time, value));
 }
+
+/// Task 164: the page scrolls with the middle button, the graph in it drags its points with any button.
+#[test]
+fn the_middle_button_over_the_graph_scrolls_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = three_keys(dir.path());
+    h.set_size(egui::vec2(1920.0, 700.0));
+    h.run_steps(3);
+    let page = *crate::widgets::autoscroll_areas(&h.ctx).last().unwrap();
+    let key = at(&h, 0.5, 0.5);
+    assert!(page.0.contains(key), "{page:?} {key:?}");
+    let press = |h: &mut Harness<'_, AvipackApp>, pos, pressed| {
+        let button = egui::PointerButton::Middle;
+        let modifiers = egui::Modifiers::NONE;
+        let e = egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers,
+        };
+        event(h, 0.03, e);
+    };
+    let to = at(&h, 0.5, 0.8);
+    event(&mut h, 2.0, egui::Event::PointerMoved(key));
+    press(&mut h, key, true);
+    assert_eq!(crate::widgets::autoscroll_anchor(&h.ctx), None);
+    event(&mut h, 0.03, egui::Event::PointerMoved(to));
+    press(&mut h, to, false);
+    h.run_steps(2);
+    assert!((keys(&h)[1].value - 0.8).abs() < 0.03, "{:?}", keys(&h));
+    assert_eq!(
+        *crate::widgets::autoscroll_areas(&h.ctx).last().unwrap(),
+        page
+    );
+}

@@ -8,7 +8,7 @@
 //! ([`super::textures::choose_mode`], [`super::textures::use_set`], [`super::textures::use_map`]), so the menu is
 //! no second way into the data model and those controls show the result at once.
 
-use crate::widgets::HintExt as _;
+use crate::widgets::{HintExt as _, ScrollAreaExt as _};
 use avipack_core::config::AvatarConfig;
 use avipack_core::derived::{MaterialAssignment, TextureRole};
 use eframe::egui::{self, Id, Key, Modifiers, Popup, PopupCloseBehavior, Response, SetOpenCommand};
@@ -287,7 +287,7 @@ fn menu(
     };
     egui::ScrollArea::vertical()
         .max_height(c.metrics.row_height * 16.0)
-        .show(ui, |ui| {
+        .show_in(ui, "scroll_area", |ui| {
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             match &step {
                 Step::Root => match subject {

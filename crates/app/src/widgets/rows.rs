@@ -455,6 +455,7 @@ mod tests {
     /// The content's size, the rows drawn with the place and id of the widget in them, and the id of the one after.
     type Drawn = (egui::Vec2, Vec<(usize, Rect, Id)>, Id);
 
+    #[allow(clippy::disallowed_methods)] // no mouse here
     fn pass(ctx: &Context, w: Way) -> Drawn {
         let mut drawn = Vec::new();
         let mut after = Id::NULL;

@@ -21,15 +21,21 @@
 //! - [`color_well`]: the colour square whose popup has the free picker and Resonite's named colours (task 144):
 //!   `widgets/color_well.rs`
 //! - [`Rows`]: the rows of a list that can get long, only those in view built (task 154): `widgets/rows.rs`
+//! - [`ScrollAreaExt`]: how every scroll area is shown, so the middle mouse button scrolls it too (task 164):
+//!   `widgets/autoscroll.rs`
 //!
 //! Every control reports its role, label and value to AccessKit (screen readers and the kittest UI tests), with
 //! the plain text as label (no brackets or glyphs). Colours and sizes come from the theme ([`crate::theme`]).
 
+mod autoscroll;
 mod color_well;
 mod hint;
 mod rows;
 mod slot_picker;
 mod tree;
+pub use autoscroll::{ScrollAreaExt, install as install_autoscroll, own_middle_button};
+#[cfg(test)]
+pub use autoscroll::{anchor as autoscroll_anchor, areas as autoscroll_areas};
 pub use color_well::{ColorPick, ColorWellText, color_well, name_format};
 pub use hint::{HintExt, plain as plain_hint, with_list as hint_list};
 #[cfg(test)]
@@ -800,6 +806,7 @@ fn text_field_drawn(
         edit = edit.layouter(&mut layouter);
     }
     let r = ui.add(edit);
+    autoscroll::text_field_at(ui, r.rect);
     let color = if warn {
         p.warning
     } else if r.has_focus() {
@@ -1150,7 +1157,7 @@ impl<'a> Dropdown<'a> {
                 }
                 egui::ScrollArea::vertical()
                     .max_height(m.row_height * 14.0)
-                    .show(ui, |ui| {
+                    .show_in(ui, "scroll_area", |ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                         for &i in &order {
                             match &entries[i] {
@@ -1419,6 +1426,7 @@ impl<'a> Slider<'a> {
                 .margin(egui::Margin::symmetric(6, 3))
                 .desired_width(rect.width());
             let r = ui.put(rect, te);
+            autoscroll::text_field_at(ui, r.rect);
             ui.painter()
                 .rect_stroke(rect, 0.0, Stroke::new(1.0, p.accent), StrokeKind::Inside);
             if ui

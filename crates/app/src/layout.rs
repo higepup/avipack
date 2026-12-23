@@ -9,6 +9,7 @@ use eframe::egui;
 use crate::state::{AppState, ProjectTab};
 use crate::theme;
 use crate::views::{ViewId, Views, page, setup_nav};
+use crate::widgets::ScrollAreaExt as _;
 use crate::window_frame;
 
 /// A screen region. Bars lay their views out in a row, side panels and the centre in a column. Side panels and
@@ -169,9 +170,9 @@ impl Layout {
                 Region::TabBar | Region::BottomBar => draw(ui, true, &ids, views, state),
                 Region::Drawer => draw(ui, false, &ids, views, state),
                 _ => {
-                    egui::ScrollArea::vertical()
-                        .id_salt(region_salt(region))
-                        .show(ui, |ui| draw(ui, false, &ids, views, state));
+                    egui::ScrollArea::vertical().show_in(ui, region_salt(region), |ui| {
+                        draw(ui, false, &ids, views, state)
+                    });
                 }
             });
             if region == Region::TopBar {

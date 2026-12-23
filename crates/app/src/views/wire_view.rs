@@ -244,6 +244,7 @@ impl WireView {
             }
         }
         let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        crate::widgets::own_middle_button(ui, rect);
         let label = scene.label.to_owned();
         response.widget_info(|| WidgetInfo::labeled(egui::accesskit::Role::Canvas, true, &label));
         let cam = self.view.as_mut().expect("set above");

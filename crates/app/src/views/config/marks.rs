@@ -23,7 +23,7 @@ use eframe::egui;
 use super::Ctx;
 use super::menu_tree::{self, Item, Sections};
 use crate::state::{AppState, OpenProject, ResonitePage, SetupTab};
-use crate::widgets::{self, Rows};
+use crate::widgets::{self, Rows, ScrollAreaExt as _};
 
 /// What a warning is about on its page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -662,10 +662,9 @@ pub(super) fn top_lines(ui: &mut egui::Ui, c: &Ctx, config: &mut AvatarConfig) {
     }
     let mut forget = None;
     egui::ScrollArea::vertical()
-        .id_salt(("setup-warnings", c.tab.key()))
         .max_height(LINES_SHOWN * c.metrics.row_height)
         .auto_shrink([false, true])
-        .show(ui, |ui| {
+        .show_in(ui, ("setup-warnings", c.tab.key()), |ui| {
             let mut rows = Rows::new(ui, "lines", c.version, lines.len());
             for m in lines {
                 rows.row_kept(ui, &m.place, c.jumps_to(&m.place), |ui| {

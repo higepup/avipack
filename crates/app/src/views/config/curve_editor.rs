@@ -478,6 +478,8 @@ fn draw_handle(p: &egui::Painter, key: egui::Pos2, h: &Handle, colour: egui::Col
 pub(super) fn curve_editor(ui: &mut egui::Ui, c: &Ctx, curve: &mut PbCurve, name: &str) {
     ui.vertical(|ui| {
         let (rect, r) = ui.allocate_exact_size(GRAPH, egui::Sense::click_and_drag());
+        // any button drags a point
+        crate::widgets::own_middle_button(ui, rect);
         let label = c.tr_args("config-curve-editor", &[("field", name.to_owned())]);
         r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, &label));
         let inner = rect.shrink2(MARGIN);

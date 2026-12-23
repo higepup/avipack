@@ -156,3 +156,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 161 | [a project folder or output next to a Unity project's Assets](161-beside-unity-assets.md) | rules | 125 |
 | 162 | [app icon](162-app-icon.md) | distribution | 001, 031 |
 | 163 | [shorter rows on the Inputs tab](163-inputs-texts.md) | ui | 037, 043, 044 |
+| 164 | [scrolling with the middle mouse button](164-middle-mouse-scrolling.md) | ui | 037, 154 |

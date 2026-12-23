@@ -307,6 +307,27 @@ One set, in `theme::Metrics`, used by every page:
   page (task 105, `sideListWidths`: project id -> page key -> width), so each project's Toggles list keeps its own
   width; a page never dragged has the usual width
 
+## scrolling with the middle mouse button (task 164)
+As browsers do on Windows, everywhere the app scrolls: pages (also sideways), the setup list, warnings over a page, the
+messages drawer, open dropdowns and texture menus, the update notes. Dialogs and the lightbox have nothing else that
+scrolls.
+
+- **click** the middle button and let go: a marker (a disc with an arrow in each direction the area scrolls) stays there,
+  and the area scrolls towards the pointer until the next click of any button, Escape, a turn of the wheel, the window
+  losing the focus, or the area being gone. That click or Escape does nothing else
+- **hold** it and move: scrolls until it is let go
+- speed: nothing within 10 points of the marker, then `4 d + 0.02 d²` points per second for `d` points further out (100:
+  600, 300: 3000), for each direction on its own; the same at any frame rate
+- which area: the innermost under the pointer with more to show than fits, picked at the start; it stays that one
+  wherever the pointer goes, also at its end
+- while it scrolls the app sees no pointer: no highlights or hints on what passes by. The cursor shows the directions
+- beside an open menu the click closes the menu, as any click does
+- the button keeps its own use in the 3D previews (moves the view) and the curve editor (drags a point, as any
+  button does). In a text field on Linux it pastes the selected text; without one it scrolls
+- code: `widgets/autoscroll.rs`, an egui plugin that takes the mouse out of the input before the widgets see it. A new
+  scroll area is shown with `ScrollAreaExt::show_in` / `show_both_in` (`clippy.toml` refuses egui's own `show`), a
+  new widget with a use of its own for the button calls `widgets::own_middle_button`
+
 ## tables sorted by a click on a column's header (task 098)
 - a left click on a sortable column's header sorts the table by it ascending, the next click descending, the next
   puts the rows back in their own order (the model's). A click on another column's header starts it at ascending.

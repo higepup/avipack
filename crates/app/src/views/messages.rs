@@ -1,4 +1,4 @@
-use crate::widgets::HintExt as _;
+use crate::widgets::{HintExt as _, ScrollAreaExt as _};
 use std::collections::HashSet;
 
 use avipack_core::derived::{Severity, Subject, Warning};
@@ -267,9 +267,8 @@ impl View for Messages {
         let mut copy_row = None;
         let mut read_clicked = false;
         egui::ScrollArea::vertical()
-            .id_salt("warnings-list")
             .auto_shrink([false, false])
-            .show_viewport(ui, |ui, viewport| {
+            .show_viewport_in(ui, "warnings-list", |ui, viewport| {
                 ui.set_height(total);
                 let origin = ui.max_rect().min;
                 let mut y = 0.0;

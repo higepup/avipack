@@ -10,7 +10,7 @@ use eframe::egui::{self, Rect, UiBuilder, Vec2, vec2};
 
 use crate::settings::Settings;
 use crate::theme::{self, Metrics};
-use crate::widgets::{self, HintExt};
+use crate::widgets::{self, HintExt, ScrollAreaExt as _};
 
 /// The share of the page's width a preview has until its page is resized, and the widest it is then.
 const PREVIEW_SHARE: f32 = 0.21;
@@ -99,13 +99,11 @@ pub fn scroll(
         // cut off at the right: the bar that shows the rest is always there, not only under the pointer
         ui.spacing_mut().scroll.dormant_handle_opacity = 0.5;
     }
-    let mut area = egui::ScrollArea::both()
-        .id_salt(id)
-        .auto_shrink([false, false]);
+    let mut area = egui::ScrollArea::both().auto_shrink([false, false]);
     if let Some(offset) = ui.data_mut(|d| d.remove_temp::<f32>(id)) {
         area = area.vertical_scroll_offset(offset);
     }
-    let out = area.show(ui, |ui| {
+    let out = area.show_both_in(ui, id, |ui| {
         // ids of its own: a field with the keyboard on one page is not some other widget on the next
         ui.push_id(id, |ui| {
             ui.set_width(known);

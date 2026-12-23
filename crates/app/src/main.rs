@@ -87,6 +87,7 @@ impl AvipackApp {
             // This frame's root `Ui` was made with the old style: give it the new one right away.
             ui.set_style(ui.ctx().global_style());
         }
+        widgets::install_autoscroll(ui.ctx());
         self.state.poll_job();
         self.state.poll_updates(ui.ctx());
         self.views.link.update(ui.ctx(), &self.state);

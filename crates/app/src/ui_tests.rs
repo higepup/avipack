@@ -26,6 +26,7 @@ use crate::state::{AppState, ProjectTab, ResonitePage, SetupTab};
 use crate::update::{Phase, StubUpdates};
 use crate::views::ViewId;
 
+mod autoscroll;
 mod collider_gizmos;
 mod curve_editor;
 mod find_warnings;
