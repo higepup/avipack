@@ -159,3 +159,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 164 | [scrolling with the middle mouse button](164-middle-mouse-scrolling.md) | ui | 037, 154 |
 | 165 | [the 3D previews show the model's own shading](165-preview-shading.md) | ui | 051, 054, 079, 152 |
 | 166 | [toggles for shape keys named hide or show](166-hide-show-shape-keys.md) | rules | 014 |
+| 167 | [colliders compared, taken and sent over the live link](167-collider-sync.md) | resonite | 126, 132, 135, 136 |

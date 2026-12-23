@@ -8,25 +8,28 @@
 use crate::widgets::HintExt as _;
 use std::cell::RefCell;
 
-use avipack_core::config::{DynamicBoneBone, DynamicBoneSettings};
+use avipack_core::config::{ColliderSphere, DynamicBoneBone, DynamicBoneSettings};
 use avipack_i18n::{FluentArgs, Localizer};
-use avipack_link::compare::{How, RowKind, Score};
-use avipack_link::modules::dynamic_bones::{
-    AppValue, FieldMut, InGame as Value, InGameChain, same,
-};
+use avipack_link::compare::{AppValue, FieldMut, How, InGame as Value, Note, RowKind, Score, same};
+use avipack_link::modules::colliders::{self, InGameSphere, WorldOnlySphere};
+use avipack_link::modules::dynamic_bones::InGameChain;
 use avipack_link::modules::meshes::InGameMesh;
 use eframe::egui::{self, RichText};
 
 use super::compare::{BUILDING, Compared, SendWhat, counts_text, field_text, shown_text};
 use super::refresh::{Item, Marker};
 use super::state::LinkState;
-use super::sync::Action;
+use super::sync::{Action, note_text};
 use crate::theme;
-use crate::views::config::in_game::{BarActions, ChainRef, Existing, Field, InGame, NewChain};
+use crate::views::config::in_game::{
+    BarActions, ChainRef, ColliderRef, Existing, Field, InGame, NewChain, NewCollider,
+};
 use crate::widgets::{self, Dropdown, Icon, MenuEntry};
 
 /// The module the Bones page shows.
 const BONES: &str = "dynamic_bones";
+/// The module of the Bones page's colliders.
+const COLLIDERS: &str = "colliders";
 /// The module Meshes & variants shows.
 const MESHES: &str = "meshes";
 
@@ -34,6 +37,8 @@ const MESHES: &str = "meshes";
 pub struct Inline<'a> {
     link: RefCell<&'a mut LinkState>,
     roots: RefCell<Vec<String>>,
+    /// The collider the page has picked.
+    collider: RefCell<Option<String>>,
 }
 
 impl<'a> Inline<'a> {
@@ -41,6 +46,7 @@ impl<'a> Inline<'a> {
         Self {
             link: RefCell::new(link),
             roots: RefCell::new(Vec::new()),
+            collider: RefCell::new(None),
         }
     }
 
@@ -94,7 +100,7 @@ impl<'a> Inline<'a> {
         let mut actions = Vec::new();
         link.compare
             .sync
-            .show(ui, i18n, &p, BONES, &avatar, &mut actions);
+            .show(ui, i18n, &p, from.module(), &avatar, &mut actions);
         let LinkState { compare, world, .. } = &mut **link;
         for a in actions {
             if matches!(a, Action::Close | Action::Cancel) {
@@ -632,6 +638,287 @@ impl InGame for Inline<'_> {
         out
     }
 
+    fn begin_collider(&self, name: &str) {
+        *self.collider.borrow_mut() = Some(name.to_owned());
+    }
+
+    fn colliders_bar(&self, ui: &mut egui::Ui, i18n: &Localizer, can_take: bool) -> bool {
+        let Some(Some((counts, differs))) = self.result(|r| {
+            r.modules
+                .iter()
+                .find(|m| m.id == COLLIDERS && !m.rows.is_empty())
+                .map(|m| {
+                    (
+                        counts_text(i18n, m),
+                        m.counts.differs > 0 || m.counts.only_in_project > 0,
+                    )
+                })
+        }) else {
+            return false;
+        };
+        let busy = self.busy();
+        let p = theme::palette(ui);
+        let mut take = false;
+        // the page can be wider than what is seen of it: wrap where that ends
+        let seen = ui.clip_rect().right() - ui.cursor().left();
+        ui.horizontal_wrapped(|ui| {
+            ui.set_max_width(seen.clamp(200.0, ui.available_width().max(200.0)));
+            take = icon_button(
+                ui,
+                can_take && !busy,
+                Icon::Take,
+                i18n.tr("link-take-all-colliders"),
+                i18n.tr("link-take-all-colliders-hint"),
+                (!can_take).then(|| i18n.tr("link-take-same")),
+            );
+            if icon_button(
+                ui,
+                (differs || can_take) && !busy,
+                Icon::Send,
+                i18n.tr("link-send-all-colliders"),
+                i18n.tr("link-send-all-colliders-hint"),
+                None,
+            ) {
+                self.send(SendWhat::Colliders);
+            }
+            let mut a = FluentArgs::new();
+            a.set("counts", counts);
+            ui.label(RichText::new(i18n.tr_args("link-colliders-in-game", &a)).color(p.muted))
+                .on_hover_hint(i18n.tr("link-colliders-in-game-hint"));
+        });
+        // the box of a Send all, and of one whose collider is not shown now (another entry was picked, or it was
+        // only in the game and is gone)
+        let from = self.link.borrow().compare.sent_from.clone();
+        let here = match &from {
+            Some(SendWhat::Colliders) => true,
+            Some(SendWhat::Collider(name)) => self.collider.borrow().as_ref() != Some(name),
+            Some(SendWhat::WorldOnlyCollider(key)) => self
+                .result(|r| !r.spheres_world_only.iter().any(|s| s.key == *key))
+                .unwrap_or(true),
+            _ => false,
+        };
+        if let Some(from) = from.filter(|_| here) {
+            self.sync_box(ui, i18n, &from);
+        }
+        ui.add_space(4.0);
+        take
+    }
+
+    fn collider_bar(
+        &self,
+        ui: &mut egui::Ui,
+        i18n: &Localizer,
+        c: &ColliderRef<'_>,
+        table: bool,
+    ) -> bool {
+        let Some((count, bone)) = self.result(|r| {
+            let (n, bone) = r.collider_as_compared(c.name);
+            (n, bone.map(str::to_owned))
+        }) else {
+            return false;
+        };
+        let want = if c.used { c.spheres.len() } else { 0 };
+        if count != want || (count > 0 && bone.as_deref() != Some(c.bone)) {
+            self.link
+                .borrow_mut()
+                .compare
+                .collider_changed(c.name, want, c.bone);
+        }
+        // fresh values when the collider is opened
+        let item = Item::Collider(c.name.to_owned());
+        self.link.borrow_mut().show_item(ui.ctx(), item.clone());
+        let spheres = self.spheres(c);
+        let missing: Vec<usize> = self
+            .result(|r| {
+                r.spheres_project_only
+                    .iter()
+                    .filter(|s| s.collider == c.name)
+                    .map(|s| s.row)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let differs = self.collider_differs(c);
+        // by the page's values, not the comparison's: after a Take nothing differs any more
+        let sends = differs || !missing.is_empty() || spheres.iter().any(|s| !s.other.is_empty());
+        let busy = self.busy();
+        let p = theme::palette(ui);
+        let mut take = false;
+        ui.horizontal_wrapped(|ui| {
+            let why = if spheres.is_empty() {
+                Some(i18n.tr("link-take-no-collider"))
+            } else {
+                (!differs).then(|| i18n.tr("link-take-same"))
+            };
+            take = icon_button(
+                ui,
+                differs && !busy,
+                Icon::Take,
+                i18n.tr("link-take"),
+                i18n.tr("link-take-collider-hint"),
+                why,
+            );
+            if icon_button(
+                ui,
+                sends && !busy,
+                Icon::Send,
+                i18n.tr("link-send"),
+                i18n.tr(if spheres.is_empty() {
+                    "link-send-collider-add-hint"
+                } else {
+                    "link-send-collider-hint"
+                }),
+                None,
+            ) {
+                self.send(SendWhat::Collider(c.name.to_owned()));
+            }
+            let mut a = FluentArgs::new();
+            a.set("missing", missing.len());
+            a.set("count", missing.len() + spheres.len());
+            let (text, color) = if c.spheres.is_empty() {
+                (i18n.tr("link-collider-no-spheres"), p.muted)
+            } else if !c.used {
+                (i18n.tr("link-collider-unused"), p.muted)
+            } else if spheres.is_empty() {
+                (i18n.tr("link-collider-project-only"), p.muted)
+            } else if !missing.is_empty() {
+                (i18n.tr_args("link-collider-part-missing", &a), p.warning)
+            } else if sends {
+                (i18n.tr("link-chain-differs"), p.warning)
+            } else if spheres.iter().any(|s| s.kind == RowKind::NotComparable) {
+                (i18n.tr("link-collider-not-comparable"), p.warning)
+            } else {
+                (i18n.tr("link-chain-same"), p.in_game)
+            };
+            ui.label(RichText::new(text).color(color));
+            let score = Score::combine(spheres.iter().filter_map(|s| s.score));
+            if let Some(s) = score {
+                score_label(ui, i18n, s);
+            }
+            // one at a time: the first sphere not found, else the first found by a guess
+            let row = missing.first().copied().or_else(|| {
+                spheres
+                    .iter()
+                    .find(|s| s.score.is_some_and(|s| s.how == How::Guessed))
+                    .map(|s| s.row)
+            });
+            if let Some(row) = row {
+                self.match_with(ui, i18n, COLLIDERS, row);
+            }
+            reread_marker(ui, i18n, self.link.borrow().marker(&item));
+        });
+        self.collider_lines(ui, i18n, c, &spheres, table, sends);
+        self.sync_box(ui, i18n, &SendWhat::Collider(c.name.to_owned()));
+        take
+    }
+
+    fn sphere_value(
+        &self,
+        ui: &mut egui::Ui,
+        i18n: &Localizer,
+        collider: &str,
+        sphere: usize,
+        value: Field<'_>,
+    ) {
+        let world = self.result(|r| {
+            r.spheres
+                .iter()
+                .find(|s| s.collider == collider && s.sphere == sphere)
+                .map(|s| match value {
+                    Field::Num(_) => s.radius.clone(),
+                    _ => s.offset.clone(),
+                })
+        });
+        if let Some(Some(v)) = world {
+            show_value(ui, i18n, &[&v], value);
+        }
+    }
+
+    fn take_collider(&self, c: &ColliderRef<'_>, spheres: &mut [ColliderSphere]) -> bool {
+        let mut changed = false;
+        for s in self.spheres(c) {
+            if let Some(into) = spheres.get_mut(s.sphere) {
+                changed |= s.take(into);
+            }
+        }
+        changed
+    }
+
+    fn collider_differs(&self, c: &ColliderRef<'_>) -> bool {
+        self.spheres(c)
+            .iter()
+            .any(|s| c.spheres.get(s.sphere).is_some_and(|x| s.differs(x)))
+    }
+
+    fn colliders_only_in_game(
+        &self,
+        ui: &mut egui::Ui,
+        i18n: &Localizer,
+        has_bone: &dyn Fn(&str) -> bool,
+        existing: &dyn Fn(&str, &ColliderSphere) -> Option<String>,
+    ) -> Option<NewCollider> {
+        let spheres: Vec<WorldOnlySphere> = self.result(|r| r.spheres_world_only.clone())?;
+        if spheres.is_empty() {
+            return None;
+        }
+        let busy = self.busy();
+        let p = theme::palette(ui);
+        let mut out = None;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(i18n.tr("link-colliders-only-in-game")).color(p.in_game));
+            widgets::tip(ui, i18n.tr("link-colliders-only-in-game-hint"));
+        });
+        for s in &spheres {
+            ui.push_id(("collider-only-in-game", s.key.to_string()), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(&s.name).on_hover_hint(&s.key.slot);
+                    let arg = |key: &str, name: &str, value: &str| {
+                        let mut a = FluentArgs::new();
+                        a.set(name.to_owned(), value.to_owned());
+                        i18n.tr_args(key, &a)
+                    };
+                    let take = match &s.take {
+                        Err(note) => Err(note_text(i18n, note)),
+                        Ok((bone, _)) if !has_bone(bone) => {
+                            Err(arg("link-take-bone-missing", "bone", bone))
+                        }
+                        Ok((bone, sphere)) => match existing(bone, sphere) {
+                            Some(name) => Err(arg("link-take-collider-exists", "name", &name)),
+                            None => Ok((bone, sphere)),
+                        },
+                    };
+                    if icon_button(
+                        ui,
+                        take.is_ok() && !busy,
+                        Icon::Take,
+                        i18n.tr("link-take"),
+                        i18n.tr("link-take-new-collider-hint"),
+                        take.as_ref().err().cloned(),
+                    ) && let Ok((bone, sphere)) = take
+                    {
+                        out = Some(NewCollider {
+                            name: s.name.clone(),
+                            bone: bone.clone(),
+                            sphere: sphere.clone(),
+                            chains: s.chains.clone(),
+                        });
+                    }
+                    if icon_button(
+                        ui,
+                        !busy,
+                        Icon::Send,
+                        i18n.tr("link-send"),
+                        i18n.tr("link-send-collider-remove-hint"),
+                        None,
+                    ) {
+                        self.send(SendWhat::WorldOnlyCollider(s.key.clone()));
+                    }
+                });
+                self.sync_box(ui, i18n, &SendWhat::WorldOnlyCollider(s.key.clone()));
+            });
+        }
+        out
+    }
+
     fn mesh_marker(&self, ui: &mut egui::Ui, i18n: &Localizer, variant: Option<&str>, mesh: &str) {
         let Some(m) = self.mesh(variant, mesh) else {
             return;
@@ -772,6 +1059,110 @@ impl InGame for Inline<'_> {
 }
 
 impl Inline<'_> {
+    /// The world's spheres of a project's collider, while the compared project has as many of them as the page: after a
+    /// sphere was added or removed the numbers mean others until the project's side is built again.
+    fn spheres(&self, c: &ColliderRef<'_>) -> Vec<InGameSphere> {
+        self.result(|r| {
+            if r.collider_as_compared(c.name).0 != c.spheres.len() {
+                return Vec::new();
+            }
+            r.spheres
+                .iter()
+                .filter(|s| s.collider == c.name)
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default()
+    }
+
+    /// What a collider's state says in more words: values that differ and are not shown in the table, and the notes.
+    fn collider_lines(
+        &self,
+        ui: &mut egui::Ui,
+        i18n: &Localizer,
+        c: &ColliderRef<'_>,
+        spheres: &[InGameSphere],
+        table: bool,
+        sends: bool,
+    ) {
+        let p = theme::palette(ui);
+        let mut lines: Vec<(String, egui::Color32)> = Vec::new();
+        let mut line = |sphere: usize, field: String, project: String, world: String| {
+            let mut a = FluentArgs::new();
+            a.set("n", sphere + 1);
+            a.set("field", field);
+            a.set("project", project);
+            a.set("world", world);
+            let key = if c.spheres.len() > 1 {
+                "link-collider-line-n"
+            } else {
+                "link-collider-line"
+            };
+            lines.push((i18n.tr_args(key, &a), p.in_game));
+        };
+        for s in spheres {
+            if !table && let Some(app) = c.spheres.get(s.sphere) {
+                for (key, world, app) in [
+                    (
+                        colliders::FIELD_RADIUS,
+                        &s.radius,
+                        AppValue::Num(app.radius.into()),
+                    ),
+                    (
+                        colliders::FIELD_OFFSET,
+                        &s.offset,
+                        AppValue::Xyz(app.offset.map(f64::from)),
+                    ),
+                ] {
+                    match world {
+                        Value::Value(t) if !same(t, &app) => {
+                            if let Some(v) = AppValue::of(t) {
+                                line(
+                                    s.sphere,
+                                    i18n.tr(key),
+                                    value_text(i18n, &app),
+                                    value_text(i18n, &v),
+                                );
+                            }
+                        }
+                        Value::Driven => line(
+                            s.sphere,
+                            i18n.tr(key),
+                            value_text(i18n, &app),
+                            i18n.tr("link-in-game-driven"),
+                        ),
+                        _ => {}
+                    }
+                }
+            }
+            for f in &s.other {
+                line(
+                    s.sphere,
+                    field_text(i18n, &f.field),
+                    shown_text(i18n, &f.project),
+                    shown_text(i18n, &f.world),
+                );
+            }
+        }
+        let mut notes: Vec<&Note> = Vec::new();
+        for n in spheres.iter().flat_map(|s| &s.notes) {
+            if !notes.contains(&n) && (sends || n.key != colliders::NOTE_REPLACE) {
+                notes.push(n);
+            }
+        }
+        lines.extend(notes.into_iter().map(|n| {
+            let color = if n.key == colliders::NOTE_REPLACE {
+                p.muted
+            } else {
+                p.warning
+            };
+            (note_text(i18n, n), color)
+        }));
+        for (text, color) in lines {
+            ui.label(RichText::new(text).color(color));
+        }
+    }
+
     /// Take on a chain only in the game: into the project's chain with the same bones when there is one (and the
     /// two are linked for the session, so the chain shows matched at once: task 135), else a new chain.
     fn take_world_only(

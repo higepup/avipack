@@ -265,6 +265,23 @@ pub struct KeyedTree {
     /// The root slot's name (the avatar's; not part of any path).
     pub root_name: String,
     pub slots: Vec<KeyedSlot>,
+    /// The project's dynamic bone collider spheres by the collider they belong to, in the order written. Empty for a
+    /// tree that is not the writer's (a live avatar: its spheres carry no such name).
+    pub colliders: Vec<KeyedSphere>,
+}
+
+/// One sphere of a project's collider: which one, and where it is in the tree.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KeyedSphere {
+    /// The collider's name in the config.
+    pub collider: String,
+    /// Which of the collider's spheres, of how many.
+    pub sphere: usize,
+    pub of: usize,
+    /// The path of the collider's bone.
+    pub bone: String,
+    /// The `DynamicBoneSphereCollider`: on the bone itself, or on a slot of its own below it.
+    pub key: Key,
 }
 
 impl KeyedTree {
@@ -331,7 +348,23 @@ pub fn expected(
     variant: Option<&str>,
     sources: Sources<'_>,
 ) -> Option<KeyedTree> {
-    package_tree(model, config, variant, sources).map(|b| keyed(&b.builder.tree))
+    package_tree(model, config, variant, sources).map(|b| {
+        let (mut tree, ids) = keyed_with_ids(&b.builder.tree);
+        tree.colliders = b
+            .colliders
+            .iter()
+            .filter_map(|c| {
+                Some(KeyedSphere {
+                    collider: c.collider.clone(),
+                    sphere: c.sphere,
+                    of: c.of,
+                    bone: ids.get(&b.builder.tree.fields(c.bone).id)?.slot.clone(),
+                    key: ids.get(&c.component)?.clone(),
+                })
+            })
+            .collect();
+        tree
+    })
 }
 
 /// `[FrooxEngine]FrooxEngine.ValueField<bool>` -> `ValueField<bool>`.
@@ -377,6 +410,11 @@ pub fn child_paths<'a>(parent: &str, names: impl IntoIterator<Item = &'a str>) -
 
 /// The tree in keyed form.
 pub fn keyed(tree: &Tree) -> KeyedTree {
+    keyed_with_ids(tree).0
+}
+
+/// The tree in keyed form, and what each of its IDs is.
+fn keyed_with_ids(tree: &Tree) -> (KeyedTree, BTreeMap<String, Key>) {
     // slot paths, parent first
     let mut order: Vec<(SlotId, String, Option<String>)> = vec![(tree.root(), String::new(), None)];
     let mut i = 0;
@@ -490,10 +528,12 @@ pub fn keyed(tree: &Tree) -> KeyedTree {
             }
         })
         .collect();
-    KeyedTree {
+    let keyed = KeyedTree {
         root_name: tree.name(tree.root()).to_owned(),
         slots,
-    }
+        colliders: Vec::new(),
+    };
+    (keyed, ids)
 }
 
 fn is_id_key(k: &str) -> bool {

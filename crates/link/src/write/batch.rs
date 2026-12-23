@@ -114,6 +114,19 @@ pub fn op_json(op: &Op) -> Value {
             "$type": "updateComponent", "data": {"id": id, "members": members_json(members)}
         }),
         Op::RemoveComponent { id } => json!({"$type": "removeComponent", "componentId": id}),
+        Op::AddSlot {
+            parent,
+            id,
+            name,
+            position,
+        } => json!({
+            "$type": "addSlot",
+            "data": {"id": id,
+                "parent": member_json(&W::Ref(Some(parent.clone()))),
+                "name": {"$type": "string", "value": name},
+                "position": member_json(&W::float3(position))}
+        }),
+        Op::RemoveSlot { id } => json!({"$type": "removeSlot", "slotId": id}),
         Op::UpdateSlot {
             id,
             position,
@@ -205,7 +218,7 @@ impl BatchOutcome {
             }
             out[i] = if r.get("success").and_then(Value::as_bool) != Some(true) {
                 OpOutcome::Failed(err(r))
-            } else if let Op::AddComponent { id, .. } = &ops[i] {
+            } else if let Op::AddComponent { id, .. } | Op::AddSlot { id, .. } = &ops[i] {
                 match r.get("entityId").and_then(Value::as_str) {
                     Some(e) if e != id => OpOutcome::Failed(format!("added as {e}, not {id}")),
                     _ => OpOutcome::Done,

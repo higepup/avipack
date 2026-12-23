@@ -1209,6 +1209,7 @@ impl Collected {
         let tree = KeyedTree {
             root_name: self.avatar.name().to_owned(),
             slots,
+            colliders: Vec::new(),
         };
 
         let not_read: HashSet<&String> = self.not_read.iter().collect();

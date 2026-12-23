@@ -23,7 +23,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use avipack_core::resonite::expected::{Key, KeyedTree, Val};
+use avipack_core::resonite::expected::{ComponentKey, Key, KeyedTree, Val};
 
 use super::Module;
 use crate::live::{LiveAvatar, OUTSIDE};
@@ -104,6 +104,31 @@ impl Score {
 pub struct Link {
     pub project: String,
     pub world: String,
+    /// The components on those slots a link of a component joins (a collider); the slots themselves are not linked
+    /// by it.
+    pub components: Option<(ComponentKey, ComponentKey)>,
+}
+
+impl Link {
+    /// Whether the two links are about the same thing on either side (a new link replaces the old one).
+    pub fn same_thing(&self, other: &Link) -> bool {
+        match (&self.components, &other.components) {
+            (None, None) => self.project == other.project || self.world == other.world,
+            (Some((p, w)), Some((op, ow))) => {
+                (self.project == other.project && p == op) || (self.world == other.world && w == ow)
+            }
+            _ => false,
+        }
+    }
+}
+
+/// A component of the world that is one of the project's ([`Module::counterparts`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Counterpart {
+    pub project: Key,
+    /// Its key in the aligned read.
+    pub world: Key,
+    pub score: Score,
 }
 
 /// What a slot offers as evidence.
@@ -135,6 +160,8 @@ pub struct Matching {
     of_world: HashMap<String, String>,
     /// Path in the aligned read -> path as read.
     read: HashMap<String, String>,
+    /// The components the modules matched ([`Module::counterparts`]); `None` without an alignment.
+    components: Option<HashMap<Key, (Key, Score)>>,
 }
 
 /// The read re-keyed into the project's paths, and the matching that did it.
@@ -422,6 +449,12 @@ impl Matching {
         Score::combine(scores?)
     }
 
+    /// Project component -> the world's (in the aligned read) and how well it matched; `None` for a matching made by
+    /// [`Matching::default`].
+    pub fn components(&self) -> Option<&HashMap<Key, (Key, Score)>> {
+        self.components.as_ref()
+    }
+
     /// The path as read of a path in the aligned read.
     pub fn read_path(&self, aligned: &str) -> String {
         self.read
@@ -459,7 +492,7 @@ pub fn align(
     };
     m.assign("", "", Score::EXACT);
     // 1. by hand
-    for l in links {
+    for l in links.iter().filter(|l| l.components.is_none()) {
         if m.project.contains_key(&l.project)
             && m.world.contains_key(&l.world)
             && m.free_project(&l.project)
@@ -571,6 +604,27 @@ pub fn align(
         m.pairs.insert(p, (w, s));
     }
     let world = aligned_read(live, &mut m, project);
+    // the components some modules match by themselves, now that the slots line up
+    let hand: Vec<(Key, Key)> = links
+        .iter()
+        .filter_map(|l| {
+            let (p, w) = l.components.clone()?;
+            let aligned = m.read.iter().find(|(_, read)| **read == l.world)?.0.clone();
+            let key = |slot: String, component| Key {
+                slot,
+                component: Some(component),
+                member: String::new(),
+            };
+            Some((key(l.project.clone(), p), key(aligned, w)))
+        })
+        .collect();
+    let mut components = HashMap::new();
+    for module in modules {
+        for c in module.counterparts(project, &world, &m, &hand) {
+            components.insert(c.project, (c.world, c.score));
+        }
+    }
+    m.components = Some(components);
     Aligned { world, matching: m }
 }
 

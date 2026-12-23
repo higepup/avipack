@@ -57,7 +57,7 @@ holds: permissions, protocol, risks).
 | `live` | the read avatar in core's keyed form (`avipack_core::resonite::expected`): slots, components, members, the outside assets it references, the driven keys; refresh; the targeted re-read of the ids behind what a page shows, put into the read by id (`live/patch.rs`, task 136) |
 | `compare` | the comparison: the slot matching (`compare/matching.rs`, task 135), rows per module (same, differs, only in the project, only in the world, not comparable) with their match scores |
 | `write` | the write path every sync uses (task 126): plan, guard, one batch, read again and check, the report |
-| `modules::<area>` | one per area: its own compare and (dynamic bones on) its own sync |
+| `modules::<area>` | one per area: its own compare and (dynamic bones, colliders) its own sync |
 | `fake` | an in-memory Resonite for tests (answers the protocol from a slot tree) |
 
 Decided in task 121 (2026-12-20): the link's code is written new for avipack, under the repo's MIT license. The
@@ -69,6 +69,7 @@ a time); no code is copied from it.
 - [resonite_link/connection.md](resonite_link/connection.md): what tasks 121 and 122 built: the connection, the avatar list
 - [resonite_link/read.md](resonite_link/read.md): what task 123 built: the read of the picked avatar, its sizes and times; the targeted re-read of what a page shows (task 136)
 - [resonite_link/compare_sync.md](resonite_link/compare_sync.md): what tasks 124, 126, 132 and 135 built: the comparison, dynamic bones, the first sync and the write path every sync module uses, the module API the pages show it through (Take, Send), matching after renames
+- [resonite_link/colliders.md](resonite_link/colliders.md): what task 167 built: the colliders module, and how the chains' lists stay right
 
 ### removing the link
 `avipack-core` does not depend on `avipack-link` (only the app does). The link is the crate `crates/link`, the view
@@ -142,6 +143,9 @@ against the read, unchanged. What does not match at all still shows as "only in 
   item (doc/ui/bones.md, doc/ui/meshes.md, doc/ui/in_world.md)
 - **guesses below 90 %** (`GUESS_THRESHOLD`; a constant for now) are sent but flagged: the plan's changes carry the
   score (`Change::score`) and the confirm lists them apart with it before Write
+- **components** (task 167): several of one type can sit on one slot, so a module can also pair components
+  (`Module::counterparts`, resonite_link/colliders.md) once the slots are matched; every module sees the pairs
+  (`Context::counterpart`), and a manual link can pin two components instead of slots
 - **manual links**: "Match with…" on a project item not found or guessed lists the module's items in the game, best
   guesses first with their score (`compare::candidates`); picking one makes links (`compare::links_for`: the slots
   the module pins, `Module::pins`: a mesh slot; a chain's host and its bones in order), kept in the app for the
@@ -207,7 +211,7 @@ unchanged model).
 | toggles and menu | `Avatar/<name>` variables, drivers, context menu tree | add / change / remove |
 | shape key values | default weights, only those no toggle, slider or cycler drives | write weights |
 | sliders, cyclers | float / int variables and their drivers | add / change / remove |
-| colliders | collider components on bones | add / move / resize |
+| colliders (task 167) | `DynamicBoneSphereCollider`s (all members) and the transform of a slot that is there only for one; no other collider types, not the chains' lists ([resonite_link/colliders.md](resonite_link/colliders.md)) | write values, add, replace, remove a picked one (built); on the Bones page with Take |
 | materials | shader and values, except texture slots | switch shader, write values |
 | textures | which texture each material slot uses, size and format | import files, assign |
 | face | visemes, eyes, face tracking | write drivers |

@@ -21,7 +21,7 @@ use avipack_core::rules;
 use eframe::egui::{self, RichText};
 
 use super::curve_editor::{curve_editor, curve_toggle};
-use super::in_game::{ChainRef, Existing, Field, InGame, NewChain};
+use super::in_game::{ChainRef, ColliderRef, Existing, Field, InGame, NewChain, NewCollider};
 use super::labels::{self, CHAIN_KINDS};
 use super::list_edit::{self, History};
 use super::marks::Place;
@@ -313,6 +313,9 @@ impl State {
             if let Picked::Chain(i) = self.picked {
                 hook.begin_chain(&resonite_roots(c, &pb.chains[i]));
             }
+            if let Picked::Collider(i) = self.picked {
+                hook.begin_collider(&pb.colliders[i].name);
+            }
             let can_take = chain_order
                 .iter()
                 .any(|i| chain_differs(c, hook, &pb.chains[*i]));
@@ -321,8 +324,18 @@ impl State {
                     take_chain(c, hook, &mut pb.chains[i]);
                 }
             }
+            let can_take = pb.colliders.iter().any(|k| {
+                let spheres = bones_map::collider_spheres(k);
+                hook.collider_differs(&collider_ref(&pb.chains, k, &spheres))
+            });
+            if hook.colliders_bar(ui, c.i18n, can_take) {
+                for k in &mut pb.colliders {
+                    take_collider(hook, &pb.chains, k);
+                }
+            }
         }
         let mut new_chain = None;
+        let mut new_collider = None;
         let picked = self.picked;
         let both = c.unity() && c.resonite();
         split(ui, c, |ui, side| match side {
@@ -406,6 +419,16 @@ impl State {
                 rows.end(ui);
                 add_collider =
                     widgets::link(ui, !bones.is_empty(), c.tr("config-collider-add")).clicked();
+                // colliders only the avatar in the world has (task 167)
+                if let Some(hook) = c.in_game.filter(|_| c.resonite()) {
+                    let colliders = &pb.colliders;
+                    new_collider = hook.colliders_only_in_game(
+                        ui,
+                        c.i18n,
+                        &|b| bones.iter().any(|x| x == b),
+                        &|bone, sphere| same_collider(colliders, bone, sphere),
+                    );
+                }
             }
             Side::Detail => match picked {
                 Picked::None => {
@@ -474,6 +497,11 @@ impl State {
                     self.picked = Picked::Chain(pb.chains.len() - 1);
                 }
             }
+        }
+        if let Some(nc) = new_collider {
+            let collider = collider_from_game(c, pb, nc);
+            pb.colliders.push(collider);
+            self.picked = Picked::Collider(pb.colliders.len() - 1);
         }
         if add_collider {
             let name = unique_name(&c.tr("config-collider-default-name"), |n| {
@@ -1215,6 +1243,79 @@ fn chain_from_game(c: &Ctx, nc: NewChain) -> PhysBoneChain {
         resonite_per_child: false,
         dynamic_bone: Some(nc.settings),
         dynamic_bone_off: false,
+    }
+}
+
+/// The collider as the live link's hook sees it, with its Resonite spheres (task 167).
+fn collider_ref<'a>(
+    chains: &[PhysBoneChain],
+    k: &'a PhysBoneCollider,
+    spheres: &'a [ColliderSphere],
+) -> ColliderRef<'a> {
+    ColliderRef {
+        name: &k.name,
+        bone: &k.bone,
+        spheres,
+        used: chains.iter().any(|ch| ch.colliders.contains(&k.name)),
+    }
+}
+
+/// Take (task 167): the collider's in-game spheres into its own Resonite spheres (the override, opened and ticked,
+/// while VRChat is a target too). True when something changed.
+fn take_collider(hook: &dyn InGame, chains: &[PhysBoneChain], k: &mut PhysBoneCollider) -> bool {
+    let old = bones_map::collider_spheres(k);
+    let mut spheres = old.clone();
+    if !hook.take_collider(&collider_ref(chains, k, &old), &mut spheres) {
+        return false;
+    }
+    k.resonite_spheres = Some(spheres);
+    k.resonite_spheres_off = false;
+    true
+}
+
+/// The project's collider that is just this sphere on this bone (within a tenth of a millimetre).
+fn same_collider(
+    colliders: &[PhysBoneCollider],
+    bone: &str,
+    sphere: &ColliderSphere,
+) -> Option<String> {
+    let near = |a: f32, b: f32| (a - b).abs() <= 1e-4;
+    colliders
+        .iter()
+        .filter(|k| k.bone == bone)
+        .find(|k| {
+            matches!(bones_map::collider_spheres(k).as_slice(), [s]
+                if near(s.radius, sphere.radius)
+                    && s.offset.iter().zip(sphere.offset).all(|(a, b)| near(*a, b)))
+        })
+        .map(|k| k.name.clone())
+}
+
+/// A collider only the avatar in the world has, as a project collider: a sphere, which both platforms have; the
+/// project's chains that are the world's chains naming it name it too.
+fn collider_from_game(
+    c: &Ctx,
+    pb: &mut avipack_core::config::PhysBoneConfig,
+    nc: NewCollider,
+) -> PhysBoneCollider {
+    let base = nc.name.trim();
+    let base = if base.is_empty() { &nc.bone } else { base };
+    let name = unique_name(base, |n| pb.colliders.iter().any(|k| k.name == n));
+    for ch in &mut pb.chains {
+        if resonite_roots(c, ch).iter().any(|r| nc.chains.contains(r)) {
+            ch.colliders.push(name.clone());
+            ch.origin = ChainOrigin::User;
+        }
+    }
+    PhysBoneCollider {
+        name,
+        bone: nc.bone,
+        shape: ColliderShape::Sphere {
+            radius: nc.sphere.radius,
+        },
+        offset: nc.sphere.offset,
+        resonite_spheres: None,
+        resonite_spheres_off: false,
     }
 }
 
@@ -2012,7 +2113,18 @@ fn collider_ui(
             .action_clicked;
     // Resonite's spheres (task 110): with VRChat a closed override, offered when the shape doesn't map exactly;
     // only Resonite, the collider itself (worked out from its shape until first changed).
+    // the avatar in the world (task 167): Take and Send under the collider's box; its values in the spheres' table
+    if let Some(hook) = c.in_game.filter(|h| c.resonite() && h.active()) {
+        let k = &pb.colliders[index];
+        let spheres = bones_map::collider_spheres(k);
+        let table = !c.unity() || k.spheres_used().is_some();
+        widgets::half_gap(ui);
+        if hook.collider_bar(ui, c.i18n, &collider_ref(&pb.chains, k, &spheres), table) {
+            take_collider(hook, &pb.chains, &mut pb.colliders[index]);
+        }
+    }
     let collider = &mut pb.colliders[index];
+    let name = collider.name.clone();
     if c.unity() && c.resonite() {
         let on = collider.spheres_used().is_some();
         // offered while the shape doesn't map exactly, or while it has spheres of its own (on or kept off)
@@ -2023,7 +2135,7 @@ fn collider_ui(
                 .check(on)
                 .show(ui, |ui| {
                     if let Some(sp) = collider.resonite_spheres.as_mut().filter(|_| on) {
-                        spheres_ui(ui, c, sp);
+                        spheres_ui(ui, c, &name, sp);
                     }
                 });
             if r.checked {
@@ -2044,7 +2156,7 @@ fn collider_ui(
         let old = sp.clone();
         Section::new(c.tr("config-collider-spheres"))
             .tip(c.tr("config-collider-spheres-hint"))
-            .show(ui, |ui| spheres_ui(ui, c, &mut sp));
+            .show(ui, |ui| spheres_ui(ui, c, &name, &mut sp));
         if sp != old {
             collider.resonite_spheres = Some(sp);
             collider.resonite_spheres_off = false;
@@ -2064,12 +2176,18 @@ fn collider_ui(
     delete
 }
 
-/// A collider's Resonite spheres: radius and centre each, a remove button, and "Add sphere".
-fn spheres_ui(ui: &mut egui::Ui, c: &Ctx, spheres: &mut Vec<ColliderSphere>) {
+/// The Resonite spheres of the collider `name`: radius and centre each (with the value in the world after each, task
+/// 167), a remove button, and "Add sphere".
+fn spheres_ui(ui: &mut egui::Ui, c: &Ctx, name: &str, spheres: &mut Vec<ColliderSphere>) {
     if spheres.is_empty() {
         c.muted(ui, c.tr("config-collider-no-spheres"));
     }
     let mut remove = None;
+    let in_game = |ui: &mut egui::Ui, i: usize, value: Field<'_>| {
+        if let Some(hook) = c.in_game {
+            hook.sphere_value(ui, c.i18n, name, i, value);
+        }
+    };
     egui::Grid::new("spheres")
         .spacing(c.metrics.grid_spacing)
         .show(ui, |ui| {
@@ -2084,7 +2202,10 @@ fn spheres_ui(ui: &mut egui::Ui, c: &Ctx, spheres: &mut Vec<ColliderSphere>) {
                     ui.label((i + 1).to_string());
                 });
                 ui.push_id(("sphere-radius", i), |ui| {
-                    metres(ui, &mut sp.radius);
+                    ui.horizontal(|ui| {
+                        metres(ui, &mut sp.radius);
+                        in_game(ui, i, Field::Num(&mut sp.radius));
+                    });
                 });
                 ui.push_id(("sphere-offset", i), |ui| {
                     ui.horizontal(|ui| {
@@ -2096,6 +2217,7 @@ fn spheres_ui(ui: &mut egui::Ui, c: &Ctx, spheres: &mut Vec<ColliderSphere>) {
                                 .width(90.0)
                                 .show(ui);
                         }
+                        in_game(ui, i, Field::Xyz(&mut sp.offset));
                     });
                 });
                 ui.push_id(("sphere-remove", i), |ui| {

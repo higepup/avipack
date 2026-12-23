@@ -4,7 +4,7 @@
 //!
 //! What counts as showing: the item was drawn this frame and not the frame before (the app calls
 //! [`Refresher::frame`] once a frame, before the pages draw). Items: a chain the Bones page has open
-//! ([`Item::Chain`], by its Resonite root bones), the meshes table of the compared variant ([`Item::Meshes`]), the
+//! ([`Item::Chain`], by its Resonite root bones), a collider it has open ([`Item::Collider`]), the meshes table of the compared variant ([`Item::Meshes`]), the
 //! count lines of the In-world avatar page ([`Item::All`]). Within [`WINDOW`] of the last read of an item (a full
 //! read counts for every item) it is not read again.
 
@@ -24,6 +24,8 @@ pub const MARKER_DELAY: Duration = Duration::from_millis(300);
 pub enum Item {
     /// The chain open on the Bones page: the root bones of its Resonite chains.
     Chain(Vec<String>),
+    /// The collider open on the Bones page, by its name (task 167).
+    Collider(String),
     /// The meshes table of the compared variant (Meshes & variants).
     Meshes,
     /// The In-world avatar page's count lines: every module's items.

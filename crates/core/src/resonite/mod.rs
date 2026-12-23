@@ -419,6 +419,8 @@ pub struct Built {
     pub model: SlotId,
     /// Bone name -> slot.
     pub bones: BTreeMap<String, SlotId>,
+    /// Every dynamic bone collider sphere [`bones::add`] wrote.
+    pub colliders: Vec<bones::BuiltSphere>,
     pub meshes: Vec<BuiltMesh>,
     /// Material name (`None` for a submesh without one) -> material component ID.
     pub materials: BTreeMap<Option<String>, String>,
@@ -610,6 +612,7 @@ pub fn build(
         builder: b,
         model: model_slot,
         bones,
+        colliders: Vec::new(),
         meshes: built_meshes,
         materials: material_ids,
         material_slots,

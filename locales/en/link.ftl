@@ -137,7 +137,7 @@ link-field-db-bone-collide = collision of { $name }
 link-field-db-bone-moves = { $name } moved by the chain
 link-db-replace = Its bones changed: a Send replaces the chain (removes it and adds it again).
 link-db-rest-pose = The rest pose of { $name } differs from the model's. A new package import changes it; a Send does not.
-link-db-collider-missing = Names the collider on { $name }, which the world does not have: left out (colliders are synced later).
+link-db-collider-missing = Names the collider on { $name }, which the world does not have: left out. Send that collider first, then this chain.
 link-db-bone-missing = The bone { $name } is not in the world: it needs a new package import.
 link-db-replaces = Takes the place of the world's chain on { $name }: Send all replaces that chain.
 link-db-replaced-by-project = The project's chains on its child bones take its place: Send all replaces it.
@@ -145,12 +145,30 @@ link-db-shared = The world's chain on { $name } moves these bones: Send all repl
 link-db-driven-elsewhere = Something else in the world moves { $name }.
 link-db-not-in-world = { $name } was not found in the last read: refresh and try again.
 
+link-module-colliders = Colliders (each sphere counted)
+link-field-collider-radius = radius
+link-field-collider-offset = offset
+link-field-collider-bone = bone
+link-field-collider-enabled = switched on
+link-collider-scale = Its slot is stretched more one way than another in the game, so it has no single radius to compare. Give it the same scale on all three axes in Resonite.
+link-collider-replace = It can't be moved where it is now: a Send removes it and adds it again.
+link-collider-chain-send = The chain on { $name } has to be told about it: after this collider, press Send on that chain too. Until then it does not touch this collider.
+link-collider-chain-loses = The chain on { $name } in the game uses it and will no longer touch it.
+link-collider-driven = Something in the world drives its size or place, so it is left alone.
+link-collider-no-bone = It is not on or under a bone of the model.
+link-collider-off = It is switched off in the game; a collider in the project is always on.
+link-collider-slot-off = Its slot is switched off in the game. A Send does not switch it on.
+
 link-sync-confirm-title = Write to the avatar in Resonite
 link-sync-confirm-intro = These changes will be written to { $avatar } in your world:
 link-sync-add = Add the chain on { $subject }
 link-sync-remove = Remove the chain on { $subject }
 link-sync-replace = Replace the chain on { $subject } (remove it and add it again)
 link-sync-set = Change the chain on { $subject }
+link-sync-collider-add = Add the collider { $subject }
+link-sync-collider-remove = Remove the collider { $subject }
+link-sync-collider-replace = Replace the collider { $subject } (remove it and add it again)
+link-sync-collider-set = Change the collider { $subject }
 link-sync-set-field = { $field }: { $world } → { $project }
 link-sync-rest-pose = Put { $subject } back at its rest pose (no chain moves it any more)
 link-sync-skipped = Left out: { $subject }. { $why }
@@ -180,6 +198,7 @@ link-sync-stale = The avatar was read again since you pressed Send: press Send a
 link-module-line = { $module }: { $counts }
 link-page-meshes = → Meshes
 link-page-bones = → Bones
+link-page-colliders = → Colliders
 link-in-game-label = In the game: { $value }
 link-in-game-hint = In the game: { $value }. Click to take it into the project.
 link-in-game-same = Same in the game
@@ -222,6 +241,43 @@ link-reread-failed-hint = These values could not be read from Resonite again, so
 link-only-in-game = Only in the game
 link-only-in-game-hint =
     Chains the avatar in your world has and this project not.
+
+    - Take: adds one to the project.
+    - Send: removes it from the avatar.
+
+# colliders on the Bones page (task 167)
+link-take-all-colliders = Take all colliders
+link-take-all-colliders-hint = Takes the size and place every collider has in the game into the project, as one change (Ctrl+Z undoes it).
+link-send-all-colliders = Send all colliders
+link-send-all-colliders-hint =
+    Writes every collider that differs to the avatar in Resonite and adds what only the project has. What was built in the world alone stays.
+
+    You see exactly what changes before anything is written, and which chains need a Send after it.
+link-colliders-in-game = Colliders in the game: { $counts }
+link-colliders-in-game-hint = Resonite's dynamic bones only know spheres. Each sphere is counted, so a capsule counts as several.
+link-take-collider-hint =
+    Takes the size and place this collider has in the game into the project, as one change (Ctrl+Z undoes it).
+
+    With VRChat too they go into the Dynamic Bone collider override; VRChat's own collider stays as it is.
+link-take-no-collider = The avatar in your world has no such collider.
+link-take-new-collider-hint = Adds this collider to the project, and to the project's chains that use it in the game.
+link-take-collider-exists = The project already has it: { $name }. Tick it on a chain to build it.
+link-send-collider-hint = Writes this collider to the avatar in Resonite. You see exactly what changes before anything is written.
+link-send-collider-add-hint = Adds this collider to the avatar in Resonite. You see exactly what changes before anything is written.
+link-send-collider-remove-hint =
+    Removes this collider from the avatar in Resonite (it was built in the world, the project has none).
+
+    You see exactly what changes before anything is written.
+link-collider-project-only = Not in the game: Send adds it.
+link-collider-part-missing = { $missing } of { $count } spheres are not in the game: Send adds them.
+link-collider-not-comparable = Not comparable
+link-collider-unused = No chain uses it, so it is not on the avatar.
+link-collider-no-spheres = It has no spheres in Resonite, so there is nothing to compare.
+link-collider-line = { $field }: { $project } here, { $world } in the game
+link-collider-line-n = Sphere { $n }, { $field }: { $project } here, { $world } in the game
+link-colliders-only-in-game = Colliders only in the game
+link-colliders-only-in-game-hint =
+    Dynamic bone colliders the avatar in your world has and this project not.
 
     - Take: adds one to the project.
     - Send: removes it from the avatar.

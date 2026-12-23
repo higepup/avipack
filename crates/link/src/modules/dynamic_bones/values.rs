@@ -5,17 +5,9 @@
 //! `inertia`, `inertiaForce`, …) and applies what Take gives it.
 
 use avipack_core::config::{DynamicBoneBone, DynamicBoneSettings};
-use avipack_core::resonite::expected::{Typed, Val};
 
 use super::{Chain, DynamicBones, slot_name};
-use crate::compare::{Context, RowKind, same_value};
-
-/// A core field of `DynamicBoneSettings` to write into.
-pub enum FieldMut<'a> {
-    Num(&'a mut f32),
-    Bool(&'a mut bool),
-    Xyz(&'a mut [f32; 3]),
-}
+use crate::compare::{AppValue, Context, FieldMut, InGame, RowKind, same};
 
 macro_rules! fields {
     ($(($core:literal, $member:literal, $f:ident, $kind:ident)),* $(,)?) => {
@@ -125,78 +117,6 @@ fields![
         Bool
     ),
 ];
-
-/// A value as the app holds it, to compare with the in-game one.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum AppValue {
-    Num(f64),
-    Bool(bool),
-    Xyz([f64; 3]),
-}
-
-impl AppValue {
-    /// The in-game value as the app would hold it; `None` for a value of another shape.
-    pub fn of(t: &Typed) -> Option<AppValue> {
-        match &t.value {
-            Val::Float(f) => Some(AppValue::Num(*f)),
-            Val::Int(i) => Some(AppValue::Num(*i as f64)),
-            Val::Bool(b) => Some(AppValue::Bool(*b)),
-            Val::Floats(v) if v.len() == 3 => Some(AppValue::Xyz([v[0], v[1], v[2]])),
-            _ => None,
-        }
-    }
-
-    fn typed(&self) -> Typed {
-        Typed {
-            ty: None,
-            value: match self {
-                AppValue::Num(f) => Val::Float(*f),
-                AppValue::Bool(b) => Val::Bool(*b),
-                AppValue::Xyz(v) => Val::Floats(v.to_vec()),
-            },
-        }
-    }
-
-    /// Writes this value into a core field of the same shape; true when it changed something.
-    pub fn write(&self, into: FieldMut<'_>) -> bool {
-        match (self, into) {
-            (AppValue::Num(f), FieldMut::Num(v)) => set(v, *f as f32),
-            (AppValue::Bool(b), FieldMut::Bool(v)) => set(v, *b),
-            (AppValue::Xyz(x), FieldMut::Xyz(v)) => set(v, x.map(|f| f as f32)),
-            _ => false,
-        }
-    }
-
-    /// The app's value of a core field.
-    pub fn read(from: &FieldMut<'_>) -> AppValue {
-        match from {
-            FieldMut::Num(v) => AppValue::Num(f64::from(**v)),
-            FieldMut::Bool(v) => AppValue::Bool(**v),
-            FieldMut::Xyz(v) => AppValue::Xyz(v.map(f64::from)),
-        }
-    }
-}
-
-fn set<T: PartialEq>(v: &mut T, new: T) -> bool {
-    let changed = *v != new;
-    *v = new;
-    changed
-}
-
-/// Whether the in-game value is the app's (the comparison's equality: floats within its tolerance).
-pub fn same(world: &Typed, app: &AppValue) -> bool {
-    same_value(&app.typed(), world)
-}
-
-/// One value of a chain as the world has it.
-#[derive(Debug, Clone, PartialEq)]
-pub enum InGame {
-    Value(Typed),
-    /// Something in the world drives it (the user's ProtoFlux): not compared, not taken.
-    Driven,
-    /// The world's chain has no such member.
-    Missing,
-}
 
 /// One bone entry of a world chain.
 #[derive(Debug, Clone, PartialEq)]
@@ -388,6 +308,7 @@ impl InGameChain {
 mod tests {
     use super::super::VALUES;
     use super::*;
+    use avipack_core::resonite::expected::{Typed, Val};
 
     #[test]
     fn every_value_maps_onto_a_core_field() {

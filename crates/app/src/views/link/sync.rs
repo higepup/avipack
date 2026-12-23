@@ -210,7 +210,7 @@ impl Syncs {
                     let flagged =
                         |c: &&avipack_link::write::Change| c.score.is_some_and(|s| s.flagged());
                     for c in pd.plan.changes.iter().filter(|c| !flagged(c)) {
-                        let mut lines = change_text(i18n, c).into_iter();
+                        let mut lines = change_text(i18n, module, c).into_iter();
                         if let Some(first) = lines.next() {
                             line(ui, format!("· {first}"), p.text, false);
                         }
@@ -224,7 +224,7 @@ impl Syncs {
                         line(ui, i18n.tr("link-sync-guessed"), p.warning, false);
                     }
                     for c in guessed {
-                        let mut lines = change_text(i18n, c).into_iter();
+                        let mut lines = change_text(i18n, module, c).into_iter();
                         if let Some(first) = lines.next() {
                             let mut a = FluentArgs::new();
                             a.set("change", first);
@@ -303,7 +303,10 @@ impl Syncs {
                 }
             }
             for (c, s) in d.plan.changes.iter().zip(&r.statuses) {
-                let text = change_text(i18n, c).into_iter().next().unwrap_or_default();
+                let text = change_text(i18n, module, c)
+                    .into_iter()
+                    .next()
+                    .unwrap_or_default();
                 let mut a = FluentArgs::new();
                 a.set("change", text);
                 let (key, color) = match s {
@@ -369,10 +372,14 @@ pub fn note_text(i18n: &Localizer, n: &Note) -> String {
 }
 
 /// A change in words: its line, then one line per value or note.
-fn change_text(i18n: &Localizer, c: &Change) -> Vec<String> {
+fn change_text(i18n: &Localizer, module: &str, c: &Change) -> Vec<String> {
     let mut a = FluentArgs::new();
     a.set("subject", c.subject.as_str());
     let key = match c.kind {
+        ChangeKind::Add if module == "colliders" => "link-sync-collider-add",
+        ChangeKind::Remove if module == "colliders" => "link-sync-collider-remove",
+        ChangeKind::Replace if module == "colliders" => "link-sync-collider-replace",
+        ChangeKind::Set if module == "colliders" => "link-sync-collider-set",
         ChangeKind::Add => "link-sync-add",
         ChangeKind::Remove => "link-sync-remove",
         ChangeKind::Replace => "link-sync-replace",

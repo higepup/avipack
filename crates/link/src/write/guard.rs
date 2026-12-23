@@ -11,7 +11,9 @@
 //! - every list element id is the avatar's
 //! - every written member of a component in the world, and a slot update's `Position` / `Rotation`, is not
 //!   driven (a removed driver releases what it drove, as above)
-//! - an add's own id starts with the app's prefix, never `Reso_`, and is new; after it the id is allowed
+//! - a slot is only removed when nothing is left on it: no slot below it, every component on it removed earlier in
+//!   the batch; never the avatar's root
+//! - an add's own id (a component's, a slot's) starts with the app's prefix, never `Reso_`, and is new; after it the id is allowed
 
 use std::collections::BTreeSet;
 
@@ -31,6 +33,30 @@ pub enum Violation {
     BadNewId { op: usize, id: String },
     /// A driven value would be written (or driven a second time).
     Driven { op: usize, key: String },
+    /// A slot would be removed with something else still on or below it.
+    NotEmpty { op: usize, id: String },
+}
+
+/// Whether removing the slot takes nothing with it but components in `removed`.
+fn only_removed_on(live: &LiveAvatar, id: &str, removed: &BTreeSet<&str>) -> bool {
+    let Some(at) = live
+        .ids
+        .get(id)
+        .filter(|k| k.component.is_none() && k.member.is_empty() && !k.slot.is_empty())
+    else {
+        return false;
+    };
+    let gone: BTreeSet<&Key> = removed.iter().filter_map(|i| live.ids.get(*i)).collect();
+    live.tree.slot(&at.slot).is_some_and(|s| {
+        live.tree.children(&s.path).next().is_none()
+            && s.components.iter().all(|c| {
+                gone.contains(&Key {
+                    slot: s.path.clone(),
+                    component: Some(c.key.clone()),
+                    member: String::new(),
+                })
+            })
+    })
 }
 
 /// What a component in the world drives (its references to driven values).
@@ -83,20 +109,30 @@ pub fn check(ops: &[Op], live: &LiveAvatar) -> Result<(), Vec<Violation>> {
         let mut named: Vec<&str> = Vec::new();
         let mut refs: Vec<&str> = Vec::new();
         let mut elements: Vec<String> = Vec::new();
+        if let Op::AddComponent { id, .. } | Op::AddSlot { id, .. } = op {
+            let fresh = id.starts_with(ID_PREFIX)
+                && !avatar.contains(id.as_str())
+                && !made.contains(id.as_str());
+            if !fresh {
+                bad.push(Violation::BadNewId {
+                    op: i,
+                    id: id.clone(),
+                });
+            }
+        }
         match op {
-            Op::AddComponent {
-                slot, id, members, ..
-            } => {
+            Op::AddComponent { slot, members, .. } => {
                 named.push(slot);
                 for w in members.values() {
                     w.ref_targets(&mut refs);
                     w.leaves("", &mut Vec::new(), &mut elements);
                 }
-                let fresh = id.starts_with(ID_PREFIX)
-                    && !avatar.contains(id.as_str())
-                    && !made.contains(id.as_str());
-                if !fresh {
-                    bad.push(Violation::BadNewId {
+            }
+            Op::AddSlot { parent, .. } => named.push(parent),
+            Op::RemoveSlot { id } => {
+                named.push(id);
+                if !only_removed_on(live, id, &removed) {
+                    bad.push(Violation::NotEmpty {
                         op: i,
                         id: id.clone(),
                     });
@@ -172,8 +208,11 @@ pub fn check(ops: &[Op], live: &LiveAvatar) -> Result<(), Vec<Violation>> {
             }
         }
         match op {
-            Op::AddComponent { id, .. } => {
+            Op::AddComponent { id, .. } | Op::AddSlot { id, .. } => {
                 made.insert(id);
+            }
+            Op::RemoveSlot { id } => {
+                removed.insert(id);
             }
             Op::RemoveComponent { id } => {
                 removed.insert(id);
@@ -249,6 +288,7 @@ mod tests {
                     ],
                 },
             ],
+            colliders: Vec::new(),
         };
         let ids: HashMap<String, Key> = [
             ("Reso_root", key("", None, "")),

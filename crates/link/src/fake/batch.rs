@@ -1,7 +1,7 @@
-//! The fake's `dataModelOperationBatch` (task 126): `addComponent`, `updateComponent`, `removeComponent` and
-//! `updateSlot` applied to the world tree in order, one response per operation, as doc/resonite_link.md describes
+//! The fake's `dataModelOperationBatch` (task 126): `addComponent`, `updateComponent`, `removeComponent`,
+//! `updateSlot`, `addSlot` and `removeSlot` applied to the world tree in order, one response per operation, as doc/resonite_link.md describes
 //! Resonite's (to be checked live: doc/testing/resonite.md). An operation that fails changes nothing and the
-//! later ones still run.
+//! later ones still run. References to what was removed become null, as in Resonite.
 //!
 //! Lists are written by place: an element sent with an id takes that element's place and the elements not sent
 //! between are removed (an id behind the place is refused), one without an id sets the element at the place or
@@ -35,7 +35,7 @@ impl Apply<'_> {
             .map(|op| {
                 let source = op["messageId"].as_str().unwrap_or("").to_owned();
                 let kind = op["$type"].as_str().unwrap_or("");
-                let answer_kind = if kind == "addComponent" {
+                let answer_kind = if matches!(kind, "addComponent" | "addSlot") {
                     "newEntityId"
                 } else {
                     "response"
@@ -123,6 +123,66 @@ impl Apply<'_> {
                 if self.gone.contains(&id) || !remove_component(self.world, &id) {
                     return Err(format!("Component with ID '{id}' not found."));
                 }
+                clear_references(self.world, &id);
+                Ok(None)
+            }
+            "addSlot" => {
+                let data = &op["data"];
+                let parent = data["parent"]["targetId"]
+                    .as_str()
+                    .unwrap_or("Root")
+                    .to_owned();
+                let id = match data["id"].as_str() {
+                    Some(id) if id.starts_with("Reso_") => {
+                        return Err(format!("The ID '{id}' is reserved."));
+                    }
+                    Some(id) => id.to_owned(),
+                    None => self.fresh(),
+                };
+                if find_slot_mut(self.world, &id).is_some() {
+                    return Err(format!("An element with ID '{id}' already exists."));
+                }
+                let or = |f: &str, default: Value| match &data[f]["value"] {
+                    Value::Null => default,
+                    v => v.clone(),
+                };
+                let fields = [
+                    ("name", or("name", json!("Slot"))),
+                    ("isActive", or("isActive", json!(true))),
+                    ("isPersistent", or("isPersistent", json!(true))),
+                    (
+                        "position",
+                        or("position", json!({"x": 0.0, "y": 0.0, "z": 0.0})),
+                    ),
+                    (
+                        "rotation",
+                        or("rotation", json!({"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0})),
+                    ),
+                    ("scale", or("scale", json!({"x": 1.0, "y": 1.0, "z": 1.0}))),
+                    ("tag", or("tag", Value::Null)),
+                    ("orderOffset", or("orderOffset", json!(0))),
+                ];
+                let mut slot = json!({"id": id, "isReferenceOnly": false, "components": [], "children": [],
+                    "parent": {"id": self.fresh(), "targetId": parent,
+                        "targetType": "[FrooxEngine]FrooxEngine.Slot"}});
+                for (f, value) in fields {
+                    slot[f] = json!({"id": self.fresh(), "value": value});
+                }
+                let gone = self.gone.contains(&parent);
+                find_slot_mut(self.world, &parent)
+                    .filter(|_| !gone)
+                    .ok_or_else(|| format!("Slot with ID '{parent}' not found."))?["children"]
+                    .as_array_mut()
+                    .ok_or("the slot has no children")?
+                    .push(slot);
+                Ok(Some(id))
+            }
+            "removeSlot" => {
+                let id = op["slotId"].as_str().unwrap_or("").to_owned();
+                if self.gone.contains(&id) || !remove_slot(self.world, &id) {
+                    return Err(format!("Slot with ID '{id}' not found."));
+                }
+                clear_references(self.world, &id);
                 Ok(None)
             }
             "updateSlot" => {
@@ -266,6 +326,31 @@ fn remove_component(s: &mut Value, id: &str) -> bool {
     s["children"]
         .as_array_mut()
         .is_some_and(|children| children.iter_mut().any(|c| remove_component(c, id)))
+}
+
+fn remove_slot(s: &mut Value, id: &str) -> bool {
+    let Some(children) = s["children"].as_array_mut() else {
+        return false;
+    };
+    if let Some(i) = children.iter().position(|c| c["id"] == id) {
+        children.remove(i);
+        return true;
+    }
+    children.iter_mut().any(|c| remove_slot(c, id))
+}
+
+/// Every reference to `id` becomes null.
+fn clear_references(v: &mut Value, id: &str) {
+    match v {
+        Value::Object(o) => {
+            if o.get("targetId").is_some_and(|t| t == id) {
+                o.insert("targetId".into(), Value::Null);
+            }
+            o.values_mut().for_each(|x| clear_references(x, id));
+        }
+        Value::Array(a) => a.iter_mut().for_each(|x| clear_references(x, id)),
+        _ => {}
+    }
 }
 
 #[cfg(test)]

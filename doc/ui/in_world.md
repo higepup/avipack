@@ -64,7 +64,8 @@ Part of the UI docs ([index](../ui.md)): the In-world avatar page: connecting, t
   Resonite."
 - the result: one muted line per module with its counts (only the kinds that occur), how well it matched (task
   135; doc/resonite_link.md, matching for the comparison) and a link to the page its rows show on: "Dynamic bones:
-  2 differ · 1 only in the game · 100 % matched → Bones", "Meshes and materials: 3 same · 100 % matched → Meshes".
+  2 differ · 1 only in the game · 100 % matched → Bones", "Meshes and materials: 3 same · 100 % matched → Meshes",
+  "Colliders (each sphere counted): 3 same · 100 % matched → Colliders" (the Bones page too, task 167).
   No rows and no Sync buttons here any more (task 132; the old box is in doc/history/ui_in_world.md)
 - after Compare, each new read (Refresh, here or on the Bones page) is compared again at once; the project's side
   is built again only when the derived data or the config changed, or for another variant

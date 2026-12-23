@@ -69,19 +69,24 @@ The write path (`write`), shared by every later sync module; a module adds only 
 5. **report** (`write::report`): per change Written (every operation done and read back as planned), Failed
    (Resonite's words, values that read back otherwise), Unknown (no answer, nothing read back) or NotSent (refused)
 
+A batch can also add and remove slots (`Op::AddSlot`, `Op::RemoveSlot`, task 167). The order is: components removed,
+slots removed, slots and components updated, slots added, components added, updates of what was added. The guard
+checks an added slot's id like a component's and refuses to remove a slot that would not be empty.
+
 Ids the app makes are `avipack-<run>-<n>` (run: the app's start time in hex); Resonite remembers them for the
 ResoniteLink session only, which is all a sync needs.
 
 `modules::dynamic_bones`:
 - **owns** every `DynamicBoneChain` (all its members) and the `Position` / `Rotation` of every bone a chain lists;
-  not the collider components (the colliders module)
+  not the collider components (the colliders module, [colliders.md](colliders.md)), only the lists that name them
 - **compare**: a chain is matched by its host slot and its first bone (on the read aligned to the project's paths, task 135). Values compared: core's
   `DynamicBoneSettings` by Resonite member name (`VALUES`, 26 members; the writer's fixed members such as
   `UseLocalUserSpace`, `GrabPriority`, the spaces and the vibration enums are written on add, never compared). Per
   bone, when the bone list is the same: `RadiusModifier`, `Collide`, and whether the entry's `_posDrive` /
   `_rotDrive` point at the bone's own `Position` / `Rotation`; a different bone list is one field (the bones) and
   a note that a sync replaces the chain. The collider list as a set (an empty entry names none), against the
-  project's colliders the world has; a collider the world lacks is a note. A rest pose (`OrigPosition` /
+  project's colliders the world has (found by the colliders' pairs, `Context::counterpart`, wherever they
+  sit); a collider the world lacks is a note to send it first. A rest pose (`OrigPosition` /
   `OrigRotation`) that differs is a note only (import only). A driven value is listed as driven
 - **sync**, the user's decisions (2026-12-21): a value the world drives is left alone; a chain whose bone list
   changed is replaced (removed and added in the same batch); Sync all writes every row that differs and adds every
@@ -152,7 +157,7 @@ The rules and the scoring are in doc/resonite_link.md, matching for the comparis
   apart, under "Found by a guess, check before you write:", with the score
 - evidence: dynamic bones gives a chain host's bone names, meshes a renderer's type and material names
   (`material:<name>`, the material slot's last name, outside the avatar too)
-- manual links: `compare::candidates(rows, cx, project_row)` (the module's rows with a world side, scored by
+- manual links: `compare::candidates(module, rows, cx, project_row)` (the module's rows with a world side, scored by
   `Matching::candidate`, best first) for the dropdown; `compare::links_for(module, cx, project_row, world_row)` the
   links (world slots by their path as read, `Matching::read_path`). The app keeps them in `Comparison::links`,
   cleared when `World::generation` changes (every pick, every connection, Disconnect), and compares again when they

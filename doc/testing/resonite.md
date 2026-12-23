@@ -263,6 +263,27 @@ Refresh at the top), the In-world avatar page only connects, picks, compares and
 
 Not done yet: tasks 121 to 126 and 132 were built without a Resonite to check against.
 
+### colliders (task 167)
+With an avatar imported from the app's package, a chain with a sphere collider on the bone (no offset), one with an
+offset and a capsule; Bones page, after Compare:
+49. nothing changed: every collider "Same in the game", the capsule too; the body's and hands' own colliders are not
+    listed
+50. in the inspector change a `DynamicBoneSphereCollider`'s Radius and move another one's slot; pick each on the page: the
+    in-game values show after the re-read. Take both, Ctrl+Z, then Send: Resonite has the project's values, the chain
+    still collides, its `StaticColliders` still names them
+51. scale a collider's own slot to 2: the page shows twice the radius. Does the sphere in the game (Show Visuals) really
+    grow with the slot's scale? If not, `Place::scale` is wrong
+52. add a collider in the app, tick it on a chain, Send the collider: a new slot under the bone with the component; the
+    confirm and the row name the chain. Send the chain: it collides, the row's note is gone. This is the first
+    `addSlot` in a batch: note the answer's shape
+53. give the collider on the bone itself an offset, Send: the old component is gone, a new slot is there. Does the chain's
+    list show an empty entry (null) before the chain's Send, and the right collider after it?
+54. a collider made by hand on a bone: under "Colliders only in the game"; Take adds it to the project and its chain; Send
+    removes it, its slot too when nothing else was on it (`removeSlot` in a batch), and nothing else
+55. drive a collider's Radius: "driven", never written; a Send that would replace it is refused with the reason
+56. rename a collider's slot, Refresh: found with a score; "Match with…" links it by hand
+57. note the versions and what differed in doc/resonite_link/colliders.md, not checked live
+
 ## takeovers (task 128): checked by hand
 Built without a Resonite to check against; the writer's semantics are tested offline by running the drivers over
 the written package (`takeovers_take_over_while_on_and_give_back_while_off`, `resonite_writer`). Once in Resonite:

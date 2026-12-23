@@ -9,7 +9,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use avipack_core::resonite::expected::KeyedTree;
+use avipack_core::resonite::expected::{Key, KeyedTree};
 use avipack_core::resonite::glb;
 use avipack_i18n::{FluentArgs, Localizer};
 use avipack_link::compare::{
@@ -17,6 +17,7 @@ use avipack_link::compare::{
     modules,
 };
 use avipack_link::live::Target;
+use avipack_link::modules::colliders::{self, InGameSphere, ProjectOnlySphere, WorldOnlySphere};
 use avipack_link::modules::dynamic_bones::{self, InGameChain, ProjectOnly};
 use avipack_link::modules::meshes::{self, InGameMesh};
 use avipack_link::write::Pick;
@@ -51,6 +52,11 @@ pub struct Compared {
     /// The dynamic bones module's chains the world has, and the project's it lacks (the Bones page, task 132).
     pub chains: Vec<InGameChain>,
     pub project_only: Vec<ProjectOnly>,
+    /// The colliders module's spheres (task 167): of the project's colliders in the world, of those the world lacks,
+    /// and those only the world has.
+    pub spheres: Vec<InGameSphere>,
+    pub spheres_project_only: Vec<ProjectOnlySphere>,
+    pub spheres_world_only: Vec<WorldOnlySphere>,
     /// The meshes module's meshes (Meshes & variants, task 132).
     pub meshes: Vec<InGameMesh>,
     /// The read matched to the project (task 135): what a Send plans on and what a manual link is made from.
@@ -70,12 +76,40 @@ pub enum SendWhat {
     Roots(Vec<String>),
     /// The chain only in the world on this host slot with this root (its removal).
     WorldOnly { slot: String, root: String },
+    /// Every collider that differs or is only in the project (task 167).
+    Colliders,
+    /// The project's collider of this name.
+    Collider(String),
+    /// The collider sphere only in the world (its removal).
+    WorldOnlyCollider(Key),
+}
+
+impl SendWhat {
+    /// The module that writes it.
+    pub fn module(&self) -> &'static str {
+        match self {
+            SendWhat::All | SendWhat::Roots(_) | SendWhat::WorldOnly { .. } => "dynamic_bones",
+            SendWhat::Colliders | SendWhat::Collider(_) | SendWhat::WorldOnlyCollider(_) => {
+                "colliders"
+            }
+        }
+    }
 }
 
 impl Compared {
     /// Changes with what it was made of: the read, the project's side, the manual matches.
     pub fn made_of(&self) -> (SystemTime, u64, u64) {
         (self.read_at, self.tree_version, self.links_version)
+    }
+
+    /// How many spheres the compared project has for a collider, and the bone they are on (its slot's name).
+    pub fn collider_as_compared(&self, name: &str) -> (usize, Option<&str>) {
+        let mut of = self.project.colliders.iter().filter(|c| c.collider == name);
+        let first = of.next();
+        let bone = first
+            .and_then(|c| self.project.slot(&c.bone))
+            .map(|s| s.name.as_str());
+        (usize::from(first.is_some()) + of.count(), bone)
     }
 }
 
@@ -107,6 +141,8 @@ pub struct Comparison {
     pub links: Vec<Link>,
     links_version: u64,
     links_generation: u64,
+    /// The project's side and collider [`Comparison::collider_changed`] last asked a new one for.
+    asked: Option<(u64, String, usize, String)>,
 }
 
 impl Comparison {
@@ -141,6 +177,23 @@ impl Comparison {
         self.send = Some(what);
     }
 
+    /// A collider was given other spheres or another bone than the compared project has (task 167): the project's side
+    /// is built again, so the values shown belong to the right sphere. Asked once for the same state: a collider the
+    /// package leaves out never lines up.
+    pub fn collider_changed(&mut self, name: &str, spheres: usize, bone: &str) {
+        let Some(r) = self.result.as_ref() else {
+            return;
+        };
+        if !self.active || self.building() || self.sync.active() {
+            return;
+        }
+        let state = (r.tree_version, name.to_owned(), spheres, bone.to_owned());
+        if self.asked.as_ref() != Some(&state) {
+            self.asked = Some(state);
+            self.recheck = true;
+        }
+    }
+
     /// Matches `project_row` of `module` with `world_row` by hand (task 135), for this session: the module's pins
     /// replace any link of the same slots; compared again at once.
     pub fn link(&mut self, module: &'static str, project_row: usize, world_row: usize) {
@@ -157,10 +210,7 @@ impl Comparison {
         if new.is_empty() {
             return;
         }
-        self.links.retain(|l| {
-            !new.iter()
-                .any(|n| n.project == l.project || n.world == l.world)
-        });
+        self.links.retain(|l| !new.iter().any(|n| n.same_thing(l)));
         self.links.extend(new);
         self.links_version += 1;
     }
@@ -170,10 +220,14 @@ impl Comparison {
         let Some(r) = self.result.as_ref() else {
             return Vec::new();
         };
-        let Some(m) = r.modules.iter().find(|m| m.id == module) else {
+        let (Some(m), Some(by)) = (
+            r.modules.iter().find(|m| m.id == module),
+            avipack_link::compare::module(module),
+        ) else {
             return Vec::new();
         };
         avipack_link::compare::candidates(
+            by,
             &m.rows,
             &Context::of(&r.project, &r.aligned),
             project_row,
@@ -211,6 +265,14 @@ impl Comparison {
                     .iter()
                     .filter(|c| c.kind != RowKind::OnlyInWorld && roots.contains(&c.root))
                     .map(|c| c.row)
+                    .collect(),
+            )],
+            Item::Collider(name) => vec![(
+                "colliders",
+                r.spheres
+                    .iter()
+                    .filter(|s| s.collider == *name)
+                    .map(|s| s.row)
                     .collect(),
             )],
             Item::Meshes => vec![("meshes", rows_of("meshes"))],
@@ -262,7 +324,26 @@ impl Comparison {
         }
         let what = self.send.take().expect("checked above");
         let rows: std::collections::BTreeSet<usize> = match &what {
-            SendWhat::All => Default::default(),
+            SendWhat::All | SendWhat::Colliders => Default::default(),
+            SendWhat::Collider(name) => result
+                .spheres
+                .iter()
+                .filter(|s| s.collider == *name)
+                .map(|s| s.row)
+                .chain(
+                    result
+                        .spheres_project_only
+                        .iter()
+                        .filter(|s| s.collider == *name)
+                        .map(|s| s.row),
+                )
+                .collect(),
+            SendWhat::WorldOnlyCollider(key) => result
+                .spheres_world_only
+                .iter()
+                .filter(|s| s.key == *key)
+                .map(|s| s.row)
+                .collect(),
             SendWhat::Roots(roots) => result
                 .chains
                 .iter()
@@ -283,14 +364,15 @@ impl Comparison {
                 .map(|c| c.row)
                 .collect(),
         };
+        let module = what.module();
         let pick = match what {
-            SendWhat::All => Pick::All,
+            SendWhat::All | SendWhat::Colliders => Pick::All,
             _ => Pick::Rows(rows),
         };
         let tree = t.tree.clone();
         let aligned = result.aligned.clone();
         self.sync.act(
-            Action::Plan("dynamic_bones", pick),
+            Action::Plan(module, pick),
             tree.as_deref(),
             Some(&aligned),
             world,
@@ -381,6 +463,7 @@ impl Comparison {
                 let aligned = align(tree, &live.avatar, &self.links, &modules());
                 let cx = Context::of(tree, &aligned);
                 let (chains, project_only) = dynamic_bones::in_game(&cx);
+                let (spheres, spheres_project_only, spheres_world_only) = colliders::in_game(&cx);
                 let modules = compare(&cx, &modules());
                 let meshes = meshes::in_game(&cx);
                 Compared {
@@ -390,6 +473,9 @@ impl Comparison {
                     variant: t.variant.clone(),
                     chains,
                     project_only,
+                    spheres,
+                    spheres_project_only,
+                    spheres_world_only,
                     meshes,
                     aligned,
                     project: tree.clone(),
@@ -559,6 +645,7 @@ fn module_page(id: &str) -> Option<(SetupTab, &'static str)> {
     match id {
         "meshes" => Some((SetupTab::Variants, "link-page-meshes")),
         "dynamic_bones" => Some((SetupTab::PhysBones, "link-page-bones")),
+        "colliders" => Some((SetupTab::PhysBones, "link-page-colliders")),
         _ => None,
     }
 }

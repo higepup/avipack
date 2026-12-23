@@ -1388,3 +1388,207 @@ fn opening_a_chain_reads_its_values_again() {
     h.run_steps(2);
     assert!(h.query_by_label("reading…").is_some());
 }
+
+/// Task 167: the colliders on the Bones page. The world holds the package from before: one collider the same (a capsule,
+/// so several spheres), one with another size and place, and two the project lacks (one on a bone the model lacks); the
+/// project has one the world lacks and one no chain uses. In-game values show at the spheres; Take writes them as one
+/// undo step; Take of one only in the game adds it to the project and its chain; Send adds a collider and names the
+/// chain to send after it.
+#[test]
+fn colliders_are_compared_taken_and_sent_on_the_bones_page() {
+    use avipack_core::config::{AvatarConfig, ColliderShape, PhysBoneChain, PhysBoneCollider};
+    use avipack_core::resonite::bones::collider_spheres;
+    use avipack_core::resonite::{Sources, expected, glb};
+    use avipack_core::textures::repack::Repack;
+    use avipack_link::fake::{avatar_slot, world_with};
+
+    let collider = |name: &str, bone: &str, radius: f32, offset: [f32; 3]| PhysBoneCollider {
+        name: name.into(),
+        bone: bone.into(),
+        shape: ColliderShape::Sphere { radius },
+        offset,
+        resonite_spheres: None,
+        resonite_spheres_off: false,
+    };
+    let mut rod = collider("Rod", "Hips", 0.05, [0.0, 0.2, 0.0]);
+    rod.shape = ColliderShape::Capsule {
+        radius: 0.05,
+        height: 0.2,
+    };
+    let chain = |colliders: &[&str]| PhysBoneChain {
+        root_bone: "Tail".into(),
+        ignored_bones: vec![],
+        kind: Default::default(),
+        origin: Default::default(),
+        settings: Default::default(),
+        colliders: colliders.iter().map(|c| (*c).to_owned()).collect(),
+        resonite_per_child: false,
+        dynamic_bone: None,
+        dynamic_bone_off: false,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = derived_project(dir.path(), &[]);
+    read_inputs(&mut h);
+    let glb_path = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../core/tests/fixtures/resonite/avatar/humanoid.glb"
+    ));
+    let config = |h: &Harness<'_, AvipackApp>| -> AvatarConfig {
+        let open = h.state().state.project.as_ref().unwrap();
+        open.config.clone().unwrap()
+    };
+    let mut before = config(&h);
+    before.physbones.colliders = vec![
+        rod.clone(),
+        collider("Belly", "Hips", 0.2, [0.0, 0.1, 0.05]),
+        collider("Pillow", "Hips", 0.03, [0.3, 0.0, 0.0]),
+        collider("Shoe", "Toes.L", 0.04, [0.0; 3]),
+    ];
+    before.physbones.chains = vec![chain(&["Rod", "Belly", "Pillow", "Shoe"])];
+    let tree = {
+        let open = h.state().state.project.as_ref().unwrap();
+        let repack = Repack::default();
+        expected::expected(
+            &glb::Model::read(&glb_path).unwrap(),
+            &before,
+            None,
+            Sources {
+                derived: open.derived.as_ref().unwrap(),
+                repack: &repack,
+            },
+        )
+        .unwrap()
+    };
+    let mut slot = avatar_slot(&tree);
+    slot["components"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "id": "Fake_Rig", "isReferenceOnly": false,
+            "componentType": "[FrooxEngine]FrooxEngine.BipedRig", "members": {},
+        }));
+    {
+        let open = h.state_mut().state.project.as_mut().unwrap();
+        let pb = &mut open.config.as_mut().unwrap().physbones;
+        pb.colliders = vec![
+            rod,
+            collider("Belly", "Hips", 0.1, [0.0, 0.1, 0.0]),
+            collider("Back", "Hips", 0.12, [0.0, 0.0, -0.4]),
+            collider("Spare", "Hips", 0.07, [0.0; 3]),
+        ];
+        pb.chains = vec![chain(&["Rod", "Belly", "Back"])];
+    }
+    let fake = FakeResonite::new(41234, session("0.13.1.0"));
+    fake.set_world(world_with(slot));
+    h.state_mut().views.link.link.compare.use_glb(&glb_path);
+    connect(&mut h, &fake);
+    click_nth(&mut h, Role::Button, "Pick", 0);
+    let idle = |h: &Harness<'_, AvipackApp>| {
+        let l = &h.state().views.link.link;
+        !l.world.busy() && l.world.live.is_some() && !l.compare.building()
+    };
+    wait_until(&mut h, "the read", idle);
+    click(&mut h, "Compare");
+    wait_until(&mut h, "the comparison", |h| {
+        idle(h) && h.state().views.link.link.compare.result.is_some()
+    });
+    h.set_size(egui::vec2(1300.0, 1600.0));
+    h.run_steps(2);
+    assert!(
+        h.query_by_label_contains(
+            "Colliders (each sphere counted): 3 same · 1 differ · 1 only in the project · 2 only in the game"
+        )
+        .is_some()
+    );
+    snapshot(&mut h, "link-colliders-counts");
+    click(&mut h, "→ Colliders");
+    assert_eq!(h.state().state.setup_tab, SetupTab::PhysBones);
+
+    // the same on both sides
+    click(&mut h, "Collider: Rod");
+    snapshot(&mut h, "link-collider-same");
+    assert!(h.query_by_label("Same in the game").is_some());
+    // differs: listed under the bar while VRChat's own collider is what is edited
+    click(&mut h, "Collider: Belly");
+    let line = "radius: 0.1 here, 0.2 in the game";
+    assert!(h.query_by_label(line).is_some());
+    snapshot(&mut h, "link-collider-differs");
+    // Take: into the Dynamic Bone override, one undo step
+    let taken = |h: &Harness<'_, AvipackApp>| config(h).physbones.colliders[1].clone();
+    let last = |h: &Harness<'_, AvipackApp>, label: &str| {
+        h.query_all(by().label(label).role(Role::Button)).count() - 1
+    };
+    let n = last(&h, "Take");
+    click_nth(&mut h, Role::Button, "Take", n);
+    let spheres = collider_spheres(&taken(&h));
+    assert!((spheres[0].radius - 0.2).abs() < 1e-5, "{spheres:?}");
+    assert!((spheres[0].offset[2] - 0.05).abs() < 1e-5, "{spheres:?}");
+    assert_eq!(
+        taken(&h).shape,
+        ColliderShape::Sphere { radius: 0.1 },
+        "VRChat's own stays"
+    );
+    h.run_steps(2);
+    assert!(h.query_by_label(line).is_none());
+    // the dots at the radius and the offset, and the state
+    assert_eq!(h.query_all_by_label("Same in the game").count(), 3);
+    snapshot(&mut h, "link-collider-taken");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(2);
+    assert!(taken(&h).resonite_spheres.is_none());
+
+    // no chain uses it: said, nothing to send
+    click(&mut h, "Collider: Spare");
+    assert!(
+        h.query_by_label("No chain uses it, so it is not on the avatar.")
+            .is_some()
+    );
+
+    // only in the project: Send adds it, and says which chain has to be sent after it
+    click(&mut h, "Collider: Back");
+    assert!(h.query_by_label("Not in the game: Send adds it.").is_some());
+    snapshot(&mut h, "link-collider-missing");
+    let n = last(&h, "Send");
+    click_nth(&mut h, Role::Button, "Send", n);
+    wait_until(&mut h, "the plan", |h| {
+        h.query_by_label("Write to the avatar in Resonite")
+            .is_some()
+    });
+    assert!(h.query_by_label("· Add the collider Back").is_some());
+    assert!(
+        h.query_by_label_contains("press Send on that chain too")
+            .is_some()
+    );
+    snapshot(&mut h, "link-collider-confirm");
+    click(&mut h, "Write");
+    wait_until(&mut h, "the state after", |h| {
+        idle(h)
+            && h.state().views.link.link.compare.sync.done.is_some()
+            && h.query_by_label("Same in the game").is_some()
+    });
+    click(&mut h, "Close");
+    // written; the chain's list still lacks it, and that stays said
+    assert!(
+        h.query_by_label_contains("press Send on that chain too")
+            .is_some()
+    );
+
+    // only in the game: one is on a bone the model lacks (greyed); the other is added, to the chain too
+    let enabled: Vec<usize> = h
+        .query_all(by().label("Take").role(Role::Button))
+        .enumerate()
+        .filter(|(_, n)| !n.accesskit_node().is_disabled())
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(enabled.len(), 1, "{enabled:?}");
+    click_nth(&mut h, Role::Button, "Take", enabled[0]);
+    let pb = config(&h).physbones;
+    let new = pb.colliders.last().unwrap();
+    assert_eq!((new.name.as_str(), new.bone.as_str()), ("Pillow", "Hips"));
+    assert!(pb.chains[0].colliders.contains(&"Pillow".to_owned()));
+    // the comparison learns of it by itself
+    wait_until(&mut h, "the new collider compared", |h| {
+        idle(h) && h.query_by_label("Same in the game").is_some()
+    });
+    snapshot(&mut h, "link-collider-new");
+}

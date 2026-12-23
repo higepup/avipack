@@ -10,8 +10,10 @@ use avipack_core::resonite::expected::{Key, KeyedSlot, KeyedTree, Ty, Typed, Val
 use crate::live::{LiveAvatar, Target};
 use crate::write::{IdAlloc, Pick, Plan};
 
+mod in_game;
 mod matching;
-pub use matching::{Aligned, GUESS_THRESHOLD, How, Link, Matching, Score, align};
+pub use in_game::{AppValue, FieldMut, InGame, same};
+pub use matching::{Aligned, Counterpart, GUESS_THRESHOLD, How, Link, Matching, Score, align};
 
 /// What a row says about one thing a module compares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -218,6 +220,24 @@ impl<'a> Context<'a> {
             matching: &aligned.matching,
         }
     }
+
+    /// The world's component that is the project's component `k` (a collider a chain names), by what the module that
+    /// owns it matched ([`Module::counterparts`]); without an alignment, the one at the same key.
+    pub fn counterpart(&self, k: &Key) -> Option<Key> {
+        match self.matching.components() {
+            Some(m) => m.get(k).map(|(w, _)| w.clone()),
+            None => {
+                let there = self
+                    .world
+                    .tree
+                    .slot(&k.slot)?
+                    .components
+                    .iter()
+                    .any(|c| Some(&c.key) == k.component.as_ref());
+                there.then(|| k.clone())
+            }
+        }
+    }
 }
 
 /// One area of the comparison (and, from task 126 on, of the sync). Modules never call each other; each owns its
@@ -269,6 +289,43 @@ pub trait Module: Sync {
     ) -> Vec<(String, String)> {
         vec![(rows[project_row].slot.clone(), rows[world_row].slot.clone())]
     }
+
+    /// For a module whose things are single components and not slots (a collider on a bone is one of several things
+    /// on that slot): which component of the world is which of the project's, once the slots are matched. `hand`:
+    /// the user's links ([`Module::component_pin`]), which come first. [`Context::counterpart`] gives them to
+    /// every module, so a chain's list finds a collider that sits elsewhere in the world.
+    fn counterparts(
+        &self,
+        _project: &KeyedTree,
+        _world: &LiveAvatar,
+        _matching: &Matching,
+        _hand: &[(Key, Key)],
+    ) -> Vec<Counterpart> {
+        Vec::new()
+    }
+
+    /// The two components a manual link of these rows pins, for a module that matches components; the link then
+    /// pins no slot.
+    fn component_pin(
+        &self,
+        _cx: &Context<'_>,
+        _project_row: usize,
+        _world_row: usize,
+    ) -> Option<(Key, Key)> {
+        None
+    }
+
+    /// How well a project row would match a world row, in percent (the order of "Match with…").
+    fn candidate(
+        &self,
+        cx: &Context<'_>,
+        rows: &[Row],
+        project_row: usize,
+        world_row: usize,
+    ) -> u8 {
+        cx.matching
+            .candidate(&rows[project_row].slot, &rows[world_row].slot)
+    }
 }
 
 /// Every module, in the order the page shows them.
@@ -276,6 +333,7 @@ pub fn modules() -> Vec<&'static dyn Module> {
     vec![
         &crate::modules::meshes::Meshes,
         &crate::modules::dynamic_bones::DynamicBones,
+        &crate::modules::colliders::Colliders,
     ]
 }
 
@@ -342,27 +400,45 @@ pub fn links_for(
     if project_row >= rows.len() || world_row >= rows.len() {
         return Vec::new();
     }
+    if let Some((p, w)) = module.component_pin(cx, project_row, world_row) {
+        return p
+            .component
+            .zip(w.component)
+            .map(|components| Link {
+                project: p.slot,
+                world: cx.matching.read_path(&w.slot),
+                components: Some(components),
+            })
+            .into_iter()
+            .collect();
+    }
     module
         .pins(cx, &rows, project_row, world_row)
         .into_iter()
         .map(|(project, w)| Link {
             project,
             world: cx.matching.read_path(&w),
+            components: None,
         })
         .collect()
 }
 
 /// The world's things a project row could be matched with by hand (task 135): every row of the module with a
 /// world side (the row itself when it is matched), with how well each would match, best first.
-pub fn candidates(rows: &[Row], cx: &Context<'_>, project_row: usize) -> Vec<(usize, u8)> {
-    let Some(p) = rows.get(project_row) else {
+pub fn candidates(
+    module: &dyn Module,
+    rows: &[Row],
+    cx: &Context<'_>,
+    project_row: usize,
+) -> Vec<(usize, u8)> {
+    if project_row >= rows.len() {
         return Vec::new();
-    };
+    }
     let mut out: Vec<(usize, u8)> = rows
         .iter()
         .enumerate()
         .filter(|(_, r)| r.kind != RowKind::OnlyInProject)
-        .map(|(i, r)| (i, cx.matching.candidate(&p.slot, &r.slot)))
+        .map(|(i, _)| (i, module.candidate(cx, rows, project_row, i)))
         .collect();
     out.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     out

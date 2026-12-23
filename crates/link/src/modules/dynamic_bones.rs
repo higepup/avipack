@@ -245,15 +245,6 @@ fn chains(tree: &KeyedTree) -> Vec<Chain<'_>> {
         .collect()
 }
 
-/// Whether the world has the collider a key names (by path and component, as the package places it).
-fn world_has(world: &KeyedTree, k: &Key) -> bool {
-    world.slot(&k.slot).is_some_and(|s| {
-        s.components
-            .iter()
-            .any(|c| Some(&c.key) == k.component.as_ref())
-    })
-}
-
 /// Two float lists equal within the comparison's tolerance; `rotation`: also the negation.
 fn close(a: &[f64], b: &[f64], rotation: bool) -> bool {
     let near = |p: &f64, q: &f64| (p - q).abs() <= 1e-4 * p.abs().max(q.abs()).max(1.0);
@@ -281,7 +272,7 @@ struct Pair<'a> {
     world: Option<Chain<'a>>,
     /// The bone list changed: replaced, not edited.
     replace: bool,
-    /// The project's colliders the world has (keys).
+    /// The colliders the project's chain names that the world has, by the world's keys ([`Context::counterpart`]).
     colliders: Vec<Key>,
     /// The project's bones (and host) the world lacks.
     missing: Vec<String>,
@@ -326,12 +317,13 @@ impl DynamicBones {
                 .filter(|b| world.slot(b).is_none())
                 .collect();
             missing.dedup();
-            let (colliders, lacking): (Vec<Key>, Vec<Key>) = p
-                .colliders
-                .iter()
-                .flatten()
-                .cloned()
-                .partition(|k| world_has(world, k));
+            let (mut colliders, mut lacking) = (Vec::new(), Vec::new());
+            for k in p.colliders.iter().flatten() {
+                match cx.counterpart(k) {
+                    Some(w) => colliders.push(w),
+                    None => lacking.push(k.clone()),
+                }
+            }
             let mut row;
             let mut replace = false;
             match found.and_then(|i| worlds[i].take()) {
@@ -519,7 +511,7 @@ impl DynamicBones {
             row.fields.push(FieldDiff {
                 field: FieldName::new("link-field-db-colliders"),
                 key: Some(p.member_key("StaticColliders")),
-                project: names(project, &paths(&mut colliders.iter())),
+                project: names(&live.tree, &paths(&mut colliders.iter())),
                 world: names(&live.tree, &paths(&mut w.colliders.iter().flatten())),
             });
         }
@@ -1164,9 +1156,7 @@ fn add_ops(
 }
 
 mod values;
-pub use values::{
-    AppValue, FIELDS, FieldMut, InGame, InGameBone, InGameChain, ProjectOnly, in_game, same,
-};
+pub use values::{FIELDS, InGameBone, InGameChain, ProjectOnly, in_game};
 
 #[cfg(test)]
 mod tests;

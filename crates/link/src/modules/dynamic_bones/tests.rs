@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::avatars::tests::connected;
-use crate::compare::{Counts, Score, align, compare, compare_all, links_for, modules};
+use crate::compare::{
+    AppValue, Counts, InGame, Score, align, compare, compare_all, links_for, modules, same,
+};
 use crate::connection::Connection;
 use crate::drives::Definitions;
 use crate::fake::{FakeResonite, avatar_slot, world_with};
@@ -1228,6 +1230,7 @@ fn a_manual_link_overrides_the_match() {
     assert_eq!(r.score, Some(Score::BY_HAND));
     // the dropdown: the world's chains, the linked one first at 100 %
     let c = crate::compare::candidates(
+        &DynamicBones,
         &rows,
         &Context::of(&t, &linked),
         rows.iter().position(|r| r.slot == TAIL).unwrap(),

@@ -164,3 +164,23 @@ rename, each with a score.
 - **Take on a chain only in the game** whose root and bones below it equal a project chain's takes the values into
   that chain (selected), never adds a second one, and links the two for the session, so the chain shows matched
   right after (before task 135 it added a duplicate)
+
+## colliders in the game (task 167)
+The same hook, buttons, colours and refresh as the chains above (doc/resonite_link/colliders.md says what is compared).
+- **second line at the top**, only while either side has colliders: `[ ⇩ Take all colliders ]` `[ ⇧ Send all colliders ]`
+  "Colliders in the game: 3 same · 1 differ · 80 % matched" (each sphere counted; the hint says so). The Refresh above
+  is for both
+- **under a collider's box**: `[ ⇩ Take ]` `[ ⇧ Send ]` and "Same in the game", "Differs in the game", "Not in the game:
+  Send adds it.", "1 of 3 spheres are not in the game: Send adds them.", "Not comparable", "No chain uses it, so it is
+  not on the avatar." or "It has no spheres in Resonite, so there is nothing to compare.", then the score and "Match
+  with…" (one sphere at a time: the first not found, else the first guessed). The state follows the values on the page,
+  so it says "Same" right after a Take
+- **in-game values** after each radius and offset of the spheres' table (the override, or the collider itself with only
+  Resonite), clickable as at a chain. While the table is not shown, a line for each that differs: "radius: 0.1 here, 0.2
+  in the game", with "Sphere 2, …" when there are several. Below: another bone, switched off, and "The chain on Tail has
+  to be told about it: …" until that chain was sent
+- **Take** opens and ticks the Dynamic Bone collider override (VRChat's own collider stays); one undo step
+- **Colliders only in the game**: a group after the collider list, one row per sphere (its slot's name; path on hover)
+  with Take (adds a sphere collider, ticked on the chains that use it in the game; greyed with the reason) and Send
+  (removes it from the avatar, after the confirm)
+- a changed bone or number of spheres builds the project's side again by itself, so values stand at the right sphere

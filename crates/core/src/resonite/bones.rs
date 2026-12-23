@@ -267,6 +267,20 @@ pub fn capsule_centres(radius: f32, height: f32) -> Vec<f32> {
         .collect()
 }
 
+/// One sphere of a project's collider in the built tree.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuiltSphere {
+    /// The collider's name in the config.
+    pub collider: String,
+    /// Which of its spheres ([`collider_spheres`]), of how many.
+    pub sphere: usize,
+    pub of: usize,
+    /// The bone's slot.
+    pub bone: SlotId,
+    /// The `DynamicBoneSphereCollider`'s ID.
+    pub component: String,
+}
+
 /// A named collider's sphere components (none for a plane or an unknown name, with a warning).
 fn collider(
     built: &mut Built,
@@ -310,6 +324,7 @@ fn collider(
     let tree = &mut built.builder.tree;
     let mut ids = Vec::new();
     let several = spheres.len() > 1;
+    let mut placed = Vec::new();
     for (i, sphere) in spheres.iter().enumerate() {
         let (pos, radius) = (sphere.offset, sphere.radius);
         let slot = if pos == [0.0; 3] {
@@ -326,8 +341,17 @@ fn collider(
         };
         let mut b = tree.component(slot, "DynamicBoneSphereCollider");
         b.value("Radius", radius.max(0.0));
-        ids.push(b.finish().id);
+        let id = b.finish().id;
+        placed.push(BuiltSphere {
+            collider: name.to_owned(),
+            sphere: i,
+            of: spheres.len(),
+            bone,
+            component: id.clone(),
+        });
+        ids.push(id);
     }
+    built.colliders.extend(placed);
     ids
 }
 
@@ -457,6 +481,7 @@ mod tests {
             menu_color: None,
             menu: None,
             avatar: None,
+            colliders: Vec::new(),
         };
         let mut config = AvatarConfig::default();
         config.physbones.colliders = vec![PhysBoneCollider {

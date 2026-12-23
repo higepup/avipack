@@ -5,7 +5,7 @@
 //!
 //! Every method draws at the place the page calls it and does nothing while no avatar is picked and compared.
 
-use avipack_core::config::{DynamicBoneBone, DynamicBoneSettings};
+use avipack_core::config::{ColliderSphere, DynamicBoneBone, DynamicBoneSettings};
 use avipack_i18n::Localizer;
 use eframe::egui;
 
@@ -50,6 +50,25 @@ pub struct BarActions {
 pub struct ChainRef<'a> {
     pub roots: &'a [String],
     pub bones: &'a [(String, DynamicBoneBone)],
+}
+
+/// A project collider as the hook sees it (task 167): its Resonite spheres as the page has them, its own or worked out.
+pub struct ColliderRef<'a> {
+    pub name: &'a str,
+    pub bone: &'a str,
+    pub spheres: &'a [ColliderSphere],
+    /// A chain names it; else it is in no package.
+    pub used: bool,
+}
+
+/// A collider only the world has, that the user takes into the project.
+pub struct NewCollider {
+    /// The name it has in the world; the page makes it unique.
+    pub name: String,
+    pub bone: String,
+    pub sphere: ColliderSphere,
+    /// The root bones of the world's chains that name it.
+    pub chains: Vec<String>,
 }
 
 pub trait InGame {
@@ -101,6 +120,52 @@ pub trait InGame {
         has_bone: &dyn Fn(&str) -> bool,
         existing: &dyn Fn(&str, &[String]) -> Option<Existing>,
     ) -> Option<NewChain>;
+
+    // --- the Bones page (colliders, task 167)
+
+    /// The collider picked on the page, before the bars are drawn: its box is under it, any other's at the top.
+    fn begin_collider(&self, name: &str);
+
+    /// Under the chains' bar: Take all and Send all for the colliders, while there are any on either side. True when
+    /// Take all was clicked.
+    fn colliders_bar(&self, ui: &mut egui::Ui, i18n: &Localizer, can_take: bool) -> bool;
+
+    /// A collider's Take and Send, its state and the box of its Send. `table`: its spheres are shown with their
+    /// values below; else what differs is listed here. True when Take was clicked.
+    fn collider_bar(
+        &self,
+        ui: &mut egui::Ui,
+        i18n: &Localizer,
+        collider: &ColliderRef<'_>,
+        table: bool,
+    ) -> bool;
+
+    /// After the radius (`Field::Num`) or the offset (`Field::Xyz`) of sphere `sphere` of the collider.
+    fn sphere_value(
+        &self,
+        ui: &mut egui::Ui,
+        i18n: &Localizer,
+        collider: &str,
+        sphere: usize,
+        value: Field<'_>,
+    );
+
+    /// Takes the in-game radius and offset of each of the collider's spheres into `spheres` (as many as it has);
+    /// true when something changed.
+    fn take_collider(&self, collider: &ColliderRef<'_>, spheres: &mut [ColliderSphere]) -> bool;
+
+    /// Whether [`InGame::take_collider`] would change something.
+    fn collider_differs(&self, collider: &ColliderRef<'_>) -> bool;
+
+    /// The group "Colliders only in the game" at the end of the collider list. `existing` names the project's
+    /// collider that is the same sphere on the same bone. Returns one to add when Take was clicked.
+    fn colliders_only_in_game(
+        &self,
+        ui: &mut egui::Ui,
+        i18n: &Localizer,
+        has_bone: &dyn Fn(&str) -> bool,
+        existing: &dyn Fn(&str, &ColliderSphere) -> Option<String>,
+    ) -> Option<NewCollider>;
 
     // --- Meshes & variants (read only)
 

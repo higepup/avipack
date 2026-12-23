@@ -2,8 +2,8 @@
 //! confirm lists, what the check after the write expects, and the rows left out.
 //!
 //! Batch order ([`Plan::order`]): removes first (a replaced chain lets go of its bones before the new one takes
-//! them), then slot updates (bones a removed chain no longer moves back at their rest pose), then updates of what
-//! is in the world, then adds, then updates of what was just added (an added component's enum values: if
+//! them), then the slots only they needed, then slot updates (bones a removed chain no longer moves back at their
+//! rest pose), then updates of what is in the world, then new slots, then adds, then updates of what was just added (an added component's enum values: if
 //! Resonite refuses one, the component itself is in). Inside a phase the module's order is kept.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -113,6 +113,17 @@ pub enum Op {
     RemoveComponent {
         id: String,
     },
+    /// `addSlot` below `parent` with an id the app chose, so components can be added on it in the same batch.
+    AddSlot {
+        parent: String,
+        id: String,
+        name: String,
+        position: Vec<f64>,
+    },
+    /// `removeSlot` of a slot that held nothing but what the batch removed (the guard checks it).
+    RemoveSlot {
+        id: String,
+    },
     /// `updateSlot` of the transform (a bone back at its rest pose after its chain let it go).
     UpdateSlot {
         id: String,
@@ -126,8 +137,10 @@ impl Op {
     pub fn target(&self) -> &str {
         match self {
             Op::AddComponent { slot, .. } => slot,
+            Op::AddSlot { parent, .. } => parent,
             Op::UpdateComponent { id, .. }
             | Op::RemoveComponent { id }
+            | Op::RemoveSlot { id }
             | Op::UpdateSlot { id, .. } => id,
         }
     }
@@ -252,10 +265,12 @@ impl Plan {
             .collect();
         self.ops.sort_by_key(|p| match &p.op {
             Op::RemoveComponent { .. } => 0,
-            Op::UpdateSlot { .. } => 1,
-            Op::UpdateComponent { id, .. } if added.contains(id) => 4,
-            Op::UpdateComponent { .. } => 2,
-            Op::AddComponent { .. } => 3,
+            Op::RemoveSlot { .. } => 1,
+            Op::UpdateSlot { .. } => 2,
+            Op::UpdateComponent { id, .. } if added.contains(id) => 6,
+            Op::UpdateComponent { .. } => 3,
+            Op::AddSlot { .. } => 4,
+            Op::AddComponent { .. } => 5,
         });
     }
 
