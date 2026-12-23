@@ -117,8 +117,8 @@ still sets its key to `ignored`.
       off while other toggles hide it; a variant that starts the mesh otherwise gets that as its own start state.
       Hidden (task 082) makes the same toggle for a mesh no toggle acts on (`quick_toggle::new_mesh_toggle`)
     - a shape key: one action moving the key, as picking the purpose Toggle makes it (`key_toggles::new_toggle`):
-      labelled after the key without its last on / off / toggle word (`Jacket_off` -> `Jacket`), its values from
-      the name (`Jacket_off`: 1 while off, 0 while on). It starts in the state whose value is nearer the key's
+      labelled after the key without its hide / show and last on / off / toggle word (`Jacket_off` -> `Jacket`,
+      `Hide Collar` -> `Collar`), its values from the name (`Jacket_off`: 1 while off, 0 while on). It starts in the state whose value is nearer the key's
       default value (task 075), so the avatar loads as now. The key gets the purpose Toggle; whatever it had
       (slider, viseme, ...) is replaced, as picking Toggle in its dropdown does
 - **not twice**: while a toggle exists that does nothing but switch that mesh (one mesh action, not a cycler) or move

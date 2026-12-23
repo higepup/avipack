@@ -4,8 +4,9 @@
 //!   viseme and eyelid matches (the first on a tie). The Avatar Descriptor reads them from a single renderer.
 //!   Several keys for one viseme or eyelid: the best-matching name wins (`vrc.v_aa` before `v_aa` before `aa`
 //!   before a name that only contains `v_aa`), then the first; the others stay unassigned (info).
-//! - toggles: keys whose last word is "on", "off" or "toggle" (`config::key_toggles`), one ordinary toggle per
-//!   key in `toggles`, on any mesh, in the key's Blender section, its values from the name
+//! - toggles: keys whose first or last word is "hide" or "show", or whose last word is "on", "off" or "toggle"
+//!   (`config::key_toggles`), one ordinary toggle per key in `toggles`, on any mesh, in the key's Blender section,
+//!   its values from the name
 //! - separator keys are never listed; every other key is listed as unassigned
 
 use std::collections::BTreeMap;

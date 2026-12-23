@@ -2892,7 +2892,7 @@ fn actions_ui(
                         }
                         if name_dropdown(ui, c, "key", key, &c.shape_key_names(mesh), w) {
                             picked = Some(key.clone());
-                            // "… off" in the key's name: at 1 while off (doc/config/default_rules.md, default rules)
+                            // "hide …" or "… off" in the key's name: at 1 while off (doc/config/default_rules.md, default rules)
                             (*off_value, *on_value, _) = key_toggles::values_for(key);
                         }
                         widgets::off_on_sliders(

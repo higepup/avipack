@@ -47,19 +47,59 @@ fn switch_word(word: &str) -> Option<bool> {
     }
 }
 
-/// Whether a key is a toggle by its name: its last word is "on", "off" or "toggle" (any case, after another word:
-/// `Jacket_off`, `Hat On`, `SocksToggle`). The default rules make a toggle for these.
-pub fn is_toggle_name(key: &str) -> bool {
-    let w = words(key);
-    w.len() > 1
-        && w.last()
-            .is_some_and(|(s, e)| switch_word(&key[*s..*e]).is_some())
+/// `Some(true)` for "hide", `Some(false)` for "show".
+fn hide_show_word(word: &str) -> Option<bool> {
+    match word.to_lowercase().as_str() {
+        "hide" => Some(true),
+        "show" => Some(false),
+        _ => None,
+    }
 }
 
-/// Whether a key's toggle is the other way round: the last "on" or "off" word of the name is "off" (`Jacket_off`,
-/// `Off_Jacket`, `ShirtOFF`). Such a key hides something while applied, so its toggle sets it to 1 while off, to 0
-/// while on and starts on: the avatar starts with the key at 0, as modelled.
+/// The name without a last word "on", "off" or "toggle" and the separator before it; the whole name when it has no
+/// such word or no other one.
+fn without_switch(key: &str) -> &str {
+    match words(key).as_slice() {
+        [_, .., (s, e)] if switch_word(&key[*s..*e]).is_some() => trim_end(&key[..*s]),
+        _ => key,
+    }
+}
+
+fn trim_end(name: &str) -> &str {
+    name.trim_end_matches(|c: char| !c.is_alphanumeric())
+}
+
+/// The "hide" (`true`) or "show" (`false`) of a name and the name without it: its last word, else its first, not
+/// counting an on / off / toggle at the end (`Hide Collar`, `Collar_hide`, `Collar Hide On`). None when no other
+/// word is left (`Hide`, `Hide On`). Only one word counts: `Show Hide Collar` is "show" on `Hide Collar`.
+fn hide_show(key: &str) -> Option<(bool, &str)> {
+    let name = without_switch(key);
+    let w = words(name);
+    let [(s0, e0), (s1, _), ..] = w[..] else {
+        return None;
+    };
+    let (s, e) = w[w.len() - 1];
+    match hide_show_word(&name[s..e]) {
+        Some(hide) => Some((hide, trim_end(&name[..s]))),
+        None => hide_show_word(&name[s0..e0]).map(|hide| (hide, &name[s1..])),
+    }
+}
+
+/// Whether a key is a toggle by its name (any case, with another word): its first or last word is "hide" or "show"
+/// (`Hide Collar`, `Collar_show`), or its last word is "on", "off" or "toggle" (`Jacket_off`, `Hat On`,
+/// `SocksToggle`). The default rules make a toggle for these.
+pub fn is_toggle_name(key: &str) -> bool {
+    hide_show(key).is_some() || without_switch(key) != key
+}
+
+/// Whether a key's toggle is the other way round: the name's "hide" or "show" decides (`Hide Collar`, also
+/// `Hide Jacket On`), without one the last "on" or "off" word (`Jacket_off`, `Off_Jacket`, `ShirtOFF`). Such a key
+/// hides something while applied, so its toggle sets it to 1 while off, to 0 while on and starts on: the avatar
+/// starts with the key at 0, as modelled.
 pub fn is_inverted_name(key: &str) -> bool {
+    if let Some((hide, _)) = hide_show(key) {
+        return hide;
+    }
     words(key)
         .iter()
         .rev()
@@ -67,16 +107,11 @@ pub fn is_inverted_name(key: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// The label a key's toggle gets: the name without a last word "on", "off" or "toggle" and the separator before
-/// it (`Jacket_off` -> `Jacket`, `HatOn` -> `Hat`); the whole name when that is all it has.
+/// The label a key's toggle gets: the name without its "hide" or "show" and without a last word "on", "off" or
+/// "toggle", and the separators next to them (`Hide Collar` -> `Collar`, `Jacket_off` -> `Jacket`,
+/// `Hide Jacket On` -> `Jacket`); the whole name when that is all it has.
 pub fn label_for(key: &str) -> &str {
-    let w = words(key);
-    match w.last() {
-        Some(&(s, e)) if w.len() > 1 && switch_word(&key[s..e]).is_some() => {
-            key[..s].trim_end_matches(|c: char| !c.is_alphanumeric())
-        }
-        _ => key,
-    }
+    without_switch(hide_show(key).map_or(key, |(_, rest)| rest))
 }
 
 /// The values of a key's toggle from its name: `(off value, on value, starts on)`.
@@ -221,7 +256,8 @@ impl AvatarConfig {
 /// `{"type": "toggle", "label", "menu", "offValue", "onValue", "defaultOn", "uvDiscard", "saved", "unity",
 /// "resonite"}`. Each becomes a toggle at the end of `toggles` with one shape key action, the purpose keeps only
 /// its type, and the variants' start states under `<mesh>/<key>` move to the toggle's label. An empty label was the
-/// key name without its suffix ([`label_for`]); an empty menu was the key's Blender section, which `section` gives
+/// key name without its on / off / toggle suffix ([`without_switch`]: "hide" and "show" stay in these labels, as they
+/// were shown then); an empty menu was the key's Blender section, which `section` gives
 /// (none: the top menu). No format version change: the old shape is recognised by its fields.
 pub(crate) fn migrate(value: &mut Value, section: &dyn Fn(&str, &str) -> Option<String>) {
     let Some(root) = value.as_object_mut() else {
@@ -264,7 +300,7 @@ pub(crate) fn migrate(value: &mut Value, section: &dyn Fn(&str, &str) -> Option<
             let num = |f: &str, d: f64| old.get(f).and_then(Value::as_f64).unwrap_or(d);
             let flag = |f: &str, d: bool| old.get(f).and_then(Value::as_bool).unwrap_or(d);
             let label = match text("label") {
-                l if l.trim().is_empty() => label_for(&key).to_owned(),
+                l if l.trim().is_empty() => without_switch(&key).to_owned(),
                 l => l,
             };
             let label = unique_label(&label, |n| taken.iter().any(|t| t == n));
@@ -320,7 +356,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_say_on_or_off() {
+    fn names_say_which_way_round() {
         for (name, toggle, inverted, label) in [
             ("Jacket_off", true, true, "Jacket"),
             ("Jacket_OFF", true, true, "Jacket"),
@@ -336,6 +372,28 @@ mod tests {
             ("Moon", false, false, "Moon"),
             ("HairOffset", false, false, "HairOffset"),
             ("Shoes2Off", true, true, "Shoes2"),
+            ("Hide Collar", true, true, "Collar"),
+            ("hide_collar", true, true, "collar"),
+            ("HideCollar", true, true, "Collar"),
+            ("Collar_hide", true, true, "Collar"),
+            ("HIDE Arm Floof", true, true, "Arm Floof"),
+            ("Show Collar", true, false, "Collar"),
+            ("Collar Show", true, false, "Collar"),
+            // with on / off / toggle: hide / show decides, both leave the label
+            ("Hide Jacket On", true, true, "Jacket"),
+            ("Show_Jacket_off", true, false, "Jacket"),
+            ("Jacket Hide Toggle", true, true, "Jacket"),
+            ("Jacket off show", true, false, "Jacket"),
+            // hide and show: the last word, else the first; the other stays
+            ("Show Collar Hide", true, true, "Show Collar"),
+            ("Show/Hide Collar", true, false, "Hide Collar"),
+            // no other word: "hide" is the name
+            ("Hide", false, false, "Hide"),
+            ("Hide On", true, false, "Hide"),
+            ("Show_off", true, true, "Show"),
+            ("Arm Hide L", false, false, "Arm Hide L"),
+            ("Hidden Collar", false, false, "Hidden Collar"),
+            ("Showcase Hideous", false, false, "Showcase Hideous"),
         ] {
             assert_eq!(is_toggle_name(name), toggle, "{name} toggle");
             assert_eq!(is_inverted_name(name), inverted, "{name} inverted");
@@ -377,7 +435,8 @@ mod tests {
                 {"mesh": "Body", "key": "Hat", "purpose": {"type": "toggle", "label": "Hat", "menu": "Acc",
                     "offValue": 0.0, "onValue": 1.0, "defaultOn": false, "uvDiscard": false, "saved": true,
                     "unity": true, "resonite": true}},
-                {"mesh": "Body", "key": "Smile", "purpose": {"type": "unassigned"}}],
+                {"mesh": "Body", "key": "Smile", "purpose": {"type": "unassigned"}},
+                {"mesh": "Body", "key": "Hide Belt_on", "purpose": {"type": "toggle", "label": "", "onValue": 1.0}}],
             "toggles": [{"label": "Hat", "actions": []}],
             "variants": [{"name": "Light", "toggleDefaults": {"Body/Jacket_off": false, "Hat": true}}]}"#;
         let c = AvatarConfig::from_json_with_sections(old, &|_, k| {
@@ -390,7 +449,8 @@ mod tests {
             ShapeKeyPurpose::Unassigned
         ));
         let labels: Vec<&str> = c.toggles.iter().map(|t| t.label.as_str()).collect();
-        assert_eq!(labels, ["Hat", "Jacket", "Hat 2"]);
+        // "hide" stays in the label it had
+        assert_eq!(labels, ["Hat", "Jacket", "Hat 2", "Hide Belt"]);
         let jacket = &c.toggles[1];
         assert_eq!(jacket.menu, "Clothes");
         assert!(jacket.default_on && !jacket.saved && jacket.unity && !jacket.resonite);

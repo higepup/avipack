@@ -157,3 +157,4 @@ Moved here from [README.md](README.md) by the commit that finished (or dropped) 
 | 162 | [app icon](162-app-icon.md) | distribution | 001, 031 |
 | 163 | [shorter rows on the Inputs tab](163-inputs-texts.md) | ui | 037, 043, 044 |
 | 164 | [scrolling with the middle mouse button](164-middle-mouse-scrolling.md) | ui | 037, 154 |
+| 166 | [toggles for shape keys named hide or show](166-hide-show-shape-keys.md) | rules | 014 |

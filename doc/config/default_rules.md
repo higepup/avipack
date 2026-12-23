@@ -40,13 +40,21 @@ Textures' default rules (bit depth, size and compression, EXR, PSD, packing): [t
   tracking keys. ARKit `eyeBlinkLeft/Right` and Unified Expressions `EyeClosedLeft/Right` are eyelid aliases
   (`blink_left` / `blink_right`). Starting values (rules `shape_keys::expression_match`), tune by testing
 - **toggles** (`config::key_toggles`): a key's name is split into words at anything that is not a letter or digit
-  and before a capital that follows a small letter or digit (`ShirtOff` -> `Shirt`, `Off`). Only keys whose last
-  word is "on", "off" or "toggle" (any case, with a word before it: `Jacket_off`, `Hat On`, `SocksToggle`) get a
-  toggle, one ordinary toggle in `toggles` per key, on any mesh (the purpose `toggle`). Its values come from the
-  last "on" or "off" word of the name, also when the user picks Toggle for any other key (`Off_Jacket`): "off":
-  off 1, on 0, starts on; else off 0, on 1, starts off, so the avatar always starts with the key at 0 as modelled.
-  Label: the name without its last on/off/toggle word and the separator before it (numbered when taken); menu:
-  the key's Blender section
+  and before a capital that follows a small letter or digit (`ShirtOff` -> `Shirt`, `Off`). Whole
+  words count, in any case, and only next to another word. A key gets a toggle, one ordinary toggle in `toggles` per
+  key, on any mesh (the purpose `toggle`), when
+    - its first or last word is "hide" or "show" (task 166: `Hide Collar`, `HideCollar`, `Collar_show`), or
+    - its last word is "on", "off" or "toggle" (`Jacket_off`, `Hat On`, `SocksToggle`)
+
+  Values: "hide" or "off": off 1, on 0, starts on; else off 0, on 1, starts off, so the avatar always starts with the
+  key at 0 as modelled. Label: the name without these words and the separators next to them, its capitals kept
+  (numbered when taken); menu: the key's Blender section. The same naming is used when the user picks Toggle for any
+  other key, where the last "on" or "off" anywhere in the name counts for the values (`Off_Jacket`)
+    - with both kinds "hide" / "show" decides and both leave the label (`Hide Jacket On`, `Jacket Hide On`: `Jacket`,
+      off 1, on 0). The on / off / toggle at the end is taken off first, then "hide" / "show" is looked for as the
+      last word, then as the first; it is a name like any other when nothing else is left (`Hide On`: `Hide`)
+    - with "hide" and "show" only one counts, the last word before the first, and the other stays in the label
+      (`Show/Hide Collar`: "show" on `Hide Collar`)
 - **sections** (Blender `-----` separator keys): only used to group the menu, never create toggles on their
   own; separator keys are not listed in the config
 - **default value** (task 075): every key can have a `defaultValue` (0 to 1, default 0, left out of the JSON when
@@ -62,7 +70,9 @@ Textures' default rules (bit depth, size and compression, EXR, PSD, packing): [t
   any toggle or cycler action, keeps it a key; the setting stays in the file and applies again once the key is not
   used (`bakes_key`, `baked_keys`). A baked key gets no load weight (`baked`), the Unity writer counts its blend
   shape indices without baked keys, and the re-import check expects the files without them
-- everything else: listed in `shapeKeys` as `unassigned`, so the UI shows it
+- everything else: listed in `shapeKeys` as `unassigned`, so the UI shows it. A saved `unassigned` doesn't tell a key
+  no rule matched from one the user set back, so a project from before a rule was added keeps it (task 166): the
+  rules run only on the first read and on "Reset avatar setup…"
 
 ## physbones
 - unity project given and it has this avatar: its PhysBones and colliders are taken over as they are, even

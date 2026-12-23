@@ -49,8 +49,9 @@ Earlier: the kind icons at a row's end (task 097), replaced by the grey details:
   (doc/config/toggles.md, shape key purposes): the Toggles page lists, edits, copies, moves and deletes it like any other
   (switch icon, "n actions", actions can be added). Shape keys still shows it on the key's row (Made for, Saved,
   Hide faces) and in the box under the table; both edit that same toggle
-- its values come from the key's name: the last "on" / "off" word, at any separator or camelCase (`Jacket_off`,
-  `ShirtOff`, `Hat On`); "off": off 1, on 0, starts on
+- its values come from the key's name: a "hide" / "show" as its first or last word (`Hide Collar`,
+  task 166), else the last "on" / "off" word, at any separator or camelCase (`Jacket_off`, `ShirtOff`, `Hat On`);
+  "hide" and "off": off 1, on 0, starts on
 - an older `avatar.json` is converted when the project opens (labels and Blender sections kept, variants' start
   states follow)
 

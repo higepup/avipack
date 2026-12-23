@@ -5,7 +5,7 @@
 //! tracking expression). Below the table the label, menu and values of the slider picked in it.
 //!
 //! Picking "Toggle" makes an ordinary toggle in `toggles` with one shape key action (`config::key_toggles`), named
-//! after the key, its values from the key's name ("…_off": on 0, off 1, starts on). It is edited on the Toggles page
+//! after the key, its values from the key's name ("…_off", "Hide …": on 0, off 1, starts on). It is edited on the Toggles page
 //! like every other toggle; here its row edits the platforms, saved and hide faces of that toggle, and the box
 //! below the table names it. Picking another purpose deletes the toggles that only moved this key.
 

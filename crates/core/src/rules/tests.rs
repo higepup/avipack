@@ -143,6 +143,9 @@ fn vrchat_base_naming() {
         "Smile",
         "----- Toggles -----",
         "Shirt_off",
+        "Hide Collar",
+        "Show Belt",
+        "Hidden Seam",
         "Hat_On",
         "Glasses_toggle",
     ]);
@@ -208,6 +211,12 @@ fn vrchat_base_naming() {
     assert_eq!(
         toggle("Glasses_toggle"),
         ("Glasses".into(), 0.0, 1.0, false)
+    );
+    assert_eq!(toggle("Hide Collar"), ("Collar".into(), 1.0, 0.0, true));
+    assert_eq!(toggle("Show Belt"), ("Belt".into(), 0.0, 1.0, false));
+    assert_eq!(
+        purpose(&d, "Body", "Hidden Seam"),
+        &ShapeKeyPurpose::Unassigned
     );
     // Separators are never listed.
     assert!(!d.config.shape_keys.iter().any(|k| k.key.starts_with("---")));
