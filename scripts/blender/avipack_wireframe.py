@@ -8,7 +8,7 @@ its surface (version 2, task 051): vertex and triangle counts (u32 each), per ve
 (5 x f32), triangles (3 x u32 each); little endian. Positions are world space in metres (scene unit scale applied),
 Blender axes. Version 3 (task 062) then gives each material its meshes: part count (u32), per part the object's
 name (u32 byte length, UTF-8), where its edges and its surface triangles end (u32 each, after the thinning), so the
-meshes page can show one mesh alone. The surface has one vertex per face corner used (so UV seams stay apart); a material with more than
+meshes page can show one mesh alone. The surface's vertices are the face corners used (so UV seams stay apart); a material with more than
 MAX_TRIANGLES triangles is simplified to about that many with a temporary Decimate modifier (collapse) on its objects,
 so it has no holes; only what is still over then keeps an even spread. Version 4 is version 3 with these simplified
 surfaces (older files had holes and are read again). A mesh without a UV map gets UV 0, 0.
@@ -29,6 +29,11 @@ named after a bone of an armature in the scene, scaled to add up to 255 (as the 
 Version 8 is version 7 with up to 250 000 edges a material (7 kept 30 000), so the Bones preview shows the model whole;
 older files are read again.
 
+Version 9 (task 165) gives each surface, after its triangles, its vertices' normals: count (u32, as many as the
+vertices), per vertex its corner normal as 3 x i16 (a unit vector times 32767, in world space, on the side the
+triangle's winding gives). They are Blender's evaluated corner normals, so smooth and flat faces, sharp edges and
+custom normals come out as Blender shows them. Face corners of one vertex with the same UV and normal are one vertex.
+
 The geometry is each object's evaluated mesh with its modifiers except armatures (a mirrored half shows whole), with
 every armature in its rest position (so bone-parented objects are in place too), in the reference (basis) shape
 (no shape key mixed in). A material with more than MAX_EDGES edges keeps that many, evenly spread. Nothing in the scene is
@@ -40,7 +45,7 @@ import struct
 import bpy
 
 MAGIC = b"AVWF"
-VERSION = 8
+VERSION = 9
 NO_BONE = 65535
 MAX_EDGES = 250000
 MAX_TRIANGLES = 60000
@@ -91,9 +96,49 @@ def _vertex_weights(me, group_names, bone_index, np):
     return bones, weights
 
 
+def _corner_normals(normals, face_normals, matrix, start, poly_of_loop, np):
+    """The face corners' normals (n x 3) in world space as int16, on the side their face's winding gives there: a
+    mirrored object's faces wind the other way round, and a face whose corners all point to its back (some exporters
+    leave such) is turned over, so neither is shaded as seen from behind."""
+    cos = np.einsum("ij,ij->i", normals, face_normals[poly_of_loop])
+    order = np.argsort(start, kind="stable")
+    most = np.empty(len(start), dtype=np.float32)
+    most[order] = np.maximum.reduceat(cos, start[order])
+    sign = np.where(most < -0.5, -1.0, 1.0)[poly_of_loop]
+    # normals turn with the inverse transpose, times the determinant: its sign is the mirroring, and a flat
+    # (zero scale) object has no inverse
+    x, y, z = matrix[:3, 0], matrix[:3, 1], matrix[:3, 2]
+    cofactors = np.stack([np.cross(y, z), np.cross(z, x), np.cross(x, y)], axis=1)
+    n = (normals.astype(np.float64) @ cofactors.T) * sign[:, None]
+    length = np.linalg.norm(n, axis=1, keepdims=True)
+    n = np.divide(n, length, out=np.zeros_like(n), where=length > 0.0)
+    return np.rint(np.nan_to_num(n) * 32767.0).astype(np.int16)
+
+
+def _weld_corners(loops, lv, uv, normals, np):
+    """The distinct corners among `loops` (same vertex, UV and normal) as loop indices, in vertex order, and for each
+    of `loops` which one it is."""
+    n = normals[loops].view(np.uint16).astype(np.uint64)
+    bits = uv[loops].view(np.uint32).astype(np.uint64)
+    keys = [
+        (lv[loops].astype(np.uint64) << np.uint64(32)) | (n[:, 0] << np.uint64(16)) | n[:, 1],
+        (n[:, 2] << np.uint64(32)) | bits[:, 0],
+        bits[:, 1],
+    ]
+    order = np.lexsort(keys[::-1])
+    new = np.zeros(len(loops), dtype=bool)
+    new[:1] = True
+    for k in keys:
+        k = k[order]
+        new[1:] |= k[1:] != k[:-1]
+    inverse = np.empty(len(loops), dtype=np.int64)
+    inverse[order] = np.cumsum(new) - 1
+    return loops[order[new]], inverse
+
+
 def _material_edges(o, depsgraph, scale_matrix, np, bone_index=None):
     """{slot index: (positions float32 n x 3, edges uint32 m x 2, surface, weights)} of one object; the surface is
-    (positions n x 3, uvs n x 2, triangles uint32 m x 3), the weights (bone indices n x 4, weights n x 4) of the
+    (positions n x 3, uvs n x 2, triangles uint32 m x 3, normals int16 n x 3), the weights (bone indices n x 4, weights n x 4) of the
     positions or None."""
     ev = o.evaluated_get(depsgraph)
     matrix = scale_matrix @ ev.matrix_world
@@ -126,6 +171,10 @@ def _material_edges(o, depsgraph, scale_matrix, np, bone_index=None):
         uv = _render_uvs(me, np)
         if uv is None:
             uv = np.zeros((nloop, 2), dtype=np.float32)
+        normals = np.empty(nloop * 3, dtype=np.float32)
+        me.corner_normals.foreach_get("vector", normals)
+        face_normals = np.empty(npoly * 3, dtype=np.float32)
+        me.polygon_normals.foreach_get("vector", face_normals)
         vw = _vertex_weights(me, [g.name for g in o.vertex_groups], bone_index, np)
     finally:
         ev.to_mesh_clear()
@@ -136,6 +185,7 @@ def _material_edges(o, depsgraph, scale_matrix, np, bone_index=None):
         poly_of_loop = np.zeros(nloop, dtype=np.int64)
         for p in range(npoly):
             poly_of_loop[start[p]:start[p] + total[p]] = p
+    normals = _corner_normals(normals.reshape(-1, 3), face_normals.reshape(-1, 3), m, start, poly_of_loop, np)
     nxt = np.arange(nloop, dtype=np.int64) + 1
     last = start + total - 1
     nxt[last] = start
@@ -149,8 +199,8 @@ def _material_edges(o, depsgraph, scale_matrix, np, bone_index=None):
         e = np.unique(e, axis=0)
         used, inverse = np.unique(e.ravel(), return_inverse=True)
         tl = tri_loops[tri_slot == slot]
-        corners, tinv = np.unique(tl.ravel(), return_inverse=True)
-        surface = (co[lv[corners]], uv[corners], tinv.reshape(-1, 3).astype(np.uint32))
+        corners, tinv = _weld_corners(tl.ravel(), lv, uv, normals, np)
+        surface = (co[lv[corners]], uv[corners], tinv.reshape(-1, 3).astype(np.uint32), normals[corners])
         weights = None if vw is None else (vw[0][used], vw[1][used])
         out[int(slot)] = (co[used], inverse.reshape(-1, 2).astype(np.uint32), surface, weights)
     return out
@@ -166,24 +216,26 @@ def _thin(n, limit, ends, np):
 
 
 def _join_surfaces(items, np):
-    """One surface from several (positions, uvs, triangles), capped at MAX_TRIANGLES, and where each item's
+    """One surface from several (positions, uvs, triangles, normals), capped at MAX_TRIANGLES, and where each item's
     triangles end in it."""
-    pos, uvs, tris, offset, ends = [], [], [], 0, []
-    for p, u, t in items:
+    pos, uvs, tris, normals, offset, ends = [], [], [], [], 0, []
+    for p, u, t, n in items:
         pos.append(p)
+        normals.append(n)
         uvs.append(u)
         tris.append(t + offset)
         offset += len(p)
         ends.append((ends[-1] if ends else 0) + len(t))
     if not pos:
-        return (np.zeros((0, 3), np.float32), np.zeros((0, 2), np.float32), np.zeros((0, 3), np.uint32)), ends
-    p, u, t = np.concatenate(pos), np.concatenate(uvs), np.concatenate(tris)
+        return (np.zeros((0, 3), np.float32), np.zeros((0, 2), np.float32), np.zeros((0, 3), np.uint32),
+                np.zeros((0, 3), np.int16)), ends
+    p, u, t, n = np.concatenate(pos), np.concatenate(uvs), np.concatenate(tris), np.concatenate(normals)
     pick, ends = _thin(len(t), MAX_TRIANGLES, ends, np)
     if pick is not None:
         t = t[pick]
         used, inverse = np.unique(t.ravel(), return_inverse=True)
-        p, u, t = p[used], u[used], inverse.reshape(-1, 3).astype(np.uint32)
-    return (p, u, t), ends
+        p, u, t, n = p[used], u[used], inverse.reshape(-1, 3).astype(np.uint32), n[used]
+    return (p, u, t, n), ends
 
 
 def _simplify_surfaces(objects, parts, depsgraph, scale_matrix, np):
@@ -358,7 +410,7 @@ def encode(materials, keys=(), bones=()):
     import numpy as np
 
     chunks = [MAGIC, struct.pack("<II", VERSION, len(materials))]
-    for name, (pos, edges, (spos, suv, stri), meshes, weights) in materials.items():
+    for name, (pos, edges, (spos, suv, stri, snormals), meshes, weights) in materials.items():
         raw = name.encode("utf-8")
         chunks.append(struct.pack("<I", len(raw)))
         chunks.append(raw)
@@ -369,6 +421,8 @@ def encode(materials, keys=(), bones=()):
         verts = np.concatenate([np.asarray(spos, "<f4").reshape(-1, 3), np.asarray(suv, "<f4").reshape(-1, 2)], axis=1)
         chunks.append(np.ascontiguousarray(verts, dtype="<f4").tobytes())
         chunks.append(np.ascontiguousarray(stri, dtype="<u4").tobytes())
+        chunks.append(struct.pack("<I", len(snormals)))
+        chunks.append(np.ascontiguousarray(snormals, dtype="<i2").tobytes())
         chunks.append(struct.pack("<I", len(meshes)))
         for obj, edge_end, tri_end in meshes:
             raw = obj.encode("utf-8")

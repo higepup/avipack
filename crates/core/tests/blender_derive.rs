@@ -346,6 +346,15 @@ fn derive_with_preview(path: &Path) -> (ModelDerive, tempfile::TempDir, PathBuf)
     (d, cache, file)
 }
 
+fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn unit(v: [f32; 3]) -> [f32; 3] {
+    let len = dot(v, v).sqrt();
+    v.map(|c| c / len)
+}
+
 /// Task 049: the material preview the derive script writes: per material the edges of its faces, in world space
 /// (metres), from every exported mesh with that material; nothing of skipped objects.
 fn check_preview(kind: &str, path: &Path, file: &Path) {
@@ -391,6 +400,56 @@ fn check_preview(kind: &str, path: &Path, file: &Path) {
     assert!(near(sb.min, b.min) && near(sb.max, b.max), "{kind}: {sb:?}");
     assert!(sf.uvs.iter().flatten().all(|v| v.is_finite()));
     assert!(wireframe::is_current(file));
+    // the normals (task 165): Body's faces flat, the mirrored Hat smooth, Hidden smooth with a sharp top; always on
+    // the side the triangle's winding gives
+    let corners = |material: &wireframe::MaterialWire, mesh: &str| {
+        let sf = material.of_meshes(|m| m == mesh).unwrap().surface;
+        assert_eq!(sf.normals.len(), sf.positions.len(), "{kind}: {mesh}");
+        let centre = wireframe::Bounds::of(&sf.positions).unwrap().center();
+        let mut out = Vec::new();
+        for t in &sf.triangles {
+            let [a, b, c] = t.map(|i| sf.positions[i as usize]);
+            let (u, v) = (
+                [0, 1, 2].map(|i| b[i] - a[i]),
+                [0, 1, 2].map(|i| c[i] - a[i]),
+            );
+            let face = unit([
+                u[1] * v[2] - u[2] * v[1],
+                u[2] * v[0] - u[0] * v[2],
+                u[0] * v[1] - u[1] * v[0],
+            ]);
+            for i in t {
+                let n = sf.normals[*i as usize].map(|c| f32::from(c) / 32767.0);
+                let p = sf.positions[*i as usize];
+                let out_ = unit([0, 1, 2].map(|i| p[i] - centre[i]));
+                assert!(dot(n, face) > 0.5, "{kind}: {mesh} {n:?} {face:?}");
+                out.push((n, face, out_));
+            }
+        }
+        assert!(!out.is_empty());
+        out
+    };
+    let same = |a: [f32; 3], b: [f32; 3]| dot(a, b) > 0.999;
+    for m in [cloth, skin] {
+        for (n, face, _) in corners(m, "Body") {
+            assert!(same(n, face), "{kind}: flat {n:?} {face:?}");
+        }
+    }
+    for (n, _, out) in corners(skin, "Hat") {
+        // from the centre, or to it where the mirrored faces wind that way
+        assert!(dot(n, out).abs() > 0.999, "{kind}: smooth {n:?} {out:?}");
+    }
+    for (n, face, out) in corners(cloth, "Hidden") {
+        let want = if face[2] > 0.9 {
+            face
+        } else if out[2] > 0.0 {
+            // the sides meet smoothly under the sharp rim
+            unit([out[0], out[1], 0.0])
+        } else {
+            out
+        };
+        assert!(same(n, want), "{kind}: sharp {n:?} {want:?}");
+    }
     // the bone weights (task 114): Body is all Spine, Hidden all Hips, the Hat (bone-parented) has none
     let cw = &cloth.weights;
     assert_eq!(cw.points.len(), cloth.positions.len(), "{kind}");
@@ -645,6 +704,7 @@ def main(args):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=320, ring_count=160, radius=1.0)
     o = bpy.context.active_object
     o.name = "Ball"
+    o.data.shade_smooth()
     for n in ("Dense", "Cap"):
         o.data.materials.append(bpy.data.materials.new(n))
     small = 0
@@ -685,6 +745,11 @@ def main(args):
         n <= wireframe::MAX_TRIANGLES && n > wireframe::MAX_TRIANGLES / 2,
         "{n}"
     );
+    // still smooth (task 165): the normals of a ball point from its centre
+    for (p, n) in dense.positions.iter().zip(&dense.normals) {
+        assert!(dot(unit(*p), unit(n.map(f32::from))) > 0.99, "{p:?} {n:?}");
+    }
+    assert_eq!(dense.normals.len(), dense.positions.len());
     // welded by place, every edge has two triangles except along the cap's border
     let key = |i: u32| dense.positions[i as usize].map(|c| (c * 1e4).round() as i64);
     let mut edges: BTreeMap<_, u32> = BTreeMap::new();

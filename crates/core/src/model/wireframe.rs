@@ -46,8 +46,9 @@ pub const MAGIC: &[u8; 4] = b"AVWF";
 /// 5 with every edge of a key mesh (version 5 kept an even spread of 20 000), so a version 5 file is read again.
 /// Version 7 (task 114) gives each material its points' bone weights ([`Weights`]) after its meshes. Version 8 has
 /// the layout of 7 with up to [`MAX_EDGES`] = 250 000 edges a material (7 kept 30 000: the Bones preview shows the
-/// model whole), so a version 7 file is read again.
-pub const VERSION: u32 = 8;
+/// model whole), so a version 7 file is read again. Version 9 (task 165) gives each surface its normals, so a version
+/// 8 file is read again; until then its faces are shaded flat.
+pub const VERSION: u32 = 9;
 /// The most edges a material keeps (the derive script thins it to this many, evenly spread).
 pub const MAX_EDGES: usize = 250_000;
 /// The most triangles of a material's surface (task 051; the derive script simplifies a material over it with
@@ -172,7 +173,11 @@ pub struct MeshPart {
     pub triangles: u32,
 }
 
-/// A material's faces as triangles: one vertex per face corner kept apart where the UVs are (UV seams).
+/// A normal in 1/32767 (the file's and the memory's form: 6 bytes a vertex); all zero: none.
+pub type Normal = [i16; 3];
+
+/// A material's faces as triangles: one vertex per face corner kept apart where the UVs are (UV seams) or the normals
+/// (flat faces, sharp edges).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Surface {
     pub positions: Vec<[f32; 3]>,
@@ -180,6 +185,10 @@ pub struct Surface {
     pub uvs: Vec<[f32; 2]>,
     /// Indices into `positions` / `uvs`.
     pub triangles: Vec<[u32; 3]>,
+    /// The model's own shading (task 165): Blender's corner normal of each of `positions`, on the side its triangles'
+    /// winding gives. A vertex with none (all zero) has its triangles shaded flat; empty (a file before version 9):
+    /// all of them.
+    pub normals: Vec<Normal>,
 }
 
 impl Surface {
@@ -189,6 +198,13 @@ impl Surface {
 
     fn append(&mut self, other: &Surface) {
         let offset = self.positions.len() as u32;
+        if !self.normals.is_empty() || !other.normals.is_empty() {
+            // one side without: its vertices have none
+            self.normals.resize(self.positions.len(), [0; 3]);
+            self.normals.extend_from_slice(&other.normals);
+            self.normals
+                .resize(self.positions.len() + other.positions.len(), [0; 3]);
+        }
         self.positions.extend_from_slice(&other.positions);
         self.uvs.extend_from_slice(&other.uvs);
         self.triangles
@@ -445,6 +461,9 @@ impl MaterialWire {
                                 .positions
                                 .push(self.surface.positions[v as usize]);
                             out.surface.uvs.push(self.surface.uvs[v as usize]);
+                            if let Some(n) = self.surface.normals.get(v as usize) {
+                                out.surface.normals.push(*n);
+                            }
                         }
                         *slot
                     });
@@ -503,7 +522,7 @@ pub enum FormatError {
     Truncated,
     #[error("a material name is not UTF-8")]
     Name,
-    #[error("an edge points past the positions")]
+    #[error("an edge, a triangle or the normals don't fit the positions")]
     Index,
     #[error("{0}")]
     Io(#[from] io::Error),
@@ -524,7 +543,8 @@ pub fn file_path(cache_dir: &Path, hash: &str) -> PathBuf {
 /// The file format: `AVWF`, version (u32), material count (u32), then per material its name (u32 byte length,
 /// UTF-8), vertex and edge counts (u32 each), the positions (3 x f32 each), the edges (2 x u32 each); version 2 then
 /// its surface (task 051): surface vertex and triangle counts (u32 each), per vertex its position and UV (5 x f32),
-/// the triangles (3 x u32 each); version 3 then its meshes (task 062): part count (u32), per part the mesh name
+/// the triangles (3 x u32 each), version 9 its normals (task 165): count (u32, the vertices' or 0), per vertex 3 x i16;
+/// version 3 then its meshes (task 062): part count (u32), per part the mesh name
 /// (u32 byte length, UTF-8), where its edges and triangles end (u32 each); version 7 then its bone weights
 /// ([`encode_weights`]). After the materials, version 5 has the key meshes. Little endian.
 pub fn encode(w: &Wireframe) -> Vec<u8> {
@@ -559,6 +579,10 @@ pub fn encode(w: &Wireframe) -> Vec<u8> {
             for i in t {
                 out.extend_from_slice(&i.to_le_bytes());
             }
+        }
+        out.extend_from_slice(&(sf.normals.len() as u32).to_le_bytes());
+        for c in sf.normals.iter().flatten() {
+            out.extend_from_slice(&c.to_le_bytes());
         }
         out.extend_from_slice(&(m.parts.len() as u32).to_le_bytes());
         for p in &m.parts {
@@ -685,7 +709,7 @@ pub fn parse(bytes: &[u8]) -> Result<Wireframe, FormatError> {
             list.push(e);
         }
         let surface = if version >= 2 {
-            parse_surface(&mut r)?
+            parse_surface(&mut r, version)?
         } else {
             Surface::default()
         };
@@ -823,7 +847,7 @@ fn parse_parts(r: &mut Reader<'_>) -> Result<Vec<MeshPart>, FormatError> {
     Ok(parts)
 }
 
-fn parse_surface(r: &mut Reader<'_>) -> Result<Surface, FormatError> {
+fn parse_surface(r: &mut Reader<'_>, version: u32) -> Result<Surface, FormatError> {
     let vertices = r.count(20)?;
     let triangles = r.u32()? as usize;
     let mut positions = Vec::with_capacity(vertices);
@@ -843,10 +867,23 @@ fn parse_surface(r: &mut Reader<'_>) -> Result<Surface, FormatError> {
         }
         list.push(t);
     }
+    let mut normals = Vec::new();
+    if version >= 9 {
+        let count = r.count(6)?;
+        if count != 0 && count != vertices {
+            return Err(FormatError::Index);
+        }
+        let raw = r.take(count * 6)?.as_chunks::<6>().0;
+        normals.extend(
+            raw.iter()
+                .map(|b| [0, 2, 4].map(|i| i16::from_le_bytes([b[i], b[i + 1]]))),
+        );
+    }
     Ok(Surface {
         positions,
         uvs,
         triangles: list,
+        normals,
     })
 }
 
@@ -1278,7 +1315,7 @@ impl Projector {
     }
 
     /// The direction `d` in the view space.
-    fn turned(&self, d: [f32; 3]) -> [f32; 3] {
+    pub fn turned(&self, d: [f32; 3]) -> [f32; 3] {
         let [x, y, z] = d;
         // about Z: the camera starts in front of the character (at -Y, looking along +Y)
         let x1 = x * self.cy - y * self.sy;
@@ -1348,6 +1385,14 @@ impl Projector {
     pub fn at_near(&self, a: [f32; 3], b: [f32; 3]) -> ([f32; 3], f32) {
         let t = (self.near() - a[2]) / (b[2] - a[2]);
         ([0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t), t)
+    }
+
+    /// The direction from the camera to the point `v` of the view space, in the view space (not of length 1).
+    pub fn sight(&self, v: [f32; 3]) -> [f32; 3] {
+        match self.distance {
+            Some(d) => [v[0], v[1], d + v[2]],
+            None => [0.0, 0.0, 1.0],
+        }
     }
 
     /// How a point at `p` moves on the screen going along the world direction `d`: pixels per world unit, there.

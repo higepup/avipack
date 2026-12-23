@@ -413,7 +413,7 @@ fn a_missing_material_preview_reads_the_model_again() {
     );
 }
 
-/// Task 051: a material preview of an older format (edges only, no faces for the textured view) counts as missing:
+/// Task 051: a material preview of an older format (the one before this: no normals, task 165) counts as missing:
 /// the unchanged model is read again. So does model data read before the GLB's shape (task 134).
 #[test]
 fn an_old_material_preview_reads_the_model_again() {
@@ -438,10 +438,8 @@ fn an_old_material_preview_reads_the_model_again() {
         &s.req.cache_dir,
         &s.req.previous_inputs.get(&model).unwrap().hash,
     );
-    // version 1, no materials
-    let mut old = wireframe::MAGIC.to_vec();
-    old.extend_from_slice(&1u32.to_le_bytes());
-    old.extend_from_slice(&0u32.to_le_bytes());
+    let mut old = fs::read(&preview).unwrap();
+    old[4..8].copy_from_slice(&(wireframe::VERSION - 1).to_le_bytes());
     fs::write(&preview, old).unwrap();
     assert!(reads_blender(&s.req));
 }

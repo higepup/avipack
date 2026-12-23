@@ -12,7 +12,8 @@
 //!
 //! A scene can also have a [`SurfaceLayer`] (task 051): a material's faces filled, with its texture, drawn over the
 //! edges. egui has no depth buffer, so the triangles are sorted back to front (the painter's algorithm) and shaded by
-//! how much they face the viewer.
+//! how much they face the viewer: each corner by the model's own normal there (task 165), with egui spreading the
+//! corners' colours over the triangle, so smooth faces look smooth and flat ones flat.
 //!
 //! Both previews have the same `[ Wireframe | Solid | Texture ]` switch ([`Look`], task 054) in a row of switches
 //! over the view ([`switch_row`]), with a one-line note over the view's corner ([`Under::note`]).
@@ -739,18 +740,20 @@ pub fn build_surface(layer: &SurfaceLayer<'_>, view: &View, rect: Rect) -> Mesh 
 }
 
 /// The meshes of the surfaces: every triangle of every layer sorted together back to front (so faces of different
-/// materials overlap rightly), each shaded flat by how much it faces the viewer, with the UVs flipped to egui's
+/// materials overlap rightly), its corners shaded by how much their normals face the viewer ([`shades`]; the whole
+/// triangle flat where the model has none), with the UVs flipped to egui's
 /// convention (v down). A mesh has one texture: a new one starts wherever the next triangle's texture differs. In
 /// perspective what is behind the camera is cut off, and [`add_textured`] keeps the textures in place.
 pub fn build_surfaces(layers: &[SurfaceLayer<'_>], view: &View, rect: Rect) -> Vec<Mesh> {
     let pr = view.projector([rect.width(), rect.height()]);
     let near = pr.near();
-    let corner = |v: [f32; 3], uv: Pos2| {
+    let corner = |v: [f32; 3], uv: Pos2, shade: f32| {
         let [x, y] = pr.to_screen(v);
         Corner {
             view: v,
             at: pos2(rect.min.x + x, rect.min.y + y),
             uv,
+            shade,
         }
     };
     // without a texture: the default texture's white pixel (anywhere else is the font atlas)
@@ -770,7 +773,12 @@ pub fn build_surfaces(layers: &[SurfaceLayer<'_>], view: &View, rect: Rect) -> V
                         }
                         None => egui::epaint::WHITE_UV,
                     };
-                    corner(pr.to_view([p[0] + o[0], p[1] + o[1], p[2] + o[2]]), uv)
+                    let v = pr.to_view([p[0] + o[0], p[1] + o[1], p[2] + o[2]]);
+                    let facing = match sf.normals.get(i) {
+                        Some(n) if *n != [0; 3] => normal_facing(&pr, v, n.map(f32::from)),
+                        _ => f32::NAN,
+                    };
+                    corner(v, uv, facing)
                 })
                 .collect()
         })
@@ -792,6 +800,8 @@ pub fn build_surfaces(layers: &[SurfaceLayer<'_>], view: &View, rect: Rect) -> V
     }
     // farthest first (larger depth is farther)
     order.sort_by(|a, b| b.0.total_cmp(&a.0));
+    // opaque: only the colour darkens (gamma_multiply would make the face see-through)
+    let ramps: Vec<Ramp> = layers.iter().map(|l| ramp(l.tint)).collect();
     let mut meshes: Vec<Mesh> = Vec::new();
     for (_, l, n) in order {
         let layer = &layers[l];
@@ -800,17 +810,17 @@ pub fn build_surfaces(layers: &[SurfaceLayer<'_>], view: &View, rect: Rect) -> V
             meshes.push(Mesh::with_texture(texture));
         }
         let mesh = meshes.last_mut().expect("pushed above");
-        let t = layer.surface.triangles[n].map(|i| points[l][i as usize]);
-        let shade = SURFACE_AMBIENT + (1.0 - SURFACE_AMBIENT) * facing(&t, pr.distance());
-        // opaque: only the colour darkens (gamma_multiply would make the face see-through)
-        let k = |c: u8| (c as f32 * shade).round() as u8;
-        let tint = layer.tint;
-        let color = Color32::from_rgb(k(tint.r()), k(tint.g()), k(tint.b()));
+        let mut t = layer.surface.triangles[n].map(|i| points[l][i as usize]);
+        let lit = shades(&t, &pr);
+        for (c, shade) in t.iter_mut().zip(lit) {
+            c.shade = shade;
+        }
+        let ramp = &ramps[l];
         // only a perspective view squeezes a texture toward the far side
         let stretched = pr.distance().filter(|_| layer.texture.is_some());
         let mut add = |t: [Corner; 3]| match stretched {
-            Some(distance) => add_textured(mesh, t, distance, color, MAX_CUTS),
-            None => add_corners(mesh, &t, color),
+            Some(distance) => add_textured(mesh, t, distance, ramp, MAX_CUTS),
+            None => add_corners(mesh, &t, ramp),
         };
         if t.iter().all(|c| c.view[2] >= near) {
             add(t);
@@ -825,7 +835,8 @@ pub fn build_surfaces(layers: &[SurfaceLayer<'_>], view: &View, rect: Rect) -> V
             }
             if a_in != b_in {
                 let (v, share) = pr.at_near(a.view, b.view);
-                front.push(corner(v, a.uv + (b.uv - a.uv) * share));
+                let shade = a.shade + (b.shade - a.shade) * share;
+                front.push(corner(v, a.uv + (b.uv - a.uv) * share, shade));
             }
         }
         for k in 2..front.len() {
@@ -835,25 +846,66 @@ pub fn build_surfaces(layers: &[SurfaceLayer<'_>], view: &View, rect: Rect) -> V
     meshes
 }
 
-/// A triangle's corner: its place in the view space and on the screen, and its place in the texture.
+/// A triangle's corner: its place in the view space and on the screen, its place in the texture and its light.
 #[derive(Clone, Copy)]
 struct Corner {
     view: [f32; 3],
     at: Pos2,
     uv: Pos2,
+    /// How much it faces the viewer, 0 to 1 (before [`shades`]: as [`normal_facing`] gives it, NaN without a normal).
+    shade: f32,
+}
+
+/// A layer's colour for each 1/255 of [`Corner::shade`].
+type Ramp = [Color32; 256];
+
+fn ramp(tint: Color32) -> Ramp {
+    std::array::from_fn(|i| {
+        let shade = SURFACE_AMBIENT + (1.0 - SURFACE_AMBIENT) * i as f32 / 255.0;
+        let k = |c: u8| (c as f32 * shade).round() as u8;
+        Color32::from_rgb(k(tint.r()), k(tint.g()), k(tint.b()))
+    })
+}
+
+fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// How much the normal `n` (world, any length) at `v` (view space) faces the viewer: 1 straight at the camera, 0
+/// edge-on, below that away from it.
+fn normal_facing(pr: &Projector, v: [f32; 3], n: [f32; 3]) -> f32 {
+    let (n, sight) = (pr.turned(n), pr.sight(v));
+    -dot(n, sight) / (dot(n, n) * dot(sight, sight)).sqrt()
+}
+
+/// How much each corner of a triangle faces the viewer, 0 to 1, by its normal. A face is lit from both sides: seen
+/// from behind its normals count the other way. Without a normal at a corner all of it is as [`facing`] says.
+fn shades(t: &[Corner; 3], pr: &Projector) -> [f32; 3] {
+    if t.iter().any(|c| c.shade.is_nan()) {
+        return [facing(t, pr.distance()); 3];
+    }
+    // the view space is left-handed (z away from the viewer), so the winding's normal is the other way round in it
+    let side = dot(winding(t), pr.sight(t[0].view)).signum();
+    t.map(|c| (c.shade * side).clamp(0.0, 1.0))
+}
+
+/// The normal of a triangle's winding in the view space, not of length 1.
+fn winding(t: &[Corner; 3]) -> [f32; 3] {
+    let [a, b, c] = t.map(|c| c.view);
+    let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ]
 }
 
 /// How much a triangle faces the viewer: 1 straight on, 0 edge-on. In perspective (the camera `distance` before the
 /// centre) that is measured along the line from the camera to it.
 fn facing(t: &[Corner; 3], distance: Option<f32>) -> f32 {
     let [a, b, c] = t.map(|c| c.view);
-    let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    let normal = [
-        u[1] * v[2] - u[2] * v[1],
-        u[2] * v[0] - u[0] * v[2],
-        u[0] * v[1] - u[1] * v[0],
-    ];
+    let normal = winding(t);
     let toward = match distance {
         Some(d) => [
             (a[0] + b[0] + c[0]) / 3.0,
@@ -862,7 +914,6 @@ fn facing(t: &[Corner; 3], distance: Option<f32>) -> f32 {
         ],
         None => [0.0, 0.0, 1.0],
     };
-    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     let len = (dot(normal, normal) * dot(toward, toward)).sqrt();
     if len > 0.0 {
         (dot(normal, toward).abs() / len).min(1.0)
@@ -871,12 +922,12 @@ fn facing(t: &[Corner; 3], distance: Option<f32>) -> f32 {
     }
 }
 
-fn add_corners(mesh: &mut Mesh, t: &[Corner; 3], color: Color32) {
+fn add_corners(mesh: &mut Mesh, t: &[Corner; 3], ramp: &Ramp) {
     let i = mesh.vertices.len() as u32;
     mesh.vertices.extend(t.iter().map(|c| egui::epaint::Vertex {
         pos: c.at,
         uv: c.uv,
-        color,
+        color: ramp[(c.shade * 255.0 + 0.5) as usize],
     }));
     mesh.add_triangle(i, i + 1, i + 2);
 }
@@ -886,7 +937,7 @@ fn add_corners(mesh: &mut Mesh, t: &[Corner; 3], color: Color32) {
 /// view turns. So the edge along which the texture would be off the most is halved until none is off by more than
 /// [`MAX_SLIP`]. Whether an edge is cut depends on that edge only, so neighbours cut a shared one alike and no gap
 /// opens; a dense model's triangles are too small to need any.
-fn add_textured(mesh: &mut Mesh, t: [Corner; 3], distance: f32, color: Color32, cuts: u8) {
+fn add_textured(mesh: &mut Mesh, t: [Corner; 3], distance: f32, ramp: &Ramp, cuts: u8) {
     // at the middle of the edge on the screen, in pixels (squared)
     let slip = |a: &Corner, b: &Corner| {
         let near_far = (a.view[2] - b.view[2]) / (2.0 * distance + a.view[2] + b.view[2]);
@@ -900,7 +951,7 @@ fn add_textured(mesh: &mut Mesh, t: [Corner; 3], distance: f32, color: Color32, 
         }
     }
     if cuts == 0 || slips[k] <= MAX_SLIP * MAX_SLIP {
-        add_corners(mesh, &t, color);
+        add_corners(mesh, &t, ramp);
         return;
     }
     let (a, b, c) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
@@ -910,9 +961,10 @@ fn add_textured(mesh: &mut Mesh, t: [Corner; 3], distance: f32, color: Color32, 
         view: [0, 1, 2].map(|i| (a.view[i] + b.view[i]) / 2.0),
         at: a.at + (b.at - a.at) * (wb / (wa + wb)),
         uv: a.uv + (b.uv - a.uv) / 2.0,
+        shade: (a.shade + b.shade) / 2.0,
     };
-    add_textured(mesh, [a, middle, c], distance, color, cuts - 1);
-    add_textured(mesh, [middle, b, c], distance, color, cuts - 1);
+    add_textured(mesh, [a, middle, c], distance, ramp, cuts - 1);
+    add_textured(mesh, [middle, b, c], distance, ramp, cuts - 1);
 }
 
 /// Adds each edge of `layer` as a quad of `width` points.
@@ -1100,6 +1152,7 @@ mod tests {
             ],
             uvs: [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]].repeat(3),
             triangles: vec![[0, 1, 2], [3, 4, 5], [6, 7, 8]],
+            normals: Vec::new(),
         };
         let mut view = View::framed(Bounds {
             min: [-1.0; 3],
@@ -1149,6 +1202,7 @@ mod tests {
             positions: vec![[0.0, y, 0.0], [1.0, y, 0.0], [1.0, y, 1.0]],
             uvs: vec![[0.0, 0.0]; 3],
             triangles: vec![[0, 1, 2]],
+            normals: Vec::new(),
         };
         let mut one = square(1.0);
         let near = square(-1.0);
@@ -1202,6 +1256,7 @@ mod tests {
             positions: vec![[0.2, 0.0, 0.2], [0.6, 0.0, 0.2], [0.4, -30.0, 0.2]],
             uvs: vec![[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]],
             triangles: vec![[0, 1, 2]],
+            normals: Vec::new(),
         };
         let wire = MaterialWire {
             positions: sf.positions.clone(),
@@ -1250,6 +1305,7 @@ mod tests {
             ],
             uvs: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
             triangles: vec![[0, 1, 2], [0, 2, 3]],
+            normals: Vec::new(),
         };
         let layer = SurfaceLayer {
             surface: &sf,
@@ -1274,6 +1330,128 @@ mod tests {
             let q = view.project(p, [400.0, 400.0]);
             assert!((pos2(q.x, q.y) - at).length() < 1.5, "{q:?} {at:?}");
         }
+    }
+
+    /// Task 165: a square in the x-z plane facing the viewer, its left side turned 60 degrees to the left and its right
+    /// side straight at the viewer.
+    fn curved() -> Surface {
+        let snorm = |n: [f32; 3]| n.map(|c| (c * 32767.0).round() as i16);
+        let (left, right) = (snorm([-0.866_025, -0.5, 0.0]), snorm([0.0, -1.0, 0.0]));
+        Surface {
+            positions: vec![
+                [-0.5, 0.0, -0.5],
+                [0.5, 0.0, -0.5],
+                [0.5, 0.0, 0.5],
+                [-0.5, 0.0, 0.5],
+            ],
+            uvs: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+            triangles: vec![[0, 1, 2], [0, 2, 3]],
+            normals: vec![left, right, right, left],
+        }
+    }
+
+    fn plain(surface: &Surface) -> SurfaceLayer<'_> {
+        SurfaceLayer {
+            surface,
+            texture: None,
+            tint: Color32::WHITE,
+            offset: [0.0; 3],
+        }
+    }
+
+    /// Task 165: each corner is shaded by its own normal, alike from in front and behind and however the faces wind.
+    #[test]
+    fn corners_are_shaded_by_their_normals() {
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(200.0, 200.0));
+        let grey = |facing: f32| (255.0 * (0.45 + 0.55 * facing)).round() as i32;
+        let reds = |sf: &Surface, view: &View| -> Vec<i32> {
+            let m = build_surface(&plain(sf), view, rect);
+            let mut v: Vec<_> = m.vertices.iter().map(|v| v.color.r() as i32).collect();
+            v.sort_unstable();
+            v
+        };
+        let near = |a: &[i32], b: &[i32]| {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() <= 1)
+        };
+        let (half, full) = (grey(0.5), grey(1.0));
+        let want = [half, half, half, full, full, full];
+        let sf = curved();
+        let view = front(Lens::Orthographic);
+        assert!(near(&reds(&sf, &view), &want), "{:?}", reds(&sf, &view));
+        // the same from behind
+        let behind = View {
+            yaw: std::f32::consts::PI,
+            ..view
+        };
+        assert!(near(&reds(&sf, &behind), &want));
+        // turned over: faces and normals
+        let mut over = sf.clone();
+        over.triangles = vec![[2, 1, 0], [3, 2, 0]];
+        for n in &mut over.normals {
+            *n = n.map(|c| -c);
+        }
+        assert!(near(&reds(&over, &view), &want));
+        // a normal past the edge of what the viewer sees is as dark as it gets, not bright again
+        let mut past = sf.clone();
+        past.normals[0] = [-23170, 23170, 0];
+        assert_eq!(reds(&past, &view)[0], grey(0.0));
+        // a corner without a normal: its triangles are flat, by where they face
+        let mut none = sf.clone();
+        none.normals[0] = [0; 3];
+        assert_eq!(reds(&none, &view), [full; 6]);
+        // in perspective by the line from the camera: a flat square a little darker at its corners, all alike
+        let mut flat = sf;
+        flat.normals = vec![[0, -32767, 0]; 4];
+        let r = reds(&flat, &front(Lens::Perspective));
+        assert!(r[5] - r[0] <= 1 && r[0] > grey(0.9) && r[0] < full, "{r:?}");
+    }
+
+    /// Task 165: what a triangle is cut into (for its texture, or at the camera) has the light it had there whole.
+    #[test]
+    fn cut_triangles_keep_their_shading() {
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(400.0, 400.0));
+        let mut sf = curved();
+        // a floor into the depth, lit from its near side (y -1) to its far one
+        for p in &mut sf.positions {
+            *p = [-p[2] * 2.0, p[0] * 2.0, -0.6];
+        }
+        sf.normals = vec![[0, 0, 32767], [0, -32767, 0], [0, -32767, 0], [0, 0, 32767]];
+        let view = front(Lens::Perspective);
+        let ends = |m: &Mesh| {
+            let v = |far: f32| {
+                let c = |v: &&egui::epaint::Vertex| (v.uv.x - far).abs() < 1e-6 && v.uv.y > 0.99;
+                m.vertices.iter().find(c).unwrap().color.r() as f32
+            };
+            (v(0.0), v(1.0))
+        };
+        let textured = SurfaceLayer {
+            texture: Some(egui::TextureId::User(1)),
+            ..plain(&sf)
+        };
+        let mesh = build_surface(&textured, &view, rect);
+        assert!(mesh.indices.len() > 6);
+        let (a, b) = ends(&mesh);
+        assert!((a - b).abs() > 40.0, "{a} {b}");
+        let mut between = 0;
+        for v in mesh.vertices.iter().filter(|v| v.uv.y > 0.99) {
+            let want = a + (b - a) * v.uv.x;
+            assert!((v.color.r() as f32 - want).abs() < 2.0, "{v:?} {want}");
+            between += usize::from(v.uv.x > 0.01 && v.uv.x < 0.99);
+        }
+        assert!(between > 0);
+        // cut at the camera: every colour is between those of the corners
+        let mut long = sf.clone();
+        for p in &mut long.positions {
+            p[1] *= 10.0;
+        }
+        let mesh = build_surface(&plain(&long), &view, rect);
+        assert!(mesh.vertices.len() > 3);
+        let near_plane = mesh
+            .vertices
+            .iter()
+            .filter(|v| v.color.r() > 116 && v.color.r() < 254)
+            .count();
+        assert!(near_plane > 0, "{:?}", mesh.vertices);
     }
 
     #[test]

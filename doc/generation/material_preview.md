@@ -23,6 +23,15 @@ without a telling name can be recognised. The geometry comes from the derive ste
   that pass (their edges and the other materials stay as read). Only what is still over keeps an even spread.
   Decided 2026-12-16: the even spread alone left holes all over a dense body (the background showed through as
   black triangles). Format version 4 (the layout of 3) marks these files, so older ones are read again
+- **normals** (task 165, the model's own shading): format version 9 gives each surface its vertices' normals, 3 x `i16`
+  (6 bytes) each: Blender's evaluated corner normals (`Mesh.corner_normals`, after the modifiers), so smooth and flat
+  faces, sharp edges and custom normals come out right, for `.blend`, FBX and glTF alike. World space (inverse
+  transpose, so a stretched object is right), on the side the triangle's winding gives: turned over for a mirrored
+  object, and for a face whose corners all point clearly to its back. Face corners of one vertex with the same UV and
+  normal are now one vertex, which makes a smooth model's file smaller (100 000 triangles: 6.7 MB before, 4.0 MB now)
+  and a flat one's larger (7.9 MB). A material simplified to `MAX_TRIANGLES` takes the normals Blender's Decimate gives
+  it. All zero: no normal, the triangle is shaded flat. A version 8 file still reads, flat, and the next derive reads
+  the model again (`is_current`)
 - **meshes** (task 062, the mesh preview on the Meshes & variants page): per material also which object each
   stretch of its edges and triangles comes from, in order (`MeshPart`: object name, where its edges and triangles
   end after the thinning; the even spread keeps the order, so each stretch is the picks inside it). The merge renames
@@ -33,7 +42,9 @@ without a telling name can be recognised. The geometry comes from the derive ste
 - **decimated** (task 079, the mesh preview's Decimated switch): the app simplifies a mesh's preview faces to its
   ratio itself (`wireframe::decimated`, meshoptimizer's quadric edge collapse through the `meshopt` crate), every
   material of the mesh together; face corners at the same place with the same UV and material are welded first, so
-  UV seams and material borders stay seams; the result is triangles, the edges are theirs (welded by place, a seam
+  UV seams and material borders stay seams (not the normals: flat faces share no corner and could not be simplified; each
+  corner left takes the nearest to its triangle's side of the normals its place had, and a triangle left between
+  corners of flat faces is flat); the result is triangles, the edges are theirs (welded by place, a seam
   draws one line), thinned to `MAX_EDGES`. Decided against running Blender's collapse for the preview: a Blender
   start per ratio tried takes seconds, the app's simplification milliseconds. Its triangles are like Blender's, not
   the same; a material over `MAX_TRIANGLES` is simplified from the preview's already simplified faces
@@ -84,7 +95,7 @@ without a telling name can be recognised. The geometry comes from the derive ste
 - **file**: per model input (main and each additional model), `<cache>/preview/<hash>.wire` named by its
   `inputs.json` hash (storage.md, cache), in a small binary format (`avipack_core::model::wireframe`: `AVWF`, version,
   then per material its name, positions as f32 and edges as u32 pairs; version 2 adds the surface: vertices as
-  position + UV, 5 x f32, and triangles as 3 x u32; version 3 adds the meshes: per part its name and where its edges
+  position + UV, 5 x f32, and triangles as 3 x u32, since version 9 followed by its normals (count, 3 x i16 each); version 3 adds the meshes: per part its name and where its edges
   and triangles end, u32 each; little endian; versions 1 and 2 are still read, without what they lack); not
   in `derived.json` (a
   large model gives megabytes of numbers). Reading checks every count against the file's length and every index

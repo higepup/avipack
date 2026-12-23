@@ -6,8 +6,8 @@ Scene:
   Armature "Armature" (Hips > Spine > Head), the main one; "Other" armature with no meshes
   "Body"   deformed by Armature, 2 UV layers, shape keys: "---- Face ----", "smile" (moves), "flat" (moves nothing),
            "Shirt_off"; materials Skin (culled, opaque) and Cloth (double-sided, blended)
-  "Hat"    parented to the Head bone, not deformed; material Skin
-  "Hidden" deformed by Armature, hidden
+  "Hat"    parented to the Head bone, not deformed; material Skin; mirrored (scale -1) and shaded smooth
+  "Hidden" deformed by Armature, hidden; shaded smooth with the edges of its top face sharp
   "Prop"   unrelated mesh; "WGT_head" bone custom shape; a camera and a light
 With "static": true only static.blend: one mesh "Prop" without material, a camera, no armature.
 """
@@ -91,9 +91,14 @@ def main(args):
     hat.parent = arm
     hat.parent_type = "BONE"
     hat.parent_bone = "Head"
+    hat.scale.x = -1.0
+    hat.data.shade_smooth()
 
     hidden = mesh_object("Hidden", 0.3, (0, 0, 1.0))
     hidden.data.materials.append(cloth)
+    hidden.data.shade_smooth()
+    for e in hidden.data.edges:
+        e.use_edge_sharp = all(hidden.data.vertices[v].co.z > 0 for v in e.vertices)
     deform(hidden, arm, "Hips")
     hidden.hide_set(True)
     hidden.hide_render = True

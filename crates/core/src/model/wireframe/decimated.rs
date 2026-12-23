@@ -9,10 +9,57 @@
 //! decimates the whole mesh). A face corner is welded to the others at the same place with the same UV and material,
 //! so UV seams and material borders stay as seams. The result is triangles (Blender's collapse triangulates too):
 //! the edges are the triangles' edges, welded by place alone so a seam draws one line.
+//!
+//! The shading (task 165) is left out of the weld, or flat faces, which share no corner, could not be simplified. Each
+//! corner of a triangle left then takes, of the normals its place had, the one nearest to the triangle's own side: a
+//! smooth part stays smooth and a sharp edge sharp; a triangle whose corners all come from flat faces is flat itself.
 
 use std::collections::HashMap;
 
-use super::{MAX_EDGES, MaterialWire, MeshPart};
+use super::{MAX_EDGES, MaterialWire, MeshPart, Normal};
+
+/// A normal a welded vertex had in the mesh as it was, and whether from a flat face.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Shade {
+    vertex: u32,
+    normal: Normal,
+    flat: bool,
+}
+
+fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// The triangle's normal by its winding, of length 1 (zero without an area).
+fn face_normal([a, b, c]: [[f32; 3]; 3]) -> [f32; 3] {
+    let u = [0, 1, 2].map(|i| b[i] - a[i]);
+    let v = [0, 1, 2].map(|i| c[i] - a[i]);
+    let n = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
+    let len = dot(n, n).sqrt();
+    n.map(|c| if len > 0.0 { c / len } else { 0.0 })
+}
+
+/// The normals of a triangle left at the welded vertices `t`, facing `face`, out of `shades` (sorted by vertex).
+fn pick_normals(shades: &[Shade], t: [u32; 3], face: [f32; 3]) -> [Normal; 3] {
+    let picked = t.map(|v| {
+        let from = shades.partition_point(|s| s.vertex < v);
+        shades[from..]
+            .iter()
+            .take_while(|s| s.vertex == v)
+            .max_by(|a, b| {
+                let near = |s: &Shade| dot(s.normal.map(f32::from), face);
+                near(a).total_cmp(&near(b))
+            })
+    });
+    if picked.iter().all(|s| s.is_none_or(|s| s.flat)) {
+        return [[0; 3]; 3];
+    }
+    picked.map(|s| s.map_or([0; 3], |s| s.normal))
+}
 
 /// `wires` (one mesh's part of each material, as [`super::ModelWireframe::meshes`] picks it) with the faces simplified
 /// to `ratio` of their triangles, under the mesh name `mesh`. A ratio of 1 or more, or wires without faces (a file
@@ -26,6 +73,7 @@ pub fn decimated(wires: &[MaterialWire], mesh: &str, ratio: f32) -> Vec<Material
     let mut welded: HashMap<(usize, [u32; 5]), u32> = HashMap::new();
     let (mut positions, mut uvs, mut material) = (Vec::new(), Vec::new(), Vec::new());
     let mut indices = Vec::with_capacity(total * 3);
+    let mut shades: Vec<Shade> = Vec::new();
     for (m, w) in wires.iter().enumerate() {
         let s = &w.surface;
         for t in &s.triangles {
@@ -40,8 +88,23 @@ pub fn decimated(wires: &[MaterialWire], mesh: &str, ratio: f32) -> Vec<Material
                 });
                 indices.push(i);
             }
+            if s.normals.len() == s.positions.len() {
+                let normals = t.map(|v| s.normals[v as usize]);
+                let face = face_normal(t.map(|v| s.positions[v as usize]));
+                let flat = normals[0] == normals[1]
+                    && normals[0] == normals[2]
+                    && dot(normals[0].map(f32::from), face) > 0.999 * 32767.0;
+                let corners = &indices[indices.len() - 3..];
+                shades.extend(corners.iter().zip(normals).map(|(&vertex, normal)| Shade {
+                    vertex,
+                    normal,
+                    flat,
+                }));
+            }
         }
     }
+    shades.sort_unstable();
+    shades.dedup();
     let target = ((total as f32 * ratio.max(0.0)).round() as usize).max(1) * 3;
     let kept = meshopt::simplify_decoder(
         &indices,
@@ -60,17 +123,26 @@ pub fn decimated(wires: &[MaterialWire], mesh: &str, ratio: f32) -> Vec<Material
         })
         .collect();
     // Per material: its surface vertices and its edge points (welded by place alone), compacted.
-    let mut surface_index: Vec<HashMap<u32, u32>> = vec![HashMap::new(); wires.len()];
+    let mut surface_index: Vec<HashMap<(u32, Normal), u32>> = vec![HashMap::new(); wires.len()];
     let mut point_index: Vec<HashMap<[u32; 3], u32>> = vec![HashMap::new(); wires.len()];
     let mut edges: Vec<std::collections::BTreeSet<[u32; 2]>> =
         vec![Default::default(); wires.len()];
     for &t in kept.as_chunks::<3>().0 {
         let m = material[t[0] as usize];
         let w = &mut out[m];
-        let tri = t.map(|v| {
-            *surface_index[m].entry(v).or_insert_with(|| {
+        let normals = if shades.is_empty() {
+            [[0; 3]; 3]
+        } else {
+            pick_normals(&shades, t, face_normal(t.map(|v| positions[v as usize])))
+        };
+        let tri = [0, 1, 2].map(|k| {
+            let (v, normal) = (t[k], normals[k]);
+            *surface_index[m].entry((v, normal)).or_insert_with(|| {
                 w.surface.positions.push(positions[v as usize]);
                 w.surface.uvs.push(uvs[v as usize]);
+                if !shades.is_empty() {
+                    w.surface.normals.push(normal);
+                }
                 w.surface.positions.len() as u32 - 1
             })
         });
@@ -200,6 +272,61 @@ mod tests {
                 w.edges.len()
             );
         }
+    }
+
+    /// Task 165: a flat floor and a smooth slope that meet in a sharp edge.
+    #[test]
+    fn smooth_stays_smooth_and_flat_flat() {
+        let snorm = |n: [f32; 3]| n.map(|c| (c * 32767.0).round() as i16);
+        // up to y = 1 a quarter round, smooth; from there a flat ramp: two normals along the edge between them
+        let round = |v: f32| {
+            let (s, c) = (v * std::f32::consts::FRAC_PI_2).sin_cos();
+            ([-s, c - 1.0], [-s, c])
+        };
+        let mut w = MaterialWire::default();
+        let s = &mut w.surface;
+        let n = 16;
+        for curved in [false, true] {
+            for y in 0..n {
+                for x in 0..n {
+                    let base = s.positions.len() as u32;
+                    for (cx, cy) in [(x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1)] {
+                        let (fx, fy) = (cx as f32 / n as f32, cy as f32 / n as f32);
+                        let (p, normal) = if curved {
+                            let ([py, pz], [ny, nz]) = round(1.0 - fy);
+                            ([fx, py + 1.0, pz], [0.0, ny, nz])
+                        } else {
+                            ([fx, 1.0 + fy, 0.3 * fy], [0.0, -0.287_348, 0.957_826])
+                        };
+                        s.positions.push(p);
+                        s.uvs.push([fx, fy]);
+                        s.normals.push(snorm(normal));
+                    }
+                    s.triangles.push([base, base + 1, base + 2]);
+                    s.triangles.push([base, base + 2, base + 3]);
+                }
+            }
+        }
+        let out = decimated(std::slice::from_ref(&w), "Body", 0.3);
+        let s = &out[0].surface;
+        assert_eq!(s.normals.len(), s.positions.len());
+        let (mut flat, mut smooth) = (0, 0);
+        for t in &s.triangles {
+            let p = t.map(|v| s.positions[v as usize]);
+            let normals = t.map(|v| s.normals[v as usize]);
+            if p.iter().all(|p| p[1] >= 1.0) {
+                assert_eq!(normals, [[0; 3]; 3], "{p:?}");
+                flat += 1;
+            } else {
+                for (p, n) in p.iter().zip(normals) {
+                    let want = [0.0, p[1] - 1.0, p[2] + 1.0];
+                    let n = n.map(|c| f32::from(c) / 32767.0);
+                    assert!(dot(n, want) > 0.99, "{p:?} {n:?}");
+                }
+                smooth += 1;
+            }
+        }
+        assert!(flat > 0 && smooth > 0, "{flat} {smooth}");
     }
 
     #[test]

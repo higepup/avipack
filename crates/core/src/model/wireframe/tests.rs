@@ -32,6 +32,13 @@ fn cube(name: &str, offset: f32) -> MaterialWire {
         ],
         uvs: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
         triangles: vec![[0, 1, 2], [0, 2, 3]],
+        // smooth over the front edge
+        normals: vec![
+            [0, -23170, -23170],
+            [0, -23170, -23170],
+            [0, 0, -32767],
+            [0, 0, -32767],
+        ],
     };
     // one mesh, named after the material with "Mesh" after it
     let parts = vec![MeshPart {
@@ -130,6 +137,46 @@ fn version_1_files_read_without_surfaces_and_are_not_current() {
     write(&path, &sample()).unwrap();
     assert!(is_current(&path));
     assert!(!is_current(&dir.path().join("missing.wire")));
+}
+
+/// Task 165: a version 8 file (no normals) still reads, its faces without normals.
+#[test]
+fn version_8_files_read_without_normals() {
+    let mut w = sample();
+    w.materials.truncate(1);
+    let sf = &mut w.materials[0].surface;
+    sf.normals.clear();
+    let mut old = encode(&w);
+    old[4..8].copy_from_slice(&8u32.to_le_bytes());
+    // the count of normals (0) comes after the triangles
+    let last: Vec<u8> = w.materials[0].surface.triangles[1]
+        .iter()
+        .flat_map(|i| i.to_le_bytes())
+        .collect();
+    let at = old.windows(12).position(|b| b == last).unwrap() + 12;
+    old.drain(at..at + 4);
+    assert_eq!(parse(&old).unwrap(), w);
+}
+
+/// Task 165: the normals stay with their vertices when surfaces are put together (one without gets none) and picked.
+#[test]
+fn normals_stay_with_their_vertices() {
+    let with = cube("A", 0.0);
+    let mut without = cube("A", 2.0);
+    without.surface.normals.clear();
+    without.parts[0].mesh = "Other".into();
+    let four = with.surface.normals.clone();
+    let none = vec![[0; 3]; 4];
+    let mut a = with.clone();
+    a.append(&without);
+    assert_eq!(a.surface.normals, [four.clone(), none.clone()].concat());
+    let mut b = without.clone();
+    b.append(&with);
+    assert_eq!(b.surface.normals, [none, four.clone()].concat());
+    let picked = b.of_meshes(|m| m == "AMesh").unwrap();
+    assert_eq!(picked.surface.normals, four);
+    without.append(&without.clone());
+    assert!(without.surface.normals.is_empty());
 }
 
 #[test]

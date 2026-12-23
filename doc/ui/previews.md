@@ -38,8 +38,8 @@ Part of the UI docs ([index](../ui.md)): the material preview, the mesh preview,
   the app runs). Texture fills the material's faces with its base colour texture (the one the table shows it using
   now, the user's choice included), loaded off the UI thread at up to 1024 px (the thumbnail cache, with repeating
   sampling so UVs past 0..1 tile), with the faint model still around it. egui has no depth buffer: the triangles are
-  sorted back to front and each is shaded flat by how much it faces the viewer (45 % at the edge), which is enough to
-  read the shape. Over the view's corner: "no base colour texture: shaded only" (faces in the text colour), "loading the
+  sorted back to front and shaded by how much they face the viewer (45 % at the edge), which is enough to
+  read the shape; since task 165 by the model's own normals, see "the model's own shading" below. Over the view's corner: "no base colour texture: shaded only" (faces in the text colour), "loading the
   texture…", or why the file could not be read. The texture is the base colour file that gets written (task 156: its
   opacity map in alpha, EXR colours converted, its max size), Unity's when both targets have one; PBS Specular's own
   albedo is black on metal, so there the source is shown. No other map is drawn. A preview file from before has no faces: "No faces to fill yet.
@@ -109,6 +109,27 @@ Part of the UI docs ([index](../ui.md)): the material preview, the mesh preview,
   Wireframe still works with it
 - the placement's data (`state::Placement`): per file the thinned wire as before plus each material's faces
   (`PlacedModel`), read once per revision / input hash like the wire
+
+## the model's own shading (task 165)
+Asked for 2026-12-23: "we should probably respect the faces shading in the preview renderer". Before, every triangle was
+flat, so a smooth model looked faceted.
+- **what**: in Solid and Texture smooth faces are smooth, flat ones flat, sharp edges sharp and custom normals count, as
+  Blender shows the model. In every preview that fills faces: Textures, Meshes & variants (Decimated too), the
+  placement preview on Inputs, the new slot's window. Toggles and Bones draw lines only, so shape keys, poses and
+  dances move no shaded face; a preview that fills moved faces one day has to move the normals too
+- **light**: the same rule as before, 45 % edge-on to 100 % facing the viewer, but worked out at each corner from its
+  normal (in perspective along the line from the camera to that corner); egui spreads the corners' colours over the
+  triangle. Decided against a GPU callback: this looks right without one
+- **both sides**: a face seen from behind counts its normals the other way, so open meshes, mirrored and turned over
+  faces are as bright as others. A corner whose normal points away from the viewer on a face that is seen is at the
+  45 %, not bright again
+- **cut triangles** (texture in perspective, behind the camera): the light is spread evenly over the whole triangle's
+  surface, so the pieces show what the whole would
+- **without normals** (a preview file from before): flat, as before, until the files are read again; nothing asks for it
+- **limit**: the triangles are still sorted by their middle, so of two that cross or are long and close the hidden one
+  can show; with a smooth model it stands out a little more than when all were flat
+- **cost**: the picture is made on the CPU when the view changes; 100 000 triangles take some 10 ms, as before (a
+  smooth model a little less, as it has fewer points to work out; a flat one about a tenth more)
 
 ## previews leave Off meshes out
 - **what**: a mesh set to Off in Meshes & variants (the Base's `[ On | Off ]`, task 083) is not drawn in any 3D
